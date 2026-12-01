@@ -1,0 +1,829 @@
+{
+  "version": 2,
+  "note": "Hand-labeled. Positions given as {file,line(1-based),token,nth}; scorer resolves column. Never derive from analyzer output.",
+  "symbols": [
+    {
+      "id": "py.shadowing.param_value",
+      "lang": "py",
+      "def": {
+        "file": "py/shadowing/main.py",
+        "line": 4,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/shadowing/main.py",
+          "line": 6,
+          "token": "value",
+          "nth": 0
+        },
+        {
+          "file": "py/shadowing/main.py",
+          "line": 8,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "py.shadowing.global_value",
+      "lang": "py",
+      "def": {
+        "file": "py/shadowing/main.py",
+        "line": 1,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/shadowing/main.py",
+          "line": 19,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "py.shadowing.class_attr_value",
+      "lang": "py",
+      "def": {
+        "file": "py/shadowing/main.py",
+        "line": 12,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/shadowing/main.py",
+          "line": 15,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "py.imports.helper",
+      "lang": "py",
+      "def": {
+        "file": "py/pkg_imports/app/util.py",
+        "line": 1,
+        "token": "helper",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/pkg_imports/app/util.py",
+          "line": 6,
+          "token": "helper",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/__init__.py",
+          "line": 1,
+          "token": "helper",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/__init__.py",
+          "line": 1,
+          "token": "helper",
+          "nth": 1
+        },
+        {
+          "file": "py/pkg_imports/app/other.py",
+          "line": 2,
+          "token": "helper",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/other.py",
+          "line": 6,
+          "token": "helper",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/other.py",
+          "line": 10,
+          "token": "helper",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/__init__.py",
+          "line": 3,
+          "token": "helper",
+          "nth": 0
+        }
+      ],
+      "alias_refs_note": "h alias in __init__.py and other.py:6 refer to the same function",
+      "refs_note": "__init__.py:3 is the string entry in __all__ (a legitimate reference by Python semantics)",
+      "split": "dev"
+    },
+    {
+      "id": "ts.shadowing.param_value",
+      "lang": "ts",
+      "def": {
+        "file": "ts/shadowing/main.ts",
+        "line": 3,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/shadowing/main.ts",
+          "line": 5,
+          "token": "value",
+          "nth": 0
+        },
+        {
+          "file": "ts/shadowing/main.ts",
+          "line": 7,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "ts.shadowing.global_value",
+      "lang": "ts",
+      "def": {
+        "file": "ts/shadowing/main.ts",
+        "line": 1,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/shadowing/main.ts",
+          "line": 18,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "ts.shadowing.class_prop_value",
+      "lang": "ts",
+      "def": {
+        "file": "ts/shadowing/main.ts",
+        "line": 11,
+        "token": "value",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/shadowing/main.ts",
+          "line": 13,
+          "token": "value",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "ts.reexport.util",
+      "lang": "ts",
+      "def": {
+        "file": "ts/reexport/a.ts",
+        "line": 1,
+        "token": "util",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/reexport/index.ts",
+          "line": 1,
+          "token": "util",
+          "nth": 0
+        },
+        {
+          "file": "ts/reexport/index.ts",
+          "line": 1,
+          "token": "renamed",
+          "nth": 0
+        },
+        {
+          "file": "ts/reexport/use.ts",
+          "line": 1,
+          "token": "renamed",
+          "nth": 0
+        },
+        {
+          "file": "ts/reexport/use.ts",
+          "line": 3,
+          "token": "renamed",
+          "nth": 0
+        },
+        {
+          "file": "ts/reexport/use.ts",
+          "line": 4,
+          "token": "renamed",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "ts.reexport.util2",
+      "lang": "ts",
+      "def": {
+        "file": "ts/reexport/a.ts",
+        "line": 4,
+        "token": "util2",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/reexport/use.ts",
+          "line": 1,
+          "token": "util2",
+          "nth": 0
+        },
+        {
+          "file": "ts/reexport/use.ts",
+          "line": 3,
+          "token": "util2",
+          "nth": 0
+        }
+      ],
+      "split": "dev"
+    },
+    {
+      "id": "py.inherit.Base_run",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/inherit/m.py",
+        "line": 2,
+        "token": "run",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/inherit/m.py",
+          "line": 6,
+          "token": "run",
+          "nth": 0
+        },
+        {
+          "file": "py/inherit/m.py",
+          "line": 20,
+          "token": "run",
+          "nth": 0
+        }
+      ],
+      "optional_refs": [
+        {
+          "file": "py/inherit/m.py",
+          "line": 10,
+          "token": "run",
+          "nth": 0
+        }
+      ],
+      "note": "override declaration is optional (analyzer-defined semantics)"
+    },
+    {
+      "id": "py.inherit.Child_run",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/inherit/m.py",
+        "line": 10,
+        "token": "run",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/inherit/m.py",
+          "line": 19,
+          "token": "run",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.inherit.Base_helper",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/inherit/m.py",
+        "line": 5,
+        "token": "helper",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/inherit/m.py",
+          "line": 21,
+          "token": "helper",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.decor.deco",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/decor/m.py",
+        "line": 5,
+        "token": "deco",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/decor/m.py",
+          "line": 13,
+          "token": "deco",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.decor.decorated",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/decor/m.py",
+        "line": 14,
+        "token": "decorated",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/decor/m.py",
+          "line": 32,
+          "token": "decorated",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.decor.conv_overload",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/decor/m.py",
+        "line": 19,
+        "token": "conv",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/decor/m.py",
+          "line": 33,
+          "token": "conv",
+          "nth": 0
+        }
+      ],
+      "def_alternatives": [
+        {
+          "file": "py/decor/m.py",
+          "line": 21,
+          "token": "conv",
+          "nth": 0
+        },
+        {
+          "file": "py/decor/m.py",
+          "line": 22,
+          "token": "conv",
+          "nth": 0
+        }
+      ],
+      "note": "overloads: any declaration of the overload set is a correct definition"
+    },
+    {
+      "id": "py.decor.property_size",
+      "lang": "py",
+      "split": "dev",
+      "def": {
+        "file": "py/decor/m.py",
+        "line": 28,
+        "token": "size",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/decor/m.py",
+          "line": 34,
+          "token": "size",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.missing.thing",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/missing_dep/m.py",
+        "line": 2,
+        "token": "thing",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/missing_dep/m.py",
+          "line": 4,
+          "token": "thing",
+          "nth": 0
+        }
+      ],
+      "note": "import target missing; abstention allowed, resolving to the import binding is correct, anything else wrong"
+    },
+    {
+      "id": "py.nspkg.from_a",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/nspkg/ns_a/shared/a.py",
+        "line": 1,
+        "token": "from_a",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/nspkg/ns_b/shared/b.py",
+          "line": 1,
+          "token": "from_a",
+          "nth": 0
+        },
+        {
+          "file": "py/nspkg/ns_b/shared/b.py",
+          "line": 5,
+          "token": "from_a",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.uni.grosse_global",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/uni/m.py",
+        "line": 1,
+        "token": "größe",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/uni/m.py",
+          "line": 9,
+          "token": "größe",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.uni.grosse_param",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/uni/m.py",
+        "line": 5,
+        "token": "größe",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/uni/m.py",
+          "line": 6,
+          "token": "größe",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.uni.name",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/uni/m.py",
+        "line": 2,
+        "token": "名前",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/uni/m.py",
+          "line": 9,
+          "token": "名前",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "py.uni.func",
+      "lang": "py",
+      "split": "heldout",
+      "def": {
+        "file": "py/uni/m.py",
+        "line": 5,
+        "token": "関数",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "py/uni/m.py",
+          "line": 9,
+          "token": "関数",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.generics.make",
+      "lang": "ts",
+      "split": "dev",
+      "def": {
+        "file": "ts/generics/m.ts",
+        "line": 6,
+        "token": "make",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 9,
+          "token": "make",
+          "nth": 0
+        },
+        {
+          "file": "ts/generics/m.ts",
+          "line": 19,
+          "token": "make",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.generics.Box",
+      "lang": "ts",
+      "split": "dev",
+      "def": {
+        "file": "ts/generics/m.ts",
+        "line": 1,
+        "token": "Box",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 3,
+          "token": "Box",
+          "nth": 0
+        },
+        {
+          "file": "ts/generics/m.ts",
+          "line": 6,
+          "token": "Box",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.generics.Box_map",
+      "lang": "ts",
+      "split": "dev",
+      "def": {
+        "file": "ts/generics/m.ts",
+        "line": 3,
+        "token": "map",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 19,
+          "token": "map",
+          "nth": 0
+        }
+      ],
+      "optional_refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 9,
+          "token": "map",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.generics.over",
+      "lang": "ts",
+      "split": "dev",
+      "def": {
+        "file": "ts/generics/m.ts",
+        "line": 13,
+        "token": "over",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 20,
+          "token": "over",
+          "nth": 0
+        },
+        {
+          "file": "ts/generics/m.ts",
+          "line": 21,
+          "token": "over",
+          "nth": 0
+        }
+      ],
+      "def_alternatives": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 14,
+          "token": "over",
+          "nth": 0
+        },
+        {
+          "file": "ts/generics/m.ts",
+          "line": 15,
+          "token": "over",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.generics.b",
+      "lang": "ts",
+      "split": "dev",
+      "def": {
+        "file": "ts/generics/m.ts",
+        "line": 19,
+        "token": "b",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/generics/m.ts",
+          "line": 22,
+          "token": "b",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.pathalias.area",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/pathalias/src/lib/math.ts",
+        "line": 2,
+        "token": "area",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/pathalias/src/main.ts",
+          "line": 1,
+          "token": "area",
+          "nth": 0
+        },
+        {
+          "file": "ts/pathalias/src/main.ts",
+          "line": 3,
+          "token": "area",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.pathalias.PI",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/pathalias/src/lib/math.ts",
+        "line": 1,
+        "token": "PI",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/pathalias/src/lib/math.ts",
+          "line": 3,
+          "token": "PI",
+          "nth": 0
+        },
+        {
+          "file": "ts/pathalias/src/main.ts",
+          "line": 1,
+          "token": "PI",
+          "nth": 0
+        },
+        {
+          "file": "ts/pathalias/src/main.ts",
+          "line": 3,
+          "token": "PI",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.iface.Shape",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/iface/m.ts",
+        "line": 1,
+        "token": "Shape",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/iface/m.ts",
+          "line": 6,
+          "token": "Shape",
+          "nth": 0
+        },
+        {
+          "file": "ts/iface/m.ts",
+          "line": 13,
+          "token": "Shape",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.iface.Id",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/iface/m.ts",
+        "line": 4,
+        "token": "Id",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/iface/m.ts",
+          "line": 13,
+          "token": "Id",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.iface.Shape_area",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/iface/m.ts",
+        "line": 2,
+        "token": "area",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/iface/m.ts",
+          "line": 14,
+          "token": "area",
+          "nth": 0
+        }
+      ],
+      "optional_refs": [
+        {
+          "file": "ts/iface/m.ts",
+          "line": 8,
+          "token": "area",
+          "nth": 0
+        }
+      ]
+    },
+    {
+      "id": "ts.iface.private_s",
+      "lang": "ts",
+      "split": "heldout",
+      "def": {
+        "file": "ts/iface/m.ts",
+        "line": 7,
+        "token": "s",
+        "nth": 0
+      },
+      "refs": [
+        {
+          "file": "ts/iface/m.ts",
+          "line": 9,
+          "token": "s",
+          "nth": 0
+        },
+        {
+          "file": "ts/iface/m.ts",
+          "line": 9,
+          "token": "s",
+          "nth": 1
+        }
+      ]
+    }
+  ],
+  "policy": "dev symbols may be used to tune adapters; heldout symbols labeled before any analyzer ran on them; any heldout label edit must be recorded in CORRECTIONS.md with justification"
+}
