@@ -11,6 +11,15 @@ export type ApiResult<T> = { ok: true; value: T } | ApiFailure;
 
 export type Head = { name: string; sha: string };
 
+/**
+ * What the service worker's GitHub adapter must provide (CIB-26 owns the implementation and its conformance tests):
+ * - ref names are returned WITHOUT the `refs/heads/` or `refs/tags/` prefix, and the prefix query is URL-encoded;
+ * - `matchingHeads`/`matchingTags` page to completion or report `complete: false` (truncation is a refusal, never a guess);
+ * - `isCommit` asks for a commit object (`git/commits/<sha>`): tags, trees and blobs answer false;
+ * - the later calls are pinned to the numeric repository id when the API allows, so a rename between calls cannot mix repositories;
+ * - a rejection is tolerated (mapped to `unavailable` here) but is a bug in the adapter.
+ * Tag URLs (`blob/v1.0/...`) are a common GitHub link form and are always refused as `ambiguous` in MVP1.
+ */
 export interface GithubApi {
   /** Numeric repository id. */
   repoId(owner: string, repo: string): Promise<ApiResult<number>>;
@@ -50,7 +59,16 @@ function failure(r: ApiFailure): ResolveFailure {
   };
 }
 
+/** Never rejects: an adapter rejection (a fetch TypeError, an adapter bug) is `unavailable`. */
 export async function resolveRoute(route: BlobRoute, api: GithubApi): Promise<Resolved | ResolveFailure> {
+  try {
+    return await resolveRouteUnchecked(route, api);
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+async function resolveRouteUnchecked(route: BlobRoute, api: GithubApi): Promise<Resolved | ResolveFailure> {
   const id = await api.repoId(route.owner, route.repo);
   if (!id.ok) return failure(id);
   // The first path segment is all a prefix query needs: every candidate branch starts with it.
