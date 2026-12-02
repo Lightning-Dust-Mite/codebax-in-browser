@@ -24,16 +24,18 @@ export function watchRoute(
   getHref: () => string,
   onRoute: (route: BlobRoute | null) => void,
 ): () => void {
-  let last = routeKey(parseGithubUrl(getHref()));
-  onRoute(parseGithubUrl(getHref()));
-  if (nav === undefined) return () => undefined;
-  const listener = (): void => {
+  const first = parseGithubUrl(getHref());
+  let last = routeKey(first);
+  // Install the listener before the first report, so a throwing first callback cannot leave the watcher deaf.
+  if (nav !== undefined) nav.addEventListener("currententrychange", listener);
+  onRoute(first);
+  return nav === undefined ? () => undefined : () => nav.removeEventListener("currententrychange", listener);
+
+  function listener(): void {
     const route = parseGithubUrl(getHref());
     const key = routeKey(route);
     if (key === last) return;
     last = key;
     onRoute(route);
-  };
-  nav.addEventListener("currententrychange", listener);
-  return () => nav.removeEventListener("currententrychange", listener);
+  }
 }
