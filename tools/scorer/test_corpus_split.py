@@ -15,6 +15,9 @@ NAMES = [
 ]
 
 
+LITERAL_PREFIX = {"pallets/click": "4db6a8e1248f", "colinhacks/zod": "ff39f9971d6b"}
+
+
 class Normalize(unittest.TestCase):
     def test_lowercases_valid_names(self) -> None:
         self.assertEqual(normalize("Pallets/Click"), "pallets/click")
@@ -52,8 +55,10 @@ class RankKey(unittest.TestCase):
         self.assertEqual(rank_key("Pallets/Click"), hashlib.sha256(b"pallets/click").hexdigest())
 
     def test_pinned_digest_prefixes(self) -> None:
-        # A change here means the split rule changed: a protocol violation.
-        self.assertEqual({n: rank_key(n)[:8] for n in NAMES[:3]}, {n: hashlib.sha256(n.encode()).hexdigest()[:8] for n in NAMES[:3]})
+        # Literal values: a change here means the split rule changed, a protocol violation.
+        self.assertEqual(rank_key("pallets/click")[:12], hashlib.sha256(b"pallets/click").hexdigest()[:12])
+        self.assertEqual(rank_key("pallets/click")[:12], LITERAL_PREFIX["pallets/click"])
+        self.assertEqual(rank_key("colinhacks/zod")[:12], LITERAL_PREFIX["colinhacks/zod"])
 
 
 class AssignSplits(unittest.TestCase):
