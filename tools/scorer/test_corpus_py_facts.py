@@ -86,6 +86,60 @@ class Decls(unittest.TestCase):
         self.assertIn("nonbmp_line", d["flags"])
 
 
+class BodylessParameters(unittest.TestCase):
+    SRC = (
+        "from typing import Protocol, overload\n"
+        "from abc import abstractmethod\n"
+        "\n"
+        "@overload\n"
+        "def f(a: int) -> int: ...\n"
+        "@overload\n"
+        "def f(a: str) -> str: ...\n"
+        "def f(a): return a\n"
+        "class A:\n"
+        "    @abstractmethod\n"
+        "    def m(self, b): ...\n"
+        "    def n(self, c): return lambda d: d\n"
+        "class P(Protocol):\n"
+        "    def q(self, e) -> int: ...\n"
+        "    def r(self, g) -> int:\n"
+        "        return g\n"
+        "class Q:\n"
+        "    def s(self, h): ...\n"
+        "import typing\n"
+        "class G(typing.Protocol[int]):\n"
+        "    def u(self, i): ...\n"
+        "class H(Protocol):\n"
+        "    def v(self, j): pass\n"
+        "class K:\n"
+        "    @abstractmethod\n"
+        "    def w(self, k): return 1\n"
+    )
+
+    def flagged(self) -> dict[str, list[bool]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "m.py").write_text(self.SRC, encoding="utf-8")
+            facts = py_facts(Path(tmp), ["m.py"])
+        out: dict[str, list[bool]] = {}
+        for d in facts["decls"]:
+            if d["kind"] == "parameter":
+                out.setdefault(d["name"], []).append("bodyless_parameter" in d["flags"])
+        return out
+
+    def test_overload_abstract_and_protocol_stub_parameters_are_flagged(self) -> None:
+        got = self.flagged()
+        self.assertEqual(got["a"], [True, True, False])  # two @overload signatures, then the implementation
+        self.assertEqual(got["b"], [True])  # @abstractmethod
+        self.assertEqual(got["e"], [True])  # Protocol method with a `...` body
+        self.assertEqual(got["i"], [True])  # `typing.Protocol[int]` base is a Subscript
+        self.assertEqual(got["k"], [True])  # abstract with a real body: flagged by design, counted in the frame stats
+
+    def test_real_bodies_lambdas_and_plain_classes_are_not_flagged(self) -> None:
+        got = self.flagged()
+        self.assertEqual((got["c"], got["d"], got["g"], got["h"]), ([False], [False], [False], [False]))
+        self.assertEqual(got["j"], [False])  # a `pass` body is not a stub by this rule
+
+
 class Sites(unittest.TestCase):
     def setUp(self) -> None:
         self.sites = py_sites(SRC, "m.py")
