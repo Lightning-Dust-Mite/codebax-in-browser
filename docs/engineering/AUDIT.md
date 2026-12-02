@@ -7,8 +7,8 @@ quality metric; the criteria are type safety, module boundaries, error handling,
 Approximate scan counts over `benchmarks/ tools/ apps/` (single-line `git grep` patterns, excluding markdown/JSON; a second
 count differed by a few, so treat each as +-3): about 5-7 silent catch/ignore sites, 9-10 hardcoded loopback port literals, 9-10
 `execSync` uses, 8 `process.exit` calls, 30-33 timer-based waits, 0 hardcoded home paths, 0 `any` / `@ts-ignore` in `apps/`.
-Python (non-test): 4 of 16 defs in `tools/scorer/score.py` (4 of 6) and `lsp_eval.py` (0 of 10) have return annotations ( `lsp_eval.py`
-has partial parameter annotations only); `benchmarks/mvp0/*.py` has none.
+Python (non-test): 6 of 16 defs have return annotations (`tools/scorer/score.py` 4 of 6, `lsp_eval.py` 2 of 10; `lsp_eval.py` is otherwise
+mostly unannotated); `benchmarks/mvp0/*.py` has none.
 
 ## Classification and decision
 | Glob | Class | Findings | Decision |
