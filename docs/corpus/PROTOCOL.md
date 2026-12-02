@@ -38,3 +38,8 @@ Per language: `language:<lang> stars:>200` via the GitHub search API, sorted by 
 
 ## 7. Logs (committed)
 Candidate query and result; per-candidate eligibility decisions with measured values and tool versions; admitted list; split; seed and inclusion probabilities; adjudication log; correction log; heldout reuse log.
+
+## 8. Amendments (dated; each applies before any split or label exists)
+- **2026-12-02, A1 (measurement feasibility).** The eligibility run rejects, without downloading, any repository whose GitHub-reported size exceeds 100,000 KB (`SIZE_CAP_KB` in `corpus_eligibility.py`). Such repositories almost always exceed the 150,000-line bound, and the single Intel Mac host cannot afford to fetch and scan them. Consequence: a large repository whose code lines would in fact be under 150,000 (for example one with big binary assets) is excluded; the rejection is recorded with its reason, so the effect is auditable. The cap is applied identically to every candidate and before any split exists.
+- **2026-12-02, A2 (batch size).** Candidates were measured in batches larger than 20 (60, then 200 Python and 240 TypeScript) down the same committed ranking. Admission (`corpus_admit.py`) takes the first 40 eligible in rank order, so the admitted set is the same as with batches of 20; the extra measured records past the 40th admitted repository are kept in the log and not used.
+- **2026-12-02, A3 (shared root).** A repository whose root commit equals that of an already admitted, higher-ranked one is skipped (one Python case in this run), implementing the "no shared root commit" rule mechanically.
