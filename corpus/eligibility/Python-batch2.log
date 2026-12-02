@@ -1,0 +1,291 @@
+  61 unslothai/unsloth                             rejected repository size 820621 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  62 Asabeneh/30-Days-Of-Python                    rejected licence None not in the allowed list
+  63 mvanhorn/last30days-skill                     ELIGIBLE 
+  64 usestrix/strix                                ELIGIBLE 
+  65 python/cpython                                rejected licence 'NOASSERTION' not in the allowed list
+  66 tensorflow/models                             rejected licence 'NOASSERTION' not in the allowed list
+  67 hiyouga/LlamaFactory                          ELIGIBLE 
+  68 openbq-org/OpenBB                             rejected licence 'NOASSERTION' not in the allowed list
+  69 blader/humanizer                              rejected code lines 153 < 5000
+  70 Alishahryar1/free-claude-code                 rejected licence 'NOASSERTION' not in the allowed list
+  71 apache/superset                               rejected repository size 1601719 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  72 ZhuLinsen/daily_stock_analysis                rejected repository size 126799 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  73 pallets/flask                                 ELIGIBLE 
+  74 josephmisiti/awesome-machine-learning         rejected licence 'NOASSERTION' not in the allowed list
+  75 jingyaogong/minimind                          rejected code lines 4384 < 5000
+  76 ai-job-search-dev/ai-job-search               ELIGIBLE 
+  77 asgeirtj/system_prompts_leaks                 rejected licence 'CC0-1.0' not in the allowed list
+  78 NanmiCoder/MediaCrawler                       rejected licence 'NOASSERTION' not in the allowed list
+  79 binary-husky/gpt_academic                     rejected licence 'GPL-3.0' not in the allowed list
+  80 ansible/ansible                               rejected licence 'GPL-3.0' not in the allowed list
+  81 FoundationAgents/MetaGPT                      rejected repository size 184037 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  82 docling-project/docling                       rejected repository size 505874 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  83 mem0ai/mem0                                   ELIGIBLE 
+  84 HKUDS/CLI-Anything                            rejected code lines 266184 > 150000
+  85 scikit-learn/scikit-learn                     rejected repository size 188692 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  86 labmlai/annotated_deep_learning_paper_implementations rejected repository size 156337 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  87 xtekky/gpt4free                               rejected licence 'GPL-3.0' not in the allowed list
+  88 scrapy/scrapy                                 ELIGIBLE 
+  89 karpathy/nanoGPT                              rejected code lines 929 < 5000
+  90 localstack/localstack                         rejected licence 'NOASSERTION' not in the allowed list
+  91 HKUDS/DeepTutor                               rejected repository size 293853 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  92 virattt/ai-hedge-fund                         ELIGIBLE 
+  93 hindsightai/hindsight                         rejected repository size 869950 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  94 keras-team/keras                              rejected code lines 286528 > 150000
+config.py:94: SyntaxWarning: invalid escape sequence '\d'
+GPT_SoVITS/inference_webui_fast.py:235: SyntaxWarning: invalid escape sequence '\d'
+GPT_SoVITS/inference_webui.py:1270: SyntaxWarning: invalid escape sequence '\d'
+GPT_SoVITS/utils.py:248: SyntaxWarning: invalid escape sequence '\d'
+GPT_SoVITS/text/english.py:126: SyntaxWarning: invalid escape sequence '\s'
+GPT_SoVITS/TTS_infer_pack/TextPreprocessor.py:101: SyntaxWarning: invalid escape sequence '\W'
+GPT_SoVITS/text/en_normalization/expend.py:312: SyntaxWarning: invalid escape sequence '\-'
+  95 bilibili/GPT-SoVITS                           ELIGIBLE 
+  96 BerriAI/litellm                               rejected licence 'NOASSERTION' not in the allowed list
+  97 commaai/openpilot                             rejected repository size 1459735 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  98 ultralytics/ultralytics                       rejected licence 'AGPL-3.0' not in the allowed list
+  99 ayghri/i-have-adhd                            rejected code lines 2926 < 5000
+ 100 Gathin23/cleanyourtv                          rejected licence 'NOASSERTION' not in the allowed list
+ 101 microsoft/autogen                             rejected licence 'CC-BY-4.0' not in the allowed list
+ 102 pathwaycom/pathway                            rejected licence 'NOASSERTION' not in the allowed list
+ 103 jamiepine/voicebox                            rejected repository size 103835 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 104 crewAIInc/crewAI                              rejected repository size 310414 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 105 karpathy/nanochat                             ELIGIBLE 
+ 106 MemPalace/mempalace                           rejected code lines 244288 > 150000
+ 107 bojieli/ai-agent-book                         rejected repository size 846930 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 108 CorentinJ/Real-Time-Voice-Cloning             rejected licence 'NOASSERTION' not in the allowed list
+ 109 meta-llama/llama                              rejected licence 'NOASSERTION' not in the allowed list
+ 110 Imbad0202/academic-research-skills            rejected licence 'NOASSERTION' not in the allowed list
+ 111 K-Dense-AI/scientific-agent-skills            rejected repository size 471670 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 112 hesreallyhim/awesome-claude-code              rejected licence 'NOASSERTION' not in the allowed list
+ 113 FoundationAgents/OpenManus                    ELIGIBLE 
+ 114 pathwaycom/serviette                          ELIGIBLE 
+ 115 ultralytics/yolov5                            rejected licence 'AGPL-3.0' not in the allowed list
+ 116 Textualize/rich                               ELIGIBLE 
+ 117 zylon-ai/private-gpt                          rejected repository size 227114 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 118 microsoft/VibeVoice                           rejected repository size 216545 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 119 deepfakes/faceswap                            rejected licence 'GPL-3.0' not in the allowed list
+ 120 freqtrade/freqtrade                           rejected licence 'GPL-3.0' not in the allowed list
+ 121 Zie619/n8n-workflows                          ELIGIBLE 
+ 122 ageitgey/face_recognition                     rejected repository size 103973 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 123 soimort/you-get                               rejected licence 'NOASSERTION' not in the allowed list
+ 124 odoo/odoo                                     rejected licence 'NOASSERTION' not in the allowed list
+ 125 bmad-code-org/BMAD-METHOD                     rejected licence 'NOASSERTION' not in the allowed list
+skills/nature-figure/assets/figures4papers/figure_VIGIL/plot_ablation.py:19: SyntaxWarning: invalid escape sequence '\l'
+skills/nature-figure/assets/figures4papers/figure_VIGIL/plot_ablation.py:30: SyntaxWarning: invalid escape sequence '\l'
+skills/nature-figure/assets/figures4papers/figure_VIGIL/plot_ablation.py:99: SyntaxWarning: invalid escape sequence '\l'
+ 126 Yuan1z0825/nature-skills                      ELIGIBLE 
+ 127 AntonOsika/gpt-engineer                       ELIGIBLE 
+ 128 psf/requests                                  ELIGIBLE 
+ 129 lllyasviel/Fooocus                            rejected licence 'GPL-3.0' not in the allowed list
+ 130 run-llama/llama_index                         rejected repository size 560219 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 131 xai-org/grok-1                                rejected inactive: last push 2024-08-30
+ 132 roboflow/supervision                          rejected repository size 5278066 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+ 133 charlax/professional-programming              rejected code lines 50 < 5000
+ 134 microsoft/qlib                                ELIGIBLE 
+ 135 pandas-dev/pandas                             rejected repository size 427449 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 136 sickn33/agentic-awesome-skills                rejected repository size 513995 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 137 HKUDS/nanobot                                 rejected code lines 353281 > 150000
+ 138 Aider-AI/aider                                rejected repository size 140356 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 139 hiroi-sora/Umi-OCR                            rejected repository size 281373 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 140 anthropics/claude-plugins-official            ELIGIBLE 
+ 141 paperless-ngx/paperless-ngx                   rejected licence 'GPL-3.0' not in the allowed list
+ 142 exo-explore/exo                               ELIGIBLE 
+ 143 SimplifyJobs/Summer2027-Internships           rejected licence None not in the allowed list
+ 144 shiyu-coder/Kronos                            ELIGIBLE 
+ 145 zhayujie/CowAgent                             rejected code lines 224427 > 150000
+ 146 AstrBotDevs/AstrBot                           rejected licence 'AGPL-3.0' not in the allowed list
+ 147 apache/airflow                                rejected repository size 838257 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 148 luongnv89/claude-howto                        ELIGIBLE 
+ 149 oobabooga/textgen                             rejected licence 'AGPL-3.0' not in the allowed list
+ 150 minimaxir/big-list-of-naughty-strings         rejected inactive: last push 2024-04-18
+ 151 ifixai-ai/iFixAi                              ELIGIBLE 
+bin/mtag/very-bad-idea.py:55: SyntaxWarning: invalid escape sequence '\.'
+ 152 9001/copyparty                                ELIGIBLE 
+ 153 mitmproxy/mitmproxy                           ELIGIBLE 
+ 154 streamlit/streamlit                           rejected repository size 1295092 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+ 155 vnpy/vnpy                                     rejected repository size 334536 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 156 coqui-ai/TTS                                  rejected licence 'MPL-2.0' not in the allowed list; inactive: last push 2024-08-16
+ 157 ziishaned/learn-regex                         rejected code lines 49 < 5000
+ 158 getsentry/sentry                              rejected licence 'NOASSERTION' not in the allowed list
+ 159 langchain-ai/langgraph                        rejected repository size 535745 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 160 ccxt/ccxt                                     rejected repository size 9060308 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+ 161 p-e-w/heretic                                 rejected licence 'AGPL-3.0' not in the allowed list
+ 162 ray-project/ray                               rejected repository size 883047 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 163 gradio-app/gradio                             rejected repository size 142630 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 164 OpenBMB/VoxCPM                                ELIGIBLE 
+ 165 deepspeedai/DeepSpeed                         rejected repository size 254792 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 166 agno-agi/agno                                 rejected repository size 344969 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 167 ManimCommunity/manim                          ELIGIBLE 
+ 168 faif/python-patterns                          rejected licence None not in the allowed list
+ 169 wshobson/agents                               ELIGIBLE 
+ 170 volcengine/OpenViking                         rejected licence 'AGPL-3.0' not in the allowed list
+ 171 mingrammer/diagrams                           ELIGIBLE 
+ 172 666ghj/BettaFish                              rejected licence 'GPL-2.0' not in the allowed list
+ 173 apachecn/ailearning                           rejected licence 'NOASSERTION' not in the allowed list; inactive: last push 2024-11-12
+tests/data/cases/docstring_no_string_normalization.py:108: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring_no_string_normalization.py:114: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring_no_string_normalization.py:119: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring_no_string_normalization.py:234: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring_no_string_normalization.py:240: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring_no_string_normalization.py:245: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/pep_701.py:143: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/pep_701.py:144: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/pep_701.py:144: SyntaxWarning: invalid escape sequence '\}'
+tests/data/cases/pep_701.py:145: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/pep_701.py:291: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/pep_701.py:292: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/pep_701.py:292: SyntaxWarning: invalid escape sequence '\}'
+tests/data/cases/pep_701.py:293: SyntaxWarning: invalid escape sequence '\{'
+tests/data/cases/format_unicode_escape_seq.py:15: SyntaxWarning: invalid escape sequence '\u'
+tests/data/cases/format_unicode_escape_seq.py:16: SyntaxWarning: invalid escape sequence '\N'
+tests/data/cases/format_unicode_escape_seq.py:36: SyntaxWarning: invalid escape sequence '\u'
+tests/data/cases/format_unicode_escape_seq.py:37: SyntaxWarning: invalid escape sequence '\N'
+tests/data/cases/docstring.py:169: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:175: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:180: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:185: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:232: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:403: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:409: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:414: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:420: SyntaxWarning: invalid escape sequence '\ '
+tests/data/cases/docstring.py:467: SyntaxWarning: invalid escape sequence '\ '
+ 174 psf/black                                     ELIGIBLE 
+ 175 chubin/cheat.sh                               ELIGIBLE 
+ 176 frappe/erpnext                                rejected licence 'GPL-3.0' not in the allowed list
+ 177 anthropics/financial-services                 rejected code lines 2318 < 5000
+ 178 soxoj/maigret                                 ELIGIBLE 
+applications/ColossalEval/colossal_eval/evaluate/dataset_evaluator/gpt_judge.py:24: SyntaxWarning: invalid escape sequence '\['
+applications/ColossalEval/colossal_eval/evaluate/dataset_evaluator/gpt_judge.py:25: SyntaxWarning: invalid escape sequence '\['
+applications/ColossalEval/colossal_eval/evaluate/dataset_evaluator/metrics.py:312: SyntaxWarning: invalid escape sequence '\%'
+applications/ColossalEval/colossal_eval/evaluate/dataset_evaluator/metrics.py:387: SyntaxWarning: invalid escape sequence '\$'
+applications/ColossalEval/colossal_eval/evaluate/dataset_evaluator/metrics.py:403: SyntaxWarning: invalid escape sequence '\d'
+colossalai/inference/utils.py:80: SyntaxWarning: invalid escape sequence '\.'
+colossalai/checkpoint_io/utils.py:912: SyntaxWarning: invalid escape sequence '\.'
+colossalai/legacy/zero/sharded_optim/sharded_optim_v2.py:72: SyntaxWarning: invalid escape sequence '\:'
+colossalai/nn/optimizer/fused_adam.py:48: SyntaxWarning: invalid escape sequence '\:'
+colossalai/interface/model.py:45: SyntaxWarning: invalid escape sequence '\S'
+colossalai/interface/model.py:45: SyntaxWarning: invalid escape sequence '\.'
+colossalai/nn/optimizer/cpu_adam.py:55: SyntaxWarning: invalid escape sequence '\:'
+colossalai/fx/profiler/dataflow.py:28: SyntaxWarning: invalid escape sequence '\_'
+colossalai/fx/profiler/dataflow.py:82: SyntaxWarning: invalid escape sequence '\_'
+colossalai/nn/optimizer/hybrid_adam.py:53: SyntaxWarning: invalid escape sequence '\:'
+colossalai/fx/profiler/experimental/profiler.py:27: SyntaxWarning: invalid escape sequence '\_'
+applications/ColossalChat/tests/generate_dummy_datasets_for_testing.py:27: SyntaxWarning: invalid escape sequence '\p'
+examples/images/diffusion/ldm/models/diffusion/dpm_solver/dpm_solver.py:41: SyntaxWarning: invalid escape sequence '\h'
+ 179 hpcaitech/ColossalAI                          rejected code lines 266337 > 150000
+ 180 PostHog/posthog                               rejected licence 'NOASSERTION' not in the allowed list
+ 181 datalab-to/marker                             ELIGIBLE 
+ 182 HKUDS/LightRAG                                rejected repository size 134648 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 183 ashishpatel26/500-AI-Agents-Projects          rejected code lines 2591 < 5000
+ 184 VectifyAI/PageIndex                           ELIGIBLE 
+ 185 zai-org/ChatGLM-6B                            rejected inactive: last push 2024-06-27
+ 186 searxng/searxng                               rejected licence 'AGPL-3.0' not in the allowed list
+ 187 2noise/ChatTTS                                rejected licence 'AGPL-3.0' not in the allowed list
+ 188 google-research/bert                          ELIGIBLE 
+ 189 floodsung/Deep-Learning-Papers-Reading-Roadmap rejected licence None not in the allowed list; inactive: last push 2022-11-27
+fastchat/data/clean_sharegpt.py:23: SyntaxWarning: invalid escape sequence '\s'
+fastchat/data/clean_sharegpt.py:23: SyntaxWarning: invalid escape sequence '\s'
+fastchat/data/clean_sharegpt.py:25: SyntaxWarning: invalid escape sequence '\g'
+fastchat/data/clean_sharegpt.py:26: SyntaxWarning: invalid escape sequence '\d'
+fastchat/data/clean_sharegpt.py:27: SyntaxWarning: invalid escape sequence '\d'
+fastchat/data/clean_sharegpt.py:28: SyntaxWarning: invalid escape sequence '\s'
+fastchat/data/filter_wrong_format.py:14: SyntaxWarning: invalid escape sequence '\.'
+fastchat/model/model_chatglm.py:32: SyntaxWarning: invalid escape sequence '\?'
+fastchat/llm_judge/qa_browser.py:113: SyntaxWarning: invalid escape sequence '\d'
+fastchat/llm_judge/qa_browser.py:120: SyntaxWarning: invalid escape sequence '\g'
+fastchat/llm_judge/qa_browser.py:121: SyntaxWarning: invalid escape sequence '\g'
+fastchat/llm_judge/common.py:34: SyntaxWarning: invalid escape sequence '\['
+fastchat/llm_judge/common.py:35: SyntaxWarning: invalid escape sequence '\['
+fastchat/llm_judge/common.py:36: SyntaxWarning: invalid escape sequence '\['
+fastchat/llm_judge/common.py:37: SyntaxWarning: invalid escape sequence '\['
+ 190 lm-sys/FastChat                               ELIGIBLE 
+ 191 alchaincyf/nuwa-skill                         rejected code lines 1643 < 5000
+ 192 virgiliojr94/book-to-skill                    ELIGIBLE 
+ 193 HKUDS/Vibe-Trading                            rejected repository size 105219 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 194 google/langextract                            ELIGIBLE 
+ 195 RVC-Project/Retrieval-based-Voice-Conversion-WebUI ELIGIBLE 
+ 196 stanfordnlp/dspy                              rejected repository size 188224 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 197 sgl-project/sglang                            rejected repository size 581560 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 198 sqlmapproject/sqlmap                          rejected licence 'NOASSERTION' not in the allowed list
+ 199 gto76/python-cheatsheet                       rejected licence None not in the allowed list
+ 200 PDFMathTranslate/PDFMathTranslate             rejected licence 'AGPL-3.0' not in the allowed list
+extras/scripts/generate_man_pages.py:24: SyntaxWarning: invalid escape sequence '\['
+extras/scripts/generate_man_pages.py:25: SyntaxWarning: invalid escape sequence '\['
+extras/scripts/generate_man_pages.py:26: SyntaxWarning: invalid escape sequence '\('
+extras/scripts/generate_man_pages.py:27: SyntaxWarning: invalid escape sequence '\('
+extras/scripts/generate_man_pages.py:28: SyntaxWarning: invalid escape sequence '\e'
+ 201 httpie/cli                                    ELIGIBLE 
+ 202 chatchat-space/Langchain-Chatchat             rejected repository size 144496 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 203 agentscope-ai/QwenPaw                         rejected repository size 153404 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 204 myshell-ai/OpenVoice                          rejected code lines 3114 < 5000
+ 205 khoj-ai/khoj                                  rejected licence 'AGPL-3.0' not in the allowed list
+ 206 mouredev/Hello-Python                         rejected code lines 1040 < 5000
+ 207 blakeblackshear/frigate                       rejected repository size 136655 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 208 xinntao/Real-ESRGAN                           rejected inactive: last push 2024-08-06
+ 209 Textualize/textual                            rejected repository size 496687 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 210 TencentARC/GFPGAN                             rejected licence 'NOASSERTION' not in the allowed list; inactive: last push 2024-07-26
+ 211 anthropics/knowledge-work-plugins             ELIGIBLE 
+ 212 LAION-AI/Open-Assistant                       rejected inactive: last push 2024-08-17
+ 213 huggingface/pytorch-image-models              ELIGIBLE 
+ 214 0voice/interview_internal_reference           rejected licence None not in the allowed list
+ 215 openai/gym                                    rejected licence 'NOASSERTION' not in the allowed list
+ 216 satwikkansal/wtfpython                        rejected licence 'WTFPL' not in the allowed list
+skills/hunting-for-living-off-the-land-binaries/scripts/process.py:298: SyntaxWarning: invalid escape sequence '\.'
+skills/hunting-for-living-off-the-land-binaries/scripts/process.py:320: SyntaxWarning: invalid escape sequence '\.'
+skills/analyzing-windows-amcache-artifacts/scripts/agent.py:20: SyntaxWarning: invalid escape sequence '\I'
+skills/analyzing-windows-amcache-artifacts/scripts/agent.py:21: SyntaxWarning: invalid escape sequence '\I'
+skills/analyzing-windows-amcache-artifacts/scripts/agent.py:22: SyntaxWarning: invalid escape sequence '\I'
+skills/analyzing-windows-amcache-artifacts/scripts/agent.py:23: SyntaxWarning: invalid escape sequence '\I'
+skills/implementing-api-threat-protection-with-apigee/scripts/agent.py:65: SyntaxWarning: invalid escape sequence '\s'
+skills/performing-ransomware-tabletop-exercise/scripts/agent.py:22: SyntaxWarning: invalid escape sequence '\s'
+ 217 mukul975/Anthropic-Cybersecurity-Skills       rejected code lines 223177 > 150000
+ 218 agentscope-ai/agentscope                      rejected code lines 319125 > 150000
+ 219 babysor/MockingBird                           rejected licence 'NOASSERTION' not in the allowed list
+ 220 microsoft/graphrag                            rejected repository size 209787 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 221 jax-ml/jax                                    rejected repository size 206733 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 222 ahujasid/mcp-for-blender                      rejected licence 'GPL-3.0' not in the allowed list
+plugins/hanlp_restful/hanlp_restful/__init__.py:383: SyntaxWarning: invalid escape sequence '\i'
+plugins/hanlp_restful/hanlp_restful/__init__.py:418: SyntaxWarning: invalid escape sequence '\i'
+hanlp/components/amr/seq2seq/dataset/tokenization_bart.py:571: SyntaxWarning: invalid escape sequence '\('
+hanlp/components/amr/seq2seq/dataset/tokenization_t5.py:566: SyntaxWarning: invalid escape sequence '\('
+hanlp/components/amr/amrbart/model_interface/tokenization_bart.py:390: SyntaxWarning: invalid escape sequence '\('
+ 223 hankcs/HanLP                                  ELIGIBLE 
+ 224 MetaCubeX/mihomo                              rejected measurement error: tarball download failed: gh: Server Error (HTTP 502)
+
+ 225 dgtlmoon/changedetection.io                   rejected repository size 123296 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 226 NandhaKishorM/laya                            ELIGIBLE 
+ 227 kovidgoyal/kitty                              rejected licence 'GPL-3.0' not in the allowed list
+ 228 google-research/timesfm                       ELIGIBLE 
+ 229 XingangPan/DragGAN                            rejected licence 'NOASSERTION' not in the allowed list; inactive: last push 2024-05-18
+ 230 geekcomputers/Python                          ELIGIBLE 
+ 231 ocrmypdf/OCRmyPDF                             rejected licence 'MPL-2.0' not in the allowed list
+ 232 fxsjy/jieba                                   rejected inactive: last push 2024-08-21
+ 233 CloakHQ/CloakBrowser                          ELIGIBLE 
+ 234 facebookresearch/detectron2                   ELIGIBLE 
+ 235 huggingface/diffusers                         rejected repository size 117123 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 236 OpenBMB/ChatDev                               rejected repository size 391601 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 237 davila7/claude-code-templates                 rejected repository size 329489 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 238 python-poetry/poetry                          ELIGIBLE 
+ 239 lllyasviel/ControlNet                         rejected inactive: last push 2024-02-25
+ 240 explosion/spaCy                               rejected repository size 204468 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 241 tinygrad/tinygrad                             rejected repository size 142519 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 242 nicolargo/glances                             rejected licence 'NOASSERTION' not in the allowed list
+ 243 AgriciDaniel/claude-seo                       ELIGIBLE 
+ 244 testerSunshine/12306                          rejected code lines 3748 < 5000
+ 245 fishaudio/fish-speech                         rejected licence 'NOASSERTION' not in the allowed list
+ 246 chenfei-wu/TaskMatrix                         rejected licence 'NOASSERTION' not in the allowed list; inactive: last push 2024-01-06
+ 247 0xAX/linux-insides                            rejected licence 'NOASSERTION' not in the allowed list
+ 248 topoteretes/cognee                            rejected repository size 304941 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+ 249 Pythagora-io/gpt-pilot                        rejected licence 'NOASSERTION' not in the allowed list
+ 250 onyx-dot-app/onyx                             rejected licence 'NOASSERTION' not in the allowed list
+ 251 numpy/numpy                                   rejected licence 'NOASSERTION' not in the allowed list
+ 252 shadowsocks/shadowsocks                       rejected licence None not in the allowed list; inactive: last push 2024-04-01
+ 253 XX-net/XX-Net                                 rejected licence None not in the allowed list
+ 254 eriklindernoren/ML-From-Scratch               rejected inactive: last push 2023-10-15
+ 255 certbot/certbot                               rejected licence 'NOASSERTION' not in the allowed list
+ 256 getzep/graphiti                               ELIGIBLE 
+ 257 hsliuping/TradingAgents-CN                    rejected licence 'NOASSERTION' not in the allowed list
+ 258 open-mmlab/mmdetection                        rejected inactive: last push 2024-08-21
+ 259 ScrapeGraphAI/Scrapegraph-ai                  ELIGIBLE 
+ 260 baidu/Unlimited-OCR                           rejected code lines 549 < 5000

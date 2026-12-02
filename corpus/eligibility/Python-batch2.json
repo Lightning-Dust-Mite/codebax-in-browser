@@ -1,0 +1,3258 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1 step 3",
+ "language": "Python",
+ "date": "2026-12-02",
+ "scc_version": "scc version 3.1.0",
+ "ranking_file": "corpus/candidates/ranking-Python.json",
+ "start": 60,
+ "count": 200,
+ "results": [
+  {
+   "rank": 61,
+   "id": 725205304,
+   "full_name": "unslothai/unsloth",
+   "stars": 80610,
+   "size_kb": 820621,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 820621 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 62,
+   "id": 222751131,
+   "full_name": "Asabeneh/30-Days-Of-Python",
+   "stars": 79995,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 63,
+   "id": 1140843380,
+   "full_name": "mvanhorn/last30days-skill",
+   "stars": 79083,
+   "size_kb": 59485,
+   "pinned_sha": "d82c139d808e7bf707c77253cc3b90a040f3764a",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 119333,
+   "files_counted": 163,
+   "parsed": 163,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "5ca4829be43eb2a4db5ff5fa4a3f65d6b9a93c40",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 64,
+   "id": 1032808806,
+   "full_name": "usestrix/strix",
+   "stars": 78634,
+   "size_kb": 19058,
+   "pinned_sha": "e458d8a76152c34f35965326cf484f7803be923f",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 80310,
+   "files_counted": 265,
+   "parsed": 265,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "81ac98e8b97a3e941cf5c35388ca694f9e2a5558",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 65,
+   "id": 81598961,
+   "full_name": "python/cpython",
+   "stars": 78529,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 66,
+   "id": 51117837,
+   "full_name": "tensorflow/models",
+   "stars": 77632,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 67,
+   "id": 646410686,
+   "full_name": "hiyouga/LlamaFactory",
+   "stars": 76350,
+   "size_kb": 14401,
+   "pinned_sha": "c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 56756,
+   "files_counted": 333,
+   "parsed": 333,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "17024ebc1a41c83db110b7b2460b973ffb8ee977",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 68,
+   "id": 323048702,
+   "full_name": "openbq-org/OpenBB",
+   "stars": 75989,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 69,
+   "id": 1136666433,
+   "full_name": "blader/humanizer",
+   "stars": 75985,
+   "size_kb": 276,
+   "pinned_sha": "a32f24407364c74c812b43c15926d638bee1e072",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 153,
+   "files_counted": 1,
+   "parsed": 1,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 153 < 5000"
+   ]
+  },
+  {
+   "rank": 70,
+   "id": 1144520675,
+   "full_name": "Alishahryar1/free-claude-code",
+   "stars": 75788,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 71,
+   "id": 39464018,
+   "full_name": "apache/superset",
+   "stars": 75771,
+   "size_kb": 1601719,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1601719 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 72,
+   "id": 1131513930,
+   "full_name": "ZhuLinsen/daily_stock_analysis",
+   "stars": 75654,
+   "size_kb": 126799,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 126799 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 73,
+   "id": 596892,
+   "full_name": "pallets/flask",
+   "stars": 75377,
+   "size_kb": 12227,
+   "pinned_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 15737,
+   "files_counted": 83,
+   "parsed": 83,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.txt"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "33850c0ebd23ae615e6823993d441f46d80b1ff0",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 74,
+   "id": 21872392,
+   "full_name": "josephmisiti/awesome-machine-learning",
+   "stars": 74951,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 75,
+   "id": 834369920,
+   "full_name": "jingyaogong/minimind",
+   "stars": 74400,
+   "size_kb": 39574,
+   "pinned_sha": "96de8920ad12d888fb5c1c8ab4a42065f4c2ed98",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 4384,
+   "files_counted": 22,
+   "parsed": 22,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 4384 < 5000"
+   ]
+  },
+  {
+   "rank": 76,
+   "id": 1185389803,
+   "full_name": "ai-job-search-dev/ai-job-search",
+   "stars": 74225,
+   "size_kb": 6426,
+   "pinned_sha": "98dbac6ef71d7c7353cd854695d2b393c4179a3e",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 22160,
+   "files_counted": 91,
+   "parsed": 91,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "c66d599d7530ef6708aa107ffd2c3e0ed5af9478",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 77,
+   "id": 976921297,
+   "full_name": "asgeirtj/system_prompts_leaks",
+   "stars": 73920,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'CC0-1.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 78,
+   "id": 651517185,
+   "full_name": "NanmiCoder/MediaCrawler",
+   "stars": 72057,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 79,
+   "id": 616372661,
+   "full_name": "binary-husky/gpt_academic",
+   "stars": 71746,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 80,
+   "id": 3638964,
+   "full_name": "ansible/ansible",
+   "stars": 71687,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 81,
+   "id": 660551251,
+   "full_name": "FoundationAgents/MetaGPT",
+   "stars": 71550,
+   "size_kb": 184037,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 184037 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 82,
+   "id": 826168160,
+   "full_name": "docling-project/docling",
+   "stars": 71301,
+   "size_kb": 505874,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 505874 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 83,
+   "id": 656099147,
+   "full_name": "mem0ai/mem0",
+   "stars": 69909,
+   "size_kb": 70453,
+   "pinned_sha": "cae3d8cda89437863e047a311688d7f44cceef60",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 115171,
+   "files_counted": 421,
+   "parsed": 421,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "2b82ff695fd1596eb1d31bbb5210ef7ee46fca96",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 84,
+   "id": 1176011916,
+   "full_name": "HKUDS/CLI-Anything",
+   "stars": 69555,
+   "size_kb": 42161,
+   "pinned_sha": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 266184,
+   "files_counted": 1199,
+   "parsed": 1198,
+   "parse_rate": 0.9992,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [
+    "audacity/agent-harness/cli_anything/audacity/utils/file_io.py"
+   ],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 266184 > 150000"
+   ]
+  },
+  {
+   "rank": 85,
+   "id": 843222,
+   "full_name": "scikit-learn/scikit-learn",
+   "stars": 68428,
+   "size_kb": 188692,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 188692 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 86,
+   "id": 290091948,
+   "full_name": "labmlai/annotated_deep_learning_paper_implementations",
+   "stars": 67816,
+   "size_kb": 156337,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 156337 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 87,
+   "id": 620936652,
+   "full_name": "xtekky/gpt4free",
+   "stars": 67147,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 88,
+   "id": 529502,
+   "full_name": "scrapy/scrapy",
+   "stars": 65735,
+   "size_kb": 33724,
+   "pinned_sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 97924,
+   "files_counted": 557,
+   "parsed": 557,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "5c13be380afe5829b456197c01a611d7f204b3a8",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 89,
+   "id": 582822129,
+   "full_name": "karpathy/nanoGPT",
+   "stars": 65263,
+   "size_kb": 981,
+   "pinned_sha": "3adf61e154c3fe3fca428ad6bc3818b27a3b8291",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 929,
+   "files_counted": 15,
+   "parsed": 15,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "*.ipynb"
+   ],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 929 < 5000"
+   ]
+  },
+  {
+   "rank": 90,
+   "id": 71948498,
+   "full_name": "localstack/localstack",
+   "stars": 65098,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 91,
+   "id": 1124219907,
+   "full_name": "HKUDS/DeepTutor",
+   "stars": 64963,
+   "size_kb": 293853,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 293853 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 92,
+   "id": 896144595,
+   "full_name": "virattt/ai-hedge-fund",
+   "stars": 64939,
+   "size_kb": 4552,
+   "pinned_sha": "5c553b5222044f6a5527bd377b4104c50ee0ad28",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19881,
+   "files_counted": 130,
+   "parsed": 130,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "0c595638f5e3e2c6de0bfe6ca06773d7384cc3ea",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 93,
+   "id": 1086419061,
+   "full_name": "hindsightai/hindsight",
+   "stars": 64494,
+   "size_kb": 869950,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 869950 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 94,
+   "id": 33015583,
+   "full_name": "keras-team/keras",
+   "stars": 64464,
+   "size_kb": 59909,
+   "pinned_sha": "388660baa97aabe0b03e223f7917d6c199a5dd0e",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 286528,
+   "files_counted": 1003,
+   "parsed": 1003,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 286528 > 150000"
+   ]
+  },
+  {
+   "rank": 95,
+   "id": 743230067,
+   "full_name": "bilibili/GPT-SoVITS",
+   "stars": 64363,
+   "size_kb": 14906,
+   "pinned_sha": "6d51ffceafbf240145619af4c92408a6e54b7924",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 42434,
+   "files_counted": 179,
+   "parsed": 179,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "6e05506a853af1ec688cdbaa7304e7144a927f8c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 96,
+   "id": 671269505,
+   "full_name": "BerriAI/litellm",
+   "stars": 64290,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 97,
+   "id": 74627617,
+   "full_name": "commaai/openpilot",
+   "stars": 64281,
+   "size_kb": 1459735,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1459735 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 98,
+   "id": 535360445,
+   "full_name": "ultralytics/ultralytics",
+   "stars": 63909,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 99,
+   "id": 1238120057,
+   "full_name": "ayghri/i-have-adhd",
+   "stars": 63392,
+   "size_kb": 652,
+   "pinned_sha": "08ef2113990e2578f5f3097763211f0d53dc0f87",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 2926,
+   "files_counted": 11,
+   "parsed": 11,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 2926 < 5000"
+   ]
+  },
+  {
+   "rank": 100,
+   "id": 1423101235,
+   "full_name": "Gathin23/cleanyourtv",
+   "stars": 62458,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 101,
+   "id": 680120071,
+   "full_name": "microsoft/autogen",
+   "stars": 61964,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'CC-BY-4.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 102,
+   "id": 571186647,
+   "full_name": "pathwaycom/pathway",
+   "stars": 61933,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 103,
+   "id": 1141782198,
+   "full_name": "jamiepine/voicebox",
+   "stars": 61663,
+   "size_kb": 103835,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 103835 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 104,
+   "id": 710601088,
+   "full_name": "crewAIInc/crewAI",
+   "stars": 61420,
+   "size_kb": 310414,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 310414 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 105,
+   "id": 1075431749,
+   "full_name": "karpathy/nanochat",
+   "stars": 61034,
+   "size_kb": 2520,
+   "pinned_sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 6574,
+   "files_counted": 36,
+   "parsed": 36,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "3a5e0bc50b123f37220f1ace6813f080455d19f3",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 106,
+   "id": 1201656210,
+   "full_name": "MemPalace/mempalace",
+   "stars": 60787,
+   "size_kb": 35477,
+   "pinned_sha": "977ff12da821773160e4427abe24296ea9b7abeb",
+   "default_branch": "develop",
+   "pinned_on": "2026-12-02",
+   "code_lines": 244288,
+   "files_counted": 531,
+   "parsed": 531,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 244288 > 150000"
+   ]
+  },
+  {
+   "rank": 107,
+   "id": 1053118194,
+   "full_name": "bojieli/ai-agent-book",
+   "stars": 60567,
+   "size_kb": 846930,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 846930 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 108,
+   "id": 188660663,
+   "full_name": "CorentinJ/Real-Time-Voice-Cloning",
+   "stars": 60258,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 109,
+   "id": 601538369,
+   "full_name": "meta-llama/llama",
+   "stars": 59646,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 110,
+   "id": 1167300963,
+   "full_name": "Imbad0202/academic-research-skills",
+   "stars": 59310,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 111,
+   "id": 1079456184,
+   "full_name": "K-Dense-AI/scientific-agent-skills",
+   "stars": 59219,
+   "size_kb": 471670,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 471670 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 112,
+   "id": 969302809,
+   "full_name": "hesreallyhim/awesome-claude-code",
+   "stars": 59205,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 113,
+   "id": 943934999,
+   "full_name": "FoundationAgents/OpenManus",
+   "stars": 59068,
+   "size_kb": 4665,
+   "pinned_sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 10531,
+   "files_counted": 90,
+   "parsed": 90,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "d028e64a9898f39dacd3075323d29e82c2cdca2c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 114,
+   "id": 668195240,
+   "full_name": "pathwaycom/serviette",
+   "stars": 58652,
+   "size_kb": 67886,
+   "pinned_sha": "53c6382ba8587b232cd9f3be5f316141b136b700",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19155,
+   "files_counted": 102,
+   "parsed": 102,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "e26f857c87238b9947381fab301fde451d380a41",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 115,
+   "id": 264818686,
+   "full_name": "ultralytics/yolov5",
+   "stars": 58341,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 116,
+   "id": 220809393,
+   "full_name": "Textualize/rich",
+   "stars": 57966,
+   "size_kb": 50673,
+   "pinned_sha": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 47865,
+   "files_counted": 212,
+   "parsed": 212,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "7a5d8184e801ad3c6dce8e847b44e79bc45bc67e",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 117,
+   "id": 635240594,
+   "full_name": "zylon-ai/private-gpt",
+   "stars": 57671,
+   "size_kb": 227114,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 227114 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 118,
+   "id": 1044296738,
+   "full_name": "microsoft/VibeVoice",
+   "stars": 57662,
+   "size_kb": 216545,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 216545 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 119,
+   "id": 114747226,
+   "full_name": "deepfakes/faceswap",
+   "stars": 57642,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 120,
+   "id": 91629816,
+   "full_name": "freqtrade/freqtrade",
+   "stars": 57458,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 121,
+   "id": 983345476,
+   "full_name": "Zie619/n8n-workflows",
+   "stars": 57360,
+   "size_kb": 52547,
+   "pinned_sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 6699,
+   "files_counted": 14,
+   "parsed": 14,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "9f681d3dbd7cf34514dcbdb03ff0379cb718ccb2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 122,
+   "id": 83844720,
+   "full_name": "ageitgey/face_recognition",
+   "stars": 56924,
+   "size_kb": 103973,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 103973 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 123,
+   "id": 5483330,
+   "full_name": "soimort/you-get",
+   "stars": 56843,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 124,
+   "id": 19745004,
+   "full_name": "odoo/odoo",
+   "stars": 56258,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 125,
+   "id": 965615190,
+   "full_name": "bmad-code-org/BMAD-METHOD",
+   "stars": 56030,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 126,
+   "id": 1219596233,
+   "full_name": "Yuan1z0825/nature-skills",
+   "stars": 55804,
+   "size_kb": 45514,
+   "pinned_sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 45966,
+   "files_counted": 226,
+   "parsed": 226,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "521744850c6058fdc3b89cfa9400e067a5876827",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 127,
+   "id": 634224458,
+   "full_name": "AntonOsika/gpt-engineer",
+   "stars": 54930,
+   "size_kb": 20474,
+   "pinned_sha": "a90fcd543eedcc0ff2c34561bc0785d2ba83c47e",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 8971,
+   "files_counted": 84,
+   "parsed": 84,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "f8f992098a1e8d01255b6a04da5c23b73a0cfc23",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 128,
+   "id": 1362490,
+   "full_name": "psf/requests",
+   "stars": 54841,
+   "size_kb": 13640,
+   "pinned_sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 10742,
+   "files_counted": 37,
+   "parsed": 37,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "e7615cbc6b4af5985c4e0d4848a426e2d35f79c3",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 129,
+   "id": 676676006,
+   "full_name": "lllyasviel/Fooocus",
+   "stars": 54015,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 130,
+   "id": 560704231,
+   "full_name": "run-llama/llama_index",
+   "stars": 53099,
+   "size_kb": 560219,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 560219 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 131,
+   "id": 773286980,
+   "full_name": "xai-org/grok-1",
+   "stars": 52257,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-08-30"
+   ]
+  },
+  {
+   "rank": 132,
+   "id": 571613891,
+   "full_name": "roboflow/supervision",
+   "stars": 51774,
+   "size_kb": 5278066,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 5278066 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 133,
+   "id": 45723377,
+   "full_name": "charlax/professional-programming",
+   "stars": 51715,
+   "size_kb": 5097,
+   "pinned_sha": "b1813b88f595f9a29031f46b3ddd31e3f0c34e1f",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 50,
+   "files_counted": 3,
+   "parsed": 3,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 50 < 5000"
+   ]
+  },
+  {
+   "rank": 134,
+   "id": 287463830,
+   "full_name": "microsoft/qlib",
+   "stars": 50762,
+   "size_kb": 18503,
+   "pinned_sha": "54355232463878d2eebb91fe0ee5fa7fa1f5976c",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 64033,
+   "files_counted": 349,
+   "parsed": 349,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "16cd2df192e1a25ac7a5558c2dd78e465911f22a",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 135,
+   "id": 858127,
+   "full_name": "pandas-dev/pandas",
+   "stars": 50707,
+   "size_kb": 427449,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 427449 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 136,
+   "id": 1134426800,
+   "full_name": "sickn33/agentic-awesome-skills",
+   "stars": 50692,
+   "size_kb": 513995,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 513995 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 137,
+   "id": 1147094660,
+   "full_name": "HKUDS/nanobot",
+   "stars": 50490,
+   "size_kb": 92376,
+   "pinned_sha": "9b9b2d12dd46085b045ed9514f7bc3bcd8fa886e",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 353281,
+   "files_counted": 1108,
+   "parsed": 1108,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 353281 > 150000"
+   ]
+  },
+  {
+   "rank": 138,
+   "id": 638629097,
+   "full_name": "Aider-AI/aider",
+   "stars": 50341,
+   "size_kb": 140356,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 140356 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 139,
+   "id": 474839179,
+   "full_name": "hiroi-sora/Umi-OCR",
+   "stars": 49147,
+   "size_kb": 281373,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 281373 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 140,
+   "id": 1100776768,
+   "full_name": "anthropics/claude-plugins-official",
+   "stars": 48930,
+   "size_kb": 21215,
+   "pinned_sha": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 82513,
+   "files_counted": 239,
+   "parsed": 239,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "4ca561fb8532594e7a5faef945e85096fcec0616",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 141,
+   "id": 458648791,
+   "full_name": "paperless-ngx/paperless-ngx",
+   "stars": 48862,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 142,
+   "id": 819554665,
+   "full_name": "exo-explore/exo",
+   "stars": 48679,
+   "size_kb": 43669,
+   "pinned_sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 104622,
+   "files_counted": 550,
+   "parsed": 550,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "a21f59ff459c62933832638df628e457030e4970",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 143,
+   "id": 266417772,
+   "full_name": "SimplifyJobs/Summer2027-Internships",
+   "stars": 48525,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 144,
+   "id": 1011567289,
+   "full_name": "shiyu-coder/Kronos",
+   "stars": 48376,
+   "size_kb": 9539,
+   "pinned_sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 8780,
+   "files_counted": 30,
+   "parsed": 30,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "d2c2aae32ed22541fec9b54e6a7219e98447e7c2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 145,
+   "id": 522158088,
+   "full_name": "zhayujie/CowAgent",
+   "stars": 48171,
+   "size_kb": 27282,
+   "pinned_sha": "e8e40bbf1c576cea6144dd3fb0a179dd89010956",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 224427,
+   "files_counted": 1272,
+   "parsed": 1272,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 224427 > 150000"
+   ]
+  },
+  {
+   "rank": 146,
+   "id": 575865240,
+   "full_name": "AstrBotDevs/AstrBot",
+   "stars": 47829,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 147,
+   "id": 33884891,
+   "full_name": "apache/airflow",
+   "stars": 47795,
+   "size_kb": 838257,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 838257 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 148,
+   "id": 1092047360,
+   "full_name": "luongnv89/claude-howto",
+   "stars": 47774,
+   "size_kb": 19132,
+   "pinned_sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 10460,
+   "files_counted": 38,
+   "parsed": 38,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "7db5ade777a983a86279b8d45d468a81531453df",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 149,
+   "id": 580642043,
+   "full_name": "oobabooga/textgen",
+   "stars": 47757,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 150,
+   "id": 40416236,
+   "full_name": "minimaxir/big-list-of-naughty-strings",
+   "stars": 47719,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-04-18"
+   ]
+  },
+  {
+   "rank": 151,
+   "id": 1222527844,
+   "full_name": "ifixai-ai/iFixAi",
+   "stars": 47617,
+   "size_kb": 30723,
+   "pinned_sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 143115,
+   "files_counted": 695,
+   "parsed": 695,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "15d997eb92926439d34e846c456f5019913caeb6",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 152,
+   "id": 188700274,
+   "full_name": "9001/copyparty",
+   "stars": 47521,
+   "size_kb": 9775,
+   "pinned_sha": "a0a2d5211d7196c5fdc485a58b3e4fb94aa0b177",
+   "default_branch": "hovudstraum",
+   "pinned_on": "2026-12-02",
+   "code_lines": 54562,
+   "files_counted": 157,
+   "parsed": 157,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "764621e1f81ee4da248d40867520863bdbaf0aad",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 153,
+   "id": 519832,
+   "full_name": "mitmproxy/mitmproxy",
+   "stars": 47290,
+   "size_kb": 70712,
+   "pinned_sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 81441,
+   "files_counted": 589,
+   "parsed": 589,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "mitmproxy/tools/web/static/**/*"
+   ],
+   "unparsed_sample": [],
+   "root_commit": "cb0e3287090786fad566feb67ac07b8ef361b2c3",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 154,
+   "id": 204086862,
+   "full_name": "streamlit/streamlit",
+   "stars": 46594,
+   "size_kb": 1295092,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1295092 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 155,
+   "id": 31522041,
+   "full_name": "vnpy/vnpy",
+   "stars": 46584,
+   "size_kb": 334536,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 334536 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 156,
+   "id": 265612440,
+   "full_name": "coqui-ai/TTS",
+   "stars": 46293,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'MPL-2.0' not in the allowed list",
+    "inactive: last push 2024-08-16"
+   ]
+  },
+  {
+   "rank": 157,
+   "id": 98029592,
+   "full_name": "ziishaned/learn-regex",
+   "stars": 46028,
+   "size_kb": 1119,
+   "pinned_sha": "a59935386ec3134194d35c479d529df7e94dba28",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 49,
+   "files_counted": 1,
+   "parsed": 1,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 49 < 5000"
+   ]
+  },
+  {
+   "rank": 158,
+   "id": 873328,
+   "full_name": "getsentry/sentry",
+   "stars": 45913,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 159,
+   "id": 676672661,
+   "full_name": "langchain-ai/langgraph",
+   "stars": 45682,
+   "size_kb": 535745,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 535745 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 160,
+   "id": 91253698,
+   "full_name": "ccxt/ccxt",
+   "stars": 45059,
+   "size_kb": 9060308,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 9060308 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 161,
+   "id": 1061041576,
+   "full_name": "p-e-w/heretic",
+   "stars": 44825,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 162,
+   "id": 71932349,
+   "full_name": "ray-project/ray",
+   "stars": 44434,
+   "size_kb": 883047,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 883047 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 163,
+   "id": 162405963,
+   "full_name": "gradio-app/gradio",
+   "stars": 44217,
+   "size_kb": 142630,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 142630 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 164,
+   "id": 1057664813,
+   "full_name": "OpenBMB/VoxCPM",
+   "stars": 43463,
+   "size_kb": 4267,
+   "pinned_sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 11427,
+   "files_counted": 53,
+   "parsed": 53,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "272b8ffbf660b0cfd07e20fdef538f335a4f92ca",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 165,
+   "id": 235860204,
+   "full_name": "deepspeedai/DeepSpeed",
+   "stars": 43385,
+   "size_kb": 254792,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 254792 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 166,
+   "id": 488641606,
+   "full_name": "agno-agi/agno",
+   "stars": 43359,
+   "size_kb": 344969,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 344969 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 167,
+   "id": 265122478,
+   "full_name": "ManimCommunity/manim",
+   "stars": 43211,
+   "size_kb": 51671,
+   "pinned_sha": "637c86fd63af247eee6adde55fb9280a8e2ac422",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 94485,
+   "files_counted": 407,
+   "parsed": 407,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE",
+    "LICENSE.community"
+   ],
+   "gitattributes_patterns": [
+    "manim/grpc/gen/**"
+   ],
+   "unparsed_sample": [],
+   "root_commit": "d5fbf1b3b4c7f4040f049ea683610eeae864618c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 168,
+   "id": 4578002,
+   "full_name": "faif/python-patterns",
+   "stars": 43128,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 169,
+   "id": 1025856648,
+   "full_name": "wshobson/agents",
+   "stars": 43123,
+   "size_kb": 6708,
+   "pinned_sha": "c96b5f6552dba32e4492307493ee613581430715",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 20237,
+   "files_counted": 118,
+   "parsed": 118,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "3e410e11567c5184af65336ae17910a5b3851f33",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 170,
+   "id": 1128123594,
+   "full_name": "volcengine/OpenViking",
+   "stars": 43116,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 171,
+   "id": 237791077,
+   "full_name": "mingrammer/diagrams",
+   "stars": 42840,
+   "size_kb": 78368,
+   "pinned_sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 9017,
+   "files_counted": 272,
+   "parsed": 272,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "b384b723b38183efc5f3b9681d1361f74216d573",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 172,
+   "id": 822604462,
+   "full_name": "666ghj/BettaFish",
+   "stars": 42822,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-2.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 173,
+   "id": 83119431,
+   "full_name": "apachecn/ailearning",
+   "stars": 42649,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list",
+    "inactive: last push 2024-11-12"
+   ]
+  },
+  {
+   "rank": 174,
+   "id": 125266328,
+   "full_name": "psf/black",
+   "stars": 42247,
+   "size_kb": 9172,
+   "pinned_sha": "70fef343170b74d2984c372f4ec221c4fe6c859e",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 135508,
+   "files_counted": 451,
+   "parsed": 431,
+   "parse_rate": 0.9557,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [
+    "tests/data/miscellaneous/python2_detection.py",
+    "tests/data/miscellaneous/async_as_identifier.py",
+    "tests/data/miscellaneous/invalid_header.py",
+    "tests/data/miscellaneous/pattern_matching_invalid.py",
+    "tests/data/cases/tstring_prefix_stable.py",
+    "tests/data/cases/python315.py",
+    "tests/data/cases/pep_750.py",
+    "tests/data/cases/t_docstring.py",
+    "tests/data/cases/pep_572_do_not_remove_parens.py",
+    "tests/data/cases/preview_type_param_defaults_string_split.py"
+   ],
+   "root_commit": "e74117f172e29e8a980e2c9de929ad50d3769150",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 175,
+   "id": 90563585,
+   "full_name": "chubin/cheat.sh",
+   "stars": 41896,
+   "size_kb": 4715,
+   "pinned_sha": "06af0000259bde1a347da368225c5962d7ffed3e",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 5339,
+   "files_counted": 43,
+   "parsed": 43,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "4c0bd4aee38555073bdb79a0ae5db47f5850944f",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 176,
+   "id": 1864233,
+   "full_name": "frappe/erpnext",
+   "stars": 41787,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 177,
+   "id": 1165056385,
+   "full_name": "anthropics/financial-services",
+   "stars": 41637,
+   "size_kb": 936,
+   "pinned_sha": "18162e3e891fc005e5e44523e392e73a1a202da8",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 2318,
+   "files_counted": 17,
+   "parsed": 17,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 2318 < 5000"
+   ]
+  },
+  {
+   "rank": 178,
+   "id": 275386910,
+   "full_name": "soxoj/maigret",
+   "stars": 41502,
+   "size_kb": 40850,
+   "pinned_sha": "7ff6b17d46ec233f87eb590561cac775edd3a71a",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 25618,
+   "files_counted": 105,
+   "parsed": 105,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "ac0be37480dc0e90b5bd08f789acaf8b717a9a98",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 179,
+   "id": 422274596,
+   "full_name": "hpcaitech/ColossalAI",
+   "stars": 41431,
+   "size_kb": 69115,
+   "pinned_sha": "da3df39e66ed7053cc9e7dc89f4f1b3990acbfe0",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 266337,
+   "files_counted": 1898,
+   "parsed": 1898,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 266337 > 150000"
+   ]
+  },
+  {
+   "rank": 180,
+   "id": 235901813,
+   "full_name": "PostHog/posthog",
+   "stars": 41292,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 181,
+   "id": 712111618,
+   "full_name": "datalab-to/marker",
+   "stars": 41151,
+   "size_kb": 24147,
+   "pinned_sha": "4c67bd3cdd1108e1018d64a834b97f6b5c4b17e8",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19541,
+   "files_counted": 182,
+   "parsed": 182,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "a5c1c2e2c5a6e4ba8f7f589c97d29c6d7c20e064",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 182,
+   "id": 866513204,
+   "full_name": "HKUDS/LightRAG",
+   "stars": 40983,
+   "size_kb": 134648,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 134648 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 183,
+   "id": 906251482,
+   "full_name": "ashishpatel26/500-AI-Agents-Projects",
+   "stars": 40930,
+   "size_kb": 1941,
+   "pinned_sha": "e48f78ccf182746d4f01e2093fe2ccd884269656",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 2591,
+   "files_counted": 25,
+   "parsed": 25,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 2591 < 5000"
+   ]
+  },
+  {
+   "rank": 184,
+   "id": 958531089,
+   "full_name": "VectifyAI/PageIndex",
+   "stars": 40862,
+   "size_kb": 33730,
+   "pinned_sha": "01e1ef370cc7441ae6a4ee7fdc22b672a0005dd6",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 53724,
+   "files_counted": 117,
+   "parsed": 117,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "*.ipynb"
+   ],
+   "unparsed_sample": [],
+   "root_commit": "6f43b477d386796b39323de98125f8998b3f73db",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 185,
+   "id": 613349035,
+   "full_name": "zai-org/ChatGLM-6B",
+   "stars": 40824,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-06-27"
+   ]
+  },
+  {
+   "rank": 186,
+   "id": 357241735,
+   "full_name": "searxng/searxng",
+   "stars": 40082,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 187,
+   "id": 806709826,
+   "full_name": "2noise/ChatTTS",
+   "stars": 40057,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 188,
+   "id": 154747577,
+   "full_name": "google-research/bert",
+   "stars": 40017,
+   "size_kb": 317,
+   "pinned_sha": "eedf5716ce1268e56f0a50264a88cafad334ac61",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 5209,
+   "files_counted": 13,
+   "parsed": 13,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "f7c3e8c001c184d3db5ef1ecadd3443276433421",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 189,
+   "id": 70905478,
+   "full_name": "floodsung/Deep-Learning-Papers-Reading-Roadmap",
+   "stars": 39605,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list",
+    "inactive: last push 2022-11-27"
+   ]
+  },
+  {
+   "rank": 190,
+   "id": 615882673,
+   "full_name": "lm-sys/FastChat",
+   "stars": 39550,
+   "size_kb": 35323,
+   "pinned_sha": "587d5cfa1609a43d192cedb8441cac3c17db105d",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 31209,
+   "files_counted": 148,
+   "parsed": 148,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "a09853f6ebd685fdbb6fa7ff803a4f0cfa9082b3",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 191,
+   "id": 1201730379,
+   "full_name": "alchaincyf/nuwa-skill",
+   "stars": 39511,
+   "size_kb": 50590,
+   "pinned_sha": "8944932e35597bbcaf52b807e506c3900d0557c1",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1643,
+   "files_counted": 7,
+   "parsed": 7,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1643 < 5000"
+   ]
+  },
+  {
+   "rank": 192,
+   "id": 1226123343,
+   "full_name": "virgiliojr94/book-to-skill",
+   "stars": 39486,
+   "size_kb": 2810,
+   "pinned_sha": "b4af10bce50fdbcc996e02a7e86c6b3c39e0a6d2",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 6721,
+   "files_counted": 26,
+   "parsed": 26,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "7295b94e0d468d841ca71a88f5e099a56dce02c3",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 193,
+   "id": 1198306812,
+   "full_name": "HKUDS/Vibe-Trading",
+   "stars": 39454,
+   "size_kb": 105219,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 105219 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 194,
+   "id": 1016323751,
+   "full_name": "google/langextract",
+   "stars": 39434,
+   "size_kb": 13334,
+   "pinned_sha": "e086340b154a7f377946f6ca1679b518a588b15a",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 41188,
+   "files_counted": 96,
+   "parsed": 96,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "04b72333a09de4fe25c73dae35faa2f820914b9f",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 195,
+   "id": 619521008,
+   "full_name": "RVC-Project/Retrieval-based-Voice-Conversion-WebUI",
+   "stars": 39422,
+   "size_kb": 15453,
+   "pinned_sha": "81eed5e8f68b6bed1789f682fe78cdd324495afc",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 32525,
+   "files_counted": 130,
+   "parsed": 130,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "20334077dad85058a258e61e2a4c0abf6817dc9a",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 196,
+   "id": 587050620,
+   "full_name": "stanfordnlp/dspy",
+   "stars": 39338,
+   "size_kb": 188224,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 188224 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 197,
+   "id": 740303686,
+   "full_name": "sgl-project/sglang",
+   "stars": 39278,
+   "size_kb": 581560,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 581560 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 198,
+   "id": 4793392,
+   "full_name": "sqlmapproject/sqlmap",
+   "stars": 39103,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 199,
+   "id": 118861276,
+   "full_name": "gto76/python-cheatsheet",
+   "stars": 39042,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 200,
+   "id": 853189791,
+   "full_name": "PDFMathTranslate/PDFMathTranslate",
+   "stars": 38815,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 201,
+   "id": 3544424,
+   "full_name": "httpie/cli",
+   "stars": 38791,
+   "size_kb": 6925,
+   "pinned_sha": "5b604c37c6c67e18e7c3e9aee6c88a8c22b98345",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 15895,
+   "files_counted": 133,
+   "parsed": 133,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "b966efa17d837dc62c23d5f8064e184e22b14c2e",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 202,
+   "id": 621799276,
+   "full_name": "chatchat-space/Langchain-Chatchat",
+   "stars": 38710,
+   "size_kb": 144496,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 144496 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 203,
+   "id": 1165324947,
+   "full_name": "agentscope-ai/QwenPaw",
+   "stars": 38390,
+   "size_kb": 153404,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 153404 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 204,
+   "id": 725089041,
+   "full_name": "myshell-ai/OpenVoice",
+   "stars": 38369,
+   "size_kb": 3944,
+   "pinned_sha": "74a1d147b17a8c3092dd5430504bd83ef6c7eb23",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 3114,
+   "files_counted": 17,
+   "parsed": 17,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 3114 < 5000"
+   ]
+  },
+  {
+   "rank": 205,
+   "id": 396569538,
+   "full_name": "khoj-ai/khoj",
+   "stars": 38321,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 206,
+   "id": 520969009,
+   "full_name": "mouredev/Hello-Python",
+   "stars": 38171,
+   "size_kb": 5715,
+   "pinned_sha": "55e1bb457840762b6589ab50a66e605a2cea6457",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1040,
+   "files_counted": 36,
+   "parsed": 36,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1040 < 5000"
+   ]
+  },
+  {
+   "rank": 207,
+   "id": 167694194,
+   "full_name": "blakeblackshear/frigate",
+   "stars": 38123,
+   "size_kb": 136655,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 136655 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 208,
+   "id": 387326890,
+   "full_name": "xinntao/Real-ESRGAN",
+   "stars": 37836,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-08-06"
+   ]
+  },
+  {
+   "rank": 209,
+   "id": 355959597,
+   "full_name": "Textualize/textual",
+   "stars": 37799,
+   "size_kb": 496687,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 496687 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 210,
+   "id": 349321229,
+   "full_name": "TencentARC/GFPGAN",
+   "stars": 37736,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list",
+    "inactive: last push 2024-07-26"
+   ]
+  },
+  {
+   "rank": 211,
+   "id": 1140828898,
+   "full_name": "anthropics/knowledge-work-plugins",
+   "stars": 37500,
+   "size_kb": 6923,
+   "pinned_sha": "7c79abd1e3d642ae1c56c128d65c9e818d121c33",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 8337,
+   "files_counted": 26,
+   "parsed": 26,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "7c35640e492acda9dfbd18c05d88e32776036b51",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 212,
+   "id": 577603990,
+   "full_name": "LAION-AI/Open-Assistant",
+   "stars": 37345,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-08-17"
+   ]
+  },
+  {
+   "rank": 213,
+   "id": 168799526,
+   "full_name": "huggingface/pytorch-image-models",
+   "stars": 37320,
+   "size_kb": 33732,
+   "pinned_sha": "c7e18ab55bbd58ebf8935a9bb60c40fde005483d",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 149417,
+   "files_counted": 352,
+   "parsed": 352,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "5855b07ae00bf78325ea79a80bb5c7755e3f36e2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 214,
+   "id": 191113739,
+   "full_name": "0voice/interview_internal_reference",
+   "stars": 37243,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 215,
+   "id": 57222302,
+   "full_name": "openai/gym",
+   "stars": 37235,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 216,
+   "id": 101684374,
+   "full_name": "satwikkansal/wtfpython",
+   "stars": 37165,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'WTFPL' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 217,
+   "id": 1166506614,
+   "full_name": "mukul975/Anthropic-Cybersecurity-Skills",
+   "stars": 37024,
+   "size_kb": 12737,
+   "pinned_sha": "54a798831d2266a3ca61ce68a7acb80b81160d57",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 223177,
+   "files_counted": 1103,
+   "parsed": 1103,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 223177 > 150000"
+   ]
+  },
+  {
+   "rank": 218,
+   "id": 742244656,
+   "full_name": "agentscope-ai/agentscope",
+   "stars": 37022,
+   "size_kb": 69967,
+   "pinned_sha": "7c548f1fec4683fbf68dd8e6ac3d69ec59363d50",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 319125,
+   "files_counted": 861,
+   "parsed": 861,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 319125 > 150000"
+   ]
+  },
+  {
+   "rank": 219,
+   "id": 393571599,
+   "full_name": "babysor/MockingBird",
+   "stars": 36858,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 220,
+   "id": 778431525,
+   "full_name": "microsoft/graphrag",
+   "stars": 36804,
+   "size_kb": 209787,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 209787 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 221,
+   "id": 154739597,
+   "full_name": "jax-ml/jax",
+   "stars": 36708,
+   "size_kb": 206733,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 206733 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 222,
+   "id": 944414751,
+   "full_name": "ahujasid/mcp-for-blender",
+   "stars": 36684,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 223,
+   "id": 24976755,
+   "full_name": "hankcs/HanLP",
+   "stars": 36549,
+   "size_kb": 72897,
+   "pinned_sha": "959a6966f6e7e26d2e89c4112ca9bafbe32eb743",
+   "default_branch": "doc-zh",
+   "pinned_on": "2026-12-02",
+   "code_lines": 47179,
+   "files_counted": 483,
+   "parsed": 483,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "b65199d80c9550dcf9ffec3e716e4867fced652c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 224,
+   "id": 369178935,
+   "full_name": "MetaCubeX/mihomo",
+   "eligible": false,
+   "stage": "error",
+   "reasons": [
+    "measurement error: tarball download failed: gh: Server Error (HTTP 502)\n"
+   ]
+  },
+  {
+   "rank": 225,
+   "id": 333483116,
+   "full_name": "dgtlmoon/changedetection.io",
+   "stars": 36179,
+   "size_kb": 123296,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 123296 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 226,
+   "id": 1375382253,
+   "full_name": "NandhaKishorM/laya",
+   "stars": 36118,
+   "size_kb": 23012,
+   "pinned_sha": "87639a2c6c2bb14053719eab6a29fa2eefb795b5",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 139466,
+   "files_counted": 377,
+   "parsed": 377,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "136910c549eb54b05112b806d4d92cbba39ceb57",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 227,
+   "id": 71056775,
+   "full_name": "kovidgoyal/kitty",
+   "stars": 35945,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 228,
+   "id": 793784055,
+   "full_name": "google-research/timesfm",
+   "stars": 35930,
+   "size_kb": 4283,
+   "pinned_sha": "918df02c9d366b2145bc5876135fa2131d3ed2a6",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19314,
+   "files_counted": 116,
+   "parsed": 116,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "95e81c3539ac5ed9db28fa3bd98f691bd8fcf901",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 229,
+   "id": 642323624,
+   "full_name": "XingangPan/DragGAN",
+   "stars": 35831,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list",
+    "inactive: last push 2024-05-18"
+   ]
+  },
+  {
+   "rank": 230,
+   "id": 2881789,
+   "full_name": "geekcomputers/Python",
+   "stars": 35533,
+   "size_kb": 50127,
+   "pinned_sha": "ee2d9142bd9e14c45ab0d3fdcd222b48ff4f9c87",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 47685,
+   "files_counted": 813,
+   "parsed": 813,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "2d58138f24fa863c235b0c33158b870a40c79ee2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 231,
+   "id": 15333471,
+   "full_name": "ocrmypdf/OCRmyPDF",
+   "stars": 35456,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'MPL-2.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 232,
+   "id": 6007295,
+   "full_name": "fxsjy/jieba",
+   "stars": 35265,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-08-21"
+   ]
+  },
+  {
+   "rank": 233,
+   "id": 1163834030,
+   "full_name": "CloakHQ/CloakBrowser",
+   "stars": 35221,
+   "size_kb": 7966,
+   "pinned_sha": "1b28276ba6a8bc008b08bd6da0df754e041bdb99",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 22052,
+   "files_counted": 69,
+   "parsed": 69,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "840dc8f88d9ba7723f29cbd839ec3a0d86ec4a21",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 234,
+   "id": 206660580,
+   "full_name": "facebookresearch/detectron2",
+   "stars": 35015,
+   "size_kb": 6994,
+   "pinned_sha": "247691a1c292654867deb35cabb27f18d75a1363",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 60828,
+   "files_counted": 497,
+   "parsed": 497,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "989f52d67d05445ccd030d8f13d6cc53e297fb91",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 235,
+   "id": 498011141,
+   "full_name": "huggingface/diffusers",
+   "stars": 34996,
+   "size_kb": 117123,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 117123 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 236,
+   "id": 683892956,
+   "full_name": "OpenBMB/ChatDev",
+   "stars": 34913,
+   "size_kb": 391601,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 391601 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 237,
+   "id": 1013480284,
+   "full_name": "davila7/claude-code-templates",
+   "stars": 34668,
+   "size_kb": 329489,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 329489 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 238,
+   "id": 123303402,
+   "full_name": "python-poetry/poetry",
+   "stars": 34318,
+   "size_kb": 26442,
+   "pinned_sha": "3cc663a738522c90dc2b50fcadc74e39ada4b73a",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 72918,
+   "files_counted": 452,
+   "parsed": 452,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "c5c7624ef64f34d9f50c3b7e8118f7f652fddbbd",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 239,
+   "id": 595893961,
+   "full_name": "lllyasviel/ControlNet",
+   "stars": 34158,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-02-25"
+   ]
+  },
+  {
+   "rank": 240,
+   "id": 21467110,
+   "full_name": "explosion/spaCy",
+   "stars": 34110,
+   "size_kb": 204468,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 204468 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 241,
+   "id": 305144746,
+   "full_name": "tinygrad/tinygrad",
+   "stars": 34066,
+   "size_kb": 142519,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 142519 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 242,
+   "id": 2909429,
+   "full_name": "nicolargo/glances",
+   "stars": 34036,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 243,
+   "id": 1152014594,
+   "full_name": "AgriciDaniel/claude-seo",
+   "stars": 34020,
+   "size_kb": 11593,
+   "pinned_sha": "b209a0976b2bf5b1363c537c2505a53c2680316f",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 90424,
+   "files_counted": 287,
+   "parsed": 287,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "8784b7f3e3f4182ddd2cc23f555995f09f1b4a51",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 244,
+   "id": 91573538,
+   "full_name": "testerSunshine/12306",
+   "stars": 33989,
+   "size_kb": 58570,
+   "pinned_sha": "a495af88346a0d794493c6030f6a6207debb5824",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 3748,
+   "files_counted": 60,
+   "parsed": 60,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 3748 < 5000"
+   ]
+  },
+  {
+   "rank": 245,
+   "id": 702796244,
+   "full_name": "fishaudio/fish-speech",
+   "stars": 33961,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 246,
+   "id": 608555244,
+   "full_name": "chenfei-wu/TaskMatrix",
+   "stars": 33874,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list",
+    "inactive: last push 2024-01-06"
+   ]
+  },
+  {
+   "rank": 247,
+   "id": 28751632,
+   "full_name": "0xAX/linux-insides",
+   "stars": 33800,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 248,
+   "id": 679343504,
+   "full_name": "topoteretes/cognee",
+   "stars": 33793,
+   "size_kb": 304941,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 304941 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 249,
+   "id": 679237742,
+   "full_name": "Pythagora-io/gpt-pilot",
+   "stars": 33632,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 250,
+   "id": 633262635,
+   "full_name": "onyx-dot-app/onyx",
+   "stars": 33620,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 251,
+   "id": 908607,
+   "full_name": "numpy/numpy",
+   "stars": 33592,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 252,
+   "id": 4086616,
+   "full_name": "shadowsocks/shadowsocks",
+   "stars": 33489,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list",
+    "inactive: last push 2024-04-01"
+   ]
+  },
+  {
+   "rank": 253,
+   "id": 29290473,
+   "full_name": "XX-net/XX-Net",
+   "stars": 33487,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 254,
+   "id": 80990461,
+   "full_name": "eriklindernoren/ML-From-Scratch",
+   "stars": 33484,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2023-10-15"
+   ]
+  },
+  {
+   "rank": 255,
+   "id": 26516210,
+   "full_name": "certbot/certbot",
+   "stars": 33353,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 256,
+   "id": 840056306,
+   "full_name": "getzep/graphiti",
+   "stars": 33232,
+   "size_kb": 17880,
+   "pinned_sha": "736cc2a1bf96a375242c94d2642b5ecb1b1fe1e2",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 87863,
+   "files_counted": 338,
+   "parsed": 338,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "1de840dc948929b611ab13ac65223cfb2eb4ea1c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 257,
+   "id": 1008857871,
+   "full_name": "hsliuping/TradingAgents-CN",
+   "stars": 33140,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 258,
+   "id": 145670234,
+   "full_name": "open-mmlab/mmdetection",
+   "stars": 33063,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-08-21"
+   ]
+  },
+  {
+   "rank": 259,
+   "id": 749126547,
+   "full_name": "ScrapeGraphAI/Scrapegraph-ai",
+   "stars": 33026,
+   "size_kb": 17331,
+   "pinned_sha": "194055e203afce41ed4e70365dbc416bad756115",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 23259,
+   "files_counted": 269,
+   "parsed": 269,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "5e642146c587b4bca4deb71e8882690d7e6fb1a9",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 260,
+   "id": 1273138090,
+   "full_name": "baidu/Unlimited-OCR",
+   "stars": 33024,
+   "size_kb": 80195,
+   "pinned_sha": "5951217f55f6a124b0821ff36c8a606af3ae2a28",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 549,
+   "files_counted": 2,
+   "parsed": 2,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 549 < 5000"
+   ]
+  }
+ ]
+}
