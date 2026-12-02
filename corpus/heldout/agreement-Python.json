@@ -1,0 +1,28 @@
+{
+ "packets": 60,
+ "doubly_labelled": 60,
+ "sites_first_pass": 407,
+ "label_counts_first_pass": {
+  "target": 154,
+  "not_target": 252,
+  "optional": 1
+ },
+ "true_reference_rate": 0.3783783783783784,
+ "undecidable_sites_first_pass": 0,
+ "undecidable_rate": 0.0,
+ "constructor_sites_first_pass": 0,
+ "double_labelled_sites": 407,
+ "observed_agreement": 0.9975429975429976,
+ "kappa": 0.9947938652033207,
+ "disagreements": [
+  {
+   "packet_id": "7c4bf6ee0f002570",
+   "site": "skills/last30days/scripts/lib/jobs.py:345:12",
+   "first": "optional",
+   "second": "not_target"
+  }
+ ],
+ "first_pass_minutes": 110.0,
+ "first_pass_sites_per_hour": 222.0,
+ "disagreement_count": 1
+}
