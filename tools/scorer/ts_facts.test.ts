@@ -214,6 +214,15 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(names(r.decls, "a")[0]?.flags).not.toContain("type_level");
   });
 
+  it("flags destructured parameters, which call sites name outside the function", () => {
+    const src = "function f({ title, nested: [first] }, plain) { const { local } = plain; return title; }\nf({ title: 1 });\n";
+    const f = tsFileFacts(ts, "p.ts", src);
+    expect(names(f.decls, "title")[0]?.flags).toContain("parameter_binding");
+    expect(names(f.decls, "first")[0]?.flags).toContain("parameter_binding");
+    expect(names(f.decls, "local")[0]?.flags).not.toContain("parameter_binding");
+    expect(names(f.decls, "plain")[0]?.flags).not.toContain("parameter_binding");
+  });
+
   it("is linear on a long single line and on large files", () => {
     const longLine = `const x = [${Array.from({ length: 4000 }, (_, i) => `n${i}`).join(", ")}];\n`;
     let t0 = Date.now();

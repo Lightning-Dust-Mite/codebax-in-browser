@@ -307,6 +307,13 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     ) {
       flags.add("parameter_property");
     }
+    if (ownerKind === "BindingElement") {
+      let cur: TsNode | undefined = owner.parent;
+      while (cur !== undefined && ["BindingElement", "ObjectBindingPattern", "ArrayBindingPattern"].includes(kindName(cur)))
+        cur = cur.parent;
+      // `function f({ title }) {}` is named at call sites (`f({ title: 1 })`) outside the function span.
+      if (cur !== undefined && kindName(cur) === "Parameter") flags.add("parameter_binding");
+    }
     if (ownerKind === "Parameter" && TYPE_LEVEL_PARENTS.has(kindName(owner.parent))) flags.add("type_level");
     if (p.astral) flags.add("nonbmp_line");
     decls.push({
