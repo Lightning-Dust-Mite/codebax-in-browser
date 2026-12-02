@@ -23,6 +23,7 @@ BLIND = {
     "corpus_candidate_stats",
     "corpus_pipeline",
     "corpus_labels",
+    "corpus_heldout_labels",
     "corpus_split",
     "corpus_admit",
     "corpus_eligibility",
