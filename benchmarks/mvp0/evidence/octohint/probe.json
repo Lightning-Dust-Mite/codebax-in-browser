@@ -1,0 +1,14 @@
+{
+ "target": {
+  "x": 682.9296875,
+  "y": 638,
+  "text": "BaseService"
+ },
+ "before": "https://github.com/pd4d10/octohint/blob/3682a1ccd74447e69fc70d7df0cdbfcb81044fb7/src/services/typescript.ts",
+ "after": "https://github.com/pd4d10/octohint/blob/3682a1ccd74447e69fc70d7df0cdbfcb81044fb7/src/services/typescript.ts",
+ "navigated": false,
+ "extensionServiceWorkers": [
+  "chrome-extension://ghocdjblagpihlmkhfffhknlceehjddl/service-worker-loader.js"
+ ],
+ "consoleTail": []
+}
