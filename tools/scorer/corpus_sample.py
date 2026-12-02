@@ -17,6 +17,7 @@ across repositories because `frame_entries` prefixes them with the repository.
 """
 
 import hashlib
+import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, TypedDict
@@ -145,6 +146,66 @@ def project(
         "pi": pi,
         "descriptive_strata": sorted(s for s, n in occurrences.items() if n < MIN_STRATUM_OCCURRENCES),
         "taken_by_stratum": dict(taken),
+    }
+
+
+class DrawPlan(TypedDict):
+    """The pre-registered budgets (PROTOCOL.md A6 item 3), fixed before the first heldout label and never raised."""
+
+    main_symbols: int
+    high_fanout_symbols: int
+    high_fanout_site_ceiling: int
+    supplement_per_stratum: int
+    double_label_share: float
+
+
+def plan_draw(part: Mapping[str, Any], seed: int, plan: DrawPlan, split: str, heldout_authorised_by: str | None = None) -> dict[str, Any]:
+    """The whole labelling plan of one split from `frame()` output: the main prefix (pi = m / N), the seeded double-label subset,
+    the high-fan-out stratum (symbols in seeded order, whole or skipped against the site ceiling, own approximate pi) and the
+    per-stratum supplement (strata with at least `MIN_STRATUM_OCCURRENCES` frame occurrences, descriptive only). Every choice is a
+    function of the seed, the frame and the plan, so it can be recomputed. A heldout plan needs `heldout_authorised_by`."""
+    eligible: list[FrameEntry] = list(part["eligible"])
+    high: list[FrameEntry] = list(part["high_fanout"])
+    orders = draw(eligible, seed, split, heldout_authorised_by)
+    m = min(plan["main_symbols"], len(eligible))
+    main = orders["main"][:m]
+    in_main = {e["sym_id"] for e in main}
+    n_double = math.ceil(
+        round(plan["double_label_share"] * len(main), 9)
+    )  # at least the share; the rounding guards float noise (0.2 * 300)
+    double = sorted(main, key=lambda e: _key(seed, "double", e["sym_id"]))[:n_double]
+    chosen: list[FrameEntry] = []
+    skipped: list[FrameEntry] = []
+    sites = 0
+    for e in sorted(high, key=lambda e: _key(seed, "high_fanout", e["sym_id"])):
+        if len(chosen) >= plan["high_fanout_symbols"]:
+            break
+        if sites + e["k"] > plan["high_fanout_site_ceiling"]:
+            skipped.append(e)
+            continue
+        chosen.append(e)
+        sites += e["k"]
+    occurrences: dict[str, int] = defaultdict(int)
+    for e in eligible:
+        occurrences[e["stratum"]] += e["k"]
+    taken: dict[str, int] = defaultdict(int)
+    supplement: list[FrameEntry] = []
+    for e in orders["supplement"]:
+        if occurrences[e["stratum"]] < MIN_STRATUM_OCCURRENCES or taken[e["stratum"]] >= plan["supplement_per_stratum"]:
+            continue
+        taken[e["stratum"]] += 1
+        supplement.append(e)
+    return {
+        "main": main,
+        "main_pi": m / len(eligible) if eligible else 0.0,
+        "double_label": double,
+        "high_fanout": chosen,
+        "high_fanout_skipped": skipped,
+        "high_fanout_sites": sites,
+        "high_fanout_pi_approx": len(chosen) / len(high) if high else 0.0,
+        "supplement": supplement,
+        "supplement_also_in_main": sorted(e["sym_id"] for e in supplement if e["sym_id"] in in_main),
+        "descriptive_strata": sorted(s for s, n in occurrences.items() if n < MIN_STRATUM_OCCURRENCES),
     }
 
 
