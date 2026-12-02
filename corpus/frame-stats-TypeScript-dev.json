@@ -2,278 +2,299 @@
  "language": "TypeScript",
  "split": "dev",
  "seed": 3025989073,
- "frame_symbols": 252336,
+ "frame_symbols": 218275,
  "excluded": {
-  "symbols": 35781,
-  "symbol_share": 0.12418913149866201,
-  "high_fanout_symbols": 31950,
-  "high_fanout_site_share": 0.9193779955587937
+  "symbols": 22592,
+  "symbol_share": 0.09379450069955618,
+  "high_fanout_symbols": 18762,
+  "high_fanout_site_share": 0.8824048034111717
  },
  "per_repo": {
   "yangshun/tech-interview-handbook": {
    "files": 285,
    "excluded_files": 9,
    "declarations": 13219,
-   "dropped_by_frame_rule": 5682,
+   "dropped_by_frame_rule": 7432,
    "dropped_by_stratum": {
     "bodyless_parameter": 0,
+    "imported": 1750,
     "object_property": 5600,
     "type_level": 82
    },
-   "entries": 7537,
+   "entries": 5787,
    "unparsed": 0
   },
   "vitejs/vite": {
    "files": 665,
    "excluded_files": 32,
    "declarations": 34395,
-   "dropped_by_frame_rule": 9910,
+   "dropped_by_frame_rule": 14407,
    "dropped_by_stratum": {
     "bodyless_parameter": 46,
+    "imported": 4497,
     "object_property": 9416,
     "type_level": 448
    },
-   "entries": 24485,
+   "entries": 19988,
    "unparsed": 0
   },
   "upstash/context7": {
    "files": 218,
    "excluded_files": 0,
    "declarations": 18666,
-   "dropped_by_frame_rule": 7823,
+   "dropped_by_frame_rule": 9614,
    "dropped_by_stratum": {
     "bodyless_parameter": 24,
+    "imported": 1791,
     "object_property": 7682,
     "type_level": 117
    },
-   "entries": 10843,
+   "entries": 9052,
    "unparsed": 0
   },
   "usememos/memos": {
    "files": 712,
    "excluded_files": 5,
    "declarations": 45613,
-   "dropped_by_frame_rule": 14910,
+   "dropped_by_frame_rule": 23023,
    "dropped_by_stratum": {
     "bodyless_parameter": 0,
+    "imported": 8113,
     "object_property": 14561,
     "type_level": 349
    },
-   "entries": 30703,
+   "entries": 22590,
    "unparsed": 0
   },
   "ChromeDevTools/chrome-devtools-mcp": {
    "files": 296,
    "excluded_files": 2,
    "declarations": 37321,
-   "dropped_by_frame_rule": 15851,
+   "dropped_by_frame_rule": 18564,
    "dropped_by_stratum": {
     "bodyless_parameter": 4,
+    "imported": 2713,
     "object_property": 15571,
     "type_level": 276
    },
-   "entries": 21470,
+   "entries": 18757,
    "unparsed": 0
   },
   "pmndrs/zustand": {
    "files": 36,
    "excluded_files": 2,
    "declarations": 5336,
-   "dropped_by_frame_rule": 2501,
+   "dropped_by_frame_rule": 2686,
    "dropped_by_stratum": {
     "bodyless_parameter": 7,
+    "imported": 185,
     "object_property": 2308,
     "type_level": 186
    },
-   "entries": 2835,
+   "entries": 2650,
    "unparsed": 0
   },
   "slidevjs/slidev": {
    "files": 311,
    "excluded_files": 11,
    "declarations": 15197,
-   "dropped_by_frame_rule": 5577,
+   "dropped_by_frame_rule": 7642,
    "dropped_by_stratum": {
     "bodyless_parameter": 14,
+    "imported": 2065,
     "object_property": 5437,
     "type_level": 126
    },
-   "entries": 9620,
+   "entries": 7555,
    "unparsed": 0
   },
   "type-challenges/type-challenges": {
    "files": 405,
    "excluded_files": 1,
    "declarations": 3256,
-   "dropped_by_frame_rule": 230,
+   "dropped_by_frame_rule": 741,
    "dropped_by_stratum": {
     "bodyless_parameter": 7,
+    "imported": 511,
     "object_property": 176,
     "type_level": 47
    },
-   "entries": 3026,
+   "entries": 2515,
    "unparsed": 0
   },
   "Crosstalk-Solutions/project-nomad": {
    "files": 538,
    "excluded_files": 0,
    "declarations": 32207,
-   "dropped_by_frame_rule": 10632,
+   "dropped_by_frame_rule": 14003,
    "dropped_by_stratum": {
     "bodyless_parameter": 6,
+    "imported": 3371,
     "object_property": 10503,
     "type_level": 123
    },
-   "entries": 21575,
+   "entries": 18204,
    "unparsed": 0
   },
   "vercel/hyper": {
    "files": 100,
    "excluded_files": 13,
    "declarations": 4357,
-   "dropped_by_frame_rule": 1250,
+   "dropped_by_frame_rule": 1963,
    "dropped_by_stratum": {
     "bodyless_parameter": 6,
+    "imported": 713,
     "object_property": 1180,
     "type_level": 64
    },
-   "entries": 3107,
+   "entries": 2394,
    "unparsed": 0
   },
   "AykutSarac/jsoncrack.com": {
    "files": 106,
    "excluded_files": 5,
    "declarations": 3461,
-   "dropped_by_frame_rule": 989,
+   "dropped_by_frame_rule": 1744,
    "dropped_by_stratum": {
     "bodyless_parameter": 0,
+    "imported": 755,
     "object_property": 951,
     "type_level": 38
    },
-   "entries": 2472,
+   "entries": 1717,
    "unparsed": 0
   },
   "colinhacks/zod": {
    "files": 539,
    "excluded_files": 0,
    "declarations": 45950,
-   "dropped_by_frame_rule": 18417,
+   "dropped_by_frame_rule": 20226,
    "dropped_by_stratum": {
     "bodyless_parameter": 161,
+    "imported": 1809,
     "object_property": 17550,
     "type_level": 706
    },
-   "entries": 27533,
+   "entries": 25724,
    "unparsed": 0
   },
   "nolimits4web/swiper": {
    "files": 145,
    "excluded_files": 4,
    "declarations": 6841,
-   "dropped_by_frame_rule": 1657,
+   "dropped_by_frame_rule": 2159,
    "dropped_by_stratum": {
     "bodyless_parameter": 6,
+    "imported": 502,
     "object_property": 1368,
     "type_level": 283
    },
-   "entries": 5184,
+   "entries": 4682,
    "unparsed": 0
   },
   "hexojs/hexo": {
    "files": 273,
    "excluded_files": 0,
    "declarations": 12133,
-   "dropped_by_frame_rule": 4258,
+   "dropped_by_frame_rule": 5626,
    "dropped_by_stratum": {
     "bodyless_parameter": 84,
+    "imported": 1368,
     "object_property": 3967,
     "type_level": 207
    },
-   "entries": 7875,
+   "entries": 6507,
    "unparsed": 0
   },
   "vercel-labs/skills": {
    "files": 198,
    "excluded_files": 1,
    "declarations": 24188,
-   "dropped_by_frame_rule": 9444,
+   "dropped_by_frame_rule": 12221,
    "dropped_by_stratum": {
     "bodyless_parameter": 0,
+    "imported": 2777,
     "object_property": 9353,
     "type_level": 91
    },
-   "entries": 14744,
+   "entries": 11967,
    "unparsed": 0
   },
   "styled-components/styled-components": {
    "files": 524,
    "excluded_files": 5,
    "declarations": 48508,
-   "dropped_by_frame_rule": 14362,
+   "dropped_by_frame_rule": 17830,
    "dropped_by_stratum": {
     "bodyless_parameter": 13,
+    "imported": 3468,
     "object_property": 14010,
     "type_level": 339
    },
-   "entries": 34146,
+   "entries": 30678,
    "unparsed": 0
   },
   "vadimdemedes/ink": {
    "files": 319,
    "excluded_files": 1,
    "declarations": 16542,
-   "dropped_by_frame_rule": 3700,
+   "dropped_by_frame_rule": 5675,
    "dropped_by_stratum": {
     "bodyless_parameter": 1,
+    "imported": 1975,
     "object_property": 3572,
     "type_level": 127
    },
-   "entries": 12842,
+   "entries": 10867,
    "unparsed": 0
   },
   "xyflow/xyflow": {
    "files": 625,
    "excluded_files": 11,
    "declarations": 28277,
-   "dropped_by_frame_rule": 10687,
+   "dropped_by_frame_rule": 14848,
    "dropped_by_stratum": {
-    "bodyless_parameter": 27,
+    "bodyless_parameter": 31,
+    "imported": 4157,
     "object_property": 10168,
     "type_level": 492
    },
-   "entries": 17590,
+   "entries": 13429,
    "unparsed": 0
   },
   "DayuanJiang/next-ai-draw-io": {
    "files": 452,
    "excluded_files": 1,
    "declarations": 43237,
-   "dropped_by_frame_rule": 17404,
+   "dropped_by_frame_rule": 21436,
    "dropped_by_stratum": {
     "bodyless_parameter": 0,
+    "imported": 4032,
     "object_property": 17194,
     "type_level": 210
    },
-   "entries": 25833,
+   "entries": 21801,
    "unparsed": 0
   },
   "pmndrs/react-three-fiber": {
    "files": 104,
    "excluded_files": 0,
    "declarations": 6616,
-   "dropped_by_frame_rule": 1919,
+   "dropped_by_frame_rule": 2613,
    "dropped_by_stratum": {
     "bodyless_parameter": 2,
+    "imported": 694,
     "object_property": 1802,
     "type_level": 115
    },
-   "entries": 4697,
+   "entries": 4003,
    "unparsed": 0
   }
  },
- "dropped_by_frame_rule": 157203,
+ "dropped_by_frame_rule": 204453,
  "dropped_by_stratum": {
-  "bodyless_parameter": 408,
+  "bodyless_parameter": 412,
+  "imported": 47246,
   "object_property": 152369,
   "type_level": 4426
  },
@@ -282,8 +303,7 @@
   "class": 448,
   "decorated": 236,
   "function": 10634,
-  "imported": 34057,
-  "local": 152657,
+  "local": 152653,
   "member": 25853,
   "module_binding": 22202,
   "nonbmp": 54,
