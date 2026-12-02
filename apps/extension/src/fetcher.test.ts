@@ -180,21 +180,56 @@ describe("fetchSnapshotTar", () => {
     });
   });
 
-  it("cuts a download that streams past the compressed cap even with no content-length (chunked)", async () => {
-    const chunks = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new Uint8Array(1000));
+  it("cuts a VALID gzip download that streams past the compressed cap with no content-length, with a RangeError (not a gunzip error)", async () => {
+    const noise = crypto.getRandomValues(new Uint8Array(65_536)); // incompressible: the gzip is about as large as the input
+    const pair = (s: CompressionStream) => s as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
+    const gz = new Uint8Array(
+      await new Response(
+        (new Response(new Blob([noise as BlobPart])).body as ReadableStream<Uint8Array>).pipeThrough(
+          pair(new CompressionStream("gzip")),
+        ),
+      ).arrayBuffer(),
+    );
+    expect(gz.length).toBeGreaterThan(60_000);
+    const fresh = (): typeof fetch =>
+      (async (input: Parameters<typeof fetch>[0]) => {
+        let at = 0;
+        const chunks = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (at >= gz.length) return controller.close();
+            controller.enqueue(gz.subarray(at, at + 4096));
+            at += 4096;
+          },
+        });
+        const res = new Response(chunks);
+        Object.defineProperty(res, "url", { value: String(input) });
+        return res;
+      }) as typeof fetch;
+    const out = await call(fresh(), { maxCompressedBytes: 10_000 });
+    expect(out.kind).toBe("ok");
+    if (out.kind !== "ok") return;
+    await expect(new Response(out.tar).arrayBuffer()).rejects.toThrow(/exceeds cap/);
+    // the same bytes under a generous cap decompress fully, so the failure above is the cap and not the data
+    const again = await call(fresh(), { maxCompressedBytes: 1_000_000 });
+    expect(again.kind).toBe("ok");
+    if (again.kind !== "ok") return;
+    expect((await new Response(again.tar).arrayBuffer()).byteLength).toBe(65_536);
+  });
+
+  it("cancels the body of a 404 so the connection is not held", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        cancelled = true;
       },
     });
     const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
-      const res = new Response(chunks);
+      const res = new Response(body, { status: 404 });
       Object.defineProperty(res, "url", { value: String(input) });
       return res;
     }) as typeof fetch;
-    const out = await call(fetchFn, { maxCompressedBytes: 5000 });
-    expect(out.kind).toBe("ok");
-    if (out.kind !== "ok") return;
-    await expect(new Response(out.tar).arrayBuffer()).rejects.toThrow();
+    expect(await call(fetchFn)).toEqual({ kind: "not-found" });
+    expect(cancelled).toBe(true);
   });
 
   it("does not trust a malformed content-length (multiple values, negative, empty) and an empty Retry-After is no hint", async () => {
