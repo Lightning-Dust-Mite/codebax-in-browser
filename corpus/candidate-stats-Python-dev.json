@@ -1,0 +1,141 @@
+{
+ "language": "Python",
+ "split": "dev",
+ "repos": [
+  "fastapi/fastapi",
+  "3b1b/manim",
+  "Z4nzu/hackingtool",
+  "shareAI-lab/learn-claude-code",
+  "hiyouga/LlamaFactory",
+  "pallets/flask",
+  "scrapy/scrapy",
+  "bilibili/GPT-SoVITS",
+  "karpathy/nanochat",
+  "FoundationAgents/OpenManus",
+  "Textualize/rich",
+  "Zie619/n8n-workflows",
+  "Yuan1z0825/nature-skills",
+  "psf/requests",
+  "exo-explore/exo",
+  "luongnv89/claude-howto",
+  "ifixai-ai/iFixAi",
+  "9001/copyparty",
+  "OpenBMB/VoxCPM",
+  "mingrammer/diagrams"
+ ],
+ "max_candidates": 150,
+ "strata": {
+  "class": {
+   "declarations": 10021,
+   "zero_candidates": 2942,
+   "over_cap": 328,
+   "over_cap_share": 0.03273126434487576,
+   "p50": 2,
+   "p90": 35,
+   "p99": 411,
+   "max": 3391
+  },
+  "decorated": {
+   "declarations": 10299,
+   "zero_candidates": 4170,
+   "over_cap": 912,
+   "over_cap_share": 0.08855228662976988,
+   "p50": 2,
+   "p90": 145,
+   "p99": 829,
+   "max": 4913
+  },
+  "function": {
+   "declarations": 19098,
+   "zero_candidates": 5625,
+   "over_cap": 716,
+   "over_cap_share": 0.03749083673683108,
+   "p50": 2,
+   "p90": 37,
+   "p99": 276,
+   "max": 5106
+  },
+  "imported": {
+   "declarations": 50128,
+   "zero_candidates": 72,
+   "over_cap": 16471,
+   "over_cap_share": 0.32857883817427386,
+   "p50": 54,
+   "p90": 807,
+   "p99": 2667,
+   "max": 5106
+  },
+  "local": {
+   "declarations": 205870,
+   "zero_candidates": 1993,
+   "over_cap": 48685,
+   "over_cap_share": 0.23648418905134308,
+   "p50": 4,
+   "p90": 1671,
+   "p99": 15630,
+   "max": 15630
+  },
+  "member": {
+   "declarations": 35233,
+   "zero_candidates": 3966,
+   "over_cap": 10714,
+   "over_cap_share": 0.3040899157040275,
+   "p50": 24,
+   "p90": 887,
+   "p99": 2527,
+   "max": 9170
+  },
+  "module_binding": {
+   "declarations": 14199,
+   "zero_candidates": 1900,
+   "over_cap": 2190,
+   "over_cap_share": 0.1542362138178745,
+   "p50": 5,
+   "p90": 325,
+   "p99": 5106,
+   "max": 9170
+  },
+  "nonbmp": {
+   "declarations": 40,
+   "zero_candidates": 0,
+   "over_cap": 1,
+   "over_cap_share": 0.025,
+   "p50": 3,
+   "p90": 11,
+   "p99": 332,
+   "max": 332
+  },
+  "overload": {
+   "declarations": 102,
+   "zero_candidates": 0,
+   "over_cap": 4,
+   "over_cap_share": 0.0392156862745098,
+   "p50": 15,
+   "p90": 112,
+   "p99": 430,
+   "max": 430
+  },
+  "reexport": {
+   "declarations": 770,
+   "zero_candidates": 0,
+   "over_cap": 29,
+   "over_cap_share": 0.03766233766233766,
+   "p50": 10,
+   "p90": 63,
+   "p99": 834,
+   "max": 2462
+  },
+  "shadowed": {
+   "declarations": 5341,
+   "zero_candidates": 71,
+   "over_cap": 1684,
+   "over_cap_share": 0.31529676090619735,
+   "p50": 14,
+   "p90": 1856,
+   "p99": 15630,
+   "max": 15630
+  }
+ },
+ "alias_sites": 772,
+ "pruned_out_of_scope": 67814241
+}
