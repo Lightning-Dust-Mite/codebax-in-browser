@@ -327,11 +327,21 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
       if (cur !== undefined && kindName(cur) === "Parameter") flags.add("parameter_binding");
     }
     if (ownerKind === "Parameter" && TYPE_LEVEL_PARENTS.has(kindName(owner.parent))) flags.add("type_level");
-    // Parameters of a declaration with no body (overload signature, `declare`, abstract) bind nothing that can be referenced.
+    // Parameters (including destructured ones) of a declaration with no body (overload signature, `declare`, abstract) bind
+    // nothing that can be referenced.
+    let paramNode: TsNode | undefined = owner;
+    while (
+      paramNode !== undefined &&
+      ["BindingElement", "ObjectBindingPattern", "ArrayBindingPattern"].includes(kindName(paramNode))
+    )
+      paramNode = paramNode.parent;
     if (
-      ownerKind === "Parameter" &&
-      ["FunctionDeclaration", "MethodDeclaration", "Constructor"].includes(kindName(owner.parent)) &&
-      owner.parent.body === undefined
+      paramNode !== undefined &&
+      kindName(paramNode) === "Parameter" &&
+      ["FunctionDeclaration", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"].includes(
+        kindName(paramNode.parent),
+      ) &&
+      paramNode.parent.body === undefined
     ) {
       flags.add("bodyless_parameter");
     }
