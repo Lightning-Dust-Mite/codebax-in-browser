@@ -163,6 +163,16 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(has("q")).toEqual([true]);
     expect(has("z")).toEqual([false]);
     expect(has("w")).toEqual([true]);
+    const c = run(
+      "bc.ts",
+      "class K { constructor(c1: string);\nconstructor(c2: number);\nconstructor(c3: any) {}\nabstract set ag(asv: number);\nm({ d1 }: any): void; m(x: any) {} }\n",
+    );
+    const hasC = (n: string) => names(c.decls, n).map((d) => d.flags.includes("bodyless_parameter"));
+    expect(hasC("c1")).toEqual([true]);
+    expect(hasC("c2")).toEqual([true]);
+    expect(hasC("c3")).toEqual([false]);
+    expect(hasC("asv")).toEqual([true]);
+    expect(hasC("d1")).toEqual([true]);
   });
 
   it("covers named function expressions, object literal properties, export * as and qualified type names", () => {
