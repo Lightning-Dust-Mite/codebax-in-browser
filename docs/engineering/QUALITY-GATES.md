@@ -3,7 +3,7 @@
 ## What runs where
 | Tier | When | What | Where |
 | --- | --- | --- | --- |
-| 1 Fast PR gate | every PR (CI `checks` job) | whitespace, secrets/home-path scan, JSON parse, Python scorer tests, Node scorer tests, `biome check` (apps + tools/bench), strict `tsc` per package, unit tests per package (vitest), extension build + manifest lint + content-script size gate | `.github/workflows/ci.yml` |
+| 1 Fast PR gate | every PR (CI `checks` job) | whitespace, secrets/home-path scan, JSON parse, Python scorer tests, Node scorer tests, `biome check` (apps; tools/bench joins when CIB-37 lands), strict `tsc` and unit tests (vitest) for `apps/extension` (tools/bench joins with CIB-37), extension build + manifest lint + content-script size gate | `.github/workflows/ci.yml` |
 | 2 Heavy benchmarks | manual or scheduled on a developer machine (never per PR) | browser measurement runs (`tools/bench` V2/V1 runners), real-github.com navigation, large-corpus scoring, analyzer comparisons | admission-checked, one heavy job at a time; raw output committed under `benchmarks/*/…-data/` with provenance |
 | 3 Release candidate | before any release decision | full Gate A-H evidence, independent reviews, security/privacy review | tracked per version in Jira |
 
@@ -11,10 +11,11 @@
 | Area | Lint/format | Strict types | Tests |
 | --- | --- | --- | --- |
 | `apps/extension` (runtime + gate modules) | Biome | strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, noImplicitOverride, noImplicitReturns, noFallthroughCasesInSwitch, noUnusedLocals, noUnusedParameters | vitest (URL parsing, manifest lint rules with negative controls, size gate) |
-| `tools/bench` | Biome | same flags | vitest (sampling, settle, collector ordering, cleanup, schema, probe manifest) |
+| `tools/bench` | Biome (lands with CIB-37) | same flags (lands with CIB-37) | vitest: sampling, settle, collector ordering, cleanup, schema, probe manifest (lands with CIB-37) |
 | `tools/scorer` (Python + 1 JS helper) | none yet (CIB-39) | none yet (CIB-39) | unittest (18) + node:test (4) |
 
 ## Explicit exclusions (reviewed here, not silent)
+Biome currently includes only `apps/**` (plus `tools/bench/**` once CIB-37 lands), so these paths are excluded by not being included; listing them makes that a decision, and keeps them excluded if the include list is widened.
 - `tests/fixtures/**`: intentionally unusual code under test; never formatted or linted.
 - `benchmarks/mvp0/**`, `benchmarks/mvp1/{run_v2.mjs,v2-offscreen}`: ARCHIVED research/provenance JS (see AUDIT.md); not linted, not rewritten.
 - `benchmarks/**/evidence`, `v2-data`, `v2-ts-data`, `*-run1.json`: immutable raw measurements.
