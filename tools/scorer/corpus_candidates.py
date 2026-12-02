@@ -61,19 +61,51 @@ def resolve_module(files: Collection[str], importer: str, module: str, level: in
     return {f for f in files if any(f == t or f.endswith("/" + t) for t in tails)}
 
 
+_TS_EXTENSIONS = (".ts", ".tsx", ".d.ts", ".mts", ".cts")
+_JS_TO_TS = {".js": (".ts", ".tsx", ".d.ts"), ".jsx": (".tsx",), ".mjs": (".mts", ".d.mts"), ".cjs": (".cts", ".d.cts")}
+
+
+def resolve_ts_module(files: Collection[str], importer: str, spec: str) -> set[str]:
+    """Repository files a RELATIVE TypeScript module specifier can refer to: `./x` as `x.ts`, `x.tsx`, `x.d.ts`, `x.mts`, `x.cts` or
+    `x/index.*`, and an ESM-style `./x.js` as the matching `x.ts`. A bare specifier (a package, or a tsconfig `paths` alias) resolves
+    to nothing: `paths` resolution is not implemented, so such references stay outside the candidate superset (reported, A6 item 6)."""
+    if not spec.startswith("."):
+        return set()
+    stem = posixpath.normpath(posixpath.join(posixpath.dirname(importer), spec))
+    if stem == ".":
+        stem = ""  # the repository root itself: `.` or `./` from a root file, `..` from a one-deep file
+    elif stem.startswith(".."):
+        return set()
+    wanted = {stem + ext for ext in _TS_EXTENSIONS} | {posixpath.join(stem, "index" + ext) for ext in _TS_EXTENSIONS}
+    if stem.endswith(_TS_EXTENSIONS):
+        wanted.add(stem)  # `./b.ts` / `./b.d.ts` (allowImportingTsExtensions)
+    base, ext = posixpath.splitext(stem)
+    if ext in _JS_TO_TS:
+        wanted |= {base + e for e in _JS_TO_TS[ext]}
+    file_set = files if isinstance(files, (set, frozenset)) else set(files)
+    return {w for w in wanted if w in file_set}
+
+
 class ImportGraph:
     """`from m import name [as local]` edges resolved once per repository: `(target file, imported name)` to the importers."""
 
-    def __init__(self, imports: Sequence[Mapping[str, Any]], files: Collection[str]) -> None:
+    def __init__(
+        self,
+        imports: Sequence[Mapping[str, Any]],
+        files: Collection[str],
+        resolver: Callable[[Collection[str], str, str, int], set[str]] | None = None,
+    ) -> None:
+        resolve = resolver or resolve_module
+        files = frozenset(files)  # one set for every specifier lookup
         self.importers: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
         self.star_importers: dict[str, list[str]] = defaultdict(list)  # target file -> files doing `from target import *`
         cache: dict[tuple[str, str, int], set[str]] = {}
         for r in imports:
             if r["orig"] is None:
                 continue
-            key = (r["file"], r["module"], r["level"])
+            key = (r["file"], r["module"], r.get("level", 0))
             if key not in cache:
-                cache[key] = resolve_module(files, r["file"], r["module"], r["level"])
+                cache[key] = resolve(files, r["file"], r["module"], key[2])
             for target in cache[key]:
                 if r["orig"] == "*":
                     self.star_importers[target].append(r["file"])
@@ -87,8 +119,11 @@ class ImportGraph:
         already matches)."""
         if decl.get("scope") != "module":
             return set()
-        seen = {(decl["file"], decl["name"])}
-        queue = [(decl["file"], decl["name"])]
+        seeds = [(decl["file"], decl["name"])]
+        if "default_export" in decl.get("flags", ()):
+            seeds.append((decl["file"], "default"))  # `import X from "./m"` binds the default export under any local name
+        seen = set(seeds)
+        queue = list(seeds)
         while queue:
             file, name = queue.pop()
             hops = [*self.importers.get((file, name), ()), *((f, name) for f in self.star_importers.get(file, ()))]
@@ -96,7 +131,7 @@ class ImportGraph:
                 if hop not in seen:
                     seen.add(hop)
                     queue.append(hop)
-        return {p for p in seen if p[1] != decl["name"]}
+        return {p for p in seen if p[1] != decl["name"] and p[1] != "default"}
 
 
 PRUNABLE_KINDS = frozenset({"variable", "import"})

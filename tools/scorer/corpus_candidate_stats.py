@@ -2,8 +2,8 @@
 
 Reports, for the DEV split only (heldout repositories are never read here, so measuring cannot contaminate them), how many
 candidate sites each declaration gets: the share above `MAX_CANDIDATES`, percentiles, and how many sites alias closure adds and
-scope pruning removes. TypeScript runs the `ts_facts` extractor (set TS_MODULE_DIR); its alias and pruning totals are null because
-TypeScript has no alias closure or import graph yet.
+scope pruning removes. TypeScript runs the `ts_facts` extractor (set TS_MODULE_DIR); its alias
+closure follows relative module specifiers only.
 
     python3 corpus_candidate_stats.py corpus/split-Python.json corpus/fetch-Python.json > stats.json
     TS_MODULE_DIR=<node_modules with typescript 5.x> python3 corpus_candidate_stats.py \
@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from corpus_candidates import MAX_CANDIDATES, ImportGraph, RepoIndex, candidate_sites
+from corpus_candidates import MAX_CANDIDATES, ImportGraph, RepoIndex, candidate_sites, resolve_ts_module
 from corpus_classify import classify_all
 from corpus_fetch import cache_tree, default_cache, kept_files
 from corpus_pipeline import screen_files
@@ -44,8 +44,10 @@ def measure_repo(root: Path, files: list[str]) -> dict[str, Any]:
 
 
 def measure_ts_repo(root: Path, files: list[str], ts_module_dir: Path) -> dict[str, Any]:
-    """Per-stratum candidate counts for one TypeScript repository (no alias closure: not implemented for TypeScript)."""
-    return measure_facts(ts_repo_facts(root, files, ts_module_dir), None)
+    """Per-stratum candidate counts for one TypeScript repository (alias closure through relative specifiers only)."""
+    facts = ts_repo_facts(root, files, ts_module_dir)
+    graph = ImportGraph(facts.get("imports", []), files, lambda fs, importer, spec, _level: resolve_ts_module(fs, importer, spec))
+    return measure_facts(facts, graph)
 
 
 def measure_facts(facts: Mapping[str, Any], graph: ImportGraph | None) -> dict[str, Any]:
@@ -115,8 +117,6 @@ def main(argv: list[str]) -> None:
         per_repo.append(measure_ts_repo(root, files, ts_dir) if ts_dir is not None else measure_repo(root, files))
         names.append(repo["full_name"])
     out = {"language": language, "split": "dev", "repos": names, **summarize(per_repo)}
-    if ts_dir is not None:
-        out["alias_sites"] = out["pruned_out_of_scope"] = None
     json.dump(out, sys.stdout, indent=1)
     sys.stdout.write("\n")
 
