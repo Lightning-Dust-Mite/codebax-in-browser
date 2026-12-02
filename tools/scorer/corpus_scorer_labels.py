@@ -46,6 +46,9 @@ def to_scorer_symbol(record: Mapping[str, Any], read_line: ReadLine, lang: str, 
     labels: Mapping[str, str] = record["labels"]
     constructors = set(record.get("constructor_sites", []))
     alternatives = set(record.get("def_alternatives", []))
+    clash = sorted(site for site in alternatives if labels.get(site) != "not_target")
+    if clash:
+        raise ValueError(f"packet {record['packet_id']}: def_alternatives must be labelled not_target: {clash}")
     refs = [s for s, label in labels.items() if label == "target" and s not in constructors]
     optional = [s for s, label in labels.items() if label == "optional" or (label == "target" and s in constructors)]
     d = record["def"]
