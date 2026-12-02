@@ -8,12 +8,17 @@ const HOME = "https://github.com/o/r";
 
 function fakeNav() {
   const listeners = new Set<() => void>();
+  const types: string[] = [];
   const nav: NavigationLike = {
-    addEventListener: (_t, l) => void listeners.add(l),
+    addEventListener: (t, l) => {
+      types.push(t);
+      listeners.add(l);
+    },
     removeEventListener: (_t, l) => void listeners.delete(l),
   };
   return {
     nav,
+    types,
     fire: () => {
       for (const l of [...listeners]) l();
     },
@@ -44,6 +49,51 @@ describe("watchRoute", () => {
     href = HOME;
     fire();
     expect(seen.map(routeKey)).toEqual([null, "o/r/main/src/a.ts", "o/r/main/src/b.ts", null]);
+  });
+
+  it("listens to currententrychange and nothing else", () => {
+    const { nav, types } = fakeNav();
+    watchRoute(
+      nav,
+      () => FILE,
+      () => undefined,
+    );
+    expect(types).toEqual(["currententrychange"]);
+  });
+
+  it("reports a file again after leaving and returning, ignores query-only changes, and tolerates a double stop", () => {
+    const { nav, fire } = fakeNav();
+    let href = FILE;
+    const seen: (BlobRoute | null)[] = [];
+    const stop = watchRoute(
+      nav,
+      () => href,
+      (r) => seen.push(r),
+    );
+    href = `${FILE}?plain=1`;
+    fire();
+    href = HOME;
+    fire();
+    href = FILE;
+    fire();
+    expect(seen.map(routeKey)).toEqual(["o/r/main/src/a.ts", null, "o/r/main/src/a.ts"]);
+    stop();
+    expect(() => stop()).not.toThrow();
+  });
+
+  it("is already listening when the first report runs, so a throwing first callback does not leave it deaf", () => {
+    const { nav, listeners } = fakeNav();
+    expect(() =>
+      watchRoute(
+        nav,
+        () => FILE,
+        () => {
+          expect(listeners.size).toBe(1);
+          throw new Error("boom");
+        },
+      ),
+    ).toThrow("boom");
+    expect(listeners.size).toBe(1);
   });
 
   it("stops listening when asked", () => {
