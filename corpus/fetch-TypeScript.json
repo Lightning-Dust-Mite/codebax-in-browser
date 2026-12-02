@@ -1,0 +1,405 @@
+{
+ "language": "TypeScript",
+ "records": [
+  {
+   "full_name": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "language": "TypeScript",
+   "files": 294,
+   "bytes": 1057249,
+   "skipped_oversize": [],
+   "tree_hash": "89ff11afbb595d0903a38b57cf567d1476928848f3b609cdd4dd54cd37136b04",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "TauricResearch/TradingAgents",
+   "sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "language": "TypeScript",
+   "files": 176,
+   "bytes": 1996058,
+   "skipped_oversize": [],
+   "tree_hash": "96b9ac810db7863e5438aaebd04c5d25e458cf2da19c71253b77aaa58f979351",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "OpenCut-app/OpenCut",
+   "sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "language": "TypeScript",
+   "files": 67,
+   "bytes": 223832,
+   "skipped_oversize": [],
+   "tree_hash": "7729ab08df3c9bd63ac33199af65b4c76b1678c537edb13868ebc7896b5be2ae",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "language": "TypeScript",
+   "files": 271,
+   "bytes": 1677620,
+   "skipped_oversize": [],
+   "tree_hash": "c4dfe18230aefaa0766014adb341c2d9193bbfd901ed5b66da058d4190edbc33",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "ChatGPTNextWeb/NextChat",
+   "sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "language": "TypeScript",
+   "files": 186,
+   "bytes": 1338548,
+   "skipped_oversize": [],
+   "tree_hash": "22789067cf081958c6f5c445c8eae471a53b467109008390d8d652d410319aaa",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "vitejs/vite",
+   "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "language": "TypeScript",
+   "files": 697,
+   "bytes": 3218655,
+   "skipped_oversize": [],
+   "tree_hash": "030ff7c7e831a070ed459e368a61941abc74e53bceafdc033b7e6cf92559cf0e",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "coder/code-server",
+   "sha": "15047abf271f8705139e2bca056846db731c683c",
+   "language": "TypeScript",
+   "files": 90,
+   "bytes": 396413,
+   "skipped_oversize": [],
+   "tree_hash": "3a6a4ebe51e0102342281b53206b36eeffcdb1fd6472db0eeac05e2f9bbe1293",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Fission-AI/OpenSpec",
+   "sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "language": "TypeScript",
+   "files": 521,
+   "bytes": 6053099,
+   "skipped_oversize": [],
+   "tree_hash": "286ce6e839825a4e52473383f7994e12bc25b4f4e58e306f93b6cb1570157f13",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "upstash/context7",
+   "sha": "51ccead2e791f5276438e7483903351785074cec",
+   "language": "TypeScript",
+   "files": 218,
+   "bytes": 1748526,
+   "skipped_oversize": [],
+   "tree_hash": "81c822870a61f23f5c02f79d7fad89b4f5d929e29d15a8b64c10c518d58689a2",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "usememos/memos",
+   "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "language": "TypeScript",
+   "files": 717,
+   "bytes": 4223749,
+   "skipped_oversize": [],
+   "tree_hash": "f9fef32c3cc2e4498d18eb21a2450fa52efde2be4735ebbf38f637a32bef88ec",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "language": "TypeScript",
+   "files": 219,
+   "bytes": 912669,
+   "skipped_oversize": [],
+   "tree_hash": "2021875af60effe787ab42a59a01432107f8c38f5c5196447cbe97d1888d1c71",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "reduxjs/redux",
+   "sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "language": "TypeScript",
+   "files": 84,
+   "bytes": 255292,
+   "skipped_oversize": [],
+   "tree_hash": "f891a0a020bbcb2efd16bfae4312d54c1787d7acc70a97602cfec1cf53edbc0b",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "ChromeDevTools/chrome-devtools-mcp",
+   "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "language": "TypeScript",
+   "files": 298,
+   "bytes": 3076558,
+   "skipped_oversize": [],
+   "tree_hash": "a553f4cf1ce861ce428cccd46a7a035df9e2ae9323fde2ab50b514cf93c02b05",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "pmndrs/zustand",
+   "sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "language": "TypeScript",
+   "files": 38,
+   "bytes": 317904,
+   "skipped_oversize": [],
+   "tree_hash": "f548a56ed6ee9c69e54d2fbeb9f198777de397e8078b46eee7ff4bc0b164d239",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "language": "TypeScript",
+   "files": 356,
+   "bytes": 999562,
+   "skipped_oversize": [],
+   "tree_hash": "7d7776b9a82838cc5a2253d3959805c161816455c26fc520e3e66f2df44c3c0a",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "vuejs/core",
+   "sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "language": "TypeScript",
+   "files": 499,
+   "bytes": 4788391,
+   "skipped_oversize": [],
+   "tree_hash": "5fd51ec17fd95080b509ffe6a581fff8a191d60fe72f975a73d7acf0fc8624aa",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "slidevjs/slidev",
+   "sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "language": "TypeScript",
+   "files": 322,
+   "bytes": 1088980,
+   "skipped_oversize": [],
+   "tree_hash": "8aea9e0b70a2d1def17e971e72e005aabd5945631baf513d49c7b5e57736ee58",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "type-challenges/type-challenges",
+   "sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "language": "TypeScript",
+   "files": 406,
+   "bytes": 192370,
+   "skipped_oversize": [],
+   "tree_hash": "5c22b9e4f8cdc422680982760d0dbcc527847f81952ee59bd5ccf37eec1733fd",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "slab/quill",
+   "sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "language": "TypeScript",
+   "files": 123,
+   "bytes": 585383,
+   "skipped_oversize": [],
+   "tree_hash": "44d5576fc0a55d982302771281bb0877c95f66d03bf6ab484d0c7c4a70686154",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "react-hook-form/react-hook-form",
+   "sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "language": "TypeScript",
+   "files": 427,
+   "bytes": 2614726,
+   "skipped_oversize": [],
+   "tree_hash": "aa11c6caf6c7ed6c9de6e95d91e6a78d5acbc4b70d86a167e6f6ae12b65abfcd",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "language": "TypeScript",
+   "files": 538,
+   "bytes": 3313529,
+   "skipped_oversize": [],
+   "tree_hash": "bff33b20e0834ff1499960d7ef4a3dc75efcee6989c22107e26241dc95512745",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "vercel/hyper",
+   "sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "language": "TypeScript",
+   "files": 113,
+   "bytes": 344162,
+   "skipped_oversize": [],
+   "tree_hash": "c19a482940f9a34f5aeeaa75202393931228926cc37c1b080aa378f8b211ef77",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "AykutSarac/jsoncrack.com",
+   "sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "language": "TypeScript",
+   "files": 111,
+   "bytes": 276749,
+   "skipped_oversize": [],
+   "tree_hash": "2b9bd99514182107d2f4737be7e6a19b6f38b5eb72418dee9b8ea6cbafc4e248",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "colinhacks/zod",
+   "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "language": "TypeScript",
+   "files": 539,
+   "bytes": 3638825,
+   "skipped_oversize": [],
+   "tree_hash": "e0d61364bbf6e713740f20cb2a28562a6ffbf5d7b10f575452592f8b72efd2c2",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "lfnovo/open-notebook",
+   "sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "language": "TypeScript",
+   "files": 276,
+   "bytes": 2041742,
+   "skipped_oversize": [],
+   "tree_hash": "db023ca3c1e557e3e338f69524ebd6ee311759c21d4b16bf348a9ffaf7db905c",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "nolimits4web/swiper",
+   "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "language": "TypeScript",
+   "files": 149,
+   "bytes": 643724,
+   "skipped_oversize": [],
+   "tree_hash": "8dff6ff500b9c9d7da290328fb8e53c369eb4b1d2cfba7b833384871b1e2a1ce",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "hexojs/hexo",
+   "sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "language": "TypeScript",
+   "files": 273,
+   "bytes": 942910,
+   "skipped_oversize": [],
+   "tree_hash": "34ee14deac8a3c6df88bfc8c5732344655bd9d81329b6c553e129cef690f78aa",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "vercel-labs/skills",
+   "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "language": "TypeScript",
+   "files": 199,
+   "bytes": 2022267,
+   "skipped_oversize": [],
+   "tree_hash": "114419ca1e9a15a0febe8a7e3ae6c4dd929a650194c47d246403f3f4f4c4cb69",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "language": "TypeScript",
+   "files": 529,
+   "bytes": 5433326,
+   "skipped_oversize": [],
+   "tree_hash": "8d252617c1a375493e4d2c165904dd94bc1b3b0efe39d1bcb59eec6304237826",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "language": "TypeScript",
+   "files": 320,
+   "bytes": 1382299,
+   "skipped_oversize": [],
+   "tree_hash": "314431c0052f91219ef72791b3130e0326be477c67f188d98344299fe88e3db4",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "language": "TypeScript",
+   "files": 636,
+   "bytes": 1579799,
+   "skipped_oversize": [],
+   "tree_hash": "ffec49da6b5679fbb9a208f88d22e01fc96c5c20362ff6b2ab30817e45506a13",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "ueberdosis/tiptap",
+   "sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "language": "TypeScript",
+   "files": 1352,
+   "bytes": 4366124,
+   "skipped_oversize": [],
+   "tree_hash": "f50aa2b37d44e364221a293b33526be591591d0ac77f55170be48ca7d6665011",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "DayuanJiang/next-ai-draw-io",
+   "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "language": "TypeScript",
+   "files": 453,
+   "bytes": 4620402,
+   "skipped_oversize": [],
+   "tree_hash": "7e91962a8a4974f1e2935a88797d4421b9a9b2e0c4fe12eeb7048eccccca9e86",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "alan2207/bulletproof-react",
+   "sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "language": "TypeScript",
+   "files": 425,
+   "bytes": 588019,
+   "skipped_oversize": [],
+   "tree_hash": "cedbce568faaeec3dbd65936182a1612a096cca71f02e73c63307dcdb97c7421",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "language": "TypeScript",
+   "files": 696,
+   "bytes": 2241621,
+   "skipped_oversize": [],
+   "tree_hash": "c0aa2e564e9a187bf76abd6415383f8fa39dcb69e59ece711d0816d390330d95",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "lissy93/web-check",
+   "sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "language": "TypeScript",
+   "files": 170,
+   "bytes": 392971,
+   "skipped_oversize": [],
+   "tree_hash": "e6648344edb07877bd5376298b8188878abcc29f64fa3c825b2774d077b84a69",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "nativefier/nativefier",
+   "sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "language": "TypeScript",
+   "files": 66,
+   "bytes": 288053,
+   "skipped_oversize": [],
+   "tree_hash": "6406b4e0eeb0662ef3e9647f0b8c8a9be9b70cf8b6aa4e35f621bb333c215642",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "jaredpalmer/formik",
+   "sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "language": "TypeScript",
+   "files": 96,
+   "bytes": 367710,
+   "skipped_oversize": [],
+   "tree_hash": "a1f48dca6948ca24341073ed1e91d0a61e224c1156eb81fb2fd0f05a8fd80ca8",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "pear-devs/pear-desktop",
+   "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "language": "TypeScript",
+   "files": 259,
+   "bytes": 895576,
+   "skipped_oversize": [],
+   "tree_hash": "024ad5aaccb3108e5cf44f29b7d337eb84e40b0affaa3271a5aa94c721860c65",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "pmndrs/react-three-fiber",
+   "sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "language": "TypeScript",
+   "files": 104,
+   "bytes": 484641,
+   "skipped_oversize": [],
+   "tree_hash": "39abe0d08e210d82282e2a0be3f819645fbe6704e159fa22b1e35d32cb46c54e",
+   "fetched_on": "2026-12-02"
+  }
+ ]
+}
