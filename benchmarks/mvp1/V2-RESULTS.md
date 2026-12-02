@@ -36,7 +36,7 @@ blocks the collector for ~1.2-1.7 s per sample (`dur_ms` in the data) so "+N s" 
 | Mode (headed) | Result |
 | --- | --- |
 | control | service worker alive level 265-266 MB; its renderer exits at a jittery time (244 or 230 MB at +45 s in 2/3 cycles, still 265 in the third) |
-| normal | settled baseline 221 (not comparable, taken before the SW state matured); pre 265-266; peak 329-332 (+64..67 vs pre, same +64 MB attribution as headless); after close: **315 MB through +10 s in 5/5, 311-315 at +20 s in 2/5 ... 270-271 by +20 s in 2/5; every cycle <= 271 MB at +30 s** |
+| normal | settled baseline 221 (not comparable, taken before the SW state matured); pre 265-266; peak 329-332 (+64..67 vs pre, same +64 MB attribution as headless); after close: 311-315 MB at +10 s in 5/5; at +20 s still ~315 in 3/5 and already 270-271 in 2/5; **<= 271 MB at +30 s in 5/5** |
 
 Per-cycle value at +20 s / +30 s / +45 s: c1 271/244/244, c2 315/270/270, c3 315/270/243, c4 270/243/242, c5 314/270/270.
 Reading (values near 243-244 = service worker gone, near 265-271 = service worker alive, ~315 = offscreen still present):
