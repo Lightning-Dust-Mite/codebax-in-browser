@@ -198,6 +198,48 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("|", text)  # frame ids are `<repo>|<sym_id>`: none may leave a count-only run
         self.assertNotIn("pkg/core.py:", text)
 
+    def test_count_only_agrees_with_run_on_the_same_dev_inputs(self) -> None:
+        self.write_fetch(tree_hash(self.tree, kept_files(self.tree, "Python")))
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            counts = frame_counts(self.split, self.fetch, "dev")
+            summary = run(self.split, self.fetch, Path(self.tmp.name) / "out", 3)
+        for key in ("frame_symbols", "excluded", "dropped_by_stratum", "per_repo"):
+            self.assertEqual(counts[key], summary[key], key)
+        self.assertEqual(counts["frame_symbols_by_stratum"], summary["strata"])
+
+    def test_empty_or_unknown_split_or_amendment_is_refused_before_reading(self) -> None:
+        for bad in ("", None):
+            with self.assertRaises(PermissionError):
+                frame_counts(self.split, self.fetch, "heldout", None, bad)
+        with self.assertRaises(ValueError):
+            frame_counts(self.split, self.fetch, "Heldout", None, "A6")
+
+    def test_a_failing_heldout_count_leaks_no_symbol_path_or_message(self) -> None:
+        held = cache_tree(self.cache, "h/h", self.SHA, "Python")
+        for rel, text in SRC.items():
+            (held / rel).parent.mkdir(parents=True, exist_ok=True)
+            (held / rel).write_text(text, encoding="utf-8")
+        recorded = tree_hash(held, kept_files(held, "Python"))
+        self.fetch.write_text(json.dumps({"records": [{"full_name": "h/h", "sha": self.SHA, "tree_hash": recorded}]}), encoding="utf-8")
+        boom = ValueError("duplicate sym_id 'secret/path.py:1:2:hidden'")
+        with (
+            mock.patch("corpus_pipeline.default_cache", return_value=self.cache),
+            mock.patch("corpus_pipeline.classify_all", side_effect=boom),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                frame_counts(self.split, self.fetch, "heldout", None, "A6")
+        self.assertEqual(str(ctx.exception), "heldout frame count failed for h/h: ValueError")
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertTrue(ctx.exception.__suppress_context__)
+        # the same failure on the dev split stays verbose for debugging
+        self.write_fetch(tree_hash(self.tree, kept_files(self.tree, "Python")))
+        with (
+            mock.patch("corpus_pipeline.default_cache", return_value=self.cache),
+            mock.patch("corpus_pipeline.classify_all", side_effect=boom),
+        ):
+            with self.assertRaisesRegex(ValueError, "secret/path.py"):
+                frame_counts(self.split, self.fetch, "dev")
+
     def test_heldout_count_only_runs_when_an_amendment_is_named(self) -> None:
         held = cache_tree(self.cache, "h/h", self.SHA, "Python")
         for rel, text in SRC.items():
