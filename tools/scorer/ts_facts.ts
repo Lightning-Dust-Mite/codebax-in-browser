@@ -1,0 +1,327 @@
+// usage: TS_MODULE_DIR=<dir containing node_modules/typescript (5.x)> node ts_facts.ts <root> <files.json>
+// Analyzer-independent TypeScript facts for corpus sampling (docs/corpus/SAMPLING-PLAN.md slice 3): definitions from the
+// syntax tree and candidate sites from identifier tokens. Parse only: no program, no checker, no language service.
+// Text is normalised like Python's universal newlines (CRLF and lone CR become LF) and lines/columns are computed from LF
+// offsets here, never from the parser's own line helper, so columns agree with `score.resolve`: 0-based Unicode code
+// points, `nth` = index among the name-matching runs of the raw line. Source is parsed, never executed.
+// Sites/declarations that cannot be expressed that way (identifiers written with unicode escapes, or a token the line index
+// cannot place) are skipped and counted in `skipped`; they never abort the file.
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+export interface Decl {
+  sym_id: string;
+  name: string;
+  kind: string;
+  file: string;
+  line: number;
+  col_cp: number;
+  flags: string[];
+}
+export interface Site {
+  file: string;
+  line: number;
+  col_cp: number;
+  nth: number;
+  token: string;
+  kind: "ident" | "attr" | "import_spec" | "export_spec";
+}
+export interface Skipped {
+  escaped_identifiers: number;
+  unplaceable: number;
+}
+export interface FileFacts {
+  decls: Decl[];
+  sites: Site[];
+  parse_ok: boolean;
+  skipped: Skipped;
+}
+
+// The subset of the `typescript` API used here. Loaded dynamically: the repository pins no TypeScript 5.x.
+export interface TsNode {
+  kind: number;
+  end: number;
+  parent: TsNode;
+  name?: TsNode;
+  body?: TsNode;
+  right?: TsNode;
+  modifiers?: readonly TsNode[];
+  text?: string;
+  getStart(sf: TsSourceFile): number;
+}
+export interface TsSourceFile extends TsNode {
+  text: string;
+  parseDiagnostics?: readonly unknown[];
+}
+export interface TsApi {
+  version: string;
+  ScriptTarget: { Latest: number };
+  SyntaxKind: Record<string, number>;
+  createSourceFile(name: string, text: string, target: number, setParents: boolean, kind?: number): TsSourceFile;
+  forEachChild(node: TsNode, cb: (n: TsNode) => void): void;
+  ScriptKind: Record<string, number>;
+}
+
+const DECL_KINDS: Record<string, string> = {
+  FunctionDeclaration: "function",
+  FunctionExpression: "function",
+  ClassDeclaration: "class",
+  ClassExpression: "class",
+  MethodDeclaration: "method",
+  GetAccessor: "method",
+  SetAccessor: "method",
+  PropertyDeclaration: "property",
+  PropertySignature: "property",
+  MethodSignature: "method",
+  PropertyAssignment: "object_property",
+  ShorthandPropertyAssignment: "object_property",
+  VariableDeclaration: "variable",
+  BindingElement: "variable",
+  Parameter: "parameter",
+  InterfaceDeclaration: "interface",
+  TypeAliasDeclaration: "type",
+  EnumDeclaration: "enum",
+  EnumMember: "enum_member",
+  ModuleDeclaration: "namespace",
+  TypeParameter: "type_parameter",
+  ImportClause: "import",
+  ImportSpecifier: "import",
+  NamespaceImport: "import",
+  NamespaceExport: "reexport",
+  ImportEqualsDeclaration: "import",
+};
+const IMPORT_LIKE = new Set([
+  "ImportClause",
+  "NamespaceImport",
+  "ImportSpecifier",
+  "ImportEqualsDeclaration",
+  "NamespaceExport",
+]);
+const NAME_RUN = /[\p{L}\p{N}_$]+/gu;
+const WORD_CHAR = /[\p{L}\p{N}_$]/u;
+const ASTRAL = /[\u{10000}-\u{10FFFF}]/u;
+
+interface LineInfo {
+  text: string;
+  /** cp[i] = number of code points before UTF-16 index i; undefined for ASCII lines (identity). */
+  cp: Int32Array | undefined;
+  index: Map<string, number[]>;
+  astral: boolean;
+}
+
+function buildLine(text: string): LineInfo {
+  let cp: Int32Array | undefined;
+  if (/[\u0080-\uffff]/.test(text)) {
+    cp = new Int32Array(text.length + 1);
+    for (let i = 0; i < text.length; i++) {
+      const unit = text.charCodeAt(i);
+      const low = unit >= 0xdc00 && unit <= 0xdfff;
+      const prevHigh = i > 0 && text.charCodeAt(i - 1) >= 0xd800 && text.charCodeAt(i - 1) <= 0xdbff;
+      cp[i + 1] = (cp[i] ?? 0) + (low && prevHigh ? 0 : 1);
+    }
+  }
+  const index = new Map<string, number[]>();
+  for (const m of text.matchAll(NAME_RUN)) {
+    const col = cp ? (cp[m.index] ?? m.index) : m.index;
+    const list = index.get(m[0]);
+    if (list) list.push(col);
+    else index.set(m[0], [col]);
+    // A private name `#x` is one token for score.resolve: `#` not preceded by a word character, then the run.
+    if (m.index > 0 && text[m.index - 1] === "#" && (m.index === 1 || !WORD_CHAR.test(text[m.index - 2] ?? ""))) {
+      const key = `#${m[0]}`;
+      const hashCol = cp ? (cp[m.index - 1] ?? m.index - 1) : m.index - 1;
+      const priv = index.get(key);
+      if (priv) priv.push(hashCol);
+      else index.set(key, [hashCol]);
+    }
+  }
+  return { text, cp, index, astral: ASTRAL.test(text) };
+}
+
+/** Python's universal newlines: CRLF and lone CR become LF. */
+export function normalizeNewlines(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+function scriptKindFor(ts: TsApi, file: string): number | undefined {
+  return file.endsWith(".tsx") ? ts.ScriptKind["TSX"] : ts.ScriptKind["TS"];
+}
+
+/** Facts for one file. `ts` is injected so the logic is testable without a TypeScript install. */
+export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts {
+  const text = normalizeNewlines(rawText);
+  const kindsByNumber = new Map<number, string>();
+  for (const [name, num] of Object.entries(ts.SyntaxKind)) if (!kindsByNumber.has(num)) kindsByNumber.set(num, name);
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindFor(ts, file));
+  const lines = text.split("\n");
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  const infos = new Map<number, LineInfo>();
+  const decls: Decl[] = [];
+  const sites: Site[] = [];
+  const skipped: Skipped = { escaped_identifiers: 0, unplaceable: 0 };
+  const fileAmbient = /\.d\.[mc]?ts$/.test(file);
+
+  const lineOf = (offset: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((lineStarts[mid] ?? 0) <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const info = (line: number): LineInfo => {
+    let li = infos.get(line);
+    if (li === undefined) {
+      li = buildLine(lines[line] ?? "");
+      infos.set(line, li);
+    }
+    return li;
+  };
+  const kindName = (n: TsNode): string => kindsByNumber.get(n.kind) ?? "";
+  const isName = (n: TsNode | undefined): n is TsNode =>
+    n !== undefined && ["Identifier", "PrivateIdentifier"].includes(kindName(n)) && (n.text ?? "") !== ""; // parser-made missing names have empty text
+
+  /** Place a name node; null (and a counter) when its spelling is escaped or the line index cannot place it. */
+  const place = (
+    node: TsNode,
+  ): { token: string; line: number; col_cp: number; nth: number; astral: boolean } | null => {
+    const token = node.text ?? "";
+    const start = node.getStart(sf);
+    if (text.slice(start, node.end) !== token) {
+      skipped.escaped_identifiers++;
+      return null;
+    }
+    const line = lineOf(start);
+    const li = info(line);
+    const u16 = start - (lineStarts[line] ?? 0);
+    const col = li.cp ? (li.cp[u16] ?? u16) : u16;
+    const nth = li.index.get(token)?.indexOf(col) ?? -1;
+    if (nth < 0) {
+      skipped.unplaceable++;
+      return null;
+    }
+    return { token, line: line + 1, col_cp: col, nth, astral: li.astral };
+  };
+
+  const isAmbient = (n: TsNode): boolean => {
+    if (fileAmbient) return true;
+    for (let cur: TsNode | undefined = n; cur !== undefined; cur = cur.parent) {
+      if ((cur.modifiers ?? []).some((m) => kindName(m) === "DeclareKeyword")) return true;
+    }
+    return false;
+  };
+  const hasHeritage = (n: TsNode): boolean => {
+    let found = false;
+    ts.forEachChild(n, (c) => {
+      if (kindName(c) === "HeritageClause") found = true;
+    });
+    return found;
+  };
+
+  const addDecl = (owner: TsNode, nameNode: TsNode, kind: string): void => {
+    const p = place(nameNode);
+    if (p === null) return;
+    const flags = new Set<string>();
+    const ownerKind = kindName(owner);
+    const mods = (owner.modifiers ?? []).map(kindName);
+    if (mods.includes("Decorator")) flags.add("decorated");
+    if (mods.includes("ExportKeyword")) flags.add("exported");
+    if (mods.includes("PrivateKeyword") || kindName(nameNode) === "PrivateIdentifier") flags.add("private");
+    if (mods.includes("AbstractKeyword")) flags.add("abstract");
+    const ambient = isAmbient(owner);
+    if (ambient) flags.add("ambient");
+    if (
+      ["FunctionDeclaration", "MethodDeclaration"].includes(ownerKind) &&
+      owner.body === undefined &&
+      !ambient &&
+      !mods.includes("AbstractKeyword")
+    ) {
+      flags.add("overload");
+    }
+    if (ownerKind === "ClassDeclaration" || ownerKind === "InterfaceDeclaration")
+      flags.add(hasHeritage(owner) ? "has_bases" : "no_bases");
+    if (
+      ownerKind === "Parameter" &&
+      mods.some((m) => ["PublicKeyword", "PrivateKeyword", "ProtectedKeyword", "ReadonlyKeyword"].includes(m))
+    ) {
+      flags.add("parameter_property");
+    }
+    if (p.astral) flags.add("nonbmp_line");
+    decls.push({
+      sym_id: `${file}:${String(p.line)}:${String(p.col_cp)}:${p.token}`,
+      name: p.token,
+      kind,
+      file,
+      line: p.line,
+      col_cp: p.col_cp,
+      flags: [...flags].sort(),
+    });
+  };
+
+  const visit = (node: TsNode): void => {
+    const name = kindName(node);
+    const declKind = DECL_KINDS[name];
+    if (declKind !== undefined && isName(node.name)) {
+      addDecl(node, node.name, IMPORT_LIKE.has(name) ? declKind : name === "ClassExpression" ? "class" : declKind);
+    }
+    if (isName(node)) {
+      const parentKind = kindName(node.parent);
+      const p = place(node);
+      if (p !== null) {
+        let kind: Site["kind"] = "ident";
+        if (
+          (parentKind === "PropertyAccessExpression" && node.parent.name === node) ||
+          (parentKind === "QualifiedName" && node.parent.right === node)
+        ) {
+          kind = "attr";
+        } else if (parentKind === "ImportSpecifier") kind = "import_spec";
+        else if (parentKind === "ExportSpecifier") kind = "export_spec";
+        sites.push({ file, line: p.line, col_cp: p.col_cp, nth: p.nth, token: p.token, kind });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  sites.sort((a, b) => a.line - b.line || a.col_cp - b.col_cp);
+  return { decls, sites, parse_ok: (sf.parseDiagnostics ?? []).length === 0, skipped };
+}
+
+function main(): void {
+  const [root, filesJson] = process.argv.slice(2);
+  const tsDir = process.env["TS_MODULE_DIR"];
+  if (root === undefined || filesJson === undefined || tsDir === undefined) {
+    console.error("usage: TS_MODULE_DIR=<dir> node ts_facts.ts <root> <files.json>");
+    process.exit(2);
+  }
+  const ts = createRequire(path.join(tsDir, "noop.js"))("typescript") as TsApi;
+  const files = JSON.parse(fs.readFileSync(filesJson, "utf8")) as string[];
+  const out = {
+    tsVersion: ts.version,
+    decls: [] as Decl[],
+    sites: [] as Site[],
+    unparsed: [] as string[],
+    parse_errors: [] as string[],
+    skipped: { escaped_identifiers: 0, unplaceable: 0 },
+  };
+  for (const rel of files) {
+    try {
+      const facts = tsFileFacts(ts, rel, fs.readFileSync(path.join(root, rel), "utf8"));
+      for (const d of facts.decls) out.decls.push(d); // not push(...array): spreading a huge array overflows the stack
+      for (const s of facts.sites) out.sites.push(s);
+      out.skipped.escaped_identifiers += facts.skipped.escaped_identifiers;
+      out.skipped.unplaceable += facts.skipped.unplaceable;
+      if (!facts.parse_ok) out.parse_errors.push(rel);
+    } catch {
+      out.unparsed.push(rel);
+    }
+  }
+  console.log(JSON.stringify(out));
+}
+
+const entry = process.argv[1];
+if (entry !== undefined && import.meta.url === pathToFileURL(fs.realpathSync(entry)).href) main();
