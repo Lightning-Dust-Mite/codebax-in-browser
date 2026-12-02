@@ -238,10 +238,14 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     void reader.cancel().catch(() => undefined); // unblocks a pending read at once
   };
   // A stalled source never returns from `read()`, so the deadline needs a real timer, not only a check between chunks.
-  const timer = setTimeout(() => {
-    timedOut = true;
-    onAbort();
-  }, limits.maxMillis);
+  // setTimeout overflows above 2**31 - 1 ms (it would fire at once), so a larger cap is enforced only by the checks between chunks.
+  const timer =
+    limits.maxMillis <= 2_147_483_647
+      ? setTimeout(() => {
+          timedOut = true;
+          onAbort();
+        }, limits.maxMillis)
+      : undefined;
   if (options.signal?.aborted) onAbort();
   options.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -374,7 +378,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     if (!(error instanceof Stop)) throw error;
     result.stopReason = error.reason;
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
     options.signal?.removeEventListener("abort", onAbort);
     result.streamBytes = src.streamBytes;
     void reader.cancel().catch(() => undefined);
