@@ -18,6 +18,7 @@ Scoring rules (each exists to stop a way of looking better than the analyzer is)
   implementation signature is not a valid target), optional_refs (neutral both as hit and as false
   positive), split (dev | heldout, validated).
 """
+
 import json
 import re
 from pathlib import Path
@@ -29,7 +30,7 @@ SPLITS = {"dev", "heldout"}
 def resolve(root: Path, loc: dict) -> str:
     text = (root / loc["file"]).read_text(encoding="utf-8").split("\n")[loc["line"] - 1].rstrip("\r")
     hits = [m.start() for m in re.finditer(r"(?<![\w$])" + re.escape(loc["token"]) + r"(?![\w$])", text)]
-    return f'{loc["file"]}:{loc["line"]}:{hits[loc["nth"]]}'
+    return f"{loc['file']}:{loc['line']}:{hits[loc['nth']]}"
 
 
 def validate_labels(root: Path, labels: dict) -> None:
@@ -52,8 +53,18 @@ def validate_labels(root: Path, labels: dict) -> None:
             raise ValueError(f"{sid}: refs, optional_refs, def_alternatives and def must be disjoint")
 
 
-COUNTERS = ("def_total", "def_correct", "def_wrong", "def_unresolved", "def_ambiguous_unjudged",
-            "decl_echo_correct", "ref_tp", "ref_fp", "ref_fn", "ref_missing_symbols")
+COUNTERS = (
+    "def_total",
+    "def_correct",
+    "def_wrong",
+    "def_unresolved",
+    "def_ambiguous_unjudged",
+    "decl_echo_correct",
+    "ref_tp",
+    "ref_fp",
+    "ref_fn",
+    "ref_missing_symbols",
+)
 
 
 def _candidates(pred):

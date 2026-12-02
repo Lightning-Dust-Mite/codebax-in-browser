@@ -13,14 +13,24 @@ SRC = "def f(x):\n    return x\n\n\nf(1)\nf(2)\nf(3)\n"
 #        line1 def f   | line5..7 are the three usages of f
 LABELS = {
     "symbols": [
-        {"id": "s.f", "lang": "py", "split": "dev",
-         "def": {"file": "m.py", "line": 1, "token": "f", "nth": 0},
-         "refs": [{"file": "m.py", "line": 5, "token": "f", "nth": 0},
-                  {"file": "m.py", "line": 6, "token": "f", "nth": 0},
-                  {"file": "m.py", "line": 7, "token": "f", "nth": 0}]},
-        {"id": "s.x", "lang": "ts", "split": "heldout",
-         "def": {"file": "n.ts", "line": 1, "token": "x", "nth": 0},
-         "refs": [{"file": "n.ts", "line": 2, "token": "x", "nth": 0}]},
+        {
+            "id": "s.f",
+            "lang": "py",
+            "split": "dev",
+            "def": {"file": "m.py", "line": 1, "token": "f", "nth": 0},
+            "refs": [
+                {"file": "m.py", "line": 5, "token": "f", "nth": 0},
+                {"file": "m.py", "line": 6, "token": "f", "nth": 0},
+                {"file": "m.py", "line": 7, "token": "f", "nth": 0},
+            ],
+        },
+        {
+            "id": "s.x",
+            "lang": "ts",
+            "split": "heldout",
+            "def": {"file": "n.ts", "line": 1, "token": "x", "nth": 0},
+            "refs": [{"file": "n.ts", "line": 2, "token": "x", "nth": 0}],
+        },
     ]
 }
 D, R5, R6, R7 = "m.py:1:4", "m.py:5:0", "m.py:6:0", "m.py:7:0"
