@@ -17,6 +17,7 @@ across repositories because `frame_entries` prefixes them with the repository.
 """
 
 import hashlib
+import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, TypedDict
@@ -169,7 +170,9 @@ def plan_draw(part: Mapping[str, Any], seed: int, plan: DrawPlan, split: str, he
     m = min(plan["main_symbols"], len(eligible))
     main = orders["main"][:m]
     in_main = {e["sym_id"] for e in main}
-    n_double = round(plan["double_label_share"] * len(main))
+    n_double = math.ceil(
+        round(plan["double_label_share"] * len(main), 9)
+    )  # at least the share; the rounding guards float noise (0.2 * 300)
     double = sorted(main, key=lambda e: _key(seed, "double", e["sym_id"]))[:n_double]
     chosen: list[FrameEntry] = []
     skipped: list[FrameEntry] = []

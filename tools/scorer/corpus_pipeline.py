@@ -256,7 +256,8 @@ def load_plan(plan_path: Path, language: str) -> DrawPlan:
     ints = [plan["main_symbols"], plan["high_fanout_symbols"], plan["high_fanout_site_ceiling"], plan["supplement_per_stratum"]]
     if not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in ints):
         raise ValueError("plan budgets must be positive integers")
-    if not isinstance(plan["double_label_share"], float | int) or not 0 < plan["double_label_share"] <= 1:
+    share = plan["double_label_share"]
+    if isinstance(share, bool) or not isinstance(share, float | int) or not 0 < share <= 1:
         raise ValueError("double_label_share must be in (0, 1]")
     return plan
 
@@ -264,7 +265,9 @@ def load_plan(plan_path: Path, language: str) -> DrawPlan:
 def draw_heldout(
     split_path: Path, fetch_path: Path, out: Path, plan_path: Path, authorised_by: str, ts_module_dir: Path | None = None
 ) -> dict[str, Any]:
-    """Draw the heldout labelling plan and write the BLIND packets (no stratum, pi or frame id) plus a coordinator-only `draw.json`.
+    """Draw the heldout labelling plan and write the BLIND packets (no stratum, pi or frame id) to `out/packets/` and a
+    coordinator-only `out/coordinator/draw.json` (roles, strata, the double-label set, skipped symbols): give adjudicators
+    `packets/` and nothing else. Refuses a non-empty `out`.
 
     Needs the merged amendment name (a tripwire, not a verification) and the committed plan; failures are reduced to the
     exception class and repository, so no heldout symbol, path or extractor message reaches a traceback."""
@@ -295,7 +298,11 @@ def draw_heldout(
     try:
         part = frame(entries, "heldout")
         picks = plan_draw(part, seed, plan, "heldout", authorised_by)
-        out.mkdir(parents=True, exist_ok=True)
+        if out.exists() and any(out.iterdir()):
+            raise FileExistsError("output directory is not empty")  # stale packets of an earlier plan must never mix into a new draw
+        packets_dir, coordinator_dir = out / "packets", out / "coordinator"
+        packets_dir.mkdir(parents=True)
+        coordinator_dir.mkdir(parents=True)
         roles: dict[str, list[str]] = {}
         written: dict[str, str] = {}
         for role, group in (("main", picks["main"]), ("high_fanout", picks["high_fanout"]), ("supplement", picks["supplement"])):
@@ -304,7 +311,7 @@ def draw_heldout(
                 rec = fetched[e["repo"]]
                 pkt = make_packet(frames[e["repo"]], e["sym_id"], seed, rec["sha"], rec["tree_hash"])
                 if e["sym_id"] not in written:
-                    (out / f"packet-{pkt['packet_id']}.json").write_text(
+                    (packets_dir / f"packet-{pkt['packet_id']}.json").write_text(
                         json.dumps(pkt, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
                     )
                     written[e["sym_id"]] = pkt["packet_id"]
@@ -320,7 +327,7 @@ def draw_heldout(
             "main_pi": picks["main_pi"],
             "high_fanout_pi_approx": picks["high_fanout_pi_approx"],
             "high_fanout_sites": picks["high_fanout_sites"],
-            "high_fanout_skipped": len(picks["high_fanout_skipped"]),
+            "high_fanout_skipped": [{"sym_id": e["sym_id"], "k": e["k"]} for e in picks["high_fanout_skipped"]],
             "descriptive_strata": picks["descriptive_strata"],
             "packets_by_role": roles,
             "double_label_packets": [written[e["sym_id"]] for e in picks["double_label"]],
@@ -329,7 +336,7 @@ def draw_heldout(
                 written[e["sym_id"]]: e["stratum"] for g in (picks["main"], picks["high_fanout"], picks["supplement"]) for e in g
             },
         }
-        (out / "draw.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+        (coordinator_dir / "draw.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         return summary
     except Exception as exc:
         raise RuntimeError(f"heldout draw failed: {type(exc).__name__}") from None
@@ -355,7 +362,12 @@ if __name__ == "__main__":
         res = draw_heldout(ns.split_json, ns.fetch_json, ns.out_dir, ns.draw_heldout, ns.authorised_by or "", ts_dir)
         print(
             json.dumps(
-                {k: v for k, v in res.items() if k not in ("packets_by_role", "double_label_packets", "strata_of_packets")}, indent=1
+                {
+                    k: v
+                    for k, v in res.items()
+                    if k not in ("packets_by_role", "double_label_packets", "strata_of_packets", "high_fanout_skipped")
+                },
+                indent=1,
             )
         )
         raise SystemExit(0)
