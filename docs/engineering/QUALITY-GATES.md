@@ -22,7 +22,7 @@ Biome currently includes only `apps/**` (plus `tools/bench/**` once CIB-37 lands
 - `**/.output`, `**/.wxt`, `**/dist`, `**/node_modules`, `pnpm-lock.yaml`: generated or third-party.
 
 ## Not yet enforced (tracked)
-Dependency-boundary and bundle-isolation checks (CIB-40); Python lint/type checks and typed scorer helpers (CIB-39); performance
+Runtime boundary scan (CIB-40; `src/gates/boundaries.*`): every readable source file under `entrypoints/`, `src/`, `utils/`, `components/`, `composables/`, `hooks/`, `modules/` and `public/` (excluding tests and the exact path `src/gates/`) is checked for imports of Node built-ins, tooling/scripts/gate modules, test files, paths escaping the package, and bare packages other than `wxt/utils/*` and `wxt/browser`; a shipped file of a type the scanner cannot read (e.g. `.html`, `.vue`) fails the test until handled. Matching is import-level and comment-stripped; specifiers built at runtime, `importScripts`, `import.meta.glob` and imports inside HTML are not detected. The built bundle is also checked for `node:` modules and tooling paths. Still not enforced: import-boundary rules for `tools/*` and a full dependency licence/vulnerability scan (CIB-32); Python lint/type checks and typed scorer helpers (CIB-39); performance
 regression thresholds beyond the content-script size budget (added with the first product bundle that has a baseline);
 reproducible-build check (CIB-32).
 
