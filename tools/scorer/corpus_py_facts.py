@@ -156,9 +156,12 @@ class _Collector(ast.NodeVisitor):
         self.globals: list[set[str]] = []  # names declared `global` in each enclosing function
         self.nonlocals: list[set[str]] = []
         self.loop_targets: set[int] = set()  # ids of Name nodes that are `for` targets
+        self.walrus_targets: set[int] = set()  # ids of `:=` target Name nodes (bind in the enclosing non-comprehension scope)
 
-    def _scope(self) -> str | list[int]:
+    def _scope(self, skip_comprehensions: bool = False) -> str | list[int]:
         for node in reversed(self.scopes):
+            if skip_comprehensions and isinstance(node, _COMPREHENSIONS):
+                continue
             if isinstance(node, _SCOPE_NODES):
                 return [node.lineno, node.end_lineno or node.lineno]
         return "module"
@@ -247,6 +250,10 @@ class _Collector(ast.NodeVisitor):
     def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
         self._comprehension(node)
 
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self.walrus_targets.add(id(node.target))
+        self.generic_visit(node)
+
     def _loop(self, node: ast.For | ast.AsyncFor) -> None:
         self.loop_targets.update(id(n) for n in ast.walk(node.target) if isinstance(n, ast.Name))
         self.generic_visit(node)
@@ -269,6 +276,8 @@ class _Collector(ast.NodeVisitor):
             if id(node) in self.loop_targets:
                 flags.add("loop_target")  # throwaway binding: not a meaningful module-level name
             scope = self._binding(node.id, flags)
+            if scope is None and id(node) in self.walrus_targets:
+                scope = self._scope(skip_comprehensions=True)  # PEP 572: bound in the enclosing function, not the comprehension
             self._add(node.id, kind, node.lineno, _cp(text, node.col_offset), flags, scope)
 
     def _import(self, node: ast.Import | ast.ImportFrom) -> None:
