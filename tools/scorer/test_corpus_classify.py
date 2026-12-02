@@ -44,6 +44,7 @@ class Precedence(unittest.TestCase):
         self.assertEqual(one(decl("f", "function")), "function")
         self.assertEqual(one(decl("v", "variable", scope=[3, 9])), "local")
         self.assertEqual(one(decl("V", "variable")), "module_binding")
+        self.assertEqual(one(decl("o", "object_property", scope=[2, 4], file="m.ts")), "object_property")
         self.assertEqual(one(decl("z", "weird")), "other")
 
     def test_rarest_wins(self) -> None:
@@ -111,11 +112,15 @@ class Review(unittest.TestCase):
         module_name = decl("name", "variable", file="m.ts", line=1)
         member = decl("name", "object_property", scope=[3, 6], file="m.ts", line=4)
         param = decl("name", "parameter", scope=[3, 6], file="m.ts", line=3)
-        self.assertEqual(one(member, [module_name, member]), "member")
+        self.assertEqual(one(member, [module_name, member]), "object_property")
         self.assertEqual(one(param, [module_name, param]), "shadowed")
         outer = decl("id", "parameter", scope=[1, 9], file="m.ts", line=1)
         method = decl("id", "method", scope=[3, 5], file="m.ts", line=3)
         self.assertEqual(one(method, [outer, method]), "member")
+
+    def test_bodyless_parameters_get_their_own_stratum(self) -> None:
+        p = decl("a", "parameter", ["bodyless_parameter"], scope=[1, 1], file="m.ts")
+        self.assertEqual(one(p), "bodyless_parameter")
 
     def test_type_level_parameters_get_their_own_stratum(self) -> None:
         d = decl("cb", "parameter", ["type_level"], scope="module", file="m.ts")

@@ -19,6 +19,8 @@ shadowing. Class-scope attributes hiding a module name are not detected. `reexpo
 name only, so `export { x as y }` can also mark an unrelated import called `y` (known imprecision). `other` is a defensive
 fallback that no current producer reaches. `type_level` is a parameter of a function type, call or method signature or
 index signature: it binds nothing and has no references, so it is kept out of the other strata (frame decision in slice 7).
+`bodyless_parameter` is a parameter of an overload signature, `declare`d or abstract function; `object_property` is a TypeScript
+object-literal property. Both are reported as their own strata and left out of the pooled frame (A5 item 6, A6).
 """
 
 from collections import Counter
@@ -28,6 +30,8 @@ from typing import Any
 PRECEDENCE = (
     "nonbmp",
     "type_level",
+    "bodyless_parameter",
+    "object_property",
     "overload",
     "reexport",
     "decorated",
@@ -83,6 +87,10 @@ def classify(decl: Mapping[str, Any], ctx: FileContext) -> str:
         return "nonbmp"
     if "type_level" in flags:
         return "type_level"
+    if "bodyless_parameter" in flags:
+        return "bodyless_parameter"
+    if kind == "object_property":
+        return "object_property"
     if "overload" in flags:
         return "overload"
     if kind == "reexport" or (
