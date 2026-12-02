@@ -37,9 +37,9 @@
   },
   "class": {
    "declarations": 496,
-   "zero_candidates": 26,
-   "over_cap": 22,
-   "over_cap_share": 0.04435483870967742,
+   "zero_candidates": 25,
+   "over_cap": 23,
+   "over_cap_share": 0.046370967741935484,
    "p50": 9,
    "p90": 74,
    "p99": 1081,
@@ -57,11 +57,11 @@
   },
   "function": {
    "declarations": 11457,
-   "zero_candidates": 261,
-   "over_cap": 562,
-   "over_cap_share": 0.049052980710482676,
+   "zero_candidates": 254,
+   "over_cap": 563,
+   "over_cap_share": 0.049140263594309154,
    "p50": 4,
-   "p90": 48,
+   "p90": 49,
    "p99": 433,
    "max": 3827
   },
@@ -166,6 +166,6 @@
    "max": 4697
   }
  },
- "alias_sites": null,
- "pruned_out_of_scope": null
+ "alias_sites": 1693,
+ "pruned_out_of_scope": 69676262
 }
