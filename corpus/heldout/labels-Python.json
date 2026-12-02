@@ -1193,12 +1193,12 @@
     "tests/test_mcp_client.py:1502:11",
     "tests/test_mcp_client.py:1523:11",
     "tests/test_tui_backend_server.py:568:11",
-    "tests/test_tui_resume_history.py:94:11",
     "tests/test_tui_resume_history.py:143:11",
     "tests/test_tui_resume_history.py:188:11",
     "tests/test_tui_resume_history.py:307:11",
     "tests/test_tui_resume_history.py:339:11",
-    "tests/test_tui_resume_history.py:356:11"
+    "tests/test_tui_resume_history.py:356:11",
+    "tests/test_tui_resume_history.py:94:11"
    ],
    "passes": 1,
    "rationale_first_pass": "Declaration is the import/re-export binding of TuiLiveView in strix/interface/tui/__init__.py:3, from strix.interface.tui.live_view (class at live_view.py:20, treated as the same symbol through the re-export). __all__ entry (__init__.py:6) is target; the original class declaration live_view.py:20, the `from ...tui.live_view import TuiLiveView` specifiers (backend/live_view.py:8 as BaseLiveView, viewer/transcript.py:11, tests) are target; alias token BaseLiveView is not listed. strix/interface/tui/backend/live_view.py:14 defines a different subclass class TuiLiveView(BaseLiveView): not_target, as are controller.py:15/50/59 and runtime.py:28/73 which import and use that backend subclass, and test_tui_resume_history.py:20 which imports it as GoTuiLiveView. Other test uses (57, 280, 282 annotation/list, ctor calls) resolve to the base class imported at test_tui_resume_history.py:23 from strix.interface.tui.live_view: target; constructor calls TuiLiveView() recorded."
@@ -1317,8 +1317,8 @@
     "examples/prediction_new_GUI.py:1184:20",
     "examples/prediction_wo_vol_example.py:34:12",
     "tests/data/generate_regression_output.py:52:16",
-    "tests/test_kronos_regression.py:67:16",
     "tests/test_kronos_regression.py:103:16",
+    "tests/test_kronos_regression.py:67:16",
     "webui/app.py:649:20"
    ],
    "passes": 1,
@@ -5477,16 +5477,7 @@
    "def_alternatives": [],
    "undecidable": [],
    "constructor_sites": [
-    "tests/spiders/test_throttle.py:42:16",
-    "tests/spiders/test_throttle.py:46:12",
-    "tests/spiders/test_throttle.py:53:19",
-    "tests/spiders/test_throttle.py:58:19",
-    "tests/spiders/test_throttle.py:63:19",
-    "tests/spiders/test_throttle.py:68:19",
-    "tests/spiders/test_throttle.py:76:19",
-    "tests/spiders/test_throttle.py:85:19",
-    "tests/spiders/test_throttle.py:90:19",
-    "tests/spiders/test_throttle.py:95:19",
+    "scrapling/spiders/engine.py:66:57",
     "tests/spiders/test_throttle.py:100:19",
     "tests/spiders/test_throttle.py:106:19",
     "tests/spiders/test_throttle.py:115:19",
@@ -5498,7 +5489,16 @@
     "tests/spiders/test_throttle.py:164:19",
     "tests/spiders/test_throttle.py:170:19",
     "tests/spiders/test_throttle.py:175:19",
-    "scrapling/spiders/engine.py:66:57"
+    "tests/spiders/test_throttle.py:42:16",
+    "tests/spiders/test_throttle.py:46:12",
+    "tests/spiders/test_throttle.py:53:19",
+    "tests/spiders/test_throttle.py:58:19",
+    "tests/spiders/test_throttle.py:63:19",
+    "tests/spiders/test_throttle.py:68:19",
+    "tests/spiders/test_throttle.py:76:19",
+    "tests/spiders/test_throttle.py:85:19",
+    "tests/spiders/test_throttle.py:90:19",
+    "tests/spiders/test_throttle.py:95:19"
    ],
    "passes": 1,
    "rationale_first_pass": "Symbol is class AutoThrottle in scrapling/spiders/throttle.py:35. Import specifiers in engine.py:16 and tests/spiders/test_throttle.py:13 import that class: target. engine.py:66:41 is the Optional[AutoThrottle] annotation (non-string): target; engine.py:66:57 and every AutoThrottle(...) call in test_throttle.py (42-170) are constructor calls, target and listed in constructor_sites. No shadowing."
@@ -7392,13 +7392,13 @@
     "tests/data/miscellaneous/string_quotes.py:107:7": "not_target"
    },
    "def_alternatives": [
-    "tests/data/cases/preview_long_dict_values.py:2:0",
-    "tests/data/cases/preview_long_dict_values.py:5:0",
     "tests/data/cases/preview_long_dict_values.py:10:0",
     "tests/data/cases/preview_long_dict_values.py:17:0",
     "tests/data/cases/preview_long_dict_values.py:202:0",
     "tests/data/cases/preview_long_dict_values.py:205:0",
-    "tests/data/cases/preview_long_dict_values.py:217:0"
+    "tests/data/cases/preview_long_dict_values.py:217:0",
+    "tests/data/cases/preview_long_dict_values.py:2:0",
+    "tests/data/cases/preview_long_dict_values.py:5:0"
    ],
    "undecidable": [],
    "constructor_sites": [],
@@ -8616,9 +8616,9 @@
     "tests/data/cases/comments9.py:225:4": "not_target"
    },
    "def_alternatives": [
+    "tests/data/cases/comments9.py:225:4",
     "tests/data/cases/comments9.py:66:4",
-    "tests/data/cases/comments9.py:79:4",
-    "tests/data/cases/comments9.py:225:4"
+    "tests/data/cases/comments9.py:79:4"
    ],
    "undecidable": [],
    "constructor_sites": [],
@@ -9511,7 +9511,9 @@
     "skills/last30days/scripts/lib/jobs.py:354:20": "target",
     "skills/last30days/scripts/lib/jobs.py:355:19": "target"
    },
-   "def_alternatives": [],
+   "def_alternatives": [
+    "skills/last30days/scripts/lib/jobs.py:345:12"
+   ],
    "undecidable": [],
    "constructor_sites": [],
    "passes": 3,
@@ -9915,13 +9917,13 @@
    "def_alternatives": [],
    "undecidable": [],
    "constructor_sites": [
+    "electronics/half_wave_rectifier.py:108:11",
+    "electronics/half_wave_rectifier.py:124:11",
     "electronics/half_wave_rectifier.py:37:15",
     "electronics/half_wave_rectifier.py:39:15",
     "electronics/half_wave_rectifier.py:55:11",
     "electronics/half_wave_rectifier.py:71:11",
-    "electronics/half_wave_rectifier.py:92:11",
-    "electronics/half_wave_rectifier.py:108:11",
-    "electronics/half_wave_rectifier.py:124:11"
+    "electronics/half_wave_rectifier.py:92:11"
    ],
    "passes": 1,
    "rationale_first_pass": "Symbol is the NamedTuple Result in electronics/half_wave_rectifier.py:4. The Result(...) calls in half_wave_rectifier.py (37-124) are constructor calls of it: target. electronics/electric_power.py and electronics/full_wave_rectifier.py each declare their own separate `class Result(NamedTuple)` (lines 7 and 4) and call their own; there is no import between modules, so those declarations and constructor calls are different symbols with the same spelling: not_target."
