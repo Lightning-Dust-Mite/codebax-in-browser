@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { lintManifest } from "./manifest-lint.ts";
+import { BUDGET_GZ_BYTES, evaluateSize } from "./size-gate.ts";
+
+const GOOD_BUNDLE =
+  'const o={noScriptStartedPostMessage:!0};this.options?.noScriptStartedPostMessage||window.postMessage("x","*");';
+const good = {
+  manifest_version: 3,
+  permissions: [],
+  content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+};
+const read = (src: string) => () => src;
+const lint = (m: unknown, src = GOOD_BUNDLE) => lintManifest(m, read(src));
+
+describe("lintManifest", () => {
+  it("accepts the expected manifest and bundle", () => {
+    expect(lint(good)).toEqual([]);
+  });
+  it.each([
+    ["permissions", { ...good, permissions: ["tabs"] }, "permissions must be empty"],
+    ["host_permissions", { ...good, host_permissions: ["https://*/*"] }, "host_permissions"],
+    ["optional_host_permissions", { ...good, optional_host_permissions: ["https://*/*"] }, "optional_host_permissions"],
+    ["web_accessible_resources", { ...good, web_accessible_resources: [] }, "web_accessible_resources"],
+    ["externally_connectable", { ...good, externally_connectable: { matches: [] } }, "externally_connectable"],
+    ["manifest_version", { ...good, manifest_version: 2 }, "manifest_version must be 3"],
+    [
+      "content_scripts matches",
+      { ...good, content_scripts: [{ matches: ["<all_urls>"], js: ["a.js"] }] },
+      "content_scripts must be one entry",
+    ],
+    ["content_scripts count (none)", { ...good, content_scripts: [] }, "content_scripts must be one entry"],
+    [
+      "content_scripts count (two)",
+      { ...good, content_scripts: [good.content_scripts[0], good.content_scripts[0]] },
+      "content_scripts must be one entry",
+    ],
+  ])("rejects a bad %s", (_name, m, fragment) => {
+    expect(lint(m).join("\n")).toContain(fragment);
+  });
+  it("allows empty host_permissions and an absent permissions key", () => {
+    expect(lint({ ...good, host_permissions: [] })).toEqual([]);
+    const { permissions: _omit, ...noPerms } = good;
+    expect(lint(noPerms)).toEqual([]);
+  });
+  it.each([
+    ["XMLHttpRequest", "new XMLHttpRequest()"],
+    ["WebSocket", "new WebSocket('x')"],
+    ["sendBeacon", "navigator.sendBeacon('x')"],
+  ])("rejects %s in the bundle", (_name, snippet) => {
+    expect(lint(good, `${GOOD_BUNDLE}${snippet}`).join()).toContain("network");
+  });
+  it("rejects a gated postMessage when the opt-out is missing, and an opt-out with an extra ungated call", () => {
+    expect(lint(good, 'this.options?.noScriptStartedPostMessage||window.postMessage("x","*");').join()).toContain(
+      "optedOut=false",
+    );
+    expect(lint(good, `${GOOD_BUNDLE}window.postMessage(1,"*");`).join()).toContain("found 2");
+  });
+  it.each([
+    ["content_scripts not an array", { ...good, content_scripts: "x" }],
+    ["entry not an object", { ...good, content_scripts: [null] }],
+    ["js not an array", { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: "a.js" }] }],
+    ["js entry not a string", { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: ["a.js", 5] }] }],
+    [
+      "css not an array",
+      { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: ["a.js"], css: "x.css" }] },
+    ],
+  ])("fails closed on a malformed shape: %s", (_name, m) => {
+    expect(lint(m).length).toBeGreaterThan(0);
+    expect(evaluateSize(m, () => 1).ok).toBe(false);
+  });
+  it("rejects a bundle without the postMessage opt-out (negative control)", () => {
+    const errs = lint(
+      good,
+      'this.options?.noScriptStartedPostMessage||window.postMessage("x","*");noScriptStartedPostMessage:!1',
+    );
+    expect(errs.join()).toContain("optedOut=false");
+  });
+  it("rejects an extra, ungated postMessage", () => {
+    expect(lint(good, `${GOOD_BUNDLE}window.postMessage(1,"*");`).join()).toContain("postMessage must be opted out");
+  });
+  it("rejects eval, new Function and network calls in the bundle", () => {
+    expect(lint(good, `${GOOD_BUNDLE}eval("1")`).join()).toContain("eval");
+    expect(lint(good, `${GOOD_BUNDLE}new Function("1")`).join()).toContain("eval");
+    expect(lint(good, `${GOOD_BUNDLE}fetch("x")`).join()).toContain("network");
+  });
+  it("rejects node: modules and tooling paths in the bundle (CIB-40)", () => {
+    expect(lint(good, `${GOOD_BUNDLE}import x from "node:fs"`).join()).toContain("node: module");
+    expect(lint(good, `${GOOD_BUNDLE}var p="tools/bench/x"`).join()).toContain("tooling paths");
+  });
+  it("reports an unreadable declared bundle instead of passing", () => {
+    const errs = lintManifest(good, () => {
+      throw new Error("ENOENT");
+    });
+    expect(errs.join()).toContain("cannot read declared content script");
+  });
+  it("does not crash on a non-object manifest", () => {
+    expect(lintManifest(null, read(""))).toEqual(["manifest is not an object"]);
+  });
+});
+
+describe("evaluateSize", () => {
+  it("passes under budget and reports sizes", () => {
+    const r = evaluateSize(good, () => 1500);
+    expect(r).toMatchObject({ ok: true, totalGz: 1500 });
+  });
+  it("fails over budget and passes exactly at budget", () => {
+    expect(evaluateSize(good, () => BUDGET_GZ_BYTES + 1).ok).toBe(false);
+    expect(evaluateSize(good, () => BUDGET_GZ_BYTES).ok).toBe(true);
+  });
+  it("fails closed when no content script is declared", () => {
+    expect(evaluateSize({ manifest_version: 3 }, () => 1).ok).toBe(false);
+  });
+  it("fails when a declared file is missing", () => {
+    expect(evaluateSize(good, () => null).errors.join()).toContain("missing");
+  });
+  it("sums css as well as js", () => {
+    const m = { content_scripts: [{ matches: [], js: ["a.js"], css: ["a.css"] }] };
+    expect(evaluateSize(m, () => 100).totalGz).toBe(200);
+  });
+});

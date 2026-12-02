@@ -5,7 +5,9 @@
   "description": "IDE-grade navigation. Without the IDE footprint.",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.25.1",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
