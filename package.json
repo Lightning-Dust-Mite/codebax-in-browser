@@ -1,0 +1,21 @@
+{
+  "name": "codebax-in-browser",
+  "private": true,
+  "version": "0.0.0",
+  "description": "IDE-grade navigation. Without the IDE footprint.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.25.1",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
