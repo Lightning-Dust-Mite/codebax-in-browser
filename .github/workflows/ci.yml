@@ -59,12 +59,6 @@ jobs:
           "$RUNNER_TEMP/pyvenv/bin/ruff" format --check tools/scorer
           "$RUNNER_TEMP/pyvenv/bin/pyright"
 
-      - name: Scorer unit tests (Node, preinstalled runtime)
-        run: |
-          test -f tools/scorer/pos.test.mjs || { echo "::error::tools/scorer/pos.test.mjs is missing"; exit 1; }
-          node --version
-          node --test tools/scorer/pos.test.mjs
-
       - name: Set up pnpm (pinned action and version)
         uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
         with:

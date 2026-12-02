@@ -4,6 +4,7 @@
     "includes": [
       "apps/**",
       "tools/bench/**",
+      "tools/scorer/**",
       "!**/.output",
       "!**/.wxt",
       "!**/node_modules",
