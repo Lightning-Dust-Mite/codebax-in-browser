@@ -210,6 +210,12 @@ importers:
         specifier: 24.10.1
         version: 24.10.1
 
+  tools/scorer:
+    devDependencies:
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+
 packages:
 
   '@1natsu/wait-element@5.0.0':

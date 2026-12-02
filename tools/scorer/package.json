@@ -1,0 +1,15 @@
+{
+  "name": "@codebax/scorer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Typed helpers for the semantic-navigation scorer (Python scorer lives beside them). Never imported by the extension runtime.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1"
+  }
+}

@@ -1,13 +1,17 @@
 // Counts TypeScript files that parse without syntactic diagnostics (docs/corpus/PROTOCOL.md rule 4).
 // usage: node ts_parse_rate.ts <root dir> <files.json (array of relative paths)>   env TS_MODULE_DIR = directory containing node_modules/typescript
 // Reads source text only; nothing is executed or installed. Output: JSON {parsed, total, tsVersion, failed: string[]}.
-import { createRequire } from "node:module";
+
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 interface TsApi {
   version: string;
-  transpileModule(source: string, options: { reportDiagnostics: boolean; fileName: string; compilerOptions: Record<string, unknown> }): {
+  transpileModule(
+    source: string,
+    options: { reportDiagnostics: boolean; fileName: string; compilerOptions: Record<string, unknown> },
+  ): {
     diagnostics?: readonly unknown[];
   };
 }
