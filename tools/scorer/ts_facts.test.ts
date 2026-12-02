@@ -215,7 +215,8 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
   });
 
   it("flags destructured parameters, which call sites name outside the function", () => {
-    const src = "function f({ title, nested: [first] }, plain) { const { local } = plain; return title; }\nf({ title: 1 });\n";
+    const src =
+      "function f({ title, nested: [first] }, plain) { const { local } = plain; return title; }\nf({ title: 1 });\n";
     const f = tsFileFacts(ts, "p.ts", src);
     expect(names(f.decls, "title")[0]?.flags).toContain("parameter_binding");
     expect(names(f.decls, "first")[0]?.flags).toContain("parameter_binding");
