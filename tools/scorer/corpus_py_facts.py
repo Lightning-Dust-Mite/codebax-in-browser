@@ -143,6 +143,10 @@ def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
     return names
 
 
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, *_COMPREHENSIONS)  # each opens its own Python 3 scope
+
+
 class _Collector(ast.NodeVisitor):
     def __init__(self, file: str, lines: list[str]) -> None:
         self.file = file
@@ -151,10 +155,14 @@ class _Collector(ast.NodeVisitor):
         self.scopes: list[ast.AST] = []
         self.globals: list[set[str]] = []  # names declared `global` in each enclosing function
         self.nonlocals: list[set[str]] = []
+        self.loop_targets: set[int] = set()  # ids of Name nodes that are `for` targets
+        self.walrus_targets: set[int] = set()  # ids of `:=` target Name nodes (bind in the enclosing non-comprehension scope)
 
-    def _scope(self) -> str | list[int]:
+    def _scope(self, skip_comprehensions: bool = False) -> str | list[int]:
         for node in reversed(self.scopes):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if skip_comprehensions and isinstance(node, _COMPREHENSIONS):
+                continue
+            if isinstance(node, _SCOPE_NODES):
                 return [node.lineno, node.end_lineno or node.lineno]
         return "module"
 
@@ -225,6 +233,37 @@ class _Collector(ast.NodeVisitor):
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self._def(node, "class")
 
+    def _comprehension(self, node: ast.AST) -> None:
+        self.scopes.append(node)
+        self.generic_visit(node)
+        self.scopes.pop()
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._comprehension(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._comprehension(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._comprehension(node)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._comprehension(node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self.walrus_targets.add(id(node.target))
+        self.generic_visit(node)
+
+    def _loop(self, node: ast.For | ast.AsyncFor) -> None:
+        self.loop_targets.update(id(n) for n in ast.walk(node.target) if isinstance(n, ast.Name))
+        self.generic_visit(node)
+
+    def visit_For(self, node: ast.For) -> None:
+        self._loop(node)
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        self._loop(node)
+
     def visit_arg(self, node: ast.arg) -> None:
         text = self.lines[node.lineno - 1]
         self._add(node.arg, "parameter", node.lineno, _cp(text, node.col_offset), set())
@@ -234,7 +273,11 @@ class _Collector(ast.NodeVisitor):
             text = self.lines[node.lineno - 1]
             kind = "attribute" if self._in_class() else "variable"
             flags: set[str] = set()
+            if id(node) in self.loop_targets:
+                flags.add("loop_target")  # throwaway binding: not a meaningful module-level name
             scope = self._binding(node.id, flags)
+            if scope is None and id(node) in self.walrus_targets:
+                scope = self._scope(skip_comprehensions=True)  # PEP 572: bound in the enclosing function, not the comprehension
             self._add(node.id, kind, node.lineno, _cp(text, node.col_offset), flags, scope)
 
     def _import(self, node: ast.Import | ast.ImportFrom) -> None:
@@ -248,6 +291,10 @@ class _Collector(ast.NodeVisitor):
                 m = re.compile(r"\bas\s+(\w+)").search(text, col)
                 col = m.start(1) if m else col
             flags = {"imported"}
+            if alias.asname is not None and alias.asname == alias.name:
+                flags.add("alias_same")  # `import x as x` / `from m import x as x`: the PEP 484 explicit re-export idiom
+            if isinstance(node, ast.ImportFrom) and node.level > 0:
+                flags.add("relative")
             self._add(bound, "import", alias.lineno, col, flags, self._binding(bound, flags))
 
     def visit_Import(self, node: ast.Import) -> None:
@@ -330,13 +377,17 @@ def py_sites(source: str, file: str, tree: ast.AST | None = None) -> list[Site]:
             indexes[row] = line_index(text)
         return nth_in_index(indexes[row], text, token, col)
 
-    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-        if tok.type == tokenize.NAME and not keyword.iskeyword(tok.string):
-            row, col = tok.start
-            kind = "attr" if prev is not None and prev.string == "." else "ident"
-            sites.append({"file": file, "line": row, "col_cp": col, "nth": nth(row, tok.string, col), "token": tok.string, "kind": kind})
-        if tok.type not in (tokenize.NL, tokenize.COMMENT):
-            prev = tok
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)  # 3.12's tokenizer reports invalid escapes inside f-strings
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.NAME and not keyword.iskeyword(tok.string):
+                row, col = tok.start
+                kind = "attr" if prev is not None and prev.string == "." else "ident"
+                sites.append(
+                    {"file": file, "line": row, "col_cp": col, "nth": nth(row, tok.string, col), "token": tok.string, "kind": kind}
+                )
+            if tok.type not in (tokenize.NL, tokenize.COMMENT):
+                prev = tok
     parsed = tree if tree is not None else parse_quietly(source)
     for node in _all_nodes(parsed):
         entry = _plain_entry(node, lines)

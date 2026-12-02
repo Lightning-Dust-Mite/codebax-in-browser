@@ -166,6 +166,54 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(kinds).toEqual(["attr", "attr"]);
   });
 
+  it("gives declarations a scope: module, function span, or block span for variables", () => {
+    const src = [
+      "const top = 1;", // 1
+      "function f(arg: number) {", // 2
+      "  const inner = arg;", // 3
+      "  if (inner) {", // 4
+      "    const blockLocal = 2;", // 5
+      "  }", // 6
+      "  return inner;", // 7
+      "}", // 8
+      "for (const i of [1]) { top; }", // 9
+      "class K { m(p: string) { return p; } prop = 1; }", // 10
+    ].join("\n");
+    const r = run("k.ts", src);
+    const scope = (n: string) => names(r.decls, n)[0]?.scope;
+    expect(scope("top")).toBe("module");
+    expect(scope("f")).toBe("module");
+    expect(scope("arg")).toEqual([2, 8]);
+    expect(scope("inner")).toEqual([2, 8]);
+    expect(scope("blockLocal")).toEqual([4, 6]);
+    expect(scope("i")).toEqual([9, 9]);
+    expect(scope("K")).toBe("module");
+    expect(scope("m")).toBe("module");
+    expect(scope("prop")).toBe("module");
+    expect(scope("p")).toEqual([10, 10]);
+  });
+
+  it("scopes var to the function and flags type-level parameters", () => {
+    const src = [
+      "function f(a: boolean) {", // 1
+      "  if (a) { var hoisted = 1; let blk = 2; }", // 2
+      "  var hoisted = 2;", // 3
+      "  return hoisted;", // 4
+      "}", // 5
+      "type Cb = (name: string) => void;", // 6
+      "interface I { m(id: number): void; (cb: number): void }", // 7
+    ].join("\n");
+    const r = run("v.ts", src);
+    const hoisted = names(r.decls, "hoisted");
+    expect(hoisted.map((d) => d.scope)).toEqual([
+      [1, 5],
+      [1, 5],
+    ]);
+    expect(names(r.decls, "blk")[0]?.scope).toEqual([2, 2]);
+    for (const n of ["name", "id", "cb"]) expect(names(r.decls, n)[0]?.flags, n).toContain("type_level");
+    expect(names(r.decls, "a")[0]?.flags).not.toContain("type_level");
+  });
+
   it("is linear on a long single line and on large files", () => {
     const longLine = `const x = [${Array.from({ length: 4000 }, (_, i) => `n${i}`).join(", ")}];\n`;
     let t0 = Date.now();

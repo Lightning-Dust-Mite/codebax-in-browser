@@ -250,13 +250,46 @@ class LongLines(unittest.TestCase):
 class Quiet(unittest.TestCase):
     def test_invalid_escape_sequences_in_repo_code_raise_no_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "w.py").write_text("import re\npattern = re.compile('\\d+\\s')\nbad = '\\d'\n", encoding="utf-8")
+            (Path(tmp) / "w.py").write_text(
+                "import re\npattern = re.compile('\\d+\\s')\nbad = '\\d'\nname = 1\nf = f\"\\{name}\\d\"\n", encoding="utf-8"
+            )
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 facts = py_facts(Path(tmp), ["w.py"])
             self.assertEqual([str(w.message) for w in caught if issubclass(w.category, SyntaxWarning)], [])
             self.assertEqual(facts["unparsed"], [])
             self.assertTrue(any(d["name"] == "bad" for d in facts["decls"]))
+
+
+class NewFlags(unittest.TestCase):
+    def test_comprehension_targets_get_their_own_span_scope(self) -> None:
+        src = "k = 1\nxs = [k for k in range(3)]\n"
+        decls = [d for d in py_decls(src, "m.py") if d["name"] == "k"]
+        self.assertEqual(sorted(str(d["scope"]) for d in decls), sorted(["module", "[2, 2]"]))
+
+    def test_for_targets_are_flagged_loop_targets_but_assignments_are_not(self) -> None:
+        src = "for i, (j, k) in []:\n    pass\nm = 1\n"
+        flags = {d["name"]: d["flags"] for d in py_decls(src, "m.py")}
+        for name in ("i", "j", "k"):
+            self.assertIn("loop_target", flags[name])
+        self.assertNotIn("loop_target", flags["m"])
+
+    def test_reexport_idiom_flags_on_imports(self) -> None:
+        src = "from .m import a as a\nfrom . import b\nimport c as d\nfrom x import e\n"
+        flags = {d["name"]: d["flags"] for d in py_decls(src, "m.py")}
+        self.assertIn("alias_same", flags["a"])
+        self.assertIn("relative", flags["a"])
+        self.assertIn("relative", flags["b"])
+        self.assertNotIn("alias_same", flags["d"])
+        self.assertEqual(flags["e"], ["imported"])
+
+
+class Walrus(unittest.TestCase):
+    def test_walrus_in_a_comprehension_binds_in_the_enclosing_function(self) -> None:
+        src = "def f(items):\n    total = [x for x in items if (w := x)]\n    return w\n"
+        decls = {d["name"]: d for d in py_decls(src, "m.py")}
+        self.assertEqual(decls["w"]["scope"], [1, 3])
+        self.assertEqual(decls["x"]["scope"], [2, 2])
 
 
 if __name__ == "__main__":
