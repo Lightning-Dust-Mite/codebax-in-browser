@@ -230,8 +230,15 @@ class _Collector(ast.NodeVisitor):
         if is_function:
             self.globals.append(_declared(node, ast.Global))
             self.nonlocals.append(_declared(node, ast.Nonlocal))
+        for decorator in node.decorator_list:
+            self.visit(decorator)  # evaluated in the ENCLOSING scope, on lines before `node.lineno`
         self.scopes.append(node)
-        self.generic_visit(node)
+        for field, value in ast.iter_fields(node):
+            if field == "decorator_list":
+                continue
+            for child in value if isinstance(value, list) else [value]:
+                if isinstance(child, ast.AST):
+                    self.visit(child)
         self.scopes.pop()
         if is_function:
             self.globals.pop()
