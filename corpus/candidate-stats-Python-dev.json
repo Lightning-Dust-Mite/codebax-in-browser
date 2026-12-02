@@ -66,12 +66,12 @@
    "max": 5106
   },
   "local": {
-   "declarations": 205870,
-   "zero_candidates": 10252,
+   "declarations": 205718,
+   "zero_candidates": 10214,
    "over_cap": 2949,
-   "over_cap_share": 0.014324573760139894,
+   "over_cap_share": 0.014335157837427935,
    "p50": 2,
-   "p90": 18,
+   "p90": 17,
    "p99": 191,
    "max": 3325
   },
@@ -86,12 +86,12 @@
    "max": 9170
   },
   "module_binding": {
-   "declarations": 14199,
+   "declarations": 14304,
    "zero_candidates": 1900,
-   "over_cap": 2190,
-   "over_cap_share": 0.1542362138178745,
+   "over_cap": 2290,
+   "over_cap_share": 0.1600950782997763,
    "p50": 5,
-   "p90": 325,
+   "p90": 385,
    "p99": 5106,
    "max": 9170
   },
@@ -126,10 +126,10 @@
    "max": 2462
   },
   "shadowed": {
-   "declarations": 5341,
-   "zero_candidates": 456,
+   "declarations": 5388,
+   "zero_candidates": 458,
    "over_cap": 40,
-   "over_cap_share": 0.007489234225800412,
+   "over_cap_share": 0.007423904974016332,
    "p50": 2,
    "p90": 32,
    "p99": 100,
@@ -137,5 +137,5 @@
   }
  },
  "alias_sites": 787,
- "pruned_out_of_scope": 268079953
+ "pruned_out_of_scope": 268016076
 }
