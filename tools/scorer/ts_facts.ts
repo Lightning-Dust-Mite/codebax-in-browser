@@ -34,9 +34,20 @@ export interface Skipped {
   escaped_identifiers: number;
   unplaceable: number;
 }
+/** One imported or re-exported name: `local` is the name bound in this file, `orig` the name exported by `module` (`"default"` for
+ * a default import, `"*"` for `export * from`, `null` for `import * as ns` / `export * as ns from`, which need no alias closure). */
+export interface TsImport {
+  file: string;
+  line: number;
+  col_cp: number;
+  local: string;
+  orig: string | null;
+  module: string;
+}
 export interface FileFacts {
   decls: Decl[];
   sites: Site[];
+  imports: TsImport[];
   parse_ok: boolean;
   skipped: Skipped;
 }
@@ -52,6 +63,12 @@ export interface TsNode {
   modifiers?: readonly TsNode[];
   flags?: number;
   text?: string;
+  moduleSpecifier?: TsNode;
+  importClause?: TsNode;
+  namedBindings?: TsNode;
+  exportClause?: TsNode;
+  elements?: readonly TsNode[];
+  propertyName?: TsNode;
   getStart(sf: TsSourceFile): number;
 }
 export interface TsSourceFile extends TsNode {
@@ -186,6 +203,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
   const infos = new Map<number, LineInfo>();
   const decls: Decl[] = [];
   const sites: Site[] = [];
+  const imports: TsImport[] = [];
   const skipped: Skipped = { escaped_identifiers: 0, unplaceable: 0 };
   const fileAmbient = /\.d\.[mc]?ts$/.test(file);
 
@@ -287,6 +305,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     const mods = (owner.modifiers ?? []).map(kindName);
     if (mods.includes("Decorator")) flags.add("decorated");
     if (mods.includes("ExportKeyword")) flags.add("exported");
+    if (mods.includes("ExportKeyword") && mods.includes("DefaultKeyword")) flags.add("default_export");
     if (mods.includes("PrivateKeyword") || kindName(nameNode) === "PrivateIdentifier") flags.add("private");
     if (mods.includes("AbstractKeyword")) flags.add("abstract");
     const ambient = isAmbient(owner);
@@ -358,8 +377,51 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     });
   };
 
+  const addImport = (local: TsNode | undefined, orig: string | null, spec: string, localName?: string): void => {
+    if (local === undefined) return;
+    const p = place(local);
+    if (p === null) return;
+    imports.push({ file, line: p.line, col_cp: p.col_cp, local: localName ?? p.token, orig, module: spec });
+  };
+  const collectImports = (node: TsNode, name: string): void => {
+    const spec = node.moduleSpecifier;
+    if (spec === undefined || kindName(spec) !== "StringLiteral" || spec.text === undefined) return;
+    if (name === "ImportDeclaration" && node.importClause !== undefined) {
+      const clause = node.importClause;
+      addImport(clause.name, "default", spec.text);
+      const bindings = clause.namedBindings;
+      if (bindings !== undefined && kindName(bindings) === "NamespaceImport") addImport(bindings.name, null, spec.text);
+      else if (bindings?.elements !== undefined) {
+        for (const el of bindings.elements) {
+          const exported = el.propertyName ?? el.name;
+          if (el.name !== undefined && exported?.text !== undefined) addImport(el.name, exported.text, spec.text);
+        }
+      }
+    } else if (name === "ExportDeclaration") {
+      const clause = node.exportClause;
+      if (clause === undefined) {
+        // `export * from "m"` has no name token to place: record its line only (column 0), the graph does not use positions
+        imports.push({
+          file,
+          line: lineOf(node.getStart(sf)) + 1,
+          col_cp: 0,
+          local: "*",
+          orig: "*",
+          module: spec.text,
+        });
+      } else if (kindName(clause) === "NamespaceExport") addImport(clause.name, null, spec.text);
+      else if (clause.elements !== undefined) {
+        for (const el of clause.elements) {
+          const exported = el.propertyName ?? el.name;
+          if (el.name !== undefined && exported?.text !== undefined) addImport(el.name, exported.text, spec.text);
+        }
+      }
+    }
+  };
+
   const visit = (node: TsNode): void => {
     const name = kindName(node);
+    if (name === "ImportDeclaration" || name === "ExportDeclaration") collectImports(node, name);
     const declKind = DECL_KINDS[name];
     if (declKind !== undefined && isName(node.name)) {
       addDecl(node, node.name, IMPORT_LIKE.has(name) ? declKind : name === "ClassExpression" ? "class" : declKind);
@@ -383,7 +445,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
   };
   visit(sf);
   sites.sort((a, b) => a.line - b.line || a.col_cp - b.col_cp);
-  return { decls, sites, parse_ok: (sf.parseDiagnostics ?? []).length === 0, skipped };
+  return { decls, sites, imports, parse_ok: (sf.parseDiagnostics ?? []).length === 0, skipped };
 }
 
 function main(): void {
@@ -399,6 +461,7 @@ function main(): void {
     tsVersion: ts.version,
     decls: [] as Decl[],
     sites: [] as Site[],
+    imports: [] as TsImport[],
     unparsed: [] as string[],
     parse_errors: [] as string[],
     skipped: { escaped_identifiers: 0, unplaceable: 0 },
@@ -408,6 +471,7 @@ function main(): void {
       const facts = tsFileFacts(ts, rel, fs.readFileSync(path.join(root, rel), "utf8"));
       for (const d of facts.decls) out.decls.push(d); // not push(...array): spreading a huge array overflows the stack
       for (const s of facts.sites) out.sites.push(s);
+      for (const i of facts.imports) out.imports.push(i);
       out.skipped.escaped_identifiers += facts.skipped.escaped_identifiers;
       out.skipped.unplaceable += facts.skipped.unplaceable;
       if (!facts.parse_ok) out.parse_errors.push(rel);
