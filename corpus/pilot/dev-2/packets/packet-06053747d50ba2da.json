@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "06053747d50ba2da",
+ "repo": "usememos/memos",
+ "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+ "tree_hash": "f9fef32c3cc2e4498d18eb21a2450fa52efde2be4735ebbf38f637a32bef88ec",
+ "def": {
+  "file": "web/tests/memo-content-view.test.tsx",
+  "line": 348,
+  "col_cp": 10,
+  "token": "open",
+  "context": [
+   {
+    "line": 346,
+    "text": "describe(\"links\", () => {"
+   },
+   {
+    "line": 347,
+    "text": "  it(\"scrolls to an in-memo anchor instead of opening a new tab\", () => {"
+   },
+   {
+    "line": 348,
+    "text": "    const open = vi.spyOn(window, \"open\").mockImplementation(() => null);"
+   },
+   {
+    "line": 349,
+    "text": "    const scrollIntoView = vi.fn();"
+   },
+   {
+    "line": 350,
+    "text": "    Element.prototype.scrollIntoView = scrollIntoView;"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "web/tests/memo-content-view.test.tsx",
+   "line": 354,
+   "col_cp": 11,
+   "token": "open",
+   "context": [
+    {
+     "line": 352,
+     "text": "    fireEvent.click(screen.getByText(\"back to top\"));"
+    },
+    {
+     "line": 353,
+     "text": "    expect(scrollIntoView).toHaveBeenCalled();"
+    },
+    {
+     "line": 354,
+     "text": "    expect(open).not.toHaveBeenCalled();"
+    },
+    {
+     "line": 355,
+     "text": "    expect(container.querySelector('a[href=\"sms:+44\"]')).not.toBeNull();"
+    },
+    {
+     "line": 356,
+     "text": "  });"
+    }
+   ]
+  }
+ ]
+}

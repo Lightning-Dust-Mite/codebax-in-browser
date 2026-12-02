@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "9152f34f50529c04",
+ "repo": "styled-components/styled-components",
+ "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+ "tree_hash": "8d252617c1a375493e4d2c165904dd94bc1b3b0efe39d1bcb59eec6304237826",
+ "def": {
+  "file": "packages/styled-components/src/models/StyledNativeComponent.ts",
+  "line": 1684,
+  "col_cp": 10,
+  "token": "resolvesWithoutPressState",
+  "context": [
+   {
+    "line": 1682,
+    "text": "    // Rules that read only element states resolve from the props, so a custom wrapper that spreads"
+   },
+   {
+    "line": 1683,
+    "text": "    // `style` onto a View keeps every style. A caller's function style needs the press state."
+   },
+   {
+    "line": 1684,
+    "text": "    const resolvesWithoutPressState ="
+   },
+   {
+    "line": 1685,
+    "text": "      (compiled.pseudoReads & INTERACTION_BITS) === 0 && !isFunction(userStyle);"
+   },
+   {
+    "line": 1686,
+    "text": "    if (inertStateTarget !== undefined || resolvesWithoutPressState) {"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/styled-components/src/models/StyledNativeComponent.ts",
+   "line": 1686,
+   "col_cp": 42,
+   "token": "resolvesWithoutPressState",
+   "context": [
+    {
+     "line": 1684,
+     "text": "    const resolvesWithoutPressState ="
+    },
+    {
+     "line": 1685,
+     "text": "      (compiled.pseudoReads & INTERACTION_BITS) === 0 && !isFunction(userStyle);"
+    },
+    {
+     "line": 1686,
+     "text": "    if (inertStateTarget !== undefined || resolvesWithoutPressState) {"
+    },
+    {
+     "line": 1687,
+     "text": "      return stateStyle(EMPTY_OBJECT);"
+    },
+    {
+     "line": 1688,
+     "text": "    }"
+    }
+   ]
+  }
+ ]
+}

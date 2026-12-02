@@ -1,0 +1,1 @@
+{"packet_id": "45ec8578c74bbd2d", "labels": {"admin/app/services/benchmark_service.ts:1719:55": "target"}, "def_alternatives": [], "undecidable": [], "constructor_sites": [], "rationale": "Same-scope lexical uses are target; object-literal property keys named like the symbol are not_target.", "minutes": 2}

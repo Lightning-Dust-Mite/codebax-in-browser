@@ -1,0 +1,1 @@
+{"packet_id": "7bfb9f776f9c276d", "labels": {"packages/mcp-server/shell/mcp-sync-core.ts:764:16": "target"}, "def_alternatives": [], "undecidable": [], "constructor_sites": [], "rationale": "Same-scope lexical uses are target; object-literal property keys named like the symbol are not_target.", "minutes": 2}

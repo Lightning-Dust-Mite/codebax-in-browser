@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "75dfe70f2823e06b",
+ "repo": "vitejs/vite",
+ "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+ "tree_hash": "030ff7c7e831a070ed459e368a61941abc74e53bceafdc033b7e6cf92559cf0e",
+ "def": {
+  "file": "packages/vite/src/node/__tests__/plugins/oxc.spec.ts",
+  "line": 68,
+  "col_cp": 10,
+  "token": "jsxFactory",
+  "context": [
+   {
+    "line": 66,
+    "text": ""
+   },
+   {
+    "line": 67,
+    "text": "  test('correctly overrides TS configuration and transforms code', async () => {"
+   },
+   {
+    "line": 68,
+    "text": "    const jsxFactory = 'h',"
+   },
+   {
+    "line": 69,
+    "text": "      jsxFragment = 'bar'"
+   },
+   {
+    "line": 70,
+    "text": "    const result = await transformWithOxc("
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/vite/src/node/__tests__/plugins/oxc.spec.ts",
+   "line": 79,
+   "col_cp": 18,
+   "token": "jsxFactory",
+   "context": [
+    {
+     "line": 77,
+     "text": "        jsx: {"
+    },
+    {
+     "line": 78,
+     "text": "          runtime: 'classic',"
+    },
+    {
+     "line": 79,
+     "text": "          pragma: jsxFactory,"
+    },
+    {
+     "line": 80,
+     "text": "          pragmaFrag: jsxFragment,"
+    },
+    {
+     "line": 81,
+     "text": "        },"
+    }
+   ]
+  },
+  {
+   "file": "packages/vite/src/node/__tests__/plugins/oxc.spec.ts",
+   "line": 85,
+   "col_cp": 25,
+   "token": "jsxFactory",
+   "context": [
+    {
+     "line": 83,
+     "text": "    )"
+    },
+    {
+     "line": 84,
+     "text": "    expect(result?.code).toContain("
+    },
+    {
+     "line": 85,
+     "text": "      `/* @__PURE__ */ ${jsxFactory}(${jsxFragment}, null)`,"
+    },
+    {
+     "line": 86,
+     "text": "    )"
+    },
+    {
+     "line": 87,
+     "text": "  })"
+    }
+   ]
+  }
+ ]
+}

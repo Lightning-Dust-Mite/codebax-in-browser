@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "9c2800c49d26209a",
+ "repo": "colinhacks/zod",
+ "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+ "tree_hash": "e0d61364bbf6e713740f20cb2a28562a6ffbf5d7b10f575452592f8b72efd2c2",
+ "def": {
+  "file": "packages/zod/src/v3/tests/function.test.ts",
+  "line": 146,
+  "col_cp": 8,
+  "token": "checker",
+  "context": [
+   {
+    "line": 144,
+    "text": ""
+   },
+   {
+    "line": 145,
+    "text": "test(\"special function error codes\", () => {"
+   },
+   {
+    "line": 146,
+    "text": "  const checker = z.function(z.tuple([z.string()]), z.boolean()).implement((arg) => {"
+   },
+   {
+    "line": 147,
+    "text": "    return arg.length as any;"
+   },
+   {
+    "line": 148,
+    "text": "  });"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/zod/src/v3/tests/function.test.ts",
+   "line": 150,
+   "col_cp": 4,
+   "token": "checker",
+   "context": [
+    {
+     "line": 148,
+     "text": "  });"
+    },
+    {
+     "line": 149,
+     "text": "  try {"
+    },
+    {
+     "line": 150,
+     "text": "    checker(\"12\" as any);"
+    },
+    {
+     "line": 151,
+     "text": "  } catch (err) {"
+    },
+    {
+     "line": 152,
+     "text": "    const zerr = err as z.ZodError;"
+    }
+   ]
+  },
+  {
+   "file": "packages/zod/src/v3/tests/function.test.ts",
+   "line": 160,
+   "col_cp": 4,
+   "token": "checker",
+   "context": [
+    {
+     "line": 158,
+     "text": ""
+    },
+    {
+     "line": 159,
+     "text": "  try {"
+    },
+    {
+     "line": 160,
+     "text": "    checker(12 as any);"
+    },
+    {
+     "line": 161,
+     "text": "  } catch (err) {"
+    },
+    {
+     "line": 162,
+     "text": "    const zerr = err as z.ZodError;"
+    }
+   ]
+  }
+ ]
+}

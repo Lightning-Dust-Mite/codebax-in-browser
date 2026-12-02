@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "45ec8578c74bbd2d",
+ "repo": "Crosstalk-Solutions/project-nomad",
+ "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+ "tree_hash": "bff33b20e0834ff1499960d7ef4a3dc75efcee6989c22107e26241dc95512745",
+ "def": {
+  "file": "admin/app/services/benchmark_service.ts",
+  "line": 1719,
+  "col_cp": 49,
+  "token": "s",
+  "context": [
+   {
+    "line": 1717,
+    "text": "      timestamp: new Date().toISOString(),"
+   },
+   {
+    "line": 1718,
+    "text": "      stages: this.currentStages,"
+   },
+   {
+    "line": 1719,
+    "text": "      stage_index: this.currentStages.findIndex((s) => s.status === this.currentStatus),"
+   },
+   {
+    "line": 1720,
+    "text": "      stage_count: this.currentStages.length,"
+   },
+   {
+    "line": 1721,
+    "text": "      partial_result: result,"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "admin/app/services/benchmark_service.ts",
+   "line": 1719,
+   "col_cp": 55,
+   "token": "s",
+   "context": [
+    {
+     "line": 1717,
+     "text": "      timestamp: new Date().toISOString(),"
+    },
+    {
+     "line": 1718,
+     "text": "      stages: this.currentStages,"
+    },
+    {
+     "line": 1719,
+     "text": "      stage_index: this.currentStages.findIndex((s) => s.status === this.currentStatus),"
+    },
+    {
+     "line": 1720,
+     "text": "      stage_count: this.currentStages.length,"
+    },
+    {
+     "line": 1721,
+     "text": "      partial_result: result,"
+    }
+   ]
+  }
+ ]
+}

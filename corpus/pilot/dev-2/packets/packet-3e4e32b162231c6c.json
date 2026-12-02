@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "3e4e32b162231c6c",
+ "repo": "upstash/context7",
+ "sha": "51ccead2e791f5276438e7483903351785074cec",
+ "tree_hash": "81c822870a61f23f5c02f79d7fad89b4f5d929e29d15a8b64c10c518d58689a2",
+ "def": {
+  "file": "packages/mcp/test/mcp-subscription-telemetry.test.ts",
+  "line": 664,
+  "col_cp": 10,
+  "token": "beforeConnectionClosed",
+  "context": [
+   {
+    "line": 662,
+    "text": "    const beforeActive = activeSubscriptionCount(\"stdio\");"
+   },
+   {
+    "line": 663,
+    "text": "    const beforeCompleted = subscriptionDurationCount(\"completed\", \"stdio\");"
+   },
+   {
+    "line": 664,
+    "text": "    const beforeConnectionClosed = subscriptionDurationCount(\"connection_closed\", \"stdio\");"
+   },
+   {
+    "line": 665,
+    "text": "    const wire = new ControlledTransport();"
+   },
+   {
+    "line": 666,
+    "text": "    const handle = serveStdio("
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/mcp/test/mcp-subscription-telemetry.test.ts",
+   "line": 744,
+   "col_cp": 73,
+   "token": "beforeConnectionClosed",
+   "context": [
+    {
+     "line": 742,
+     "text": "    expect(activeSubscriptionCount(\"stdio\")).toBe(beforeActive);"
+    },
+    {
+     "line": 743,
+     "text": "    expect(subscriptionDurationCount(\"completed\", \"stdio\")).toBe(beforeCompleted + 1);"
+    },
+    {
+     "line": 744,
+     "text": "    expect(subscriptionDurationCount(\"connection_closed\", \"stdio\")).toBe(beforeConnectionClosed);"
+    },
+    {
+     "line": 745,
+     "text": "  });"
+    },
+    {
+     "line": 746,
+     "text": "});"
+    }
+   ]
+  }
+ ]
+}

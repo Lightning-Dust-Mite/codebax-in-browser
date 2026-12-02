@@ -1,0 +1,11 @@
+{
+ "packet_id": "ec47eaa416733c64",
+ "labels": {
+  "packages/react/src/components/BatchProvider/index.tsx:49:16": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

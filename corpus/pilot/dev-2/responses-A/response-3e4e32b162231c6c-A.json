@@ -1,0 +1,11 @@
+{
+ "packet_id": "3e4e32b162231c6c",
+ "labels": {
+  "packages/mcp/test/mcp-subscription-telemetry.test.ts:744:73": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

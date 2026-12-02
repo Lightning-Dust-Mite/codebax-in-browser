@@ -1,0 +1,12 @@
+{
+ "packet_id": "796e8ad4f0213f3d",
+ "labels": {
+  "packages/vite/src/node/nativeConfigCompat.ts:122:14": "target",
+  "packages/vite/src/node/nativeConfigCompat.ts:125:14": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

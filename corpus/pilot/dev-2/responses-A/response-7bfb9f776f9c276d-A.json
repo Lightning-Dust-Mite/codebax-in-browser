@@ -1,0 +1,11 @@
+{
+ "packet_id": "7bfb9f776f9c276d",
+ "labels": {
+  "packages/mcp-server/shell/mcp-sync-core.ts:764:16": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

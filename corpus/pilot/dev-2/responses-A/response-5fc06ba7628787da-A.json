@@ -1,0 +1,13 @@
+{
+ "packet_id": "5fc06ba7628787da",
+ "labels": {
+  "packages/zod/src/v4/classic/schemas.ts:2909:55": "target",
+  "packages/zod/src/v4/classic/schemas.ts:2909:92": "target",
+  "packages/zod/src/v4/classic/schemas.ts:2921:63": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

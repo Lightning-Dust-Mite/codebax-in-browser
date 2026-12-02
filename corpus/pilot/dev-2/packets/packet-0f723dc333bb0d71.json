@@ -1,0 +1,317 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "0f723dc333bb0d71",
+ "repo": "DayuanJiang/next-ai-draw-io",
+ "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+ "tree_hash": "7e91962a8a4974f1e2935a88797d4421b9a9b2e0c4fe12eeb7048eccccca9e86",
+ "def": {
+  "file": "tests/unit/mcp-sync-core.test.ts",
+  "line": 1572,
+  "col_cp": 16,
+  "token": "t",
+  "context": [
+   {
+    "line": 1570,
+    "text": ""
+   },
+   {
+    "line": 1571,
+    "text": "    it(\"does not restore the document twice when the result POST answers after the 15 s\", async () => {"
+   },
+   {
+    "line": 1572,
+    "text": "        const { t, result } = await projectionExported()"
+   },
+   {
+    "line": 1573,
+    "text": "        await vi.advanceTimersByTimeAsync(15000)"
+   },
+   {
+    "line": 1574,
+    "text": "        t.next(\"GET\").answer(state(\"S1\", 2, \"<mxfile>A</mxfile>\"))"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1574,
+   "col_cp": 8,
+   "token": "t",
+   "context": [
+    {
+     "line": 1572,
+     "text": "        const { t, result } = await projectionExported()"
+    },
+    {
+     "line": 1573,
+     "text": "        await vi.advanceTimersByTimeAsync(15000)"
+    },
+    {
+     "line": 1574,
+     "text": "        t.next(\"GET\").answer(state(\"S1\", 2, \"<mxfile>A</mxfile>\"))"
+    },
+    {
+     "line": 1575,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1576,
+     "text": "        await t.settle()"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1575,
+   "col_cp": 14,
+   "token": "t",
+   "context": [
+    {
+     "line": 1573,
+     "text": "        await vi.advanceTimersByTimeAsync(15000)"
+    },
+    {
+     "line": 1574,
+     "text": "        t.next(\"GET\").answer(state(\"S1\", 2, \"<mxfile>A</mxfile>\"))"
+    },
+    {
+     "line": 1575,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1576,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1577,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1576,
+   "col_cp": 14,
+   "token": "t",
+   "context": [
+    {
+     "line": 1574,
+     "text": "        t.next(\"GET\").answer(state(\"S1\", 2, \"<mxfile>A</mxfile>\"))"
+    },
+    {
+     "line": 1575,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1576,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1577,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1578,
+     "text": "        // The POST answers before draw.io reports the restore load: no"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1577,
+   "col_cp": 15,
+   "token": "t",
+   "context": [
+    {
+     "line": 1575,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1576,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1577,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1578,
+     "text": "        // The POST answers before draw.io reports the restore load: no"
+    },
+    {
+     "line": 1579,
+     "text": "        // second restore poll, no second load"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1581,
+   "col_cp": 14,
+   "token": "t",
+   "context": [
+    {
+     "line": 1579,
+     "text": "        // second restore poll, no second load"
+    },
+    {
+     "line": 1580,
+     "text": "        result.answer({ status: 200, body: { success: true } })"
+    },
+    {
+     "line": 1581,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1582,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1583,
+     "text": "        expect(t.calls.filter((c) => c.method === \"GET\")).toHaveLength(0)"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1582,
+   "col_cp": 14,
+   "token": "t",
+   "context": [
+    {
+     "line": 1580,
+     "text": "        result.answer({ status: 200, body: { success: true } })"
+    },
+    {
+     "line": 1581,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1582,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1583,
+     "text": "        expect(t.calls.filter((c) => c.method === \"GET\")).toHaveLength(0)"
+    },
+    {
+     "line": 1584,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1583,
+   "col_cp": 15,
+   "token": "t",
+   "context": [
+    {
+     "line": 1581,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1582,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1583,
+     "text": "        expect(t.calls.filter((c) => c.method === \"GET\")).toHaveLength(0)"
+    },
+    {
+     "line": 1584,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1585,
+     "text": "        t.sync.onDrawioLoad()"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1584,
+   "col_cp": 15,
+   "token": "t",
+   "context": [
+    {
+     "line": 1582,
+     "text": "        await t.settle()"
+    },
+    {
+     "line": 1583,
+     "text": "        expect(t.calls.filter((c) => c.method === \"GET\")).toHaveLength(0)"
+    },
+    {
+     "line": 1584,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1585,
+     "text": "        t.sync.onDrawioLoad()"
+    },
+    {
+     "line": 1586,
+     "text": "        expect(t.sync.read().projectionActive).toBe(false)"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1585,
+   "col_cp": 8,
+   "token": "t",
+   "context": [
+    {
+     "line": 1583,
+     "text": "        expect(t.calls.filter((c) => c.method === \"GET\")).toHaveLength(0)"
+    },
+    {
+     "line": 1584,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1585,
+     "text": "        t.sync.onDrawioLoad()"
+    },
+    {
+     "line": 1586,
+     "text": "        expect(t.sync.read().projectionActive).toBe(false)"
+    },
+    {
+     "line": 1587,
+     "text": "    })"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/mcp-sync-core.test.ts",
+   "line": 1586,
+   "col_cp": 15,
+   "token": "t",
+   "context": [
+    {
+     "line": 1584,
+     "text": "        expect(t.loads).toHaveLength(2)"
+    },
+    {
+     "line": 1585,
+     "text": "        t.sync.onDrawioLoad()"
+    },
+    {
+     "line": 1586,
+     "text": "        expect(t.sync.read().projectionActive).toBe(false)"
+    },
+    {
+     "line": 1587,
+     "text": "    })"
+    },
+    {
+     "line": 1588,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

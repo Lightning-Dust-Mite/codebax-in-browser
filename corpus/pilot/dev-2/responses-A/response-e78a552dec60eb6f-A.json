@@ -1,0 +1,12 @@
+{
+ "packet_id": "e78a552dec60eb6f",
+ "labels": {
+  "src/core/events/onLoad.ts:7:31": "target",
+  "src/core/events/onLoad.ts:9:4": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

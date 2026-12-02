@@ -1,0 +1,12 @@
+{
+ "packet_id": "a0211fa648716e58",
+ "labels": {
+  "tests/unit/provider-setup.test.ts:232:8": "target",
+  "tests/unit/provider-setup.test.ts:235:12": "not_target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

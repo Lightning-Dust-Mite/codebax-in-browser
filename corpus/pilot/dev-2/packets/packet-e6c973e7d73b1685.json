@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "e6c973e7d73b1685",
+ "repo": "styled-components/styled-components",
+ "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+ "tree_hash": "8d252617c1a375493e4d2c165904dd94bc1b3b0efe39d1bcb59eec6304237826",
+ "def": {
+  "file": "packages/styled-components/src/parser/parser.test.ts",
+  "line": 592,
+  "col_cp": 50,
+  "token": "css",
+  "context": [
+   {
+    "line": 590,
+    "text": "      ['a backslash before a line feed', '@\\\\\\n; a: b;'],"
+   },
+   {
+    "line": 591,
+    "text": "      ['a backslash before a form feed', '@\\\\\\f; a: b;'],"
+   },
+   {
+    "line": 592,
+    "text": "    ])('drops only the at-rule with %s', (_label, css) => {"
+   },
+   {
+    "line": 593,
+    "text": "      expect(parse(css)).toEqual([{ kind: NodeKind.Decl, prop: 'a', value: 'b' }]);"
+   },
+   {
+    "line": 594,
+    "text": "    });"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/styled-components/src/parser/parser.test.ts",
+   "line": 593,
+   "col_cp": 19,
+   "token": "css",
+   "context": [
+    {
+     "line": 591,
+     "text": "      ['a backslash before a form feed', '@\\\\\\f; a: b;'],"
+    },
+    {
+     "line": 592,
+     "text": "    ])('drops only the at-rule with %s', (_label, css) => {"
+    },
+    {
+     "line": 593,
+     "text": "      expect(parse(css)).toEqual([{ kind: NodeKind.Decl, prop: 'a', value: 'b' }]);"
+    },
+    {
+     "line": 594,
+     "text": "    });"
+    },
+    {
+     "line": 595,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

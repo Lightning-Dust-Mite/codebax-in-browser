@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "796e8ad4f0213f3d",
+ "repo": "vitejs/vite",
+ "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+ "tree_hash": "030ff7c7e831a070ed459e368a61941abc74e53bceafdc033b7e6cf92559cf0e",
+ "def": {
+  "file": "packages/vite/src/node/nativeConfigCompat.ts",
+  "line": 130,
+  "col_cp": 6,
+  "token": "isDefaultModuleExportName",
+  "context": [
+   {
+    "line": 128,
+    "text": "  })"
+   },
+   {
+    "line": 129,
+    "text": ""
+   },
+   {
+    "line": 130,
+    "text": "const isDefaultModuleExportName = (node: ESTree.ModuleExportName): boolean =>"
+   },
+   {
+    "line": 131,
+    "text": "  node.type === 'Identifier'"
+   },
+   {
+    "line": 132,
+    "text": "    ? node.name === 'default'"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/vite/src/node/nativeConfigCompat.ts",
+   "line": 122,
+   "col_cp": 14,
+   "token": "isDefaultModuleExportName",
+   "context": [
+    {
+     "line": 120,
+     "text": "  specifiers.find((s) => {"
+    },
+    {
+     "line": 121,
+     "text": "    if (s.type === 'ImportSpecifier') {"
+    },
+    {
+     "line": 122,
+     "text": "      return !isDefaultModuleExportName(s.imported)"
+    },
+    {
+     "line": 123,
+     "text": "    }"
+    },
+    {
+     "line": 124,
+     "text": "    if (s.type === 'ExportSpecifier') {"
+    }
+   ]
+  },
+  {
+   "file": "packages/vite/src/node/nativeConfigCompat.ts",
+   "line": 125,
+   "col_cp": 14,
+   "token": "isDefaultModuleExportName",
+   "context": [
+    {
+     "line": 123,
+     "text": "    }"
+    },
+    {
+     "line": 124,
+     "text": "    if (s.type === 'ExportSpecifier') {"
+    },
+    {
+     "line": 125,
+     "text": "      return !isDefaultModuleExportName(s.local)"
+    },
+    {
+     "line": 126,
+     "text": "    }"
+    },
+    {
+     "line": 127,
+     "text": "    return false"
+    }
+   ]
+  }
+ ]
+}

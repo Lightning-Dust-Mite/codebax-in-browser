@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "a0211fa648716e58",
+ "repo": "DayuanJiang/next-ai-draw-io",
+ "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+ "tree_hash": "7e91962a8a4974f1e2935a88797d4421b9a9b2e0c4fe12eeb7048eccccca9e86",
+ "def": {
+  "file": "tests/unit/provider-setup.test.ts",
+  "line": 231,
+  "col_cp": 23,
+  "token": "validated",
+  "context": [
+   {
+    "line": 229,
+    "text": ""
+   },
+   {
+    "line": 230,
+    "text": "describe(\"providerStatus\", () => {"
+   },
+   {
+    "line": 231,
+    "text": "    const models = (...validated: (boolean | undefined)[]) =>"
+   },
+   {
+    "line": 232,
+    "text": "        validated.map((v, i) => ({"
+   },
+   {
+    "line": 233,
+    "text": "            id: `m${i}`,"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/unit/provider-setup.test.ts",
+   "line": 232,
+   "col_cp": 8,
+   "token": "validated",
+   "context": [
+    {
+     "line": 230,
+     "text": "describe(\"providerStatus\", () => {"
+    },
+    {
+     "line": 231,
+     "text": "    const models = (...validated: (boolean | undefined)[]) =>"
+    },
+    {
+     "line": 232,
+     "text": "        validated.map((v, i) => ({"
+    },
+    {
+     "line": 233,
+     "text": "            id: `m${i}`,"
+    },
+    {
+     "line": 234,
+     "text": "            modelId: `m${i}`,"
+    }
+   ]
+  },
+  {
+   "file": "tests/unit/provider-setup.test.ts",
+   "line": 235,
+   "col_cp": 12,
+   "token": "validated",
+   "context": [
+    {
+     "line": 233,
+     "text": "            id: `m${i}`,"
+    },
+    {
+     "line": 234,
+     "text": "            modelId: `m${i}`,"
+    },
+    {
+     "line": 235,
+     "text": "            validated: v,"
+    },
+    {
+     "line": 236,
+     "text": "        }))"
+    },
+    {
+     "line": 237,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

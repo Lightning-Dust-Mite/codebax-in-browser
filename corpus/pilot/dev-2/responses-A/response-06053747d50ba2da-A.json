@@ -1,0 +1,11 @@
+{
+ "packet_id": "06053747d50ba2da",
+ "labels": {
+  "web/tests/memo-content-view.test.tsx:354:11": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

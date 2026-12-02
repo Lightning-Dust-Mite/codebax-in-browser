@@ -1,0 +1,12 @@
+{
+ "packet_id": "75dfe70f2823e06b",
+ "labels": {
+  "packages/vite/src/node/__tests__/plugins/oxc.spec.ts:79:18": "target",
+  "packages/vite/src/node/__tests__/plugins/oxc.spec.ts:85:25": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

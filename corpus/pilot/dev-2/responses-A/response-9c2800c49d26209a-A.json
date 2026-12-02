@@ -1,0 +1,12 @@
+{
+ "packet_id": "9c2800c49d26209a",
+ "labels": {
+  "packages/zod/src/v3/tests/function.test.ts:150:4": "target",
+  "packages/zod/src/v3/tests/function.test.ts:160:4": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

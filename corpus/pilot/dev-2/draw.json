@@ -1,0 +1,337 @@
+{
+ "language": "TypeScript",
+ "split": "dev",
+ "seed": 3025989073,
+ "frame_symbols": 218275,
+ "excluded": {
+  "symbols": 22592,
+  "symbol_share": 0.09379450069955618,
+  "high_fanout_symbols": 18762,
+  "high_fanout_site_share": 0.8824048034111717
+ },
+ "per_repo": {
+  "yangshun/tech-interview-handbook": {
+   "files": 285,
+   "excluded_files": 9,
+   "declarations": 13219,
+   "dropped_by_frame_rule": 7432,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1750,
+    "object_property": 5600,
+    "type_level": 82
+   },
+   "entries": 5787,
+   "unparsed": 0
+  },
+  "vitejs/vite": {
+   "files": 665,
+   "excluded_files": 32,
+   "declarations": 34395,
+   "dropped_by_frame_rule": 14407,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 46,
+    "imported": 4497,
+    "object_property": 9416,
+    "type_level": 448
+   },
+   "entries": 19988,
+   "unparsed": 0
+  },
+  "upstash/context7": {
+   "files": 218,
+   "excluded_files": 0,
+   "declarations": 18666,
+   "dropped_by_frame_rule": 9614,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 24,
+    "imported": 1791,
+    "object_property": 7682,
+    "type_level": 117
+   },
+   "entries": 9052,
+   "unparsed": 0
+  },
+  "usememos/memos": {
+   "files": 712,
+   "excluded_files": 5,
+   "declarations": 45613,
+   "dropped_by_frame_rule": 23023,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 8113,
+    "object_property": 14561,
+    "type_level": 349
+   },
+   "entries": 22590,
+   "unparsed": 0
+  },
+  "ChromeDevTools/chrome-devtools-mcp": {
+   "files": 296,
+   "excluded_files": 2,
+   "declarations": 37321,
+   "dropped_by_frame_rule": 18564,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 4,
+    "imported": 2713,
+    "object_property": 15571,
+    "type_level": 276
+   },
+   "entries": 18757,
+   "unparsed": 0
+  },
+  "pmndrs/zustand": {
+   "files": 36,
+   "excluded_files": 2,
+   "declarations": 5336,
+   "dropped_by_frame_rule": 2686,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 7,
+    "imported": 185,
+    "object_property": 2308,
+    "type_level": 186
+   },
+   "entries": 2650,
+   "unparsed": 0
+  },
+  "slidevjs/slidev": {
+   "files": 311,
+   "excluded_files": 11,
+   "declarations": 15197,
+   "dropped_by_frame_rule": 7642,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 14,
+    "imported": 2065,
+    "object_property": 5437,
+    "type_level": 126
+   },
+   "entries": 7555,
+   "unparsed": 0
+  },
+  "type-challenges/type-challenges": {
+   "files": 405,
+   "excluded_files": 1,
+   "declarations": 3256,
+   "dropped_by_frame_rule": 741,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 7,
+    "imported": 511,
+    "object_property": 176,
+    "type_level": 47
+   },
+   "entries": 2515,
+   "unparsed": 0
+  },
+  "Crosstalk-Solutions/project-nomad": {
+   "files": 538,
+   "excluded_files": 0,
+   "declarations": 32207,
+   "dropped_by_frame_rule": 14003,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 6,
+    "imported": 3371,
+    "object_property": 10503,
+    "type_level": 123
+   },
+   "entries": 18204,
+   "unparsed": 0
+  },
+  "vercel/hyper": {
+   "files": 100,
+   "excluded_files": 13,
+   "declarations": 4357,
+   "dropped_by_frame_rule": 1963,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 6,
+    "imported": 713,
+    "object_property": 1180,
+    "type_level": 64
+   },
+   "entries": 2394,
+   "unparsed": 0
+  },
+  "AykutSarac/jsoncrack.com": {
+   "files": 106,
+   "excluded_files": 5,
+   "declarations": 3461,
+   "dropped_by_frame_rule": 1744,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 755,
+    "object_property": 951,
+    "type_level": 38
+   },
+   "entries": 1717,
+   "unparsed": 0
+  },
+  "colinhacks/zod": {
+   "files": 539,
+   "excluded_files": 0,
+   "declarations": 45950,
+   "dropped_by_frame_rule": 20226,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 161,
+    "imported": 1809,
+    "object_property": 17550,
+    "type_level": 706
+   },
+   "entries": 25724,
+   "unparsed": 0
+  },
+  "nolimits4web/swiper": {
+   "files": 145,
+   "excluded_files": 4,
+   "declarations": 6841,
+   "dropped_by_frame_rule": 2159,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 6,
+    "imported": 502,
+    "object_property": 1368,
+    "type_level": 283
+   },
+   "entries": 4682,
+   "unparsed": 0
+  },
+  "hexojs/hexo": {
+   "files": 273,
+   "excluded_files": 0,
+   "declarations": 12133,
+   "dropped_by_frame_rule": 5626,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 84,
+    "imported": 1368,
+    "object_property": 3967,
+    "type_level": 207
+   },
+   "entries": 6507,
+   "unparsed": 0
+  },
+  "vercel-labs/skills": {
+   "files": 198,
+   "excluded_files": 1,
+   "declarations": 24188,
+   "dropped_by_frame_rule": 12221,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 2777,
+    "object_property": 9353,
+    "type_level": 91
+   },
+   "entries": 11967,
+   "unparsed": 0
+  },
+  "styled-components/styled-components": {
+   "files": 524,
+   "excluded_files": 5,
+   "declarations": 48508,
+   "dropped_by_frame_rule": 17830,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 13,
+    "imported": 3468,
+    "object_property": 14010,
+    "type_level": 339
+   },
+   "entries": 30678,
+   "unparsed": 0
+  },
+  "vadimdemedes/ink": {
+   "files": 319,
+   "excluded_files": 1,
+   "declarations": 16542,
+   "dropped_by_frame_rule": 5675,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 1,
+    "imported": 1975,
+    "object_property": 3572,
+    "type_level": 127
+   },
+   "entries": 10867,
+   "unparsed": 0
+  },
+  "xyflow/xyflow": {
+   "files": 625,
+   "excluded_files": 11,
+   "declarations": 28277,
+   "dropped_by_frame_rule": 14848,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 31,
+    "imported": 4157,
+    "object_property": 10168,
+    "type_level": 492
+   },
+   "entries": 13429,
+   "unparsed": 0
+  },
+  "DayuanJiang/next-ai-draw-io": {
+   "files": 452,
+   "excluded_files": 1,
+   "declarations": 43237,
+   "dropped_by_frame_rule": 21436,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 4032,
+    "object_property": 17194,
+    "type_level": 210
+   },
+   "entries": 21801,
+   "unparsed": 0
+  },
+  "pmndrs/react-three-fiber": {
+   "files": 104,
+   "excluded_files": 0,
+   "declarations": 6616,
+   "dropped_by_frame_rule": 2613,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 694,
+    "object_property": 1802,
+    "type_level": 115
+   },
+   "entries": 4003,
+   "unparsed": 0
+  }
+ },
+ "dropped_by_frame_rule": 204453,
+ "dropped_by_stratum": {
+  "bodyless_parameter": 412,
+  "imported": 47246,
+  "object_property": 152369,
+  "type_level": 4426
+ },
+ "excluded_files": 103,
+ "stopped_after": 20,
+ "pi": {
+  "xyflow/xyflow|tests/playwright/e2e/edges.spec.ts:196:36:el": 9.162753407398924e-05,
+  "usememos/memos|web/tests/memo-content-view.test.tsx:348:10:open": 9.162753407398924e-05,
+  "nolimits4web/swiper|src/core/events/onLoad.ts:4:45:e": 9.162753407398924e-05,
+  "styled-components/styled-components|packages/styled-components/src/parser/parser.test.ts:592:50:css": 9.162753407398924e-05,
+  "DayuanJiang/next-ai-draw-io|tests/unit/mcp-sync-core.test.ts:1572:16:t": 9.162753407398924e-05,
+  "Crosstalk-Solutions/project-nomad|admin/tests/unit/content_auto_update_backoff.spec.ts:79:8:r": 9.162753407398924e-05,
+  "vitejs/vite|packages/vite/src/node/nativeConfigCompat.ts:130:6:isDefaultModuleExportName": 9.162753407398924e-05,
+  "DayuanJiang/next-ai-draw-io|packages/mcp-server/shell/mcp-sync-core.ts:752:14:projectionShown": 9.162753407398924e-05,
+  "vercel-labs/skills|src/sources/parser.ts:291:9:parseGitLabWebUrl": 9.162753407398924e-05,
+  "vitejs/vite|packages/vite/src/node/__tests__/plugins/oxc.spec.ts:68:10:jsxFactory": 9.162753407398924e-05,
+  "ChromeDevTools/chrome-devtools-mcp|tests/network_overrides.test.ts:206:12:page": 9.162753407398924e-05,
+  "colinhacks/zod|packages/zod/src/v4/classic/schemas.ts:2917:17:ZodJSONSchema": 9.162753407398924e-05,
+  "colinhacks/zod|packages/bench/moltar-libs.ts:311:34:r": 9.162753407398924e-05,
+  "styled-components/styled-components|packages/styled-components/src/utils/compiler.ts:193:9:source": 9.162753407398924e-05,
+  "styled-components/styled-components|packages/styled-components/src/models/StyledNativeComponent.ts:1684:10:resolvesWithoutPressState": 9.162753407398924e-05,
+  "DayuanJiang/next-ai-draw-io|tests/unit/provider-setup.test.ts:231:23:validated": 9.162753407398924e-05,
+  "xyflow/xyflow|packages/react/src/components/BatchProvider/index.tsx:48:15:middleware": 9.162753407398924e-05,
+  "upstash/context7|packages/mcp/test/mcp-subscription-telemetry.test.ts:664:10:beforeConnectionClosed": 9.162753407398924e-05,
+  "Crosstalk-Solutions/project-nomad|admin/app/services/benchmark_service.ts:1719:49:s": 9.162753407398924e-05,
+  "colinhacks/zod|packages/zod/src/v3/tests/function.test.ts:146:8:checker": 9.162753407398924e-05
+ },
+ "strata": {
+  "class": 448,
+  "decorated": 236,
+  "function": 10634,
+  "local": 152653,
+  "member": 25853,
+  "module_binding": 22202,
+  "nonbmp": 54,
+  "overload": 158,
+  "reexport": 161,
+  "shadowed": 5876
+ }
+}

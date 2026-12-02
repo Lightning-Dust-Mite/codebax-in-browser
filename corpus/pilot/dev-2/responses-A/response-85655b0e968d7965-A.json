@@ -1,0 +1,12 @@
+{
+ "packet_id": "85655b0e968d7965",
+ "labels": {
+  "packages/bench/moltar-libs.ts:311:44": "target",
+  "packages/bench/moltar-libs.ts:311:60": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

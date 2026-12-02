@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "463f87813ec900fb",
+ "repo": "Crosstalk-Solutions/project-nomad",
+ "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+ "tree_hash": "bff33b20e0834ff1499960d7ef4a3dc75efcee6989c22107e26241dc95512745",
+ "def": {
+  "file": "admin/tests/unit/content_auto_update_backoff.spec.ts",
+  "line": 79,
+  "col_cp": 8,
+  "token": "r",
+  "context": [
+   {
+    "line": 77,
+    "text": ""
+   },
+   {
+    "line": 78,
+    "text": "test('success still resets when a stray reason lingers at zero failures', async () => {"
+   },
+   {
+    "line": 79,
+    "text": "  const r = makeResource({ auto_update_consecutive_failures: 0, auto_update_disabled_reason: 'stale' })"
+   },
+   {
+    "line": 80,
+    "text": "  await recordResourceUpdateSuccess(r)"
+   },
+   {
+    "line": 81,
+    "text": "  assert.equal(r.auto_update_disabled_reason, null)"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "admin/tests/unit/content_auto_update_backoff.spec.ts",
+   "line": 80,
+   "col_cp": 36,
+   "token": "r",
+   "context": [
+    {
+     "line": 78,
+     "text": "test('success still resets when a stray reason lingers at zero failures', async () => {"
+    },
+    {
+     "line": 79,
+     "text": "  const r = makeResource({ auto_update_consecutive_failures: 0, auto_update_disabled_reason: 'stale' })"
+    },
+    {
+     "line": 80,
+     "text": "  await recordResourceUpdateSuccess(r)"
+    },
+    {
+     "line": 81,
+     "text": "  assert.equal(r.auto_update_disabled_reason, null)"
+    },
+    {
+     "line": 82,
+     "text": "  assert.equal(r.saveCount, 1)"
+    }
+   ]
+  },
+  {
+   "file": "admin/tests/unit/content_auto_update_backoff.spec.ts",
+   "line": 81,
+   "col_cp": 15,
+   "token": "r",
+   "context": [
+    {
+     "line": 79,
+     "text": "  const r = makeResource({ auto_update_consecutive_failures: 0, auto_update_disabled_reason: 'stale' })"
+    },
+    {
+     "line": 80,
+     "text": "  await recordResourceUpdateSuccess(r)"
+    },
+    {
+     "line": 81,
+     "text": "  assert.equal(r.auto_update_disabled_reason, null)"
+    },
+    {
+     "line": 82,
+     "text": "  assert.equal(r.saveCount, 1)"
+    },
+    {
+     "line": 83,
+     "text": "})"
+    }
+   ]
+  },
+  {
+   "file": "admin/tests/unit/content_auto_update_backoff.spec.ts",
+   "line": 82,
+   "col_cp": 15,
+   "token": "r",
+   "context": [
+    {
+     "line": 80,
+     "text": "  await recordResourceUpdateSuccess(r)"
+    },
+    {
+     "line": 81,
+     "text": "  assert.equal(r.auto_update_disabled_reason, null)"
+    },
+    {
+     "line": 82,
+     "text": "  assert.equal(r.saveCount, 1)"
+    },
+    {
+     "line": 83,
+     "text": "})"
+    },
+    {
+     "line": 84,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}
