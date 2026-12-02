@@ -14,6 +14,7 @@ import re
 import sys
 import tokenize
 import unicodedata
+import warnings
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -74,6 +75,14 @@ def nth_in_index(index: dict[str, list[int]], line_text: str, token: str, col_cp
     if starts is not None and col_cp in starts:
         return starts.index(col_cp)
     return nth_of(line_text, token, col_cp)
+
+
+def parse_quietly(source: str) -> ast.AST:
+    """`ast.parse` without the compiler's SyntaxWarnings (invalid escape sequences, `is` with a literal, ...): they
+    describe the repository's code, not a fault of the extraction, and thousands would drown real diagnostics."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        return ast.parse(source)
 
 
 @functools.lru_cache(maxsize=256)
@@ -249,7 +258,7 @@ class _Collector(ast.NodeVisitor):
 
 
 def py_decls(source: str, file: str) -> list[Decl]:
-    tree = ast.parse(source)
+    tree = parse_quietly(source)
     collector = _Collector(file, source.split("\n"))
     collector.visit(tree)
     return collector.decls
@@ -328,7 +337,7 @@ def py_sites(source: str, file: str, tree: ast.AST | None = None) -> list[Site]:
             sites.append({"file": file, "line": row, "col_cp": col, "nth": nth(row, tok.string, col), "token": tok.string, "kind": kind})
         if tok.type not in (tokenize.NL, tokenize.COMMENT):
             prev = tok
-    parsed = tree if tree is not None else ast.parse(source)
+    parsed = tree if tree is not None else parse_quietly(source)
     for node in _all_nodes(parsed):
         entry = _plain_entry(node, lines)
         if entry is not None:
@@ -347,7 +356,7 @@ def py_facts(root: Path, files: list[str]) -> RepoFacts:
     for rel in files:
         try:
             source = (root / rel).read_text(encoding="utf-8")
-            tree = ast.parse(source)
+            tree = parse_quietly(source)
             collector = _Collector(rel, source.split("\n"))
             collector.visit(tree)
             file_sites = py_sites(source, rel, tree)
