@@ -18,6 +18,8 @@ export interface CollectorOptions {
   readonly now: () => number;
   /** Events not worth recording (e.g. frequent polls). */
   readonly unrecorded?: readonly string[];
+  /** Called when a handler throws, so the runner can stop instead of idling until its timeout. */
+  readonly onError?: (name: string, error: unknown) => void;
 }
 
 export interface Collector {
@@ -62,16 +64,23 @@ export async function startCollector(opts: CollectorOptions): Promise<Collector>
         res.end(typeof reply === "string" ? reply : "ok");
       } catch (error) {
         handlerErrors.push({ name, error });
+        opts.onError?.(name, error);
         res.statusCode = 500;
         res.end("handler error");
       }
     })();
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    const onErr = (e: Error): void => reject(e);
+    server.once("error", onErr);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", onErr);
+      resolve();
+    });
   });
-  const port = (server.address() as AddressInfo).port;
+  const addr = server.address();
+  if (addr === null || typeof addr === "string") throw new Error("collector did not bind a TCP port");
+  const port = (addr as AddressInfo).port;
   return {
     port,
     events,

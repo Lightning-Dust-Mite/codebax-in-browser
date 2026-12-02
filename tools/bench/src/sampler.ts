@@ -33,6 +33,11 @@ export interface Sample {
   readonly procs: readonly ProcOutcome[];
 }
 
+/** A total is only meaningful when every live process was measured and at least one process was measured at all. */
+export function isReliable(s: Pick<Sample, "failedCount" | "okCount">): boolean {
+  return s.failedCount === 0 && s.okCount > 0;
+}
+
 export function takeSample(runner: Runner, rootPid: number, name: string, cycle: number, originMs: number): Sample {
   const start = runner.now();
   const procs: ProcOutcome[] = [];
@@ -40,8 +45,11 @@ export function takeSample(runner: Runner, rootPid: number, name: string, cycle:
     const kind = classify(row.command, row.pid === rootPid);
     try {
       const mb = parseFootprint(runner.footprint(row.pid));
-      if (mb === null) procs.push({ pid: row.pid, kind, status: "failed", reason: "unparseable footprint output" });
-      else procs.push({ pid: row.pid, kind, status: "ok", mb: Math.round(mb * 10) / 10 });
+      if (mb === null) {
+        // Output without a Footprint line: a process that exited mid-command is "exited", anything else is a real failure.
+        if (!runner.alive(row.pid)) procs.push({ pid: row.pid, kind, status: "exited" });
+        else procs.push({ pid: row.pid, kind, status: "failed", reason: "unparseable footprint output" });
+      } else procs.push({ pid: row.pid, kind, status: "ok", mb: Math.round(mb * 10) / 10 });
     } catch (e) {
       if (!runner.alive(row.pid)) procs.push({ pid: row.pid, kind, status: "exited" });
       else procs.push({ pid: row.pid, kind, status: "failed", reason: e instanceof Error ? e.message : String(e) });

@@ -40,8 +40,10 @@ export async function waitSettled(deps: SettleDeps, opts: SettleOptions, interva
   let unreliable = 0;
   for (;;) {
     const v = deps.sample();
-    if (v === null) unreliable += 1;
-    else readings.push(v);
+    if (v === null) {
+      unreliable += 1;
+      readings.length = 0; // an unreliable sample breaks the window: agreement must be among consecutive reliable readings
+    } else readings.push(v);
     const elapsed = deps.now() - start;
     if (isSettled(readings, elapsed, opts)) return { settled: true, readings, unreliableSamples: unreliable };
     if (elapsed > opts.capMs) return { settled: false, readings, unreliableSamples: unreliable };
