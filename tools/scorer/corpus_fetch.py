@@ -223,7 +223,7 @@ def main(argv: list[str]) -> None:
     args = ap.parse_args(argv)
     frozen = json.loads(Path(args.admitted).read_text(encoding="utf-8"))
     wanted = set(args.only.split(",")) if args.only else None
-    today = datetime.datetime.now(datetime.timezone.utc).date()
+    today = datetime.datetime.now(datetime.UTC).date()
     records = [
         fetch(r["full_name"], r["pinned_sha"], frozen["language"], Path(args.cache), today)
         for r in frozen["admitted"]
