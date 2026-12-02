@@ -1,9 +1,32 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["apps/**", "!**/.output", "!**/.wxt", "!**/node_modules", "!**/pnpm-lock.yaml"]
+    "includes": [
+      "apps/**",
+      "tools/bench/**",
+      "!**/.output",
+      "!**/.wxt",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/pnpm-lock.yaml"
+    ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
 }
