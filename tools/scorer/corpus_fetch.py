@@ -1,8 +1,15 @@
 """Fetch pinned corpus repositories into a cache outside the repository (docs/corpus/SAMPLING-PLAN.md slice 1).
 
-Only source-like files of the target language plus a few configuration files are kept. Nothing in a fetched tree is ever
-executed or installed; symlinks are skipped. `tree_hash` is a sha256 over the sorted (path, file sha256) pairs of the kept
-files, because tarball bytes are not stable over time.
+Only source-like files of the target language plus a few configuration files are kept; the kept set is a deliberate
+SUPERSET of what the eligibility line count used (vendored, generated and `node_modules` trees are fetched too). The scan
+scope, which applies `corpus_eligibility.is_excluded`, is decided later (plan slice 7) and recorded then. Nothing in a
+fetched tree is ever executed or installed. Symlinks, links, devices and non-regular members are never created.
+
+Cache layout: `<cache>/<owner>__<name>/<sha>/<language>/{tree,record.json}`. A tree appears only by atomic rename of a fully
+extracted temporary directory, and `record.json` is written atomically, so a crash never leaves a state that wedges later
+fetches; a tree without a record is refused with a message, never deleted. Consumers must read a tree through
+`kept_files`, which is also what `tree_hash` covers (extra non-kept files or links in the tree are not part of the hash).
+`tree_hash` is a sha256 over the sorted (path, file sha256) pairs because tarball bytes are not stable over time.
 """
 
 import argparse
@@ -10,21 +17,32 @@ import datetime
 import hashlib
 import json
 import os
+import re
+import shutil
 import sys
 import tarfile
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from corpus_eligibility_run import download_tarball
+from corpus_split import normalize
 
 SOURCE_SUFFIXES = {
     "Python": (".py", ".pyi"),
     "TypeScript": (".ts", ".tsx", ".mts", ".cts"),
 }
 CONFIG_NAMES = ("pyproject.toml", ".gitattributes")
+MAX_FILE_BYTES = 20_000_000
+MAX_TOTAL_BYTES = 2_000_000_000
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 Downloader = Callable[[str, str, Path], None]
+
+
+class ArchiveRejected(ValueError):
+    """The archive cannot be represented faithfully (duplicate or colliding member names, total size over the bound)."""
 
 
 def default_cache() -> Path:
@@ -75,17 +93,31 @@ def kept_files(top: Path, language: str) -> list[str]:
 
 
 def safe_relative(member_name: str) -> str | None:
-    """Drop the leading `<owner>-<repo>-<sha>/` directory; return None for empty, absolute or traversing paths."""
+    """Drop the leading `<owner>-<repo>-<sha>/` directory; return None for empty or traversing paths.
+
+    A leading `/` makes the first segment empty, which is then treated as the (dropped) top-level directory, so
+    `/etc/x.py` is extracted as `etc/x.py` inside the destination: harmless, and pinned by a test."""
     parts = member_name.split("/")[1:]
     if not parts or any(p in ("", ".", "..") for p in parts):
         return None
     return "/".join(parts)
 
 
-def extract_kept(tarball: Path, dest: Path, language: str) -> list[str]:
-    """Write only regular files that `keep` selects. Links, devices and everything else are never created, so a hostile
-    or merely unusual archive (absolute symlinks, traversal names) cannot abort or escape the extraction."""
+def _collision_key(rel: str) -> str:
+    return unicodedata.normalize("NFC", rel).casefold()
+
+
+def extract_kept(tarball: Path, dest: Path, language: str) -> tuple[list[str], list[str]]:
+    """Write only regular files that `keep` selects; return (written, skipped_oversize).
+
+    Links, devices and everything else are never created. Names that would collide on a case-insensitive or
+    normalising filesystem, repeated members, a name used both as file and directory prefix, and a total over
+    `MAX_TOTAL_BYTES` reject the whole archive (`ArchiveRejected`) instead of silently overwriting. A single file over
+    `MAX_FILE_BYTES` is skipped and reported. Content is streamed, never read whole into memory."""
     written: list[str] = []
+    skipped: list[str] = []
+    seen: dict[str, str] = {}
+    total = 0
     with tarfile.open(tarball) as tf:
         for member in tf:
             if not member.isreg():
@@ -93,20 +125,49 @@ def extract_kept(tarball: Path, dest: Path, language: str) -> list[str]:
             rel = safe_relative(member.name)
             if rel is None or not keep(rel, language):
                 continue
+            key = _collision_key(rel)
+            if key in seen:
+                raise ArchiveRejected(f"duplicate or colliding member names: {seen[key]!r} and {rel!r}")
+            for other in seen:
+                if other.startswith(key + "/") or key.startswith(other + "/"):
+                    raise ArchiveRejected(f"{rel!r} collides with {seen[other]!r} as file versus directory")
+            seen[key] = rel
+            if member.size > MAX_FILE_BYTES:
+                skipped.append(rel)
+                continue
+            total += member.size
+            if total > MAX_TOTAL_BYTES:
+                raise ArchiveRejected(f"kept files exceed {MAX_TOTAL_BYTES} bytes")
             src = tf.extractfile(member)
             if src is None:
                 continue
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             with src, open(target, "wb") as out:
-                out.write(src.read())
+                shutil.copyfileobj(src, out)
             written.append(rel)
-    return sorted(written)
+    return sorted(written), sorted(skipped)
 
 
-def cache_tree(cache: Path, full_name: str, sha: str) -> Path:
+def cache_dir(cache: Path, full_name: str, sha: str, language: str) -> Path:
+    """`<cache>/<owner>__<name>/<sha>/<language>`; inputs are validated because `--only` is user supplied."""
+    normalize(full_name)
+    if not SHA_RE.fullmatch(sha):
+        raise ValueError(f"sha must be 40 lowercase hex characters, got {sha!r}")
+    if language not in SOURCE_SUFFIXES:
+        raise ValueError(f"unsupported language {language!r}")
     owner, name = full_name.split("/", 1)
-    return cache / f"{owner}__{name}" / sha / "tree"
+    return cache / f"{owner}__{name}" / sha / language
+
+
+def cache_tree(cache: Path, full_name: str, sha: str, language: str) -> Path:
+    return cache_dir(cache, full_name, sha, language) / "tree"
+
+
+def _write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
+    tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def fetch(
@@ -117,30 +178,40 @@ def fetch(
     today: datetime.date,
     downloader: Downloader = download_tarball,
 ) -> dict[str, Any]:
-    """Return the fetch record; reuse the cached tree when its recomputed hash matches the recorded one."""
-    tree = cache_tree(cache, full_name, sha)
-    record_path = tree.parent / "record.json"
-    if tree.is_dir() and record_path.is_file():
+    """Return the fetch record; reuse a cached tree only when its recomputed hash matches the recorded one."""
+    base = cache_dir(cache, full_name, sha, language)
+    tree = base / "tree"
+    record_path = base / "record.json"
+    if record_path.is_file():
         record: dict[str, Any] = json.loads(record_path.read_text(encoding="utf-8"))
-        files = kept_files(tree, language)
-        if record.get("tree_hash") == tree_hash(tree, files):
-            return record
-        raise RuntimeError(f"cached tree for {full_name}@{sha} does not match its recorded hash; refusing to reuse it")
-    with tempfile.TemporaryDirectory(prefix="cbx-fetch-") as tmp:
-        tarball = Path(tmp) / "src.tar.gz"
+        if record.get("tree_hash") != tree_hash(tree, kept_files(tree, language)):
+            raise RuntimeError(f"cached tree for {full_name}@{sha} does not match its recorded hash; refusing to reuse it")
+        return record
+    if tree.exists():
+        raise RuntimeError(f"{tree} exists without a record (an earlier fetch was interrupted); inspect and remove it by hand")
+    base.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="staging-", dir=base))
+    try:
+        tarball = staging / "src.tar.gz"
         downloader(full_name, sha, tarball)
-        tree.mkdir(parents=True, exist_ok=False)
-        files = extract_kept(tarball, tree, language)
+        extracted = staging / "tree"
+        extracted.mkdir()
+        _written, skipped = extract_kept(tarball, extracted, language)
+        files = kept_files(extracted, language)
+        os.replace(extracted, tree)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     record = {
         "full_name": full_name,
         "sha": sha,
         "language": language,
         "files": len(files),
         "bytes": sum((tree / r).stat().st_size for r in files),
+        "skipped_oversize": skipped,
         "tree_hash": tree_hash(tree, files),
         "fetched_on": today.isoformat(),
     }
-    record_path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    _write_json_atomically(record_path, record)
     return record
 
 
@@ -152,8 +223,9 @@ def main(argv: list[str]) -> None:
     args = ap.parse_args(argv)
     frozen = json.loads(Path(args.admitted).read_text(encoding="utf-8"))
     wanted = set(args.only.split(",")) if args.only else None
+    today = datetime.datetime.now(datetime.timezone.utc).date()
     records = [
-        fetch(r["full_name"], r["pinned_sha"], frozen["language"], Path(args.cache), datetime.date.today())
+        fetch(r["full_name"], r["pinned_sha"], frozen["language"], Path(args.cache), today)
         for r in frozen["admitted"]
         if wanted is None or r["full_name"] in wanted
     ]
