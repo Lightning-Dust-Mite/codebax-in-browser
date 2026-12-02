@@ -1,15 +1,16 @@
 """Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
 
-Python repositories only; TypeScript needs the `ts_facts` extractor run and is not wired here. The command line works on the
-DEV split only: it refuses `heldout` because counting a heldout frame is a heldout read that A6 and a reuse-log entry must
-precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum, inclusion probability or engine output;
-the stratum and pi stay in the frame and the `draw.json` that the adjudicator never receives.
+Python repositories only; TypeScript needs the `ts_facts` extractor run and is not wired here. Everything here works on the
+DEV split only: `run`, the command line and `RepoFrame` itself refuse `heldout`, because counting a heldout frame is a heldout
+read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
+inclusion probability or engine output; the stratum and pi stay in the frame and the `draw.json` that the adjudicator never
+receives.
 
     python3 corpus_pipeline.py corpus/split-Python.json corpus/fetch-Python.json OUT_DIR --size 20
 """
 
+import argparse
 import json
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from typing import Any
 from corpus_candidates import ImportGraph, RepoIndex, candidate_sites, packet
 from corpus_classify import classify_all
 from corpus_eligibility import is_excluded, parse_gitattributes
-from corpus_fetch import cache_tree, default_cache, kept_files
+from corpus_fetch import cache_tree, default_cache, kept_files, tree_hash
 from corpus_py_facts import RepoFacts, py_facts, py_imports
 from corpus_sample import FrameEntry, draw, frame, project, seed_for
 
@@ -36,7 +37,12 @@ class RepoFrame:
     """Facts, index and import graph of one repository, so candidates of any drawn symbol can be computed on demand."""
 
     def __init__(self, root: Path, files: Sequence[str], repo: str, split: str) -> None:
+        if split != "dev":
+            raise PermissionError("heldout trees are not read here: write A6 and a reuse-log entry first")
+        if not root.is_dir() or not files:
+            raise FileNotFoundError(f"{repo}: cached tree missing or empty at {root.name}; run corpus_fetch first")
         self.root, self.repo, self.split = root, repo, split
+        self._lines: dict[str, list[str]] = {}
         self.files, self.excluded_files = screen_files(root, files)
         self.facts: RepoFacts = py_facts(root, self.files)
         imports = []
@@ -64,14 +70,27 @@ class RepoFrame:
         return candidate_sites(self.decls[frame_id.split("|", 1)[1]], self.index, self.graph)
 
     def lines(self, rel: str) -> list[str]:
-        return (self.root / rel).read_text(encoding="utf-8").split("\n")
+        if rel not in self._lines:
+            self._lines[rel] = (self.root / rel).read_text(encoding="utf-8").split("\n")
+        return self._lines[rel]
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "files": len(self.files),
+            "excluded_files": len(self.excluded_files),
+            "declarations": len(self.facts["decls"]),
+            "dropped_by_frame_rule": self.dropped,
+            "entries": len(self.entries),
+            "unparsed": len(self.facts["unparsed"]),
+        }
 
 
 def make_packet(rf: RepoFrame, frame_id: str, seed: int, sha: str, tree_hash: str) -> dict[str, Any]:
     decl = rf.decls[frame_id.split("|", 1)[1]]
     cand = rf.candidates(frame_id)
     return packet(
-        {**decl, "sym_id": frame_id},
+        # only what the packet needs: kind, scope and flags are never handed over, so they cannot leak by iteration
+        {"sym_id": frame_id, "name": decl["name"], "file": decl["file"], "line": decl["line"], "col_cp": decl["col_cp"]},
         cand["sites"],
         repo=rf.repo,
         sha=sha,
@@ -96,7 +115,10 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
             continue
         rec = fetched[repo["full_name"]]
         root = cache_tree(cache, repo["full_name"], rec["sha"], language)
-        frames[repo["full_name"]] = RepoFrame(root, kept_files(root, language), repo["full_name"], split)
+        files = kept_files(root, language)
+        if tree_hash(root, files) != rec["tree_hash"]:
+            raise ValueError(f"{repo['full_name']}: cached tree does not match its recorded tree_hash; refetch before drawing")
+        frames[repo["full_name"]] = RepoFrame(root, files, repo["full_name"], split)
         entries += frames[repo["full_name"]].entries
     part = frame(entries, split)
     orders = draw(part["eligible"], seed, split)
@@ -113,6 +135,7 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
         "seed": seed,
         "frame_symbols": len(part["eligible"]),
         "excluded": part["excluded"],
+        "per_repo": {name: f.counts() for name, f in frames.items()},
         "dropped_by_frame_rule": sum(f.dropped for f in frames.values()),
         "excluded_files": sum(len(f.excluded_files) for f in frames.values()),
         "stopped_after": proj["stopped_after"],
@@ -124,7 +147,12 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    n = int(args[args.index("--size") + 1]) if "--size" in args else 20
-    result = run(Path(args[0]), Path(args[1]), Path(args[2]), n, args[args.index("--split") + 1] if "--split" in args else "dev")
-    print(json.dumps({k: v for k, v in result.items() if k != "pi"}, indent=1))
+    parser = argparse.ArgumentParser(description="Dev frame and blind packet generation (dev split only)")
+    parser.add_argument("split_json", type=Path)
+    parser.add_argument("fetch_json", type=Path)
+    parser.add_argument("out_dir", type=Path)
+    parser.add_argument("--size", type=int, default=20)
+    parser.add_argument("--split", default="dev")
+    ns = parser.parse_args()
+    result = run(ns.split_json, ns.fetch_json, ns.out_dir, ns.size, ns.split)
+    print(json.dumps({k: v for k, v in result.items() if k not in ("pi", "per_repo")}, indent=1))
