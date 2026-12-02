@@ -2,6 +2,10 @@
 // The page origin cannot fetch codeload (CORS), so this runs in the service worker or an extension page. It sends no
 // credentials and no referrer, accepts only allow-listed hosts (including after redirects), and reports every failure as a
 // typed outcome that carries no URL, so nothing token-bearing or repository-identifying reaches a log by accident.
+//
+// Known limit: `redirect: "follow"` sends the (credential-free, referrer-free) GET before the final URL can be checked, because a
+// browser hides the Location of a manual redirect. A redirect off the allow-list therefore exposes only the public owner/repo/SHA
+// path to that host; the CSP `connect-src` allow-list (manifest, later task) is what stops the request itself.
 
 export const ALLOWED_HOSTS: readonly string[] = [
   "github.com",
@@ -45,6 +49,7 @@ export type FetchOutcome =
   | { kind: "rate-limited"; retryAfterMs?: number }
   | { kind: "too-large"; contentLength: number }
   | { kind: "off-allowlist" }
+  | { kind: "unexpected-redirect" }
   | { kind: "invalid-target" }
   | { kind: "http-error"; status: number }
   | { kind: "network-error"; aborted: boolean };
@@ -52,14 +57,14 @@ export type FetchOutcome =
 export type FetchOptions = {
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
-  /** Refuse a download whose declared compressed size is larger (the tar reader's own caps bound the rest). */
+  /** Refuse a download whose declared compressed size is larger, and cut one that streams past it (header-independent). */
   maxCompressedBytes?: number;
   now?: () => number;
 };
 
 function retryAfterMs(res: Response, now: number): number | undefined {
-  const raw = res.headers.get("retry-after");
-  if (raw !== null) {
+  const raw = res.headers.get("retry-after")?.trim();
+  if (raw !== undefined && raw !== "") {
     const seconds = Number(raw);
     const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - now;
     if (Number.isFinite(ms)) return Math.min(Math.max(ms, 0), DAY_MS);
@@ -94,12 +99,23 @@ export async function fetchSnapshotTar(
     return { kind: "network-error", aborted: options.signal?.aborted === true };
   }
   // A redirect may have led somewhere else: the final URL is checked before a single body byte is used.
-  if (res.url !== "" && !isAllowedUrl(res.url)) {
+  // A real fetch always reports the final URL; an empty one means a synthetic response and is refused, not trusted.
+  if (res.url === "" || !isAllowedUrl(res.url)) {
     void res.body?.cancel().catch(() => undefined);
     return { kind: "off-allowlist" };
   }
-  if (res.status === 404 || res.status === 410) return { kind: "not-found" };
-  if (res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0")) {
+  if (new URL(res.url).hostname !== "codeload.github.com") {
+    // Allowed host, wrong place (a github.com login page or an api.github.com error answered 200): never gunzip it.
+    void res.body?.cancel().catch(() => undefined);
+    return { kind: "unexpected-redirect" };
+  }
+  if (res.status === 404 || res.status === 410) {
+    void res.body?.cancel().catch(() => undefined);
+    return { kind: "not-found" };
+  }
+  const limited403 =
+    res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null);
+  if (res.status === 429 || limited403) {
     void res.body?.cancel().catch(() => undefined);
     const wait = retryAfterMs(res, now());
     return wait === undefined ? { kind: "rate-limited" } : { kind: "rate-limited", retryAfterMs: wait };
@@ -109,15 +125,22 @@ export async function fetchSnapshotTar(
     return { kind: "http-error", status: res.status };
   }
   const declared = res.headers.get("content-length");
-  const length = declared === null ? undefined : Number(declared);
+  const parsed = declared !== null && /^\d{1,15}$/.test(declared.trim()) ? Number(declared) : undefined; // "1, 2", "-5", "" are not trusted
   const cap = options.maxCompressedBytes ?? 200_000_000;
-  if (length !== undefined && Number.isFinite(length) && length > cap) {
+  if (parsed !== undefined && parsed > cap) {
     void res.body.cancel().catch(() => undefined);
-    return { kind: "too-large", contentLength: length };
+    return { kind: "too-large", contentLength: parsed };
   }
+  // The header is advisory: the compressed bytes are counted as they stream and the download is cut at the cap.
+  let seen = 0;
+  const counter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      seen += chunk.length;
+      if (seen > cap) controller.error(new RangeError("compressed download exceeds cap"));
+      else controller.enqueue(chunk);
+    },
+  });
   const gunzip = new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
-  const tar = (res.body as ReadableStream<Uint8Array>).pipeThrough(gunzip);
-  return length !== undefined && Number.isFinite(length)
-    ? { kind: "ok", tar, compressedBytes: length }
-    : { kind: "ok", tar };
+  const tar = (res.body as ReadableStream<Uint8Array>).pipeThrough(counter).pipeThrough(gunzip);
+  return parsed === undefined ? { kind: "ok", tar } : { kind: "ok", tar, compressedBytes: parsed };
 }
