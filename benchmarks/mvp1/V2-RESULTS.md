@@ -1,7 +1,7 @@
 # V2 (CIB-20) results: offscreen analyzer reclamation
 
 Status: **NOT_VERIFIED** against the product criterion (<=30 s release, no growth). Valid evidence below; limits listed last.
-Harness: `run_v2.mjs` + `v2-offscreen/` (plain JS, ARCHIVED-PENDING-PORT to maintained strict TypeScript, see CIB-35 below),
+Harness: `run_v2.mjs` + `v2-offscreen/` (plain JS, ARCHIVED-PENDING-PORT to maintained strict TypeScript, see CIB-37),
 analysis `analyze_v2.py`, raw data `v2-data/`. Headless data was produced by the harness at commit 557f940 (identical
 to the final `run_v2.mjs` except diagnostic logging added later); headed data by the final harness. Chrome for Testing
 via Playwright 1.57.0, pyright browser build from the isolated toolchain (exact build version not recorded: gap, to be
