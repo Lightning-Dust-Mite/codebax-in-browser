@@ -17,7 +17,8 @@ in a strictly enclosing local scope of the same file; merely repeating a name, s
 shadowing. Class-scope attributes hiding a module name are not detected. `reexport` covers kind `reexport`, names in
 `__all__` / export specifiers, `x as x` imports and relative imports in `__init__.py`; an export specifier is matched by
 name only, so `export { x as y }` can also mark an unrelated import called `y` (known imprecision). `other` is a defensive
-fallback that no current producer reaches.
+fallback that no current producer reaches. `type_level` is a parameter of a function type, call or method signature or
+index signature: it binds nothing and has no references, so it is kept out of the other strata (frame decision in slice 7).
 """
 
 from collections import Counter
@@ -26,6 +27,7 @@ from typing import Any
 
 PRECEDENCE = (
     "nonbmp",
+    "type_level",
     "overload",
     "reexport",
     "decorated",
@@ -41,6 +43,7 @@ PRECEDENCE = (
 MEMBER_KINDS = {"method", "property", "attribute", "object_property", "enum_member"}
 MODULE_KINDS = {"variable", "interface", "type", "enum", "namespace", "type_parameter"}
 IMPORT_KINDS = {"import", "reexport"}
+LEXICAL_KINDS = {"variable", "parameter", "function", "class", "import"}  # bindings that can hide another binding
 
 
 class FileContext:
@@ -51,18 +54,19 @@ class FileContext:
         self.module_bound: set[tuple[str, str]] = {
             (d["file"], d["name"])
             for d in decls
-            if d.get("scope") == "module" and d["kind"] in ("variable", "function", "class", "import") and "loop_target" not in d["flags"]
+            if d.get("scope") == "module" and d["kind"] in LEXICAL_KINDS and "loop_target" not in d["flags"]
         }
         spans: dict[tuple[str, str], set[tuple[int, int]]] = {}
         for d in decls:
             scope = d.get("scope")
-            if isinstance(scope, list):
+            if isinstance(scope, list) and d["kind"] in LEXICAL_KINDS:
                 spans.setdefault((d["file"], d["name"]), set()).add((scope[0], scope[1]))
         self.enclosed: set[tuple[str, str, int, int]] = set()
         for (file, name), group in spans.items():
             open_ends: list[int] = []  # ends of the spans that contain the current one (stack, innermost last)
             for start, end in sorted(group, key=lambda t: (t[0], -t[1])):
-                while open_ends and open_ends[-1] < start:
+                # Pop spans that ended before this one starts, or that only partly overlap it (touching on one line).
+                while open_ends and (open_ends[-1] < start or end > open_ends[-1]):
                     open_ends.pop()
                 if open_ends:
                     self.enclosed.add((file, name, start, end))
@@ -77,6 +81,8 @@ def classify(decl: Mapping[str, Any], ctx: FileContext) -> str:
     scope = decl.get("scope")
     if "nonbmp_line" in flags:
         return "nonbmp"
+    if "type_level" in flags:
+        return "type_level"
     if "overload" in flags:
         return "overload"
     if kind == "reexport" or (
@@ -90,7 +96,7 @@ def classify(decl: Mapping[str, Any], ctx: FileContext) -> str:
         return "class"
     if kind in IMPORT_KINDS:
         return "imported"
-    if isinstance(scope, list) and (key in ctx.module_bound or (*key, scope[0], scope[1]) in ctx.enclosed):
+    if isinstance(scope, list) and kind in LEXICAL_KINDS and (key in ctx.module_bound or (*key, scope[0], scope[1]) in ctx.enclosed):
         return "shadowed"
     if kind in MEMBER_KINDS or "parameter_property" in flags:
         return "member"
