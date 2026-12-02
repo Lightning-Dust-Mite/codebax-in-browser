@@ -9,13 +9,19 @@ categories (those are adjudicated domains).
 Not decidable syntactically here, and therefore NOT strata (they are reported later as measured, adjudicated domains):
 `path_alias` (needs tsconfig `paths` resolution), `nspkg` (needs the import-root layout), method override / interface
 membership (needs the type hierarchy; only the `has_bases` flag of the owning class exists, and a member does not know its
-owner), and Python constructor calls (a call site is not a declaration). TypeScript declarations carry no scope, so
-`local` and `shadowed` are only decided for Python. `shadowed` means a function-local declaration whose name is also
-bound at module level in the same file (a real hiding relationship); merely repeating a name, such as `self` in every
-method, is not shadowing.
+owner), and Python constructor calls (a call site is not a declaration).
+
+`local` is a declaration whose `scope` is a line span (an enclosing function, comprehension or, in TypeScript, block).
+`shadowed` is a local whose name is also bound at module level in the same file (throwaway `for` targets do not count) or
+in a strictly enclosing local scope of the same file; merely repeating a name, such as `self` in every method, is not
+shadowing. Class-scope attributes hiding a module name are not detected. `reexport` covers kind `reexport`, names in
+`__all__` / export specifiers, `x as x` imports and relative imports in `__init__.py`; an export specifier is matched by
+name only, so `export { x as y }` can also mark an unrelated import called `y` (known imprecision). `other` is a defensive
+fallback that no current producer reaches.
 """
 
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 PRECEDENCE = (
@@ -38,25 +44,45 @@ IMPORT_KINDS = {"import", "reexport"}
 
 
 class FileContext:
-    """Per-file facts the stratifier needs: exported names and names bound at module level."""
+    """Per-file facts the stratifier needs: exported names, module-level bindings and enclosing-scope shadowing."""
 
-    def __init__(self, decls: list[dict[str, Any]], sites: list[dict[str, Any]]) -> None:
+    def __init__(self, decls: Sequence[Mapping[str, Any]], sites: Sequence[Mapping[str, Any]]) -> None:
         self.exported: set[tuple[str, str]] = {(s["file"], s["token"]) for s in sites if s["kind"] in ("all_entry", "export_spec")}
         self.module_bound: set[tuple[str, str]] = {
-            (d["file"], d["name"]) for d in decls if d.get("scope") == "module" and d["kind"] in ("variable", "function", "class", "import")
+            (d["file"], d["name"])
+            for d in decls
+            if d.get("scope") == "module" and d["kind"] in ("variable", "function", "class", "import") and "loop_target" not in d["flags"]
         }
+        spans: dict[tuple[str, str], set[tuple[int, int]]] = {}
+        for d in decls:
+            scope = d.get("scope")
+            if isinstance(scope, list):
+                spans.setdefault((d["file"], d["name"]), set()).add((scope[0], scope[1]))
+        self.enclosed: set[tuple[str, str, int, int]] = set()
+        for (file, name), group in spans.items():
+            open_ends: list[int] = []  # ends of the spans that contain the current one (stack, innermost last)
+            for start, end in sorted(group, key=lambda t: (t[0], -t[1])):
+                while open_ends and open_ends[-1] < start:
+                    open_ends.pop()
+                if open_ends:
+                    self.enclosed.add((file, name, start, end))
+                open_ends.append(end)
 
 
-def classify(decl: dict[str, Any], ctx: FileContext) -> str:
+def classify(decl: Mapping[str, Any], ctx: FileContext) -> str:
     """Stratum of one declaration (first match in `PRECEDENCE`)."""
     flags = set(decl["flags"])
     kind = decl["kind"]
     key = (decl["file"], decl["name"])
+    scope = decl.get("scope")
     if "nonbmp_line" in flags:
         return "nonbmp"
     if "overload" in flags:
         return "overload"
-    if kind in IMPORT_KINDS and key in ctx.exported:
+    if kind == "reexport" or (
+        kind == "import"
+        and (key in ctx.exported or "alias_same" in flags or ("relative" in flags and decl["file"].rsplit("/", 1)[-1] == "__init__.py"))
+    ):
         return "reexport"
     if "decorated" in flags:
         return "decorated"
@@ -64,20 +90,20 @@ def classify(decl: dict[str, Any], ctx: FileContext) -> str:
         return "class"
     if kind in IMPORT_KINDS:
         return "imported"
-    if isinstance(decl.get("scope"), list) and key in ctx.module_bound:
+    if isinstance(scope, list) and (key in ctx.module_bound or (*key, scope[0], scope[1]) in ctx.enclosed):
         return "shadowed"
-    if kind in MEMBER_KINDS:
+    if kind in MEMBER_KINDS or "parameter_property" in flags:
         return "member"
     if kind == "function":
         return "function"
-    if kind in ("variable", "parameter") and isinstance(decl.get("scope"), list):
+    if kind in ("variable", "parameter") and isinstance(scope, list):
         return "local"
     if kind in MODULE_KINDS or kind == "parameter":
         return "module_binding"
     return "other"
 
 
-def classify_all(decls: list[dict[str, Any]], sites: list[dict[str, Any]]) -> dict[str, str]:
+def classify_all(decls: Sequence[Mapping[str, Any]], sites: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """`sym_id -> stratum` for every declaration; raises on duplicate `sym_id` (it must identify one declaration)."""
     ctx = FileContext(decls, sites)
     out: dict[str, str] = {}
