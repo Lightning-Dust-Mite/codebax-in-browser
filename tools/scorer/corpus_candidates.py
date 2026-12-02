@@ -41,13 +41,14 @@ def _is_decl_site(site: Mapping[str, Any], decl: Mapping[str, Any]) -> bool:
 
 
 PRUNABLE_KINDS = frozenset({"variable", "import"})
-UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property"})
+UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_binding", "walrus", "class_body"})
 
 
 def prunable(decl: Mapping[str, Any]) -> bool:
     """Whether candidates may be cut to the declaration's own scope span. Only plain local variables and local imports are
-    cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal` and TypeScript parameter
-    properties are visible outside the span that declares them, and classes, functions and their members are reachable
+    cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal`, TypeScript parameter
+    properties and destructured parameters, walruses (which may bind outside the span they are found in) and class-body imports
+    are visible outside the span that declares them, and classes, functions and their members are reachable
     from outside the function that contains them. Everything else keeps its full name-matching superset."""
     scope = decl.get("scope")
     return isinstance(scope, list) and decl["kind"] in PRUNABLE_KINDS and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
