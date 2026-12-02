@@ -13,6 +13,8 @@ export const MAX_OCCURRENCES = 2_000_000;
 export const MAX_PATHS = 4096;
 export const MAX_PATH_BYTES = 1024;
 export const MAX_PATH_TABLE_BYTES = 60_000;
+export const MAX_LINE = 10_000_000; // generous: no real source file has more lines or a longer line
+export const MAX_COLUMN = 10_000_000;
 
 export const FLAG_ABSTAIN = 1; // no answer (dynamic, unresolved): the UI shows nothing
 export const FLAG_EXTERNAL = 2; // target outside the snapshot (library, stdlib): the UI may label it, never navigates
@@ -38,16 +40,20 @@ export type ShardError =
   | "bad-paths"
   | "bad-flags"
   | "bad-order"
-  | "bad-target";
+  | "bad-target"
+  | "bad-range"
+  | "wrong-file";
 
 export type Decoded = { ok: true; shard: DefShard } | { ok: false; reason: ShardError };
 
 const enc = new TextEncoder();
-const dec = new TextDecoder("utf-8", { fatal: true });
+const dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
+/** Well-formed (no lone surrogates, no BOM), NFC, relative, no empty, `.` or `..` segment, no backslash, newline or NUL. */
 function validPath(p: string): boolean {
-  if (p === "" || p.includes("\n") || p.includes("\0") || p.startsWith("/") || p.split("/").includes(".."))
-    return false;
+  if (p === "" || p.includes("\n") || p.includes("\0") || p.includes("\\") || p.includes("\uFEFF")) return false;
+  if (p !== p.toWellFormed() || p !== p.normalize("NFC")) return false;
+  if (p.split("/").some((seg) => seg === "" || seg === "." || seg === "..")) return false;
   return enc.encode(p).length <= MAX_PATH_BYTES;
 }
 
@@ -86,7 +92,8 @@ export function encodeShard(shard: DefShard): Uint8Array {
   return out;
 }
 
-export function decodeShard(bytes: Uint8Array): Decoded {
+/** `expectedPath`: the file this shard must describe (`paths[0]`); a shard stored under another file's key is refused. */
+export function decodeShard(bytes: Uint8Array, expectedPath?: string): Decoded {
   if (bytes.length < 14) return { ok: false, reason: "truncated" };
   if (MAGIC.some((b, i) => bytes[i] !== b)) return { ok: false, reason: "bad-magic" };
   if (bytes[4] !== VERSION || bytes[5] !== 0) return { ok: false, reason: "bad-version" };
@@ -107,6 +114,7 @@ export function decodeShard(bytes: Uint8Array): Decoded {
   }
   if (paths.length !== pathCount || !paths.every(validPath) || new Set(paths).size !== paths.length)
     return { ok: false, reason: "bad-paths" };
+  if (expectedPath !== undefined && paths[0] !== expectedPath) return { ok: false, reason: "wrong-file" };
   const occ = new Uint32Array(3 * n);
   const targets = new Uint32Array(3 * n);
   const flags = new Uint8Array(n);
@@ -122,7 +130,9 @@ export function decodeShard(bytes: Uint8Array): Decoded {
     const tStart = v.getUint32(at + 20, true);
     const f = bytes[at + 24] as number;
     at += 25;
-    if (f & ~KNOWN_FLAGS) return { ok: false, reason: "bad-flags" };
+    if (f & ~KNOWN_FLAGS || f === KNOWN_FLAGS) return { ok: false, reason: "bad-flags" }; // abstain and external are exclusive
+    if (line > MAX_LINE || end > MAX_COLUMN || tLine > MAX_LINE || tStart > MAX_COLUMN)
+      return { ok: false, reason: "bad-range" };
     if (line < 1 || end <= start) return { ok: false, reason: "bad-order" };
     if (i > 0 && (line < prevLine || (line === prevLine && start < prevEnd))) return { ok: false, reason: "bad-order" };
     const answered = (f & (FLAG_ABSTAIN | FLAG_EXTERNAL)) === 0;
