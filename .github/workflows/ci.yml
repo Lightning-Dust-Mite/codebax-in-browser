@@ -18,6 +18,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
       - name: Whitespace and conflict markers
         run: |
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
@@ -52,3 +56,21 @@ jobs:
           test -f tools/scorer/pos.test.mjs || { echo "::error::tools/scorer/pos.test.mjs is missing"; exit 1; }
           node --version
           node --test tools/scorer/pos.test.mjs
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: npx -y pnpm@12.25.1 install --frozen-lockfile --ignore-scripts
+
+      - name: Generate WXT types
+        run: npx -y pnpm@12.25.1 --filter @codebax/extension exec wxt prepare
+
+      - name: Lint
+        run: npx -y pnpm@12.25.1 lint
+
+      - name: Typecheck
+        run: npx -y pnpm@12.25.1 typecheck
+
+      - name: Unit tests
+        run: npx -y pnpm@12.25.1 test
+
+      - name: Build and content-script size gate
+        run: npx -y pnpm@12.25.1 build
