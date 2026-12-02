@@ -1,6 +1,6 @@
 import unittest
 
-from stats import cp_lower, cp_upper, design_effect, effective, gate_deff, kish_deff, n_needed, passes_precision_gate
+from stats import cp_lower, cp_upper, design_effect, effective, gate_deff, kish_deff, n_needed, passes_precision_gate, passes_recall_gate
 
 
 class ClopperPearson(unittest.TestCase):
@@ -31,7 +31,33 @@ class ClopperPearson(unittest.TestCase):
                 cp_upper(*args)
 
 
+class LargeSamples(unittest.TestCase):
+    def test_no_overflow_for_realistic_reference_counts(self) -> None:
+        for k, n in ((200, 4000), (400, 8000), (800, 16000), (3000, 60000)):
+            self.assertTrue(0.0 < cp_upper(k, n) < 1.0)
+            self.assertGreaterEqual(cp_upper(k, n), k / n)
+
+    def test_large_n_matches_normal_approximation_roughly(self) -> None:
+        # 200 / 4000 = 5%; one-sided 95% upper bound is about 5% + 1.645 * sqrt(.05*.95/4000) = 5.57%
+        self.assertAlmostEqual(cp_upper(200, 4000), 0.0557, delta=0.0006)
+
+    def test_log_space_agrees_with_the_direct_sum_where_both_work(self) -> None:
+        from math import comb
+
+        def direct(k: int, n: int, p: float) -> float:
+            return sum(comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k + 1))
+
+        from stats import _binom_cdf
+
+        for k, n, p in ((0, 50, 0.1), (3, 300, 0.01), (20, 400, 0.05)):
+            self.assertAlmostEqual(_binom_cdf(k, n, p), direct(k, n, p), places=12)
+
+
 class SampleSizes(unittest.TestCase):
+    def test_other_confidence_levels(self) -> None:
+        self.assertEqual(n_needed(0, 0.01, 0.90), 230)
+        self.assertEqual(n_needed(0, 0.01, 0.99), 459)
+
     def test_precision_table_from_adr_0005(self) -> None:
         self.assertEqual([n_needed(k, 0.01) for k in range(4)], [299, 473, 628, 773])
 
@@ -90,6 +116,8 @@ class StructuralDesignEffect(unittest.TestCase):
 class Gate(unittest.TestCase):
     def test_effective_sample_rounds_events_up(self) -> None:
         self.assertEqual(effective(3, 900, 3.0), (1, 300))
+        self.assertEqual(effective(3, 1000, 2.5), (2, 400))
+        self.assertEqual(effective(1, 1000, 2.5), (1, 400))
         self.assertEqual(effective(0, 900, 3.0), (0, 300))
         with self.assertRaises(ValueError):
             effective(1, 10, 0.5)
@@ -101,6 +129,19 @@ class Gate(unittest.TestCase):
     def test_gate_tolerates_three_errors_only_at_773(self) -> None:
         self.assertFalse(passes_precision_gate(3, 772))
         self.assertTrue(passes_precision_gate(3, 773))
+
+    def test_recall_gate(self) -> None:
+        self.assertFalse(passes_recall_gate(0, 58))
+        self.assertTrue(passes_recall_gate(0, 59))
+        self.assertTrue(passes_recall_gate(3, 153))
+        self.assertFalse(passes_recall_gate(3, 152))
+
+    def test_repo_level_clusters_are_a_much_harder_gate_than_symbol_level(self) -> None:
+        symbols = [(0, 5)] * 160  # 800 occurrences in 160 symbols
+        repos = [(0, 100)] * 8  # the same 800 occurrences in 8 repositories
+        self.assertLess(gate_deff(symbols, icc=0.1), gate_deff(repos, icc=0.1))
+        self.assertTrue(passes_precision_gate(0, 800, gate_deff(symbols, icc=0.1)))
+        self.assertFalse(passes_precision_gate(0, 800, gate_deff(repos, icc=0.1)))
 
     def test_clustering_makes_the_gate_harder(self) -> None:
         self.assertTrue(passes_precision_gate(0, 900, deff=1.0))
