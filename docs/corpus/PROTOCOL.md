@@ -11,22 +11,23 @@ Version 1. This file must be merged BEFORE any candidate list is committed. A la
 6. Only after step 5 may labelling start.
 
 ## 2. Eligibility (all must hold; each measured value is recorded per repository)
-1. Licence: a LICENSE file exists at the pinned SHA and its SPDX id is MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0 or ISC (GitHub's `NOASSERTION` or `other` is rejected).
+1. Licence: a LICENSE file exists at the pinned SHA and its SPDX id (determined by GitHub's licence API for that SHA's file, confirmed by reading the file) is MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0 or ISC (GitHub's `NOASSERTION` or `other` is rejected).
 2. Language: GitHub's primary language equals the target language, and the target-language code lines (non-blank, non-comment, measured with `scc` at a recorded version on the pinned SHA, excluding files marked `linguist-vendored` or `linguist-generated` in `.gitattributes` and paths matching `**/vendor/**`, `**/node_modules/**`, `**/dist/**`, `**/*.min.*`, `**/__generated__/**`) are between 5,000 and 150,000. Test code counts toward the bound.
-3. Pinned SHA: a 40-hex commit reachable from the default branch at selection time. Archived repositories are allowed.
-4. Readable without execution: at least 80% of the target-language files parse at the pinned SHA (Python `ast.parse`, TypeScript `ts.createSourceFile` with no diagnostics of kind syntax error), checked without running or installing anything.
+3. Pinned SHA: the default-branch HEAD commit (40-hex) at the selection date, recorded per candidate at step 3 (extension batches pin HEAD on their own recorded date). Archived repositories are allowed.
+4. Readable without execution: at least 80% of the target-language files parse at the pinned SHA, checked without running or installing anything. Python: `ast.parse` succeeds (interpreter version recorded). TypeScript: `ts.transpileModule(source, { reportDiagnostics: true })` returns no syntactic diagnostics (TypeScript version recorded); `.d.ts` files are excluded and `.tsx` files count as TypeScript.
 5. Not a fork, template or mirror (GitHub API fields), and no shared root commit with an already admitted repository, checked before the split so heldout code cannot appear in dev.
 6. Activity: the last push is within 24 months of the selection date (archived repositories are exempt).
 7. Identity: the repository's `full_name` and numeric id at selection time are recorded; the split hashes the recorded `full_name`.
 
 ## 3. Candidate query
-Per language: `language:<lang> stars:>200 archived:false` via the GitHub search API, sorted by stars descending, top N = 60, run once on the selection date (extension batches continue the same ordering).
+Per language: `language:<lang> stars:>200` via the GitHub search API, sorted by stars descending, run **once** on the selection date. The full returned ranking (up to the API's 1000-result cap, with numeric repository ids and star counts at query time) is committed at step 2; the first N = 60 form the initial candidate list and extension batches read the NEXT entries of that committed ranking, never re-querying (star counts drift).
 
 ## 4. Split (`tools/scorer/corpus_split.py`)
 `assign_splits(admitted)`: sort the admitted `full_name`s (ASCII lower-case) by `sha256(name)` hex digest and give the first `ceil(len/2)` to `heldout` and the rest to `dev`. This guarantees at least 20 heldout and 20 dev repositories at the minimum list size, cannot be steered because the order is a hash of names fixed at step 5, and is reproducible. The rule, hash and salt never change to obtain a different split. A repository has exactly one split (validated).
 
 ## 5. Minimums and claim targets (ADR-0005 sections 1 and 4)
 - **Floor** (below it the interval is reported as indicative and the gate cannot pass): heldout >= 8 repositories and >= 100 symbols per language; dev >= 4 repositories.
+- **Cluster-adjustment rule:** the design effect used is the maximum of the symbol-level cluster bootstrap, the repository-level cluster bootstrap and the structural Kish value (ADR-0005), never the lenient symbol value alone.
 - **Claim target** (precision/recall gates): effective n >= 800 where effective n = raw n / deff. **Cluster unit:** the symbol for definition and reference metrics, the repository for repo-concentration reporting; **initial ICC 0.1** (replaced by the measured ICC before the verdict is read). With about 20 heldout repositories this typically needs 1600-4000 raw occurrences per language; the claim made is whatever the effective n supports (ADR-0005), never upgraded.
 
 ## 6. Sampling and labelling rules carried over from ADR-0005
