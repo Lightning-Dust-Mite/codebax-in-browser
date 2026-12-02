@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import IO, Any
 from urllib.parse import quote, unquote, urlparse
 
 from score import resolve
@@ -33,22 +34,34 @@ class Lsp:
         self.lock = threading.Lock()
         self.root = root
 
-    def _send(self, msg):
-        b = json.dumps(msg).encode()
-        self.p.stdin.write(b"Content-Length: %d\r\n\r\n" % len(b) + b)
-        self.p.stdin.flush()
+    def _stdin(self) -> IO[bytes]:
+        if self.p.stdin is None:
+            raise RuntimeError("server stdin is not a pipe")
+        return self.p.stdin
 
-    def _read(self):
+    def _stdout(self) -> IO[bytes]:
+        if self.p.stdout is None:
+            raise RuntimeError("server stdout is not a pipe")
+        return self.p.stdout
+
+    def _send(self, msg: dict[str, Any]) -> None:
+        b = json.dumps(msg).encode()
+        stdin = self._stdin()
+        stdin.write(b"Content-Length: %d\r\n\r\n" % len(b) + b)
+        stdin.flush()
+
+    def _read(self) -> dict[str, Any]:
         n = 0
+        stdout = self._stdout()
         while True:
-            line = self.p.stdout.readline()
+            line = stdout.readline()
             if not line:
                 raise EOFError("server closed")
             if line in (b"\r\n", b"\n"):
                 break
             if line.lower().startswith(b"content-length"):
                 n = int(line.split(b":")[1])
-        return json.loads(self.p.stdout.read(n))
+        return json.loads(stdout.read(n))
 
     def request(self, method, params):
         self.id += 1
@@ -78,7 +91,9 @@ def main():
     for root in roots:
         rootp = Path(root)
         cli = Lsp(cmd, rootp)
-        uri = lambda p: "file://" + quote(str(p))
+        def uri(p: Path | str) -> str:
+            return "file://" + quote(str(p))
+
         cli.request("initialize", {"processId": None, "rootUri": uri(rootp), "workspaceFolders": [{"uri": uri(rootp), "name": "w"}],
                                    "capabilities": {"textDocument": {"definition": {}, "references": {}}, "workspace": {"configuration": True}}})
         cli.notify("initialized", {})
@@ -106,7 +121,7 @@ def main():
                     text = ""
                 return f'{rel}:{loc["range"]["start"]["line"] + 1}:{from_u16(text, loc["range"]["start"]["character"])}'
 
-            def q(method, pos, extra=None):
+            def q(method, pos, extra=None, *, cli=cli):  # bind cli: not a late-bound loop variable
                 f, ln, col = pos.rsplit(":", 2)
                 text = (fx / f).read_text(encoding="utf-8").split("\n")[int(ln) - 1]
                 params = {"textDocument": {"uri": uri(fx / f)}, "position": {"line": int(ln) - 1, "character": u16(text, int(col))}}
