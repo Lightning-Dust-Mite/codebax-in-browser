@@ -47,8 +47,8 @@ UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_
 def prunable(decl: Mapping[str, Any]) -> bool:
     """Whether candidates may be cut to the declaration's own scope span. Only plain local variables and local imports are
     cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal`, TypeScript parameter
-    properties and destructured parameters, walruses (which may bind outside the span they are found in), class-body imports and namespace members
-    are visible outside the span that declares them, and classes, functions and their members are reachable
+    properties and destructured parameters, walruses (which may bind outside the span they are found in), class-body
+    imports and namespace members are visible outside the span that declares them, and classes, functions and their members are reachable
     from outside the function that contains them. Everything else keeps its full name-matching superset."""
     scope = decl.get("scope")
     return isinstance(scope, list) and decl["kind"] in PRUNABLE_KINDS and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
