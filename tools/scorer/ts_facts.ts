@@ -50,6 +50,7 @@ export interface TsNode {
   body?: TsNode;
   right?: TsNode;
   modifiers?: readonly TsNode[];
+  flags?: number;
   text?: string;
   getStart(sf: TsSourceFile): number;
 }
@@ -61,6 +62,7 @@ export interface TsApi {
   version: string;
   ScriptTarget: { Latest: number };
   SyntaxKind: Record<string, number>;
+  NodeFlags: Record<string, number>;
   createSourceFile(name: string, text: string, target: number, setParents: boolean, kind?: number): TsSourceFile;
   forEachChild(node: TsNode, cb: (n: TsNode) => void): void;
   ScriptKind: Record<string, number>;
@@ -106,6 +108,15 @@ const FUNCTION_LIKE = new Set([
 ]);
 // Variables declared directly inside these are block-local even without an enclosing function.
 const BLOCK_LIKE = new Set(["Block", "CaseBlock", "ForStatement", "ForInStatement", "ForOfStatement", "CatchClause"]);
+// Parameters of these are part of a TYPE (they bind nothing and have no references).
+const TYPE_LEVEL_PARENTS = new Set([
+  "FunctionType",
+  "ConstructorType",
+  "CallSignature",
+  "ConstructSignature",
+  "MethodSignature",
+  "IndexSignature",
+]);
 const IMPORT_LIKE = new Set([
   "ImportClause",
   "NamespaceImport",
@@ -243,11 +254,28 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
   ];
   /** Scope of a declaration: nearest enclosing function (its own name is scoped outside it), else, for variables, the
    * nearest block-like statement; otherwise the module. A parameter belongs to its own function. */
+  /** `var` declarations are function-scoped (hoisted out of blocks); `let`/`const` are block-scoped. */
+  const isVarDeclaration = (owner: TsNode): boolean => {
+    for (let cur: TsNode | undefined = owner.parent; cur !== undefined; cur = cur.parent) {
+      if (kindName(cur) === "VariableDeclarationList") {
+        const blockScoped = (ts.NodeFlags["Let"] ?? 1) | (ts.NodeFlags["Const"] ?? 2);
+        return ((cur.flags ?? 0) & blockScoped) === 0;
+      }
+      if (
+        !["BindingElement", "ObjectBindingPattern", "ArrayBindingPattern", "VariableDeclaration"].includes(
+          kindName(cur),
+        )
+      )
+        return false;
+    }
+    return false;
+  };
   const scopeOf = (owner: TsNode, kind: string): "module" | [number, number] => {
+    const blockScoped = kind === "variable" && !isVarDeclaration(owner);
     for (let cur: TsNode | undefined = owner.parent; cur !== undefined; cur = cur.parent) {
       const k = kindName(cur);
       if (FUNCTION_LIKE.has(k)) return spanOf(cur);
-      if (kind === "variable" && BLOCK_LIKE.has(k)) return spanOf(cur);
+      if (blockScoped && BLOCK_LIKE.has(k)) return spanOf(cur);
     }
     return "module";
   };
@@ -279,6 +307,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     ) {
       flags.add("parameter_property");
     }
+    if (ownerKind === "Parameter" && TYPE_LEVEL_PARENTS.has(kindName(owner.parent))) flags.add("type_level");
     if (p.astral) flags.add("nonbmp_line");
     decls.push({
       sym_id: `${file}:${String(p.line)}:${String(p.col_cp)}:${p.token}`,
