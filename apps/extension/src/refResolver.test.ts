@@ -11,6 +11,8 @@ type Fake = {
   repoId?: ApiResult<number>;
   commits?: Record<string, boolean>;
   heads?: Head[];
+  tags?: Head[];
+  tagsResult?: ApiResult<{ heads: Head[]; complete: boolean }>;
   complete?: boolean;
   headsResult?: ApiResult<{ heads: Head[]; complete: boolean }>;
   commitResult?: ApiResult<boolean>;
@@ -24,6 +26,11 @@ function api(f: Fake): GithubApi {
       f.headsResult ?? {
         ok: true,
         value: { heads: (f.heads ?? []).filter((h) => h.name.startsWith(prefix)), complete: f.complete ?? true },
+      },
+    matchingTags: async (_o, _r, prefix) =>
+      f.tagsResult ?? {
+        ok: true,
+        value: { heads: (f.tags ?? []).filter((h) => h.name.startsWith(prefix)), complete: true },
       },
   };
 }
@@ -100,6 +107,47 @@ describe("resolveRoute", () => {
     if (!out.ok) throw new Error("unreachable");
     expect(out.resolution).toEqual({ kind: "branch", name: SHA_A, sha: SHA_B });
     expect(identifyCommit(r, out.resolution)).toEqual({ ok: false, reason: "ambiguous-ref" });
+  });
+
+  it("flags a branch named `<sha>/x` as ambiguous with the commit reading of the same URL", async () => {
+    const r = route(`${SHA_A}/x/a.ts`);
+    const out = await resolveRoute(r, api({ heads: [{ name: `${SHA_A}/x`, sha: SHA_B }], commits: { [SHA_A]: true } }));
+    if (!out.ok) throw new Error("unreachable");
+    expect(identifyCommit(r, out.resolution)).toEqual({ ok: false, reason: "ambiguous-ref" });
+  });
+
+  it("refuses any URL a tag could name, with or without a colliding branch (tags are unsupported in MVP1)", async () => {
+    const r = route("v1/src/a.ts");
+    expect(await resolveRoute(r, api({ tags: [{ name: "v1", sha: SHA_A }] }))).toEqual({
+      ok: false,
+      reason: "ambiguous",
+    });
+    expect(
+      await resolveRoute(r, api({ tags: [{ name: "v1", sha: SHA_A }], heads: [{ name: "v1", sha: SHA_B }] })),
+    ).toEqual({ ok: false, reason: "ambiguous" });
+    expect(await resolveRoute(route(`${SHA_A}/a.ts`), api({ tags: [{ name: SHA_A, sha: SHA_B }] }))).toEqual({
+      ok: false,
+      reason: "ambiguous",
+    });
+    // an unrelated tag with the same first segment does not block
+    expect(
+      await resolveRoute(r, api({ tags: [{ name: "v1.2", sha: SHA_A }], heads: [{ name: "v1", sha: SHA_B }] })),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("fails closed when the tag list may be truncated or the tag query fails", async () => {
+    const r = route("main/a.ts");
+    const heads = [{ name: "main", sha: SHA_A }];
+    expect(
+      await resolveRoute(r, api({ heads, tagsResult: { ok: true, value: { heads: [], complete: false } } })),
+    ).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(await resolveRoute(r, api({ heads, tagsResult: { ok: false, reason: "rate-limited" } }))).toEqual({
+      ok: false,
+      reason: "rate-limited",
+    });
   });
 
   it("fails closed when the branch list may be truncated", async () => {
