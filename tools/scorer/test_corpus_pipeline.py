@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from corpus_fetch import cache_tree, kept_files, tree_hash
-from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, make_packet, run, screen_files
+from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, frame_counts, make_packet, run, screen_files
 
 SRC = {
     "pkg/core.py": "def make(x):\n    y = x\n    return y\n",
@@ -184,6 +184,31 @@ class EndToEnd(unittest.TestCase):
         self.write_fetch("0" * 64)
         with mock.patch("corpus_pipeline.default_cache", return_value=self.cache), self.assertRaises(ValueError):
             run(self.split, self.fetch, Path(self.tmp.name) / "out", 3)
+
+    def test_count_only_returns_counts_without_symbol_ids_and_guards_heldout(self) -> None:
+        self.write_fetch(tree_hash(self.tree, kept_files(self.tree, "Python")))
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            counts = frame_counts(self.split, self.fetch, "dev")
+            with self.assertRaises(PermissionError):
+                frame_counts(self.split, self.fetch, "heldout")  # refused before any lookup: the heldout repo has no record
+        self.assertEqual(sorted(counts["per_repo"]), ["o/r"])
+        self.assertGreater(counts["frame_symbols"], 0)
+        self.assertEqual(counts["repos_in_frame"], 1)
+        text = json.dumps(counts)
+        self.assertNotIn("|", text)  # frame ids are `<repo>|<sym_id>`: none may leave a count-only run
+        self.assertNotIn("pkg/core.py:", text)
+
+    def test_heldout_count_only_runs_when_an_amendment_is_named(self) -> None:
+        held = cache_tree(self.cache, "h/h", self.SHA, "Python")
+        for rel, text in SRC.items():
+            (held / rel).parent.mkdir(parents=True, exist_ok=True)
+            (held / rel).write_text(text, encoding="utf-8")
+        recorded = tree_hash(held, kept_files(held, "Python"))
+        self.fetch.write_text(json.dumps({"records": [{"full_name": "h/h", "sha": self.SHA, "tree_hash": recorded}]}), encoding="utf-8")
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            counts = frame_counts(self.split, self.fetch, "heldout", None, "A6")
+        self.assertEqual((counts["split"], counts["authorised_by"], sorted(counts["per_repo"])), ("heldout", "A6", ["h/h"]))
+        self.assertNotIn("|", json.dumps(counts))
 
 
 if __name__ == "__main__":
