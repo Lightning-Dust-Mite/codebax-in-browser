@@ -1,0 +1,30 @@
+# Quality gates and execution tiers (CIB-38, epic CIB-35)
+
+## What runs where
+| Tier | When | What | Where |
+| --- | --- | --- | --- |
+| 1 Fast PR gate | every PR (CI `checks` job) | whitespace, secrets/home-path scan, JSON parse, Python scorer tests, Node scorer tests, `biome check` (apps + tools/bench), strict `tsc` per package, unit tests per package (vitest), extension build + manifest lint + content-script size gate | `.github/workflows/ci.yml` |
+| 2 Heavy benchmarks | manual or scheduled on a developer machine (never per PR) | browser measurement runs (`tools/bench` V2/V1 runners), real-github.com navigation, large-corpus scoring, analyzer comparisons | admission-checked, one heavy job at a time; raw output committed under `benchmarks/*/…-data/` with provenance |
+| 3 Release candidate | before any release decision | full Gate A-H evidence, independent reviews, security/privacy review | tracked per version in Jira |
+
+## Coverage of the fast tier
+| Area | Lint/format | Strict types | Tests |
+| --- | --- | --- | --- |
+| `apps/extension` (runtime + gate modules) | Biome | strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, noImplicitOverride, noImplicitReturns, noFallthroughCasesInSwitch, noUnusedLocals, noUnusedParameters | vitest (URL parsing, manifest lint rules with negative controls, size gate) |
+| `tools/bench` | Biome | same flags | vitest (sampling, settle, collector ordering, cleanup, schema, probe manifest) |
+| `tools/scorer` (Python + 1 JS helper) | none yet (CIB-39) | none yet (CIB-39) | unittest (18) + node:test (4) |
+
+## Explicit exclusions (reviewed here, not silent)
+- `tests/fixtures/**`: intentionally unusual code under test; never formatted or linted.
+- `benchmarks/mvp0/**`, `benchmarks/mvp1/{run_v2.mjs,v2-offscreen}`: ARCHIVED research/provenance JS (see AUDIT.md); not linted, not rewritten.
+- `benchmarks/**/evidence`, `v2-data`, `v2-ts-data`, `*-run1.json`: immutable raw measurements.
+- `**/.output`, `**/.wxt`, `**/dist`, `**/node_modules`, `pnpm-lock.yaml`: generated or third-party.
+
+## Not yet enforced (tracked)
+Dependency-boundary and bundle-isolation checks (CIB-40); Python lint/type checks and typed scorer helpers (CIB-39); performance
+regression thresholds beyond the content-script size budget (added with the first product bundle that has a baseline);
+reproducible-build check (CIB-32).
+
+## Runtime overhead
+The gate logic lives in `src/gates/*` and `scripts/check-built.ts`, imported by neither entrypoint; the built content script is
+byte-identical in size before and after this change (1640 B gzip).
