@@ -51,6 +51,14 @@ jobs:
           cd tools/scorer
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score
 
+      - name: Python lint and types (ruff, pyright; pinned versions)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pyvenv"
+          "$RUNNER_TEMP/pyvenv/bin/pip" install --quiet ruff==0.14.10 pyright==1.1.414
+          "$RUNNER_TEMP/pyvenv/bin/ruff" check .
+          "$RUNNER_TEMP/pyvenv/bin/ruff" format --check tools/scorer
+          "$RUNNER_TEMP/pyvenv/bin/pyright"
+
       - name: Scorer unit tests (Node, preinstalled runtime)
         run: |
           test -f tools/scorer/pos.test.mjs || { echo "::error::tools/scorer/pos.test.mjs is missing"; exit 1; }
