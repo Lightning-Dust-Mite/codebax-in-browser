@@ -5,6 +5,9 @@ import { parseGithubUrl } from "../src/route";
 export default defineContentScript({
   matches: ["https://github.com/*"],
   runAt: "document_idle",
+  // WXT would otherwise window.postMessage the extension id on every github.com load (page-visible fingerprint, threat T11).
+  // Accepted residual: WXT still dispatches a document CustomEvent whose name embeds the runtime id; it has no opt-out.
+  noScriptStartedPostMessage: true,
   main() {
     if (parseGithubUrl(location.href) === null) return;
   },
