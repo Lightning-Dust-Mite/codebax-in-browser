@@ -5,7 +5,7 @@ import path from "node:path";
 
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".html": "text/html", ".txt": "text/plain" };
 
-// routes: { "/prefix/": "/abs/dir" }; files: optional allow-list of relative names per root (undefined = any file under the root);
+// routes: { "/prefix/": "/abs/path" } where the path is a directory (any file under it) or a single file;
 // Returns a Promise of the listening server (await it before reading srv.address()).
 // index: html served at "/" (string) or undefined.
 export function staticServer(routes, { index } = {}) {

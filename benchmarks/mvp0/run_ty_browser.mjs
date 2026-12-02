@@ -15,7 +15,7 @@ await page.goto(base + "/");
 const cdp = await page.context().newCDPSession(page);
 const res = await page.evaluate(async ({ projects, base }) => {
   const w = new Worker(base + "/bench/ty_worker.mjs", { type: "module" });
-  return await new Promise((ok, err) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => err(String(e.message)); w.postMessage({ jsUrl: base + "/pkg/ty_wasm.js", wasmUrl: base + "/pkg/ty_wasm_bg.wasm", projects }); });
+  return await new Promise((ok, err) => { w.onmessage = (e) => (e.data.error ? err(e.data.error) : ok(e.data)); w.onerror = (e) => err(String(e.message)); w.postMessage({ jsUrl: base + "/pkg/ty_wasm.js", wasmUrl: base + "/pkg/ty_wasm_bg.wasm", projects }); });
 }, { projects, base });
 const metrics = Object.fromEntries((await cdp.send("Performance.getMetrics").catch(() => ({ metrics: [] }))).metrics.map((m) => [m.name, m.value]));
 fs.writeFileSync(out, JSON.stringify(res.results, null, 1));

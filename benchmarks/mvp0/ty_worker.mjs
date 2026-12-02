@@ -1,5 +1,13 @@
 // Module worker: loads ty_wasm, answers definition/reference queries for each fixture project, reports timings.
+// Column base: ty_wasm `Position` documents "One indexed column number (the nth character on the line)" (ty_wasm.d.ts), hence col + 1 below.
 self.onmessage = async (e) => {
+  try {
+    await run(e);
+  } catch (err) {
+    self.postMessage({ error: String(err?.stack ?? err) });
+  }
+};
+async function run(e) {
   const { jsUrl, wasmUrl, projects } = e.data;
   const t0 = performance.now();
   const mod = await import(jsUrl);
@@ -42,4 +50,4 @@ self.onmessage = async (e) => {
   timings.ref = { n: rf.length, p50: pct(rf, 0.5), p95: pct(rf, 0.95), max: Math.max(...rf) };
   timings.wasm_memory_bytes = out.memory.buffer.byteLength;
   self.postMessage({ results, timings, heap: performance.memory ? performance.memory.usedJSHeapSize : null });
-};
+}

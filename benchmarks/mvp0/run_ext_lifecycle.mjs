@@ -12,10 +12,6 @@ Object.assign(res, await page.evaluate((u) => runProbe(u), TAR));
 // plain web page origin fetch of the same URL for contrast
 const web = await ctx.newPage(); await web.goto("https://github.com/pd4d10/octohint", { waitUntil: "domcontentloaded" });
 res.fromGithubPageOriginFetch = await web.evaluate((u) => fetch(u).then((r) => ({ ok: r.ok, status: r.status })).catch((e) => ({ ok: false, error: String(e) })), TAR);
-// SW lifetime: record start, wait 45 s idle, ping again
-const ping = () => page.evaluate(() => new Promise((ok) => chrome.runtime.sendMessage({ type: "ping" }, ok)));
-const p1 = await ping(); await page.waitForTimeout(45000);
-const alive = ctx.serviceWorkers().length; const p2 = await ping();
-res.swLifetime = { startedFirst: p1.started, startedAfter45sIdle: p2.started, restarted: p1.started !== p2.started, workersListedBeforeSecondPing: alive };
+// NOTE: service-worker lifetime is NOT measured here (an attached debugger keeps the worker alive); use run_sw_lifetime.mjs.
 fs.writeFileSync(outFile, JSON.stringify(res, null, 1)); console.log(JSON.stringify(res, null, 1));
 await ctx.close();
