@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "cbx-v1-coldclick-probe",
+  "version": "0.0.1",
+  "description": "Throwaway V1 probe: modifier-click lookup latency on real github.com blob pages. Do not install outside the harness.",
+  "background": { "service_worker": "sw.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "content_scripts": [
+    { "matches": ["https://github.com/*/blob/*"], "js": ["cs.js"], "run_at": "document_idle" }
+  ]
+}

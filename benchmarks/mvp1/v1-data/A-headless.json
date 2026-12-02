@@ -1,0 +1,94 @@
+{
+ "harness": "run_v1.mjs",
+ "variant": "A",
+ "clicks": 10,
+ "idle_s": 40,
+ "throttle": 4,
+ "headed": false,
+ "url": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py",
+ "runs": [
+  {
+   "i": 1,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 379,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 2,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 232.2,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 3,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 199.4,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 4,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 31.4,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 5,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 215.8,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 6,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 32.6,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 7,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 33.1,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 8,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 165.5,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 9,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 165,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 10,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 31.7,
+   "variant": "A",
+   "sw_woke": false
+  }
+ ],
+ "notes": [
+  "content script ready; page title: blinker/src/blinker/base.py at c3364059663df1ddce32799d6b1922af89a345f6 · pallets-eco/blinker · GitHub"
+ ]
+}
