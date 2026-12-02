@@ -25,13 +25,14 @@ chrome.runtime.onInstalled.addListener(async () => {
   const cfg = await (await fetch(`http://127.0.0.1:${PORT}/config`)).json();
   await chrome.storage.session.set({ n: 0, cycles: cfg.cycles, mode: cfg.mode });
   await ev("name=installed"); // collector starts settling the browser-tree baseline in the background
-  chrome.alarms.create("tick", { delayInMinutes: 0.5 });
+  chrome.alarms.create("tick", { delayInMinutes: 1.5 });
 });
 
 chrome.alarms.onAlarm.addListener(async () => {
   const { n = 0, cycles = 0, mode: m = "normal" } = await chrome.storage.session.get(["n", "cycles", "mode"]);
   mode = m;
-  if (n === 0) while ((await ev("name=ready")) !== "yes") await sleep(5000); // short polls only (a >30 s fetch kills the SW)
+  // Handlers stay short: an alarm handler that idles in timers for tens of seconds was seen to lose the service worker in headed runs.
+  if (n === 0 && (await ev("name=ready")) !== "yes") { chrome.alarms.create("tick", { delayInMinutes: 0.5 }); return; }
   if (n >= cycles) { await ev("name=finished"); return; }
   const i = n + 1;
   await chrome.storage.session.set({ n: i });

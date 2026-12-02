@@ -29,7 +29,7 @@ function sampleOnce() {
   }
   return { t_start, t_end: Date.now(), MB: Math.round(procs.reduce((a, b) => a + b.MB, 0) * 10) / 10, procs };
 }
-let settled = false; const t0 = Date.now(); const samples = []; const events = [];
+const readyPolls = []; let settled = false; const t0 = Date.now(); const samples = []; const events = [];
 const mark = (name, i) => { const s = sampleOnce(); samples.push({ name, i, t_ms: s.t_start - t0, dur_ms: s.t_end - s.t_start, MB: s.MB, n: s.procs.length, procs: s.procs }); return s; };
 async function settle() { // stable when 3 consecutive samples ~10 s apart agree within 1%, min 30 s, cap 150 s
   const hist = []; const start = Date.now();
@@ -46,7 +46,7 @@ const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://127.0.0.1");
   if (u.pathname === "/config") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ cycles, mode })); }
   const n = u.searchParams.get("name"); const i = +u.searchParams.get("i") || 0;
-  if (n === "ready") return res.end(settled ? "yes" : "no"); // short poll: a >30 s fetch reply would let Chrome kill the service worker
+  if (n === "ready") { readyPolls.push({ t_ms: Date.now() - t0, settled }); return res.end(settled ? "yes" : "no"); } // short poll: a >30 s fetch reply would let Chrome kill the service worker
   events.push({ t_ms: Date.now() - t0, name: n, i, ...Object.fromEntries([...u.searchParams].filter(([k]) => !["name", "i"].includes(k))) });
   if (n === "installed") settle().then(() => { settled = true; });
   else if (n === "cycle_start") mark("pre", i);
@@ -63,7 +63,7 @@ function finish(code = 0) {
   fs.writeFileSync(outFile, JSON.stringify({
     harness: "run_v2.mjs v2", mode, cycles, headed, chromium: `Chrome for Testing (playwright ${ver("node -p \"require('playwright/package.json').version\"")})`,
     host: { arch: os.arch(), cpu: os.cpus()[0].model, cores: os.cpus().length, mem_gb: Math.round(os.totalmem() / 2 ** 30), os: ver("sw_vers -productVersion"), node: process.version, load_at_end: os.loadavg() },
-    events, samples,
+    events, ready_polls: readyPolls.slice(0, 50), samples,
   }, null, 1));
   const byI = {}; for (const s of samples) (byI[s.i] ??= {})[s.name] = s.MB;
   console.log(JSON.stringify(byI)); p.kill(); srv.close(); fs.rmSync(prof, { recursive: true, force: true }); process.exit(code);
