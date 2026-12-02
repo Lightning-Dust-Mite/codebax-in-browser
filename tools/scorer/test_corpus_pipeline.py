@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from corpus_fetch import cache_tree, kept_files, tree_hash
 from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, make_packet, run, screen_files
 
 SRC = {
@@ -87,6 +88,52 @@ class Pipeline(unittest.TestCase):
             run(Path("x"), Path("y"), Path("z"), 5, split="heldout")
         with self.assertRaises(PermissionError):
             RepoFrame(self.root, sorted(SRC), "o/r", "heldout")
+
+
+class EndToEnd(unittest.TestCase):
+    """`run()` over a tiny cached tree: dev only, hash-verified, blind packets plus a separate draw.json."""
+
+    SHA = "a" * 40
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cache = Path(self.tmp.name) / "cache"
+        self.tree = cache_tree(self.cache, "o/r", self.SHA, "Python")
+        for rel, text in SRC.items():
+            (self.tree / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.tree / rel).write_text(text, encoding="utf-8")
+        self.split = Path(self.tmp.name) / "split.json"
+        self.split.write_text(
+            json.dumps({"language": "Python", "repos": [{"full_name": "o/r", "split": "dev"}, {"full_name": "h/h", "split": "heldout"}]}),
+            encoding="utf-8",
+        )
+        self.fetch = Path(self.tmp.name) / "fetch.json"
+
+    def write_fetch(self, recorded_hash: str) -> None:
+        self.fetch.write_text(
+            json.dumps({"records": [{"full_name": "o/r", "sha": self.SHA, "tree_hash": recorded_hash}]}), encoding="utf-8"
+        )  # no record for the heldout repository: it must never be looked up
+
+    def test_run_writes_blind_packets_and_a_separate_draw_without_touching_heldout(self) -> None:
+        self.write_fetch(tree_hash(self.tree, kept_files(self.tree, "Python")))
+        out = Path(self.tmp.name) / "out"
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            summary = run(self.split, self.fetch, out, 3)
+        self.assertEqual(sorted(summary["per_repo"]), ["o/r"])
+        draw = json.loads((out / "draw.json").read_text(encoding="utf-8"))
+        self.assertEqual(draw["split"], "dev")
+        packets = sorted(out.glob("packet-*.json"))
+        self.assertEqual(len(packets), summary["stopped_after"])
+        for packet_file in packets:
+            text = packet_file.read_text(encoding="utf-8")
+            for forbidden in ("stratum", '"pi"', "o/r|"):
+                self.assertNotIn(forbidden, text)
+
+    def test_run_refuses_a_tree_whose_hash_differs_from_the_record(self) -> None:
+        self.write_fetch("0" * 64)
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache), self.assertRaises(ValueError):
+            run(self.split, self.fetch, Path(self.tmp.name) / "out", 3)
 
 
 if __name__ == "__main__":
