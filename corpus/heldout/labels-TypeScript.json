@@ -8915,19 +8915,20 @@
     "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:79:52": "target",
     "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:80:19": "target"
    },
-   "def_alternatives": [
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:28:8",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:31:10",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:35:10",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:42:8",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:54:10",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:57:12",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:66:12",
-    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:71:12"
-   ],
+   "def_alternatives": [],
    "undecidable": [],
    "constructor_sites": [],
    "passes": 3,
+   "def_alternatives_conflicts": {
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:28:8": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:31:10": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:35:10": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:42:8": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:54:10": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:57:12": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:66:12": "target",
+    "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:71:12": "target"
+   },
    "resolved_by_third_pass": {
     "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:28:8": {
      "first": "target",
