@@ -1,0 +1,131 @@
+{
+  "when": "2026-12-02T20:57:29.441Z",
+  "chromium": "chromium",
+  "version": "143.0.7499.4",
+  "target": "pallets/click",
+  "results": [
+    {
+      "variant": "no-host-permissions",
+      "hostPermissions": [],
+      "probes": [
+        {
+          "label": "repoId",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "59",
+          "gzipMagic": null,
+          "json": {
+            "id": 19103692,
+            "isArray": false
+          }
+        },
+        {
+          "label": "matchingHeads",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "58",
+          "gzipMagic": null,
+          "json": {
+            "isArray": true,
+            "length": 1
+          }
+        },
+        {
+          "label": "notFound",
+          "ok": false,
+          "status": 404,
+          "finalHost": "api.github.com",
+          "remaining": "57",
+          "gzipMagic": null,
+          "json": {
+            "isArray": false
+          }
+        },
+        {
+          "label": "byIdCommitsEndpoint",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "56",
+          "gzipMagic": null,
+          "json": {
+            "isArray": true,
+            "length": 1
+          }
+        },
+        {
+          "label": "tarball",
+          "error": "TypeError",
+          "message": "Failed to fetch"
+        }
+      ]
+    },
+    {
+      "variant": "host-permissions",
+      "hostPermissions": [
+        "https://api.github.com/*",
+        "https://codeload.github.com/*"
+      ],
+      "probes": [
+        {
+          "label": "repoId",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "55",
+          "gzipMagic": null,
+          "json": {
+            "id": 19103692,
+            "isArray": false
+          }
+        },
+        {
+          "label": "matchingHeads",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "54",
+          "gzipMagic": null,
+          "json": {
+            "isArray": true,
+            "length": 1
+          }
+        },
+        {
+          "label": "notFound",
+          "ok": false,
+          "status": 404,
+          "finalHost": "api.github.com",
+          "remaining": "53",
+          "gzipMagic": null,
+          "json": {
+            "isArray": false
+          }
+        },
+        {
+          "label": "byIdCommitsEndpoint",
+          "ok": true,
+          "status": 200,
+          "finalHost": "api.github.com",
+          "remaining": "52",
+          "gzipMagic": null,
+          "json": {
+            "isArray": true,
+            "length": 1
+          }
+        },
+        {
+          "label": "tarball",
+          "ok": false,
+          "status": 404,
+          "finalHost": "codeload.github.com",
+          "remaining": null,
+          "gzipMagic": null,
+          "json": null
+        }
+      ]
+    }
+  ]
+}
