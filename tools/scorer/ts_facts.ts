@@ -64,6 +64,8 @@ export interface TsNode {
   flags?: number;
   text?: string;
   moduleSpecifier?: TsNode;
+  expression?: TsNode;
+  isExportEquals?: boolean;
   importClause?: TsNode;
   namedBindings?: TsNode;
   exportClause?: TsNode;
@@ -383,6 +385,46 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     if (p === null) return;
     imports.push({ file, line: p.line, col_cp: p.col_cp, local: localName ?? p.token, orig, module: spec });
   };
+  /** `./<this file without its extension>`: a local export alias is recorded as an import of the file from itself. */
+  const selfSpec = "./" + (file.split("/").pop() ?? file).replace(/\.(d\.)?[mc]?[tj]sx?$/, "");
+  const collectLocalExports = (node: TsNode, name: string): void => {
+    // `export { b as e }` and `export { a as default }` (no module), and `export default X` for an identifier X
+    if (
+      name === "ExportAssignment" &&
+      node.isExportEquals !== true &&
+      node.expression !== undefined &&
+      isName(node.expression)
+    ) {
+      const p = place(node.expression);
+      if (p !== null)
+        imports.push({ file, line: p.line, col_cp: p.col_cp, local: "default", orig: p.token, module: selfSpec });
+    } else if (
+      name === "ExportDeclaration" &&
+      node.moduleSpecifier === undefined &&
+      node.exportClause?.elements !== undefined
+    ) {
+      for (const el of node.exportClause.elements) {
+        const orig = el.propertyName ?? el.name;
+        if (
+          el.name !== undefined &&
+          el.name.text !== undefined &&
+          orig?.text !== undefined &&
+          el.name.text !== orig.text
+        ) {
+          const p = place(el.name);
+          if (p !== null)
+            imports.push({
+              file,
+              line: p.line,
+              col_cp: p.col_cp,
+              local: el.name.text,
+              orig: orig.text,
+              module: selfSpec,
+            });
+        }
+      }
+    }
+  };
   const collectImports = (node: TsNode, name: string): void => {
     const spec = node.moduleSpecifier;
     if (spec === undefined || kindName(spec) !== "StringLiteral" || spec.text === undefined) return;
@@ -422,6 +464,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
   const visit = (node: TsNode): void => {
     const name = kindName(node);
     if (name === "ImportDeclaration" || name === "ExportDeclaration") collectImports(node, name);
+    if (name === "ExportAssignment" || name === "ExportDeclaration") collectLocalExports(node, name);
     const declKind = DECL_KINDS[name];
     if (declKind !== undefined && isName(node.name)) {
       addDecl(node, node.name, IMPORT_LIKE.has(name) ? declKind : name === "ClassExpression" ? "class" : declKind);

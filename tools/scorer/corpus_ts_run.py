@@ -18,7 +18,7 @@ MAX_SECONDS = 1800
 
 
 def ts_repo_facts(root: Path, files: Sequence[str], ts_module_dir: Path) -> dict[str, Any]:
-    """Facts of `files` (relative POSIX paths) under `root`: `{tsVersion, decls, sites, unparsed, parse_errors, skipped}`.
+    """Facts of `files` (relative POSIX paths) under `root`: `{tsVersion, decls, sites, imports, unparsed, parse_errors, skipped}`.
 
     The repository text is only parsed, never executed. A failure of the extractor raises RuntimeError with its stderr."""
     if not (ts_module_dir / "typescript").is_dir():
