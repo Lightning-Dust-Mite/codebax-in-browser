@@ -6,10 +6,14 @@ from corpus_sample import (
     draw,
     frame,
     frame_entries,
-    main_order,
     project,
     seed_for,
-    supplement_order,
+)
+from corpus_sample import (
+    _main_order as main_order,
+)
+from corpus_sample import (
+    _supplement_order as supplement_order,
 )
 
 
@@ -57,6 +61,15 @@ class Orders(unittest.TestCase):
         self.assertEqual(sorted(e["sym_id"] for e in a), sorted(e["sym_id"] for e in self.ELIGIBLE))
         self.assertNotEqual([e["sym_id"] for e in a], [e["sym_id"] for e in main_order(self.ELIGIBLE, 2)])
 
+    def test_supplement_order_depends_on_the_seed(self) -> None:
+        a = [e["sym_id"] for e in supplement_order(self.ELIGIBLE, 1)]
+        self.assertEqual(a, [e["sym_id"] for e in supplement_order(self.ELIGIBLE, 1)])
+        self.assertNotEqual(a, [e["sym_id"] for e in supplement_order(self.ELIGIBLE, 2)])
+
+    def test_unknown_split_labels_cannot_dodge_the_heldout_guard(self) -> None:
+        with self.assertRaises(ValueError):
+            draw([entry("x", split="HELD")], 1, "HELD")
+
     def test_main_and_supplement_orders_differ(self) -> None:
         self.assertNotEqual([e["sym_id"] for e in main_order(self.ELIGIBLE, 1)], [e["sym_id"] for e in supplement_order(self.ELIGIBLE, 1)])
 
@@ -88,7 +101,7 @@ class Projection(unittest.TestCase):
 
     def test_supplement_pi_is_per_stratum_and_small_strata_are_descriptive(self) -> None:
         order = supplement_order(self.ELIGIBLE, 5)
-        p = project(order, self.ELIGIBLE, 4, stratified=True)
+        p = project(order, self.ELIGIBLE, 4, kind="supplement")
         self.assertEqual(p["taken_by_stratum"], {"function": 2, "rare": 2})
         by_id = {e["sym_id"]: e["stratum"] for e in self.ELIGIBLE}
         self.assertTrue(all(v == (0.25 if by_id[s] == "function" else 1.0) for s, v in p["pi"].items()))
@@ -103,7 +116,26 @@ class Projection(unittest.TestCase):
 
     def test_frame_entries_join_strata_and_counts(self) -> None:
         got = frame_entries({"b": "class", "a": "function"}, {"a": 2, "b": 0}, "o/r", "dev")
-        self.assertEqual([(e["sym_id"], e["stratum"], e["k"]) for e in got], [("a", "function", 2), ("b", "class", 0)])
+        self.assertEqual([(e["sym_id"], e["stratum"], e["k"]) for e in got], [("o/r|a", "function", 2), ("o/r|b", "class", 0)])
+
+    def test_same_extractor_id_in_two_repositories_gives_distinct_frame_ids(self) -> None:
+        a = frame_entries({"x.py:1:0:f": "function"}, {"x.py:1:0:f": 2}, "a/b", "dev")
+        b = frame_entries({"x.py:1:0:f": "function"}, {"x.py:1:0:f": 2}, "c/d", "dev")
+        self.assertEqual(len(frame([*a, *b], "dev")["eligible"]), 2)
+        self.assertEqual(len(draw([*a, *b], 1, "dev")["main"]), 2)
+
+    def test_project_rejects_an_order_that_is_not_a_permutation_of_the_frame(self) -> None:
+        order = main_order(self.ELIGIBLE, 5)
+        with self.assertRaises(ValueError):
+            project(order, self.ELIGIBLE[:3], 2)
+        with self.assertRaises(ValueError):
+            project([order[0], order[0], *order[2:]], self.ELIGIBLE, 2)
+
+    def test_stratum_is_descriptive_below_20_frame_occurrences_and_not_at_20(self) -> None:
+        for sites, descriptive in ((19, ["rare"]), (20, []), (21, [])):
+            frame_ = [entry(f"f{i}", k=1) for i in range(4)] + [entry("r", stratum="rare", k=sites)]
+            p = project(main_order(frame_, 1), frame_, 1)
+            self.assertEqual([s for s in p["descriptive_strata"] if s == "rare"], descriptive, sites)
 
 
 if __name__ == "__main__":
