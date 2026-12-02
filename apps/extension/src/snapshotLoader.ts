@@ -28,7 +28,8 @@ export type LoadFailure =
   | "invalid-target"
   | "http-error"
   | "network-error"
-  | "aborted";
+  | "aborted"
+  | "timeout";
 
 export type LoadOutcome =
   | ({ ok: true } & SnapshotFiles)
@@ -63,6 +64,11 @@ export async function loadSnapshot(
       return { ok: false, reason: got.kind };
   }
   const result = await extractTar(got.tar, { ...options.tar, ...signalPart });
+  // A cut or cancelled read is a failed load, not a successful smaller repository; the other stops stay visible in `coverage`.
+  if (result.stopReason === "aborted") return { ok: false, reason: "aborted" };
+  if (result.stopReason === "timeout") return { ok: false, reason: "timeout" };
+  // The download counter errors the stream past the compressed cap; the tar reader can only call that "corrupt".
+  if (result.stopReason === "corrupt" && got.exceededCap()) return { ok: false, reason: "too-large" };
   const skippedByReason: Partial<Record<SkipReason, number>> = {};
   for (const s of result.skipped) skippedByReason[s.reason] = (skippedByReason[s.reason] ?? 0) + 1;
   const coverage: Coverage = {
