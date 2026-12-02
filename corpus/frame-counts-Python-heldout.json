@@ -1,0 +1,325 @@
+{
+ "language": "Python",
+ "split": "heldout",
+ "authorised_by": "A6",
+ "frame_symbols": 297936,
+ "repos_in_frame": 20,
+ "excluded": {
+  "symbols": 40294,
+  "symbol_share": 0.11913195163054727,
+  "high_fanout_symbols": 10261,
+  "high_fanout_site_share": 0.6940909129205538
+ },
+ "per_repo": {
+  "TheAlgorithms/Python": {
+   "files": 1610,
+   "excluded_files": 0,
+   "declarations": 35053,
+   "dropped_by_frame_rule": 2930,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 111,
+    "imported": 2819,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 32123,
+   "unparsed": 1
+  },
+  "microsoft/markitdown": {
+   "files": 100,
+   "excluded_files": 2,
+   "declarations": 8291,
+   "dropped_by_frame_rule": 1178,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1178,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 7113,
+   "unparsed": 5
+  },
+  "nextlevelbuilder/ui-ux-pro-max-skill": {
+   "files": 152,
+   "excluded_files": 0,
+   "declarations": 16482,
+   "dropped_by_frame_rule": 1339,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1339,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 15143,
+   "unparsed": 1
+  },
+  "browser-use/browser-use": {
+   "files": 78,
+   "excluded_files": 0,
+   "declarations": 15727,
+   "dropped_by_frame_rule": 2385,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 1,
+    "imported": 2384,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 13342,
+   "unparsed": 2
+  },
+  "Panniantong/Agent-Reach": {
+   "files": 90,
+   "excluded_files": 0,
+   "declarations": 7282,
+   "dropped_by_frame_rule": 1241,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 1239,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 6041,
+   "unparsed": 1
+  },
+  "D4Vinci/Scrapling": {
+   "files": 175,
+   "excluded_files": 0,
+   "declarations": 15882,
+   "dropped_by_frame_rule": 1934,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 74,
+    "imported": 1860,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 13948,
+   "unparsed": 1
+  },
+  "abi/screenshot-to-code": {
+   "files": 139,
+   "excluded_files": 0,
+   "declarations": 7082,
+   "dropped_by_frame_rule": 1127,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 15,
+    "imported": 1112,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 5955,
+   "unparsed": 2
+  },
+  "mvanhorn/last30days-skill": {
+   "files": 164,
+   "excluded_files": 0,
+   "declarations": 40901,
+   "dropped_by_frame_rule": 2744,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 2744,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 38157,
+   "unparsed": 1
+  },
+  "usestrix/strix": {
+   "files": 267,
+   "excluded_files": 0,
+   "declarations": 27432,
+   "dropped_by_frame_rule": 3591,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 1,
+    "imported": 3590,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 23841,
+   "unparsed": 1
+  },
+  "ai-job-search-dev/ai-job-search": {
+   "files": 91,
+   "excluded_files": 0,
+   "declarations": 9755,
+   "dropped_by_frame_rule": 733,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 733,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 9022,
+   "unparsed": 0
+  },
+  "mem0ai/mem0": {
+   "files": 449,
+   "excluded_files": 0,
+   "declarations": 40703,
+   "dropped_by_frame_rule": 4237,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 159,
+    "imported": 4078,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 36466,
+   "unparsed": 8
+  },
+  "virattt/ai-hedge-fund": {
+   "files": 131,
+   "excluded_files": 0,
+   "declarations": 10423,
+   "dropped_by_frame_rule": 1731,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 59,
+    "imported": 1672,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 8692,
+   "unparsed": 1
+  },
+  "pathwaycom/serviette": {
+   "files": 103,
+   "excluded_files": 0,
+   "declarations": 7970,
+   "dropped_by_frame_rule": 1136,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 30,
+    "imported": 1106,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 6834,
+   "unparsed": 1
+  },
+  "AntonOsika/gpt-engineer": {
+   "files": 85,
+   "excluded_files": 0,
+   "declarations": 2871,
+   "dropped_by_frame_rule": 552,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 17,
+    "imported": 535,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 2319,
+   "unparsed": 1
+  },
+  "microsoft/qlib": {
+   "files": 350,
+   "excluded_files": 0,
+   "declarations": 30033,
+   "dropped_by_frame_rule": 3897,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 195,
+    "imported": 3702,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 26136,
+   "unparsed": 1
+  },
+  "anthropics/claude-plugins-official": {
+   "files": 241,
+   "excluded_files": 0,
+   "declarations": 42728,
+   "dropped_by_frame_rule": 3579,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 3577,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 39149,
+   "unparsed": 1
+  },
+  "shiyu-coder/Kronos": {
+   "files": 30,
+   "excluded_files": 0,
+   "declarations": 3733,
+   "dropped_by_frame_rule": 373,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 373,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 3360,
+   "unparsed": 0
+  },
+  "mitmproxy/mitmproxy": {
+   "files": 587,
+   "excluded_files": 0,
+   "declarations": 30348,
+   "dropped_by_frame_rule": 4310,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 120,
+    "imported": 4190,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 26038,
+   "unparsed": 2
+  },
+  "wshobson/agents": {
+   "files": 120,
+   "excluded_files": 0,
+   "declarations": 9377,
+   "dropped_by_frame_rule": 893,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 891,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 8484,
+   "unparsed": 2
+  },
+  "psf/black": {
+   "files": 474,
+   "excluded_files": 0,
+   "declarations": 17715,
+   "dropped_by_frame_rule": 1648,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 347,
+    "imported": 1301,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 16067,
+   "unparsed": 9
+  }
+ },
+ "dropped_by_stratum": {
+  "bodyless_parameter": 1135,
+  "imported": 40423,
+  "object_property": 0,
+  "type_level": 0
+ },
+ "frame_symbols_by_stratum": {
+  "class": 4055,
+  "decorated": 3167,
+  "function": 18835,
+  "local": 232671,
+  "member": 16917,
+  "module_binding": 13643,
+  "nonbmp": 25,
+  "overload": 256,
+  "reexport": 753,
+  "shadowed": 7614
+ },
+ "frame_sites_by_stratum": {
+  "class": 52661,
+  "decorated": 65989,
+  "function": 216736,
+  "local": 1537580,
+  "member": 424594,
+  "module_binding": 187091,
+  "nonbmp": 106,
+  "overload": 2720,
+  "reexport": 14393,
+  "shadowed": 39742
+ }
+}
