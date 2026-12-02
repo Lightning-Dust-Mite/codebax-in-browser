@@ -1,5 +1,7 @@
 import hashlib
+import json
 import unittest
+from pathlib import Path
 
 from corpus_split import SPLITS, assign_splits, normalize, rank_key
 
@@ -97,6 +99,22 @@ class AssignSplits(unittest.TestCase):
 
     def test_empty_list_is_empty(self) -> None:
         self.assertEqual(assign_splits([]), {})
+
+
+CORPUS = Path(__file__).resolve().parents[2] / "corpus"
+
+
+class CommittedSplits(unittest.TestCase):
+    """The committed split files must be exactly the rule applied to the frozen admitted lists."""
+
+    def test_split_files_match_the_rule(self) -> None:
+        for language in ("Python", "TypeScript"):
+            frozen = json.loads((CORPUS / f"admitted-{language}.json").read_text(encoding="utf-8"))
+            committed = json.loads((CORPUS / f"split-{language}.json").read_text(encoding="utf-8"))
+            expected = assign_splits([r["full_name"] for r in frozen["admitted"]])
+            self.assertEqual({normalize(r["full_name"]): r["split"] for r in committed["repos"]}, expected)
+            self.assertEqual(committed["counts"], {"dev": 20, "heldout": 20})
+            self.assertEqual([r["rank"] for r in committed["repos"]], [r["rank"] for r in frozen["admitted"]])
 
 
 if __name__ == "__main__":

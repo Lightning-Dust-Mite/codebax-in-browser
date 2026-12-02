@@ -1,0 +1,290 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1",
+ "language": "Python",
+ "counts": {
+  "dev": 20,
+  "heldout": 20
+ },
+ "repos": [
+  {
+   "rank": 7,
+   "id": 63476337,
+   "full_name": "TheAlgorithms/Python",
+   "pinned_sha": "30507bbe41397065728167fb09aa820f9fce8dc7",
+   "split": "heldout"
+  },
+  {
+   "rank": 10,
+   "id": 888092115,
+   "full_name": "microsoft/markitdown",
+   "pinned_sha": "2b754d73edee2a26cca28f8cd2b7e6aef8da5e92",
+   "split": "heldout"
+  },
+  {
+   "rank": 16,
+   "id": 1106996539,
+   "full_name": "nextlevelbuilder/ui-ux-pro-max-skill",
+   "pinned_sha": "1edeab8d34078fe4d785c80889de447ed1c9fa86",
+   "split": "heldout"
+  },
+  {
+   "rank": 26,
+   "id": 881458615,
+   "full_name": "browser-use/browser-use",
+   "pinned_sha": "211fd14d6db10abbe843c2da8b567274776910f0",
+   "split": "heldout"
+  },
+  {
+   "rank": 29,
+   "id": 1165277268,
+   "full_name": "Panniantong/Agent-Reach",
+   "pinned_sha": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+   "split": "heldout"
+  },
+  {
+   "rank": 31,
+   "id": 872119017,
+   "full_name": "D4Vinci/Scrapling",
+   "pinned_sha": "0812bf13ba0461d3fc814f964ff7bc87e7e77f99",
+   "split": "heldout"
+  },
+  {
+   "rank": 33,
+   "id": 160919119,
+   "full_name": "fastapi/fastapi",
+   "pinned_sha": "7249dc22a18a6292dc784876fd2d9853cead2cf7",
+   "split": "dev"
+  },
+  {
+   "rank": 39,
+   "id": 32689863,
+   "full_name": "3b1b/manim",
+   "pinned_sha": "fafa083a4fb274bba9cabde0b6e2f50ba6da0622",
+   "split": "dev"
+  },
+  {
+   "rank": 54,
+   "id": 254832799,
+   "full_name": "Z4nzu/hackingtool",
+   "pinned_sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "split": "dev"
+  },
+  {
+   "rank": 56,
+   "id": 718741813,
+   "full_name": "abi/screenshot-to-code",
+   "pinned_sha": "f2e5bbdd1dd5d93c259548d9bccf54e2a5f06a30",
+   "split": "heldout"
+  },
+  {
+   "rank": 59,
+   "id": 1010681419,
+   "full_name": "shareAI-lab/learn-claude-code",
+   "pinned_sha": "448c75bb596917ad196cc1fb7558f459c5c50fdd",
+   "split": "dev"
+  },
+  {
+   "rank": 63,
+   "id": 1140843380,
+   "full_name": "mvanhorn/last30days-skill",
+   "pinned_sha": "d82c139d808e7bf707c77253cc3b90a040f3764a",
+   "split": "heldout"
+  },
+  {
+   "rank": 64,
+   "id": 1032808806,
+   "full_name": "usestrix/strix",
+   "pinned_sha": "e458d8a76152c34f35965326cf484f7803be923f",
+   "split": "heldout"
+  },
+  {
+   "rank": 67,
+   "id": 646410686,
+   "full_name": "hiyouga/LlamaFactory",
+   "pinned_sha": "c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db",
+   "split": "dev"
+  },
+  {
+   "rank": 73,
+   "id": 596892,
+   "full_name": "pallets/flask",
+   "pinned_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+   "split": "dev"
+  },
+  {
+   "rank": 76,
+   "id": 1185389803,
+   "full_name": "ai-job-search-dev/ai-job-search",
+   "pinned_sha": "98dbac6ef71d7c7353cd854695d2b393c4179a3e",
+   "split": "heldout"
+  },
+  {
+   "rank": 83,
+   "id": 656099147,
+   "full_name": "mem0ai/mem0",
+   "pinned_sha": "cae3d8cda89437863e047a311688d7f44cceef60",
+   "split": "heldout"
+  },
+  {
+   "rank": 88,
+   "id": 529502,
+   "full_name": "scrapy/scrapy",
+   "pinned_sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+   "split": "dev"
+  },
+  {
+   "rank": 92,
+   "id": 896144595,
+   "full_name": "virattt/ai-hedge-fund",
+   "pinned_sha": "5c553b5222044f6a5527bd377b4104c50ee0ad28",
+   "split": "heldout"
+  },
+  {
+   "rank": 95,
+   "id": 743230067,
+   "full_name": "bilibili/GPT-SoVITS",
+   "pinned_sha": "6d51ffceafbf240145619af4c92408a6e54b7924",
+   "split": "dev"
+  },
+  {
+   "rank": 105,
+   "id": 1075431749,
+   "full_name": "karpathy/nanochat",
+   "pinned_sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "split": "dev"
+  },
+  {
+   "rank": 113,
+   "id": 943934999,
+   "full_name": "FoundationAgents/OpenManus",
+   "pinned_sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "split": "dev"
+  },
+  {
+   "rank": 114,
+   "id": 668195240,
+   "full_name": "pathwaycom/serviette",
+   "pinned_sha": "53c6382ba8587b232cd9f3be5f316141b136b700",
+   "split": "heldout"
+  },
+  {
+   "rank": 116,
+   "id": 220809393,
+   "full_name": "Textualize/rich",
+   "pinned_sha": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "split": "dev"
+  },
+  {
+   "rank": 121,
+   "id": 983345476,
+   "full_name": "Zie619/n8n-workflows",
+   "pinned_sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "split": "dev"
+  },
+  {
+   "rank": 126,
+   "id": 1219596233,
+   "full_name": "Yuan1z0825/nature-skills",
+   "pinned_sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+   "split": "dev"
+  },
+  {
+   "rank": 127,
+   "id": 634224458,
+   "full_name": "AntonOsika/gpt-engineer",
+   "pinned_sha": "a90fcd543eedcc0ff2c34561bc0785d2ba83c47e",
+   "split": "heldout"
+  },
+  {
+   "rank": 128,
+   "id": 1362490,
+   "full_name": "psf/requests",
+   "pinned_sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "split": "dev"
+  },
+  {
+   "rank": 134,
+   "id": 287463830,
+   "full_name": "microsoft/qlib",
+   "pinned_sha": "54355232463878d2eebb91fe0ee5fa7fa1f5976c",
+   "split": "heldout"
+  },
+  {
+   "rank": 140,
+   "id": 1100776768,
+   "full_name": "anthropics/claude-plugins-official",
+   "pinned_sha": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+   "split": "heldout"
+  },
+  {
+   "rank": 142,
+   "id": 819554665,
+   "full_name": "exo-explore/exo",
+   "pinned_sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+   "split": "dev"
+  },
+  {
+   "rank": 144,
+   "id": 1011567289,
+   "full_name": "shiyu-coder/Kronos",
+   "pinned_sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+   "split": "heldout"
+  },
+  {
+   "rank": 148,
+   "id": 1092047360,
+   "full_name": "luongnv89/claude-howto",
+   "pinned_sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "split": "dev"
+  },
+  {
+   "rank": 151,
+   "id": 1222527844,
+   "full_name": "ifixai-ai/iFixAi",
+   "pinned_sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+   "split": "dev"
+  },
+  {
+   "rank": 152,
+   "id": 188700274,
+   "full_name": "9001/copyparty",
+   "pinned_sha": "a0a2d5211d7196c5fdc485a58b3e4fb94aa0b177",
+   "split": "dev"
+  },
+  {
+   "rank": 153,
+   "id": 519832,
+   "full_name": "mitmproxy/mitmproxy",
+   "pinned_sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "split": "heldout"
+  },
+  {
+   "rank": 164,
+   "id": 1057664813,
+   "full_name": "OpenBMB/VoxCPM",
+   "pinned_sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "split": "dev"
+  },
+  {
+   "rank": 169,
+   "id": 1025856648,
+   "full_name": "wshobson/agents",
+   "pinned_sha": "c96b5f6552dba32e4492307493ee613581430715",
+   "split": "heldout"
+  },
+  {
+   "rank": 171,
+   "id": 237791077,
+   "full_name": "mingrammer/diagrams",
+   "pinned_sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "split": "dev"
+  },
+  {
+   "rank": 174,
+   "id": 125266328,
+   "full_name": "psf/black",
+   "pinned_sha": "70fef343170b74d2984c372f4ec221c4fe6c859e",
+   "split": "heldout"
+  }
+ ]
+}

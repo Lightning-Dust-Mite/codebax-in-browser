@@ -1,0 +1,290 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1",
+ "language": "TypeScript",
+ "counts": {
+  "dev": 20,
+  "heldout": 20
+ },
+ "repos": [
+  {
+   "rank": 15,
+   "id": 62607227,
+   "full_name": "yangshun/tech-interview-handbook",
+   "pinned_sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "split": "dev"
+  },
+  {
+   "rank": 20,
+   "id": 909213664,
+   "full_name": "TauricResearch/TradingAgents",
+   "pinned_sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "split": "heldout"
+  },
+  {
+   "rank": 30,
+   "id": 1006414368,
+   "full_name": "OpenCut-app/OpenCut",
+   "pinned_sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "split": "heldout"
+  },
+  {
+   "rank": 34,
+   "id": 1182081931,
+   "full_name": "Egonex-AI/Understand-Anything",
+   "pinned_sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "split": "heldout"
+  },
+  {
+   "rank": 42,
+   "id": 612344730,
+   "full_name": "ChatGPTNextWeb/NextChat",
+   "pinned_sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "split": "heldout"
+  },
+  {
+   "rank": 46,
+   "id": 257485422,
+   "full_name": "vitejs/vite",
+   "pinned_sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "split": "dev"
+  },
+  {
+   "rank": 50,
+   "id": 172953845,
+   "full_name": "coder/code-server",
+   "pinned_sha": "15047abf271f8705139e2bca056846db731c683c",
+   "split": "heldout"
+  },
+  {
+   "rank": 54,
+   "id": 1032459340,
+   "full_name": "Fission-AI/OpenSpec",
+   "pinned_sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "split": "heldout"
+  },
+  {
+   "rank": 61,
+   "id": 955620917,
+   "full_name": "upstash/context7",
+   "pinned_sha": "51ccead2e791f5276438e7483903351785074cec",
+   "split": "dev"
+  },
+  {
+   "rank": 63,
+   "id": 436297812,
+   "full_name": "usememos/memos",
+   "pinned_sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "split": "dev"
+  },
+  {
+   "rank": 68,
+   "id": 557980,
+   "full_name": "socketio/socket.io",
+   "pinned_sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "split": "heldout"
+  },
+  {
+   "rank": 70,
+   "id": 36535156,
+   "full_name": "reduxjs/redux",
+   "pinned_sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "split": "heldout"
+  },
+  {
+   "rank": 73,
+   "id": 1054793726,
+   "full_name": "ChromeDevTools/chrome-devtools-mcp",
+   "pinned_sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "split": "dev"
+  },
+  {
+   "rank": 74,
+   "id": 180328715,
+   "full_name": "pmndrs/zustand",
+   "pinned_sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "split": "dev"
+  },
+  {
+   "rank": 80,
+   "id": 202367615,
+   "full_name": "lyswhut/lx-music-desktop",
+   "pinned_sha": "84b463818107c13933505d937519f3554225f537",
+   "split": "heldout"
+  },
+  {
+   "rank": 82,
+   "id": 137078487,
+   "full_name": "vuejs/core",
+   "pinned_sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "split": "heldout"
+  },
+  {
+   "rank": 96,
+   "id": 361044034,
+   "full_name": "slidevjs/slidev",
+   "pinned_sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "split": "dev"
+  },
+  {
+   "rank": 99,
+   "id": 281975310,
+   "full_name": "type-challenges/type-challenges",
+   "pinned_sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "split": "dev"
+  },
+  {
+   "rank": 104,
+   "id": 5239185,
+   "full_name": "slab/quill",
+   "pinned_sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "split": "heldout"
+  },
+  {
+   "rank": 113,
+   "id": 174038031,
+   "full_name": "react-hook-form/react-hook-form",
+   "pinned_sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "split": "heldout"
+  },
+  {
+   "rank": 114,
+   "id": 1007827531,
+   "full_name": "Crosstalk-Solutions/project-nomad",
+   "pinned_sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "split": "dev"
+  },
+  {
+   "rank": 115,
+   "id": 62367558,
+   "full_name": "vercel/hyper",
+   "pinned_sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "split": "dev"
+  },
+  {
+   "rank": 116,
+   "id": 453717720,
+   "full_name": "AykutSarac/jsoncrack.com",
+   "pinned_sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "split": "dev"
+  },
+  {
+   "rank": 117,
+   "id": 245704608,
+   "full_name": "colinhacks/zod",
+   "pinned_sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "split": "dev"
+  },
+  {
+   "rank": 125,
+   "id": 876286167,
+   "full_name": "lfnovo/open-notebook",
+   "pinned_sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "split": "heldout"
+  },
+  {
+   "rank": 127,
+   "id": 3721224,
+   "full_name": "nolimits4web/swiper",
+   "pinned_sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "split": "dev"
+  },
+  {
+   "rank": 128,
+   "id": 5923215,
+   "full_name": "hexojs/hexo",
+   "pinned_sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "split": "dev"
+  },
+  {
+   "rank": 129,
+   "id": 1134543109,
+   "full_name": "vercel-labs/skills",
+   "pinned_sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "split": "dev"
+  },
+  {
+   "rank": 134,
+   "id": 65794292,
+   "full_name": "styled-components/styled-components",
+   "pinned_sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "split": "dev"
+  },
+  {
+   "rank": 140,
+   "id": 94061307,
+   "full_name": "vadimdemedes/ink",
+   "pinned_sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "split": "dev"
+  },
+  {
+   "rank": 151,
+   "id": 197018189,
+   "full_name": "xyflow/xyflow",
+   "pinned_sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "split": "dev"
+  },
+  {
+   "rank": 152,
+   "id": 145464445,
+   "full_name": "ueberdosis/tiptap",
+   "pinned_sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "split": "heldout"
+  },
+  {
+   "rank": 166,
+   "id": 953521037,
+   "full_name": "DayuanJiang/next-ai-draw-io",
+   "pinned_sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "split": "dev"
+  },
+  {
+   "rank": 176,
+   "id": 372240402,
+   "full_name": "alan2207/bulletproof-react",
+   "pinned_sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "split": "heldout"
+  },
+  {
+   "rank": 177,
+   "id": 47394776,
+   "full_name": "lerna/lerna",
+   "pinned_sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "split": "heldout"
+  },
+  {
+   "rank": 179,
+   "id": 658364446,
+   "full_name": "lissy93/web-check",
+   "pinned_sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "split": "heldout"
+  },
+  {
+   "rank": 180,
+   "id": 38558578,
+   "full_name": "nativefier/nativefier",
+   "pinned_sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "split": "heldout"
+  },
+  {
+   "rank": 186,
+   "id": 94367677,
+   "full_name": "jaredpalmer/formik",
+   "pinned_sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "split": "heldout"
+  },
+  {
+   "rank": 187,
+   "id": 182306991,
+   "full_name": "pear-devs/pear-desktop",
+   "pinned_sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "split": "heldout"
+  },
+  {
+   "rank": 188,
+   "id": 172521926,
+   "full_name": "pmndrs/react-three-fiber",
+   "pinned_sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "split": "dev"
+  }
+ ]
+}
