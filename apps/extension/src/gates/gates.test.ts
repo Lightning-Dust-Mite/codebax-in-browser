@@ -1,4 +1,3 @@
-import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { lintManifest } from "./manifest-lint.ts";
 import { BUDGET_GZ_BYTES, evaluateSize } from "./size-gate.ts";
@@ -18,16 +17,56 @@ describe("lintManifest", () => {
     expect(lint(good)).toEqual([]);
   });
   it.each([
-    ["permissions", { ...good, permissions: ["tabs"] }],
-    ["host_permissions", { ...good, host_permissions: ["https://*/*"] }],
-    ["optional_host_permissions", { ...good, optional_host_permissions: ["https://*/*"] }],
-    ["web_accessible_resources", { ...good, web_accessible_resources: [] }],
-    ["externally_connectable", { ...good, externally_connectable: { matches: [] } }],
-    ["manifest_version", { ...good, manifest_version: 2 }],
-    ["content_scripts matches", { ...good, content_scripts: [{ matches: ["<all_urls>"], js: ["a.js"] }] }],
-    ["content_scripts count", { ...good, content_scripts: [] }],
-  ])("rejects a bad %s", (_name, m) => {
+    ["permissions", { ...good, permissions: ["tabs"] }, "permissions must be empty"],
+    ["host_permissions", { ...good, host_permissions: ["https://*/*"] }, "host_permissions"],
+    ["optional_host_permissions", { ...good, optional_host_permissions: ["https://*/*"] }, "optional_host_permissions"],
+    ["web_accessible_resources", { ...good, web_accessible_resources: [] }, "web_accessible_resources"],
+    ["externally_connectable", { ...good, externally_connectable: { matches: [] } }, "externally_connectable"],
+    ["manifest_version", { ...good, manifest_version: 2 }, "manifest_version must be 3"],
+    [
+      "content_scripts matches",
+      { ...good, content_scripts: [{ matches: ["<all_urls>"], js: ["a.js"] }] },
+      "content_scripts must be one entry",
+    ],
+    ["content_scripts count (none)", { ...good, content_scripts: [] }, "content_scripts must be one entry"],
+    [
+      "content_scripts count (two)",
+      { ...good, content_scripts: [good.content_scripts[0], good.content_scripts[0]] },
+      "content_scripts must be one entry",
+    ],
+  ])("rejects a bad %s", (_name, m, fragment) => {
+    expect(lint(m).join("\n")).toContain(fragment);
+  });
+  it("allows empty host_permissions and an absent permissions key", () => {
+    expect(lint({ ...good, host_permissions: [] })).toEqual([]);
+    const { permissions: _omit, ...noPerms } = good;
+    expect(lint(noPerms)).toEqual([]);
+  });
+  it.each([
+    ["XMLHttpRequest", "new XMLHttpRequest()"],
+    ["WebSocket", "new WebSocket('x')"],
+    ["sendBeacon", "navigator.sendBeacon('x')"],
+  ])("rejects %s in the bundle", (_name, snippet) => {
+    expect(lint(good, `${GOOD_BUNDLE}${snippet}`).join()).toContain("network");
+  });
+  it("rejects a gated postMessage when the opt-out is missing, and an opt-out with an extra ungated call", () => {
+    expect(lint(good, 'this.options?.noScriptStartedPostMessage||window.postMessage("x","*");').join()).toContain(
+      "optedOut=false",
+    );
+    expect(lint(good, `${GOOD_BUNDLE}window.postMessage(1,"*");`).join()).toContain("found 2");
+  });
+  it.each([
+    ["content_scripts not an array", { ...good, content_scripts: "x" }],
+    ["entry not an object", { ...good, content_scripts: [null] }],
+    ["js not an array", { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: "a.js" }] }],
+    ["js entry not a string", { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: ["a.js", 5] }] }],
+    [
+      "css not an array",
+      { ...good, content_scripts: [{ matches: ["https://github.com/*"], js: ["a.js"], css: "x.css" }] },
+    ],
+  ])("fails closed on a malformed shape: %s", (_name, m) => {
     expect(lint(m).length).toBeGreaterThan(0);
+    expect(evaluateSize(m, () => 1).ok).toBe(false);
   });
   it("rejects a bundle without the postMessage opt-out (negative control)", () => {
     const errs = lint(
@@ -56,13 +95,13 @@ describe("lintManifest", () => {
 });
 
 describe("evaluateSize", () => {
-  const gz = (s: string) => gzipSync(s).length;
   it("passes under budget and reports sizes", () => {
     const r = evaluateSize(good, () => 1500);
     expect(r).toMatchObject({ ok: true, totalGz: 1500 });
   });
-  it("fails over budget", () => {
+  it("fails over budget and passes exactly at budget", () => {
     expect(evaluateSize(good, () => BUDGET_GZ_BYTES + 1).ok).toBe(false);
+    expect(evaluateSize(good, () => BUDGET_GZ_BYTES).ok).toBe(true);
   });
   it("fails closed when no content script is declared", () => {
     expect(evaluateSize({ manifest_version: 3 }, () => 1).ok).toBe(false);
@@ -73,8 +112,5 @@ describe("evaluateSize", () => {
   it("sums css as well as js", () => {
     const m = { content_scripts: [{ matches: [], js: ["a.js"], css: ["a.css"] }] };
     expect(evaluateSize(m, () => 100).totalGz).toBe(200);
-  });
-  it("gzip helper sanity (used by the runner)", () => {
-    expect(gz("x".repeat(1000))).toBeLessThan(100);
   });
 });
