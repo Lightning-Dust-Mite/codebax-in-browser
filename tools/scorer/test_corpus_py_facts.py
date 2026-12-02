@@ -322,6 +322,7 @@ class Imports(unittest.TestCase):
                 ("build", "make", "pkg.mod", 2, 4, 12),
                 ("other", "other", "pkg.mod", 2, 5, 4),
                 ("a", None, "a.b", 0, 8, 7),
+                ("*", "*", "x", 0, 7, 14),
             },
         )
 

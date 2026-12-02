@@ -40,7 +40,8 @@ class Site(TypedDict):
 
 
 class ImportRec(TypedDict):
-    """One imported name: `local` is the name it is bound to, `orig` the name in `module` (`None` for `import m`)."""
+    """One imported name: `local` is the name it is bound to, `orig` the name in `module` (`None` for `import m`, `"*"` for
+    `from m import *`, whose `local` is also `"*"`)."""
 
     file: str
     line: int
@@ -328,8 +329,6 @@ def py_imports(source: str, file: str) -> list[ImportRec]:
         if not isinstance(node, (ast.Import, ast.ImportFrom)):
             continue
         for alias in node.names:
-            if alias.name == "*":
-                continue
             text = lines[alias.lineno - 1]
             col = _cp(text, alias.col_offset)
             if alias.asname:
