@@ -59,6 +59,8 @@ class Lsp:
             if "method" in m and "id" in m:  # server->client request
                 self._send({"jsonrpc": "2.0", "id": m["id"], "result": None if m["method"] != "workspace/configuration" else [{}] * len(m["params"].get("items", []))})
             elif m.get("id") == rid:
+                if "error" in m:
+                    raise RuntimeError(f"LSP error for {method}: {m['error']}")
                 return m.get("result")
 
     def notify(self, method, params):
@@ -71,7 +73,7 @@ def main():
     labels = json.loads((fx / "labels.json").read_text(encoding="utf-8"))
     syms = [s for s in labels["symbols"] if s["lang"] == lang]
     ext = {"py": ".py", "ts": ".ts"}[lang]
-    roots = sorted({str(fx / s["def"]["file"]).split(f"/{lang}/")[0] + f"/{lang}/" + s["def"]["file"].split("/")[1] for s in syms})
+    roots = sorted({str(fx / lang / Path(s["def"]["file"]).parts[1]) for s in syms})
     results = {}
     for root in roots:
         rootp = Path(root)
@@ -94,13 +96,19 @@ def main():
 
             def to_cp(loc):
                 path = unquote(urlparse(loc["uri"]).path)
-                rel = str(Path(path).resolve().relative_to(fx))
-                text = Path(path).read_text(encoding="utf-8").splitlines()[loc["range"]["start"]["line"]]
+                try:
+                    rel = str(Path(path).resolve().relative_to(fx))
+                except ValueError:
+                    rel = "EXTERNAL:" + path  # outside the fixtures (typeshed, libs): scores as wrong, never aborts the run
+                try:
+                    text = Path(path).read_text(encoding="utf-8").split("\n")[loc["range"]["start"]["line"]]
+                except OSError:
+                    text = ""
                 return f'{rel}:{loc["range"]["start"]["line"] + 1}:{from_u16(text, loc["range"]["start"]["character"])}'
 
             def q(method, pos, extra=None):
                 f, ln, col = pos.rsplit(":", 2)
-                text = (fx / f).read_text(encoding="utf-8").splitlines()[int(ln) - 1]
+                text = (fx / f).read_text(encoding="utf-8").split("\n")[int(ln) - 1]
                 params = {"textDocument": {"uri": uri(fx / f)}, "position": {"line": int(ln) - 1, "character": u16(text, int(col))}}
                 if extra:
                     params.update(extra)
@@ -110,7 +118,8 @@ def main():
                 r = q("textDocument/definition", o)
                 r = r if isinstance(r, list) else ([r] if r else [])
                 r = [{"uri": x.get("targetUri", x.get("uri")), "range": x.get("targetSelectionRange", x.get("range"))} for x in r]
-                res["definitions"][o] = None if not r else ("ambiguous" if len(r) > 1 else to_cp(r[0]))
+                cands = list(dict.fromkeys(to_cp(x) for x in r))  # dedupe identical locations
+                res["definitions"][o] = None if not cands else (cands[0] if len(cands) == 1 else cands)
             r = q("textDocument/references", d, {"context": {"includeDeclaration": False}})
             res["references"] = None if r is None else [to_cp(x) for x in r]
             results[s["id"]] = res

@@ -51,7 +51,8 @@ for (const [proj, syms] of Object.entries(roots)) {
       const [f, l, c] = o.split(/:(?=\d+:\d+$)/).flatMap((x, i) => (i ? x.split(":") : [x]));
       const file = path.join(fx, f);
       const defs = ls.getDefinitionAtPosition(file, toPos(file, +l - 1, +c));
-      res.definitions[o] = !defs?.length ? null : defs.length > 1 ? "ambiguous" : toStr(defs[0].fileName, defs[0].textSpan.start);
+      const cands = [...new Set((defs ?? []).map((x) => toStr(x.fileName, x.textSpan.start)))]; // dedupe identical locations, keep ALL candidates
+      res.definitions[o] = !cands.length ? null : cands.length === 1 ? cands[0] : cands;
     }
     const [f, l, c] = d.split(/:(?=\d+:\d+$)/).flatMap((x, i) => (i ? x.split(":") : [x]));
     const file = path.join(fx, f);
