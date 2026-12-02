@@ -1,39 +1,66 @@
 # Blind adjudication protocol (CIB-23; PROTOCOL.md A5 item 7, ADR-0005, ADR-0004)
 
-Status: DRAFT for the dev pilot. It governs how a packet (`corpus-adjudication-packet/1`, produced by `corpus_pipeline.py`) is turned into a label. Heldout labelling stays blocked until amendment A6 is merged.
+Status: DRAFT for the dev pilot. Part A is the complete instruction given to an adjudicator and is self-contained: an adjudicator cannot read this repository's `docs/`. Part B is for the coordinator only and is never shown to an adjudicator (it would anchor effort and agreement). Heldout labelling stays blocked until amendment A6 is merged.
 
-## The adjudicator
-An independent reader (an agent today; a human for the spot-check) who sees ONLY the packet and read-only source files of the pinned snapshot named in it (`repo`, `sha`, `tree_hash`; the checkout path is given by the coordinator). It must not: run or consult any analyzer, language server, type checker, IDE or search engine for code intelligence; read analyzer outputs, scorer outputs, strata, inclusion probabilities, other adjudicators' labels or earlier labels of the same symbol; execute repository code; or read outside the snapshot. It may use plain text reading and search (`grep`-like) over the snapshot.
+# Part A: instructions for the adjudicator
 
-## What is asked
-The packet names one declaration (`def`: file, line, column, token) and lists every candidate site (a token with the same name, plus alias names reached by imports). For EACH site decide whether it refers to THAT declaration:
+## Your task
+You receive one packet: a declaration (`def`: file, line, column, token) in a pinned repository snapshot and a list of candidate sites, every token of the same name found by a mechanical scan (plus names reached through `from m import x as h` style imports). For EACH site decide whether it refers to THAT declaration. The list is only what the scan found: do not add sites, and do not judge sites that are not listed.
 
-| label | meaning |
+## What you may use
+Only the packet and read-only plain text of the snapshot directory the coordinator names (reading and `grep`-style search). Do not run or consult any analyzer, language server, type checker, IDE, search engine or documentation site for code intelligence; do not execute repository code; do not read outside the snapshot; do not look for or read any file that is not part of the snapshot. You are given no information about how the symbol was chosen, any category, any tool output or any other person's labels, and you must not try to find it.
+
+## How far you may reason
+Lexical scoping, the import/export graph inside the snapshot, explicit annotations, `self`/`cls` inside a class and its bases that are in the snapshot, and an obvious local construction (`a = C()` then `a.m()`). No whole-program data-flow, no reasoning about runtime values, framework injection or reflection. When a site needs more than that, it is undecidable (see labels).
+
+## Labels (one per site)
+| label | when |
 | --- | --- |
-| `target` | the site is a reference to the declared symbol under the ADR-0004 conventions below |
-| `not_target` | the same spelling, but another symbol (shadowing local, other class' member, different module's name, a keyword argument of another callee, an unrelated attribute) or not a reference at all |
-| `optional` | a use ADR-0004 says is neutral: an alias token whose resolution is the same symbol, a use that exists only through a missing dependency, and similar cases the convention table marks optional |
+| `target` | the site refers to the declared symbol |
+| `not_target` | another symbol with the same spelling (a shadowing local, another class's member, another module's name, an unrelated attribute, a keyword argument of another callee), a string or comment, a dynamic access (`getattr`, `obj[name]`, `eval`), a site that resolves to something outside the snapshot, or a later plain re-assignment listed in `def_alternatives` |
+| `optional` | neutral: the alias tokens of an import alias, an override declaration, a constructor call when the declaration is `__init__`, and any site you could not decide (also list it in `undecidable`) |
 
-Conventions (ADR-0004, authoritative): import and export specifier tokens of the symbol COUNT as references (`target`); uses through a re-export chain are references to the original declaration; an alias token (`from m import x as h`, the `h` and later `h` uses) is `optional`; a docstring or comment is never a site; the `__all__` string entry is a reference; usages exclude the declaration itself; same name in different scopes are different symbols; overloads and multiple declarations: the whole group is one symbol and the other declarations go in `def_alternatives`; a class constructor call `C(...)` is a reference to the class (default until CIB-23 evidence says otherwise: record `as_class`/`as_init` is NOT yet implemented, so note constructor sites in the rationale); dynamic access (`getattr`, `obj[name]`, `eval`) is never a reference; an external or unresolved target is `not_target`.
+Never guess: an undecided site is `optional` and listed in `undecidable`. It then counts neither as a reference nor as a non-reference, and its rate is reported.
 
-When a site cannot be decided from the snapshot text (for example it depends on a runtime type), label it `not_target` and say `undecidable` in the rationale: a missed reference lowers recall honestly, a false reference would inflate precision. Do not guess.
+## Rules per construct (these decide ties; follow them even where another convention seems natural)
+- The declaration itself is not a site. Docstrings and comments are never sites.
+- Import and export specifier tokens of the symbol are `target`: the `x` in `from m import x as h`, in `import {x}`, in `export {x as y}` (the `x`), and the name in an `__init__` re-import such as `from .core import make`. The alias tokens (`h`, `y`, and every later use of the alias) are `optional`.
+- A later use through a re-export chain refers to the original declaration: `target`.
+- The `__all__` string entry naming the symbol is `target`. Any other exact string equal to the name (a `getattr` literal, a string annotation `"C"`, a dict key) is `not_target`.
+- Reads, augmented assignment (`x += 1`), `del x`, `global x` and `nonlocal x` that denote the symbol are `target`. A plain re-assignment or re-definition that rebinds the same name in the same scope (a second `def f`, `x = 2` after `x = 1`, the other overload signatures) is `not_target` AND is listed in `def_alternatives`.
+- A decorator application `@deco` where `deco` is the symbol is `target`. A decorated function's declaration is the function itself, not what the decorator returns.
+- A non-string type annotation use is `target`.
+- A keyword argument `f(a=1)` where `a` is a parameter of the function `f` that resolves to the declaration's own function is `target`; where the callee is another function or cannot be resolved, it is `not_target`/undecidable as above.
+- Member access `obj.m`: `target` only if the receiver's static type, within your reasoning limit, is the class that declares `m` (or a subclass that does not override it). If the receiver is a subclass that overrides `m`, the site belongs to the override: `not_target`. An override or implementation declaration of the member (a `def m` in a subclass, an implementing method of an interface member) is `optional`.
+- A class constructor call `C(...)` / `new C(...)` is `target` when the declaration is the class `C`; when the declaration is `__init__` it is `optional`. List every constructor site in `constructor_sites`.
+- Same name in a different scope is a different symbol: `not_target`. A name imported from a module that is not in the snapshot (and a site resolving there) is `not_target`; a use of an imported name whose source module is missing but whose import line is in the snapshot refers to that import binding: `target` when the declaration is the import binding.
 
-## Response format
-One JSON object, validated by `corpus_candidates.validate_response` (duplicate keys rejected by `load_response`):
-
+## Response (one JSON object, no other text)
 ```json
 {
   "packet_id": "<copied from the packet>",
-  "labels": { "<file>:<line>:<col_cp>": "target | not_target | optional", "...": "one entry per site, no extras" },
+  "labels": { "<file>:<line>:<col_cp>": "target | not_target | optional" },
   "def_alternatives": ["<file>:<line>:<col_cp>"],
-  "rationale": "short free text: reasons for non-obvious sites, every `undecidable`, constructor sites",
+  "undecidable": ["<file>:<line>:<col_cp>"],
+  "constructor_sites": ["<file>:<line>:<col_cp>"],
+  "rationale": "required, non-empty: one line per non-obvious site",
   "minutes": 0
 }
 ```
-`def_alternatives` lists other declarations that form the same symbol group (overloads, a re-assigned Python name's later assignments); they must be sites of this snapshot. `minutes` is the adjudicator's own wall-clock estimate for the packet and is used only for the pilot's decisions-per-hour measurement.
+`labels` has exactly one entry per listed site and no others. `def_alternatives` lists other declarations of the same symbol group (other overloads, later rebindings) that are listed sites of the packet, not the declaration itself; each also appears in `labels` as `not_target`. `undecidable` and `constructor_sites` are subsets of the labelled sites; every undecidable site is `optional`. `minutes` is your own estimate.
+
+# Part B: coordinator only
+
+## Logistics (dev pilot)
+- Packets are JSON files `packet-<packet_id>.json`; the coordinator copies exactly the packet files of one adjudicator into a directory that adjudicator can read, and names the read-only snapshot checkout (`repo`, `sha`, `tree_hash` in the packet; the cached tree outside the repository). The repository and its `docs/` are not made available, and a second adjudicator never sees the first one's directory.
+- The coordinator saves each response as `response-<packet_id>-<adjudicator>.json`, parses it with `corpus_candidates.load_response` (duplicate keys rejected) and validates it with `corpus_candidates.validate_response(packet, response, known_sites=<every listed site key>)` plus the extra checks of `corpus_labels.validated` (`undecidable` and `constructor_sites` are subsets of the labelled sites, undecidable sites are `optional`). An invalid response is returned to the adjudicator once with the problem list and never used as is.
+- Conversion to scorer labels: `target` becomes `refs`, `optional` becomes `optional_refs`, `not_target` is dropped, `def_alternatives` carry over; locators are recomputed from `file:line:col_cp`. The full `corpus-labels` artifact (source, adjudicator ids, rationales, undecidable and constructor lists) is a later deliverable.
+
+## Why undecidable is `optional`, not `not_target`
+`score.py` builds the reference set from `target` sites only. A true reference labelled `not_target` would make a correct engine answer a false positive (precision biased down) and would not penalise an engine that misses it (recall biased up). `optional` is neutral for both, so an undecided site leaves the numerator and the denominator and its rate is reported (ADR-0005 section 5: label noise consumes the error budget). Undecidable is therefore a measured quantity, not a silent default.
 
 ## Double labelling and disagreement
-At least 20% of symbols (seeded, recorded) are labelled by a second adjudicator working independently on the same packet. Cohen's kappa over the per-site labels is reported with its count of sites; every disagreement goes to a third pass that sees both labels and rationales and writes its own rationale. The dev pilot double-labels ALL pilot packets to measure agreement. Labels produced after seeing any engine output carry the `proposed_agreed` tag and are dev-only (A5 item 7).
+At least 20% of symbols (seeded, recorded) are labelled by a second adjudicator working independently on the same packet; the dev pilot double-labels ALL pilot packets. Report the raw per-site agreement AND Cohen's kappa with the number of sites (`corpus_labels.pilot_report`). Every disagreement goes to a third pass that sees both labels and rationales, is itself blind to engine output, and writes its own rationale. Labels made after seeing any engine output carry the `proposed_agreed` tag and are dev-only (A5 item 7). Constructor sites are reported under both readings (class and `__init__`) from `constructor_sites`, as ADR-0005 section 6 asks.
 
 ## What a label is not
-A label is an adjudication by an agent from source text, not a verified ground truth until the human spot-check on CIB-33 is approved and done. Corpus results are reported as "agent-adjudicated static corpus".
+A label is an adjudication by an agent from source text, not verified ground truth, until the human spot-check on CIB-33 is approved and done. Corpus results are reported as "agent-adjudicated static corpus".
