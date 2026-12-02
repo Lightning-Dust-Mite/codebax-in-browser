@@ -1,15 +1,11 @@
 // Browser memory attribution probe: sum RSS (KB) of all processes in the Chromium process tree at phases:
 // baseline -> after analyzer worker init -> after queries -> after worker.terminate() + settle.
 // usage: node mem_probe.mjs <pyright|ty|none> <q-py.json> <out.json>   (env: PYRIGHT_DIST, TY_PKG)
-import { chromium } from "playwright"; import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { execSync } from "node:child_process";
+import { chromium } from "playwright"; import fs from "node:fs"; import path from "node:path"; import { execSync } from "node:child_process"; import { staticServer } from "./serve.mjs";
 const [engine, qfile, outFile] = process.argv.slice(2);
 const dist = process.env.PYRIGHT_DIST, pkg = process.env.TY_PKG, here = path.dirname(new URL(import.meta.url).pathname);
-const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".html": "text/html" };
-const routes = { "/pyright/": dist, "/ty/": pkg, "/bench/": here };
-const srv = http.createServer((req, res) => { const u = decodeURIComponent(req.url.split("?")[0]);
-  for (const [pre, dir] of Object.entries(routes)) if (dir && u.startsWith(pre)) { const f = path.join(dir, u.slice(pre.length)); if (f.startsWith(dir) && fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { "content-type": types[path.extname(f)] ?? "text/plain" }); return fs.createReadStream(f).pipe(res); } }
-  if (u === "/") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><body>mem</body></html>"); } res.writeHead(404); res.end(); }).listen(0);
-const base = `http://localhost:${srv.address().port}`;
+const srv = await staticServer(Object.fromEntries(Object.entries({ "/pyright/": dist, "/ty/": pkg, "/bench/": here }).filter(([, d]) => d)), { index: "<html><body>mem</body></html>" });
+const base = `http://127.0.0.1:${srv.address().port}`;
 const marker = "cbxmem" + Date.now(); const browser = await chromium.launch({ args: [`--cbx-marker=${marker}`] });
 const bpid = Number(execSync(`ps -axo pid=,command= | grep -- "--cbx-marker=${marker}" | grep -v -- "--type=" | grep -v grep | head -1`).toString().trim().split(/\s+/)[0]);
 const rssTree = () => { const rows = execSync("ps -axo pid=,ppid=,rss=").toString().trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number)); const kids = new Map(); for (const [p, pp, r] of rows) (kids.get(pp) ?? kids.set(pp, []).get(pp)).push([p, r]); let sum = 0; const st = [bpid]; const own = rows.find((r) => r[0] === bpid); if (own) sum += own[2]; while (st.length) { for (const [p, r] of kids.get(st.pop()) ?? []) { sum += r; st.push(p); } } return Math.round(sum / 1024); };

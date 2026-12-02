@@ -12,6 +12,7 @@ Requirements (not vendored): Node 24 with `playwright` 1.57 + its Chromium, Pyth
 | `corpus_agree.py` | 3-engine agreement study on a pinned real repo (no ground truth claimed) |
 | `index_ts.mjs`, `index_ts_eval.mjs`, `run_index_lookup.mjs` | persisted occurrence-index prototype: build, validate against labels, IndexedDB lookup latency |
 | `ext-lifecycle/`, `ext-swlife/`, `ext-coldclick/`, `ext-offscreen/` + `run_*.mjs` | throwaway MV3 probe extensions: CORS/storage, service-worker idle termination (no debugger attached), warm vs cold click path, offscreen-document memory (`ext-offscreen/pyright/` is the pyright browser build, copied in at run time and not committed) |
+| `serve.mjs` | shared static server for the browser runners: binds 127.0.0.1 only, resolves and contains every path under its configured roots |
 | `mem_probe.mjs` | process-tree RSS attribution (coarse) |
 | `github_native_probe.mjs`, `octohint_probe.mjs` | GitHub-native navigation and Octohint on public pages, no login |
 | `evidence/` | screenshots and panel dumps from those probes |

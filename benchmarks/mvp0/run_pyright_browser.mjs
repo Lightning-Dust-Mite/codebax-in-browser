@@ -1,16 +1,10 @@
 // usage: node run_pyright_browser.mjs <queries.json> <pyright dist/playground dir> <out results.json>
 // Talks raw LSP JSON-RPC to pyright's official browser worker over postMessage (no bundler).
 import { chromium } from "playwright";
-import http from "node:http"; import fs from "node:fs"; import path from "node:path";
+import fs from "node:fs"; import path from "node:path"; import { staticServer } from "./serve.mjs";
 const [qfile, dist, out] = process.argv.slice(2);
-const types = { ".js": "text/javascript", ".json": "application/json", ".html": "text/html" };
-const srv = http.createServer((req, res) => {
-  const u = decodeURIComponent(req.url.split("?")[0]);
-  const f = path.join(dist, u === "/" ? "index.html" : u);
-  if (f.startsWith(dist) && fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { "content-type": types[path.extname(f)] ?? "text/plain" }); return fs.createReadStream(f).pipe(res); }
-  res.writeHead(404); res.end();
-}).listen(0);
-const base = `http://localhost:${srv.address().port}`;
+const srv = await staticServer({ "/": dist }, { index: "<html><body>pyright</body></html>" });
+const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch({ args: ["--enable-precise-memory-info"] });
 const page = await browser.newPage();
 await page.goto(base + "/");

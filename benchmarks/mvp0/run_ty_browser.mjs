@@ -1,25 +1,16 @@
 // usage: node run_ty_browser.mjs <queries.json> <ty_wasm pkg dir> <out results.json>
 import { chromium } from "playwright";
-import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { staticServer } from "./serve.mjs";
 const [qfile, pkg, out] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
-const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".html": "text/html" };
-const routes = { "/pkg/": pkg, "/bench/": here };
-const srv = http.createServer((req, res) => {
-  for (const [pre, dir] of Object.entries(routes)) if (req.url.startsWith(pre)) {
-    const f = path.join(dir, req.url.slice(pre.length).split("?")[0]);
-    if (f.startsWith(dir) && fs.existsSync(f)) { res.writeHead(200, { "content-type": types[path.extname(f)] ?? "application/octet-stream" }); return fs.createReadStream(f).pipe(res); }
-  }
-  if (req.url === "/") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><body>bench</body></html>"); }
-  res.writeHead(404); res.end();
-}).listen(0);
+const srv = await staticServer({ "/pkg/": pkg, "/bench/": here }, { index: "<html><body>bench</body></html>" });
 const port = srv.address().port;
 const browser = await chromium.launch({ args: ["--enable-precise-memory-info"] });
 const page = await browser.newPage();
 const projects = JSON.parse(fs.readFileSync(qfile, "utf8"));
-const base = `http://localhost:${port}`;
+const base = `http://127.0.0.1:${port}`;
 await page.goto(base + "/");
 const cdp = await page.context().newCDPSession(page);
 const res = await page.evaluate(async ({ projects, base }) => {

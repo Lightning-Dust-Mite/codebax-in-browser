@@ -1,9 +1,9 @@
 // Persisted-index lookup latency in Chromium: store per-file Int32 shards in IndexedDB, then (after a fresh page load) time click->definition lookups.
 // usage: node run_index_lookup.mjs <index dir (files.json, shards.json)> <out.json>
-import { chromium } from "playwright"; import http from "node:http"; import fs from "node:fs"; import path from "node:path";
+import { chromium } from "playwright"; import fs from "node:fs"; import path from "node:path"; import { staticServer } from "./serve.mjs";
 const [dir, outFile] = process.argv.slice(2).map((p) => path.resolve(p));
-const srv = http.createServer((req, res) => { if (req.url === "/") { res.setHeader("content-type", "text/html"); return res.end("<html><body>idx</body></html>"); } const f = path.join(dir, req.url.slice(1)); if (fs.existsSync(f)) return fs.createReadStream(f).pipe(res); res.writeHead(404); res.end(); }).listen(0);
-const base = `http://localhost:${srv.address().port}`;
+const srv = await staticServer({ "/files.json": path.join(dir, "files.json"), "/shards.json": path.join(dir, "shards.json") }, { index: "<html><body>idx</body></html>" });
+const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch({ args: ["--enable-precise-memory-info"] });
 const ctx = await browser.newContext(); const page = await ctx.newPage();
 await page.goto(base + "/");
