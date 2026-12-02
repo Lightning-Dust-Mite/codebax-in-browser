@@ -259,5 +259,28 @@ class Quiet(unittest.TestCase):
             self.assertTrue(any(d["name"] == "bad" for d in facts["decls"]))
 
 
+class NewFlags(unittest.TestCase):
+    def test_comprehension_targets_get_their_own_span_scope(self) -> None:
+        src = "k = 1\nxs = [k for k in range(3)]\n"
+        decls = [d for d in py_decls(src, "m.py") if d["name"] == "k"]
+        self.assertEqual(sorted(str(d["scope"]) for d in decls), sorted(["module", "[2, 2]"]))
+
+    def test_for_targets_are_flagged_loop_targets_but_assignments_are_not(self) -> None:
+        src = "for i, (j, k) in []:\n    pass\nm = 1\n"
+        flags = {d["name"]: d["flags"] for d in py_decls(src, "m.py")}
+        for name in ("i", "j", "k"):
+            self.assertIn("loop_target", flags[name])
+        self.assertNotIn("loop_target", flags["m"])
+
+    def test_reexport_idiom_flags_on_imports(self) -> None:
+        src = "from .m import a as a\nfrom . import b\nimport c as d\nfrom x import e\n"
+        flags = {d["name"]: d["flags"] for d in py_decls(src, "m.py")}
+        self.assertIn("alias_same", flags["a"])
+        self.assertIn("relative", flags["a"])
+        self.assertIn("relative", flags["b"])
+        self.assertNotIn("alias_same", flags["d"])
+        self.assertEqual(flags["e"], ["imported"])
+
+
 if __name__ == "__main__":
     unittest.main()
