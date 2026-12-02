@@ -1,0 +1,329 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1",
+ "language": "TypeScript",
+ "target": 40,
+ "last_rank_examined": 188,
+ "admitted": [
+  {
+   "rank": 15,
+   "id": 62607227,
+   "full_name": "yangshun/tech-interview-handbook",
+   "pinned_sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "code_lines": 30831,
+   "root_commit": "2182a70770d6df87b6bd36de3fe043142955b0ce"
+  },
+  {
+   "rank": 20,
+   "id": 909213664,
+   "full_name": "TauricResearch/TradingAgents",
+   "pinned_sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "code_lines": 35827,
+   "root_commit": "c2fa046a9bc169b218c827127f2e44338ebd0890"
+  },
+  {
+   "rank": 30,
+   "id": 1006414368,
+   "full_name": "OpenCut-app/OpenCut",
+   "pinned_sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "code_lines": 6610,
+   "root_commit": "87a83a5604b20550430ef4eefbcd573d309694e2"
+  },
+  {
+   "rank": 34,
+   "id": 1182081931,
+   "full_name": "Egonex-AI/Understand-Anything",
+   "pinned_sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "code_lines": 41435,
+   "root_commit": "5d20a57971bdd8f869803e6506e055998bcb0f97"
+  },
+  {
+   "rank": 42,
+   "id": 612344730,
+   "full_name": "ChatGPTNextWeb/NextChat",
+   "pinned_sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "code_lines": 38597,
+   "root_commit": "0decdb3e4312306eb4571e1a2deea5c24ff1c0c9"
+  },
+  {
+   "rank": 46,
+   "id": 257485422,
+   "full_name": "vitejs/vite",
+   "pinned_sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "code_lines": 84089,
+   "root_commit": "820c2cfbefd376b7be2d0ba5ad1fd39d3e45347e"
+  },
+  {
+   "rank": 50,
+   "id": 172953845,
+   "full_name": "coder/code-server",
+   "pinned_sha": "15047abf271f8705139e2bca056846db731c683c",
+   "code_lines": 9408,
+   "root_commit": "776bb227e63573bc6a81d25c11cf27c1cbe634a8"
+  },
+  {
+   "rank": 54,
+   "id": 1032459340,
+   "full_name": "Fission-AI/OpenSpec",
+   "pinned_sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "code_lines": 116852,
+   "root_commit": "8614f7a405021e51fe3032d463cc292922278bc2"
+  },
+  {
+   "rank": 61,
+   "id": 955620917,
+   "full_name": "upstash/context7",
+   "pinned_sha": "51ccead2e791f5276438e7483903351785074cec",
+   "code_lines": 33477,
+   "root_commit": "349df71354022c55540cf31791f511e6447c59cb"
+  },
+  {
+   "rank": 63,
+   "id": 436297812,
+   "full_name": "usememos/memos",
+   "pinned_sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "code_lines": 78220,
+   "root_commit": "2f72bfa946a24d8a0654955afdd70e1e877d91b2"
+  },
+  {
+   "rank": 68,
+   "id": 557980,
+   "full_name": "socketio/socket.io",
+   "pinned_sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "code_lines": 23022,
+   "root_commit": "507dc0438819677360c2f349f062f87a3785287e"
+  },
+  {
+   "rank": 70,
+   "id": 36535156,
+   "full_name": "reduxjs/redux",
+   "pinned_sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "code_lines": 5545,
+   "root_commit": "8bc14659780c044baac1432845fe1e4ca5123a8d"
+  },
+  {
+   "rank": 73,
+   "id": 1054793726,
+   "full_name": "ChromeDevTools/chrome-devtools-mcp",
+   "pinned_sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "code_lines": 83040,
+   "root_commit": "31a0bdce266a33eaca9a7daae4611abb78ff5a25"
+  },
+  {
+   "rank": 74,
+   "id": 180328715,
+   "full_name": "pmndrs/zustand",
+   "pinned_sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "code_lines": 9056,
+   "root_commit": "1315ab61921ba6143086b01dc58b49cac4c4feaf"
+  },
+  {
+   "rank": 80,
+   "id": 202367615,
+   "full_name": "lyswhut/lx-music-desktop",
+   "pinned_sha": "84b463818107c13933505d937519f3554225f537",
+   "code_lines": 22619,
+   "root_commit": "4dc34a48f47f01aa59416cdfedd9564f57e4bb20"
+  },
+  {
+   "rank": 82,
+   "id": 137078487,
+   "full_name": "vuejs/core",
+   "pinned_sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "code_lines": 144135,
+   "root_commit": "3401f6b460196ce254a73df05ce571802b365054"
+  },
+  {
+   "rank": 96,
+   "id": 361044034,
+   "full_name": "slidevjs/slidev",
+   "pinned_sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "code_lines": 27759,
+   "root_commit": "d6783323eb1ab1fc612577eb63579c8f7bc99c3a"
+  },
+  {
+   "rank": 99,
+   "id": 281975310,
+   "full_name": "type-challenges/type-challenges",
+   "pinned_sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "code_lines": 5172,
+   "root_commit": "b2a566bb4177081432e606e46480e27618f5253b"
+  },
+  {
+   "rank": 104,
+   "id": 5239185,
+   "full_name": "slab/quill",
+   "pinned_sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "code_lines": 17246,
+   "root_commit": "ace3e6a65e1df401a66d4653680756bb70c5d9ab"
+  },
+  {
+   "rank": 113,
+   "id": 174038031,
+   "full_name": "react-hook-form/react-hook-form",
+   "pinned_sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "code_lines": 81897,
+   "root_commit": "1ff861bb94a38e433a00b5607fc3a8d6f0a7150e"
+  },
+  {
+   "rank": 114,
+   "id": 1007827531,
+   "full_name": "Crosstalk-Solutions/project-nomad",
+   "pinned_sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "code_lines": 66134,
+   "root_commit": "b33a1b3e378d434665079b12adbec51ac439d30c"
+  },
+  {
+   "rank": 115,
+   "id": 62367558,
+   "full_name": "vercel/hyper",
+   "pinned_sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "code_lines": 8504,
+   "root_commit": "1a1178bd387890a9a9832ab23a541351001b2ecc"
+  },
+  {
+   "rank": 116,
+   "id": 453717720,
+   "full_name": "AykutSarac/jsoncrack.com",
+   "pinned_sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "code_lines": 7999,
+   "root_commit": "a4da57fa41516d7d265810d8a9c1e014ecbdf524"
+  },
+  {
+   "rank": 117,
+   "id": 245704608,
+   "full_name": "colinhacks/zod",
+   "pinned_sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "code_lines": 84845,
+   "root_commit": "535f9b926f649a4d8ea432ba24a070ab15721e15"
+  },
+  {
+   "rank": 125,
+   "id": 876286167,
+   "full_name": "lfnovo/open-notebook",
+   "pinned_sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "code_lines": 43330,
+   "root_commit": "bcd260a28b346b10eebfd93749dc1b77c51154e5"
+  },
+  {
+   "rank": 127,
+   "id": 3721224,
+   "full_name": "nolimits4web/swiper",
+   "pinned_sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "code_lines": 14367,
+   "root_commit": "954302b4629848f8b5b1d874355522362cb2eff6"
+  },
+  {
+   "rank": 128,
+   "id": 5923215,
+   "full_name": "hexojs/hexo",
+   "pinned_sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "code_lines": 25005,
+   "root_commit": "6129b2fd773ffafa0bf5626df26b72e7e8f7ad7c"
+  },
+  {
+   "rank": 129,
+   "id": 1134543109,
+   "full_name": "vercel-labs/skills",
+   "pinned_sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "code_lines": 45759,
+   "root_commit": "479157f0af19020c6eb8b8fc518b316428caf109"
+  },
+  {
+   "rank": 134,
+   "id": 65794292,
+   "full_name": "styled-components/styled-components",
+   "pinned_sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "code_lines": 122468,
+   "root_commit": "d2561d4928ff252eb79e5e3a3749c13930b6f062"
+  },
+  {
+   "rank": 140,
+   "id": 94061307,
+   "full_name": "vadimdemedes/ink",
+   "pinned_sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "code_lines": 40394,
+   "root_commit": "e1901dcdfda7527e36604461d1b168234f6542e1"
+  },
+  {
+   "rank": 151,
+   "id": 197018189,
+   "full_name": "xyflow/xyflow",
+   "pinned_sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "code_lines": 38528,
+   "root_commit": "cf4441ce6d43385a4a3dddececcc705bb17ff093"
+  },
+  {
+   "rank": 152,
+   "id": 145464445,
+   "full_name": "ueberdosis/tiptap",
+   "pinned_sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "code_lines": 117586,
+   "root_commit": "2afac72224038f34899c4036c5f0c3efc2fd673f"
+  },
+  {
+   "rank": 166,
+   "id": 953521037,
+   "full_name": "DayuanJiang/next-ai-draw-io",
+   "pinned_sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "code_lines": 98999,
+   "root_commit": "e26ef731e9f15ed9ea87ef5c243f2d6927e1a740"
+  },
+  {
+   "rank": 176,
+   "id": 372240402,
+   "full_name": "alan2207/bulletproof-react",
+   "pinned_sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "code_lines": 18887,
+   "root_commit": "cfd9e62f50bc011883245da52fc4db0ae6a8cf18"
+  },
+  {
+   "rank": 177,
+   "id": 47394776,
+   "full_name": "lerna/lerna",
+   "pinned_sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "code_lines": 47876,
+   "root_commit": "e9b2ac3c5ee815af933f997b867035f6b7ac24ae"
+  },
+  {
+   "rank": 179,
+   "id": 658364446,
+   "full_name": "lissy93/web-check",
+   "pinned_sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "code_lines": 10682,
+   "root_commit": "5a3c7793f78fc7e46693cf7e153497b4706f75ad"
+  },
+  {
+   "rank": 180,
+   "id": 38558578,
+   "full_name": "nativefier/nativefier",
+   "pinned_sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "code_lines": 7740,
+   "root_commit": "cf7fe77eb6667d98e635eea9834324e4ffa5ec69"
+  },
+  {
+   "rank": 186,
+   "id": 94367677,
+   "full_name": "jaredpalmer/formik",
+   "pinned_sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "code_lines": 9387,
+   "root_commit": "a9fe65229e12b5783df5c8346419f8a83b99ced4"
+  },
+  {
+   "rank": 187,
+   "id": 182306991,
+   "full_name": "pear-devs/pear-desktop",
+   "pinned_sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "code_lines": 26736,
+   "root_commit": "8787b5c175d02b52de65f2c559b411d999fa51e4"
+  },
+  {
+   "rank": 188,
+   "id": 172521926,
+   "full_name": "pmndrs/react-three-fiber",
+   "pinned_sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "code_lines": 11779,
+   "root_commit": "b9d963152a1b22f106b99f8769163ef0d2db1e2c"
+  }
+ ],
+ "skipped_shared_root": []
+}
