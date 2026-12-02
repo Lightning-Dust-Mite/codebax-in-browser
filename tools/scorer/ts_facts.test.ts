@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { tokenColumns } from "./pos.ts";
 import { type Decl, type TsApi, tsFileFacts } from "./ts_facts.ts";
 
@@ -32,8 +32,13 @@ enum Color { Red, Green }
 const names = (decls: Decl[], name: string): Decl[] => decls.filter((d) => d.name === name);
 
 describe.skipIf(tsDir === undefined)("ts_facts", () => {
-  const ts = loadTs();
-  const facts = tsFileFacts(ts, "m.ts", SRC);
+  // Loaded in beforeAll, never at collection time: skipped suites must not touch the parser (CI has no TS_MODULE_DIR).
+  let ts: TsApi;
+  let facts: ReturnType<typeof tsFileFacts>;
+  beforeAll(() => {
+    ts = loadTs();
+    facts = tsFileFacts(ts, "m.ts", SRC);
+  });
 
   it("parses cleanly and reports the parser version used", () => {
     expect(facts.parse_ok).toBe(true);
@@ -110,7 +115,10 @@ describe("ts_facts source guard", () => {
 });
 
 describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
-  const ts = loadTs();
+  let ts: TsApi;
+  beforeAll(() => {
+    ts = loadTs();
+  });
   const run = (file: string, text: string) => tsFileFacts(ts, file, text);
 
   it("treats CRLF, lone CR and a BOM like Python universal newlines", () => {
