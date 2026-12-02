@@ -156,6 +156,33 @@ def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
     return names
 
 
+_ABSTRACT_DECORATORS = {"overload", "abstractmethod", "abstractproperty", "abstractclassmethod", "abstractstaticmethod"}
+
+
+def _is_stub_body(body: list[ast.stmt]) -> bool:
+    """A body that is only a docstring and/or `...` (never executable code): an interface declaration."""
+    return all(
+        isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and (n.value.value is Ellipsis or isinstance(n.value.value, str))
+        for n in body
+    )
+
+
+def _all_args(args: ast.arguments) -> list[ast.arg]:
+    return [*args.posonlyargs, *args.args, *([args.vararg] if args.vararg else []), *args.kwonlyargs, *([args.kwarg] if args.kwarg else [])]
+
+
+def _bodyless_function(node: ast.AST | None, owner: ast.AST | None) -> bool:
+    """Parameters of this function bind nothing referenceable: an `@overload` signature, an abstract method, or a `Protocol`
+    method whose body is only `...` (A6 item 5; the Python counterpart of the TypeScript `bodyless_parameter` flag)."""
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    if _ABSTRACT_DECORATORS.intersection(_decorator_names(node)):
+        return True
+    if isinstance(owner, ast.ClassDef) and _is_stub_body(node.body):
+        return any((b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) == "Protocol" for b in owner.bases)
+    return False
+
+
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 _SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, *_COMPREHENSIONS)  # each opens its own Python 3 scope
 
@@ -286,7 +313,12 @@ class _Collector(ast.NodeVisitor):
 
     def visit_arg(self, node: ast.arg) -> None:
         text = self.lines[node.lineno - 1]
-        self._add(node.arg, "parameter", node.lineno, _cp(text, node.col_offset), set())
+        flags: set[str] = set()
+        owner = self.scopes[-1] if self.scopes else None
+        own_arg = isinstance(owner, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(a is node for a in _all_args(owner.args))
+        if own_arg and _bodyless_function(owner, self.scopes[-2] if len(self.scopes) > 1 else None):
+            flags.add("bodyless_parameter")
+        self._add(node.arg, "parameter", node.lineno, _cp(text, node.col_offset), flags)
 
     def visit_Name(self, node: ast.Name) -> None:
         if isinstance(node.ctx, ast.Store):
