@@ -284,5 +284,13 @@ class NewFlags(unittest.TestCase):
         self.assertEqual(flags["e"], ["imported"])
 
 
+class Walrus(unittest.TestCase):
+    def test_walrus_in_a_comprehension_binds_in_the_enclosing_function(self) -> None:
+        src = "def f(items):\n    total = [x for x in items if (w := x)]\n    return w\n"
+        decls = {d["name"]: d for d in py_decls(src, "m.py")}
+        self.assertEqual(decls["w"]["scope"], [1, 3])
+        self.assertEqual(decls["x"]["scope"], [2, 2])
+
+
 if __name__ == "__main__":
     unittest.main()
