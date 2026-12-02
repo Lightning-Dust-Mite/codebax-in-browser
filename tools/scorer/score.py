@@ -14,9 +14,10 @@ Scoring rules (each exists to stop a way of looking better than the analyzer is)
   wrong the occurrence counts as wrong. The legacy string "ambiguous" cannot be judged and counts as wrong
   (conservative) and is also reported as def_ambiguous_unjudged.
 - Abstention (null) lowers coverage, never precision.
-- Label extras: def_alternatives (accepted extra definitions, e.g. the OTHER overload signatures; the
-  implementation signature is not a valid target), optional_refs (neutral both as hit and as false
-  positive), split (dev | heldout, validated).
+- Label extras: def_alternatives (accepted extra definitions, e.g. the OTHER overload signatures AND the
+  implementation: pyright and the TypeScript language service return all declarations, so any non-empty
+  subset of the group is accepted and the scorer cannot test overload binding), optional_refs (neutral both
+  as hit and as false positive), split (dev | heldout, validated).
 """
 
 import json
