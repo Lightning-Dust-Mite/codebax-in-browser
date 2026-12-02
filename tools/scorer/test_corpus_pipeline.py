@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from corpus_pipeline import RepoFrame, make_packet, run, screen_files
+from corpus_classify import classify_all
+from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, make_packet, run, screen_files
 
 SRC = {
     "pkg/core.py": "def make(x):\n    y = x\n    return y\n",
@@ -46,9 +47,41 @@ class Pipeline(unittest.TestCase):
             self.assertNotIn(forbidden, text)
         self.assertNotIn(entry["sym_id"], text)
 
-    def test_heldout_frame_counting_is_refused(self) -> None:
+    def test_packet_has_exactly_the_agreed_keys_and_does_not_depend_on_classification(self) -> None:
+        rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
+        entry = rf.entries[0]
+        before = make_packet(rf, entry["sym_id"], 7, "a" * 40, "t" * 64)
+        self.assertEqual(set(before), {"format", "packet_id", "repo", "sha", "tree_hash", "def", "sites"})
+        self.assertEqual(set(before["def"]), {"file", "line", "col_cp", "token", "context"})
+        for site in before["sites"]:
+            self.assertEqual(set(site), {"file", "line", "col_cp", "token", "context"})
+        rf.strata = {k: "overload" for k in rf.strata}  # a different stratifier must not change a single packet byte
+        self.assertEqual(before, make_packet(rf, entry["sym_id"], 7, "a" * 40, "t" * 64))
+
+    def test_type_level_declarations_are_dropped_from_the_frame_and_counted(self) -> None:
+        (self.root / "ty.py").write_text("T = 1\n", encoding="utf-8")
+        rf = RepoFrame(self.root, sorted([*SRC, "ty.py"]), "o/r", "dev")
+        self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level"})
+        rf.strata = {**rf.strata, next(iter(rf.strata)): "type_level"}
+        self.assertEqual(classify_all(rf.facts["decls"], rf.facts["sites"]).keys(), rf.strata.keys())
+
+    def test_missing_or_empty_tree_is_an_error_not_a_smaller_frame(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            RepoFrame(self.root / "absent", ["a.py"], "o/r", "dev")
+        with self.assertRaises(FileNotFoundError):
+            RepoFrame(self.root, [], "o/r", "dev")
+
+    def test_per_repo_counts_are_reported(self) -> None:
+        counts = RepoFrame(self.root, sorted(SRC), "o/r", "dev").counts()
+        self.assertEqual(counts["excluded_files"], 1)  # vendor/lib.py
+        self.assertEqual(counts["files"], 3)
+        self.assertGreater(counts["entries"], 0)
+
+    def test_heldout_is_refused_by_run_and_by_repoframe(self) -> None:
         with self.assertRaises(PermissionError):
             run(Path("x"), Path("y"), Path("z"), 5, split="heldout")
+        with self.assertRaises(PermissionError):
+            RepoFrame(self.root, sorted(SRC), "o/r", "heldout")
 
 
 if __name__ == "__main__":
