@@ -105,9 +105,10 @@ class Independence(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "x.py"
-            p.write_text("from corpus_fetch import kept_files, download_tarball\nimport corpus_query\n", encoding="utf-8")
+            p.write_text("from corpus_fetch import kept_files, download_tarball\nimport corpus_query\nimport subprocess\n", encoding="utf-8")
             found = violations(p)
-            self.assertEqual(len(found), 2)
+            self.assertEqual(len(found), 3)
+            self.assertTrue(any("imports subprocess" in f for f in found))
             self.assertTrue(any("corpus_fetch.download_tarball" in f for f in found))
             self.assertTrue(any("corpus_query" in f for f in found))
 
