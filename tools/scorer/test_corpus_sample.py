@@ -212,5 +212,50 @@ class Plan(unittest.TestCase):
         self.assertEqual(len(plan_draw(part, 7, PLAN, "dev")["main"]), 2)
 
 
+class PlanProvenance(unittest.TestCase):
+    def test_double_label_subset_is_a_seeded_hash_choice_not_a_prefix_and_changes_with_the_seed(self) -> None:
+        part = plan_frame()
+        plan: DrawPlan = {**PLAN, "main_symbols": 40, "double_label_share": 0.25}
+        a = plan_draw(part, 7, plan, "dev")
+        ids = [e["sym_id"] for e in a["double_label"]]
+        self.assertEqual(len(ids), 10)
+        self.assertNotEqual(ids, [e["sym_id"] for e in a["main"]][:10])  # not the head of the main order
+        self.assertNotEqual(set(ids), {e["sym_id"] for e in a["main"]}.intersection(e["sym_id"] for e in a["main"][:10]))
+        others = [{e["sym_id"] for e in plan_draw(part, seed, plan, "dev")["double_label"]} for seed in (8, 9, 10)]
+        self.assertTrue(any(o != set(ids) for o in others))
+
+    def test_double_label_share_is_a_floor_even_at_awkward_sizes(self) -> None:
+        part = frame([entry(f"r|s{i}", k=2) for i in range(7)], "dev")
+        self.assertEqual(
+            len(plan_draw(part, 7, {**PLAN, "main_symbols": 7, "double_label_share": 0.2}, "dev")["double_label"]), 2
+        )  # ceil(1.4)
+        big = frame([entry(f"r|s{i}", k=2) for i in range(300)], "dev")
+        self.assertEqual(len(plan_draw(big, 7, {**PLAN, "main_symbols": 300, "double_label_share": 0.2}, "dev")["double_label"]), 60)
+
+    def test_high_fanout_ceiling_boundary_symbol_cap_and_seeded_order(self) -> None:
+        sizes = [151, 152, 153, 154]
+        part = frame([entry(f"r|h{i}", k=k, stratum="member") for i, k in enumerate(sizes)], "dev")
+        exact = plan_draw(part, 7, {**PLAN, "high_fanout_symbols": 4, "high_fanout_site_ceiling": sum(sizes)}, "dev")
+        self.assertEqual(len(exact["high_fanout"]), 4)  # sites + k == ceiling is taken
+        self.assertEqual(exact["high_fanout_skipped"], [])
+        tight = plan_draw(part, 7, {**PLAN, "high_fanout_symbols": 4, "high_fanout_site_ceiling": sum(sizes) - 1}, "dev")
+        self.assertEqual(len(tight["high_fanout"]) + len(tight["high_fanout_skipped"]), 4)
+        self.assertGreaterEqual(len(tight["high_fanout_skipped"]), 1)
+        capped = plan_draw(part, 7, {**PLAN, "high_fanout_symbols": 2, "high_fanout_site_ceiling": 10_000}, "dev")
+        self.assertEqual(len(capped["high_fanout"]), 2)
+        many = frame([entry(f"r|h{i}", k=151 + i % 3, stratum="member") for i in range(60)], "dev")
+        one = [
+            e["sym_id"]
+            for e in plan_draw(many, 7, {**PLAN, "high_fanout_symbols": 30, "high_fanout_site_ceiling": 10_000}, "dev")["high_fanout"]
+        ]
+        two = [
+            e["sym_id"]
+            for e in plan_draw(many, 8, {**PLAN, "high_fanout_symbols": 30, "high_fanout_site_ceiling": 10_000}, "dev")["high_fanout"]
+        ]
+        self.assertEqual(len(one), 30)
+        self.assertNotEqual(one, two)
+        self.assertNotEqual(one, sorted(e["sym_id"] for e in many["high_fanout"])[:30])
+
+
 if __name__ == "__main__":
     unittest.main()

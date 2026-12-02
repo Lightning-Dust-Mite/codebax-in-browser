@@ -329,18 +329,33 @@ class HeldoutDraw(unittest.TestCase):
     def test_writes_blind_packets_and_a_separate_coordinator_draw(self) -> None:
         with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
             summary = draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
-        draw_file = json.loads((self.out / "draw.json").read_text(encoding="utf-8"))
+        draw_file = json.loads((self.out / "coordinator" / "draw.json").read_text(encoding="utf-8"))
+        self.assertFalse((self.out / "draw.json").exists())  # the coordinator file never sits beside the packets
+        self.assertEqual(list((self.out / "packets").glob("draw*")), [])
         self.assertEqual(draw_file["split"], "heldout")
         self.assertEqual(draw_file["plan"]["main_symbols"], 4)
         self.assertEqual(len(summary["packets_by_role"]["main"]), min(4, summary["frame_symbols"]))
         self.assertLessEqual(len(summary["double_label_packets"]), len(summary["packets_by_role"]["main"]))
-        packets = list(self.out.glob("packet-*.json"))
+        packets = list((self.out / "packets").glob("packet-*.json"))
         self.assertGreater(len(packets), 0)
         for packet_file in packets:
             text = packet_file.read_text(encoding="utf-8")
             for forbidden in ("stratum", '"pi"', "h/h|"):
                 self.assertNotIn(forbidden, text)
+            self.assertEqual(set(json.loads(text)), {"format", "packet_id", "repo", "sha", "tree_hash", "def", "sites"})
         self.assertEqual({p.stem.removeprefix("packet-") for p in packets}, set(summary["strata_of_packets"]))
+
+    def test_a_non_empty_output_directory_is_refused_so_stale_packets_never_mix(self) -> None:
+        self.out.mkdir()
+        (self.out / "old.txt").write_text("x", encoding="utf-8")
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache), self.assertRaises(RuntimeError) as ctx:
+            draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
+        self.assertEqual(str(ctx.exception), "heldout draw failed: FileExistsError")
+
+    def test_skipped_high_fanout_symbols_are_listed_for_the_coordinator_only(self) -> None:
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            summary = draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
+        self.assertIsInstance(summary["high_fanout_skipped"], list)
 
     def test_a_failure_leaks_no_symbol_or_message(self) -> None:
         boom = ValueError("duplicate sym_id 'secret/path.py:1:2:hidden'")
