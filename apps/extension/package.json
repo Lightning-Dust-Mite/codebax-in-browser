@@ -8,7 +8,7 @@
     "prepare": "wxt prepare",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "wxt build && node scripts/check-manifest.mjs && node scripts/check-size.mjs",
+    "build": "wxt build && node scripts/check-built.ts",
     "dev": "wxt"
   },
   "devDependencies": {
