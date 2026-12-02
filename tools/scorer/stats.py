@@ -5,17 +5,25 @@ approximation beyond floating point. Clustered data are handled through an effec
 effect deff is estimated by a seeded cluster bootstrap over clusters (e.g. symbols within repositories).
 """
 
+import math
 import random
-from math import comb
+from math import exp, lgamma, log, log1p
 
 
 def _binom_cdf(k: int, n: int, p: float) -> float:
-    """P(X <= k) for X ~ Binomial(n, p)."""
+    """P(X <= k) for X ~ Binomial(n, p), computed in log space so large n cannot overflow or underflow."""
     if k < 0:
         return 0.0
     if k >= n:
         return 1.0
-    return sum(comb(n, i) * p**i * (1.0 - p) ** (n - i) for i in range(k + 1))
+    if p <= 0.0:
+        return 1.0
+    if p >= 1.0:
+        return 0.0
+    log_p, log_q = log(p), log1p(-p)
+    log_terms = [lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) + i * log_p + (n - i) * log_q for i in range(k + 1)]
+    top = max(log_terms)
+    return min(1.0, exp(top) * sum(exp(t - top) for t in log_terms))
 
 
 def cp_upper(k: int, n: int, confidence: float = 0.95) -> float:
@@ -62,6 +70,8 @@ def design_effect(clusters: list[tuple[int, int]], resamples: int = 2000, seed: 
     """Design effect (>= 1) of a clustered proportion: cluster-bootstrap variance over simple-random-sampling variance.
 
     `clusters` holds (events, trials) per cluster. Returns 1.0 when there is no variance to compare (no events or all events).
+    This is only an estimate (plug-in, noisy with few events); `gate_deff` is the safeguard. The caller chooses the cluster unit
+    (symbols or repositories); coarser units give larger design effects and a harder gate.
     """
     if not clusters or any(t <= 0 or e < 0 or e > t for e, t in clusters):
         raise ValueError("clusters must be non-empty (events, trials) pairs with 0 <= events <= trials")
@@ -103,9 +113,14 @@ def effective(events: int, trials: int, deff: float) -> tuple[int, int]:
     """Effective (events, trials) after dividing by the design effect; events are rounded UP so the bound is never optimistic."""
     if deff < 1.0:
         raise ValueError("deff must be >= 1")
-    n_eff = int(trials / deff)
-    e_eff = min(n_eff, -(-int(events * 1000) // int(deff * 1000)) if events else 0)
-    return e_eff, n_eff
+    n_eff = math.floor(trials / deff + 1e-9)
+    e_eff = min(n_eff, math.ceil(events / deff - 1e-9)) if events else 0
+    return max(e_eff, 0), n_eff
+
+
+def passes_recall_gate(misses: int, true_refs: int, deff: float = 1.0, max_miss_rate: float = 0.05, confidence: float = 0.95) -> bool:
+    """Recall >= 1 - max_miss_rate with the given confidence: one-sided upper bound on the miss rate on the effective sample."""
+    return passes_precision_gate(misses, true_refs, deff, max_miss_rate, confidence)
 
 
 def passes_precision_gate(errors: int, answered: int, deff: float = 1.0, threshold: float = 0.01, confidence: float = 0.95) -> bool:
