@@ -18,8 +18,10 @@ The table below uses exact one-sided 95% Clopper-Pearson upper bounds on an erro
   (upper bound 0.994%); 3 errors in 300 (a 99.0% point estimate) has a one-sided upper bound of 2.56%.
 - **Decision rule proposed (needs founder acceptance, raised once in the Gate B packet):** a precision gate passes only if the one-sided 95%
   upper bound on the error rate is <= 1%, where the bound is the **exact Clopper-Pearson bound computed on the effective sample**: effective n =
-  n / deff and effective errors = errors / deff, with deff the design effect estimated by a cluster bootstrap over symbols within repositories
-  (reported; deff >= 1; if the bootstrap is unreliable, see the cluster minimums in section 4, deff is taken as the largest observed per-repo value).
+  n / deff and effective errors = errors / deff, with deff = max(cluster-bootstrap estimate over symbols within repositories, structural Kish value 1 + (mean cluster size - 1) x ICC). The structural term is
+  always applied because the bootstrap degenerates to 1 at zero errors (the gate's best case); ICC is a stated conservative value (initially 0.1) replaced by a measured one
+  once the corpus exists. Effective errors may be fractional (errors / deff); the Clopper-Pearson bound is defined for fractional counts through the beta quantile, and the
+  implementation (`tools/scorer/stats.py`, PR #15) rounds events up so the bound is never optimistic.
   The 800 target is **iid-equivalent: the corpus must reach an effective n >= 800** (so n_raw = 800 x deff; with deff 2-5 that is 1600-4000 answered
   occurrences per language), or the claim is limited to what the effective n supports (n_eff 300 -> zero-error claim only). The founder's
   "300 per language" is therefore a *minimum for MVP1 smoke*, not enough for the Gate B claim.
@@ -68,7 +70,7 @@ Recall needs a complete reference set per sampled symbol, not references some en
 6. Multiple comparisons (2 languages x 3 metrics x several analyzers, selection on dev) are stated; the heldout verdict is evaluated once per frozen candidate.
 
 ## 5. Label validation
-- **Label noise is not bounded by agreement statistics.** Double adjudication and kappa measure consistency, not accuracy, and two agents of the same model family share blind spots. Precision measured against labels with error rate e is biased by up to e, so the 1% gate consumes its whole budget unless label error is far below 1%. Therefore the Gate B claim is **conditional on the label error rate**, stated as an explicit assumption and, if the founder agrees, backed by a **human spot-check sample** (founder or delegate; size set so a 0-error result bounds label error <= 2% at 95%, i.e. about 149 labels) reported with its own interval. Without it the report says plainly: "label error not independently bounded".
+- **Label noise is not bounded by agreement statistics.** Double adjudication and kappa measure consistency, not accuracy, and two agents of the same model family share blind spots. Precision measured against labels with error rate e is biased by up to e, so the 1% gate consumes its whole budget unless label error is far below 1%. Therefore the Gate B claim is **conditional on the label error rate**, stated as an explicit assumption and, if the founder agrees, backed by a **human spot-check sample** (founder or delegate) reported with its own interval. A 0-error check of 149 labels bounds label error to <= 2% only, which is looser than the 1% gate; 299 labels are needed for <= 1%. The packet states which size is chosen; with the smaller sample the claim stays explicitly conditional. Combination rule: the reported worst case is the analyzer bound plus the label-error bound (a sum, since label error can mask or add analyzer errors). Agreement statistics are consistency evidence, not accuracy evidence; adjudicator disagreements are treated as a lower bound on independent errors. Without a spot check the report says plainly: "label error not independently bounded".
 - Blind labels have an inter-adjudicator agreement report (above) and a **correction log**: a wrong label is fixed in a new corpus version with
   old value, reason and reviewer, never edited in place; all metrics are recomputed and the delta reported. Trigger: any confirmed label error
   in the heldout split forces re-adjudication of that symbol's cluster.
@@ -86,13 +88,13 @@ Recall needs a complete reference set per sampled symbol, not references some en
   shadowing, missing dependency, dynamic access, non-BMP text) plus plain function and method call.
 
 ## 7. Cost model and stop rule
-Per language: >= 800 heldout occurrences x blind label (+ symbol-level candidate enumeration for references) + 20% double labelling.
-Estimate 1000-1500 label decisions per language beyond the scripted candidate enumeration. If the agent adjudication budget cannot reach 800,
-the packet to the founder states the achievable n and the resulting weaker claim (for example n=300 supports only the zero-error claim); the claim
-is never upgraded to fit the data.
+Per language, raw n = effective n x deff: with deff 2-5 and a target effective n of 800, that is 1600-4000 answered heldout occurrences, each a blind label,
+plus candidate-site decisions for reference metrics (k per symbol, so roughly 3-10 decisions per symbol for 100-400 symbols) and 20% double labelling:
+order of 3000-8000 label decisions per language. That is large; if the agent adjudication budget cannot reach it, the packet to the founder states the achievable
+*effective* n and the resulting weaker claim (for example effective n 300 supports only the zero-error claim); the claim is never upgraded to fit the data.
 
 ## 8. Relationship to other records
-Serves ADR-0001 falsifier 1 (300 independent occurrences per language) with the same repositories and labels (300 supports only a zero-error claim, per section 1; the native-navigation comparison counts as a use of the heldout split and is entered in the reuse log); GitHub-native navigation is
+Serves ADR-0001 falsifier 1 (300 independent occurrences per language) with the same repositories and labels (an effective n of 300 supports only a zero-error claim, per section 1; the native-navigation comparison counts as a use of the heldout split and is entered in the reuse log); GitHub-native navigation is
 scored against the same heldout labels, which are independent of it by construction (blind source reading). ADR-0003 (analyzer choice) must
 not use the heldout split to select.
 
