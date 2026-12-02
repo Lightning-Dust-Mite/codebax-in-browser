@@ -13,8 +13,30 @@ from corpus_candidates import LABELS, site_key, validate_response
 
 
 def validated(packet: Mapping[str, Any], response: Mapping[str, Any]) -> Mapping[str, str]:
-    """The response's labels, or ValueError listing every problem (a label set with problems is never used)."""
-    problems = validate_response(packet, response, known_sites={site_key(s["file"], s["line"], s["col_cp"]) for s in packet["sites"]})
+    """The response's labels, or ValueError listing every problem (a label set with problems is never used).
+
+    Beyond `validate_response`: `undecidable` and `constructor_sites` are lists of labelled sites, every undecidable site is
+    `optional`, and every `def_alternatives` entry is a labelled site marked `not_target` (docs/corpus/ADJUDICATION.md)."""
+    keys = {site_key(s["file"], s["line"], s["col_cp"]) for s in packet["sites"]}
+    problems = validate_response(packet, response, known_sites=keys)
+    if not problems:
+        labels = response["labels"]
+        for field in ("undecidable", "constructor_sites"):
+            value = response.get(field, [])
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                problems.append(f"{field} must be a list of file:line:col strings")
+                continue
+            problems += [f"{field} entry {v} is not a labelled site" for v in value if v not in keys]
+        problems += [
+            f"undecidable site {v} must be labelled optional"
+            for v in response.get("undecidable", [])
+            if isinstance(v, str) and v in keys and labels[v] != "optional"
+        ]
+        problems += [
+            f"def_alternatives entry {v} must be labelled not_target"
+            for v in response.get("def_alternatives", [])
+            if v in keys and labels[v] != "not_target"
+        ]
     if problems:
         raise ValueError("; ".join(problems))
     return response["labels"]
@@ -55,6 +77,8 @@ def pilot_report(packets: Mapping[str, Mapping[str, Any]], responses: Mapping[st
     second_labels: list[str] = []
     minutes = 0.0
     counts: Counter[str] = Counter()
+    undecidable = 0
+    constructors = 0
     sites = 0
     doubly = 0
     disagreements: list[dict[str, Any]] = []
@@ -62,6 +86,8 @@ def pilot_report(packets: Mapping[str, Mapping[str, Any]], responses: Mapping[st
         packet = packets[pid]
         labels = validated(packet, rs[0])
         counts.update(labels.values())
+        undecidable += len(set(rs[0].get("undecidable", [])))
+        constructors += len(set(rs[0].get("constructor_sites", [])))
         sites += len(labels)
         minutes += sum(float(r.get("minutes", 0)) for r in rs)
         if len(rs) >= 2:
@@ -76,6 +102,9 @@ def pilot_report(packets: Mapping[str, Mapping[str, Any]], responses: Mapping[st
         "sites_first_pass": sites,
         "label_counts_first_pass": {label: counts[label] for label in LABELS},
         "true_reference_rate": counts["target"] / sites if sites else None,
+        "undecidable_sites_first_pass": undecidable,
+        "undecidable_rate": undecidable / sites if sites else None,
+        "constructor_sites_first_pass": constructors,
         "double_labelled_sites": len(first_labels),
         "observed_agreement": (sum(x == y for x, y in zip(first_labels, second_labels, strict=True)) / len(first_labels))
         if first_labels
