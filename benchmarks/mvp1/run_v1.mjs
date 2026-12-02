@@ -51,5 +51,5 @@ try {
     out.runs.push({ i, ...(r ? JSON.parse(r) : { error: "no result" }) });
     await ev(`document.querySelectorAll('[style*="outline"]').forEach(e => e.style.outline = "")`);
   }
-  finish(0);
+  finish(out.runs.some((r) => typeof r.ms === "number") ? 0 : 1); // exit 0 only if at least one click produced a timing
 } catch (e) { out.notes.push("ERROR " + e.message); finish(1); }
