@@ -1,0 +1,284 @@
+{
+ "harness": "run_v1.mjs",
+ "variant": "B",
+ "clicks": 30,
+ "idle_s": 3,
+ "throttle": 4,
+ "headed": false,
+ "url": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py",
+ "runs": [
+  {
+   "i": 1,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 2,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 3,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 4,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 5,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 6,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 7,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 8,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 9,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 10,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 11,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 12,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 13,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 14,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 15,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 16,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 17,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 18,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 19,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 20,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 21,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 22,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 23,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 24,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 25,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 26,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 27,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 28,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 29,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  },
+  {
+   "i": 30,
+   "error": "token row never settled in viewport",
+   "settled": {
+    "ok": false,
+    "seen": [],
+    "why": "no-row"
+   }
+  }
+ ],
+ "notes": [
+  "content script ready; page title: Unicorn! · GitHub"
+ ]
+}
