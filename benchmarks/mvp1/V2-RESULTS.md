@@ -48,6 +48,38 @@ close-during 4/4, cancel 4/4, headed normal 4/4. The 10 MB tolerance exceeds the
 by construction; the sharper finding is the +6 MB in-process residual and that 3 headed cycles still held ~71 MB at +20 s
 (release in the 20-30 s bucket, little margin).
 
+## Typed harness rerun (CIB-37, `tools/bench`, raw data `v2-ts-data/`, analysis `analyze_v2_ts.py` -> `v2-ts-data/analysis.txt`)
+Run from the final head of PR #13 by the strict-TypeScript harness (schema v1, provenance recorded in each file: git commit, Chrome 143.0.7499.4, pyright worker
+sha256 prefix, Node, host). A first partial rerun was discarded because its `close_during` mode had a bug (it also emitted `analyzer_done` and waited 3 s before closing, so
+the analysis could finish first); the fixed head is covered by a regression test and the partial data is not used. Zero unreliable samples in every run (a failed measurement is
+never read as zero); every run `outcome: complete`. Cycles 2.. are summarised (cycle 1 is a warm-up outlier). Extension-process = the `renderer+ext` footprint.
+
+| Mode | cycles | extension process: pre / peak / +30 s / +45 s (MB) | whole browser pre -> peak (MB) |
+| --- | --- | --- | --- |
+| control (headless) | 5 | 22 / - / 21 / exits at ~+45 s in 2 of 4 | 236 |
+| normal (headless) | 10 | 22 / 85-88 / 0 (exited) in 6 of 9, 28-29 in 3 of 9 / 0 | 236 -> 301 |
+| close during analysis (headless) | 5 | 22 / 85-86 / 0 in 3 of 4, 28 in 1 of 4 / same | 232 -> 297 |
+| cancel mid-run (headless) | 5 | 22 / 85-87 / 0 in 3 of 4, 29 in 1 of 4 / same | 240 -> 305 |
+| keep-alive (headless; MEASUREMENT-ONLY ping keeps the extension process alive) | 10 | 22-27 / 82-86 / 24-29 / 24-28 | 227 -> 289 |
+| normal (headed) | 5 | 22 / 86-87 / 0 in 3 of 4, 29 in 1 of 4 / 0 | 268 -> 334 |
+| control (headed) | 3 | 22 / - / 21 / exits ~+45 s | 270 |
+
+**Release time (extension-process footprint falls from ~70 MB to <= control + 10 MB = 31 MB, or the process is gone):** observed in 34 of 34 steady cycles
+across all modes by +30 s; by +20 s in only 21 of 34 (normal 7/9, close-during 2/4, cancel 1/4, keep-alive 5/9, headed 1/4). So reclamation is bimodal: some cycles free within 10 s, others hold
+~70 MB until between +20 s and +30 s. With 0 failures in 34 cycles the exact one-sided 95% upper bound on the rate of exceeding 30 s is 8.4%; the 10 s sampling resolution means the true
+release time in the slow cycles is only known to lie in (20, 30] s. This meets "released <= 30 s in >= 9/10 cycles" on this probe but with little margin; it does not establish a product-level result.
+
+**First valid cross-cycle test (keep-alive):** the extension process stayed alive across cycles 3-10 (one process restart between cycles 2 and 3 despite the ping, cause unexplained) with extension-process footprint at +45 s of
+24, 24, 24, 25, 25, 25, 25 (cycles 3-10 summary: flat, +-1 MB, no upward trend), and whole-browser footprint at +45 s flat at 226-227 MB for cycles 5-10. No growth is visible over 8-10 cycles; this does not
+substitute for the 100-cycle navigation criterion, which remains unmeasured, and the ping is a measurement device only (the product must not keep its service worker alive).
+
+**Residual:** after release the in-process footprint sits 2-7 MB above the control's 21 MB (24-29) until the extension process exits; the offscreen-attributable idle residual is therefore bounded by ~7 MB in this probe, not 0.
+
+**Equivalence with the JS harness (PR #8 data):** peak in-process footprint (85-88 vs 85-87 MB), +0 s (70-73 vs 70-73 MB) and the control floor (21-22 MB) agree. Release timing differs between runs (JS headless normal: 27 MB by +20 s in 9 of 9;
+typed headless normal: 2 of 9 still ~72 MB at +20 s) so the two harnesses are consistent on levels and not claimed equal on timing; run-to-run variance in release time is itself a finding. Baselines differ (settled 207 vs 192-221 across runs).
+
+Still NOT demonstrated: 30 MiB idle budget; real-repository analysis; 100 navigation cycles; concurrent tabs; duplicate-analysis prevention; analyzer network isolation; close during initialization/indexing; a product-level service worker lifecycle.
+
 ## NOT demonstrated
 - **No cross-cycle leak test.** The extension process exits and respawns every cycle (new pid), so "215 MB at +45 s in 10/10
   cycles" cannot show absence of leakage across create/close cycles in a live process. A measurement-only keep-alive run is needed.
