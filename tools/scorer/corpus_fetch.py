@@ -107,6 +107,29 @@ def _collision_key(rel: str) -> str:
     return unicodedata.normalize("NFC", rel).casefold()
 
 
+def register_name(files: dict[str, str], dirs: dict[str, str], rel: str) -> None:
+    """Record `rel` or raise `ArchiveRejected` if it collides with an earlier name (O(depth) per name).
+
+    `files` maps collision key -> spelling of every kept file; `dirs` maps collision key -> first spelling of every
+    directory prefix. Collisions are judged after NFC normalisation and case folding, so a tree extracted on a
+    case-insensitive filesystem has the same content and hash as on a case-sensitive one."""
+    key = _collision_key(rel)
+    if key in files:
+        raise ArchiveRejected(f"duplicate or colliding member names: {files[key]!r} and {rel!r}")
+    if key in dirs:
+        raise ArchiveRejected(f"{rel!r} collides with directory {dirs[key]!r} as file versus directory")
+    parts = rel.split("/")
+    for n in range(1, len(parts)):
+        prefix = "/".join(parts[:n])
+        pkey = _collision_key(prefix)
+        if pkey in files:
+            raise ArchiveRejected(f"{rel!r} collides with file {files[pkey]!r} as file versus directory")
+        first = dirs.setdefault(pkey, prefix)
+        if first != prefix:
+            raise ArchiveRejected(f"directory names collide: {first!r} and {prefix!r}")
+    files[key] = rel
+
+
 def extract_kept(tarball: Path, dest: Path, language: str) -> tuple[list[str], list[str]]:
     """Write only regular files that `keep` selects; return (written, skipped_oversize).
 
@@ -116,7 +139,8 @@ def extract_kept(tarball: Path, dest: Path, language: str) -> tuple[list[str], l
     `MAX_FILE_BYTES` is skipped and reported. Content is streamed, never read whole into memory."""
     written: list[str] = []
     skipped: list[str] = []
-    seen: dict[str, str] = {}
+    files: dict[str, str] = {}
+    dirs: dict[str, str] = {}
     total = 0
     with tarfile.open(tarball) as tf:
         for member in tf:
@@ -125,13 +149,7 @@ def extract_kept(tarball: Path, dest: Path, language: str) -> tuple[list[str], l
             rel = safe_relative(member.name)
             if rel is None or not keep(rel, language):
                 continue
-            key = _collision_key(rel)
-            if key in seen:
-                raise ArchiveRejected(f"duplicate or colliding member names: {seen[key]!r} and {rel!r}")
-            for other in seen:
-                if other.startswith(key + "/") or key.startswith(other + "/"):
-                    raise ArchiveRejected(f"{rel!r} collides with {seen[other]!r} as file versus directory")
-            seen[key] = rel
+            register_name(files, dirs, rel)
             if member.size > MAX_FILE_BYTES:
                 skipped.append(rel)
                 continue
@@ -183,14 +201,19 @@ def fetch(
     tree = base / "tree"
     record_path = base / "record.json"
     if record_path.is_file():
-        record: dict[str, Any] = json.loads(record_path.read_text(encoding="utf-8"))
+        try:
+            record: dict[str, Any] = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            raise RuntimeError(f"{record_path} is unreadable ({e}); inspect and remove {base} by hand") from e
         if record.get("tree_hash") != tree_hash(tree, kept_files(tree, language)):
             raise RuntimeError(f"cached tree for {full_name}@{sha} does not match its recorded hash; refusing to reuse it")
         return record
-    if tree.exists():
-        raise RuntimeError(f"{tree} exists without a record (an earlier fetch was interrupted); inspect and remove it by hand")
-    base.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix="staging-", dir=base))
+    if base.exists():
+        raise RuntimeError(f"{base} exists without a record (an earlier fetch was interrupted); inspect and remove it by hand")
+    base.parent.mkdir(parents=True, exist_ok=True)
+    # The whole `<language>` directory (tree + record) is built in a staging directory and renamed into place once, so there
+    # is no crash window between the tree and its record. A SIGKILL can leave a `staging-*` sibling: harmless, remove by hand.
+    staging = Path(tempfile.mkdtemp(prefix="staging-", dir=base.parent))
     try:
         tarball = staging / "src.tar.gz"
         downloader(full_name, sha, tarball)
@@ -198,20 +221,22 @@ def fetch(
         extracted.mkdir()
         _written, skipped = extract_kept(tarball, extracted, language)
         files = kept_files(extracted, language)
-        os.replace(extracted, tree)
-    finally:
+        record = {
+            "full_name": full_name,
+            "sha": sha,
+            "language": language,
+            "files": len(files),
+            "bytes": sum((extracted / r).stat().st_size for r in files),
+            "skipped_oversize": skipped,
+            "tree_hash": tree_hash(extracted, files),
+            "fetched_on": today.isoformat(),
+        }
+        tarball.unlink()
+        _write_json_atomically(staging / "record.json", record)
+        os.replace(staging, base)
+    except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
-    record = {
-        "full_name": full_name,
-        "sha": sha,
-        "language": language,
-        "files": len(files),
-        "bytes": sum((tree / r).stat().st_size for r in files),
-        "skipped_oversize": skipped,
-        "tree_hash": tree_hash(tree, files),
-        "fetched_on": today.isoformat(),
-    }
-    _write_json_atomically(record_path, record)
+        raise
     return record
 
 
@@ -224,12 +249,19 @@ def main(argv: list[str]) -> None:
     frozen = json.loads(Path(args.admitted).read_text(encoding="utf-8"))
     wanted = set(args.only.split(",")) if args.only else None
     today = datetime.datetime.now(datetime.UTC).date()
-    records = [
-        fetch(r["full_name"], r["pinned_sha"], frozen["language"], Path(args.cache), today)
-        for r in frozen["admitted"]
-        if wanted is None or r["full_name"] in wanted
-    ]
+    records: list[dict[str, Any]] = []
+    failed = False
+    for r in frozen["admitted"]:
+        if wanted is not None and r["full_name"] not in wanted:
+            continue
+        try:
+            records.append(fetch(r["full_name"], r["pinned_sha"], frozen["language"], Path(args.cache), today))
+        except (ArchiveRejected, RuntimeError, OSError, ValueError) as e:
+            failed = True
+            records.append({"full_name": r["full_name"], "sha": r["pinned_sha"], "error": str(e)})
     print(json.dumps({"language": frozen["language"], "records": records}, indent=1))
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
