@@ -106,6 +106,12 @@ class TypeScriptFrame(unittest.TestCase):
         with self.assertRaises(ValueError):
             RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "TypeScript")
 
+    def test_unknown_language_is_refused_and_typescript_heldout_too(self) -> None:
+        with self.assertRaises(ValueError):
+            RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "Rust")
+        with self.assertRaises(PermissionError):
+            RepoFrame(self.root, sorted(self.SRC), "o/r", "heldout", "TypeScript", Path("."))
+
     @unittest.skipIf(TS_DIR is None, "TS_MODULE_DIR not set: NOT_RUN (needs a TypeScript 5.x install outside the repository)")
     def test_typescript_frame_has_entries_candidates_and_a_blind_packet(self) -> None:
         rf = RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "TypeScript", Path(self.TS_DIR or "."))
@@ -113,7 +119,7 @@ class TypeScriptFrame(unittest.TestCase):
         f = next(e for e in rf.entries if e["sym_id"].startswith("o/r|a.ts:") and e["k"] >= 2)
         self.assertEqual(rf.candidates(f["sym_id"])["alias_sites"], 0)
         text = json.dumps(make_packet(rf, f["sym_id"], 7, "a" * 40, "t" * 64))
-        for forbidden in ("stratum", '"pi"', "inclusion"):
+        for forbidden in ("stratum", '"pi"', "inclusion", "kind", "flags", "scope"):
             self.assertNotIn(forbidden, text)
 
 

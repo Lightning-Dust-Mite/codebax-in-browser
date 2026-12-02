@@ -13,7 +13,7 @@ receives.
 import argparse
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ from corpus_candidates import ImportGraph, RepoIndex, candidate_sites, packet
 from corpus_classify import classify_all
 from corpus_eligibility import is_excluded, parse_gitattributes
 from corpus_fetch import cache_tree, default_cache, kept_files, tree_hash
-from corpus_py_facts import RepoFacts, py_facts, py_imports
+from corpus_py_facts import py_facts, py_imports
 from corpus_sample import FrameEntry, draw, frame, project, seed_for
 from corpus_ts_run import ts_repo_facts
 
@@ -50,17 +50,20 @@ class RepoFrame:
         self._lines: dict[str, list[str]] = {}
         self.files, self.excluded_files = screen_files(root, files)
         self.graph: ImportGraph | None = None
+        self.facts: Mapping[str, Any]  # the Python and TypeScript extractors share decls, sites and unparsed
         if language == "TypeScript":
             if ts_module_dir is None:
                 raise ValueError("TypeScript frames need ts_module_dir (a TypeScript 5.x node_modules)")
-            self.facts: RepoFacts = ts_repo_facts(root, self.files, ts_module_dir)  # type: ignore[assignment]
-        else:
+            self.facts = ts_repo_facts(root, self.files, ts_module_dir)
+        elif language == "Python":
             self.facts = py_facts(root, self.files)
             imports = []
             for rel in self.files:
                 if rel not in self.facts["unparsed"]:
                     imports += py_imports((root / rel).read_text(encoding="utf-8"), rel)
             self.graph = ImportGraph(imports, self.files)
+        else:
+            raise ValueError(f"unknown language {language!r}")
         self.index = RepoIndex(self.facts["sites"])
         self.strata = classify_all(self.facts["decls"], self.facts["sites"])
         self.decls = {d["sym_id"]: d for d in self.facts["decls"]}
