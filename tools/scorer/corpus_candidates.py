@@ -10,13 +10,17 @@ The packet carries no analyzer output, stratum or inclusion probability (ADR-000
 the repository, the pinned commit, the definition and the candidate sites with a few lines of context. Responses are
 validated strictly so a missing or invented label cannot slip into the corpus.
 
-Known limits (slice 5a): alias closure (`import x as h`, default imports) and constructor `as_class` / `as_init` handling are
-NOT done here; a reference reached only through an alias is a missed candidate and therefore biases recall upward until the
-alias slice lands. High-fan-out symbols (more than `MAX_CANDIDATES`) are flagged, not truncated.
+Python alias closure (`from m import x as h`, followed through re-exports) is built on `py_imports`. Known limits:
+TypeScript alias closure (`import {x as h}`, default imports) and constructor `as_class` / `as_init` handling are NOT done;
+a reference reached only through such an alias is a missed candidate and biases recall upward. `import m as k; k.x` needs no
+closure (the attribute token `x` already matches). Dynamic access (`getattr`, `__all__` string lookups beyond exact entries)
+is out of scope for a candidate superset and must be disclosed.
+High-fan-out symbols (more than `MAX_CANDIDATES`) are flagged, not truncated.
 """
 
 import hashlib
 import json
+import posixpath
 import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -40,6 +44,61 @@ def _is_decl_site(site: Mapping[str, Any], decl: Mapping[str, Any]) -> bool:
     return site["file"] == decl["file"] and site["line"] == decl["line"] and site["col_cp"] == decl["col_cp"]
 
 
+def resolve_module(files: Collection[str], importer: str, module: str, level: int) -> set[str]:
+    """Repository files an import can refer to (a superset: absolute imports match any source-root prefix)."""
+    parts = module.replace(".", "/") if module else ""
+    if level > 0:
+        base = posixpath.dirname(importer)
+        for _ in range(level - 1):
+            base = posixpath.dirname(base)
+        stem = posixpath.join(base, parts) if parts else base
+        wanted = {f"{stem}.py", posixpath.join(stem, "__init__.py")} if parts else {posixpath.join(stem, "__init__.py")}
+        wanted = {w.lstrip("/") for w in wanted}
+        return {f for f in files if f in wanted}
+    if not parts:
+        return set()
+    tails = (f"{parts}.py", f"{parts}/__init__.py")
+    return {f for f in files if any(f == t or f.endswith("/" + t) for t in tails)}
+
+
+class ImportGraph:
+    """`from m import name [as local]` edges resolved once per repository: `(target file, imported name)` to the importers."""
+
+    def __init__(self, imports: Sequence[Mapping[str, Any]], files: Collection[str]) -> None:
+        self.importers: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        self.star_importers: dict[str, list[str]] = defaultdict(list)  # target file -> files doing `from target import *`
+        cache: dict[tuple[str, str, int], set[str]] = {}
+        for r in imports:
+            if r["orig"] is None:
+                continue
+            key = (r["file"], r["module"], r["level"])
+            if key not in cache:
+                cache[key] = resolve_module(files, r["file"], r["module"], r["level"])
+            for target in cache[key]:
+                if r["orig"] == "*":
+                    self.star_importers[target].append(r["file"])
+                else:
+                    self.importers[(target, r["orig"])].append((r["file"], r["local"]))
+
+    def alias_names(self, decl: Mapping[str, Any]) -> set[tuple[str, str]]:
+        """`(file, local name)` pairs, other than the declaration itself, through which a module-level declaration is
+        reachable by `from m import name [as local]` and `from m import *`, followed through re-exports. Same-name imports are
+        not listed: they are already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x`
+        already matches)."""
+        if decl.get("scope") != "module":
+            return set()
+        seen = {(decl["file"], decl["name"])}
+        queue = [(decl["file"], decl["name"])]
+        while queue:
+            file, name = queue.pop()
+            hops = [*self.importers.get((file, name), ()), *((f, name) for f in self.star_importers.get(file, ()))]
+            for hop in hops:
+                if hop not in seen:
+                    seen.add(hop)
+                    queue.append(hop)
+        return {p for p in seen if p[1] != decl["name"]}
+
+
 PRUNABLE_KINDS = frozenset({"variable", "import"})
 UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_binding", "walrus", "class_body", "namespace_member"})
 
@@ -54,22 +113,44 @@ def prunable(decl: Mapping[str, Any]) -> bool:
     return isinstance(scope, list) and decl["kind"] in PRUNABLE_KINDS and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
 
 
-def candidate_sites(decl: Mapping[str, Any], index: RepoIndex) -> dict[str, Any]:
-    """Candidates for `decl`: `{sym_id, k, over_cap, scoped, sites}` with sites sorted by file, line, column.
+def candidate_sites(
+    decl: Mapping[str, Any],
+    index: RepoIndex,
+    graph: ImportGraph | None = None,
+) -> dict[str, Any]:
+    """Candidates for `decl`: `{sym_id, k, over_cap, scoped, pruned_out_of_scope, alias_sites, sites}`, sites sorted by file,
+    line, column. `pruned_out_of_scope` counts name-matching sites cut by scope pruning; `alias_sites` counts sites added
+    through `from m import name as local` aliases (`graph` is built once per repository from `py_imports`).
 
     A prunable declaration (see `prunable`) only has candidates inside its scope span of its own file. The declaration's own
     site is excluded. `over_cap` marks high-fan-out symbols (k above `MAX_CANDIDATES`): they are reported, not truncated."""
     scoped = prunable(decl)
     span: list[int] | None = decl["scope"] if scoped else None
     out: list[Mapping[str, Any]] = []
+    pruned = 0
     for s in index.by_token.get(decl["name"], []):
         if _is_decl_site(s, decl):
             continue
         if span is not None and not (s["file"] == decl["file"] and span[0] <= s["line"] <= span[1]):
+            pruned += 1
             continue
         out.append(s)
+    n_alias = 0
+    for file, local in sorted(graph.alias_names(decl)) if graph is not None else ():
+        for s in index.by_token.get(local, []):
+            if s["file"] == file:
+                out.append(s)
+                n_alias += 1
     out.sort(key=lambda s: (s["file"], s["line"], s["col_cp"]))
-    return {"sym_id": decl["sym_id"], "k": len(out), "over_cap": len(out) > MAX_CANDIDATES, "scoped": scoped, "sites": out}
+    return {
+        "sym_id": decl["sym_id"],
+        "k": len(out),
+        "over_cap": len(out) > MAX_CANDIDATES,
+        "scoped": scoped,
+        "pruned_out_of_scope": pruned,
+        "alias_sites": n_alias,
+        "sites": out,
+    }
 
 
 def packet_id(seed: int, sym_id: str) -> str:
