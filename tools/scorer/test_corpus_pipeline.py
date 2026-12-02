@@ -67,7 +67,8 @@ class Pipeline(unittest.TestCase):
         forced = {**base.strata, victim: "type_level"}
         with mock.patch("corpus_pipeline.classify_all", return_value=forced):
             rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
-        self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level"})
+        self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level", "bodyless_parameter", "object_property"})
+        self.assertEqual(rf.dropped_by_stratum["type_level"], 1)
         self.assertEqual(rf.dropped, 1)
         self.assertNotIn(f"o/r|{victim}", [e["sym_id"] for e in rf.entries])
         self.assertEqual(len(rf.entries), len(base.entries) - 1)
