@@ -166,6 +166,33 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(kinds).toEqual(["attr", "attr"]);
   });
 
+  it("gives declarations a scope: module, function span, or block span for variables", () => {
+    const src = [
+      "const top = 1;", // 1
+      "function f(arg: number) {", // 2
+      "  const inner = arg;", // 3
+      "  if (inner) {", // 4
+      "    const blockLocal = 2;", // 5
+      "  }", // 6
+      "  return inner;", // 7
+      "}", // 8
+      "for (const i of [1]) { top; }", // 9
+      "class K { m(p: string) { return p; } prop = 1; }", // 10
+    ].join("\n");
+    const r = run("k.ts", src);
+    const scope = (n: string) => names(r.decls, n)[0]?.scope;
+    expect(scope("top")).toBe("module");
+    expect(scope("f")).toBe("module");
+    expect(scope("arg")).toEqual([2, 8]);
+    expect(scope("inner")).toEqual([2, 8]);
+    expect(scope("blockLocal")).toEqual([4, 6]);
+    expect(scope("i")).toEqual([9, 9]);
+    expect(scope("K")).toBe("module");
+    expect(scope("m")).toBe("module");
+    expect(scope("prop")).toBe("module");
+    expect(scope("p")).toEqual([10, 10]);
+  });
+
   it("is linear on a long single line and on large files", () => {
     const longLine = `const x = [${Array.from({ length: 4000 }, (_, i) => `n${i}`).join(", ")}];\n`;
     let t0 = Date.now();
