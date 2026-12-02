@@ -1,0 +1,17 @@
+{
+  "name": "@codebax/bench",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Measurement infrastructure for CIB acceptance benchmarks. Never imported by the extension runtime.",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.probe.json --noEmit",
+    "test": "vitest run",
+    "build:probe": "tsc -p tsconfig.probe.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1"
+  }
+}
