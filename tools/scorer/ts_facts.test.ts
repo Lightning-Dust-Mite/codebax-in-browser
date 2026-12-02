@@ -153,6 +153,18 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(names(mts.decls, "g")[0]?.flags).not.toContain("overload");
   });
 
+  it("flags parameters of body-less functions but not of functions with a body", () => {
+    const r = run(
+      "bl.ts",
+      "function ov(a: string): void;\nfunction ov(a: number): void;\nfunction ov(a: any) {}\ndeclare function d(q: number): void;\nclass C { m(z: number) {} abstract n(w: number): void; }\n",
+    );
+    const has = (n: string) => names(r.decls, n).map((d) => d.flags.includes("bodyless_parameter"));
+    expect(has("a")).toEqual([true, true, false]);
+    expect(has("q")).toEqual([true]);
+    expect(has("z")).toEqual([false]);
+    expect(has("w")).toEqual([true]);
+  });
+
   it("covers named function expressions, object literal properties, export * as and qualified type names", () => {
     const r = run(
       "g.ts",
