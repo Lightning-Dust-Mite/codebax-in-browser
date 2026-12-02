@@ -2,17 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { cpCol, u16Col, tokenColumns, candidates } from "./pos.mjs";
 const require = createRequire(process.env.TS_FROM ?? import.meta.url);
 const ts = require("typescript");
 const fx = path.resolve(process.argv[2]);
 const labels = JSON.parse(fs.readFileSync(path.join(fx, "labels.json"), "utf8"));
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const cpCol = (text, u16) => [...text.slice(0, u16)].length;
-const u16Col = (text, cp) => [...text].slice(0, cp).join("").length;
 function resolveLoc(loc) {
   const text = fs.readFileSync(path.join(fx, loc.file), "utf8").split("\n")[loc.line - 1];
-  const re = new RegExp("(?<![\\w$])" + esc(loc.token) + "(?![\\w$])", "g");
-  const hits = [...text.matchAll(re)].map((m) => cpCol(text, m.index));
+  const hits = tokenColumns(text, loc.token);
   return `${loc.file}:${loc.line}:${hits[loc.nth]}`;
 }
 const roots = {};
@@ -51,8 +48,7 @@ for (const [proj, syms] of Object.entries(roots)) {
       const [f, l, c] = o.split(/:(?=\d+:\d+$)/).flatMap((x, i) => (i ? x.split(":") : [x]));
       const file = path.join(fx, f);
       const defs = ls.getDefinitionAtPosition(file, toPos(file, +l - 1, +c));
-      const cands = [...new Set((defs ?? []).map((x) => toStr(x.fileName, x.textSpan.start)))]; // dedupe identical locations, keep ALL candidates
-      res.definitions[o] = !cands.length ? null : cands.length === 1 ? cands[0] : cands;
+      res.definitions[o] = candidates((defs ?? []).map((x) => toStr(x.fileName, x.textSpan.start))); // dedupe identical locations, keep ALL candidates
     }
     const [f, l, c] = d.split(/:(?=\d+:\d+$)/).flatMap((x, i) => (i ? x.split(":") : [x]));
     const file = path.join(fx, f);
