@@ -1,6 +1,6 @@
 {
  "nativeVersion": "1.1.415",
- "browserDist": "/Users/bryantliu/.cache/codebax-toolchain/out/pyright-cib22",
+ "browserDist": "~/.cache/codebax-toolchain/out/pyright-cib22",
  "repos": [
   {
    "repo": "karpathy/nanochat",
