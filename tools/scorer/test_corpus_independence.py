@@ -33,10 +33,14 @@ EXEMPT = {
     "corpus_query": "GitHub search ranking via `gh` (subprocess)",
     "corpus_eligibility_run": "runs scc and `gh` to measure repositories (subprocess)",
     "corpus_fetch": "downloads and extracts pinned tarballs",
+    "corpus_ts_run": "launches `node` to run the TypeScript fact extractor (subprocess); parses text only",
 }
 # A blind module may use these names of an exempt module and nothing else of it (the exempt module reaches `subprocess` itself:
 # `corpus_fetch` imports the downloader of `corpus_eligibility_run`), so the check is by imported NAME, not by module.
-ALLOWED_FROM_EXEMPT = {"corpus_fetch": {"cache_tree", "default_cache", "kept_files", "tree_hash"}}
+ALLOWED_FROM_EXEMPT = {
+    "corpus_fetch": {"cache_tree", "default_cache", "kept_files", "tree_hash"},
+    "corpus_ts_run": {"ts_repo_facts"},
+}
 BANNED = {
     "lsp_eval",
     "ts_eval",
@@ -100,7 +104,10 @@ class Independence(unittest.TestCase):
     def test_the_policy_itself_is_pinned(self) -> None:
         # The detector tests iterate BANNED, so shrinking it would weaken them silently: pin the minimum and the allow-list.
         self.assertLessEqual({"lsp_eval", "ts_eval", "score", "subprocess", "pyright"}, BANNED)
-        self.assertEqual(ALLOWED_FROM_EXEMPT, {"corpus_fetch": {"cache_tree", "default_cache", "kept_files", "tree_hash"}})
+        self.assertEqual(
+            ALLOWED_FROM_EXEMPT,
+            {"corpus_fetch": {"cache_tree", "default_cache", "kept_files", "tree_hash"}, "corpus_ts_run": {"ts_repo_facts"}},
+        )
 
     def test_the_allow_list_check_rejects_unlisted_names_of_exempt_modules(self) -> None:
         import tempfile

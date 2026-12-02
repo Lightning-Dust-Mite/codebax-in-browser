@@ -48,8 +48,10 @@ jobs:
       - name: Scorer unit tests (Python)
         run: |
           test -f tools/scorer/test_score.py || { echo "::error::tools/scorer/test_score.py is missing"; exit 1; }
+          npm install --prefix "$RUNNER_TEMP/ts" --no-audit --no-fund --ignore-scripts typescript@5.9.3
+          export TS_MODULE_DIR="$RUNNER_TEMP/ts/node_modules"
           cd tools/scorer
-          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score test_stats test_corpus_split test_corpus_query test_corpus_eligibility test_corpus_admit test_corpus_fetch test_corpus_py_facts test_corpus_classify test_corpus_candidates test_corpus_candidate_stats test_corpus_sample test_corpus_independence test_corpus_pipeline test_corpus_labels
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score test_stats test_corpus_split test_corpus_query test_corpus_eligibility test_corpus_admit test_corpus_fetch test_corpus_py_facts test_corpus_classify test_corpus_candidates test_corpus_candidate_stats test_corpus_sample test_corpus_independence test_corpus_pipeline test_corpus_labels test_corpus_ts_run
 
       - name: Python lint and types (ruff, pyright; pinned versions)
         run: |
