@@ -1,0 +1,1728 @@
+{
+ "schemaVersion": 1,
+ "mode": "control",
+ "cycles": 3,
+ "headed": true,
+ "outcome": "complete",
+ "provenance": {
+  "harness": "@codebax/bench run-v2.ts",
+  "gitCommit": "976ee5a47618fd1f8d7967e30a894ede9b5f1a1e",
+  "chromeVersion": "Google Chrome for Testing 143.0.7499.4",
+  "pyrightBuild": "sha256:3b5174c4055e55a7",
+  "nodeVersion": "v24.20.0",
+  "host": {
+   "arch": "x64",
+   "cpu": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "cores": 12,
+   "memGb": 16,
+   "os": "15.7.9"
+  }
+ },
+ "settle": {
+  "settled": true,
+  "unreliableSamples": 0
+ },
+ "events": [
+  {
+   "tMs": 1915.7914230000001,
+   "name": "installed",
+   "cycle": 0,
+   "params": {}
+  },
+  {
+   "tMs": 95306.78285,
+   "name": "cycle_start",
+   "cycle": 1,
+   "params": {}
+  },
+  {
+   "tMs": 120614.058096,
+   "name": "closed",
+   "cycle": 1,
+   "params": {}
+  },
+  {
+   "tMs": 192761.635354,
+   "name": "cycle_start",
+   "cycle": 2,
+   "params": {}
+  },
+  {
+   "tMs": 222621.76424299998,
+   "name": "closed",
+   "cycle": 2,
+   "params": {}
+  },
+  {
+   "tMs": 294812.700425,
+   "name": "cycle_start",
+   "cycle": 3,
+   "params": {}
+  },
+  {
+   "tMs": 311170.193673,
+   "name": "closed",
+   "cycle": 3,
+   "params": {}
+  },
+  {
+   "tMs": 383311.107603,
+   "name": "finished",
+   "cycle": 0,
+   "params": {}
+  }
+ ],
+ "samples": [
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 2366.717372,
+   "durMs": 1393.5813709999998,
+   "mb": 281,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 56
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 102
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5464,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    },
+    {
+     "pid": 5465,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 13762.214328,
+   "durMs": 1595.572361999999,
+   "mb": 290,
+   "okCount": 9,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 57
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 90
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5464,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    },
+    {
+     "pid": 5465,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 25358.378779000002,
+   "durMs": 1573.141370999998,
+   "mb": 267,
+   "okCount": 9,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 57
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 70
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5464,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5465,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 36933.600232000004,
+   "durMs": 1365.0797600000005,
+   "mb": 247,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 58
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 70
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5465,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 48299.102389,
+   "durMs": 1346.5523509999985,
+   "mb": 247,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 58
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 70
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5465,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 59646.644987,
+   "durMs": 1196.7554349999991,
+   "mb": 226,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 58
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 70
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 21
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 23
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 70844.60106,
+   "durMs": 1177.710844000001,
+   "mb": 248,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 82022.962186,
+   "durMs": 1149.5635289999918,
+   "mb": 248,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "settle",
+   "cycle": 0,
+   "tStartMs": 93173.738056,
+   "durMs": 1216.2302449999988,
+   "mb": 248,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "baseline_settled",
+   "cycle": 0,
+   "tStartMs": 94390.149072,
+   "durMs": 1336.6661199999944,
+   "mb": 270,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    }
+   ]
+  },
+  {
+   "name": "pre",
+   "cycle": 1,
+   "tStartMs": 95757.488247,
+   "durMs": 1380.3815049999976,
+   "mb": 270,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    }
+   ]
+  },
+  {
+   "name": "post_+0s",
+   "cycle": 1,
+   "tStartMs": 121066.601116,
+   "durMs": 1414.2416490000032,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+10s",
+   "cycle": 1,
+   "tStartMs": 131064.95765200001,
+   "durMs": 1388.7942719999992,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+20s",
+   "cycle": 1,
+   "tStartMs": 141066.072471,
+   "durMs": 1367.459423000022,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+30s",
+   "cycle": 1,
+   "tStartMs": 151066.580674,
+   "durMs": 1375.1796930000128,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 7895,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+45s",
+   "cycle": 1,
+   "tStartMs": 166067.278003,
+   "durMs": 1157.529376999999,
+   "mb": 248,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "pre",
+   "cycle": 2,
+   "tStartMs": 193212.282367,
+   "durMs": 1362.7482399999863,
+   "mb": 270,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 10284,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    }
+   ]
+  },
+  {
+   "name": "post_+0s",
+   "cycle": 2,
+   "tStartMs": 223072.957438,
+   "durMs": 1393.2779069999815,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 10284,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+10s",
+   "cycle": 2,
+   "tStartMs": 233073.281808,
+   "durMs": 1400.7620600000082,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 10284,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+20s",
+   "cycle": 2,
+   "tStartMs": 243072.248875,
+   "durMs": 1406.796140999999,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 10284,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+30s",
+   "cycle": 2,
+   "tStartMs": 253073.10665,
+   "durMs": 1362.4776230000134,
+   "mb": 269,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 10284,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+45s",
+   "cycle": 2,
+   "tStartMs": 268072.992697,
+   "durMs": 1164.178888000024,
+   "mb": 248,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  },
+  {
+   "name": "pre",
+   "cycle": 3,
+   "tStartMs": 295263.345841,
+   "durMs": 1354.0313830000232,
+   "mb": 270,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 69
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 12494,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 22
+    }
+   ]
+  },
+  {
+   "name": "post_+0s",
+   "cycle": 3,
+   "tStartMs": 311622.63168,
+   "durMs": 1407.0778750000172,
+   "mb": 266,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 66
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 12494,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+10s",
+   "cycle": 3,
+   "tStartMs": 321623.684678,
+   "durMs": 1347.1933239999926,
+   "mb": 266,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 66
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 12494,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+20s",
+   "cycle": 3,
+   "tStartMs": 331622.230982,
+   "durMs": 1382.9768719999702,
+   "mb": 266,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 66
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 12494,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+30s",
+   "cycle": 3,
+   "tStartMs": 341622.258842,
+   "durMs": 1381.4681830000482,
+   "mb": 266,
+   "okCount": 8,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 66
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 12494,
+     "kind": "renderer+ext",
+     "status": "ok",
+     "mb": 21
+    }
+   ]
+  },
+  {
+   "name": "post_+45s",
+   "cycle": 3,
+   "tStartMs": 356622.206481,
+   "durMs": 1219.3028049999848,
+   "mb": 245,
+   "okCount": 7,
+   "exitedCount": 0,
+   "failedCount": 0,
+   "procs": [
+    {
+     "pid": 5449,
+     "kind": "browser",
+     "status": "ok",
+     "mb": 81
+    },
+    {
+     "pid": 5458,
+     "kind": "gpu-process",
+     "status": "ok",
+     "mb": 66
+    },
+    {
+     "pid": 5459,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 20
+    },
+    {
+     "pid": 5460,
+     "kind": "utility",
+     "status": "ok",
+     "mb": 16
+    },
+    {
+     "pid": 5462,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    },
+    {
+     "pid": 5463,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 24
+    },
+    {
+     "pid": 5643,
+     "kind": "renderer",
+     "status": "ok",
+     "mb": 19
+    }
+   ]
+  }
+ ],
+ "cleanupFailures": []
+}
