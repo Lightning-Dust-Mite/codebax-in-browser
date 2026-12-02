@@ -36,9 +36,20 @@ async function load(mode: string, collectorReady = true): Promise<Harness> {
       sendMessage: async () => undefined,
       getPlatformInfo: async () => ({}),
       onInstalled: { addListener: () => undefined },
-      onMessage: { addListener: (cb: typeof onMessage) => void (onMessage = cb) },
+      onMessage: {
+        addListener: (cb: typeof onMessage) => {
+          onMessage = cb;
+        },
+      },
     },
-    alarms: { create: () => undefined, onAlarm: { addListener: (cb: Listener) => void (alarm = cb) } },
+    alarms: {
+      create: () => undefined,
+      onAlarm: {
+        addListener: (cb: Listener) => {
+          alarm = cb;
+        },
+      },
+    },
     offscreen: {
       createDocument: async () => undefined,
       closeDocument: async () => {
