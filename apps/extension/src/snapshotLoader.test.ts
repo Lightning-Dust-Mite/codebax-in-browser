@@ -96,18 +96,71 @@ describe("loadSnapshot", () => {
     });
   });
 
-  it("does not read the archive when the download was refused", async () => {
-    let read = false;
-    const out = await loadSnapshot("o", "r", SHA, {
-      fetch: { fetchFn: reply(null, 404) },
-      tar: {
-        accept: () => {
-          read = true;
-          return true;
-        },
-      },
+  it("reports an abort during extraction as a failed load, not an empty repository", async () => {
+    const gz = await gzipTar(entry("r-abc/a.py", "1"));
+    const controller = new AbortController();
+    const inner = reply(gz);
+    // the response arrives, then the caller cancels before the archive is read
+    const fetchFn = (async (...args: Parameters<typeof fetch>) => {
+      const res = await inner(...args);
+      controller.abort();
+      return res;
+    }) as typeof fetch;
+    const out = await loadSnapshot("o", "r", SHA, { fetch: { fetchFn }, signal: controller.signal });
+    expect(out).toEqual({ ok: false, reason: "aborted" });
+  });
+
+  it("reports a streamed overflow of the compressed cap as too-large, not as a corrupt archive", async () => {
+    const gz = await gzipTar(entry("r-abc/a.py", "x".repeat(4000)));
+    const out = await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: reply(gz), maxCompressedBytes: 50 } });
+    expect(out).toEqual({ ok: false, reason: "too-large" });
+  });
+
+  it("keeps a truncated archive visible as an incomplete read", async () => {
+    const gz = await gzipTar(entry("r-abc/a.py", "x".repeat(4000)));
+    const out = await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: reply(gz.subarray(0, gz.length - 12)) } });
+    if (!out.ok) throw new Error(out.reason);
+    expect(out.coverage.complete).toBe(false);
+  });
+
+  it("maps a declared oversize, an off-list final URL and a retry delay", async () => {
+    const big = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(new Blob([new Uint8Array(4)]), {
+        status: 200,
+        headers: { "content-length": "999999999" },
+      });
+      Object.defineProperty(res, "url", { value: String(input) });
+      return res;
+    }) as typeof fetch;
+    expect(await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: big } })).toEqual({ ok: false, reason: "too-large" });
+    const off = (async () => {
+      const res = new Response(new Blob([new Uint8Array(4)]), { status: 200 });
+      Object.defineProperty(res, "url", { value: "https://evil.example/x" });
+      return res;
+    }) as typeof fetch;
+    expect(await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: off } })).toEqual({
+      ok: false,
+      reason: "off-allowlist",
     });
-    expect(out.ok).toBe(false);
-    expect(read).toBe(false);
+    const limited = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(null, { status: 429, headers: { "retry-after": "7" } });
+      Object.defineProperty(res, "url", { value: String(input) });
+      return res;
+    }) as typeof fetch;
+    expect(await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: limited } })).toEqual({
+      ok: false,
+      reason: "rate-limited",
+      retryAfterMs: 7000,
+    });
+  });
+
+  it("maps a non-abort fetch failure to network-error", async () => {
+    const down = (async () => {
+      throw new TypeError("offline");
+    }) as unknown as typeof fetch;
+    expect(await loadSnapshot("o", "r", SHA, { fetch: { fetchFn: down } })).toEqual({
+      ok: false,
+      reason: "network-error",
+    });
   });
 });
