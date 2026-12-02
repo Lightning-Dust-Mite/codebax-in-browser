@@ -83,6 +83,10 @@ describe("lintManifest", () => {
     expect(lint(good, `${GOOD_BUNDLE}new Function("1")`).join()).toContain("eval");
     expect(lint(good, `${GOOD_BUNDLE}fetch("x")`).join()).toContain("network");
   });
+  it("rejects node: modules and tooling paths in the bundle (CIB-40)", () => {
+    expect(lint(good, `${GOOD_BUNDLE}import x from "node:fs"`).join()).toContain("node: module");
+    expect(lint(good, `${GOOD_BUNDLE}var p="tools/bench/x"`).join()).toContain("tooling paths");
+  });
   it("reports an unreadable declared bundle instead of passing", () => {
     const errs = lintManifest(good, () => {
       throw new Error("ENOENT");
