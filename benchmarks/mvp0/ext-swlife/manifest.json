@@ -1,6 +1,15 @@
 {
-  "manifest_version": 3, "name": "cbx-sw-lifetime-probe", "version": "0.0.1",
-  "description": "Throwaway MVP0 probe: does the MV3 service worker terminate when idle? Not the product.",
-  "background": { "service_worker": "sw.js" },
-  "host_permissions": ["http://127.0.0.1/*"], "permissions": ["storage"]
+  "manifest_version": 3,
+  "name": "cbx-sw-lifetime-probe",
+  "version": "0.0.1",
+  "description": "Throwaway MVP0 probe: does the MV3 service worker terminate when idle? Throwaway measurement probe: do not install outside the harness.",
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "permissions": [
+    "storage"
+  ]
 }

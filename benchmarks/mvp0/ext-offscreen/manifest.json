@@ -1,7 +1,15 @@
 {
-  "manifest_version": 3, "name": "cbx-offscreen-probe", "version": "0.0.1",
-  "description": "Throwaway MVP0 probe: analyzer worker inside an offscreen document, RSS before/after closeDocument. Not the product.",
-  "background": { "service_worker": "sw.js" },
-  "permissions": ["offscreen"],
-  "host_permissions": ["http://127.0.0.1/*"]
+  "manifest_version": 3,
+  "name": "cbx-offscreen-probe",
+  "version": "0.0.1",
+  "description": "Throwaway MVP0 probe: analyzer worker inside an offscreen document, RSS before/after closeDocument. Throwaway measurement probe: do not install outside the harness.",
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "permissions": [
+    "offscreen"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ]
 }

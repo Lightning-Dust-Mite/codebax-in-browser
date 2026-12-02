@@ -1,8 +1,26 @@
 {
-  "manifest_version": 3, "name": "cbx-coldclick-probe", "version": "0.0.1",
-  "description": "Throwaway MVP0 probe: content-script -> service-worker -> IndexedDB definition lookup, warm vs cold service worker. Not the product.",
-  "background": { "service_worker": "sw.js" },
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1/*"],
-  "content_scripts": [{ "matches": ["http://127.0.0.1/page*"], "js": ["cs.js"], "run_at": "document_idle" }]
+  "manifest_version": 3,
+  "name": "cbx-coldclick-probe",
+  "version": "0.0.1",
+  "description": "Throwaway MVP0 probe: content-script -> service-worker -> IndexedDB definition lookup, warm vs cold service worker. Throwaway measurement probe: do not install outside the harness.",
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/page*"
+      ],
+      "js": [
+        "cs.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
