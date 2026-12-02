@@ -1,77 +1,172 @@
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
-from score import resolve, score
+from lsp_eval import from_u16, u16
+from score import resolve, score, validate_labels
 
-FIX = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "semantic"
-LABELS = json.loads((FIX / "labels.json").read_text(encoding="utf-8"))
+REAL = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "semantic"
+
+# Synthetic mini corpus with hand-computed expectations (independent of the real fixtures).
+SRC = "def f(x):\n    return x\n\n\nf(1)\nf(2)\nf(3)\n"
+#        line1 def f   | line5..7 are the three usages of f
+LABELS = {
+    "symbols": [
+        {"id": "s.f", "lang": "py", "split": "dev",
+         "def": {"file": "m.py", "line": 1, "token": "f", "nth": 0},
+         "refs": [{"file": "m.py", "line": 5, "token": "f", "nth": 0},
+                  {"file": "m.py", "line": 6, "token": "f", "nth": 0},
+                  {"file": "m.py", "line": 7, "token": "f", "nth": 0}]},
+        {"id": "s.x", "lang": "ts", "split": "heldout",
+         "def": {"file": "m.py", "line": 1, "token": "x", "nth": 0},
+         "refs": [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]},
+    ]
+}
+D, R5, R6, R7 = "m.py:1:4", "m.py:5:0", "m.py:6:0", "m.py:7:0"
+XD, XR = "m.py:1:6", "m.py:2:11"
 
 
-def perfect():
-    res = {}
-    for s in LABELS["symbols"]:
-        d = resolve(FIX, s["def"])
-        occ = [d] + [resolve(FIX, r) for r in s["refs"]]
-        res[s["id"]] = {"definitions": {o: d for o in occ}, "references": occ[1:]}
-    return res
+class MiniCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "m.py").write_text(SRC, encoding="utf-8")
+        self.addCleanup(self.tmp.cleanup)
 
+    def run_score(self, results, **kw):
+        return score(self.root, LABELS, results, **kw)
 
-class ScorerTest(unittest.TestCase):
-    def test_labels_resolve_to_real_tokens(self):
-        for s in LABELS["symbols"]:
-            for loc in [s["def"], *s["refs"]]:
-                resolve(FIX, loc)
+    def test_label_positions_are_what_the_tests_assume(self):
+        self.assertEqual(resolve(self.root, LABELS["symbols"][0]["def"]), D)
+        self.assertEqual(resolve(self.root, LABELS["symbols"][0]["refs"][2]), R7)
 
-    def test_perfect(self):
-        r = score(FIX, LABELS, perfect())
-        self.assertEqual(r["def_precision"], 1.0)
-        self.assertEqual(r["ref_recall"], 1.0)
-        self.assertEqual(r["ref_precision"], 1.0)
+    def test_exact_counts_all_correct(self):
+        r = self.run_score({"s.f": {"definitions": {R5: D, R6: D, R7: D}, "references": [R5, R6, R7]}}, lang="py")
+        self.assertEqual((r["def_total"], r["def_correct"], r["def_wrong"], r["def_unresolved"]), (3, 3, 0, 0))
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 0, 0))
+        self.assertEqual((r["def_precision"], r["def_coverage"], r["ref_precision"], r["ref_recall"]), (1.0, 1.0, 1.0, 1.0))
 
-    def test_name_match_shadowing_is_penalized(self):
-        res = perfect()
-        s = next(x for x in LABELS["symbols"] if x["id"] == "py.shadowing.param_value")
-        g = next(x for x in LABELS["symbols"] if x["id"] == "py.shadowing.global_value")
-        gdef = resolve(FIX, g["def"])
-        for o in res[s["id"]]["definitions"]:
-            res[s["id"]]["definitions"][o] = gdef
-        r = score(FIX, LABELS, res)
-        self.assertLess(r["def_precision"], 1.0)
+    def test_wrong_definition_lowers_precision_exactly(self):
+        r = self.run_score({"s.f": {"definitions": {R5: D, R6: "m.py:9:9", R7: D}, "references": [R5, R6, R7]}}, lang="py")
+        self.assertEqual((r["def_correct"], r["def_wrong"]), (2, 1))
+        self.assertAlmostEqual(r["def_precision"], 2 / 3)
+        self.assertEqual(r["per_symbol"]["s.f"]["wrong_defs"], [{"at": R6, "got": ["m.py:9:9"]}])
 
     def test_abstention_lowers_coverage_not_precision(self):
-        res = perfect()
-        for v in res["ts.reexport.util"]["definitions"]:
-            res["ts.reexport.util"]["definitions"][v] = None
-        r = score(FIX, LABELS, res)
+        r = self.run_score({"s.f": {"definitions": {R5: D, R6: None, R7: None}, "references": [R5, R6, R7]}}, lang="py")
+        self.assertEqual((r["def_correct"], r["def_wrong"], r["def_unresolved"]), (1, 0, 2))
         self.assertEqual(r["def_precision"], 1.0)
-        self.assertLess(r["def_coverage"], 1.0)
+        self.assertAlmostEqual(r["def_coverage"], 1 / 3)
 
-    def test_alternatives_accept_overload_decls(self):
-        res = perfect()
-        s = next(x for x in LABELS["symbols"] if x["id"] == "ts.generics.over")
-        alt = resolve(FIX, s["def_alternatives"][0])
-        for o in res[s["id"]]["definitions"]:
-            res[s["id"]]["definitions"][o] = alt
-        self.assertEqual(score(FIX, LABELS, res)["def_wrong"], 0)
+    def test_declaration_echo_earns_no_credit(self):
+        r = self.run_score({"s.f": {"definitions": {D: D}, "references": []}}, lang="py")
+        self.assertEqual((r["def_total"], r["def_correct"], r["decl_echo_correct"]), (3, 0, 1))
+        self.assertEqual(r["status"]["def_precision"], "NO_ANSWERS")
+
+    def test_candidate_list_is_correct_only_if_every_candidate_is_accepted(self):
+        labels = json.loads(json.dumps(LABELS))
+        labels["symbols"][0]["def_alternatives"] = [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]
+        alt = "m.py:2:11"
+        good = score(self.root, labels, {"s.f": {"definitions": {R5: [D, alt, D]}}}, lang="py")  # dedupe too
+        self.assertEqual((good["def_correct"], good["def_wrong"]), (1, 0))
+        bad = score(self.root, labels, {"s.f": {"definitions": {R5: [D, "m.py:9:9"]}}}, lang="py")
+        self.assertEqual((bad["def_correct"], bad["def_wrong"]), (0, 1))
+
+    def test_legacy_ambiguous_string_is_wrong_not_free(self):
+        r = self.run_score({"s.f": {"definitions": {R5: "ambiguous"}}}, lang="py")
+        self.assertEqual((r["def_wrong"], r["def_ambiguous_unjudged"]), (1, 1))
+
+    def test_alternative_not_listed_is_wrong_and_implementation_not_accepted(self):
+        labels = json.loads(json.dumps(LABELS))
+        labels["symbols"][0]["def_alternatives"] = [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]
+        r = score(self.root, labels, {"s.f": {"definitions": {R5: "m.py:6:0"}}}, lang="py")  # some other overload/impl
+        self.assertEqual(r["def_wrong"], 1)
+
+    def test_reference_false_positive_and_false_negative_exact(self):
+        r = self.run_score({"s.f": {"references": [R5, "m.py:3:0"]}}, lang="py")
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (1, 1, 2))
+        self.assertAlmostEqual(r["ref_precision"], 0.5)
+        self.assertAlmostEqual(r["ref_recall"], 1 / 3)
+        self.assertEqual(r["per_symbol"]["s.f"]["false_positives"], ["m.py:3:0"])
 
     def test_optional_refs_are_neutral(self):
-        res = perfect()
-        s = next(x for x in LABELS["symbols"] if x["id"] == "py.inherit.Base_run")
-        res[s["id"]]["references"] = res[s["id"]]["references"] + [resolve(FIX, s["optional_refs"][0])]
-        self.assertEqual(score(FIX, LABELS, res)["ref_fp"], 0)
+        labels = json.loads(json.dumps(LABELS))
+        labels["symbols"][0]["optional_refs"] = [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]
+        r = score(self.root, labels, {"s.f": {"references": [R5, R6, R7, "m.py:2:11"]}}, lang="py")
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 0, 0))
 
-    def test_split_filter(self):
-        held = score(FIX, LABELS, perfect(), split="heldout")
-        dev = score(FIX, LABELS, perfect(), split="dev")
-        self.assertEqual(held["def_total"] + dev["def_total"], score(FIX, LABELS, perfect())["def_total"])
-        self.assertGreater(held["def_total"], 0)
+    def test_missing_symbol_result_counts_everything_missed(self):
+        r = self.run_score({}, lang="py")
+        self.assertEqual((r["def_unresolved"], r["ref_fn"], r["ref_missing_symbols"]), (3, 3, 1))
+        self.assertEqual(r["status"]["ref_precision"], "NO_ANSWERS")
 
-    def test_missing_refs_counts_false_negatives(self):
-        res = perfect()
-        res["ts.reexport.util2"]["references"] = None
-        r = score(FIX, LABELS, res)
-        self.assertLess(r["ref_recall"], 1.0)
+    def test_lang_and_split_filters(self):
+        self.assertEqual(self.run_score({}, lang="ts")["def_total"], 1)
+        self.assertEqual(self.run_score({}, split="dev")["def_total"], 3)
+        self.assertEqual(self.run_score({}, split="heldout")["def_total"], 1)
+        self.assertEqual(self.run_score({})["def_total"], 4)
+        with self.assertRaises(ValueError):
+            self.run_score({}, split="bogus")
+
+    def test_invalid_labels_fail_loudly(self):
+        bad_split = json.loads(json.dumps(LABELS)); bad_split["symbols"][0]["split"] = "held-out"
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, bad_split)
+        missing_split = json.loads(json.dumps(LABELS)); del missing_split["symbols"][0]["split"]
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, missing_split)
+        overlap = json.loads(json.dumps(LABELS))
+        overlap["symbols"][0]["optional_refs"] = [overlap["symbols"][0]["refs"][0]]
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, overlap)
+        dup = json.loads(json.dumps(LABELS)); dup["symbols"].append(dup["symbols"][0])
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, dup)
+
+
+class Utf16Conversion(unittest.TestCase):
+    def test_astral_characters_take_two_utf16_units(self):
+        line = 'print("😀", größe)'
+        cp = line.index("größe")
+        self.assertEqual(u16(line, cp), cp + 1)
+        self.assertEqual(from_u16(line, u16(line, cp)), cp)
+
+    def test_bmp_text_is_unchanged(self):
+        line = "名前 = größe"
+        self.assertEqual(u16(line, 5), 5)
+        self.assertEqual(from_u16(line, 5), 5)
+
+    def test_emoji_fixture_columns_match_labels(self):
+        text = (REAL / "py" / "uni" / "m.py").read_text(encoding="utf-8").split("\n")[8]
+        cp = text.index("größe")
+        self.assertEqual(u16(text, cp), cp + 1)  # one astral char before the token
+        labels = json.loads((REAL / "labels.json").read_text(encoding="utf-8"))
+        sym = next(s for s in labels["symbols"] if s["id"] == "py.uni.grosse_global")
+        self.assertEqual(resolve(REAL, sym["refs"][0]), f"py/uni/m.py:9:{cp}")
+
+
+class RealCorpus(unittest.TestCase):
+    """Sanity of the committed corpus, not of any analyzer."""
+
+    def setUp(self):
+        self.labels = json.loads((REAL / "labels.json").read_text(encoding="utf-8"))
+
+    def test_labels_validate_and_resolve(self):
+        validate_labels(REAL, self.labels)
+
+    def test_perfect_predictions_score_one_with_no_free_echo(self):
+        res = {}
+        for s in self.labels["symbols"]:
+            d = resolve(REAL, s["def"])
+            refs = [resolve(REAL, r) for r in s["refs"]]
+            res[s["id"]] = {"definitions": {o: d for o in refs}, "references": refs}
+        r = score(REAL, self.labels, res)
+        self.assertEqual(r["def_precision"], 1.0)
+        self.assertEqual(r["def_coverage"], 1.0)
+        self.assertEqual(r["ref_recall"], 1.0)
+        self.assertEqual(r["ref_fp"], 0)
+        self.assertEqual(r["decl_echo_correct"], 0)
 
 
 if __name__ == "__main__":

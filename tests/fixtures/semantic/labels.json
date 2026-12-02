@@ -118,9 +118,29 @@
           "nth": 0
         }
       ],
-      "alias_refs_note": "h alias in __init__.py and other.py:6 refer to the same function",
       "refs_note": "__init__.py:3 is the string entry in __all__ (a legitimate reference by Python semantics)",
-      "split": "dev"
+      "split": "dev",
+      "optional_refs": [
+        {
+          "file": "py/pkg_imports/app/__init__.py",
+          "line": 1,
+          "token": "h",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/other.py",
+          "line": 1,
+          "token": "h",
+          "nth": 0
+        },
+        {
+          "file": "py/pkg_imports/app/other.py",
+          "line": 6,
+          "token": "h",
+          "nth": 0
+        }
+      ],
+      "note": "alias `h` (from .util import helper as h) is an optional reference: analyzers may or may not report alias uses"
     },
     {
       "id": "ts.shadowing.param_value",
@@ -226,7 +246,8 @@
           "nth": 0
         }
       ],
-      "split": "dev"
+      "split": "dev",
+      "note": "alias tokens (`renamed` in export/import specifiers and uses) are expected to resolve THROUGH the alias to the original declaration a.ts:1; stopping at the alias site is counted wrong"
     },
     {
       "id": "ts.reexport.util2",
@@ -395,7 +416,7 @@
           "nth": 0
         }
       ],
-      "note": "overloads: any declaration of the overload set is a correct definition"
+      "note": "overloads: every declaration of the overloaded symbol (the @overload signatures AND the implementation) is accepted for a call, because pyright returns all of them (measured); this cannot test which overload a call binds to"
     },
     {
       "id": "py.decor.property_size",
@@ -651,7 +672,8 @@
           "token": "over",
           "nth": 0
         }
-      ]
+      ],
+      "note": "overloads: every declaration of the overloaded symbol (overload signatures AND implementation) is accepted; TS references include the implementation signature (measured); cannot test overload binding"
     },
     {
       "id": "ts.generics.b",
@@ -825,5 +847,11 @@
       ]
     }
   ],
-  "policy": "dev symbols may be used to tune adapters; heldout symbols labeled before any analyzer ran on them; any heldout label edit must be recorded in CORRECTIONS.md with justification"
+  "policy": "dev symbols may be used to tune adapters; heldout symbols labeled before any analyzer ran on them; any heldout label edit must be recorded in CORRECTIONS.md with justification",
+  "conventions": {
+    "alias_tokens": "definition queries on import/export alias names resolve through to the original declaration",
+    "overloads": "a call may resolve to any declaration of the overloaded symbol (signatures and implementation; measured: pyright and the TS service return them all). The scorer therefore cannot test which overload a call binds to; that needs a per-occurrence accept list (future)",
+    "declaration_occurrence": "excluded from definition metrics (echo is free)",
+    "text_mentions": "docstring/comment/string mentions are never references, except Python __all__ entries which name module attributes"
+  }
 }
