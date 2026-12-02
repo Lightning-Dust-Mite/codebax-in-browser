@@ -1,0 +1,1 @@
+{"packet_id":"e17c7303751f71c8","labels":{"tests/test_required_noneable.py:32:11":"target","tests/test_required_noneable.py:33:11":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Local reads in same test function.","minutes":1}

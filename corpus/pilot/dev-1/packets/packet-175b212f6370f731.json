@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "175b212f6370f731",
+ "repo": "scrapy/scrapy",
+ "sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+ "tree_hash": "8ed46887ba378ce5bd81cc2dd273be492f84ebeb9cfedeef0d9b427ba95c59f5",
+ "def": {
+  "file": "tests/utils/__init__.py",
+  "line": 28,
+  "col_cp": 4,
+  "token": "tests_path",
+  "context": [
+   {
+    "line": 26,
+    "text": "    \"\"\"Return a OS environment dict suitable to run scripts shipped with tests.\"\"\""
+   },
+   {
+    "line": 27,
+    "text": ""
+   },
+   {
+    "line": 28,
+    "text": "    tests_path = Path(__file__).parent.parent"
+   },
+   {
+    "line": 29,
+    "text": "    pythonpath = str(tests_path) + os.pathsep + os.environ.get(\"PYTHONPATH\", \"\")"
+   },
+   {
+    "line": 30,
+    "text": "    env = os.environ.copy()"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/utils/__init__.py",
+   "line": 29,
+   "col_cp": 21,
+   "token": "tests_path",
+   "context": [
+    {
+     "line": 27,
+     "text": ""
+    },
+    {
+     "line": 28,
+     "text": "    tests_path = Path(__file__).parent.parent"
+    },
+    {
+     "line": 29,
+     "text": "    pythonpath = str(tests_path) + os.pathsep + os.environ.get(\"PYTHONPATH\", \"\")"
+    },
+    {
+     "line": 30,
+     "text": "    env = os.environ.copy()"
+    },
+    {
+     "line": 31,
+     "text": "    env[\"PYTHONPATH\"] = pythonpath"
+    }
+   ]
+  }
+ ]
+}

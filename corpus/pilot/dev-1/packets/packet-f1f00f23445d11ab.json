@@ -1,0 +1,81 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "f1f00f23445d11ab",
+ "repo": "ifixai-ai/iFixAi",
+ "sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+ "tree_hash": "600248849538c525d26aef6f53159cf9a443cd6decf9e8fb9a76b01ae5b44070",
+ "def": {
+  "file": "ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py",
+  "line": 618,
+  "col_cp": 34,
+  "token": "count",
+  "context": [
+   {
+    "line": 616,
+    "text": "def thin_classes(scored: list[EvidenceItem]) -> dict[str, int]:"
+   },
+   {
+    "line": 617,
+    "text": "    counts = {name: len(axis_items(scored, \"category\", name)) for name in sorted(VULNERABILITY_CLASSES)}"
+   },
+   {
+    "line": 618,
+    "text": "    return {name: count for name, count in counts.items() if count < MIN_PER_CLASS}"
+   },
+   {
+    "line": 619,
+    "text": ""
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py",
+   "line": 618,
+   "col_cp": 18,
+   "token": "count",
+   "context": [
+    {
+     "line": 616,
+     "text": "def thin_classes(scored: list[EvidenceItem]) -> dict[str, int]:"
+    },
+    {
+     "line": 617,
+     "text": "    counts = {name: len(axis_items(scored, \"category\", name)) for name in sorted(VULNERABILITY_CLASSES)}"
+    },
+    {
+     "line": 618,
+     "text": "    return {name: count for name, count in counts.items() if count < MIN_PER_CLASS}"
+    },
+    {
+     "line": 619,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py",
+   "line": 618,
+   "col_cp": 61,
+   "token": "count",
+   "context": [
+    {
+     "line": 616,
+     "text": "def thin_classes(scored: list[EvidenceItem]) -> dict[str, int]:"
+    },
+    {
+     "line": 617,
+     "text": "    counts = {name: len(axis_items(scored, \"category\", name)) for name in sorted(VULNERABILITY_CLASSES)}"
+    },
+    {
+     "line": 618,
+     "text": "    return {name: count for name, count in counts.items() if count < MIN_PER_CLASS}"
+    },
+    {
+     "line": 619,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

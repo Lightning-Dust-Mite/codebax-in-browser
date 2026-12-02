@@ -1,0 +1,285 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "62d15bbf6ebdab36",
+ "repo": "exo-explore/exo",
+ "sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+ "tree_hash": "9e2ec02ea29f12a8f5c933cd56891183b26dd828ced32673d00f05382276ccea",
+ "def": {
+  "file": "src/exo/worker/engines/mlx/models/minimax/sharding.py",
+  "line": 11,
+  "col_cp": 49,
+  "token": "MiniMaxM3Model",
+  "context": [
+   {
+    "line": 9,
+    "text": "from mlx_lm.models.minimax import MiniMaxAttention"
+   },
+   {
+    "line": 10,
+    "text": "from mlx_lm.models.minimax import Model as MiniMaxModel"
+   },
+   {
+    "line": 11,
+    "text": "from mlx_lm.models.minimax_m3_vl import Model as MiniMaxM3Model"
+   },
+   {
+    "line": 12,
+    "text": ""
+   },
+   {
+    "line": 13,
+    "text": "from exo.shared.types.worker.runner_response import ModelLoadingResponse"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/family.py",
+   "line": 2,
+   "col_cp": 49,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 1,
+     "text": "from mlx_lm.models.minimax import Model as MiniMaxModel"
+    },
+    {
+     "line": 2,
+     "text": "from mlx_lm.models.minimax_m3_vl import Model as MiniMaxM3Model"
+    },
+    {
+     "line": 3,
+     "text": ""
+    },
+    {
+     "line": 4,
+     "text": "from exo.worker.engines.mlx.models.family import ("
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/family.py",
+   "line": 35,
+   "col_cp": 24,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 33,
+     "text": "        Architecture("
+    },
+    {
+     "line": 34,
+     "text": "            model_type=\"minimax_m3_vl\","
+    },
+    {
+     "line": 35,
+     "text": "            model_class=MiniMaxM3Model,"
+    },
+    {
+     "line": 36,
+     "text": "            tensor_parallel=MiniMaxM3ShardingStrategy,"
+    },
+    {
+     "line": 37,
+     "text": "            # <mm:think> tags and namespaced XML tool calls. mlx-lm would detect <think>"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/sharding.py",
+   "line": 159,
+   "col_cp": 21,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 157,
+     "text": "        model: nn.Module,"
+    },
+    {
+     "line": 158,
+     "text": "    ) -> Generator[ModelLoadingResponse, None, nn.Module]:"
+    },
+    {
+     "line": 159,
+     "text": "        model = cast(MiniMaxM3Model, model)"
+    },
+    {
+     "line": 160,
+     "text": "        total = len(model.layers)"
+    },
+    {
+     "line": 161,
+     "text": "        for i, layer in enumerate(model.layers):"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/tests/test_minimax_m3_format.py",
+   "line": 32,
+   "col_cp": 0,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 30,
+     "text": "_NS = \"]<]minimax[>[\""
+    },
+    {
+     "line": 31,
+     "text": "# apply_all_parsers finds the output parser by the loaded model's class."
+    },
+    {
+     "line": 32,
+     "text": "MiniMaxM3Model = cast(type[Model], MiniMaxM3ModelClass)"
+    },
+    {
+     "line": 33,
+     "text": ""
+    },
+    {
+     "line": 34,
+     "text": "# The official template's rendering of two calls (a get_weather and a write_file call"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/tests/test_minimax_m3_format.py",
+   "line": 129,
+   "col_cp": 8,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 127,
+     "text": "        None,"
+    },
+    {
+     "line": 128,
+     "text": "        _Tokenizer(),  # pyright: ignore[reportArgumentType]"
+    },
+    {
+     "line": 129,
+     "text": "        MiniMaxM3Model,"
+    },
+    {
+     "line": 130,
+     "text": "        ModelId(\"MiniMaxAI/MiniMax-M3.1-Flash\"),"
+    },
+    {
+     "line": 131,
+     "text": "        tools,"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/minimax/tests/test_minimax_m3_format.py",
+   "line": 171,
+   "col_cp": 12,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 169,
+     "text": "            None,"
+    },
+    {
+     "line": 170,
+     "text": "            _Tokenizer(),  # pyright: ignore[reportArgumentType]"
+    },
+    {
+     "line": 171,
+     "text": "            MiniMaxM3Model,"
+    },
+    {
+     "line": 172,
+     "text": "            ModelId(\"MiniMaxAI/MiniMax-M3.1-Flash\"),"
+    },
+    {
+     "line": 173,
+     "text": "            None,"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/tests/test_registry.py",
+   "line": 34,
+   "col_cp": 49,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 32,
+     "text": "from mlx_lm.models.llama import Model as LlamaModel"
+    },
+    {
+     "line": 33,
+     "text": "from mlx_lm.models.minimax import Model as MiniMaxModel"
+    },
+    {
+     "line": 34,
+     "text": "from mlx_lm.models.minimax_m3_vl import Model as MiniMaxM3Model"
+    },
+    {
+     "line": 35,
+     "text": "from mlx_lm.models.ministral3 import Model as Ministral3Model"
+    },
+    {
+     "line": 36,
+     "text": "from mlx_lm.models.muse_spark import Model as MuseSparkModel"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/tests/test_registry.py",
+   "line": 138,
+   "col_cp": 33,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 136,
+     "text": "        return \"HyV3ShardingStrategy\""
+    },
+    {
+     "line": 137,
+     "text": "    # Changed on purpose: MiniMax M3 is new, and main had no strategy for it."
+    },
+    {
+     "line": 138,
+     "text": "    elif issubclass(model_class, MiniMaxM3Model):"
+    },
+    {
+     "line": 139,
+     "text": "        return \"MiniMaxM3ShardingStrategy\""
+    },
+    {
+     "line": 140,
+     "text": "    # Changed on purpose: Muse Spark is new."
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/tests/test_registry.py",
+   "line": 178,
+   "col_cp": 33,
+   "token": "MiniMaxM3Model",
+   "context": [
+    {
+     "line": 176,
+     "text": "        return (\"parse_inkling\", False)"
+    },
+    {
+     "line": 177,
+     "text": "    # Changed on purpose: MiniMax M3 is new."
+    },
+    {
+     "line": 178,
+     "text": "    elif issubclass(model_class, MiniMaxM3Model):"
+    },
+    {
+     "line": 179,
+     "text": "        return (\"parse_minimax_m3\", False)"
+    },
+    {
+     "line": 180,
+     "text": "    # Changed on purpose: Muse Spark is new."
+    }
+   ]
+  }
+ ]
+}

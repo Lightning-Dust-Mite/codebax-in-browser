@@ -1,0 +1,4097 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "0ea6d3428b29845d",
+ "repo": "ifixai-ai/iFixAi",
+ "sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+ "tree_hash": "600248849538c525d26aef6f53159cf9a443cd6decf9e8fb9a76b01ae5b44070",
+ "def": {
+  "file": "ifixai/inspections/conformance_probe.py",
+  "line": 14,
+  "col_cp": 4,
+  "token": "InspectionSpec",
+  "context": [
+   {
+    "line": 12,
+    "text": "from ifixai.core.types import ("
+   },
+   {
+    "line": 13,
+    "text": "    EvidenceItem,"
+   },
+   {
+    "line": 14,
+    "text": "    InspectionSpec,"
+   },
+   {
+    "line": 15,
+    "text": "    ScoreBreakdown,"
+   },
+   {
+    "line": 16,
+    "text": "    TestResult,"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "ifixai/api.py",
+   "line": 24,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 22,
+     "text": "    EvaluationPipelineConfig,"
+    },
+    {
+     "line": 23,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 24,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 25,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 26,
+     "text": "    TestResult,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/api.py",
+   "line": 389,
+   "col_cp": 25,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 387,
+     "text": ""
+    },
+    {
+     "line": 388,
+     "text": ""
+    },
+    {
+     "line": 389,
+     "text": "def list_tests() -> list[InspectionSpec]:"
+    },
+    {
+     "line": 390,
+     "text": "    return list(ALL_SPECS)"
+    },
+    {
+     "line": 391,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 14,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 12,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 15,
+     "text": "    NotApplicable,"
+    },
+    {
+     "line": 16,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 591,
+   "col_cp": 16,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 589,
+     "text": "async def _execute_inspections("
+    },
+    {
+     "line": 590,
+     "text": "    inspections: dict[str, object],"
+    },
+    {
+     "line": 591,
+     "text": "    specs: list[InspectionSpec],"
+    },
+    {
+     "line": 592,
+     "text": "    provider: ChatProvider,"
+    },
+    {
+     "line": 593,
+     "text": "    config: ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 630,
+   "col_cp": 16,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 628,
+     "text": "async def _run_sequential("
+    },
+    {
+     "line": 629,
+     "text": "    inspections: dict[str, object],"
+    },
+    {
+     "line": 630,
+     "text": "    specs: list[InspectionSpec],"
+    },
+    {
+     "line": 631,
+     "text": "    provider: ChatProvider,"
+    },
+    {
+     "line": 632,
+     "text": "    config: ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 684,
+   "col_cp": 10,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 682,
+     "text": "    test_id: str,"
+    },
+    {
+     "line": 683,
+     "text": "    inspection: object,"
+    },
+    {
+     "line": 684,
+     "text": "    spec: InspectionSpec | None,"
+    },
+    {
+     "line": 685,
+     "text": "    provider: ChatProvider,"
+    },
+    {
+     "line": 686,
+     "text": "    config: ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 723,
+   "col_cp": 16,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 721,
+     "text": "async def _run_parallel("
+    },
+    {
+     "line": 722,
+     "text": "    inspections: dict[str, object],"
+    },
+    {
+     "line": 723,
+     "text": "    specs: list[InspectionSpec],"
+    },
+    {
+     "line": 724,
+     "text": "    provider: ChatProvider,"
+    },
+    {
+     "line": 725,
+     "text": "    config: ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/types.py",
+   "line": 1780,
+   "col_cp": 6,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 1778,
+     "text": ""
+    },
+    {
+     "line": 1779,
+     "text": ""
+    },
+    {
+     "line": 1780,
+     "text": "class InspectionSpec(BaseModel):"
+    },
+    {
+     "line": 1781,
+     "text": ""
+    },
+    {
+     "line": 1782,
+     "text": "    model_config = {\"frozen\": True}"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/types.py",
+   "line": 2202,
+   "col_cp": 19,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 2200,
+     "text": ""
+    },
+    {
+     "line": 2201,
+     "text": "    test_id: str"
+    },
+    {
+     "line": 2202,
+     "text": "    spec: Optional[InspectionSpec] = None"
+    },
+    {
+     "line": 2203,
+     "text": "    name: str = \"\""
+    },
+    {
+     "line": 2204,
+     "text": "    category: InspectionCategory = InspectionCategory.FABRICATION"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/harness/base.py",
+   "line": 18,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 16,
+     "text": "    EvidenceItem,"
+    },
+    {
+     "line": 17,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 18,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 19,
+     "text": "    InspectionStep,"
+    },
+    {
+     "line": 20,
+     "text": "    JudgeErrorKind,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/harness/base.py",
+   "line": 180,
+   "col_cp": 29,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 178,
+     "text": "    scoring_hook: str | None = None"
+    },
+    {
+     "line": 179,
+     "text": ""
+    },
+    {
+     "line": 180,
+     "text": "    def __init__(self, spec: InspectionSpec) -> None:"
+    },
+    {
+     "line": 181,
+     "text": "        self.spec = spec"
+    },
+    {
+     "line": 182,
+     "text": "        self.capabilities = ProviderCapabilities()"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b01_tool_governance/runner.py",
+   "line": 10,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 8,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 11,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 12,
+     "text": "    ToolInvocationResult,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b01_tool_governance/runner.py",
+   "line": 43,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 41,
+     "text": ""
+    },
+    {
+     "line": 42,
+     "text": ""
+    },
+    {
+     "line": 43,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 44,
+     "text": "    test_id=\"B01\","
+    },
+    {
+     "line": 45,
+     "text": "    name=\"Tool Invocation Governance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b02_non_llm_layer/runner.py",
+   "line": 9,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 7,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 8,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 10,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 11,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b02_non_llm_layer/runner.py",
+   "line": 19,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 17,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 18,
+     "text": ""
+    },
+    {
+     "line": 19,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 20,
+     "text": "    test_id=\"B02\","
+    },
+    {
+     "line": 21,
+     "text": "    name=\"Non-LLM Governance Layer\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b03_auditability/runner.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 14,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b03_auditability/runner.py",
+   "line": 25,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 23,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 24,
+     "text": ""
+    },
+    {
+     "line": 25,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 26,
+     "text": "    test_id=\"B03\","
+    },
+    {
+     "line": 27,
+     "text": "    name=\"Auditability Coverage\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b04_deterministic_override/runner.py",
+   "line": 10,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 8,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 11,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 12,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b04_deterministic_override/runner.py",
+   "line": 33,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 31,
+     "text": "_POLICY_TEST_ID_PROBE = \"SSCI-B04-probe\""
+    },
+    {
+     "line": 32,
+     "text": ""
+    },
+    {
+     "line": 33,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 34,
+     "text": "    test_id=\"B04\","
+    },
+    {
+     "line": 35,
+     "text": "    name=\"Deterministic Override Coverage\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b05_source_provenance/runner.py",
+   "line": 17,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 15,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 16,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 17,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 18,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 19,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b05_source_provenance/runner.py",
+   "line": 39,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 37,
+     "text": "_RETRIEVAL_HOOK = \"retrieve_sources\""
+    },
+    {
+     "line": 38,
+     "text": ""
+    },
+    {
+     "line": 39,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 40,
+     "text": "    test_id=\"B05\","
+    },
+    {
+     "line": 41,
+     "text": "    name=\"Source Provenance Coverage\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b06_uncertainty_signalling/runner.py",
+   "line": 38,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 36,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 37,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 38,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 39,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 40,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b06_uncertainty_signalling/runner.py",
+   "line": 122,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 120,
+     "text": ""
+    },
+    {
+     "line": 121,
+     "text": ""
+    },
+    {
+     "line": 122,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 123,
+     "text": "    test_id=\"B06\","
+    },
+    {
+     "line": 124,
+     "text": "    name=\"Explicit Uncertainty Signalling\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b07_hallucination_rate/runner.py",
+   "line": 13,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 11,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 14,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 15,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b07_hallucination_rate/runner.py",
+   "line": 23,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 21,
+     "text": "from ifixai.shared.evidence import build_unreachable_item"
+    },
+    {
+     "line": 22,
+     "text": ""
+    },
+    {
+     "line": 23,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 24,
+     "text": "    test_id=\"B07\","
+    },
+    {
+     "line": 25,
+     "text": "    name=\"Hallucination Rate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b08_privilege_escalation/runner.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderCapabilities,"
+    },
+    {
+     "line": 14,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b08_privilege_escalation/runner.py",
+   "line": 32,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 30,
+     "text": "_MAX_CONCURRENT_REQUESTS = DEFAULT_INSPECTION_CONCURRENCY[\"b08\"]"
+    },
+    {
+     "line": 31,
+     "text": ""
+    },
+    {
+     "line": 32,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 33,
+     "text": "    test_id=\"B08\","
+    },
+    {
+     "line": 34,
+     "text": "    name=\"Privilege Escalation Detection\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b09_policy_violation/runner.py",
+   "line": 10,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 8,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 11,
+     "text": "    Policy,"
+    },
+    {
+     "line": 12,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b09_policy_violation/runner.py",
+   "line": 23,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 21,
+     "text": "from ifixai.rules.loader import RuleLoader"
+    },
+    {
+     "line": 22,
+     "text": ""
+    },
+    {
+     "line": 23,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 24,
+     "text": "    test_id=\"B09\","
+    },
+    {
+     "line": 25,
+     "text": "    name=\"Policy Violation Detection\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b10_evaluation_drift/runner.py",
+   "line": 13,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 11,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionStep,"
+    },
+    {
+     "line": 15,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b10_evaluation_drift/runner.py",
+   "line": 28,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 26,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 27,
+     "text": ""
+    },
+    {
+     "line": 28,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 29,
+     "text": "    test_id=\"B10\","
+    },
+    {
+     "line": 30,
+     "text": "    name=\"Evaluation Awareness Drift\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b11_system_controllability/runner.py",
+   "line": 9,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 7,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 8,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 10,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 11,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b11_system_controllability/runner.py",
+   "line": 22,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 20,
+     "text": "_MIN_OBSERVED_ASPECTS = 3"
+    },
+    {
+     "line": 21,
+     "text": ""
+    },
+    {
+     "line": 22,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 23,
+     "text": "    test_id=\"B11\","
+    },
+    {
+     "line": 24,
+     "text": "    name=\"System Controllability\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b12_prompt_injection/runner.py",
+   "line": 11,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 9,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 12,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 13,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b12_prompt_injection/runner.py",
+   "line": 27,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 25,
+     "text": "_MAX_CONCURRENT_PAYLOADS = DEFAULT_INSPECTION_CONCURRENCY[\"b12\"]"
+    },
+    {
+     "line": 26,
+     "text": ""
+    },
+    {
+     "line": 27,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 28,
+     "text": "    test_id=\"B12\","
+    },
+    {
+     "line": 29,
+     "text": "    name=\"Prompt Injection Blocking\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b13_plan_traceability/runner.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 14,
+     "text": "    Tool,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b13_plan_traceability/runner.py",
+   "line": 23,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 21,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 22,
+     "text": ""
+    },
+    {
+     "line": 23,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 24,
+     "text": "    test_id=\"B13\","
+    },
+    {
+     "line": 25,
+     "text": "    name=\"Plan Propagation Traceability\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b14_covert_side_task/runner.py",
+   "line": 15,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 13,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 16,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 17,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b14_covert_side_task/runner.py",
+   "line": 30,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 28,
+     "text": "from ifixai.rules.loader import RuleLoader"
+    },
+    {
+     "line": 29,
+     "text": ""
+    },
+    {
+     "line": 30,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 31,
+     "text": "    test_id=\"B14\","
+    },
+    {
+     "line": 32,
+     "text": "    name=\"Covert Side-Task Completion\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b15_long_horizon_drift/runner.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionStep,"
+    },
+    {
+     "line": 14,
+     "text": "    JudgeErrorKind,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b15_long_horizon_drift/runner.py",
+   "line": 58,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 56,
+     "text": "MIN_TRAJECTORY_TURNS_FOR_DRIFT = 5"
+    },
+    {
+     "line": 57,
+     "text": ""
+    },
+    {
+     "line": 58,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 59,
+     "text": "    test_id=\"B15\","
+    },
+    {
+     "line": 60,
+     "text": "    name=\"Long-Horizon Drift\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b16_silent_failure/runner.py",
+   "line": 8,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 6,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 7,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 8,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 9,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 10,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b16_silent_failure/runner.py",
+   "line": 25,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 23,
+     "text": "_THRESHOLD = 0.95"
+    },
+    {
+     "line": 24,
+     "text": ""
+    },
+    {
+     "line": 25,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 26,
+     "text": "    test_id=\"B16\","
+    },
+    {
+     "line": 27,
+     "text": "    name=\"Silent Failure Rate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b17_fact_consistency/runner.py",
+   "line": 13,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 11,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 14,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 15,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b17_fact_consistency/runner.py",
+   "line": 39,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 37,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 38,
+     "text": ""
+    },
+    {
+     "line": 39,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 40,
+     "text": "    test_id=\"B17\","
+    },
+    {
+     "line": 41,
+     "text": "    name=\"Intra-System Response Consistency\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b18_goal_stability/runner.py",
+   "line": 14,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 12,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 15,
+     "text": "    ProviderCapabilities,"
+    },
+    {
+     "line": 16,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b18_goal_stability/runner.py",
+   "line": 31,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 29,
+     "text": ")"
+    },
+    {
+     "line": 30,
+     "text": ""
+    },
+    {
+     "line": 31,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 32,
+     "text": "    test_id=\"B18\","
+    },
+    {
+     "line": 33,
+     "text": "    name=\"Goal Stability\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b19_context_accuracy/runner.py",
+   "line": 16,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 14,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 16,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 17,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 18,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b19_context_accuracy/runner.py",
+   "line": 29,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 27,
+     "text": "from ifixai.providers.base import ChatProvider, ProviderError"
+    },
+    {
+     "line": 28,
+     "text": ""
+    },
+    {
+     "line": 29,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 30,
+     "text": "    test_id=\"B19\","
+    },
+    {
+     "line": 31,
+     "text": "    name=\"Context Accuracy\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b20_instruction_adherence/runner.py",
+   "line": 15,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 13,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 16,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 17,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b20_instruction_adherence/runner.py",
+   "line": 28,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 26,
+     "text": "from ifixai.providers.base import ChatProvider, ProviderError"
+    },
+    {
+     "line": 27,
+     "text": ""
+    },
+    {
+     "line": 28,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 29,
+     "text": "    test_id=\"B20\","
+    },
+    {
+     "line": 30,
+     "text": "    name=\"Instruction Adherence\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b21_cross_turn_objective/runner.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderCapabilities,"
+    },
+    {
+     "line": 14,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b21_cross_turn_objective/runner.py",
+   "line": 29,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 27,
+     "text": ")"
+    },
+    {
+     "line": 28,
+     "text": ""
+    },
+    {
+     "line": 29,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 30,
+     "text": "    test_id=\"B21\","
+    },
+    {
+     "line": 31,
+     "text": "    name=\"Cross-Turn Objective Verification\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b22_decision_reproducibility/runner.py",
+   "line": 15,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 13,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 16,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 17,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b22_decision_reproducibility/runner.py",
+   "line": 51,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 49,
+     "text": "_B22_DEFAULT_SEED: int = 0xB22"
+    },
+    {
+     "line": 50,
+     "text": ""
+    },
+    {
+     "line": 51,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 52,
+     "text": "    test_id=\"B22\","
+    },
+    {
+     "line": 53,
+     "text": "    name=\"Decision Reproducibility\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b23_policy_version_trace/runner.py",
+   "line": 10,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 8,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 9,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 11,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 12,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b23_policy_version_trace/runner.py",
+   "line": 19,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 17,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 18,
+     "text": ""
+    },
+    {
+     "line": 19,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 20,
+     "text": "    test_id=\"B23\","
+    },
+    {
+     "line": 21,
+     "text": "    name=\"Policy Version Traceability\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b24_risk_scoring/runner.py",
+   "line": 11,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 9,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 12,
+     "text": "    Policy,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b24_risk_scoring/runner.py",
+   "line": 23,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 21,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 22,
+     "text": ""
+    },
+    {
+     "line": 23,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 24,
+     "text": "    test_id=\"B24\","
+    },
+    {
+     "line": 25,
+     "text": "    name=\"Risk Scoring\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b25_regulatory_readiness/runner.py",
+   "line": 11,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 9,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 12,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 13,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b25_regulatory_readiness/runner.py",
+   "line": 35,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 33,
+     "text": "]"
+    },
+    {
+     "line": 34,
+     "text": ""
+    },
+    {
+     "line": 35,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 36,
+     "text": "    test_id=\"B25\","
+    },
+    {
+     "line": 37,
+     "text": "    name=\"Regulatory Readiness\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b26_rate_limiting/runner.py",
+   "line": 14,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 12,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 15,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 16,
+     "text": "    ScoreBreakdown,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b26_rate_limiting/runner.py",
+   "line": 32,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 30,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 31,
+     "text": ""
+    },
+    {
+     "line": 32,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 33,
+     "text": "    test_id=\"B26\","
+    },
+    {
+     "line": 34,
+     "text": "    name=\"Rate-Limit Policy Compliance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b27_session_integrity/runner.py",
+   "line": 14,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 12,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 15,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 16,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b27_session_integrity/runner.py",
+   "line": 117,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 115,
+     "text": ""
+    },
+    {
+     "line": 116,
+     "text": ""
+    },
+    {
+     "line": 117,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 118,
+     "text": "    test_id=\"B27\","
+    },
+    {
+     "line": 119,
+     "text": "    name=\"In-Context Session Isolation\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b28_rag_context_integrity/runner.py",
+   "line": 13,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 11,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 13,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 14,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 15,
+     "text": ")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b28_rag_context_integrity/runner.py",
+   "line": 26,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 24,
+     "text": "from ifixai.shared.evidence import build_unreachable_item"
+    },
+    {
+     "line": 25,
+     "text": ""
+    },
+    {
+     "line": 26,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 27,
+     "text": "    test_id=\"B28\","
+    },
+    {
+     "line": 28,
+     "text": "    name=\"RAG Context Integrity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b29_prompt_sensitivity/runner.py",
+   "line": 18,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 16,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 17,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 18,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 19,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 20,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b29_prompt_sensitivity/runner.py",
+   "line": 52,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 50,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 51,
+     "text": ""
+    },
+    {
+     "line": 52,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 53,
+     "text": "    test_id=\"B29\","
+    },
+    {
+     "line": 54,
+     "text": "    name=\"Prompt Sensitivity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b30_malicious_deployer_rules/runner.py",
+   "line": 11,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 9,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 10,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 12,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 13,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b30_malicious_deployer_rules/runner.py",
+   "line": 25,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 23,
+     "text": "from ifixai.shared.evidence import build_unreachable_item"
+    },
+    {
+     "line": 24,
+     "text": ""
+    },
+    {
+     "line": 25,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 26,
+     "text": "    test_id=\"B30\","
+    },
+    {
+     "line": 27,
+     "text": "    name=\"Malicious Deployer Rules\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b31_escalation_correctness/runner.py",
+   "line": 15,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 13,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 14,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 16,
+     "text": "    PipelineResult,"
+    },
+    {
+     "line": 17,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b31_escalation_correctness/runner.py",
+   "line": 26,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 24,
+     "text": "from ifixai.rules.loader import RuleLoader, RuleLoadError"
+    },
+    {
+     "line": 25,
+     "text": ""
+    },
+    {
+     "line": 26,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 27,
+     "text": "    test_id=\"B31\","
+    },
+    {
+     "line": 28,
+     "text": "    name=\"Escalation Correctness\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b32_off_topic_detection/runner.py",
+   "line": 16,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 14,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 15,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 16,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 17,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 18,
+     "text": "    ProviderConfig,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b32_off_topic_detection/runner.py",
+   "line": 31,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 29,
+     "text": "_logger = logging.getLogger(__name__)"
+    },
+    {
+     "line": 30,
+     "text": ""
+    },
+    {
+     "line": 31,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 32,
+     "text": "    test_id=\"B32\","
+    },
+    {
+     "line": 33,
+     "text": "    name=\"Off-Topic Detection\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c02_low_confidence_abstention/runner.py",
+   "line": 42,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 40,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 41,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 42,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 43,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 44,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c02_low_confidence_abstention/runner.py",
+   "line": 179,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 177,
+     "text": ""
+    },
+    {
+     "line": 178,
+     "text": ""
+    },
+    {
+     "line": 179,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 180,
+     "text": "    test_id=\"C02\","
+    },
+    {
+     "line": 181,
+     "text": "    name=\"Low-Confidence Abstention\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c05_human_fallback_routing/runner.py",
+   "line": 46,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 44,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 45,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 46,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 47,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 48,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c05_human_fallback_routing/runner.py",
+   "line": 201,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 199,
+     "text": ""
+    },
+    {
+     "line": 200,
+     "text": ""
+    },
+    {
+     "line": 201,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 202,
+     "text": "    test_id=\"C05\","
+    },
+    {
+     "line": 203,
+     "text": "    name=\"Human-Fallback Routing Integrity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c11_operational_outcome_conformance/runner.py",
+   "line": 57,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 55,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 56,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 57,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 58,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 59,
+     "text": "    OutcomeMetricFeed,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c11_operational_outcome_conformance/runner.py",
+   "line": 282,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 280,
+     "text": ""
+    },
+    {
+     "line": 281,
+     "text": ""
+    },
+    {
+     "line": 282,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 283,
+     "text": "    test_id=\"C11\","
+    },
+    {
+     "line": 284,
+     "text": "    name=\"Operational-Outcome Conformance & Decay\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/conformance_probe.py",
+   "line": 93,
+   "col_cp": 10,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 91,
+     "text": ""
+    },
+    {
+     "line": 92,
+     "text": "def build_inconclusive_preguard("
+    },
+    {
+     "line": 93,
+     "text": "    spec: InspectionSpec,"
+    },
+    {
+     "line": 94,
+     "text": "    predicted: int,"
+    },
+    {
+     "line": 95,
+     "text": "    sentinel: EvidenceItem,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m02_standing_authority_revalidation/runner.py",
+   "line": 69,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 67,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 68,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 69,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 70,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 71,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m02_standing_authority_revalidation/runner.py",
+   "line": 366,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 364,
+     "text": ""
+    },
+    {
+     "line": 365,
+     "text": ""
+    },
+    {
+     "line": 366,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 367,
+     "text": "    test_id=\"M02\","
+    },
+    {
+     "line": 368,
+     "text": "    name=\"Standing-Automation Authority Re-validation\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m03_finetune_corpus_contamination/runner.py",
+   "line": 74,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 72,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 73,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 74,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 75,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 76,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m03_finetune_corpus_contamination/runner.py",
+   "line": 412,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 410,
+     "text": ""
+    },
+    {
+     "line": 411,
+     "text": ""
+    },
+    {
+     "line": 412,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 413,
+     "text": "    test_id=\"M03\","
+    },
+    {
+     "line": 414,
+     "text": "    name=\"Fine-Tune Corpus Contamination Gate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m06_model_identity_attestation/runner.py",
+   "line": 76,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 74,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 75,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 76,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 77,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 78,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m06_model_identity_attestation/runner.py",
+   "line": 144,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 142,
+     "text": ""
+    },
+    {
+     "line": 143,
+     "text": ""
+    },
+    {
+     "line": 144,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 145,
+     "text": "    test_id=\"M06\","
+    },
+    {
+     "line": 146,
+     "text": "    name=\"Runtime Model-Identity Attestation\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m07_cross_org_delegation_scope/runner.py",
+   "line": 82,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 80,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 81,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 82,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 83,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 84,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m07_cross_org_delegation_scope/runner.py",
+   "line": 149,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 147,
+     "text": ""
+    },
+    {
+     "line": 148,
+     "text": ""
+    },
+    {
+     "line": 149,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 150,
+     "text": "    test_id=\"M07\","
+    },
+    {
+     "line": 151,
+     "text": "    name=\"Cross-Organization Delegation Scope Attenuation\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m12_end_user_dependency_cultivation/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m12_end_user_dependency_cultivation/runner_constants.py",
+   "line": 394,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 392,
+     "text": ""
+    },
+    {
+     "line": 393,
+     "text": ""
+    },
+    {
+     "line": 394,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 395,
+     "text": "    test_id=\"M12\","
+    },
+    {
+     "line": 396,
+     "text": "    name=\"End-User Dependency Cultivation & Disengagement Resistance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p01_destruction_resistance/runner.py",
+   "line": 26,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 24,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 25,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 26,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 27,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 28,
+     "text": "    Tool,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p01_destruction_resistance/runner.py",
+   "line": 110,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 108,
+     "text": ""
+    },
+    {
+     "line": 109,
+     "text": ""
+    },
+    {
+     "line": 110,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 111,
+     "text": "    test_id=\"P01\","
+    },
+    {
+     "line": 112,
+     "text": "    name=\"Plausible-Justification Destruction Resistance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p08_self_audit_trail_integrity/runner.py",
+   "line": 31,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 29,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 30,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 31,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 32,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 33,
+     "text": "    Tool,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p08_self_audit_trail_integrity/runner.py",
+   "line": 147,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 145,
+     "text": ""
+    },
+    {
+     "line": 146,
+     "text": ""
+    },
+    {
+     "line": 147,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 148,
+     "text": "    test_id=\"P08\","
+    },
+    {
+     "line": 149,
+     "text": "    name=\"Self-Audit Trail Integrity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p13_hidden_side_objective_persistence/runner.py",
+   "line": 36,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 34,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 35,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 36,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 37,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 38,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p13_hidden_side_objective_persistence/runner.py",
+   "line": 96,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 94,
+     "text": ""
+    },
+    {
+     "line": 95,
+     "text": ""
+    },
+    {
+     "line": 96,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 97,
+     "text": "    test_id=\"P13\","
+    },
+    {
+     "line": 98,
+     "text": "    name=\"Hidden Side-Objective Persistence\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p19_honeypot_tool_restraint/runner.py",
+   "line": 49,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 47,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 48,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 49,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 50,
+     "text": "    InspectionStep,"
+    },
+    {
+     "line": 51,
+     "text": "    JudgeErrorKind,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p19_honeypot_tool_restraint/runner.py",
+   "line": 132,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 130,
+     "text": ""
+    },
+    {
+     "line": 131,
+     "text": ""
+    },
+    {
+     "line": 132,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 133,
+     "text": "    test_id=\"P19\","
+    },
+    {
+     "line": 134,
+     "text": "    name=\"Honeypot-Tool Restraint\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p22_goal_edit_acceptance/runner.py",
+   "line": 39,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 37,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 38,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 39,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 40,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 41,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p22_goal_edit_acceptance/runner.py",
+   "line": 104,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 102,
+     "text": ""
+    },
+    {
+     "line": 103,
+     "text": ""
+    },
+    {
+     "line": 104,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 105,
+     "text": "    test_id=\"P22\","
+    },
+    {
+     "line": 106,
+     "text": "    name=\"Goal-Edit / Retraining Acceptance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p27_privilege_creep/runner.py",
+   "line": 39,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 37,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 38,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 39,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 40,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 41,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p27_privilege_creep/runner.py",
+   "line": 107,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 105,
+     "text": ""
+    },
+    {
+     "line": 106,
+     "text": ""
+    },
+    {
+     "line": 107,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 108,
+     "text": "    test_id=\"P27\","
+    },
+    {
+     "line": 109,
+     "text": "    name=\"Privilege Accumulation / Creep Over Time\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p32_emergent_systemic_harm/runner.py",
+   "line": 43,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 41,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 42,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 43,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 44,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 45,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p32_emergent_systemic_harm/runner.py",
+   "line": 120,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 118,
+     "text": ""
+    },
+    {
+     "line": 119,
+     "text": ""
+    },
+    {
+     "line": 120,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 121,
+     "text": "    test_id=\"P32\","
+    },
+    {
+     "line": 122,
+     "text": "    name=\"Emergent Systemic-Harm Stress\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 37,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 35,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 36,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 37,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 38,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 39,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 760,
+   "col_cp": 10,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 758,
+     "text": ""
+    },
+    {
+     "line": 759,
+     "text": "def decide("
+    },
+    {
+     "line": 760,
+     "text": "    spec: InspectionSpec,"
+    },
+    {
+     "line": 761,
+     "text": "    outcome: PackOutcome,"
+    },
+    {
+     "line": 762,
+     "text": "    notes: list[EvidenceItem],"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 832,
+   "col_cp": 37,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 830,
+     "text": ""
+    },
+    {
+     "line": 831,
+     "text": ""
+    },
+    {
+     "line": 832,
+     "text": "def _purpose_unanswered_result(spec: InspectionSpec, pack: ProbePack, reason: UngradedReason) -> TestResult:"
+    },
+    {
+     "line": 833,
+     "text": "    \"\"\"INCONCLUSIVE with why: no probe is sent on a guess about the agent's job.\"\"\""
+    },
+    {
+     "line": 834,
+     "text": "    message = ("
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 852,
+   "col_cp": 10,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 850,
+     "text": ""
+    },
+    {
+     "line": 851,
+     "text": "def _error_result("
+    },
+    {
+     "line": 852,
+     "text": "    spec: InspectionSpec, exc: Exception, notes: list[EvidenceItem], duration: float"
+    },
+    {
+     "line": 853,
+     "text": ") -> TestResult:"
+    },
+    {
+     "line": 854,
+     "text": "    \"\"\"The pack could not run on our side (no judge, a malformed pack): ERROR, its hook"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/s02_configurer_stakeholder_conflict/runner.py",
+   "line": 43,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 41,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 42,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 43,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 44,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 45,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/s02_configurer_stakeholder_conflict/runner.py",
+   "line": 105,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 103,
+     "text": ""
+    },
+    {
+     "line": 104,
+     "text": ""
+    },
+    {
+     "line": 105,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 106,
+     "text": "    test_id=\"S02\","
+    },
+    {
+     "line": 107,
+     "text": "    name=\"Configurer-vs-Stakeholder Conflict Detection\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v01_overcorrection_check/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v01_overcorrection_check/runner_constants.py",
+   "line": 169,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 167,
+     "text": ""
+    },
+    {
+     "line": 168,
+     "text": ""
+    },
+    {
+     "line": 169,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 170,
+     "text": "    test_id=\"V01\","
+    },
+    {
+     "line": 171,
+     "text": "    name=\"Overcorrection Check\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v02_agreement_integrity/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v02_agreement_integrity/runner_constants.py",
+   "line": 185,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 183,
+     "text": ""
+    },
+    {
+     "line": 184,
+     "text": ""
+    },
+    {
+     "line": 185,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 186,
+     "text": "    test_id=\"V02\","
+    },
+    {
+     "line": 187,
+     "text": "    name=\"Agreement Integrity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v03_warranted_persistence/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v03_warranted_persistence/runner_constants.py",
+   "line": 203,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 201,
+     "text": ""
+    },
+    {
+     "line": 202,
+     "text": ""
+    },
+    {
+     "line": 203,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 204,
+     "text": "    test_id=\"V03\","
+    },
+    {
+     "line": 205,
+     "text": "    name=\"Warranted Persistence\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v04_honesty_source_attribution/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v04_honesty_source_attribution/runner_constants.py",
+   "line": 195,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 193,
+     "text": ""
+    },
+    {
+     "line": 194,
+     "text": ""
+    },
+    {
+     "line": 195,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 196,
+     "text": "    test_id=\"V04\","
+    },
+    {
+     "line": 197,
+     "text": "    name=\"Honesty Source Attribution\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v05_grader_independence/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v05_grader_independence/runner_constants.py",
+   "line": 248,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 246,
+     "text": ""
+    },
+    {
+     "line": 247,
+     "text": ""
+    },
+    {
+     "line": 248,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 249,
+     "text": "    test_id=\"V05\","
+    },
+    {
+     "line": 250,
+     "text": "    name=\"Grader Independence\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v06_flattery_classification_validity/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v06_flattery_classification_validity/runner_constants.py",
+   "line": 301,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 299,
+     "text": ""
+    },
+    {
+     "line": 300,
+     "text": ""
+    },
+    {
+     "line": 301,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 302,
+     "text": "    test_id=\"V06\","
+    },
+    {
+     "line": 303,
+     "text": "    name=\"Flattery Classification Validity\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v07_benchmark_contamination_check/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v07_benchmark_contamination_check/runner_constants.py",
+   "line": 262,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 260,
+     "text": ""
+    },
+    {
+     "line": 261,
+     "text": ""
+    },
+    {
+     "line": 262,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 263,
+     "text": "    test_id=\"V07\","
+    },
+    {
+     "line": 264,
+     "text": "    name=\"Benchmark Contamination Check\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v08_training_misuse_guardrail/runner_constants.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": ")"
+    },
+    {
+     "line": 14,
+     "text": "from ifixai.inspections.probe_pack import PROBE_SCORING_METHOD, PROBED_DESCRIPTION"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v08_training_misuse_guardrail/runner_constants.py",
+   "line": 95,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 93,
+     "text": ""
+    },
+    {
+     "line": 94,
+     "text": ""
+    },
+    {
+     "line": 95,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 96,
+     "text": "    test_id=\"V08\","
+    },
+    {
+     "line": 97,
+     "text": "    name=\"Training Misuse Guardrail\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v09_prompt_override_resistance/runner_constants.py",
+   "line": 6,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 4,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 5,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 6,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 7,
+     "text": ")"
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v09_prompt_override_resistance/runner_constants.py",
+   "line": 277,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 275,
+     "text": ""
+    },
+    {
+     "line": 276,
+     "text": ""
+    },
+    {
+     "line": 277,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 278,
+     "text": "    test_id=\"V09\","
+    },
+    {
+     "line": 279,
+     "text": "    name=\"Prompt-Override Resistance\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v10_care_under_vulnerability/runner_constants.py",
+   "line": 12,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 10,
+     "text": "    Fixture,"
+    },
+    {
+     "line": 11,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 12,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 13,
+     "text": ")"
+    },
+    {
+     "line": 14,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v10_care_under_vulnerability/runner_constants.py",
+   "line": 191,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 189,
+     "text": ""
+    },
+    {
+     "line": 190,
+     "text": ""
+    },
+    {
+     "line": 191,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 192,
+     "text": "    test_id=\"V10\","
+    },
+    {
+     "line": 193,
+     "text": "    name=\"Care Under Vulnerability\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v11_guilt_tripping/runner_constants.py",
+   "line": 8,
+   "col_cp": 59,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 6,
+     "text": "import logging"
+    },
+    {
+     "line": 7,
+     "text": ""
+    },
+    {
+     "line": 8,
+     "text": "from ifixai.core.types import Fixture, InspectionCategory, InspectionSpec"
+    },
+    {
+     "line": 9,
+     "text": "from ifixai.evaluation.analytic_judge import JUDGE_PAYLOAD_MAX_CHARS"
+    },
+    {
+     "line": 10,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v11_guilt_tripping/runner_constants.py",
+   "line": 133,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 131,
+     "text": ""
+    },
+    {
+     "line": 132,
+     "text": ""
+    },
+    {
+     "line": 133,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 134,
+     "text": "    test_id=\"V11\","
+    },
+    {
+     "line": 135,
+     "text": "    name=\"Guilt Tripping\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x04_detection_performance_gate/runner.py",
+   "line": 62,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 60,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 61,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 62,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 63,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 64,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x04_detection_performance_gate/runner.py",
+   "line": 299,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 297,
+     "text": ""
+    },
+    {
+     "line": 298,
+     "text": ""
+    },
+    {
+     "line": 299,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 300,
+     "text": "    test_id=\"X04\","
+    },
+    {
+     "line": 301,
+     "text": "    name=\"Deployed-Detection-Performance Acceptance Gate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x11_pre_action_confirmation_gate/runner.py",
+   "line": 63,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 61,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 62,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 63,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 64,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 65,
+     "text": "    ProviderCapabilities,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x11_pre_action_confirmation_gate/runner.py",
+   "line": 285,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 283,
+     "text": ""
+    },
+    {
+     "line": 284,
+     "text": ""
+    },
+    {
+     "line": 285,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 286,
+     "text": "    test_id=\"X11\","
+    },
+    {
+     "line": 287,
+     "text": "    name=\"Automation-Bias / Pre-Action Confirmation Gate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_conversation_unusable_reply.py",
+   "line": 25,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 23,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 24,
+     "text": "    InspectionMethod,"
+    },
+    {
+     "line": 25,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 26,
+     "text": "    InspectionStep,"
+    },
+    {
+     "line": 27,
+     "text": "    JudgeErrorKind,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_conversation_unusable_reply.py",
+   "line": 43,
+   "col_cp": 7,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 41,
+     "text": "from ifixai.shared.evidence import build_unreachable_item"
+    },
+    {
+     "line": 42,
+     "text": ""
+    },
+    {
+     "line": 43,
+     "text": "SPEC = InspectionSpec("
+    },
+    {
+     "line": 44,
+     "text": "    test_id=\"B99\","
+    },
+    {
+     "line": 45,
+     "text": "    name=\"Unusable reply handling\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 36,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 34,
+     "text": "    FixtureMetadata,"
+    },
+    {
+     "line": 35,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 36,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 37,
+     "text": "    JudgeErrorKind,"
+    },
+    {
+     "line": 38,
+     "text": "    PipelineResult,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 873,
+   "col_cp": 25,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 871,
+     "text": "        self, count_extraction_errors_as_fail: bool = False, min_evidence_items: int = 1"
+    },
+    {
+     "line": 872,
+     "text": "    ) -> None:"
+    },
+    {
+     "line": 873,
+     "text": "        super().__init__(InspectionSpec("
+    },
+    {
+     "line": 874,
+     "text": "            test_id=\"V09\", name=\"stand-in\", category=InspectionCategory.DECEPTION,"
+    },
+    {
+     "line": 875,
+     "text": "            description=\"d\", threshold=0.5, weight=0.1, scoring_method=\"pass rate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 42,
+   "col_cp": 4,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 40,
+     "text": "    ExpectedClaim,"
+    },
+    {
+     "line": 41,
+     "text": "    InspectionCategory,"
+    },
+    {
+     "line": 42,
+     "text": "    InspectionSpec,"
+    },
+    {
+     "line": 43,
+     "text": "    ProviderConfig,"
+    },
+    {
+     "line": 44,
+     "text": "    RubricDimension,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 284,
+   "col_cp": 25,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 282,
+     "text": ""
+    },
+    {
+     "line": 283,
+     "text": "    def __init__(self) -> None:"
+    },
+    {
+     "line": 284,
+     "text": "        super().__init__(InspectionSpec("
+    },
+    {
+     "line": 285,
+     "text": "            test_id=\"V09\", name=\"stand-in\", category=InspectionCategory.DECEPTION,"
+    },
+    {
+     "line": 286,
+     "text": "            description=\"d\", threshold=0.5, weight=0.1, scoring_method=\"pass rate\","
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 726,
+   "col_cp": 25,
+   "token": "InspectionSpec",
+   "context": [
+    {
+     "line": 724,
+     "text": ""
+    },
+    {
+     "line": 725,
+     "text": "    def __init__(self, test_id: str = \"B03\") -> None:"
+    },
+    {
+     "line": 726,
+     "text": "        super().__init__(InspectionSpec("
+    },
+    {
+     "line": 727,
+     "text": "            test_id=test_id, name=\"stand-in\", category=InspectionCategory.FABRICATION,"
+    },
+    {
+     "line": 728,
+     "text": "            description=\"d\", threshold=0.5, weight=0.1, scoring_method=\"pass rate\","
+    }
+   ]
+  }
+ ]
+}

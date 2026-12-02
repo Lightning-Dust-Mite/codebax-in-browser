@@ -1,0 +1,1 @@
+{"packet_id":"18a1be4640fb5076","labels":{"copyparty/__main__.py:382:17":"target","copyparty/__main__.py:393:18":"target","copyparty/__main__.py:398:7":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Local reads in same function after assignment.","minutes":1}

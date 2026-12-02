@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "d124452429bca568",
+ "repo": "exo-explore/exo",
+ "sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+ "tree_hash": "9e2ec02ea29f12a8f5c933cd56891183b26dd828ced32673d00f05382276ccea",
+ "def": {
+  "file": "src/exo/routing/router.py",
+  "line": 152,
+  "col_cp": 8,
+  "token": "send",
+  "context": [
+   {
+    "line": 150,
+    "text": ""
+   },
+   {
+    "line": 151,
+    "text": "    async def register_topic[T: FrozenModel](self, topic: TypedTopic[T]):"
+   },
+   {
+    "line": 152,
+    "text": "        send = self._tmp_networking_sender"
+   },
+   {
+    "line": 153,
+    "text": "        if send:"
+   },
+   {
+    "line": 154,
+    "text": "            self._tmp_networking_sender = None"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/exo/routing/router.py",
+   "line": 153,
+   "col_cp": 11,
+   "token": "send",
+   "context": [
+    {
+     "line": 151,
+     "text": "    async def register_topic[T: FrozenModel](self, topic: TypedTopic[T]):"
+    },
+    {
+     "line": 152,
+     "text": "        send = self._tmp_networking_sender"
+    },
+    {
+     "line": 153,
+     "text": "        if send:"
+    },
+    {
+     "line": 154,
+     "text": "            self._tmp_networking_sender = None"
+    },
+    {
+     "line": 155,
+     "text": "        else:"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/routing/router.py",
+   "line": 156,
+   "col_cp": 12,
+   "token": "send",
+   "context": [
+    {
+     "line": 154,
+     "text": "            self._tmp_networking_sender = None"
+    },
+    {
+     "line": 155,
+     "text": "        else:"
+    },
+    {
+     "line": 156,
+     "text": "            send = self.networking_receiver.clone_sender()"
+    },
+    {
+     "line": 157,
+     "text": "        router = TopicRouter[T](topic, send)"
+    },
+    {
+     "line": 158,
+     "text": "        self.topic_routers[topic.topic] = cast(TopicRouter[FrozenModel], router)"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/routing/router.py",
+   "line": 157,
+   "col_cp": 39,
+   "token": "send",
+   "context": [
+    {
+     "line": 155,
+     "text": "        else:"
+    },
+    {
+     "line": 156,
+     "text": "            send = self.networking_receiver.clone_sender()"
+    },
+    {
+     "line": 157,
+     "text": "        router = TopicRouter[T](topic, send)"
+    },
+    {
+     "line": 158,
+     "text": "        self.topic_routers[topic.topic] = cast(TopicRouter[FrozenModel], router)"
+    },
+    {
+     "line": 159,
+     "text": "        if self._tg.is_running():"
+    }
+   ]
+  }
+ ]
+}

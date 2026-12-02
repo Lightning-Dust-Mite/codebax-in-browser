@@ -1,0 +1,317 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "bf65413462e2a434",
+ "repo": "Textualize/rich",
+ "sha": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+ "tree_hash": "9e19eb6a0ee4727b223488f177dadc5aedcf3d9b21c3cad0ee1f059d860f3c13",
+ "def": {
+  "file": "rich/pretty.py",
+  "line": 487,
+  "col_cp": 4,
+  "token": "expanded",
+  "context": [
+   {
+    "line": 485,
+    "text": "    suffix: str = \"\""
+   },
+   {
+    "line": 486,
+    "text": "    whitespace: str = \"\""
+   },
+   {
+    "line": 487,
+    "text": "    expanded: bool = False"
+   },
+   {
+    "line": 488,
+    "text": "    last: bool = False"
+   },
+   {
+    "line": 489,
+    "text": ""
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "rich/pretty.py",
+   "line": 468,
+   "col_cp": 44,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 466,
+     "text": "        while line_no < len(lines):"
+    },
+    {
+     "line": 467,
+     "text": "            line = lines[line_no]"
+    },
+    {
+     "line": 468,
+     "text": "            if line.expandable and not line.expanded:"
+    },
+    {
+     "line": 469,
+     "text": "                if expand_all or not line.check_length(max_width):"
+    },
+    {
+     "line": 470,
+     "text": "                    lines[line_no : line_no + 1] = line.expand(indent_size)"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 43,
+   "col_cp": 8,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 41,
+     "text": "        style: StyleType = \"tree\","
+    },
+    {
+     "line": 42,
+     "text": "        guide_style: StyleType = \"tree.line\","
+    },
+    {
+     "line": 43,
+     "text": "        expanded: bool = True,"
+    },
+    {
+     "line": 44,
+     "text": "        highlight: bool = False,"
+    },
+    {
+     "line": 45,
+     "text": "        hide_root: bool = False,"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 51,
+   "col_cp": 13,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 49,
+     "text": "        self.guide_style = guide_style"
+    },
+    {
+     "line": 50,
+     "text": "        self.children: list[Tree] = []"
+    },
+    {
+     "line": 51,
+     "text": "        self.expanded = expanded"
+    },
+    {
+     "line": 52,
+     "text": "        self.highlight = highlight"
+    },
+    {
+     "line": 53,
+     "text": "        self.hide_root = hide_root"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 51,
+   "col_cp": 24,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 49,
+     "text": "        self.guide_style = guide_style"
+    },
+    {
+     "line": 50,
+     "text": "        self.children: list[Tree] = []"
+    },
+    {
+     "line": 51,
+     "text": "        self.expanded = expanded"
+    },
+    {
+     "line": 52,
+     "text": "        self.highlight = highlight"
+    },
+    {
+     "line": 53,
+     "text": "        self.hide_root = hide_root"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 61,
+   "col_cp": 8,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 59,
+     "text": "        style: StyleType | None = None,"
+    },
+    {
+     "line": 60,
+     "text": "        guide_style: StyleType | None = None,"
+    },
+    {
+     "line": 61,
+     "text": "        expanded: bool = True,"
+    },
+    {
+     "line": 62,
+     "text": "        highlight: bool | None = False,"
+    },
+    {
+     "line": 63,
+     "text": "    ) -> \"Tree\":"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 80,
+   "col_cp": 12,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 78,
+     "text": "            style=self.style if style is None else style,"
+    },
+    {
+     "line": 79,
+     "text": "            guide_style=self.guide_style if guide_style is None else guide_style,"
+    },
+    {
+     "line": 80,
+     "text": "            expanded=expanded,"
+    },
+    {
+     "line": 81,
+     "text": "            highlight=self.highlight if highlight is None else highlight,"
+    },
+    {
+     "line": 82,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 80,
+   "col_cp": 21,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 78,
+     "text": "            style=self.style if style is None else style,"
+    },
+    {
+     "line": 79,
+     "text": "            guide_style=self.guide_style if guide_style is None else guide_style,"
+    },
+    {
+     "line": 80,
+     "text": "            expanded=expanded,"
+    },
+    {
+     "line": 81,
+     "text": "            highlight=self.highlight if highlight is None else highlight,"
+    },
+    {
+     "line": 82,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 164,
+   "col_cp": 20,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 162,
+     "text": "                        )"
+    },
+    {
+     "line": 163,
+     "text": ""
+    },
+    {
+     "line": 164,
+     "text": "            if node.expanded and node.children:"
+    },
+    {
+     "line": 165,
+     "text": "                levels[-1] = make_guide("
+    },
+    {
+     "line": 166,
+     "text": "                    SPACE if last else CONTINUE, levels[-1].style or null_style"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 198,
+   "col_cp": 20,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 196,
+     "text": "            minimum = max(min_measure + indent, minimum)"
+    },
+    {
+     "line": 197,
+     "text": "            maximum = max(max_measure + indent, maximum)"
+    },
+    {
+     "line": 198,
+     "text": "            if tree.expanded and tree.children:"
+    },
+    {
+     "line": 199,
+     "text": "                push(iter(tree.children))"
+    },
+    {
+     "line": 200,
+     "text": "                level += 1"
+    }
+   ]
+  },
+  {
+   "file": "rich/tree.py",
+   "line": 247,
+   "col_cp": 20,
+   "token": "expanded",
+   "context": [
+    {
+     "line": 245,
+     "text": "        \":file_folder: [bold magenta]Containers\", guide_style=\"bold magenta\""
+    },
+    {
+     "line": 246,
+     "text": "    )"
+    },
+    {
+     "line": 247,
+     "text": "    containers_node.expanded = True"
+    },
+    {
+     "line": 248,
+     "text": "    panel = Panel.fit(\"Just a panel\", border_style=\"red\")"
+    },
+    {
+     "line": 249,
+     "text": "    containers_node.add(Group(\"📄 Panels\", panel))"
+    }
+   ]
+  }
+ ]
+}

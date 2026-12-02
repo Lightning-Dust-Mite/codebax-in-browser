@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "18a1be4640fb5076",
+ "repo": "9001/copyparty",
+ "sha": "a0a2d5211d7196c5fdc485a58b3e4fb94aa0b177",
+ "tree_hash": "2d2c2a59f8c56bde30f8deffb7ef5912c5afb1718e52f8c6017ad8fa5c797a82",
+ "def": {
+  "file": "copyparty/__main__.py",
+  "line": 379,
+  "col_cp": 4,
+  "token": "sslver",
+  "context": [
+   {
+    "line": 377,
+    "text": "    assert ssl  # type: ignore  # !rm"
+   },
+   {
+    "line": 378,
+    "text": "    ptn = re.compile(r\"^OP_NO_(TLS|SSL)v\")"
+   },
+   {
+    "line": 379,
+    "text": "    sslver = terse_sslver(al.ssl_ver).split(\",\")"
+   },
+   {
+    "line": 380,
+    "text": "    flags = [k for k in ssl.__dict__ if ptn.match(k)]"
+   },
+   {
+    "line": 381,
+    "text": "    # SSLv2 SSLv3 TLSv1 TLSv1_1 TLSv1_2 TLSv1_3"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "copyparty/__main__.py",
+   "line": 382,
+   "col_cp": 17,
+   "token": "sslver",
+   "context": [
+    {
+     "line": 380,
+     "text": "    flags = [k for k in ssl.__dict__ if ptn.match(k)]"
+    },
+    {
+     "line": 381,
+     "text": "    # SSLv2 SSLv3 TLSv1 TLSv1_1 TLSv1_2 TLSv1_3"
+    },
+    {
+     "line": 382,
+     "text": "    if \"help\" in sslver:"
+    },
+    {
+     "line": 383,
+     "text": "        avail1 = [terse_sslver(x[6:]) for x in flags]"
+    },
+    {
+     "line": 384,
+     "text": "        avail = \" \".join(sorted(avail1) + [\"all\"])"
+    }
+   ]
+  },
+  {
+   "file": "copyparty/__main__.py",
+   "line": 393,
+   "col_cp": 18,
+   "token": "sslver",
+   "context": [
+    {
+     "line": 391,
+     "text": "        ver = terse_sslver(flag[6:])"
+    },
+    {
+     "line": 392,
+     "text": "        num = getattr(ssl, flag)"
+    },
+    {
+     "line": 393,
+     "text": "        if ver in sslver:"
+    },
+    {
+     "line": 394,
+     "text": "            al.ssl_flags_en |= num"
+    },
+    {
+     "line": 395,
+     "text": "        else:"
+    }
+   ]
+  },
+  {
+   "file": "copyparty/__main__.py",
+   "line": 398,
+   "col_cp": 7,
+   "token": "sslver",
+   "context": [
+    {
+     "line": 396,
+     "text": "            al.ssl_flags_de |= num"
+    },
+    {
+     "line": 397,
+     "text": ""
+    },
+    {
+     "line": 398,
+     "text": "    if sslver == [\"all\"]:"
+    },
+    {
+     "line": 399,
+     "text": "        x = al.ssl_flags_en"
+    },
+    {
+     "line": 400,
+     "text": "        al.ssl_flags_en = al.ssl_flags_de"
+    }
+   ]
+  }
+ ]
+}
