@@ -200,6 +200,20 @@ class TypeScriptAliases(unittest.TestCase):
         self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "react"), set())
         self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "@/make"), set())
         self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "../../outside"), set())
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "./make.ts"), {"src/make.ts"})
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "./types.d.ts"), {"src/types.d.ts"})
+
+    def test_the_repository_root_resolves_to_its_index(self) -> None:
+        files = ["index.ts", "a/index.ts", "a/q.ts"]
+        self.assertEqual(resolve_ts_module(files, "main.ts", "."), {"index.ts"})
+        self.assertEqual(resolve_ts_module(files, "main.ts", "./"), {"index.ts"})
+        self.assertEqual(resolve_ts_module(files, "a/q.ts", ".."), {"index.ts"})
+        self.assertEqual(resolve_ts_module(files, "a/q.ts", "."), {"a/index.ts"})
+
+    def test_a_local_default_export_of_an_identifier_reaches_default_importers(self) -> None:
+        d = decl(name="X", file="src/make.ts")
+        graph = ts_graph([ts_imp("src/make.ts", "default", "X", "./make"), ts_imp("src/app.tsx", "Y", "default", "./make")])
+        self.assertEqual(graph.alias_names(d), {("src/app.tsx", "Y")})
 
     def test_named_alias_is_followed_through_a_reexport_chain(self) -> None:
         d = decl(name="make", file="src/make.ts")
