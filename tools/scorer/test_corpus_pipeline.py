@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from corpus_fetch import cache_tree, kept_files, tree_hash
-from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, frame_counts, make_packet, run, screen_files
+from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, draw_heldout, frame_counts, load_plan, make_packet, run, screen_files
 
 SRC = {
     "pkg/core.py": "def make(x):\n    y = x\n    return y\n",
@@ -251,6 +251,107 @@ class EndToEnd(unittest.TestCase):
             counts = frame_counts(self.split, self.fetch, "heldout", None, "A6")
         self.assertEqual((counts["split"], counts["authorised_by"], sorted(counts["per_repo"])), ("heldout", "A6", ["h/h"]))
         self.assertNotIn("|", json.dumps(counts))
+
+
+PLAN_JSON = {
+    "format": "heldout-draw-plan/1",
+    "languages": {
+        "Python": {
+            "main_symbols": 4,
+            "high_fanout_symbols": 2,
+            "high_fanout_site_ceiling": 100,
+            "supplement_per_stratum": 1,
+            "double_label_share": 0.5,
+        }
+    },
+}
+
+
+class HeldoutDraw(unittest.TestCase):
+    SHA = "b" * 40
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.cache = root / "cache"
+        held = cache_tree(self.cache, "h/h", self.SHA, "Python")
+        for rel, text in SRC.items():
+            (held / rel).parent.mkdir(parents=True, exist_ok=True)
+            (held / rel).write_text(text, encoding="utf-8")
+        self.split = root / "split.json"
+        self.split.write_text(json.dumps({"language": "Python", "repos": [{"full_name": "h/h", "split": "heldout"}]}), encoding="utf-8")
+        self.fetch = root / "fetch.json"
+        recorded = tree_hash(held, kept_files(held, "Python"))
+        self.fetch.write_text(json.dumps({"records": [{"full_name": "h/h", "sha": self.SHA, "tree_hash": recorded}]}), encoding="utf-8")
+        self.plan = root / "plan.json"
+        self.plan.write_text(json.dumps(PLAN_JSON), encoding="utf-8")
+        self.out = root / "out"
+
+    def test_load_plan_validates_the_budgets(self) -> None:
+        self.assertEqual(load_plan(self.plan, "Python")["main_symbols"], 4)
+        with self.assertRaises(ValueError):
+            load_plan(self.plan, "TypeScript")
+        for bad in (
+            {"main_symbols": 0},
+            {"main_symbols": 2.5},
+            {"high_fanout_symbols": True},
+            {"double_label_share": 0},
+            {"double_label_share": 1.5},
+        ):
+            spec = json.loads(json.dumps(PLAN_JSON))
+            spec["languages"]["Python"].update(bad)
+            self.plan.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaises(ValueError, msg=str(bad)):
+                load_plan(self.plan, "Python")
+        self.plan.write_text(json.dumps({"format": "other", "languages": {}}), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            load_plan(self.plan, "Python")
+
+    def test_the_committed_plan_pins_the_a6_budgets(self) -> None:
+        committed = Path(__file__).resolve().parents[2] / "corpus" / "heldout-draw-plan.json"
+        for language in ("Python", "TypeScript"):
+            self.assertEqual(
+                load_plan(committed, language),
+                {
+                    "main_symbols": 300,
+                    "high_fanout_symbols": 30,
+                    "high_fanout_site_ceiling": 5000,
+                    "supplement_per_stratum": 10,
+                    "double_label_share": 0.2,
+                },
+            )
+
+    def test_refused_without_an_amendment_before_any_tree_is_read(self) -> None:
+        with mock.patch("corpus_pipeline.default_cache", side_effect=AssertionError("tree access")), self.assertRaises(PermissionError):
+            draw_heldout(self.split, self.fetch, self.out, self.plan, "")
+
+    def test_writes_blind_packets_and_a_separate_coordinator_draw(self) -> None:
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            summary = draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
+        draw_file = json.loads((self.out / "draw.json").read_text(encoding="utf-8"))
+        self.assertEqual(draw_file["split"], "heldout")
+        self.assertEqual(draw_file["plan"]["main_symbols"], 4)
+        self.assertEqual(len(summary["packets_by_role"]["main"]), min(4, summary["frame_symbols"]))
+        self.assertLessEqual(len(summary["double_label_packets"]), len(summary["packets_by_role"]["main"]))
+        packets = list(self.out.glob("packet-*.json"))
+        self.assertGreater(len(packets), 0)
+        for packet_file in packets:
+            text = packet_file.read_text(encoding="utf-8")
+            for forbidden in ("stratum", '"pi"', "h/h|"):
+                self.assertNotIn(forbidden, text)
+        self.assertEqual({p.stem.removeprefix("packet-") for p in packets}, set(summary["strata_of_packets"]))
+
+    def test_a_failure_leaks_no_symbol_or_message(self) -> None:
+        boom = ValueError("duplicate sym_id 'secret/path.py:1:2:hidden'")
+        with (
+            mock.patch("corpus_pipeline.default_cache", return_value=self.cache),
+            mock.patch("corpus_pipeline.classify_all", side_effect=boom),
+            self.assertRaises(RuntimeError) as ctx,
+        ):
+            draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
+        self.assertEqual(str(ctx.exception), "heldout draw failed for h/h: ValueError")
+        self.assertTrue(ctx.exception.__suppress_context__)
 
 
 if __name__ == "__main__":
