@@ -24,7 +24,7 @@ per-process rows and timestamps (`t_ms`); sampling blocks the collector 1.2-1.7 
 | headed control | 3 | alive level 265-266; extension process exits at a jittery time (244/265/230 at +45 s) |
 
 Extension-process (`renderer+ext`) footprint, the direct in-process evidence (MB; control stays 21-22 until the process exits):
-headless normal pre 22 -> peak 85-87 -> +0 s 70-73 -> +10 s 27 in 5/9 cycles and 68-69 in 4/9 -> +20 s 27 in 9/9 -> exited at +30 s.
+headless normal pre 22 -> peak 85-87 -> +0 s 70-73 -> +10 s 27-28 in 4/9 cycles and 68-69 in 5/9 -> +20 s 27 in 9/9 -> exited at +30 s.
 Headless close-during and cancel match (one close-during cycle still 68 at +20 s). Headed normal: 71-72 through +10 s,
 27 in 1/4 cycles at +20 s and 4/4 (3 still alive at 27, one exited) by +30 s. Peak minus pre is +63 to +66 MB whole-browser,
 all of it in the extension process (browser process +1 MB). Each offscreen cycle also retires one 19 MB `renderer` pid and
