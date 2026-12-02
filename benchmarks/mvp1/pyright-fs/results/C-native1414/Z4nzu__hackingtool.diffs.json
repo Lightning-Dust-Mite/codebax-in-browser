@@ -1,0 +1,1307 @@
+[
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:21:7",
+  "name": "Path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:153:6-153:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:152:6-152:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:21:22",
+  "name": "resolve",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:324:8-324:15"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:323:8-323:15"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:21:32",
+  "name": "parent",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:140:8-140:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:139:8-139:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:21:39",
+  "name": "parent",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:140:8-140:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:139:8-139:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:26:20",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:26:29",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:27:37",
+  "name": "get",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1332:8-1332:11",
+    "typeshed:stdlib/builtins.pyi:1334:8-1334:11",
+    "typeshed:stdlib/builtins.pyi:1336:8-1336:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1339:8-1339:11",
+    "typeshed:stdlib/builtins.pyi:1341:8-1341:11",
+    "typeshed:stdlib/builtins.pyi:1343:8-1343:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:24",
+  "name": "Path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:153:6-153:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:152:6-152:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:39",
+  "name": "list",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1218:6-1218:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:6-1225:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:44",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:58",
+  "name": "bool",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1054:6-1054:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1059:6-1059:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:67",
+  "name": "list",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1218:6-1218:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:6-1225:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:37:72",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:39:17",
+  "name": "read_text",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:174:12-174:21"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:173:12-173:21"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:39:45",
+  "name": "splitlines",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:619:8-619:18",
+    "typeshed:stdlib/builtins.pyi:621:8-621:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:615:8-615:18",
+    "typeshed:stdlib/builtins.pyi:617:8-617:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:45:14",
+  "name": "next",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1970:4-1970:8",
+    "typeshed:stdlib/builtins.pyi:1972:4-1972:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2025:4-2025:8",
+    "typeshed:stdlib/builtins.pyi:2027:4-2027:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:45:35",
+  "name": "enumerate",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1496:6-1496:15"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1551:6-1551:15"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:46:48",
+  "name": "escape",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:340:4-340:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:342:4-342:10",
+    "typeshed:stdlib/re.pyi:344:4-344:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:48:16",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:48:64",
+  "name": "name",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:70:8-70:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:69:8-69:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:51:14",
+  "name": "next",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1970:4-1970:8",
+    "typeshed:stdlib/builtins.pyi:1972:4-1972:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2025:4-2025:8",
+    "typeshed:stdlib/builtins.pyi:2027:4-2027:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:51:31",
+  "name": "range",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1503:6-1503:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1558:6-1558:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:51:46",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:52:66",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:53:19",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:541:8-541:12",
+    "typeshed:stdlib/builtins.pyi:543:8-543:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:537:8-537:12",
+    "typeshed:stdlib/builtins.pyi:539:8-539:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:55:16",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:59:17",
+  "name": "range",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1503:6-1503:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1558:6-1558:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:60:24",
+  "name": "strip",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:628:8-628:13",
+    "typeshed:stdlib/builtins.pyi:630:8-630:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:624:8-624:13",
+    "typeshed:stdlib/builtins.pyi:626:8-626:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:61:35",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:61:51",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:61:64",
+  "name": "lstrip",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:556:8-556:14",
+    "typeshed:stdlib/builtins.pyi:558:8-558:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:552:8-552:14",
+    "typeshed:stdlib/builtins.pyi:554:8-554:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:63:33",
+  "name": "replace",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:567:12-567:19",
+    "typeshed:stdlib/builtins.pyi:571:12-571:19"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:563:12-563:19",
+    "typeshed:stdlib/builtins.pyi:567:12-567:19"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:65:14",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:67:44",
+  "name": "sorted",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2194:4-2194:10",
+    "typeshed:stdlib/builtins.pyi:2198:4-2198:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2255:4-2255:10",
+    "typeshed:stdlib/builtins.pyi:2259:4-2259:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:68:14",
+  "name": "insert",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1239:8-1239:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:69:12",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:72:13",
+  "name": "write_text",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:337:8-337:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:336:8-336:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:72:27",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:541:8-541:12",
+    "typeshed:stdlib/builtins.pyi:543:8-543:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:537:8-537:12",
+    "typeshed:stdlib/builtins.pyi:539:8-539:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:76:14",
+  "name": "int",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:252:6-252:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:246:6-246:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:81:31",
+  "name": "read_text",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:174:12-174:21"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:173:12-173:21"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:85:13",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:85:18",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:85:23",
+  "name": "list",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1218:6-1218:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:6-1225:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:85:28",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:87:16",
+  "name": "setdefault",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/typing.pyi:849:8-849:18",
+    "typeshed:stdlib/typing.pyi:851:8-851:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/typing.pyi:852:8-852:18",
+    "typeshed:stdlib/typing.pyi:854:8-854:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:87:42",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:90:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:90:57",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:90:87",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:91:13",
+  "name": "sorted",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2194:4-2194:10",
+    "typeshed:stdlib/builtins.pyi:2198:4-2198:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2255:4-2255:10",
+    "typeshed:stdlib/builtins.pyi:2259:4-2259:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:93:39",
+  "name": "strip",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:628:8-628:13",
+    "typeshed:stdlib/builtins.pyi:630:8-630:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:624:8-624:13",
+    "typeshed:stdlib/builtins.pyi:626:8-626:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:93:47",
+  "name": "startswith",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:623:8-623:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:619:8-619:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:94:17",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:95:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:95:23",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:97:12",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:98:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/apply_archive.py:104:10",
+  "name": "SystemExit",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2327:6-2327:16"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2384:6-2384:16"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:36:7",
+  "name": "Path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:153:6-153:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:152:6-152:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:36:22",
+  "name": "resolve",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:324:8-324:15"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:323:8-323:15"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:36:32",
+  "name": "parent",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:140:8-140:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:139:8-139:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:36:39",
+  "name": "parent",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:140:8-140:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:139:8-139:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:51:17",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:51:25",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:58:42",
+  "name": "removesuffix",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:586:8-586:20",
+    "typeshed:stdlib/builtins.pyi:588:8-588:20"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:582:8-582:20",
+    "typeshed:stdlib/builtins.pyi:584:8-584:20"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:59:29",
+  "name": "lower",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:551:8-551:13",
+    "typeshed:stdlib/builtins.pyi:553:8-553:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:547:8-547:13",
+    "typeshed:stdlib/builtins.pyi:549:8-549:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:62:21",
+  "name": "list",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1218:6-1218:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:6-1225:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:62:26",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:65:16",
+  "name": "sorted",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2194:4-2194:10",
+    "typeshed:stdlib/builtins.pyi:2198:4-2198:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2255:4-2255:10",
+    "typeshed:stdlib/builtins.pyi:2259:4-2259:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:65:33",
+  "name": "rglob",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:184:12-184:17"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:183:12-183:17"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:66:20",
+  "name": "read_text",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:174:12-174:21"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:173:12-173:21"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:67:24",
+  "name": "stem",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:76:8-76:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/pathlib/__init__.pyi:75:8-75:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:67:29",
+  "name": "replace",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:567:12-567:19",
+    "typeshed:stdlib/builtins.pyi:571:12-571:19"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:563:12-563:19",
+    "typeshed:stdlib/builtins.pyi:567:12-567:19"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "scripts/audit_tools.py:67:47",
+  "name": "title",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:638:8-638:13",
+    "typeshed:stdlib/builtins.pyi:640:8-640:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:634:8-634:13",
+    "typeshed:stdlib/builtins.pyi:636:8-636:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ }
+]

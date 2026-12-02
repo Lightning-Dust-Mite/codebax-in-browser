@@ -1,1 +1,2 @@
 corpus/eligibility/*.log whitespace=-trailing-space
+benchmarks/mvp1/pyright-fs/*.patch whitespace=-trailing-space
