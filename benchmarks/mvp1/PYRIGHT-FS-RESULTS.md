@@ -27,11 +27,11 @@ Occurrences: first 300 Name/Attribute identifier positions per repo (path order,
 ## Counts (2400 definition + 400 reference comparisons per run; results/ holds summary.json per run)
 | run | native | browser config | def identical (non-empty / both-abstain) | def differs / one abstains | ref identical |
 |---|---|---|---|---|---|
-| A | 1.1.415 same commit | default | 2116 (1901 / 215) | 7 differs / 62 browser abstains / 0 native abstains | 400/400 |
+| A | 1.1.415 same commit | default | 2331 (2116 / 215) | 7 differs / 62 browser abstains / 0 native abstains | 400/400 |
 | B | 1.1.415 same commit | +pythonPlatform Darwin injected | 2338 (2123 / 215) | 0 differs / 62 browser abstains | 400/400 |
 | C | **1.1.414** (as specified) | default | 1838 (1623 / 215) | 500 differs / 62 browser abstains | 400/400 |
 
-(Non-empty identical in A = 2116-215; of the identical non-empty results, in run A 1451 targeted in-repo files and 663 stdlib typeshed. "ref identical" includes 10 positions where both return nothing.)
+(Of the 2116 non-empty identical results in run A, 1451 targeted in-repo files and 663 stdlib typeshed. "ref identical" includes 10 positions where both return nothing.)
 
 Differences, all listed in `results/B-same-commit-pinDarwin/*.diffs.json` (run B) and reproducible with the commands below:
 1. 62 definitions, all in psf/requests (docs/_themes/flask_theme_support.py and similar): native resolves to bundled third-party stubs `typeshed-fallback/stubs/Pygments/...`; the browser build only ships `stdlib/`, so it abstains. Cause determined from the native target path; not confirmed by rebuilding with stubs.
