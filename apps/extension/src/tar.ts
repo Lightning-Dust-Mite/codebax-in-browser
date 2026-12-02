@@ -6,6 +6,8 @@
 //  - Only regular files are kept. Symlinks, hardlinks, devices, FIFOs, absolute paths, `..`/`.`/empty segments, backslashes,
 //    control characters, undecodable names and paths over the depth or length caps are SKIPPED and reported (real repositories
 //    contain symlinks, so refusing the whole archive would make them unusable; skipping is what makes them harmless).
+//  - A kept file that is binary (NUL in its first 8 KiB) or has an over-long line is reported (`binary`, `long-line`), not kept.
+//    A duplicate path, or a path differing only by letter case, keeps the FIRST entry and reports the later one.
 //  - Hard caps bound the work: entries, bytes per file, total kept bytes, total bytes read from the stream, wall-clock time.
 //    Reaching one stops extraction with `complete: false` and a `stopReason`: a visible partial state, never a silent truncation.
 //  - Entries over the per-file cap are discarded while streaming (never buffered); skipped data is never held in memory.
@@ -43,6 +45,10 @@ export type SkipReason =
   | "too-deep"
   | "path-too-long"
   | "file-too-large"
+  | "duplicate-path"
+  | "case-collision"
+  | "binary"
+  | "long-line"
   | "filtered";
 
 export type StopReason = "max-entries" | "max-kept-bytes" | "max-stream-bytes" | "timeout" | "aborted" | "corrupt";
@@ -64,6 +70,8 @@ export type TarOptions = {
   signal?: AbortSignal;
   /** Return false to keep a path out (reported as `filtered`); the data is discarded while streaming. */
   accept?: (path: string) => boolean;
+  /** A kept file with a NUL in its first 8 KiB or a line over this many bytes is reported (`binary`, `long-line`) and not kept. */
+  maxLineBytes?: number;
   now?: () => number;
 };
 
@@ -87,6 +95,7 @@ class Source {
     private readonly now: () => number,
     private readonly deadline: number,
     private readonly signal: AbortSignal | undefined,
+    private readonly timedOut: () => boolean,
   ) {}
 
   private async fill(): Promise<boolean> {
@@ -96,9 +105,10 @@ class Source {
     try {
       next = await this.reader.read();
     } catch {
-      throw new Stop(this.signal?.aborted ? "aborted" : "corrupt");
+      throw new Stop(this.signal?.aborted ? "aborted" : this.timedOut() ? "timeout" : "corrupt");
     }
     if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.timedOut()) throw new Stop("timeout");
     if (next.done) return false;
     this.streamBytes += next.value.length;
     if (this.streamBytes > this.limits.maxStreamBytes) throw new Stop("max-stream-bytes");
@@ -217,12 +227,21 @@ function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
 
 /** Read a (gunzipped) tar stream. Never throws on hostile content: it returns what was safely read and why it stopped. */
 export async function extractTar(stream: ReadableStream<Uint8Array>, options: TarOptions = {}): Promise<TarResult> {
-  const limits: TarLimits = { ...DEFAULT_LIMITS, ...options.limits };
+  const limits: TarLimits = { ...DEFAULT_LIMITS };
+  for (const [key, value] of Object.entries(options.limits ?? {})) {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) limits[key as keyof TarLimits] = value;
+  }
   const now = options.now ?? (() => performance.now());
   const reader = stream.getReader();
+  let timedOut = false;
   const onAbort = (): void => {
     void reader.cancel().catch(() => undefined); // unblocks a pending read at once
   };
+  // A stalled source never returns from `read()`, so the deadline needs a real timer, not only a check between chunks.
+  const timer = setTimeout(() => {
+    timedOut = true;
+    onAbort();
+  }, limits.maxMillis);
   if (options.signal?.aborted) onAbort();
   options.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -234,15 +253,18 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     keptBytes: 0,
     streamBytes: 0,
   };
-  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal);
+  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut);
   let paxPath: Uint8Array | undefined;
   let paxSize: number | undefined;
   let longName: Uint8Array | undefined;
+  let metadataHeaders = 0;
+  const seen = new Map<string, string>(); // lower-cased path -> kept path
   try {
     for (;;) {
       const header = await src.take(BLOCK);
-      if (header.length === 0 || isZero(header)) {
-        result.complete = true;
+      if (header.length === 0) throw new Stop("corrupt"); // ended at an entry boundary without an end marker: truncated
+      if (isZero(header)) {
+        result.complete = true; // data after the first zero block is ignored, as tar does
         break;
       }
       if (header.length < BLOCK || !checksumOk(header)) throw new Stop("corrupt");
@@ -253,6 +275,8 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       const padded = Math.ceil(size / BLOCK) * BLOCK;
 
       if (type === "x" || type === "g" || type === "L") {
+        metadataHeaders += 1;
+        if (result.entries + metadataHeaders > limits.maxEntries) throw new Stop("max-entries");
         if (size > 1_000_000) throw new Stop("corrupt"); // metadata records are tiny
         const data = (await src.take(padded)).subarray(0, size);
         if (data.length < size) throw new Stop("corrupt");
@@ -314,8 +338,19 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
         await discard(verdict.reason, verdict.shown);
         continue;
       }
-      if (options.accept !== undefined && !options.accept(verdict.path)) {
+      let wanted = true;
+      try {
+        wanted = options.accept === undefined || options.accept(verdict.path);
+      } catch {
+        throw new Stop("corrupt"); // a throwing caller callback must not escape: extractTar reports instead of throwing
+      }
+      if (!wanted) {
         await discard("filtered", verdict.path);
+        continue;
+      }
+      const earlier = seen.get(verdict.path.toLowerCase());
+      if (earlier !== undefined) {
+        await discard(earlier === verdict.path ? "duplicate-path" : "case-collision", verdict.path);
         continue;
       }
       if (size > limits.maxFileBytes) {
@@ -325,13 +360,21 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       if (result.keptBytes + size > limits.maxKeptBytes) throw new Stop("max-kept-bytes");
       const body = await src.take(padded);
       if (body.length < padded) throw new Stop("corrupt");
-      result.files.set(verdict.path, body.slice(0, size));
+      const content = body.slice(0, size);
+      const verdictOfContent = contentVerdict(content, options.maxLineBytes);
+      if (verdictOfContent !== "ok") {
+        result.skipped.push({ path: verdict.path, reason: verdictOfContent });
+        continue;
+      }
+      seen.set(verdict.path.toLowerCase(), verdict.path);
+      result.files.set(verdict.path, content);
       result.keptBytes += size;
     }
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     result.stopReason = error.reason;
   } finally {
+    clearTimeout(timer);
     options.signal?.removeEventListener("abort", onAbort);
     result.streamBytes = src.streamBytes;
     void reader.cancel().catch(() => undefined);
