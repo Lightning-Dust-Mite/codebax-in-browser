@@ -25,8 +25,9 @@ from corpus_py_facts import py_facts, py_imports
 from corpus_sample import FrameEntry, draw, frame, project, seed_for
 from corpus_ts_run import ts_repo_facts
 
-# bind nothing referenceable, or (object literal properties) are not pooled by decision (A5 item 6)
-FRAME_EXCLUDED_STRATA = frozenset({"type_level", "bodyless_parameter", "object_property"})
+# bind nothing referenceable, or are not pooled by decision: object literal properties (A5 item 6), imported names (A6 item 2:
+# their references are labelled through the original declaration)
+FRAME_EXCLUDED_STRATA = frozenset({"type_level", "bodyless_parameter", "object_property", "imported"})
 
 
 def screen_files(root: Path, files: Sequence[str]) -> tuple[list[str], list[str]]:

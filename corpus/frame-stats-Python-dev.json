@@ -1,0 +1,314 @@
+{
+ "language": "Python",
+ "split": "dev",
+ "seed": 3125878781,
+ "frame_symbols": 253577,
+ "excluded": {
+  "symbols": 47238,
+  "symbol_share": 0.15703339261672455,
+  "high_fanout_symbols": 17969,
+  "high_fanout_site_share": 0.8639513702378692
+ },
+ "per_repo": {
+  "fastapi/fastapi": {
+   "files": 1234,
+   "excluded_files": 0,
+   "declarations": 33395,
+   "dropped_by_frame_rule": 5674,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 5674,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 27721,
+   "unparsed": 1
+  },
+  "3b1b/manim": {
+   "files": 117,
+   "excluded_files": 0,
+   "declarations": 13145,
+   "dropped_by_frame_rule": 1675,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1675,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 11470,
+   "unparsed": 0
+  },
+  "Z4nzu/hackingtool": {
+   "files": 123,
+   "excluded_files": 0,
+   "declarations": 6459,
+   "dropped_by_frame_rule": 960,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 960,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 5499,
+   "unparsed": 1
+  },
+  "shareAI-lab/learn-claude-code": {
+   "files": 58,
+   "excluded_files": 0,
+   "declarations": 8828,
+   "dropped_by_frame_rule": 454,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 454,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 8374,
+   "unparsed": 0
+  },
+  "hiyouga/LlamaFactory": {
+   "files": 335,
+   "excluded_files": 0,
+   "declarations": 22361,
+   "dropped_by_frame_rule": 3659,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 3659,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 18702,
+   "unparsed": 1
+  },
+  "pallets/flask": {
+   "files": 87,
+   "excluded_files": 0,
+   "declarations": 5863,
+   "dropped_by_frame_rule": 628,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 628,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 5235,
+   "unparsed": 4
+  },
+  "scrapy/scrapy": {
+   "files": 559,
+   "excluded_files": 0,
+   "declarations": 46562,
+   "dropped_by_frame_rule": 7586,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 7586,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 38976,
+   "unparsed": 2
+  },
+  "bilibili/GPT-SoVITS": {
+   "files": 186,
+   "excluded_files": 0,
+   "declarations": 21916,
+   "dropped_by_frame_rule": 1708,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1708,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 20208,
+   "unparsed": 0
+  },
+  "karpathy/nanochat": {
+   "files": 37,
+   "excluded_files": 0,
+   "declarations": 3404,
+   "dropped_by_frame_rule": 292,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 292,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 3112,
+   "unparsed": 1
+  },
+  "FoundationAgents/OpenManus": {
+   "files": 92,
+   "excluded_files": 0,
+   "declarations": 3727,
+   "dropped_by_frame_rule": 647,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 647,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 3080,
+   "unparsed": 2
+  },
+  "Textualize/rich": {
+   "files": 213,
+   "excluded_files": 0,
+   "declarations": 12275,
+   "dropped_by_frame_rule": 1729,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1729,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 10546,
+   "unparsed": 1
+  },
+  "Zie619/n8n-workflows": {
+   "files": 15,
+   "excluded_files": 0,
+   "declarations": 1554,
+   "dropped_by_frame_rule": 164,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 164,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 1390,
+   "unparsed": 0
+  },
+  "Yuan1z0825/nature-skills": {
+   "files": 229,
+   "excluded_files": 0,
+   "declarations": 18767,
+   "dropped_by_frame_rule": 1840,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1840,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 16927,
+   "unparsed": 3
+  },
+  "psf/requests": {
+   "files": 38,
+   "excluded_files": 0,
+   "declarations": 4533,
+   "dropped_by_frame_rule": 554,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 554,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 3979,
+   "unparsed": 1
+  },
+  "exo-explore/exo": {
+   "files": 850,
+   "excluded_files": 2,
+   "declarations": 57826,
+   "dropped_by_frame_rule": 9464,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 9464,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 48362,
+   "unparsed": 4
+  },
+  "luongnv89/claude-howto": {
+   "files": 39,
+   "excluded_files": 0,
+   "declarations": 4136,
+   "dropped_by_frame_rule": 352,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 352,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 3784,
+   "unparsed": 1
+  },
+  "ifixai-ai/iFixAi": {
+   "files": 699,
+   "excluded_files": 0,
+   "declarations": 50789,
+   "dropped_by_frame_rule": 9684,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 9684,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 41105,
+   "unparsed": 2
+  },
+  "9001/copyparty": {
+   "files": 160,
+   "excluded_files": 0,
+   "declarations": 23462,
+   "dropped_by_frame_rule": 2245,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 2245,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 21217,
+   "unparsed": 2
+  },
+  "OpenBMB/VoxCPM": {
+   "files": 54,
+   "excluded_files": 0,
+   "declarations": 4578,
+   "dropped_by_frame_rule": 412,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 412,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 4166,
+   "unparsed": 1
+  },
+  "mingrammer/diagrams": {
+   "files": 274,
+   "excluded_files": 0,
+   "declarations": 7343,
+   "dropped_by_frame_rule": 381,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 381,
+    "object_property": 0,
+    "type_level": 0
+   },
+   "entries": 6962,
+   "unparsed": 1
+  }
+ },
+ "dropped_by_frame_rule": 50108,
+ "dropped_by_stratum": {
+  "bodyless_parameter": 0,
+  "imported": 50108,
+  "object_property": 0,
+  "type_level": 0
+ },
+ "excluded_files": 2,
+ "strata": {
+  "class": 6746,
+  "decorated": 5217,
+  "function": 12746,
+  "local": 192438,
+  "member": 20549,
+  "module_binding": 10113,
+  "nonbmp": 39,
+  "overload": 98,
+  "reexport": 741,
+  "shadowed": 4890
+ }
+}
