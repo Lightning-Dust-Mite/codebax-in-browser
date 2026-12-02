@@ -94,15 +94,15 @@ describe("isCommit", () => {
 
 describe("matching refs", () => {
   it("strips the ref prefix and encodes the query prefix", async () => {
-    const { fetchFn, calls } = fake({ body: [ref("heads", "feat/x"), ref("heads", "feat", SHA2)] });
+    const { fetchFn, calls } = fake({ body: [ref("heads", "fe at/x"), ref("heads", "fe at", SHA2)] });
     const r = await createGithubApi({ fetchFn }).matchingHeads("o", "r", "fe at");
     expect(calls[0]?.url).toBe("https://api.github.com/repos/o/r/git/matching-refs/heads/fe%20at?per_page=100");
     expect(r).toEqual({
       ok: true,
       value: {
         heads: [
-          { name: "feat/x", sha: SHA },
-          { name: "feat", sha: SHA2 },
+          { name: "fe at/x", sha: SHA },
+          { name: "fe at", sha: SHA2 },
         ],
         complete: true,
       },
@@ -180,5 +180,70 @@ describe("failures", () => {
     expect(await createGithubApi(huge).repoId("o", "r")).toEqual({ ok: false, reason: "error" });
     const streamed = fake({ body: `{"id":1,"pad":"${"x".repeat(5_000_001)}"}` });
     expect(await createGithubApi(streamed).repoId("o", "r")).toEqual({ ok: false, reason: "error" });
+  });
+});
+
+describe("repository pinning", () => {
+  it("sends every call after repoId to /repositories/<id>, so a rename cannot mix repositories", async () => {
+    const calls: string[] = [];
+    const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
+      const url = String(input);
+      calls.push(url);
+      const body = url.endsWith("/repos/o/r")
+        ? { id: 99 }
+        : url.includes("/git/commits/")
+          ? { sha: SHA }
+          : [ref("heads", "main")];
+      const res = new Response(JSON.stringify(body));
+      Object.defineProperty(res, "url", { value: url });
+      return res;
+    }) as typeof fetch;
+    const api = createGithubApi({ fetchFn });
+    expect(await api.repoId("o", "r")).toEqual({ ok: true, value: 99 });
+    await api.matchingHeads("o", "r", "main");
+    await api.matchingTags("o", "r", "main");
+    await api.isCommit("o", "r", SHA);
+    expect(calls.slice(-3)).toEqual([
+      "https://api.github.com/repositories/99/git/matching-refs/heads/main?per_page=100",
+      "https://api.github.com/repositories/99/git/matching-refs/tags/main?per_page=100",
+      `https://api.github.com/repositories/99/git/commits/${SHA}`,
+    ]);
+  });
+
+  it("does not leak a pinned id to a different repository", async () => {
+    const { fetchFn, calls } = fake({ body: { id: 5 } });
+    const api = createGithubApi({ fetchFn });
+    await api.repoId("o", "r");
+    await api.isCommit("o", "other", SHA);
+    expect(calls.at(-1)?.url).toBe(`https://api.github.com/repos/o/other/git/commits/${SHA}`);
+  });
+});
+
+describe("prefix and entries", () => {
+  it.each([["."], [".."], [""]])("refuses the prefix %j without a request", async (prefix) => {
+    const { fetchFn, calls } = fake({ body: [] });
+    expect(await createGithubApi({ fetchFn }).matchingHeads("o", "r", prefix)).toEqual({ ok: false, reason: "error" });
+    expect(calls).toHaveLength(0);
+  });
+  it("fails closed on a ref that does not start with the requested prefix", async () => {
+    const r = await createGithubApi(fake({ body: [ref("heads", "other")] })).matchingHeads("o", "r", "main");
+    expect(r).toEqual({ ok: false, reason: "error" });
+  });
+  it("reports more than a page as incomplete and keeps annotated-tag objects", async () => {
+    const many = Array.from({ length: 101 }, (_, i) => ref("heads", `a${i}`));
+    expect(await createGithubApi(fake({ body: many })).matchingHeads("o", "r", "a")).toMatchObject({
+      ok: true,
+      value: { complete: false },
+    });
+    const annotated = [{ ref: "refs/tags/v1", object: { sha: SHA2, type: "tag" } }];
+    expect(await createGithubApi(fake({ body: annotated })).matchingTags("o", "r", "v1")).toEqual({
+      ok: true,
+      value: { heads: [{ name: "v1", sha: SHA2 }], complete: true },
+    });
+  });
+  it("asks the commit endpoint of the repository for isCommit", async () => {
+    const { fetchFn, calls } = fake({ body: { sha: SHA } });
+    await createGithubApi({ fetchFn }).isCommit("o", "r", SHA);
+    expect(calls[0]?.url).toBe(`https://api.github.com/repos/o/r/git/commits/${SHA}`);
   });
 });
