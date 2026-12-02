@@ -85,7 +85,7 @@ class Candidates(unittest.TestCase):
         self.assertFalse(prunable(decl()))  # module scope
         self.assertFalse(prunable(decl(scope=[1, 5], flags=("nonlocal_decl",))))  # visible in the enclosing function
         self.assertFalse(prunable(decl(scope=[1, 5], flags=("parameter_property",))))  # `this.x` outside the constructor
-        for flag in ("parameter_binding", "walrus", "class_body"):
+        for flag in ("parameter_binding", "walrus", "class_body", "namespace_member"):
             self.assertFalse(prunable(decl(scope=[1, 5], flags=(flag,))), flag)
         self.assertFalse(prunable(decl(scope=[1, 5], kind="parameter")))  # keyword arguments at call sites
         for kind in ("class", "function", "method", "attribute"):
@@ -185,7 +185,7 @@ class Responses(unittest.TestCase):
         self.assertTrue(any("not a site" in p for p in validate_response(self.pkt, ok, known_sites={"a.py:9:9"})))
 
     def test_site_keys_must_be_well_formed_and_the_packet_format_is_pinned(self) -> None:
-        for bad in ("a.py:0:1", "a.py:1", "a.py:1:x", ":1:1", "a.py:01:1"):
+        for bad in ("a.py:0:1", "a.py:1", "a.py:1:x", ":1:1", "a.py:01:1", "a.py:1:1\n"):
             self.assertTrue(validate_response(self.pkt, {**self.good, "def_alternatives": [bad]}), bad)
         self.assertEqual(self.pkt["format"], "corpus-adjudication-packet/1")
         self.assertEqual(len(self.pkt["packet_id"]), 16)

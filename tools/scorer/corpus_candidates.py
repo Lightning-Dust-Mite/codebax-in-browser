@@ -41,13 +41,13 @@ def _is_decl_site(site: Mapping[str, Any], decl: Mapping[str, Any]) -> bool:
 
 
 PRUNABLE_KINDS = frozenset({"variable", "import"})
-UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_binding", "walrus", "class_body"})
+UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_binding", "walrus", "class_body", "namespace_member"})
 
 
 def prunable(decl: Mapping[str, Any]) -> bool:
     """Whether candidates may be cut to the declaration's own scope span. Only plain local variables and local imports are
     cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal`, TypeScript parameter
-    properties and destructured parameters, walruses (which may bind outside the span they are found in) and class-body imports
+    properties and destructured parameters, walruses (which may bind outside the span they are found in), class-body imports and namespace members
     are visible outside the span that declares them, and classes, functions and their members are reachable
     from outside the function that contains them. Everything else keeps its full name-matching superset."""
     scope = decl.get("scope")
@@ -123,7 +123,7 @@ def site_key(file: str, line: int, col_cp: int) -> str:
     return f"{file}:{line}:{col_cp}"
 
 
-SITE_KEY = re.compile(r"^.+:[1-9][0-9]*:[0-9]+$")
+SITE_KEY = re.compile(r".+:[1-9][0-9]*:[0-9]+")
 
 
 def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -161,7 +161,7 @@ def validate_response(pkt: Mapping[str, Any], response: Mapping[str, Any], known
         if value not in LABELS:
             problems.append(f"invalid label {value!r} for {key}")
     alts = response.get("def_alternatives", [])
-    if not isinstance(alts, list) or not all(isinstance(a, str) and SITE_KEY.match(a) for a in alts):
+    if not isinstance(alts, list) or not all(isinstance(a, str) and SITE_KEY.fullmatch(a) for a in alts):
         problems.append("def_alternatives must be a list of file:line:col strings")
     elif known_sites is not None:
         problems += [f"def_alternatives entry {a} is not a site of this snapshot" for a in alts if a not in known_sites]
