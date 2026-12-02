@@ -1,7 +1,7 @@
 // CIB-26 real-network smoke of the MV3 service worker's fetches (NOT the full handler): does an extension service worker reach
 // api.github.com and codeload.github.com with the requests githubApi.ts / fetcher.ts make, with and without host_permissions?
 // usage: node run_sw_smoke.mjs <built extension dir (.output/chrome-mv3)> <out.json>   (PLAYWRIGHT_BROWSERS_PATH as for V1/V2)
-// Anonymous, credential-free GETs of one small public repository; at most 6 API calls and one tarball header read per variant.
+// Anonymous, credential-free GETs of one small public repository; 4 API calls and one tarball request per variant.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
