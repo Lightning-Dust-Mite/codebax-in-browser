@@ -1,0 +1,23 @@
+{
+  "format": "heldout-draw-plan/1",
+  "amendment": "A6",
+  "note": "Pre-registered budgets (PROTOCOL.md A6 item 3), committed before any heldout label. Counted in symbols per language; the stop point is these numbers and may only be lowered before the first label, never raised, and never depends on a label or a metric. high_fanout_site_ceiling bounds the labelled sites of the descriptive high-fan-out stratum (a symbol is labelled whole or skipped).",
+  "languages": {
+    "Python": {
+      "seed_formula": "int(sha256('CIB-23|Python|v1'),16) % 2**32",
+      "main_symbols": 300,
+      "high_fanout_symbols": 30,
+      "high_fanout_site_ceiling": 5000,
+      "supplement_per_stratum": 10,
+      "double_label_share": 0.2
+    },
+    "TypeScript": {
+      "seed_formula": "int(sha256('CIB-23|TypeScript|v1'),16) % 2**32",
+      "main_symbols": 300,
+      "high_fanout_symbols": 30,
+      "high_fanout_site_ceiling": 5000,
+      "supplement_per_stratum": 10,
+      "double_label_share": 0.2
+    }
+  }
+}
