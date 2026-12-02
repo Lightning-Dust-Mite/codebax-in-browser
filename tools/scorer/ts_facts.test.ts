@@ -193,6 +193,27 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(scope("p")).toEqual([10, 10]);
   });
 
+  it("scopes var to the function and flags type-level parameters", () => {
+    const src = [
+      "function f(a: boolean) {", // 1
+      "  if (a) { var hoisted = 1; let blk = 2; }", // 2
+      "  var hoisted = 2;", // 3
+      "  return hoisted;", // 4
+      "}", // 5
+      "type Cb = (name: string) => void;", // 6
+      "interface I { m(id: number): void; (cb: number): void }", // 7
+    ].join("\n");
+    const r = run("v.ts", src);
+    const hoisted = names(r.decls, "hoisted");
+    expect(hoisted.map((d) => d.scope)).toEqual([
+      [1, 5],
+      [1, 5],
+    ]);
+    expect(names(r.decls, "blk")[0]?.scope).toEqual([2, 2]);
+    for (const n of ["name", "id", "cb"]) expect(names(r.decls, n)[0]?.flags, n).toContain("type_level");
+    expect(names(r.decls, "a")[0]?.flags).not.toContain("type_level");
+  });
+
   it("is linear on a long single line and on large files", () => {
     const longLine = `const x = [${Array.from({ length: 4000 }, (_, i) => `n${i}`).join(", ")}];\n`;
     let t0 = Date.now();
