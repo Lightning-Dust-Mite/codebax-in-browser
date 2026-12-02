@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "cbx-lifecycle-probe",
+  "version": "0.0.1",
+  "description": "Throwaway MVP0 probe: CORS from extension contexts, storage throughput, SW lifetime. Not the product.",
+  "background": { "service_worker": "sw.js" },
+  "host_permissions": ["https://codeload.github.com/*", "https://api.github.com/*", "https://raw.githubusercontent.com/*"],
+  "permissions": ["offscreen"],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }
+}
