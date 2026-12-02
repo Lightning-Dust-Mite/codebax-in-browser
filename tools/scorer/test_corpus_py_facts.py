@@ -2,6 +2,7 @@ import sys
 import tempfile
 import time
 import unittest
+import warnings
 from pathlib import Path
 
 from corpus_py_facts import nth_of, py_decls, py_facts, py_sites, summarize
@@ -244,6 +245,18 @@ class LongLines(unittest.TestCase):
         decls = py_decls(source, "m.py")
         self.assertEqual(len(decls), 4001)
         self.assertLess(time.monotonic() - started, 3.0)
+
+
+class Quiet(unittest.TestCase):
+    def test_invalid_escape_sequences_in_repo_code_raise_no_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "w.py").write_text("import re\npattern = re.compile('\\d+\\s')\nbad = '\\d'\n", encoding="utf-8")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                facts = py_facts(Path(tmp), ["w.py"])
+            self.assertEqual([str(w.message) for w in caught if issubclass(w.category, SyntaxWarning)], [])
+            self.assertEqual(facts["unparsed"], [])
+            self.assertTrue(any(d["name"] == "bad" for d in facts["decls"]))
 
 
 if __name__ == "__main__":
