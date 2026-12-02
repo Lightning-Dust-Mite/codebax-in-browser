@@ -26,6 +26,13 @@ function validTarget(owner: string, repo: string): boolean {
 
 export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
   const fetchFn = options.fetchFn ?? fetch;
+  // Numeric ids learned from `repoId`: every later call for the same owner/repo goes to `/repositories/<id>`, so a rename or a
+  // name taken over by another repository between the calls cannot mix two repositories. One instance per resolution.
+  const pinned = new Map<string, number>();
+  const base = (owner: string, repo: string): string => {
+    const id = pinned.get(`${owner}/${repo}`.toLowerCase());
+    return id === undefined ? `/repos/${owner}/${repo}` : `/repositories/${id}`;
+  };
 
   async function get(path: string): Promise<Reply> {
     let res: Response;
@@ -68,8 +75,8 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
       return fail("error");
     }
     try {
-      const text = await res.text();
-      if (text.length > MAX_BODY_BYTES) return fail("error"); // header-independent
+      const text = await readCapped(res);
+      if (text === null) return fail("error");
       return { ok: true, json: JSON.parse(text) as unknown, hasNext: /rel="next"/.test(res.headers.get("link") ?? "") };
     } catch {
       return fail("error");
@@ -82,16 +89,16 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
     kind: "heads" | "tags",
     prefix: string,
   ): Promise<ApiResult<{ heads: Head[]; complete: boolean }>> {
-    if (!validTarget(owner, repo)) return fail("error");
+    if (!validTarget(owner, repo) || prefix === "" || prefix === "." || prefix === "..") return fail("error"); // dot segments collapse the path
     const reply = await get(
-      `/repos/${owner}/${repo}/git/matching-refs/${kind}/${encodeURIComponent(prefix)}?per_page=${PAGE}`,
+      `${base(owner, repo)}/git/matching-refs/${kind}/${encodeURIComponent(prefix)}?per_page=${PAGE}`,
     );
     if (!reply.ok) return reply;
     if (!Array.isArray(reply.json)) return fail("error");
     const heads: Head[] = [];
     for (const entry of reply.json as unknown[]) {
       const head = toHead(entry, `refs/${kind}/`);
-      if (head === null) return fail("error"); // a shape we do not understand is never skipped silently
+      if (head === null || !head.name.startsWith(prefix)) return fail("error"); // a shape or a ref we did not ask for is never skipped silently
       heads.push(head);
     }
     return { ok: true, value: { heads, complete: !reply.hasNext && heads.length < PAGE } };
@@ -103,12 +110,14 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
       const reply = await get(`/repos/${owner}/${repo}`);
       if (!reply.ok) return reply;
       const id = (reply.json as { id?: unknown } | null)?.id;
-      return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? { ok: true, value: id } : fail("error");
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return fail("error");
+      pinned.set(`${owner}/${repo}`.toLowerCase(), id);
+      return { ok: true, value: id };
     },
     async isCommit(owner, repo, sha) {
       if (!validTarget(owner, repo)) return fail("error");
       if (!SHA.test(sha)) return { ok: true, value: false };
-      const reply = await get(`/repos/${owner}/${repo}/git/commits/${sha}`);
+      const reply = await get(`${base(owner, repo)}/git/commits/${sha}`);
       if (!reply.ok) return reply.reason === "not-found" ? { ok: true, value: false } : reply;
       return (reply.json as { sha?: unknown } | null)?.sha === sha ? { ok: true, value: true } : fail("error");
     },
@@ -124,4 +133,29 @@ function toHead(entry: unknown, prefix: string): Head | null {
   if (typeof ref !== "string" || !ref.startsWith(prefix) || typeof sha !== "string" || !SHA.test(sha)) return null;
   const name = ref.slice(prefix.length);
   return name === "" ? null : { name, sha };
+}
+
+/** The body as text, or null when it exceeds the cap; counts bytes as they stream, so memory stays bounded. */
+async function readCapped(res: Response): Promise<string | null> {
+  if (res.body === null) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let seen = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    seen += value.length;
+    if (seen > MAX_BODY_BYTES) {
+      void reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(seen);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.length;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(all);
 }
