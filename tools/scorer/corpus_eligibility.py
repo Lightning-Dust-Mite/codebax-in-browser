@@ -66,7 +66,9 @@ def parse_gitattributes(text: str) -> list[str]:
 
 def is_excluded(path: str, attr_patterns: list[str]) -> bool:
     """True for protocol-excluded paths and for paths matching .gitattributes vendored/generated patterns."""
-    p = path.lstrip("./")
+    p = path
+    while p.startswith("./"):
+        p = p[2:]
     if p.endswith(".d.ts") or any(r.match(p) for r in _EXCLUDE_RES):
         return True
     for pat in attr_patterns:
