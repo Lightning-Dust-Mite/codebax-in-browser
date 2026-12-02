@@ -55,7 +55,7 @@ export function identifyCommit(route: BlobRoute, resolution: RefResolution): ({ 
   return { ok: true, sha: resolution.sha, path, branch: name };
 }
 
-export type KeyField = "key" | "host" | "repoId" | "sha" | "configFingerprint" | "analyzer" | "schemaVersion";
+export type KeyField = "key" | "repoId" | "sha" | "configFingerprint" | "analyzer" | "schemaVersion";
 export type ShardVerdict =
   | { ok: true }
   /** `refuse`: the shard describes another snapshot and must never answer. `reindex`: same source, stale tooling. */
@@ -83,7 +83,6 @@ export function isWellFormedKey(key: SnapshotKey): boolean {
 export function checkShard(wanted: SnapshotKey, stored: SnapshotKey): ShardVerdict {
   if (!isWellFormedKey(wanted) || !isWellFormedKey(stored)) return { ok: false, action: "refuse", mismatched: ["key"] };
   const mismatched: KeyField[] = [];
-  if (wanted.host !== stored.host) mismatched.push("host");
   if (wanted.repoId !== stored.repoId) mismatched.push("repoId");
   if (wanted.sha !== stored.sha) mismatched.push("sha");
   const source = mismatched.length > 0;
@@ -95,8 +94,12 @@ export function checkShard(wanted: SnapshotKey, stored: SnapshotKey): ShardVerdi
   return { ok: false, action: source ? "refuse" : "reindex", mismatched };
 }
 
-/** Canonical storage key. Components are length-prefixed, so no value can forge a neighbouring component. */
+/**
+ * Canonical storage key. Components are length-prefixed, so no value can forge a neighbouring component. Throws on a
+ * malformed key: a storage lookup must never be built from a NaN id, a short SHA or an empty field.
+ */
 export function keyString(key: SnapshotKey): string {
+  if (!isWellFormedKey(key)) throw new RangeError("malformed snapshot key");
   const parts = [
     key.host,
     String(key.repoId),
