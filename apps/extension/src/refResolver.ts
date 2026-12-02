@@ -21,9 +21,11 @@ export interface GithubApi {
    * truncated (paginated); the resolver then refuses instead of guessing, because the longest match could be missing.
    */
   matchingHeads(owner: string, repo: string, prefix: string): Promise<ApiResult<{ heads: Head[]; complete: boolean }>>;
+  /** Tags whose name starts with `prefix` (`git/matching-refs/tags/<prefix>`); same truncation contract as `matchingHeads`. */
+  matchingTags(owner: string, repo: string, prefix: string): Promise<ApiResult<{ heads: Head[]; complete: boolean }>>;
 }
 
-export type ResolveFailure = { ok: false; reason: "missing" | "rate-limited" | "unavailable" };
+export type ResolveFailure = { ok: false; reason: "missing" | "rate-limited" | "unavailable" | "ambiguous" };
 export type Resolved = { ok: true; repoId: number; resolution: RefResolution };
 
 /** The longest branch name that is a path-segment prefix of `refAndPath` with a non-empty remainder, or null. */
@@ -34,6 +36,11 @@ export function pickLongestBranch(refAndPath: string, heads: readonly Head[]): H
     if (best === null || head.name.length > best.name.length) best = head;
   }
   return best;
+}
+
+/** A ref name that is a whole path-segment prefix of `refAndPath` (with or without a remainder): it could be what the URL names. */
+function couldBeRef(refAndPath: string, name: string): boolean {
+  return refAndPath === name || refAndPath.startsWith(`${name}/`);
 }
 
 function failure(r: ApiFailure): ResolveFailure {
@@ -51,9 +58,16 @@ export async function resolveRoute(route: BlobRoute, api: GithubApi): Promise<Re
   const heads = await api.matchingHeads(route.owner, route.repo, first);
   if (!heads.ok) return failure(heads);
   if (!heads.value.complete) return { ok: false, reason: "unavailable" }; // fail closed: the longest branch may be on the next page
+  // GitHub resolves `blob/<ref>/<path>` against branches AND tags, and the URL alone cannot say which. Tags are not supported
+  // in MVP1, and a tag that could be the ref (or a branch/tag collision) is refused, never guessed (wrong commit is release-blocking).
+  const tags = await api.matchingTags(route.owner, route.repo, first);
+  if (!tags.ok) return failure(tags);
+  if (!tags.value.complete) return { ok: false, reason: "unavailable" };
+  if (tags.value.heads.some((t) => couldBeRef(route.refAndPath, t.name))) return { ok: false, reason: "ambiguous" };
   if (route.sha !== undefined) {
-    // A branch can be NAMED like a SHA. If one is, say so and let `identifyCommit` refuse the claim as ambiguous.
-    const named = heads.value.heads.find((h) => h.name === route.sha);
+    // The URL claims a commit. Any branch named like the SHA, or `<sha>/...` (the path would then be read as a branch path),
+    // makes the claim ambiguous: report it as a branch so `identifyCommit` refuses it.
+    const named = heads.value.heads.find((h) => h.name === route.sha || h.name.startsWith(`${route.sha}/`));
     if (named !== undefined)
       return { ok: true, repoId: id.value, resolution: { kind: "branch", name: named.name, sha: named.sha } };
     const commit = await api.isCommit(route.owner, route.repo, route.sha);
