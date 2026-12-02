@@ -51,6 +51,7 @@ interface Label {
   lang: string;
   def: Loc;
   refs: Loc[];
+  alias_refs?: Loc[];
 }
 interface Result {
   definitions: Record<string, string | string[] | null>;
@@ -147,7 +148,7 @@ for (const [proj, syms] of Object.entries(projects)) {
   };
   for (const s of syms) {
     const d = resolveLoc(s.def);
-    const occurrences = [d, ...s.refs.map(resolveLoc)];
+    const occurrences = [d, ...s.refs.map(resolveLoc), ...(s.alias_refs ?? []).map(resolveLoc)];
     const res: Result = { definitions: {}, references: null };
     for (const o of occurrences) {
       const p = parseOccurrence(o);

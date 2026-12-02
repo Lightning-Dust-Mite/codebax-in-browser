@@ -2,7 +2,7 @@
 
 Status: protocol used for the dev pilots (A6 covers the heldout rules). The coordinator gives an adjudicator ONLY the text of Part A (the section between the "# Part A" and "# Part B" headings), pasted into the prompt; it is self-contained and the adjudicator cannot read this repository's `docs/`. Part B and this header are for the coordinator and are never shown (they would anchor effort and agreement). Heldout labelling stays blocked until amendment A6 is merged.
 
-Open decision (noted, not resolved here): ADR-0004 row 22 makes alias tokens `optional` while the TypeScript fixture `ts.reexport.util` labels the alias tokens `renamed` as references. This protocol follows the ADR text; TypeScript alias sites are reported separately until the two are reconciled; the coordinator derives them at report time from the import/export specifier syntax of the site (an `as` alias in an import or export specifier and its later uses), not from the response, and the reconciliation is deferred to CIB-24 (PROTOCOL.md A6 item 6).
+Resolved (PROTOCOL.md A9, CIB-24): ADR-0004 rows 21 and 22 make alias tokens neutral for find-usages and require D from them to resolve through to the original declaration; this protocol labels them `optional` and the fixture `ts.reexport.util` now carries them as `alias_refs`. The coordinator still derives TypeScript alias sites at report time from the import/export specifier syntax, not from the response.
 
 # Part A: instructions for the adjudicator
 
