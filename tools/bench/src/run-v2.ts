@@ -188,7 +188,7 @@ async function main(args: Args): Promise<number> {
     browserPid = browser.pid;
     disposer.add("terminate browser tree", () => browser.terminateTree(5000));
     void browser.exited.then((code) => {
-      if (!finishedSeen) abort(`browser exited early (code ${String(code)})`);
+      if (!finishedSeen && !stopped) abort(`browser exited early (code ${String(code)})`);
     });
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     const handlers = signals.map((sig) => {
