@@ -368,13 +368,17 @@ def py_sites(source: str, file: str, tree: ast.AST | None = None) -> list[Site]:
             indexes[row] = line_index(text)
         return nth_in_index(indexes[row], text, token, col)
 
-    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-        if tok.type == tokenize.NAME and not keyword.iskeyword(tok.string):
-            row, col = tok.start
-            kind = "attr" if prev is not None and prev.string == "." else "ident"
-            sites.append({"file": file, "line": row, "col_cp": col, "nth": nth(row, tok.string, col), "token": tok.string, "kind": kind})
-        if tok.type not in (tokenize.NL, tokenize.COMMENT):
-            prev = tok
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)  # 3.12's tokenizer reports invalid escapes inside f-strings
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.NAME and not keyword.iskeyword(tok.string):
+                row, col = tok.start
+                kind = "attr" if prev is not None and prev.string == "." else "ident"
+                sites.append(
+                    {"file": file, "line": row, "col_cp": col, "nth": nth(row, tok.string, col), "token": tok.string, "kind": kind}
+                )
+            if tok.type not in (tokenize.NL, tokenize.COMMENT):
+                prev = tok
     parsed = tree if tree is not None else parse_quietly(source)
     for node in _all_nodes(parsed):
         entry = _plain_entry(node, lines)
