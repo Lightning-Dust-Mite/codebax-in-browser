@@ -1,0 +1,405 @@
+{
+ "language": "Python",
+ "records": [
+  {
+   "full_name": "TheAlgorithms/Python",
+   "sha": "30507bbe41397065728167fb09aa820f9fce8dc7",
+   "language": "Python",
+   "files": 1610,
+   "bytes": 4615491,
+   "skipped_oversize": [],
+   "tree_hash": "dfe24873d5fe49ff804219b63705eff6bd26d815c674dc27dba253c0a707ff34",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "microsoft/markitdown",
+   "sha": "2b754d73edee2a26cca28f8cd2b7e6aef8da5e92",
+   "language": "Python",
+   "files": 102,
+   "bytes": 915969,
+   "skipped_oversize": [],
+   "tree_hash": "6d0d42b2104dfc9c31c8571ed5dbf260f155355003582bada9bdbec2d8698cdb",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "nextlevelbuilder/ui-ux-pro-max-skill",
+   "sha": "1edeab8d34078fe4d785c80889de447ed1c9fa86",
+   "language": "Python",
+   "files": 152,
+   "bytes": 1901910,
+   "skipped_oversize": [],
+   "tree_hash": "934011844a45e693c4bc75aa947568288b1631b2e497595772a16b2582aab9f7",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "browser-use/browser-use",
+   "sha": "211fd14d6db10abbe843c2da8b567274776910f0",
+   "language": "Python",
+   "files": 78,
+   "bytes": 1690247,
+   "skipped_oversize": [],
+   "tree_hash": "cd3b5431beddc2bf84154383045f2d4f1f030df441c5a369bf0a4446d7a1bf7c",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Panniantong/Agent-Reach",
+   "sha": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+   "language": "Python",
+   "files": 90,
+   "bytes": 665642,
+   "skipped_oversize": [],
+   "tree_hash": "4760b3d0eb440ada16ec767cb7931a5abc9bc70666f1edfb10b75268fd17b939",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "D4Vinci/Scrapling",
+   "sha": "0812bf13ba0461d3fc814f964ff7bc87e7e77f99",
+   "language": "Python",
+   "files": 175,
+   "bytes": 1758232,
+   "skipped_oversize": [],
+   "tree_hash": "06d8d8d245e0fa47bbcc458d390f37a7c5f5d47112a1a32bdbac0070573cd843",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "fastapi/fastapi",
+   "sha": "7249dc22a18a6292dc784876fd2d9853cead2cf7",
+   "language": "Python",
+   "files": 1234,
+   "bytes": 4787961,
+   "skipped_oversize": [],
+   "tree_hash": "1f0e6d0206258e82462096afde66b962d12bf38fabadddf1d9fdde29376b0507",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "3b1b/manim",
+   "sha": "fafa083a4fb274bba9cabde0b6e2f50ba6da0622",
+   "language": "Python",
+   "files": 117,
+   "bytes": 986420,
+   "skipped_oversize": [],
+   "tree_hash": "1a05eb35082f4cf62d9f399e207c24a15d5821e649019c3ee196a4c054a8246d",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Z4nzu/hackingtool",
+   "sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "language": "Python",
+   "files": 123,
+   "bytes": 579417,
+   "skipped_oversize": [],
+   "tree_hash": "4974ba3998ea8e06ecb045ac91edc2dfc0c3ec9139b567b0a44f81b0ec18ab7f",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "abi/screenshot-to-code",
+   "sha": "f2e5bbdd1dd5d93c259548d9bccf54e2a5f06a30",
+   "language": "Python",
+   "files": 139,
+   "bytes": 757570,
+   "skipped_oversize": [],
+   "tree_hash": "38460878ec296a37c053d2035085899313fe2535ae6f3101d1371f0b6539ef5f",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "shareAI-lab/learn-claude-code",
+   "sha": "448c75bb596917ad196cc1fb7558f459c5c50fdd",
+   "language": "Python",
+   "files": 58,
+   "bytes": 954956,
+   "skipped_oversize": [],
+   "tree_hash": "cb4a3eb7e7abe8a575402b8954a46a2540992b60f2c47e776d32d2d32d83188a",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "mvanhorn/last30days-skill",
+   "sha": "d82c139d808e7bf707c77253cc3b90a040f3764a",
+   "language": "Python",
+   "files": 164,
+   "bytes": 4940716,
+   "skipped_oversize": [],
+   "tree_hash": "e081f460b44d48b5d14334792d3d354b6c92e7e55a71678719e62ddb51300fb6",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "usestrix/strix",
+   "sha": "e458d8a76152c34f35965326cf484f7803be923f",
+   "language": "Python",
+   "files": 267,
+   "bytes": 3226860,
+   "skipped_oversize": [],
+   "tree_hash": "817e157762d605614305309a7b05b7fb32ec6c8cf4215dc7590ff44c6e24804e",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "hiyouga/LlamaFactory",
+   "sha": "c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db",
+   "language": "Python",
+   "files": 335,
+   "bytes": 2658832,
+   "skipped_oversize": [],
+   "tree_hash": "7f70508834c1560bde35a3236ed95cd4f56c0673f74431d8d29efe0bbf55b2ba",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "pallets/flask",
+   "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+   "language": "Python",
+   "files": 87,
+   "bytes": 599879,
+   "skipped_oversize": [],
+   "tree_hash": "c7e7127e33fc350ac0276c8b14034893f54cd4766b7e00e3d8181b5f6713ffeb",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "ai-job-search-dev/ai-job-search",
+   "sha": "98dbac6ef71d7c7353cd854695d2b393c4179a3e",
+   "language": "Python",
+   "files": 91,
+   "bytes": 1146371,
+   "skipped_oversize": [],
+   "tree_hash": "59c50588ea0f5a59d59decd73350cc4cda196494c4da5142ac12256766a88a23",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "mem0ai/mem0",
+   "sha": "cae3d8cda89437863e047a311688d7f44cceef60",
+   "language": "Python",
+   "files": 449,
+   "bytes": 4814044,
+   "skipped_oversize": [],
+   "tree_hash": "7dc79bc5e4ae97454634d9203ae04e3ddb3a32536a37ddcef3a1176b3ca2712f",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "scrapy/scrapy",
+   "sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+   "language": "Python",
+   "files": 559,
+   "bytes": 4059614,
+   "skipped_oversize": [],
+   "tree_hash": "8ed46887ba378ce5bd81cc2dd273be492f84ebeb9cfedeef0d9b427ba95c59f5",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "virattt/ai-hedge-fund",
+   "sha": "5c553b5222044f6a5527bd377b4104c50ee0ad28",
+   "language": "Python",
+   "files": 131,
+   "bytes": 1002424,
+   "skipped_oversize": [],
+   "tree_hash": "e992e02242e17d4c69b5cd85539fa2dd9ccc6a36ba3287511954849fb8488911",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "bilibili/GPT-SoVITS",
+   "sha": "6d51ffceafbf240145619af4c92408a6e54b7924",
+   "language": "Python",
+   "files": 186,
+   "bytes": 1886910,
+   "skipped_oversize": [],
+   "tree_hash": "94ebcb14b13f1f25d31bb9ab51add617180235b67f85be828f99221f6754694f",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "karpathy/nanochat",
+   "sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "language": "Python",
+   "files": 37,
+   "bytes": 356098,
+   "skipped_oversize": [],
+   "tree_hash": "f50cfea8467c1754d514302e0c2bafe2515b9ac57241d2b91a5958b68ae3ef94",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "FoundationAgents/OpenManus",
+   "sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "language": "Python",
+   "files": 92,
+   "bytes": 460418,
+   "skipped_oversize": [],
+   "tree_hash": "ef3e3f907aaa27cbacd287b519859e5954673684aa0ab43b588cf7c1968d0a6b",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "pathwaycom/serviette",
+   "sha": "53c6382ba8587b232cd9f3be5f316141b136b700",
+   "language": "Python",
+   "files": 103,
+   "bytes": 844384,
+   "skipped_oversize": [],
+   "tree_hash": "2317ad50a8f900ca80bb07f4ff74317e8ea5a55ecdd4c287a9d69e25be0b51bd",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Textualize/rich",
+   "sha": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "language": "Python",
+   "files": 213,
+   "bytes": 1741859,
+   "skipped_oversize": [],
+   "tree_hash": "9e19eb6a0ee4727b223488f177dadc5aedcf3d9b21c3cad0ee1f059d860f3c13",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Zie619/n8n-workflows",
+   "sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "language": "Python",
+   "files": 15,
+   "bytes": 261274,
+   "skipped_oversize": [],
+   "tree_hash": "5259e94400cbaacc7dd6cad1591832c6ac60dd13d23e2656e7e39fb56153a483",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "Yuan1z0825/nature-skills",
+   "sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+   "language": "Python",
+   "files": 229,
+   "bytes": 1966362,
+   "skipped_oversize": [],
+   "tree_hash": "1ba8449edf2d055b3375c56306ad3d4caa564fc9c0205e36220dd1353427f507",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "AntonOsika/gpt-engineer",
+   "sha": "a90fcd543eedcc0ff2c34561bc0785d2ba83c47e",
+   "language": "Python",
+   "files": 85,
+   "bytes": 355157,
+   "skipped_oversize": [],
+   "tree_hash": "58c8acbea92e4854a7d983228bf0cbb9705afafd07ea411ae40a3eebee2af2f4",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "psf/requests",
+   "sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "language": "Python",
+   "files": 38,
+   "bytes": 410531,
+   "skipped_oversize": [],
+   "tree_hash": "7ed6addd8673780e7073d4a66b667d80b9f2f7272f1e90d08d99910b4e664bed",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "microsoft/qlib",
+   "sha": "54355232463878d2eebb91fe0ee5fa7fa1f5976c",
+   "language": "Python",
+   "files": 350,
+   "bytes": 2884114,
+   "skipped_oversize": [],
+   "tree_hash": "bdfdbc2c399f7905ae5ba391ba78345b65f70ecbb4231e57aa1035c906b6f9d6",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "anthropics/claude-plugins-official",
+   "sha": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+   "language": "Python",
+   "files": 241,
+   "bytes": 3990979,
+   "skipped_oversize": [],
+   "tree_hash": "fd33755ab6edb990e840785c7759f8928fef6a0a4ca17a9d0d2e165b416bdb4d",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "exo-explore/exo",
+   "sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+   "language": "Python",
+   "files": 852,
+   "bytes": 4950838,
+   "skipped_oversize": [],
+   "tree_hash": "9e2ec02ea29f12a8f5c933cd56891183b26dd828ced32673d00f05382276ccea",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "shiyu-coder/Kronos",
+   "sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+   "language": "Python",
+   "files": 30,
+   "bytes": 445362,
+   "skipped_oversize": [],
+   "tree_hash": "86ab7b118347bb728e5984341d810cc9c84791004fe9ef738a1f03de47eeac92",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "luongnv89/claude-howto",
+   "sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "language": "Python",
+   "files": 39,
+   "bytes": 443391,
+   "skipped_oversize": [],
+   "tree_hash": "78a222efa3bfa2074a502279007390813c839be5b84af0c10e8a3360c299ddf2",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "ifixai-ai/iFixAi",
+   "sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+   "language": "Python",
+   "files": 699,
+   "bytes": 7034784,
+   "skipped_oversize": [],
+   "tree_hash": "600248849538c525d26aef6f53159cf9a443cd6decf9e8fb9a76b01ae5b44070",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "9001/copyparty",
+   "sha": "a0a2d5211d7196c5fdc485a58b3e4fb94aa0b177",
+   "language": "Python",
+   "files": 160,
+   "bytes": 1966086,
+   "skipped_oversize": [],
+   "tree_hash": "2d2c2a59f8c56bde30f8deffb7ef5912c5afb1718e52f8c6017ad8fa5c797a82",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "language": "Python",
+   "files": 587,
+   "bytes": 3054424,
+   "skipped_oversize": [],
+   "tree_hash": "df4ae562d305e55f82afd660e02d175a60c5fd09d6f11f3fdb52f0d9554a2ccd",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "OpenBMB/VoxCPM",
+   "sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "language": "Python",
+   "files": 54,
+   "bytes": 471298,
+   "skipped_oversize": [],
+   "tree_hash": "ffeaeb12c7670d92f2b3dfd41d94619919b4fbfa1de7587c55e3d1d62aa3feeb",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "wshobson/agents",
+   "sha": "c96b5f6552dba32e4492307493ee613581430715",
+   "language": "Python",
+   "files": 120,
+   "bytes": 920263,
+   "skipped_oversize": [],
+   "tree_hash": "9439291c916899762d39c8918e2ff4eaf71e2d9b7ee0e5dc00d24ac41371a1d8",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "mingrammer/diagrams",
+   "sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "language": "Python",
+   "files": 274,
+   "bytes": 326625,
+   "skipped_oversize": [],
+   "tree_hash": "b1bcf188940c195ac0bc0fe171fe568e70912243933cd22a7514b358b6137876",
+   "fetched_on": "2026-12-02"
+  },
+  {
+   "full_name": "psf/black",
+   "sha": "70fef343170b74d2984c372f4ec221c4fe6c859e",
+   "language": "Python",
+   "files": 474,
+   "bytes": 5788746,
+   "skipped_oversize": [],
+   "tree_hash": "07afb1bda02468f6c7b64e6f51410876c0d199077d1eecf1def07be1cb9ff7d3",
+   "fetched_on": "2026-12-02"
+  }
+ ]
+}
