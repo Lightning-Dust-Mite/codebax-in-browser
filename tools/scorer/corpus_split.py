@@ -29,7 +29,7 @@ def rank_key(full_name: str) -> str:
 
 
 def assign_splits(admitted: list[str]) -> dict[str, str]:
-    """Split a frozen list: the first ceil(n/2) names by `rank_key` are heldout, the rest dev. Duplicates (after normalising) are rejected."""
+    """Split a frozen list: the first ceil(n/2) names by `rank_key` are heldout, the rest dev. Duplicates are rejected."""
     names = [normalize(n) for n in admitted]
     if len(set(names)) != len(names):
         raise ValueError("duplicate repositories in the admitted list")
