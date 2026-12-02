@@ -2,7 +2,7 @@
 
 Status: DRAFT for the dev pilot. The coordinator gives an adjudicator ONLY the text of Part A (the section between the "# Part A" and "# Part B" headings), pasted into the prompt; it is self-contained and the adjudicator cannot read this repository's `docs/`. Part B and this header are for the coordinator and are never shown (they would anchor effort and agreement). Heldout labelling stays blocked until amendment A6 is merged.
 
-Open decision (noted, not resolved here): ADR-0004 row 22 makes alias tokens `optional` while the TypeScript fixture `ts.reexport.util` labels the alias tokens `renamed` as references. This protocol follows the ADR text; TypeScript alias sites are reported separately until the two are reconciled.
+Open decision (noted, not resolved here): ADR-0004 row 22 makes alias tokens `optional` while the TypeScript fixture `ts.reexport.util` labels the alias tokens `renamed` as references. This protocol follows the ADR text; TypeScript alias sites are reported separately until the two are reconciled; the coordinator derives them at report time from the import/export specifier syntax of the site (an `as` alias in an import or export specifier and its later uses), not from the response, and the reconciliation belongs to amendment A6.
 
 # Part A: instructions for the adjudicator
 
@@ -20,7 +20,7 @@ Lexical scoping, the import/export graph inside the snapshot, explicit annotatio
 | --- | --- |
 | `target` | the site refers to the declared symbol |
 | `not_target` | another symbol with the same spelling (a shadowing local, another class's member, another module's name, an unrelated attribute, a keyword argument of another callee), a string or comment, a dynamic access (`getattr`, `obj[name]`, `eval`), a site that resolves to something outside the snapshot, or a later plain re-assignment listed in `def_alternatives` |
-| `optional` | neutral: the alias tokens of an import alias, an override declaration, and any site you could not decide (also list it in `undecidable`) |
+| `optional` | neutral: the alias tokens of an import alias and their later uses, an override declaration, and any site you could not decide (also list it in `undecidable`) |
 
 Never guess: an undecided site is `optional` and listed in `undecidable`.
 
@@ -36,7 +36,7 @@ Never guess: an undecided site is `optional` and listed in `undecidable`.
 - A module or namespace receiver that resolves to the declaring module (`import m; m.x(...)`, `import m as k; k.x`, TypeScript `import * as ns; ns.x`) is `target`.
 - Member access `obj.m`: `target` only if the receiver's static type, within your reasoning limit, is the class that declares `m` (or a subclass that does not override it). If the receiver is a subclass that overrides `m`, the site belongs to the override: `not_target`. An override or implementation declaration of the member (a `def m` in a subclass, an implementing method of an interface member) is `optional`.
 - A class constructor call `C(...)` / `new C(...)` is `target` when the declaration is the class `C`. List every constructor site in `constructor_sites`. (A packet for `__init__` never lists `C(...)` because its token is `C`; a `super().__init__(...)` call follows the member-access rule.)
-- Same name in a different scope is a different symbol: `not_target`. A site that resolves to something outside the snapshot is `not_target`. A use of an imported name whose source module is missing refers to that import binding: it is `target` if and only if the packet's declaration is that import binding, otherwise `not_target`.
+- Same name in a different scope is a different symbol: `not_target`. A site that resolves to something outside the snapshot is `not_target`. Exception: a use of an imported name whose source module is missing refers to that import binding: it is `target` if and only if the packet's declaration is that import binding, otherwise `not_target`.
 
 ## Response (one JSON object, no other text)
 ```json
