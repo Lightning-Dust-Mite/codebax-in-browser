@@ -173,13 +173,16 @@ def _all_args(args: ast.arguments) -> list[ast.arg]:
 
 def _bodyless_function(node: ast.AST | None, owner: ast.AST | None) -> bool:
     """Parameters of this function bind nothing referenceable: an `@overload` signature, an abstract method, or a `Protocol`
-    method whose body is only `...` (A6 item 5; the Python counterpart of the TypeScript `bodyless_parameter` flag)."""
+    method whose body is only `...` (A6 item 5; the Python counterpart of the TypeScript `bodyless_parameter` flag). An abstract
+    method that has a real body (reachable through `super()`) is still flagged: it is an interface declaration, and the flag only
+    removes it from the pooled frame, where the drop is counted."""
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return False
     if _ABSTRACT_DECORATORS.intersection(_decorator_names(node)):
         return True
     if isinstance(owner, ast.ClassDef) and _is_stub_body(node.body):
-        return any((b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) == "Protocol" for b in owner.bases)
+        bases = [b.value if isinstance(b, ast.Subscript) else b for b in owner.bases]  # `Protocol[T]` is a Subscript
+        return any((b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) == "Protocol" for b in bases)
     return False
 
 
