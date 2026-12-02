@@ -1,0 +1,2 @@
+[environment]
+extra-paths = ["ns_a", "ns_b"]

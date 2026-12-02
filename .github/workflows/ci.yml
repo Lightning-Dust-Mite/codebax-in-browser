@@ -41,11 +41,14 @@ jobs:
             python3 -I -m json.tool "$f" >/dev/null || { echo "::error file=$f::invalid JSON"; exit 1; }
           done
 
-      - name: Scorer unit tests (when present)
+      - name: Scorer unit tests (Python)
         run: |
-          if [ -f tools/scorer/test_score.py ]; then
-            cd tools/scorer
-            PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score
-          else
-            echo "tools/scorer not present on this branch; skipped"
-          fi
+          test -f tools/scorer/test_score.py || { echo "::error::tools/scorer/test_score.py is missing"; exit 1; }
+          cd tools/scorer
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score
+
+      - name: Scorer unit tests (Node, preinstalled runtime)
+        run: |
+          test -f tools/scorer/pos.test.mjs || { echo "::error::tools/scorer/pos.test.mjs is missing"; exit 1; }
+          node --version
+          node --test tools/scorer/pos.test.mjs
