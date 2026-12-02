@@ -44,7 +44,7 @@ export function codeloadUrl(owner: string, repo: string, sha: string): string | 
 }
 
 export type FetchOutcome =
-  | { kind: "ok"; tar: ReadableStream<Uint8Array>; compressedBytes?: number }
+  | { kind: "ok"; tar: ReadableStream<Uint8Array>; compressedBytes?: number; exceededCap: () => boolean }
   | { kind: "not-found" }
   | { kind: "rate-limited"; retryAfterMs?: number }
   | { kind: "too-large"; contentLength: number }
@@ -133,14 +133,20 @@ export async function fetchSnapshotTar(
   }
   // The header is advisory: the compressed bytes are counted as they stream and the download is cut at the cap.
   let seen = 0;
+  let exceeded = false;
   const counter = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       seen += chunk.length;
-      if (seen > cap) controller.error(new RangeError("compressed download exceeds cap"));
-      else controller.enqueue(chunk);
+      if (seen > cap) {
+        exceeded = true;
+        controller.error(new RangeError("compressed download exceeds cap"));
+      } else controller.enqueue(chunk);
     },
   });
   const gunzip = new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
   const tar = (res.body as ReadableStream<Uint8Array>).pipeThrough(counter).pipeThrough(gunzip);
-  return parsed === undefined ? { kind: "ok", tar } : { kind: "ok", tar, compressedBytes: parsed };
+  const exceededCap = (): boolean => exceeded;
+  return parsed === undefined
+    ? { kind: "ok", tar, exceededCap }
+    : { kind: "ok", tar, compressedBytes: parsed, exceededCap };
 }
