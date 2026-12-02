@@ -2,11 +2,12 @@ import datetime
 import io
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 import corpus_fetch
-from corpus_fetch import ArchiveRejected, cache_tree, fetch, keep, kept_files, safe_relative, tree_hash
+from corpus_fetch import ArchiveRejected, cache_tree, fetch, keep, kept_files, register_name, safe_relative, tree_hash
 
 TODAY = datetime.date(2026, 12, 2)
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -134,10 +135,9 @@ class Hardening(unittest.TestCase):
         return fetch("o/r", SHA, language, self.cache, TODAY, dl)
 
     def assert_clean_after_failure(self) -> None:
-        base = self.cache / "o__r" / SHA / "Python"
-        self.assertFalse((base / "tree").exists())
-        self.assertFalse((base / "record.json").exists())
-        self.assertEqual([p.name for p in base.iterdir()], [])
+        parent = self.cache / "o__r" / SHA
+        self.assertFalse((parent / "Python").exists())
+        self.assertEqual([p.name for p in parent.iterdir()], [])
 
     def test_duplicate_members_are_rejected_and_do_not_wedge_the_cache(self) -> None:
         with self.assertRaises(ArchiveRejected):
@@ -150,6 +150,27 @@ class Hardening(unittest.TestCase):
         with self.assertRaises(ArchiveRejected):
             self.fetch_with([("A.py", b"1"), ("a.py", b"2")])
         self.assert_clean_after_failure()
+
+    def test_directory_case_collision_is_rejected(self) -> None:
+        with self.assertRaises(ArchiveRejected):
+            self.fetch_with([("Src/a.py", b"1"), ("src/b.py", b"2")])
+        self.assert_clean_after_failure()
+
+    def test_collision_check_scales_to_many_names(self) -> None:
+        files: dict[str, str] = {}
+        dirs: dict[str, str] = {}
+        started = time.monotonic()
+        for i in range(60_000):
+            register_name(files, dirs, f"d{i % 200}/sub{i % 7}/f{i}.py")
+        self.assertEqual(len(files), 60_000)
+        self.assertLess(time.monotonic() - started, 5.0)
+
+    def test_corrupt_record_is_a_clear_refusal(self) -> None:
+        base = self.cache / "o__r" / SHA / "Python"
+        base.mkdir(parents=True)
+        (base / "record.json").write_text("{not json")
+        with self.assertRaisesRegex(RuntimeError, "unreadable"):
+            self.fetch_with([("a.py", b"1")])
 
     def test_file_versus_directory_collision_is_rejected(self) -> None:
         with self.assertRaises(ArchiveRejected):
