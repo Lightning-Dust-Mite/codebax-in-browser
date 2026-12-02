@@ -11,8 +11,9 @@ the repository, the pinned commit, the definition and the candidate sites with a
 validated strictly so a missing or invented label cannot slip into the corpus.
 
 Python alias closure (`from m import x as h`, followed through re-exports) is built on `py_imports`. Known limits:
-TypeScript alias closure (`import {x as h}`, default imports) and constructor `as_class` / `as_init` handling are NOT done;
-a reference reached only through such an alias is a missed candidate and biases recall upward. `import m as k; k.x` needs no
+TypeScript alias closure (`import {x as h}`, default imports, re-exports; `ImportGraph` with `resolve_ts_module`) follows RELATIVE module
+specifiers only (no `tsconfig` paths, packages or workspace packages), and constructor `as_class` / `as_init` handling is NOT done;
+a reference reached only through an alias that is not followed is a missed candidate and biases recall upward. `import m as k; k.x` needs no
 closure (the attribute token `x` already matches). Dynamic access (`getattr`, `__all__` string lookups beyond exact entries)
 is out of scope for a candidate superset and must be disclosed.
 High-fan-out symbols (more than `MAX_CANDIDATES`) are flagged, not truncated.

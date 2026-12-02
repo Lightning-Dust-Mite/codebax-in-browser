@@ -25,6 +25,16 @@
  ],
  "max_candidates": 150,
  "strata": {
+  "bodyless_parameter": {
+   "declarations": 930,
+   "zero_candidates": 438,
+   "over_cap": 22,
+   "over_cap_share": 0.023655913978494623,
+   "p50": 1,
+   "p90": 39,
+   "p99": 223,
+   "max": 691
+  },
   "class": {
    "declarations": 10016,
    "zero_candidates": 2942,
@@ -66,10 +76,10 @@
    "max": 5106
   },
   "local": {
-   "declarations": 205592,
-   "zero_candidates": 10209,
-   "over_cap": 2945,
-   "over_cap_share": 0.014324487334137515,
+   "declarations": 204671,
+   "zero_candidates": 9771,
+   "over_cap": 2925,
+   "over_cap_share": 0.014291228361614493,
    "p50": 2,
    "p90": 17,
    "p99": 191,
@@ -126,13 +136,13 @@
    "max": 2462
   },
   "shadowed": {
-   "declarations": 5388,
+   "declarations": 5379,
    "zero_candidates": 458,
-   "over_cap": 40,
-   "over_cap_share": 0.007423904974016332,
+   "over_cap": 38,
+   "over_cap_share": 0.007064510131994795,
    "p50": 2,
    "p90": 32,
-   "p99": 100,
+   "p99": 99,
    "max": 5106
   }
  },
