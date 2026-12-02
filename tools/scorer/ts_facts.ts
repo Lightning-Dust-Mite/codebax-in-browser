@@ -18,6 +18,8 @@ export interface Decl {
   file: string;
   line: number;
   col_cp: number;
+  /** "module", or the [first, last] line span of the enclosing function or (for variables) block. */
+  scope: "module" | [number, number];
   flags: string[];
 }
 export interface Site {
@@ -92,6 +94,18 @@ const DECL_KINDS: Record<string, string> = {
   NamespaceExport: "reexport",
   ImportEqualsDeclaration: "import",
 };
+const FUNCTION_LIKE = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunction",
+  "MethodDeclaration",
+  "Constructor",
+  "GetAccessor",
+  "SetAccessor",
+  "ClassStaticBlockDeclaration",
+]);
+// Variables declared directly inside these are block-local even without an enclosing function.
+const BLOCK_LIKE = new Set(["Block", "CaseBlock", "ForStatement", "ForInStatement", "ForOfStatement", "CatchClause"]);
 const IMPORT_LIKE = new Set([
   "ImportClause",
   "NamespaceImport",
@@ -223,6 +237,20 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     return found;
   };
 
+  const spanOf = (n: TsNode): [number, number] => [
+    lineOf(n.getStart(sf)) + 1,
+    lineOf(Math.max(n.getStart(sf), n.end - 1)) + 1,
+  ];
+  /** Scope of a declaration: nearest enclosing function (its own name is scoped outside it), else, for variables, the
+   * nearest block-like statement; otherwise the module. A parameter belongs to its own function. */
+  const scopeOf = (owner: TsNode, kind: string): "module" | [number, number] => {
+    for (let cur: TsNode | undefined = owner.parent; cur !== undefined; cur = cur.parent) {
+      const k = kindName(cur);
+      if (FUNCTION_LIKE.has(k)) return spanOf(cur);
+      if (kind === "variable" && BLOCK_LIKE.has(k)) return spanOf(cur);
+    }
+    return "module";
+  };
   const addDecl = (owner: TsNode, nameNode: TsNode, kind: string): void => {
     const p = place(nameNode);
     if (p === null) return;
@@ -259,6 +287,7 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
       file,
       line: p.line,
       col_cp: p.col_cp,
+      scope: scopeOf(owner, kind),
       flags: [...flags].sort(),
     });
   };
