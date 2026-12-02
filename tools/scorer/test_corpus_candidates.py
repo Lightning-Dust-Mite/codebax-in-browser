@@ -89,7 +89,7 @@ class Candidates(unittest.TestCase):
         self.assertFalse(prunable(decl(scope=[1, 5], flags=("parameter_property",))))  # `this.x` outside the constructor
         for flag in ("parameter_binding", "walrus", "class_body", "namespace_member"):
             self.assertFalse(prunable(decl(scope=[1, 5], flags=(flag,))), flag)
-        self.assertFalse(prunable(decl(scope=[1, 5], kind="parameter")))  # keyword arguments at call sites
+        self.assertTrue(prunable(decl(scope=[1, 5], kind="parameter")))  # plain parameter: span plus kwarg sites
         for kind in ("class", "function", "method", "attribute"):
             self.assertFalse(prunable(decl(scope=[1, 5], kind=kind)), kind)
 
@@ -97,6 +97,20 @@ class Candidates(unittest.TestCase):
         sites = [site("a.py", 2, 4), site("a.py", 5, 8), site("a.py", 7, 11)]
         c = candidate_sites(decl(scope=[3, 5], line=5, col=8, flags=("nonlocal_decl",)), RepoIndex(sites))
         self.assertEqual([s["line"] for s in c["sites"]], [2, 7])
+
+    def test_a_parameter_keeps_keyword_argument_sites_anywhere_but_not_other_outside_sites(self) -> None:
+        sites = [
+            site("a.py", 2, 4),  # inside the function span
+            site("b.py", 9, 4, kind="kwarg"),  # f(x=1) elsewhere: names the parameter
+            site("a.py", 90, 0),  # unrelated plain use of the same name
+            site("c.py", 3, 0, kind="attr"),
+        ]
+        c = candidate_sites(decl(scope=[1, 5], line=1, col=9, kind="parameter"), RepoIndex(sites))
+        self.assertEqual([(s["file"], s["line"]) for s in c["sites"]], [("a.py", 2), ("b.py", 9)])
+
+    def test_a_plain_local_variable_does_not_keep_kwarg_sites(self) -> None:
+        sites = [site("b.py", 9, 4, kind="kwarg")]
+        self.assertEqual(candidate_sites(decl(scope=[1, 5]), RepoIndex(sites))["k"], 0)
 
     def test_a_different_token_is_never_a_candidate(self) -> None:
         c = candidate_sites(decl(name="y", line=5, col=1), RepoIndex(SITES))
