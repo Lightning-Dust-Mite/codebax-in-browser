@@ -1,9 +1,10 @@
 """Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
 
 Python facts come from the standard library, TypeScript facts from the `ts_facts` extractor (TS_MODULE_DIR, no alias closure yet:
-`graph` is None for TypeScript). Everything here works on the
-DEV split only: `run`, the command line and `RepoFrame` itself refuse `heldout`, because counting a heldout frame is a heldout
-read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
+`graph` is None for TypeScript). Packet generation and `run` work on the
+DEV split only and refuse `heldout`. `frame_counts` (CLI `--count-only`) also counts a heldout frame, returning aggregates only, and
+needs a named amendment (`--authorised-by`); `RepoFrame` accepts heldout only with the same name. Counting a heldout frame is a
+heldout read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
 inclusion probability or engine output; the stratum and pi stay in the frame and the `draw.json` that the adjudicator never
 receives.
 
@@ -42,10 +43,19 @@ class RepoFrame:
     """Facts, index and import graph of one repository, so candidates of any drawn symbol can be computed on demand."""
 
     def __init__(
-        self, root: Path, files: Sequence[str], repo: str, split: str, language: str = "Python", ts_module_dir: Path | None = None
+        self,
+        root: Path,
+        files: Sequence[str],
+        repo: str,
+        split: str,
+        language: str = "Python",
+        ts_module_dir: Path | None = None,
+        authorised_by: str | None = None,
     ) -> None:
-        if split != "dev":
-            raise PermissionError("heldout trees are not read here: write A6 and a reuse-log entry first")
+        if split not in ("dev", "heldout"):
+            raise ValueError(f"unknown split {split!r}")
+        if split == "heldout" and not authorised_by:
+            raise PermissionError("heldout trees are not read here: name the merged amendment, after its reuse-log entry")
         if not root.is_dir() or not files:
             raise FileNotFoundError(f"{repo}: cached tree missing or empty at {root.name}; run corpus_fetch first")
         self.root, self.repo, self.split = root, repo, split
@@ -165,14 +175,83 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
     return summary
 
 
+def frame_counts(
+    split_path: Path, fetch_path: Path, split: str, ts_module_dir: Path | None = None, authorised_by: str | None = None
+) -> dict[str, Any]:
+    """Counts only: no symbol id, packet or draw leaves this function, so counting a heldout frame reads the trees but lists nothing.
+
+    Heldout needs `authorised_by` (the merged amendment identifier; a tripwire, not a verification) and a reuse-log entry first."""
+    if split not in ("dev", "heldout"):
+        raise ValueError(f"unknown split {split!r}")
+    if split == "heldout" and not authorised_by:
+        raise PermissionError("heldout frame counting refused before any tree is read: name the merged amendment")
+    spec = json.loads(split_path.read_text(encoding="utf-8"))
+    fetched = {r["full_name"]: r for r in json.loads(fetch_path.read_text(encoding="utf-8"))["records"]}
+    language = spec["language"]
+    cache = default_cache()
+    entries: list[FrameEntry] = []
+    per_repo: dict[str, dict[str, Any]] = {}
+    dropped: dict[str, int] = {k: 0 for k in sorted(FRAME_EXCLUDED_STRATA)}
+    for repo in spec["repos"]:
+        if repo["split"] != split:
+            continue
+        rec = fetched[repo["full_name"]]
+        try:
+            root = cache_tree(cache, repo["full_name"], rec["sha"], language)
+            files = kept_files(root, language)
+            if tree_hash(root, files) != rec["tree_hash"]:
+                raise ValueError("cached tree does not match its recorded tree_hash; refetch before counting")
+            rf = RepoFrame(root, files, repo["full_name"], split, language, ts_module_dir, authorised_by)
+        except Exception as exc:
+            if split != "heldout":
+                raise
+            # a heldout failure must not carry symbol ids, paths or extractor stderr into a traceback: class and repository only
+            raise RuntimeError(f"heldout frame count failed for {repo['full_name']}: {type(exc).__name__}") from None
+        per_repo[repo["full_name"]] = rf.counts()
+        for k, n in rf.dropped_by_stratum.items():
+            dropped[k] += n
+        entries += rf.entries
+    try:
+        part = frame(entries, split)
+    except Exception as exc:
+        if split != "heldout":
+            raise
+        raise RuntimeError(f"heldout frame count failed: {type(exc).__name__}") from None
+    eligible = part["eligible"]
+    sites_by_stratum: dict[str, int] = {}
+    repos_with_entries: set[str] = set()
+    for e in eligible:
+        sites_by_stratum[e["stratum"]] = sites_by_stratum.get(e["stratum"], 0) + e["k"]
+        repos_with_entries.add(e["repo"])
+    return {
+        "language": language,
+        "split": split,
+        "authorised_by": authorised_by,
+        "frame_symbols": len(eligible),
+        "repos_in_frame": len(repos_with_entries),
+        "excluded": part["excluded"],
+        "per_repo": per_repo,
+        "dropped_by_stratum": dropped,
+        "frame_symbols_by_stratum": {s: sum(1 for e in eligible if e["stratum"] == s) for s in sorted(sites_by_stratum)},
+        "frame_sites_by_stratum": dict(sorted(sites_by_stratum.items())),
+    }
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Dev frame and blind packet generation (dev split only)")
+    parser = argparse.ArgumentParser(description="Frame and blind packet generation (dev), or counts only (--count-only)")
     parser.add_argument("split_json", type=Path)
     parser.add_argument("fetch_json", type=Path)
-    parser.add_argument("out_dir", type=Path)
+    parser.add_argument("out_dir", type=Path, nargs="?")
     parser.add_argument("--size", type=int, default=20)
     parser.add_argument("--split", default="dev")
+    parser.add_argument("--count-only", action="store_true", help="print frame counts only; nothing is drawn, listed or written")
+    parser.add_argument("--authorised-by", default=None, help="merged amendment identifier; required for the heldout split")
     ns = parser.parse_args()
     ts_dir = Path(os.environ["TS_MODULE_DIR"]) if "TS_MODULE_DIR" in os.environ else None
+    if ns.count_only:
+        print(json.dumps(frame_counts(ns.split_json, ns.fetch_json, ns.split, ts_dir, ns.authorised_by), indent=1))
+        raise SystemExit(0)
+    if ns.out_dir is None:
+        parser.error("out_dir is required unless --count-only")
     result = run(ns.split_json, ns.fetch_json, ns.out_dir, ns.size, ns.split, ts_dir)
     print(json.dumps({k: v for k, v in result.items() if k not in ("pi", "per_repo")}, indent=1))
