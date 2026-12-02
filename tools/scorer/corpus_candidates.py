@@ -104,13 +104,16 @@ UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property", "parameter_
 
 
 def prunable(decl: Mapping[str, Any]) -> bool:
-    """Whether candidates may be cut to the declaration's own scope span. Only plain local variables and local imports are
-    cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal`, TypeScript parameter
+    """Whether candidates may be cut to the declaration's own scope span. Plain local variables, local imports and plain
+    parameters are cut. A parameter is also named at call sites outside its span by keyword (`f(a=1)`), so a parameter keeps
+    every `kwarg` site of its name anywhere in the repository (`candidate_sites`); TypeScript has no keyword arguments, and its
+    destructured parameters (`f({a: 1})`) and parameter properties are flagged and never cut. Not cut: `nonlocal`, TypeScript parameter
     properties and destructured parameters, walruses (which may bind outside the span they are found in), class-body
     imports and namespace members are visible outside the span that declares them, and classes, functions and their members are reachable
     from outside the function that contains them. Everything else keeps its full name-matching superset."""
     scope = decl.get("scope")
-    return isinstance(scope, list) and decl["kind"] in PRUNABLE_KINDS and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
+    kinds = PRUNABLE_KINDS | {"parameter"}
+    return isinstance(scope, list) and decl["kind"] in kinds and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
 
 
 def candidate_sites(
@@ -131,7 +134,8 @@ def candidate_sites(
     for s in index.by_token.get(decl["name"], []):
         if _is_decl_site(s, decl):
             continue
-        if span is not None and not (s["file"] == decl["file"] and span[0] <= s["line"] <= span[1]):
+        keeps_kwarg = decl["kind"] == "parameter" and s["kind"] == "kwarg"  # `f(a=1)` names the parameter from outside
+        if span is not None and not keeps_kwarg and not (s["file"] == decl["file"] and span[0] <= s["line"] <= span[1]):
             pruned += 1
             continue
         out.append(s)
