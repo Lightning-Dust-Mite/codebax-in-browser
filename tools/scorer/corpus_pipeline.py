@@ -1,9 +1,10 @@
 """Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
 
 Python facts come from the standard library, TypeScript facts from the `ts_facts` extractor (TS_MODULE_DIR, no alias closure yet:
-`graph` is None for TypeScript). Everything here works on the
-DEV split only: `run`, the command line and `RepoFrame` itself refuse `heldout`, because counting a heldout frame is a heldout
-read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
+`graph` is None for TypeScript). Packet generation and `run` work on the
+DEV split only and refuse `heldout`. `frame_counts` (CLI `--count-only`) also counts a heldout frame, returning aggregates only, and
+needs a named amendment (`--authorised-by`); `RepoFrame` accepts heldout only with the same name. Counting a heldout frame is a
+heldout read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
 inclusion probability or engine output; the stratum and pi stay in the frame and the `draw.json` that the adjudicator never
 receives.
 
@@ -180,6 +181,8 @@ def frame_counts(
     """Counts only: no symbol id, packet or draw leaves this function, so counting a heldout frame reads the trees but lists nothing.
 
     Heldout needs `authorised_by` (the merged amendment identifier; a tripwire, not a verification) and a reuse-log entry first."""
+    if split not in ("dev", "heldout"):
+        raise ValueError(f"unknown split {split!r}")
     if split == "heldout" and not authorised_by:
         raise PermissionError("heldout frame counting refused before any tree is read: name the merged amendment")
     spec = json.loads(split_path.read_text(encoding="utf-8"))
@@ -193,16 +196,27 @@ def frame_counts(
         if repo["split"] != split:
             continue
         rec = fetched[repo["full_name"]]
-        root = cache_tree(cache, repo["full_name"], rec["sha"], language)
-        files = kept_files(root, language)
-        if tree_hash(root, files) != rec["tree_hash"]:
-            raise ValueError(f"{repo['full_name']}: cached tree does not match its recorded tree_hash; refetch before counting")
-        rf = RepoFrame(root, files, repo["full_name"], split, language, ts_module_dir, authorised_by)
+        try:
+            root = cache_tree(cache, repo["full_name"], rec["sha"], language)
+            files = kept_files(root, language)
+            if tree_hash(root, files) != rec["tree_hash"]:
+                raise ValueError("cached tree does not match its recorded tree_hash; refetch before counting")
+            rf = RepoFrame(root, files, repo["full_name"], split, language, ts_module_dir, authorised_by)
+        except Exception as exc:
+            if split != "heldout":
+                raise
+            # a heldout failure must not carry symbol ids, paths or extractor stderr into a traceback: class and repository only
+            raise RuntimeError(f"heldout frame count failed for {repo['full_name']}: {type(exc).__name__}") from None
         per_repo[repo["full_name"]] = rf.counts()
         for k, n in rf.dropped_by_stratum.items():
             dropped[k] += n
         entries += rf.entries
-    part = frame(entries, split)
+    try:
+        part = frame(entries, split)
+    except Exception as exc:
+        if split != "heldout":
+            raise
+        raise RuntimeError(f"heldout frame count failed: {type(exc).__name__}") from None
     eligible = part["eligible"]
     sites_by_stratum: dict[str, int] = {}
     repos_with_entries: set[str] = set()
