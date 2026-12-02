@@ -24,6 +24,7 @@ BLIND = {
     "corpus_pipeline",
     "corpus_labels",
     "corpus_heldout_labels",
+    "corpus_scorer_labels",
     "corpus_split",
     "corpus_admit",
     "corpus_eligibility",
