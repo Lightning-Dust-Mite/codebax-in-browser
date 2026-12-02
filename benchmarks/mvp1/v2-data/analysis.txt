@@ -1,0 +1,86 @@
+== cancel-headless.json: mode=cancel headed=False cycles=5 settled_baseline=208 MB
+  pre        n= 5 min= 212.0 median= 237.0 max= 237.0
+  loaded     n= 5 min= 301.0 median= 301.0 max= 302.0
+  peak       n= 5 min= 301.0 median= 302.0 max= 302.0
+  post_+0s   n= 5 min= 283.0 median= 287.0 max= 288.0
+  post_+10s  n= 5 min= 241.0 median= 244.0 max= 286.0
+  post_+20s  n= 5 min= 241.0 median= 242.0 max= 242.0
+  post_+30s  n= 5 min= 214.0 median= 214.0 max= 214.0
+  post_+45s  n= 5 min= 214.0 median= 214.0 max= 214.0
+  steady cycles (2..): post+30s - pre: min=-23.0 max=-22.0 MB
+  event {'name': 'cancel_ack', 'i': 1, 'sw_ms': '3', 'worker_ms': '0'}
+  event {'name': 'closed', 'i': 1, 'how': 'cancel', 'close_ms': '0'}
+  event {'name': 'cancel_ack', 'i': 2, 'sw_ms': '1', 'worker_ms': '0'}
+== close_during-headless.json: mode=close_during headed=False cycles=5 settled_baseline=209 MB
+  pre        n= 5 min= 213.0 median= 236.0 max= 237.0
+  loaded     n= 5 min= 298.0 median= 302.0 max= 303.0
+  peak       n= 5 min= 302.0 median= 303.0 max= 304.0
+  post_+0s   n= 5 min= 285.0 median= 287.0 max= 288.0
+  post_+10s  n= 5 min= 240.0 median= 282.0 max= 284.0
+  post_+20s  n= 5 min= 241.0 median= 241.0 max= 288.0
+  post_+30s  n= 5 min= 214.0 median= 214.0 max= 214.0
+  post_+45s  n= 5 min= 214.0 median= 214.0 max= 215.0
+  steady cycles (2..): post+30s - pre: min=-23.0 max=-22.0 MB
+  event {'name': 'closed', 'i': 1, 'how': 'closed_during', 'close_ms': '0'}
+  event {'name': 'closed', 'i': 2, 'how': 'closed_during', 'close_ms': '0'}
+  event {'name': 'closed', 'i': 3, 'how': 'closed_during', 'close_ms': '0'}
+== control-headed.json: mode=control headed=True cycles=3 settled_baseline=266 MB
+  pre        n= 3 min= 266.0 median= 266.0 max= 266.0
+  post_+0s   n= 3 min= 265.0 median= 265.0 max= 265.0
+  post_+10s  n= 3 min= 265.0 median= 265.0 max= 271.0
+  post_+20s  n= 3 min= 265.0 median= 265.0 max= 265.0
+  post_+30s  n= 3 min= 265.0 median= 265.0 max= 265.0
+  post_+45s  n= 3 min= 230.0 median= 244.0 max= 265.0
+  steady cycles (2..): post+30s - pre: min=-1.0 max=-1.0 MB
+  event {'name': 'closed', 'i': 1}
+  event {'name': 'closed', 'i': 2}
+  event {'name': 'closed', 'i': 3}
+== control-headless.json: mode=control headed=False cycles=5 settled_baseline=207 MB
+  pre        n= 5 min= 213.0 median= 235.0 max= 235.0
+  post_+0s   n= 5 min= 234.0 median= 234.0 max= 244.0
+  post_+10s  n= 5 min= 234.0 median= 234.0 max= 234.0
+  post_+20s  n= 5 min= 234.0 median= 234.0 max= 234.0
+  post_+30s  n= 5 min= 213.0 median= 213.0 max= 213.0
+  post_+45s  n= 5 min= 213.0 median= 213.0 max= 213.0
+  steady cycles (2..): post+30s - pre: min=-22.0 max=-22.0 MB
+  event {'name': 'closed', 'i': 1}
+  event {'name': 'closed', 'i': 2}
+  event {'name': 'closed', 'i': 3}
+== normal-headed-1cycle-diag.json: mode=normal headed=True cycles=1 settled_baseline=239 MB
+  pre        n= 1 min= 244.0 median= 244.0 max= 244.0
+  loaded     n= 1 min= 334.0 median= 334.0 max= 334.0
+  peak       n= 1 min= 335.0 median= 335.0 max= 335.0
+  post_+0s   n= 1 min= 313.0 median= 313.0 max= 313.0
+  post_+10s  n= 1 min= 313.0 median= 313.0 max= 313.0
+  post_+20s  n= 1 min= 314.0 median= 314.0 max= 314.0
+  post_+30s  n= 1 min= 247.0 median= 247.0 max= 247.0
+  post_+45s  n= 1 min= 247.0 median= 247.0 max= 247.0
+  event {'name': 'closed', 'i': 1, 'how': 'done', 'close_ms': '1'}
+== normal-headed-attempt1-no-cycles.json: mode=normal headed=True cycles=5 settled_baseline=249 MB
+== normal-headed-attempt2-no-cycles.json: mode=normal headed=True cycles=3 settled_baseline=243 MB
+== normal-headed.json: mode=normal headed=True cycles=5 settled_baseline=221 MB
+  pre        n= 5 min= 265.0 median= 265.0 max= 266.0
+  loaded     n= 5 min= 328.0 median= 329.0 max= 332.0
+  peak       n= 5 min= 329.0 median= 330.0 max= 332.0
+  post_+0s   n= 5 min= 314.0 median= 315.0 max= 316.0
+  post_+10s  n= 5 min= 311.0 median= 315.0 max= 315.0
+  post_+20s  n= 5 min= 270.0 median= 314.0 max= 315.0
+  post_+30s  n= 5 min= 243.0 median= 270.0 max= 270.0
+  post_+45s  n= 5 min= 242.0 median= 244.0 max= 270.0
+  steady cycles (2..): post+30s - pre: min=-22.0 max=5.0 MB
+  event {'name': 'closed', 'i': 1, 'how': 'done', 'close_ms': '1'}
+  event {'name': 'closed', 'i': 2, 'how': 'done', 'close_ms': '0'}
+  event {'name': 'closed', 'i': 3, 'how': 'done', 'close_ms': '1'}
+== normal-headless.json: mode=normal headed=False cycles=10 settled_baseline=207 MB
+  pre        n=10 min= 213.0 median= 237.0 max= 237.0
+  loaded     n=10 min= 277.0 median= 302.0 max= 303.0
+  peak       n=10 min= 278.0 median= 302.0 max= 303.0
+  post_+0s   n=10 min= 286.0 median= 287.0 max= 289.0
+  post_+10s  n=10 min= 242.0 median= 263.0 max= 284.0
+  post_+20s  n=10 min= 242.0 median= 242.0 max= 242.0
+  post_+30s  n=10 min= 215.0 median= 215.0 max= 220.0
+  post_+45s  n=10 min= 215.0 median= 215.0 max= 215.0
+  steady cycles (2..): post+30s - pre: min=-22.0 max=-17.0 MB
+  event {'name': 'closed', 'i': 1, 'how': 'done', 'close_ms': '1'}
+  event {'name': 'closed', 'i': 2, 'how': 'done', 'close_ms': '1'}
+  event {'name': 'closed', 'i': 3, 'how': 'done', 'close_ms': '0'}

@@ -1,39 +1,67 @@
-# V2 (CIB-20): offscreen analyzer document reclamation — run 1 (headless=new)
+# V2 (CIB-20) results: offscreen analyzer reclamation
 
-Raw data: `v2-offscreen-headless-run1.json` (71 samples). Method: `run_v2.mjs` samples macOS `footprint` (private
-footprint, summed over every process in the browser tree) at `pre` (cycle start), `peak` (1 s after analyzer done),
-and 0/10/20/30/45 s after the offscreen document was closed. 10 create/analyze/close cycles, pyright browser build.
-Chrome for Testing (Playwright 1.57), headless=new, no debugger attached.
+Status: **NOT_VERIFIED** against the product criterion (<=30 s release, no growth). Valid evidence below; limits listed last.
+Harness: `run_v2.mjs` + `v2-offscreen/` (plain JS, ARCHIVED-PENDING-PORT to maintained strict TypeScript, see CIB-37),
+analysis `analyze_v2.py`, raw data `v2-data/`. Headless data was produced by the harness at commit 557f940 (identical
+to the final `run_v2.mjs` except diagnostic logging added later); headed data by the final harness. Chrome for Testing
+via Playwright 1.57.0, pyright browser build from the isolated toolchain (exact build version not recorded: gap, to be
+fixed in the TS port). Machine: Intel i7-8850H 6c/12t, 16 GiB, macOS 15.7.9 x86_64.
 
-| Measure | Result |
-| --- | --- |
-| Whole-browser footprint at `pre`, cycles 2-10 | 288-291 MB |
-| After close, +10 s / +20 s / +30 s / +45 s | ~229 / ~229-233 / 201-203 / 201-203 MB |
-| Freed by +30 s | ~87-90 MB per cycle; process count 8 -> 7 |
-| Drift across cycles 2-10 (+30 s value) | 201-203 MB: no growth, no leak signal |
+## Method
+`footprint` (private footprint) per process of the browser tree. The collector replies to the service worker only after
+the sample tied to the event is taken. Baseline = after the tree settled (>=30 s, 3 samples within 1%). `control` mode runs
+the same alarm cycle with no offscreen document. Peak is sampled mid-analysis (query 25 of 50, analyzer live). Samples keep
+per-process rows and timestamps (`t_ms`); sampling blocks the collector 1.2-1.7 s, so "+N s" labels are approximate.
 
-## What this supports
-- Memory returns to a stable floor within 30 s of closing the offscreen document, every cycle (9/9 steady cycles).
-- No accumulation over 10 cycles.
+## Results (headless unless stated; cycles 2.. used for steady-state, cycle 1 is a warm-up outlier)
+| Mode | cycles | whole-browser MB |
+| --- | --- | --- |
+| control | 5 | pre 235, +0..+20 s 234, +30 s 213 |
+| normal | 10 | pre 237, peak 302-303, +20 s 242, +30 s 215 (9/10) / 220 (1/10), +45 s 215 (10/10) |
+| close during analysis | 5 | peak 302-304, +30 s 214 (5/5) |
+| cancel mid-run | 5 | peak 301-302, +30 s 214 (5/5) |
+| headed normal | 5 | pre 265-266, peak 329-332, +30 s 243-270 |
+| headed control | 3 | alive level 265-266; extension process exits at a jittery time (244/265/230 at +45 s) |
 
-## What it does NOT support (do not cite as passing the founder budget)
-- The <=30 s release criterion is NOT_VERIFIED against the product requirement: the floor reached (~202 MB) is
-  *below* `baseline_idle` (255 MB, sampled 4 s after install while the browser was still settling), so the baseline is
-  not a valid reference and "returns to pre-offscreen level" cannot be stated.
-- `pre` is NOT a pre-offscreen sample. The collector answers the service worker before it runs the (multi-second,
-  blocking) `footprint` sampling, and the worker's next call is `offscreen.createDocument`, so `pre` races with
-  document creation and most likely already includes it. This explains why `pre` is within <=2 MB of `peak`. The ~90 MB
-  freed is therefore about (offscreen-loaded state) minus floor, not a clean peak-to-idle delta. Fix before the next
-  run: send the HTTP response only after `mark("pre")` returns.
-- Sampling uses blocking `execSync` (`ps` + `footprint` per process), so the "+N s" labels are approximate (actual
-  spacing is recorded in `t_s`; ~10 s steps observed).
-- Cycle 1 is excluded from the table: it is non-monotonic (180 MB at +30 s, 204 MB at +45 s) and lower than the
-  later floor; treated as warm-up/noise, cause unexplained.
-- The release time is only bounded to <=30 s: the floor appears as a step between the +20 s and +30 s samples.
-- Whole-browser footprint, not incremental per-tab memory; it says nothing about the 30 MiB idle budget.
-- Headless only, n=1 run, one machine.
+Extension-process (`renderer+ext`) footprint, the direct in-process evidence (MB; control stays 21-22 until the process exits):
+headless normal pre 22 -> peak 85-87 -> +0 s 70-73 -> +10 s 27-28 in 4/9 cycles and 68-69 in 5/9 -> +20 s 27 in 9/9 -> exited at +30 s.
+Headless close-during and cancel match (one close-during cycle still 68 at +20 s). Headed normal: 71-72 through +10 s,
+27 in 1/4 cycles at +20 s and 4/4 (3 still alive at 27, one exited) by +30 s. Peak minus pre is +63 to +66 MB whole-browser,
+all of it in the extension process (browser process +1 MB). Each offscreen cycle also retires one 19 MB `renderer` pid and
+starts a new one (footprint-neutral). Cancel: SW round trip 1-3 ms and `worker.terminate()` returns in 0 ms (this measures the
+call, not worker death). `closeDocument()` returns in 0-1 ms.
 
-## Follow-up (same ticket)
-Run `pnpm add -D playwright`-equivalent setup outside the repo (the harness imports `playwright`, not a repo
-dependency). Re-run with a settled baseline (>=60 s after install, plus a no-offscreen control run), sample `peak` during
-analysis, and add a headed run.
+## What the data supports
+- A control without any offscreen document shows the same ~-21 MB step at ~+30 s. That step coincides with the extension
+  process (`renderer+ext`) disappearing and is most plausibly the idle service worker timing out; this is inferred (no
+  keep-alive control, no worker-target listing), not proven. It is NOT offscreen reclamation; run 1's "release" signal was
+  confounded by it.
+- In-process reclamation: after close the extension process shrinks 86 -> ~70 MB at once, then to ~27 MB by <=20 s in the
+  headless normal runs (and later in some cycles, up to +20-30 s in 1 close-during cycle and in headed runs). It stays ~6 MB
+  (27 vs 21) above the control's in-process level until the process exits.
+- Cancel and close-during-analysis end in the same state as a normal close.
+
+## Falsifiable criterion going forward (registered now; the numbers above are evaluated against it post hoc)
+Offscreen-attributable footprint = (extension-process MB) minus (control extension-process MB at the same time after close),
+counted 0 if the process has exited. "Released" = <= 10 MB at +30 s. Post hoc: headless normal 9/9 steady cycles (residual 0 or +6),
+close-during 4/4, cancel 4/4, headed normal 4/4. The 10 MB tolerance exceeds the largest observed residual, so this test is weak
+by construction; the sharper finding is the +6 MB in-process residual and that 3 headed cycles still held ~71 MB at +20 s
+(release in the 20-30 s bucket, little margin).
+
+## NOT demonstrated
+- **No cross-cycle leak test.** The extension process exits and respawns every cycle (new pid), so "215 MB at +45 s in 10/10
+  cycles" cannot show absence of leakage across create/close cycles in a live process. A measurement-only keep-alive run is needed.
+- "Released" above is conditional on the extension process exiting; the real product keeps its service worker alive.
+- **30 MiB idle budget** and per-tab incremental memory: whole-browser footprint of a throwaway probe on a 7-line input.
+- Close during initialization/indexing: cancel and close fire at query 25 of 50, after init.
+- 100 navigation cycles, concurrent tabs, duplicate-analysis prevention (need product code: CIB-27/30), analyzer network isolation
+  (needs an isolated-CSP probe), real-repository analysis.
+- Baseline is unstable across states: settled 207 vs later floor 213-215 headless; headed settled 221 vs 266 control.
+- Single machine, single Chrome version, one analyzer, n=10 headless / n=5 headed.
+- Two headed attempts and a retry lost the service worker mid-handler (cause not established); raw files kept in
+  `v2-data/failed/` and `normal-headed-attempt*`. The driver was changed to short handlers before the valid headed runs.
+
+## Run 1 (historical, superseded)
+`v2-offscreen-headless-run1.json`: 10 cycles, floor ~202 MB, offscreen "released" by +30 s. Invalid as acceptance evidence:
+the baseline (255 MB) was sampled before the browser settled, the `pre` sample raced `createDocument`, and the step it
+interpreted as release also occurs without any offscreen document. Kept for provenance only.
