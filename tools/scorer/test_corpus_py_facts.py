@@ -291,6 +291,20 @@ class Walrus(unittest.TestCase):
         self.assertEqual(decls["w"]["scope"], [1, 3])
         self.assertEqual(decls["x"]["scope"], [2, 2])
 
+    def test_walrus_targets_are_flagged_because_they_may_bind_outside_their_span(self) -> None:
+        src = "def f(a=(y := 1)):\n    return a\n\n\nprint(y)\n"
+        decls = {d["name"]: d for d in py_decls(src, "m.py")}
+        self.assertIn("walrus", decls["y"]["flags"])
+        self.assertNotIn("walrus", decls["a"]["flags"])
+
+
+class ClassBodyImports(unittest.TestCase):
+    def test_import_in_a_class_body_is_flagged_but_function_local_import_is_not(self) -> None:
+        src = "def g():\n    import json\n    class C:\n        import os\n    return C\n"
+        decls = {d["name"]: d for d in py_decls(src, "m.py")}
+        self.assertIn("class_body", decls["os"]["flags"])
+        self.assertNotIn("class_body", decls["json"]["flags"])
+
 
 class Imports(unittest.TestCase):
     SRC = (

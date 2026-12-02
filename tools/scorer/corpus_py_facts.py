@@ -288,6 +288,8 @@ class _Collector(ast.NodeVisitor):
             if id(node) in self.loop_targets:
                 flags.add("loop_target")  # throwaway binding: not a meaningful module-level name
             scope = self._binding(node.id, flags)
+            if id(node) in self.walrus_targets:
+                flags.add("walrus")  # may bind outside the span it is found in (defaults, decorators, annotations)
             if scope is None and id(node) in self.walrus_targets:
                 scope = self._scope(skip_comprehensions=True)  # PEP 572: bound in the enclosing function, not the comprehension
             self._add(node.id, kind, node.lineno, _cp(text, node.col_offset), flags, scope)
@@ -307,6 +309,8 @@ class _Collector(ast.NodeVisitor):
                 flags.add("alias_same")  # `import x as x` / `from m import x as x`: the PEP 484 explicit re-export idiom
             if isinstance(node, ast.ImportFrom) and node.level > 0:
                 flags.add("relative")
+            if self._in_class():
+                flags.add("class_body")  # becomes an attribute of the class, reachable from outside the enclosing function
             self._add(bound, "import", alias.lineno, col, flags, self._binding(bound, flags))
 
     def visit_Import(self, node: ast.Import) -> None:
