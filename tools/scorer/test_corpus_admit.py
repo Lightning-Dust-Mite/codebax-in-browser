@@ -1,4 +1,7 @@
+import glob
+import json
 import unittest
+from pathlib import Path
 from typing import Any
 
 from corpus_admit import admit
@@ -34,6 +37,35 @@ class Admit(unittest.TestCase):
         bad["root_commit"] = None
         with self.assertRaises(ValueError):
             admit([bad], target=1)
+
+
+CORPUS = Path(__file__).resolve().parents[2] / "corpus"
+
+
+class CommittedAdmission(unittest.TestCase):
+    """The frozen lists must be exactly what the rule gives for the committed measurements."""
+
+    def recompute(self, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for path in sorted(glob.glob(str(CORPUS / "eligibility" / f"{language}-batch*.json"))):
+            results += json.loads(Path(path).read_text(encoding="utf-8"))["results"]
+        frozen = json.loads((CORPUS / f"admitted-{language}.json").read_text(encoding="utf-8"))
+        return admit(results)[0], frozen
+
+    def test_frozen_lists_match_recomputation(self) -> None:
+        for language in ("Python", "TypeScript"):
+            admitted, frozen = self.recompute(language)
+            self.assertEqual([r["full_name"] for r in admitted], [r["full_name"] for r in frozen["admitted"]])
+            self.assertEqual(len(admitted), 40)
+            self.assertEqual(frozen["last_rank_examined"], admitted[-1]["rank"])
+
+    def test_records_past_the_last_admitted_rank_do_not_change_the_list(self) -> None:
+        admitted, frozen = self.recompute("Python")
+        results: list[dict[str, Any]] = []
+        for path in sorted(glob.glob(str(CORPUS / "eligibility" / "Python-batch*.json"))):
+            results += json.loads(Path(path).read_text(encoding="utf-8"))["results"]
+        cut = [r for r in results if r["rank"] <= frozen["last_rank_examined"]]
+        self.assertEqual([r["full_name"] for r in admit(cut)[0]], [r["full_name"] for r in admitted])
 
 
 if __name__ == "__main__":
