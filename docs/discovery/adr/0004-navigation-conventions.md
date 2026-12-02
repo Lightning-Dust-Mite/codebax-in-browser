@@ -18,27 +18,28 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 ## Per-construct conventions (matched by fixture directories under `tests/fixtures/semantic`)
 | Construct | D from a usage | U for the symbol | Fixture |
 | --- | --- | --- | --- |
-| Import (`from m import f`, `import {f}`) | the definition in the defining module, NOT the import line | usages in all importing files (the import binding itself is excluded) | py/pkg_imports, ts/reexport |
-| Re-export chain (`export {f} from`, `__init__` re-import) | the original definition, following the chain | every use through any re-export | ts/reexport |
-| Path alias / baseUrl / `paths` | resolved through tsconfig of the owning package; unresolved alias = abstain | via resolved target | ts/pathalias |
-| Namespace package, src layout | resolved with the configured source roots; missing root = abstain | via resolved target | py/nspkg |
-| Overloads / multiple declarations | ALL signatures plus the implementation are accepted candidates (measured: pyright and tsserver return them) | usages of the whole group are one symbol | py/decor (conv_overload), ts/generics (over) |
-| Class constructor call `C(...)` / `new C` | the class's `__init__`/`constructor` when present, else the class; scorer accepts both | counted as a usage of the class | none yet (CIB-23 must add) |
+| Import (`from m import f`, `import {f}`) | the definition in the defining module, NOT the import line | usages in all importing files; import/export specifier tokens COUNT as usages (labels require them); only the declaration is excluded; alias uses (`as h`) are optional | py/pkg_imports, ts/reexport |
+| Re-export chain (`export {f} from`, `__init__` re-import) | the original definition, following the chain | every use through any re-export (labels: specifier tokens required, alias-site uses optional; alias tokens must resolve THROUGH to the original declaration) | ts/reexport |
+| Path alias / baseUrl / `paths` | resolved through tsconfig of the owning package; unresolved alias = abstain (convention; the fixture has only resolving cases) | via resolved target | ts/pathalias |
+| Namespace package, src layout | resolved with the configured source roots; missing root = abstain (convention; the fixture has only resolving cases) | via resolved target | py/nspkg |
+| Overloads / multiple declarations | all signatures plus the implementation are ACCEPTED answers; an analyzer may return any non-empty subset and a single overload passes (scorer cannot test overload binding; RESULTS.md overload section: pyright and tsserver return the group) | usages of the whole group are one symbol | py/decor (conv_overload), ts/generics (over) |
+| Class constructor call `C(...)` / `new C` | UNDECIDED: ADR-0003 leans to the class, pyrefly returns `__init__`, pyright and ty return the class (RESULTS.md); no label or scorer logic exists. Default until CIB-23 evidence: the class | counted as a usage of the class | none yet (CIB-23 must add) |
 | Method override / interface member | the declaration on the static receiver type; "find implementations" is out of scope for MVP1 | usages of that exact member only (not of overrides) | py/inherit, ts/iface |
 | Decorated function | the original function definition, not the decorator's return | normal usages | py/decor |
 | Same name in different scopes | scope-correct target; never merged by text match | separate symbols | py/shadowing, ts/shadowing |
-| Missing / unresolvable dependency | no answer, marked unresolved | usages inside repo still found by name binding only where the analyzer resolved them | py/missing_dep |
+| Missing / unresolvable dependency | abstain, or the import binding (both accepted by the label; marked unresolved in UI) | only usages the analyzer resolved; no name-based guessing | py/missing_dep |
 | Dynamic access (`getattr`, `obj[name]`, `eval`) | no answer | not reported | - |
-| Non-BMP text, tabs | positions are UTF-16 code units in transport, code points in labels; converted exactly once at the boundary | same | py/uni |
+| Non-BMP text, tabs | positions are UTF-16 code units in transport (a new decision, not in ADR-0002), code points in labels; converted exactly once at the boundary (tested for astral characters only; no fixture has tabs) | same | py/uni |
 
 ## Display rules
-- Click target = identifier token only; keywords, strings and comments never navigate (a docstring mention is not a usage).
+- Click target = identifier token only; keywords, strings and comments never navigate (a docstring mention is not a usage). Labelled exception: the `__all__` string entry counts as a reference of the exported name (Python semantics), so find-usages may list it, but a click on the string does not navigate.
 - Same-file targets scroll in place; cross-file targets navigate to the SAME snapshot SHA URL with `#L<line>`; the
-  address bar never moves to a different commit.
+  address bar never moves to a different commit (new UX policy, not yet evidenced by any test).
 - Hover shows signature text from the index; no type inference at hover time.
 
 ## Conformance and open items
 - The scorer encodes rules 1-3 and supports `def_alternatives` for overload groups, and the committed labels cover overloads (two symbols) but no constructor case; the constructor row is an unverified convention until CIB-23 adds a fixture. Other fixtures are labelled by hand (CIB-11).
 - Find-implementations, rename, cross-repo, dependency symbols: out of scope (later versions, tracked per version plan).
-- OPEN: whether the constructor target should be the class or `__init__` when both exist is accepted as either by the
-  scorer; the UI will show `__init__` (spec) unless CIB-31 UX testing shows confusion.
+- Hover: no hover scorer, label or fixture exists; the hover rule rests on ADR-0002 decision 5 only and is untested.
+- OPEN: constructor target (class vs `__init__`) is decided by CIB-23 evidence plus CIB-31 UX testing; default = class, consistent with ADR-0003.
+- Scorer docstring says the overload implementation signature is not a valid target while the labels accept it; the docstring needs correcting (follow-up).
