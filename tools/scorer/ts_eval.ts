@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { candidates, cpCol, tokenColumns, u16Col } from "./pos.ts";
+import { candidates, cpCol, parseOccurrence, tokenColumns, u16Col } from "./pos.ts";
 
 // The subset of the `typescript` API used here. Loaded dynamically so the repository does not depend on a TypeScript version.
 interface TsSpan {
@@ -67,19 +67,18 @@ const ts = require("typescript") as TsApi;
 const fx = path.resolve(fixturesArg);
 const labels = JSON.parse(fs.readFileSync(path.join(fx, "labels.json"), "utf8")) as { symbols: Label[] };
 
+function lineAt(lines: readonly string[], index: number, file: string): string {
+  const line = lines[index];
+  if (line === undefined) throw new Error(`line ${String(index + 1)} out of range in ${file}`);
+  return line;
+}
+
 function resolveLoc(loc: Loc): string {
-  const text = fs.readFileSync(path.join(fx, loc.file), "utf8").split("\n")[loc.line - 1] ?? "";
+  const text = lineAt(fs.readFileSync(path.join(fx, loc.file), "utf8").split("\n"), loc.line - 1, loc.file);
   const col = tokenColumns(text, loc.token)[loc.nth];
   if (col === undefined)
     throw new Error(`token ${loc.token}#${String(loc.nth)} not found at ${loc.file}:${String(loc.line)}`);
   return `${loc.file}:${loc.line}:${col}`;
-}
-
-/** Split `file:line:col` where the file part may itself contain colons. */
-function parseOccurrence(occ: string): { file: string; line: number; col: number } {
-  const m = /^(.*):(\d+):(\d+)$/.exec(occ);
-  if (m?.[1] === undefined || m[2] === undefined || m[3] === undefined) throw new Error(`bad occurrence ${occ}`);
-  return { file: m[1], line: Number(m[2]), col: Number(m[3]) };
 }
 
 function walk(dir: string): string[] {
@@ -135,14 +134,14 @@ for (const [proj, syms] of Object.entries(projects)) {
   const toPos = (file: string, line: number, col: number): number => {
     const lines = fs.readFileSync(file, "utf8").split("\n");
     let off = 0;
-    for (let i = 0; i < line; i++) off += (lines[i] ?? "").length + 1;
-    return off + u16Col(lines[line] ?? "", col);
+    for (let i = 0; i < line; i++) off += lineAt(lines, i, file).length + 1;
+    return off + u16Col(lineAt(lines, line, file), col);
   };
   const toStr = (file: string, start: number): string => {
     const t = fs.readFileSync(file, "utf8");
     const before = t.slice(0, start);
     const line = before.split("\n").length - 1;
-    const lineText = t.split("\n")[line] ?? "";
+    const lineText = lineAt(t.split("\n"), line, file);
     const col = cpCol(lineText, start - (before.lastIndexOf("\n") + 1));
     return `${path.relative(fx, file)}:${line + 1}:${col}`;
   };

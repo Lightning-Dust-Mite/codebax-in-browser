@@ -15,3 +15,10 @@ export function candidates(locations: readonly string[]): string | string[] | nu
   if (first === undefined) return null;
   return uniq.length === 1 ? first : uniq;
 }
+
+/** Split `file:line:col`; the file part may itself contain colons. */
+export function parseOccurrence(occ: string): { file: string; line: number; col: number } {
+  const m = /^(.*):(\d+):(\d+)$/.exec(occ);
+  if (m?.[1] === undefined || m[2] === undefined || m[3] === undefined) throw new Error(`bad occurrence ${occ}`);
+  return { file: m[1], line: Number(m[2]), col: Number(m[3]) };
+}
