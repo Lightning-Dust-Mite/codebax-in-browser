@@ -1,0 +1,130 @@
+"""Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
+
+Python repositories only; TypeScript needs the `ts_facts` extractor run and is not wired here. The command line works on the
+DEV split only: it refuses `heldout` because counting a heldout frame is a heldout read that A6 and a reuse-log entry must
+precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum, inclusion probability or engine output;
+the stratum and pi stay in the frame and the `draw.json` that the adjudicator never receives.
+
+    python3 corpus_pipeline.py corpus/split-Python.json corpus/fetch-Python.json OUT_DIR --size 20
+"""
+
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from corpus_candidates import ImportGraph, RepoIndex, candidate_sites, packet
+from corpus_classify import classify_all
+from corpus_eligibility import is_excluded, parse_gitattributes
+from corpus_fetch import cache_tree, default_cache, kept_files
+from corpus_py_facts import RepoFacts, py_facts, py_imports
+from corpus_sample import FrameEntry, draw, frame, project, seed_for
+
+FRAME_EXCLUDED_STRATA = frozenset({"type_level"})  # binds nothing and has no references (A5 item 6)
+
+
+def screen_files(root: Path, files: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Split fetched files into scanned and excluded by the section 2 globs and the repository's `.gitattributes`."""
+    attrs = root / ".gitattributes"
+    patterns = parse_gitattributes(attrs.read_text(encoding="utf-8", errors="replace")) if attrs.is_file() else []
+    kept = [f for f in files if not is_excluded(f, patterns)]
+    return kept, [f for f in files if is_excluded(f, patterns)]
+
+
+class RepoFrame:
+    """Facts, index and import graph of one repository, so candidates of any drawn symbol can be computed on demand."""
+
+    def __init__(self, root: Path, files: Sequence[str], repo: str, split: str) -> None:
+        self.root, self.repo, self.split = root, repo, split
+        self.files, self.excluded_files = screen_files(root, files)
+        self.facts: RepoFacts = py_facts(root, self.files)
+        imports = []
+        for rel in self.files:
+            if rel not in self.facts["unparsed"]:
+                imports += py_imports((root / rel).read_text(encoding="utf-8"), rel)
+        self.index = RepoIndex(self.facts["sites"])
+        self.graph = ImportGraph(imports, self.files)
+        self.strata = classify_all(self.facts["decls"], self.facts["sites"])
+        self.decls = {d["sym_id"]: d for d in self.facts["decls"]}
+        self.dropped = sum(1 for s in self.strata.values() if s in FRAME_EXCLUDED_STRATA)
+        self.entries: list[FrameEntry] = [
+            {
+                "sym_id": f"{repo}|{d['sym_id']}",
+                "repo": repo,
+                "split": split,
+                "stratum": self.strata[d["sym_id"]],
+                "k": candidate_sites(d, self.index, self.graph)["k"],
+            }
+            for d in self.facts["decls"]
+            if self.strata[d["sym_id"]] not in FRAME_EXCLUDED_STRATA
+        ]
+
+    def candidates(self, frame_id: str) -> dict[str, Any]:
+        return candidate_sites(self.decls[frame_id.split("|", 1)[1]], self.index, self.graph)
+
+    def lines(self, rel: str) -> list[str]:
+        return (self.root / rel).read_text(encoding="utf-8").split("\n")
+
+
+def make_packet(rf: RepoFrame, frame_id: str, seed: int, sha: str, tree_hash: str) -> dict[str, Any]:
+    decl = rf.decls[frame_id.split("|", 1)[1]]
+    cand = rf.candidates(frame_id)
+    return packet(
+        {**decl, "sym_id": frame_id},
+        cand["sites"],
+        repo=rf.repo,
+        sha=sha,
+        tree_hash=tree_hash,
+        seed=seed,
+        read_lines=rf.lines,
+    )
+
+
+def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "dev") -> dict[str, Any]:
+    if split != "dev":
+        raise PermissionError("heldout frame counting is a heldout read: write A6 and a reuse-log entry first")
+    spec = json.loads(split_path.read_text(encoding="utf-8"))
+    fetched = {r["full_name"]: r for r in json.loads(fetch_path.read_text(encoding="utf-8"))["records"]}
+    language = spec["language"]
+    seed = seed_for(language)
+    cache = default_cache()
+    frames: dict[str, RepoFrame] = {}
+    entries: list[FrameEntry] = []
+    for repo in spec["repos"]:
+        if repo["split"] != split:
+            continue
+        rec = fetched[repo["full_name"]]
+        root = cache_tree(cache, repo["full_name"], rec["sha"], language)
+        frames[repo["full_name"]] = RepoFrame(root, kept_files(root, language), repo["full_name"], split)
+        entries += frames[repo["full_name"]].entries
+    part = frame(entries, split)
+    orders = draw(part["eligible"], seed, split)
+    proj = project(orders["main"], part["eligible"], min(size, len(orders["main"])))
+    out.mkdir(parents=True, exist_ok=True)
+    for entry in orders["main"][: proj["stopped_after"]]:
+        rf = frames[entry["repo"]]
+        rec = fetched[entry["repo"]]
+        pkt = make_packet(rf, entry["sym_id"], seed, rec["sha"], rec["tree_hash"])
+        (out / f"packet-{pkt['packet_id']}.json").write_text(json.dumps(pkt, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    summary = {
+        "language": language,
+        "split": split,
+        "seed": seed,
+        "frame_symbols": len(part["eligible"]),
+        "excluded": part["excluded"],
+        "dropped_by_frame_rule": sum(f.dropped for f in frames.values()),
+        "excluded_files": sum(len(f.excluded_files) for f in frames.values()),
+        "stopped_after": proj["stopped_after"],
+        "pi": proj["pi"],
+        "strata": {s: sum(1 for e in part["eligible"] if e["stratum"] == s) for s in sorted({e["stratum"] for e in part["eligible"]})},
+    }
+    (out / "draw.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    return summary
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    n = int(args[args.index("--size") + 1]) if "--size" in args else 20
+    result = run(Path(args[0]), Path(args[1]), Path(args[2]), n, args[args.index("--split") + 1] if "--split" in args else "dev")
+    print(json.dumps({k: v for k, v in result.items() if k != "pi"}, indent=1))
