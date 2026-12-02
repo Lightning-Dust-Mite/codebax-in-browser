@@ -1,0 +1,170 @@
+[
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:94:29",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:45:29",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:49:28",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:56:33",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:62:25",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:67:33",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:70:24",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ }
+]

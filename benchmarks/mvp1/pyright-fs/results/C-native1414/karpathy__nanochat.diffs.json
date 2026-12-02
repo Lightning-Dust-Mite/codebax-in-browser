@@ -1,0 +1,677 @@
+[
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:63:10",
+  "name": "ValueError",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2448:6-2448:16"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2505:6-2505:16"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:70:8",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:71:0",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:75:3",
+  "name": "makedirs",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1311:8-1311:16"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1320:8-1320:16"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:89:15",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:90:24",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:92:38",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:94:24",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:94:29",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:108:32",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:114:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:114:49",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "dev/repackage_data_reference.py:122:15",
+  "name": "getenv",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1079:4-1079:10",
+    "typeshed:stdlib/os/__init__.pyi:1081:4-1081:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1088:4-1088:10",
+    "typeshed:stdlib/os/__init__.pyi:1090:4-1090:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:17:17",
+  "name": "getLogger",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/logging/__init__.pyi:482:4-482:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/logging/__init__.pyi:488:4-488:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:19:7",
+  "name": "int",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:252:6-252:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:246:6-246:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:19:14",
+  "name": "environ",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:803:0-803:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:812:0-812:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:19:22",
+  "name": "get",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:772:8-772:11",
+    "typeshed:stdlib/os/__init__.pyi:774:8-774:11",
+    "typeshed:stdlib/os/__init__.pyi:776:8-776:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:781:8-781:11",
+    "typeshed:stdlib/os/__init__.pyi:783:8-783:11",
+    "typeshed:stdlib/os/__init__.pyi:785:8-785:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:43:11",
+  "name": "makedirs",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1311:8-1311:16"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1320:8-1320:16"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:45:24",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:45:29",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:49:23",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:49:28",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:50:13",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:55:11",
+  "name": "makedirs",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1311:8-1311:16"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:1320:8-1320:16"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:56:28",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:56:33",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:62:20",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:62:25",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:67:28",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:67:33",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:70:19",
+  "name": "path",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:535:0-535:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/os/__init__.pyi:539:0-539:4",
+    "typeshed:stdlib/os/path.pyi:0:0-0:0"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:70:24",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/ntpath.pyi:110:4-110:8",
+    "typeshed:stdlib/ntpath.pyi:112:4-112:8",
+    "typeshed:stdlib/ntpath.pyi:114:4-114:8",
+    "typeshed:stdlib/posixpath.pyi:151:4-151:8",
+    "typeshed:stdlib/posixpath.pyi:153:4-153:8",
+    "typeshed:stdlib/posixpath.pyi:155:4-155:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed layout/revision differs (def)"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:71:9",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "nanochat/checkpoint_manager.py:93:73",
+  "name": "items",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1317:8-1317:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1324:8-1324:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ }
+]
