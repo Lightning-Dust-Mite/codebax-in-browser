@@ -13,7 +13,7 @@ function entry(
   name: string,
   body: Uint8Array | string = "",
   type = "0",
-  opts: { size?: number; linkname?: string } = {},
+  opts: { size?: number; linkname?: string; prefix?: string } = {},
 ): Uint8Array {
   const data = typeof body === "string" ? enc.encode(body) : body;
   const header = new Uint8Array(BLOCK);
@@ -27,6 +27,7 @@ function entry(
   header[156] = type.charCodeAt(0);
   if (opts.linkname !== undefined) header.set(enc.encode(opts.linkname), 157);
   header.set(enc.encode("ustar\0" + "00"), 257);
+  if (opts.prefix !== undefined) header.set(enc.encode(opts.prefix), 345);
   let sum = 0;
   for (const b of header) sum += b;
   header.set(enc.encode(`${sum.toString(8).padStart(6, "0")}\0 `), 148);
@@ -223,6 +224,105 @@ describe("extractTar: caps give a visible partial state", () => {
 
   it("defaults are bounded numbers", () => {
     for (const v of Object.values(DEFAULT_LIMITS)) expect(Number.isFinite(v) && v > 0).toBe(true);
+  });
+});
+
+describe("extractTar: hardening found in review", () => {
+  it("applies the time cap to a STALLED stream with no signal (real timer, not only a check between chunks)", async () => {
+    const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => undefined) });
+    const started = performance.now();
+    const r = await extractTar(stalled, { limits: { maxMillis: 60 } });
+    expect(r).toMatchObject({ complete: false, stopReason: "timeout" });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("counts pax/global/long-name headers against maxEntries (metadata flood)", async () => {
+    const flood = Array.from({ length: 50 }, () => entry("pax_global_header", "", "g"));
+    const r = await extractTar(streamOf(tar(...flood, entry("r/a.py", "1"))), { limits: { maxEntries: 5 } });
+    expect(r).toMatchObject({ complete: false, stopReason: "max-entries" });
+  });
+
+  it("keeps the first of a duplicate path and of a case-colliding path, and reports the later ones", async () => {
+    const r = await extractTar(
+      streamOf(tar(entry("r/a.py", "first"), entry("r/a.py", "second"), entry("r/A.py", "third"))),
+    );
+    expect(text(r.files.get("a.py"))).toBe("first");
+    expect(r.files.size).toBe(1);
+    expect(r.skipped).toEqual([
+      { path: "a.py", reason: "duplicate-path" },
+      { path: "A.py", reason: "case-collision" },
+    ]);
+  });
+
+  it("collapses entries under different wrapper directories into one name and reports the second", async () => {
+    const r = await extractTar(streamOf(tar(entry("A/x.py", "1"), entry("B/x.py", "2"))));
+    expect(text(r.files.get("x.py"))).toBe("1");
+    expect(r.skipped).toEqual([{ path: "x.py", reason: "duplicate-path" }]);
+  });
+
+  it("reports binary and over-long-line files in the coverage list instead of keeping them", async () => {
+    const r = await extractTar(
+      streamOf(
+        tar(entry("r/b.bin", new Uint8Array([1, 0, 2])), entry("r/min.js", "x".repeat(300)), entry("r/a.py", "ok")),
+      ),
+      { maxLineBytes: 100 },
+    );
+    expect([...r.files.keys()]).toEqual(["a.py"]);
+    expect(r.skipped).toEqual([
+      { path: "b.bin", reason: "binary" },
+      { path: "min.js", reason: "long-line" },
+    ]);
+    expect(r.keptBytes).toBe(2);
+  });
+
+  it("never throws for a throwing accept callback, and ignores undefined or invalid limits", async () => {
+    const boom = await extractTar(streamOf(tar(entry("r/a.py", "1"))), {
+      accept: () => {
+        throw new Error("x");
+      },
+    });
+    expect(boom).toMatchObject({ complete: false, stopReason: "corrupt" });
+    const r = await extractTar(streamOf(tar(entry("r/a.py", "1"), entry("r/b.py", "2"))), {
+      limits: { maxEntries: undefined, maxFileBytes: Number.NaN, maxDepth: -1 } as never,
+    });
+    expect(r.files.size).toBe(2);
+  });
+
+  it("treats a stream that ends without the end marker as truncated, not complete", async () => {
+    const r = await extractTar(streamOf(concat([entry("r/a.py", "1")])));
+    expect(r).toMatchObject({ complete: false, stopReason: "corrupt" });
+    expect(r.files.has("a.py")).toBe(true); // what was fully read stays visible, flagged as partial
+  });
+
+  it("does not let a pax size or long name leak past a symlink to the next regular entry", async () => {
+    const r = await extractTar(
+      streamOf(tar(pax({ size: "5" }), entry("r/link", "", "2", { linkname: "x" }), entry("r/a.py", "123456789"))),
+    );
+    expect(text(r.files.get("a.py"))).toBe("123456789");
+    const g = await extractTar(
+      streamOf(tar(entry("L", "r/long.py\0", "L"), entry("r/dir", "", "5"), entry("r/a.py", "1"))),
+    );
+    expect([...g.files.keys()]).toEqual(["a.py"]);
+  });
+
+  it("reads the ustar prefix field and rejects traversal or absolute paths hidden in it", async () => {
+    const ok = await extractTar(streamOf(tar(entry("a.py", "1", "0", { prefix: "r/pkg" }))));
+    expect([...ok.files.keys()]).toEqual(["pkg/a.py"]);
+    const bad = await extractTar(
+      streamOf(tar(entry("a.py", "1", "0", { prefix: "r/../.." }), entry("b.py", "1", "0", { prefix: "/abs" }))),
+    );
+    expect(bad.skipped.map((s) => s.reason)).toEqual(["path-traversal", "absolute-path"]);
+  });
+
+  it("reports a backslash as bad-path even when the rest is a valid file name", async () => {
+    const r = await extractTar(streamOf(tar(entry("r/dir\\evil.py", "x"))));
+    expect(r.skipped).toEqual([{ path: JSON.stringify("r/dir\\evil.py"), reason: "bad-path" }]);
+  });
+
+  it("ends as corrupt on a negative pax size and on an oversize metadata record", async () => {
+    expect((await extractTar(streamOf(tar(pax({ size: "-1" }), entry("r/a.py", "1"))))).stopReason).toBe("corrupt");
+    const huge = entry("big", "x".repeat(10), "x", { size: 2_000_000 });
+    expect((await extractTar(streamOf(tar(huge)))).stopReason).toBe("corrupt");
   });
 });
 
