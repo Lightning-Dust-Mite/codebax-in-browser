@@ -202,5 +202,49 @@ class Performance(unittest.TestCase):
             self.assertEqual(py_facts(Path(tmp), ["a.py"])["python"], sys.version.split()[0])
 
 
+class MoreScopes(unittest.TestCase):
+    def test_nested_global_does_not_leak_to_the_outer_function(self) -> None:
+        src = "def outer():\n    x = 1\n\n    def inner():\n        global x\n        x = 2\n"
+        decls = [d for d in py_decls(src, "m.py") if d["name"] == "x"]
+        outer_x = [d for d in decls if d["line"] == 2][0]
+        inner_x = [d for d in decls if d["line"] == 6][0]
+        self.assertNotIn("global_decl", outer_x["flags"])
+        self.assertIsInstance(outer_x["scope"], list)
+        self.assertEqual(inner_x["scope"], "module")
+
+    def test_def_class_and_import_under_global_bind_module_names(self) -> None:
+        src = "def f():\n    global h, K, G\n    def h(): pass\n    class K: pass\n    import G\n"
+        by = {d["name"]: d for d in py_decls(src, "m.py") if d["name"] in ("h", "K", "G")}
+        for name in ("h", "K", "G"):
+            self.assertEqual(by[name]["scope"], "module", name)
+            self.assertIn("global_decl", by[name]["flags"], name)
+
+
+class Marks(unittest.TestCase):
+    def test_combining_mark_identifiers_keep_their_raw_spelling(self) -> None:
+        src = "e\u0301a = 1\n\n\nclass C\u0301x:\n    pass\n"
+        decls = py_decls(src, "m.py")
+        names = {d["name"] for d in decls}
+        self.assertEqual(names, {"e\u0301a", "C\u0301x"})
+        tokens = {s["token"] for s in py_sites(src, "m.py")}
+        self.assertTrue(names <= tokens)
+
+
+class LongLines(unittest.TestCase):
+    def test_declarations_on_one_long_line_are_not_quadratic(self) -> None:
+        source = "; ".join(f"name{i} = {i}" for i in range(4000)) + "\n"
+        started = time.monotonic()
+        decls = py_decls(source, "m.py")
+        self.assertEqual(len(decls), 4000)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_non_ascii_long_line_is_also_fast(self) -> None:
+        source = "\u00e9 = 0; " + "; ".join(f"name{i} = {i}" for i in range(4000)) + "\n"
+        started = time.monotonic()
+        decls = py_decls(source, "m.py")
+        self.assertEqual(len(decls), 4001)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+
 if __name__ == "__main__":
     unittest.main()
