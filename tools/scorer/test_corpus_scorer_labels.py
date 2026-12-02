@@ -46,7 +46,28 @@ class Locators(unittest.TestCase):
     def test_astral_characters_count_as_one_code_point_column(self) -> None:
         text = 'print("😀", größe)'
         col = text.index("größe")
-        self.assertEqual(locator(reader(text), f"m.py:1:{col}")["token"], "größe")
+        self.assertEqual(col, 11)  # the emoji is one Python code point, two UTF-16 units
+        self.assertEqual(locator(reader(text), f"m.py:1:{col}"), {"file": "m.py", "line": 1, "token": "größe", "nth": 0})
+
+    def test_dollar_identifiers_are_whole_words(self) -> None:
+        text = "$x + a$x + $x"
+        read = reader(text)
+        self.assertEqual([locator(read, f"m.py:1:{c}")["nth"] for c in (0, 11)], [0, 1])
+        with self.assertRaises(ValueError):
+            locator(read, "m.py:1:6")  # `x` inside `a$x` is not the start of an identifier
+
+    def test_alias_token_differing_from_the_def_token(self) -> None:
+        text = "from m import f as h; h(1)"
+        loc = locator(reader(text), f"m.py:1:{text.index('h(1)')}")
+        self.assertEqual((loc["token"], loc["nth"]), ("h", 1))
+
+    def test_carriage_return_is_not_part_of_the_token_or_the_match(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "m.py").write_bytes(b"f = 1\r\nf\r\n")
+            lines = (root / "m.py").read_text(encoding="utf-8").split("\n")
+            loc = locator(lambda _f, n: lines[n - 1].rstrip("\r"), "m.py:2:0")
+            self.assertEqual(resolve(root, loc), "m.py:2:0")
 
 
 class Mapping(unittest.TestCase):
@@ -65,6 +86,10 @@ class Mapping(unittest.TestCase):
     def test_def_alternatives_carry_over(self) -> None:
         s = to_scorer_symbol(record(def_alternatives=["m.py:2:11"]), reader(SRC), "py")
         self.assertEqual([(a["line"], a["token"]) for a in s["def_alternatives"]], [(2, "x")])
+
+    def test_def_alternative_that_is_not_not_target_fails_loudly(self) -> None:
+        with self.assertRaisesRegex(ValueError, "def_alternatives must be labelled not_target"):
+            to_scorer_symbol(record(def_alternatives=["m.py:5:0"]), reader(SRC), "py")
 
     def test_grouped_by_repo_with_the_matching_reader(self) -> None:
         seen: list[tuple[str, str]] = []

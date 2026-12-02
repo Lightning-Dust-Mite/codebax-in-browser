@@ -61,6 +61,19 @@ class MergePacket(unittest.TestCase):
         )
         self.assertEqual((r3["undecidable"], r3["def_alternatives"]), (["m.py:6:0"], ["m.py:6:0"]))
 
+    def test_def_alternative_must_end_not_target_else_it_is_a_recorded_conflict(self) -> None:
+        r = merge_packet(
+            packet(),
+            response("target", "not_target", def_alternatives=["m.py:6:0"]),
+            response("target", "target"),
+            response("target", "target"),
+        )
+        self.assertEqual(r["labels"]["m.py:6:0"], "target")
+        self.assertEqual(r["def_alternatives"], [])
+        self.assertEqual(r["def_alternatives_conflicts"], {"m.py:6:0": "target"})
+        ok = merge_packet(packet(), response("target", "not_target", def_alternatives=["m.py:6:0"]))
+        self.assertEqual((ok["def_alternatives"], "def_alternatives_conflicts" in ok), (["m.py:6:0"], False))
+
     def test_response_must_label_exactly_the_packet_sites(self) -> None:
         short = {"labels": {"m.py:5:0": "target"}}
         with self.assertRaisesRegex(ValueError, "exactly the packet"):
