@@ -1,0 +1,932 @@
+[
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:7:18",
+  "name": "Style",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/style.pyi:30:6-30:11"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:14:8",
+  "name": "Whitespace",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:15:0-15:10"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:15:8",
+  "name": "Error",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:17:0-17:5"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:16:8",
+  "name": "Other",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:18:0-18:5"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:18:8",
+  "name": "Comment",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:26:0-26:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:19:8",
+  "name": "Comment",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:26:0-26:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:21:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:22:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:23:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:24:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:25:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:26:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:27:8",
+  "name": "Keyword",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:19:0-19:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:29:8",
+  "name": "Operator",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:25:0-25:8"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:30:8",
+  "name": "Operator",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:25:0-25:8"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:32:8",
+  "name": "Punctuation",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:24:0-24:11"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:37:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:38:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:39:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:40:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:41:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:42:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:43:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:44:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:45:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:46:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:47:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:48:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:49:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:50:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:51:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:52:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:53:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:54:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:55:8",
+  "name": "Name",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:20:0-20:4"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:57:8",
+  "name": "Number",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:23:0-23:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:59:8",
+  "name": "Literal",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:21:0-21:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:60:8",
+  "name": "Literal",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:21:0-21:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:62:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:63:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:64:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:65:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:66:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:67:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:68:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:69:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:70:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:71:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:72:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:73:8",
+  "name": "String",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:22:0-22:6"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:75:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:76:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:77:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:78:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:79:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:80:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:81:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:82:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:83:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:84:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "docs/_themes/flask_theme_support.py:85:8",
+  "name": "Generic",
+  "native": {
+   "locs": [
+    "typeshed:stubs/Pygments/pygments/token.pyi:27:0-27:7"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ },
+ {
+  "kind": "definition",
+  "at": "setup.py:9:0",
+  "name": "setup",
+  "native": {
+   "locs": [
+    "typeshed:stubs/setuptools/setuptools/__init__.pyi:83:4-83:9"
+   ]
+  },
+  "browser": {
+   "locs": []
+  },
+  "cat": "browser-abstains",
+  "cause": "third-party stub bundled in native typeshed (stubs/) absent from browser build"
+ }
+]

@@ -1,0 +1,255 @@
+{
+ "nativeVersion": "1.1.415",
+ "browserDist": "~/.cache/codebax-toolchain/out/pyright-cib22",
+ "repos": [
+  {
+   "repo": "karpathy/nanochat",
+   "sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "files": 36,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 259,
+     "identical-both-abstain": 34,
+     "differs": 7
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 3.2504030000000057,
+    "defMedianMs": 0.4390059999996083,
+    "refMedianMs": 1.5115020000002914
+   },
+   "browser": {
+    "workerReadyMs": 891.7458470000001,
+    "setSnapshotMs": 37.059166000000914,
+    "defMedianMs": 1.7707470000004832,
+    "refMedianMs": 5.0109990000000835,
+    "peakJsHeapSampledBytes": 94968328
+   },
+   "nativeDefAbstain": 34,
+   "nativeInRepoDefs": 207
+  },
+  {
+   "repo": "Zie619/n8n-workflows",
+   "sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "files": 14,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 268,
+     "identical-both-abstain": 32
+    },
+    "ref": {
+     "identical": 50
+    }
+   },
+   "native": {
+    "readyMs": 0.9013299999987794,
+    "defMedianMs": 0.6042400000005728,
+    "refMedianMs": 2.9534959999982675
+   },
+   "browser": {
+    "workerReadyMs": 580.9365240000006,
+    "setSnapshotMs": 35.43254999999772,
+    "defMedianMs": 1.7174290000002657,
+    "refMedianMs": 3.7615510000032373,
+    "peakJsHeapSampledBytes": 85619796
+   },
+   "nativeDefAbstain": 32,
+   "nativeInRepoDefs": 166
+  },
+  {
+   "repo": "mingrammer/diagrams",
+   "sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "files": 272,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 279,
+     "identical-both-abstain": 21
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.588835000002291,
+    "defMedianMs": 0.5172000000020489,
+    "refMedianMs": 2.285907000001316
+   },
+   "browser": {
+    "workerReadyMs": 590.7180470000021,
+    "setSnapshotMs": 32.02373499999885,
+    "defMedianMs": 1.6002300000000105,
+    "refMedianMs": 12.678858999999647,
+    "peakJsHeapSampledBytes": 90044724
+   },
+   "nativeDefAbstain": 21,
+   "nativeInRepoDefs": 203
+  },
+  {
+   "repo": "luongnv89/claude-howto",
+   "sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "files": 38,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 297,
+     "identical-both-abstain": 3
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.6357260000004317,
+    "defMedianMs": 0.5591719999938505,
+    "refMedianMs": 4.127718999996432
+   },
+   "browser": {
+    "workerReadyMs": 834.8918409999969,
+    "setSnapshotMs": 59.1260970000003,
+    "defMedianMs": 1.80338400000619,
+    "refMedianMs": 7.278995000000577,
+    "peakJsHeapSampledBytes": 111205088
+   },
+   "nativeDefAbstain": 3,
+   "nativeInRepoDefs": 184
+  },
+  {
+   "repo": "FoundationAgents/OpenManus",
+   "sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "files": 90,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 265,
+     "identical-both-abstain": 35
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.6053780000002007,
+    "defMedianMs": 0.5796750000008615,
+    "refMedianMs": 5.830022000001918
+   },
+   "browser": {
+    "workerReadyMs": 567.8056670000005,
+    "setSnapshotMs": 42.96761499999411,
+    "defMedianMs": 1.6243590000012773,
+    "refMedianMs": 21.171151000002283,
+    "peakJsHeapSampledBytes": 113643696
+   },
+   "nativeDefAbstain": 35,
+   "nativeInRepoDefs": 202
+  },
+  {
+   "repo": "psf/requests",
+   "sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "files": 37,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "browser-abstains": 62,
+     "identical": 173,
+     "identical-both-abstain": 65
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.5938860000023851,
+    "defMedianMs": 0.8789019999967422,
+    "refMedianMs": 1.472938000006252
+   },
+   "browser": {
+    "workerReadyMs": 589.465664000003,
+    "setSnapshotMs": 41.68748200000846,
+    "defMedianMs": 1.5977080000011483,
+    "refMedianMs": 3.7418910000124015,
+    "peakJsHeapSampledBytes": 100322888
+   },
+   "nativeDefAbstain": 65,
+   "nativeInRepoDefs": 117
+  },
+  {
+   "repo": "OpenBMB/VoxCPM",
+   "sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "files": 53,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 279,
+     "identical-both-abstain": 21
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.4498359999997774,
+    "defMedianMs": 0.45607400000153575,
+    "refMedianMs": 3.774661000003107
+   },
+   "browser": {
+    "workerReadyMs": 636.5595270000049,
+    "setSnapshotMs": 67.0852259999956,
+    "defMedianMs": 1.5564420000009704,
+    "refMedianMs": 5.60824099999445,
+    "peakJsHeapSampledBytes": 112786804
+   },
+   "nativeDefAbstain": 21,
+   "nativeInRepoDefs": 190
+  },
+  {
+   "repo": "Z4nzu/hackingtool",
+   "sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "files": 122,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 296,
+     "identical-both-abstain": 4
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.504782999996678,
+    "defMedianMs": 0.5634790000040084,
+    "refMedianMs": 59.411074999996345
+   },
+   "browser": {
+    "workerReadyMs": 674.7551690000109,
+    "setSnapshotMs": 96.6283129999938,
+    "defMedianMs": 1.9883439999975963,
+    "refMedianMs": 58.61487099999795,
+    "peakJsHeapSampledBytes": 129598688
+   },
+   "nativeDefAbstain": 4,
+   "nativeInRepoDefs": 184
+  }
+ ]
+}
