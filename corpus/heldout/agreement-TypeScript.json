@@ -1,0 +1,106 @@
+{
+ "packets": 60,
+ "doubly_labelled": 60,
+ "sites_first_pass": 753,
+ "label_counts_first_pass": {
+  "target": 384,
+  "not_target": 359,
+  "optional": 10
+ },
+ "true_reference_rate": 0.5099601593625498,
+ "undecidable_sites_first_pass": 1,
+ "undecidable_rate": 0.0013280212483399733,
+ "constructor_sites_first_pass": 0,
+ "double_labelled_sites": 753,
+ "observed_agreement": 0.9814077025232404,
+ "kappa": 0.9639303652811804,
+ "disagreements": [
+  {
+   "packet_id": "05b9cae8918cbe7b",
+   "site": "src/loader/main.ts:38:4",
+   "first": "target",
+   "second": "optional"
+  },
+  {
+   "packet_id": "41348f53071ce63a",
+   "site": "src/main/modules/sync/server/modules/list/snapshotDataManage.ts:126:10",
+   "first": "target",
+   "second": "optional"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:28:8",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:31:10",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:35:10",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:42:8",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:54:10",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:57:12",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:66:12",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "551d9633d293227d",
+   "site": "packages/y-tiptap/src/lib/utils/positions/absolutePositionToRelativePosition.ts:71:12",
+   "first": "target",
+   "second": "not_target"
+  },
+  {
+   "packet_id": "735b04338d83c818",
+   "site": "src/compute/correlation.ts:53:4",
+   "first": "target",
+   "second": "optional"
+  },
+  {
+   "packet_id": "735b04338d83c818",
+   "site": "src/tools/correlation.ts:74:26",
+   "first": "optional",
+   "second": "target"
+  },
+  {
+   "packet_id": "f7cb67b963fd5638",
+   "site": "src/config/defaults.ts:71:4",
+   "first": "target",
+   "second": "optional"
+  },
+  {
+   "packet_id": "ffadf480c461c4b1",
+   "site": "src/client/hooks/useJobs.ts:93:32",
+   "first": "target",
+   "second": "optional"
+  }
+ ],
+ "first_pass_minutes": 126.0,
+ "first_pass_sites_per_hour": 358.57142857142856,
+ "disagreement_count": 14
+}
