@@ -25,7 +25,8 @@ from corpus_py_facts import py_facts, py_imports
 from corpus_sample import FrameEntry, draw, frame, project, seed_for
 from corpus_ts_run import ts_repo_facts
 
-FRAME_EXCLUDED_STRATA = frozenset({"type_level"})  # binds nothing and has no references (A5 item 6)
+# bind nothing referenceable, or (object literal properties) are not pooled by decision (A5 item 6)
+FRAME_EXCLUDED_STRATA = frozenset({"type_level", "bodyless_parameter", "object_property"})
 
 
 def screen_files(root: Path, files: Sequence[str]) -> tuple[list[str], list[str]]:
@@ -67,7 +68,8 @@ class RepoFrame:
         self.index = RepoIndex(self.facts["sites"])
         self.strata = classify_all(self.facts["decls"], self.facts["sites"])
         self.decls = {d["sym_id"]: d for d in self.facts["decls"]}
-        self.dropped = sum(1 for s in self.strata.values() if s in FRAME_EXCLUDED_STRATA)
+        self.dropped_by_stratum = {k: sum(1 for s in self.strata.values() if s == k) for k in sorted(FRAME_EXCLUDED_STRATA)}
+        self.dropped = sum(self.dropped_by_stratum.values())
         self.entries: list[FrameEntry] = [
             {
                 "sym_id": f"{repo}|{d['sym_id']}",
@@ -88,12 +90,13 @@ class RepoFrame:
             self._lines[rel] = (self.root / rel).read_text(encoding="utf-8").split("\n")
         return self._lines[rel]
 
-    def counts(self) -> dict[str, int]:
+    def counts(self) -> dict[str, Any]:
         return {
             "files": len(self.files),
             "excluded_files": len(self.excluded_files),
             "declarations": len(self.facts["decls"]),
             "dropped_by_frame_rule": self.dropped,
+            "dropped_by_stratum": self.dropped_by_stratum,
             "entries": len(self.entries),
             "unparsed": len(self.facts["unparsed"]),
         }
@@ -151,6 +154,7 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
         "excluded": part["excluded"],
         "per_repo": {name: f.counts() for name, f in frames.items()},
         "dropped_by_frame_rule": sum(f.dropped for f in frames.values()),
+        "dropped_by_stratum": {k: sum(f.dropped_by_stratum[k] for f in frames.values()) for k in sorted(FRAME_EXCLUDED_STRATA)},
         "excluded_files": sum(len(f.excluded_files) for f in frames.values()),
         "stopped_after": proj["stopped_after"],
         "pi": proj["pi"],
