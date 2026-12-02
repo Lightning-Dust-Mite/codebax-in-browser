@@ -1,0 +1,40 @@
+{
+ "phases": [
+  {
+   "name": "idle_after_install_3s",
+   "MB": 531,
+   "childProcs": 9,
+   "t": 1796168742347
+  },
+  {
+   "name": "offscreen_created",
+   "MB": 510,
+   "childProcs": 9,
+   "t": 1796168742958
+  },
+  {
+   "name": "analyzer_done_+1s",
+   "MB": 574,
+   "childProcs": 9,
+   "t": 1796168744513
+  },
+  {
+   "name": "closed_+0s",
+   "MB": 567,
+   "childProcs": 9,
+   "t": 1796168747517
+  },
+  {
+   "name": "closed_+6s",
+   "MB": 567,
+   "childProcs": 9,
+   "t": 1796168753641
+  },
+  {
+   "name": "closed_+30s",
+   "MB": 393,
+   "childProcs": 7,
+   "t": 1796168777633
+  }
+ ]
+}

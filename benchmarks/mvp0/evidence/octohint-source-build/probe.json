@@ -1,0 +1,18 @@
+{
+ "target": {
+  "x": 523.9609375,
+  "y": 458,
+  "text": "BaseService"
+ },
+ "before": "https://github.com/pd4d10/octohint/blob/3682a1ccd74447e69fc70d7df0cdbfcb81044fb7/src/services/typescript.ts",
+ "after": "https://github.com/pd4d10/octohint/blob/3682a1ccd74447e69fc70d7df0cdbfcb81044fb7/src/services/typescript.ts",
+ "navigated": false,
+ "extensionServiceWorkers": [
+  "chrome-extension://behafgolbjbjahblbdcednmjedanaphd/service-worker-loader.js"
+ ],
+ "consoleTail": [
+  "error: Denying load of chrome-extension://behafgolbjbjahblbdcednmjedanaphd/assets/isArrayLike-DDx5duNb.js. Resources must be listed in the web_accessible_resources manifest key in order to be loaded by pages",
+  "error: Failed to load resource: net::ERR_FAILED",
+  "error: TypeError: Failed to fetch dynamically imported module: chrome-extension://55c462b7-bfae-4c36-bc67-fcfe03706bd0/assets/content-script.tsx-EM9m16zy.js"
+ ]
+}

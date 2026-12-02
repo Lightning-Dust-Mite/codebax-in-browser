@@ -1,0 +1,50 @@
+[
+ {
+  "id": "py.super_init",
+  "file": "src/blinker/base.py",
+  "line": 473,
+  "token": "__init__",
+  "nth": 0,
+  "expectDef": "src/blinker/base.py:73",
+  "note": "super().__init__(doc) in NamedSignal -> Signal.__init__ (name-based search would also hit NamedSignal.__init__ and Symbol.__init__)",
+  "panelText": "All symbols\nfunction\n‎Signal.__init__‎\nDefinitionSearch\n‎In this file‎\n73\n    def __init__(self, doc: str | None = None) -> None:\n2 ReferencesSearch\n‎In this file‎\n472\n    def __init__(self, name: str, doc: str | None = None) -> None:\n473\n        super().__init__(doc)\nSearch for this symbol",
+  "urlAfter": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py#L473",
+  "waitedMs": 6038
+ },
+ {
+  "id": "py.self_connect",
+  "file": "src/blinker/base.py",
+  "line": 162,
+  "token": "connect",
+  "nth": 0,
+  "expectDef": "src/blinker/base.py:91",
+  "note": "self.connect(...) -> Signal.connect (not connect_via/connected_to)",
+  "panelText": "All symbols\nfunction\n‎Signal.connect‎\nDefinitionSearch\n‎In this file‎\n91\n    def connect(self, receiver: F, sender: t.Any = ANY, weak: bool = True) -> F:\n6 ReferencesSearch\n‎In this file‎\n43\n        \"\"\"Emitted at the end of each :meth:`connect` call.\n45\n        The signal sender is the signal instance, and the :meth:`connect`\n101\n            to multiple senders by calling :meth:`connect` multiple times.\n152\n            to multiple senders by calling :meth:`connect` multiple times.\n162\n            self.connect(fn, sender, weak)\n184\n        self.connect(receiver, sender=sender, weak=False)\nSearch for this symbol",
+  "urlAfter": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py#L162",
+  "waitedMs": 6017
+ },
+ {
+  "id": "py.import_Signal",
+  "file": "src/blinker/__init__.py",
+  "line": 7,
+  "token": "Signal",
+  "nth": 0,
+  "expectDef": "src/blinker/base.py:24",
+  "note": "cross-file import of class Signal (NamedSignal also contains 'Signal')",
+  "panelText": "All symbols\n‎Signal‎\n2 ReferencesSearch\n‎In this file‎\n7\nfrom .base import Signal\n15\n    \"Signal\",\nSearch for this symbol",
+  "urlAfter": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/__init__.py#L7",
+  "waitedMs": 6018
+ },
+ {
+  "id": "py.NamedSignal_call",
+  "file": "src/blinker/base.py",
+  "line": 494,
+  "token": "NamedSignal",
+  "nth": 0,
+  "expectDef": "src/blinker/base.py:464",
+  "note": "constructor call inside Namespace.signal",
+  "panelText": "All symbols\nclass\n‎NamedSignal‎\nDefinitionSearch\n‎In this file‎\n464\nclass NamedSignal(Signal):\n7 ReferencesSearch\n‎In this file‎\n483\nclass Namespace(dict[str, NamedSignal]):\n486\n    def signal(self, name: str, doc: str | None = None) -> NamedSignal:\n487\n        \"\"\"Return the :class:`NamedSignal` for the given ``name``, creating it\n494\n            self[name] = NamedSignal(name, doc)\n500\n    def __call__(self, name: str, doc: str | None = None) -> NamedSignal: ...\n505\ncreates a :class:`NamedSignal` in this namespace.\n509\n\"\"\"Return a :class:`NamedSignal` in :data:`default_namespace` with the given\nSearch for this symbol",
+  "urlAfter": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py#L494",
+  "waitedMs": 6020
+ }
+]

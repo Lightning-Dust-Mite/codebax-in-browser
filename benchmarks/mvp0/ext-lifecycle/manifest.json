@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "cbx-lifecycle-probe",
+  "version": "0.0.1",
+  "description": "Throwaway MVP0 probe: CORS from extension contexts, storage throughput, SW lifetime. Throwaway measurement probe: do not install outside the harness.",
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "host_permissions": [
+    "https://codeload.github.com/*"
+  ]
+}

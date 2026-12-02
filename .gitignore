@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 node_modules/
 .DS_Store
+benchmarks/mvp0/ext-offscreen/pyright/
 .output/
 .wxt/
 *.tsbuildinfo
