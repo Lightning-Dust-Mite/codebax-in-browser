@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import type { ApiResult, GithubApi, Head } from "./refResolver";
+import type { Coverage, LoadOutcome } from "./snapshotLoader";
+import { handleMessage, type SwDeps } from "./swHandler";
+
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+const ID = "ext-id";
+const PAGE = "https://github.com/o/r/blob/main/src/x.py";
+const sender = (url = PAGE) => ({ id: ID, url, frameId: 0, tab: {} });
+const msg = (href = PAGE) => ({ kind: "defShard", href });
+const coverage: Coverage = {
+  complete: true,
+  entries: 3,
+  keptFiles: 2,
+  keptBytes: 10,
+  streamBytes: 20,
+  skipped: 1,
+  skippedByReason: {},
+};
+
+type Fake = { heads?: Head[]; commit?: boolean; repoId?: ApiResult<number>; throws?: boolean };
+function api(f: Fake = {}): GithubApi {
+  const guard = <T>(v: T): T => {
+    if (f.throws === true) throw new Error("boom");
+    return v;
+  };
+  return {
+    repoId: async () => guard(f.repoId ?? { ok: true, value: 42 }),
+    isCommit: async () => guard({ ok: true, value: f.commit === true }),
+    matchingHeads: async (_o, _r, prefix) =>
+      guard({ ok: true, value: { heads: (f.heads ?? []).filter((h) => h.name.startsWith(prefix)), complete: true } }),
+    matchingTags: async () => guard({ ok: true, value: { heads: [], complete: true } }),
+  };
+}
+
+function deps(f: Fake = {}, load?: SwDeps["load"]): SwDeps & { loads: string[] } {
+  const loads: string[] = [];
+  return {
+    createApi: () => api(f),
+    load:
+      load ??
+      (async (o, r, sha): Promise<LoadOutcome> => {
+        loads.push(`${o}/${r}@${sha}`);
+        return { ok: true, files: new Map(), coverage };
+      }),
+    runtimeId: ID,
+    loads,
+  };
+}
+
+describe("handleMessage", () => {
+  it("resolves a branch URL to the tip commit, loads exactly that sha and returns identity and coverage only", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    const r = await handleMessage(d, msg(), sender());
+    expect(r).toEqual({ ok: true, identity: { repoId: 42, sha: SHA_A, path: "src/x.py", branch: "main" }, coverage });
+    expect(d.loads).toEqual([`o/r@${SHA_A}`]);
+  });
+
+  it("accepts a URL-claimed sha only when the repository says it is a commit", async () => {
+    const href = `https://github.com/o/r/blob/${SHA_B}/a.py`;
+    const ok = deps({ commit: true });
+    expect(await handleMessage(ok, msg(href), sender(href))).toMatchObject({
+      ok: true,
+      identity: { sha: SHA_B, path: "a.py" },
+    });
+    const no = deps({ commit: false });
+    expect(await handleMessage(no, msg(href), sender(href))).toMatchObject({ ok: false });
+    expect(no.loads).toEqual([]);
+  });
+
+  it("refuses a malformed request, one with extra fields, and one that names a SHA of its own", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    for (const bad of [
+      null,
+      "x",
+      { kind: "defShard" },
+      { ...msg(), sha: SHA_B },
+      { kind: "other", href: PAGE },
+      msg("https://evil.example/o/r/blob/main/a.py"),
+    ]) {
+      expect(await handleMessage(d, bad, sender())).toEqual({ ok: false, reason: "bad-request" });
+    }
+    expect(d.loads).toEqual([]);
+  });
+
+  it("refuses a foreign sender, a subframe, a missing tab and a page that differs from the requested href", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    const cases = [
+      { ...sender(), id: "other" },
+      { ...sender(), frameId: 3 },
+      { id: ID, url: PAGE, frameId: 0 },
+      sender("https://github.com/o/other/blob/main/src/x.py"),
+    ];
+    for (const s of cases) expect(await handleMessage(d, msg(), s)).toEqual({ ok: false, reason: "forbidden" });
+    expect(d.loads).toEqual([]);
+  });
+
+  it("maps resolver failures and never loads a snapshot after one", async () => {
+    const missing = deps({ heads: [] });
+    expect(await handleMessage(missing, msg(), sender())).toEqual({ ok: false, reason: "missing" });
+    const limited = deps({ repoId: { ok: false, reason: "rate-limited" } });
+    expect(await handleMessage(limited, msg(), sender())).toEqual({ ok: false, reason: "rate-limited" });
+    const gone = deps({ repoId: { ok: false, reason: "not-found" } });
+    expect(await handleMessage(gone, msg(), sender())).toEqual({ ok: false, reason: "missing" });
+    for (const d of [missing, limited, gone]) expect(d.loads).toEqual([]);
+  });
+
+  it("reports a failed load with its reason and never half an answer", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => ({ ok: false, reason: "too-large" }));
+    expect(await handleMessage(d, msg(), sender())).toEqual({ ok: false, reason: "load-failed", detail: "too-large" });
+  });
+
+  it("never rejects: a throwing api or loader is unavailable", async () => {
+    expect(await handleMessage(deps({ throws: true }), msg(), sender())).toEqual({ ok: false, reason: "unavailable" });
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => {
+      throw new Error("boom");
+    });
+    expect(await handleMessage(d, msg(), sender())).toEqual({ ok: false, reason: "unavailable" });
+  });
+
+  it("uses a fresh api per message", async () => {
+    let made = 0;
+    const base = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    const d: SwDeps = {
+      ...base,
+      createApi: () => {
+        made += 1;
+        return api({ heads: [{ name: "main", sha: SHA_A }] });
+      },
+    };
+    await handleMessage(d, msg(), sender());
+    await handleMessage(d, msg(), sender());
+    expect(made).toBe(2);
+  });
+});
