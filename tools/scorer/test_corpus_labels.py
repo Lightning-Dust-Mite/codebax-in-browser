@@ -55,6 +55,31 @@ class Responses(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated(packet(), {**response(["target"] * 4), "rationale": ""})
 
+    def test_extra_fields_are_checked(self) -> None:
+        ok = {**response(["target", "optional", "not_target", "not_target"]), "undecidable": [KEYS[1]], "constructor_sites": [KEYS[0]]}
+        self.assertEqual(validated(packet(), ok)[KEYS[1]], "optional")
+        bad_undecidable = {**ok, "undecidable": [KEYS[0]]}  # labelled target, not optional
+        with self.assertRaises(ValueError):
+            validated(packet(), bad_undecidable)
+        for field, value in (("undecidable", ["x.py:1:1"]), ("constructor_sites", "nope"), ("constructor_sites", ["x.py:9:9"])):
+            with self.assertRaises(ValueError, msg=field):
+                validated(packet(), {**ok, field: value})
+
+    def test_def_alternatives_must_be_labelled_not_target(self) -> None:
+        good = {**response(["target", "target", "not_target", "not_target"]), "def_alternatives": [KEYS[2]]}
+        self.assertEqual(validated(packet(), good)[KEYS[2]], "not_target")
+        with self.assertRaises(ValueError):
+            validated(packet(), {**good, "def_alternatives": [KEYS[0]]})  # labelled target
+        with self.assertRaises(ValueError):
+            validated(packet(), {**good, "def_alternatives": ["z.py:5:5"]})  # not a listed site
+
+    def test_pilot_report_counts_undecidable_and_constructor_sites(self) -> None:
+        r = response(["target", "optional", "not_target", "not_target"], "p1", 1)
+        r = {**r, "undecidable": [KEYS[1]], "constructor_sites": [KEYS[0], KEYS[3]]}
+        rep = pilot_report({"p1": packet("p1")}, {"p1": [r]})
+        self.assertEqual((rep["undecidable_sites_first_pass"], rep["constructor_sites_first_pass"]), (1, 2))
+        self.assertAlmostEqual(rep["undecidable_rate"], 0.25)
+
     def test_compare_lists_the_disagreeing_sites_for_the_third_pass(self) -> None:
         a = response(["target", "target", "not_target", "optional"])
         b = response(["target", "not_target", "not_target", "target"])
