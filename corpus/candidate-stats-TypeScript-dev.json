@@ -146,6 +146,6 @@
    "max": 4697
   }
  },
- "alias_sites": 0,
- "pruned_out_of_scope": 69676262
+ "alias_sites": null,
+ "pruned_out_of_scope": null
 }

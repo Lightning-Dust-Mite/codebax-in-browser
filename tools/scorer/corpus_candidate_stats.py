@@ -2,9 +2,12 @@
 
 Reports, for the DEV split only (heldout repositories are never read here, so measuring cannot contaminate them), how many
 candidate sites each declaration gets: the share above `MAX_CANDIDATES`, percentiles, and how many sites alias closure adds and
-scope pruning removes. Python only; TypeScript needs the `ts_facts` extractor and is not measured yet.
+scope pruning removes. TypeScript runs the `ts_facts` extractor (set TS_MODULE_DIR); its alias and pruning totals are null because
+TypeScript has no alias closure or import graph yet.
 
     python3 corpus_candidate_stats.py corpus/split-Python.json corpus/fetch-Python.json > stats.json
+    TS_MODULE_DIR=<node_modules with typescript 5.x> python3 corpus_candidate_stats.py \
+        corpus/split-TypeScript.json corpus/fetch-TypeScript.json > stats.json
 """
 
 import json
@@ -111,7 +114,10 @@ def main(argv: list[str]) -> None:
         files, _excluded = screen_files(root, kept_files(root, language))
         per_repo.append(measure_ts_repo(root, files, ts_dir) if ts_dir is not None else measure_repo(root, files))
         names.append(repo["full_name"])
-    json.dump({"language": language, "split": "dev", "repos": names, **summarize(per_repo)}, sys.stdout, indent=1)
+    out = {"language": language, "split": "dev", "repos": names, **summarize(per_repo)}
+    if ts_dir is not None:
+        out["alias_sites"] = out["pruned_out_of_scope"] = None
+    json.dump(out, sys.stdout, indent=1)
     sys.stdout.write("\n")
 
 
