@@ -1,6 +1,7 @@
+import tempfile
 import unittest
 
-from corpus_query import build_query, parse_item
+from corpus_query import API_CAP, build_query, check_ranking, main, parse_item
 
 ITEM = {
     "id": 7,
@@ -42,6 +43,29 @@ class ParseItem(unittest.TestCase):
         bad = {k: v for k, v in ITEM.items() if k != "pushed_at"}
         with self.assertRaises(KeyError):
             parse_item(bad)
+
+
+def entry(i: int, stars: int) -> dict[str, int]:
+    return {"id": i, "stars": stars}
+
+
+class CheckRanking(unittest.TestCase):
+    def test_accepts_a_consistent_ranking(self) -> None:
+        check_ranking([entry(1, 9), entry(2, 9), entry(3, 5)], 3)
+
+    def test_rejects_duplicates_unsorted_and_short_rankings(self) -> None:
+        for bad, total in (([entry(1, 9), entry(1, 8)], 2), ([entry(1, 5), entry(2, 9)], 2), ([entry(1, 9)], 5)):
+            with self.assertRaises(RuntimeError):
+                check_ranking(bad, total)
+
+    def test_api_cap_limits_the_expected_count(self) -> None:
+        check_ranking([entry(i, 10_000 - i) for i in range(API_CAP)], 50_000)
+
+
+class RefusesToOverwrite(unittest.TestCase):
+    def test_existing_ranking_is_never_replaced(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".json") as f, self.assertRaises(FileExistsError):
+            main("Python", f.name)
 
 
 if __name__ == "__main__":
