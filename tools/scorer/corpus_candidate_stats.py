@@ -9,16 +9,19 @@ scope pruning removes. Python only; TypeScript needs the `ts_facts` extractor an
 
 import json
 import math
+import os
 import sys
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from corpus_candidates import MAX_CANDIDATES, ImportGraph, RepoIndex, candidate_sites
 from corpus_classify import classify_all
 from corpus_fetch import cache_tree, default_cache, kept_files
+from corpus_pipeline import screen_files
 from corpus_py_facts import py_facts, py_imports
+from corpus_ts_run import ts_repo_facts
 
 
 def percentile(sorted_values: Sequence[int], q: float) -> int:
@@ -27,16 +30,24 @@ def percentile(sorted_values: Sequence[int], q: float) -> int:
 
 
 def measure_repo(root: Path, files: list[str]) -> dict[str, Any]:
-    """Per-stratum candidate counts for one repository checkout."""
+    """Per-stratum candidate counts for one Python repository checkout."""
     facts = py_facts(root, files)
     imports = []
     for rel in files:
         if rel in facts["unparsed"]:
             continue
         imports += py_imports((root / rel).read_text(encoding="utf-8"), rel)
+    return measure_facts(facts, ImportGraph(imports, files))
+
+
+def measure_ts_repo(root: Path, files: list[str], ts_module_dir: Path) -> dict[str, Any]:
+    """Per-stratum candidate counts for one TypeScript repository (no alias closure: not implemented for TypeScript)."""
+    return measure_facts(ts_repo_facts(root, files, ts_module_dir), None)
+
+
+def measure_facts(facts: Mapping[str, Any], graph: ImportGraph | None) -> dict[str, Any]:
     strata = classify_all(facts["decls"], facts["sites"])
     index = RepoIndex(facts["sites"])
-    graph = ImportGraph(imports, files)
     ks: dict[str, list[int]] = defaultdict(list)
     over: dict[str, int] = defaultdict(int)
     alias = pruned = 0
@@ -91,11 +102,14 @@ def main(argv: list[str]) -> None:
     cache = default_cache()
     per_repo: list[dict[str, Any]] = []
     names: list[str] = []
+    ts_dir = Path(os.environ["TS_MODULE_DIR"]) if language == "TypeScript" and "TS_MODULE_DIR" in os.environ else None
+    if language == "TypeScript" and ts_dir is None:
+        raise SystemExit("TS_MODULE_DIR must point to a TypeScript 5.x install for the TypeScript split")
     for repo in dev_repos(split):
         rec = fetched[repo["full_name"]]
         root = cache_tree(cache, repo["full_name"], rec["sha"], language)
-        files = kept_files(root, language)
-        per_repo.append(measure_repo(root, files))
+        files, _excluded = screen_files(root, kept_files(root, language))
+        per_repo.append(measure_ts_repo(root, files, ts_dir) if ts_dir is not None else measure_repo(root, files))
         names.append(repo["full_name"])
     json.dump({"language": language, "split": "dev", "repos": names, **summarize(per_repo)}, sys.stdout, indent=1)
     sys.stdout.write("\n")
