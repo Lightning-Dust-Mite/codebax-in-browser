@@ -7,3 +7,4 @@ benchmarks/mvp1/v2-offscreen/pyright/
 .output/
 .wxt/
 *.tsbuildinfo
+dist/
