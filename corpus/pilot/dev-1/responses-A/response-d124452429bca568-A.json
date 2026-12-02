@@ -1,0 +1,1 @@
+{"packet_id":"d124452429bca568","labels":{"src/exo/routing/router.py:153:11":"target","src/exo/routing/router.py:156:12":"not_target","src/exo/routing/router.py:157:39":"target"},"def_alternatives":["src/exo/routing/router.py:156:12"],"undecidable":[],"constructor_sites":[],"rationale":"156 is a plain rebinding of send in the same scope.","minutes":1}

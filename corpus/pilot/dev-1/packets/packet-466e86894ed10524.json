@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "466e86894ed10524",
+ "repo": "scrapy/scrapy",
+ "sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+ "tree_hash": "8ed46887ba378ce5bd81cc2dd273be492f84ebeb9cfedeef0d9b427ba95c59f5",
+ "def": {
+  "file": "tests/test_loader.py",
+  "line": 127,
+  "col_cp": 33,
+  "token": "self",
+  "context": [
+   {
+    "line": 125,
+    "text": "        assert ItemAdapter(loaded_item).asdict() == {\"name\": [\"foo\", \"bar\", \"qwerty\"]}"
+   },
+   {
+    "line": 126,
+    "text": ""
+   },
+   {
+    "line": 127,
+    "text": "    def test_add_value_list_list(self):"
+   },
+   {
+    "line": 128,
+    "text": "        \"\"\"Values added after initialization should be appended\"\"\""
+   },
+   {
+    "line": 129,
+    "text": "        input_item = self.item_class(name=[\"foo\", \"bar\"])"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/test_loader.py",
+   "line": 129,
+   "col_cp": 21,
+   "token": "self",
+   "context": [
+    {
+     "line": 127,
+     "text": "    def test_add_value_list_list(self):"
+    },
+    {
+     "line": 128,
+     "text": "        \"\"\"Values added after initialization should be appended\"\"\""
+    },
+    {
+     "line": 129,
+     "text": "        input_item = self.item_class(name=[\"foo\", \"bar\"])"
+    },
+    {
+     "line": 130,
+     "text": "        il = ItemLoader(item=input_item)"
+    },
+    {
+     "line": 131,
+     "text": "        il.add_value(\"name\", [\"item\", \"loader\"])"
+    }
+   ]
+  },
+  {
+   "file": "tests/test_loader.py",
+   "line": 133,
+   "col_cp": 39,
+   "token": "self",
+   "context": [
+    {
+     "line": 131,
+     "text": "        il.add_value(\"name\", [\"item\", \"loader\"])"
+    },
+    {
+     "line": 132,
+     "text": "        loaded_item = il.load_item()"
+    },
+    {
+     "line": 133,
+     "text": "        assert isinstance(loaded_item, self.item_class)"
+    },
+    {
+     "line": 134,
+     "text": "        assert ItemAdapter(loaded_item).asdict() == {"
+    },
+    {
+     "line": 135,
+     "text": "            \"name\": [\"foo\", \"bar\", \"item\", \"loader\"]"
+    }
+   ]
+  }
+ ]
+}

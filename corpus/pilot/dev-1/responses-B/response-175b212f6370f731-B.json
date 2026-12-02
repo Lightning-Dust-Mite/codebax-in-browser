@@ -1,0 +1,1 @@
+{"packet_id":"175b212f6370f731","labels":{"tests/utils/__init__.py:29:21":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Local read in same function.","minutes":1}

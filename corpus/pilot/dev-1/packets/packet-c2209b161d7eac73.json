@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "c2209b161d7eac73",
+ "repo": "exo-explore/exo",
+ "sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+ "tree_hash": "9e2ec02ea29f12a8f5c933cd56891183b26dd828ced32673d00f05382276ccea",
+ "def": {
+  "file": "src/exo/master/main.py",
+  "line": 102,
+  "col_cp": 49,
+  "token": "view",
+  "context": [
+   {
+    "line": 100,
+    "text": ""
+   },
+   {
+    "line": 101,
+    "text": ""
+   },
+   {
+    "line": 102,
+    "text": "def nodes_to_remove(listed: AbstractSet[NodeId], view: MembershipView) -> set[NodeId]:"
+   },
+   {
+    "line": 103,
+    "text": "    \"\"\"The listed nodes the coordinator removes now, and whose instances it ends: those Gone in"
+   },
+   {
+    "line": 104,
+    "text": "    its own membership view (Suspect for the grace period, or listed and never seen for as"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/exo/master/main.py",
+   "line": 120,
+   "col_cp": 7,
+   "token": "view",
+   "context": [
+    {
+     "line": 118,
+     "text": "    Suspect nodes are never removed: they may be back within the grace period."
+    },
+    {
+     "line": 119,
+     "text": "    \"\"\""
+    },
+    {
+     "line": 120,
+     "text": "    if view.quorum != \"Majority\":"
+    },
+    {
+     "line": 121,
+     "text": "        return set()"
+    },
+    {
+     "line": 122,
+     "text": "    return {"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/master/main.py",
+   "line": 124,
+   "col_cp": 22,
+   "token": "view",
+   "context": [
+    {
+     "line": 122,
+     "text": "    return {"
+    },
+    {
+     "line": 123,
+     "text": "        member.node_id"
+    },
+    {
+     "line": 124,
+     "text": "        for member in view.members"
+    },
+    {
+     "line": 125,
+     "text": "        if member.state == \"Gone\""
+    },
+    {
+     "line": 126,
+     "text": "        and member.node_id in listed"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/master/main.py",
+   "line": 127,
+   "col_cp": 30,
+   "token": "view",
+   "context": [
+    {
+     "line": 125,
+     "text": "        if member.state == \"Gone\""
+    },
+    {
+     "line": 126,
+     "text": "        and member.node_id in listed"
+    },
+    {
+     "line": 127,
+     "text": "        and member.node_id != view.node_id"
+    },
+    {
+     "line": 128,
+     "text": "    }"
+    },
+    {
+     "line": 129,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{"packet_id":"29558c9b62e119bc","labels":{"skills/nature-paper-to-patent/scripts/init_patent_project.py:46:29":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Module constant read in same module.","minutes":1}

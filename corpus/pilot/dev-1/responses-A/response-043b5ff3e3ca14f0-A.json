@@ -1,0 +1,1 @@
+{"packet_id":"043b5ff3e3ca14f0","labels":{"src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py:133:22":"target","src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py:134:43":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Local w read in same block, no rebinding.","minutes":1}

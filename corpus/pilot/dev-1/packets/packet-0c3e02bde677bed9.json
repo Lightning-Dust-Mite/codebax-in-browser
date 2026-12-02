@@ -1,0 +1,597 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "0c3e02bde677bed9",
+ "repo": "FoundationAgents/OpenManus",
+ "sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+ "tree_hash": "ef3e3f907aaa27cbacd287b519859e5954673684aa0ab43b588cf7c1968d0a6b",
+ "def": {
+  "file": "app/tool/file_operators.py",
+  "line": 7,
+  "col_cp": 23,
+  "token": "SandboxSettings",
+  "context": [
+   {
+    "line": 5,
+    "text": "from typing import Optional, Protocol, Tuple, Union, runtime_checkable"
+   },
+   {
+    "line": 6,
+    "text": ""
+   },
+   {
+    "line": 7,
+    "text": "from app.config import SandboxSettings"
+   },
+   {
+    "line": 8,
+    "text": "from app.exceptions import ToolError"
+   },
+   {
+    "line": 9,
+    "text": "from app.sandbox.client import SANDBOX_CLIENT"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "app/config.py",
+   "line": 94,
+   "col_cp": 6,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 92,
+     "text": ""
+    },
+    {
+     "line": 93,
+     "text": ""
+    },
+    {
+     "line": 94,
+     "text": "class SandboxSettings(BaseModel):"
+    },
+    {
+     "line": 95,
+     "text": "    \"\"\"Configuration for the execution sandbox\"\"\""
+    },
+    {
+     "line": 96,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "app/config.py",
+   "line": 176,
+   "col_cp": 22,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 174,
+     "text": "class AppConfig(BaseModel):"
+    },
+    {
+     "line": 175,
+     "text": "    llm: Dict[str, LLMSettings]"
+    },
+    {
+     "line": 176,
+     "text": "    sandbox: Optional[SandboxSettings] = Field("
+    },
+    {
+     "line": 177,
+     "text": "        None, description=\"Sandbox configuration\""
+    },
+    {
+     "line": 178,
+     "text": "    )"
+    }
+   ]
+  },
+  {
+   "file": "app/config.py",
+   "line": 290,
+   "col_cp": 31,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 288,
+     "text": "        sandbox_config = raw_config.get(\"sandbox\", {})"
+    },
+    {
+     "line": 289,
+     "text": "        if sandbox_config:"
+    },
+    {
+     "line": 290,
+     "text": "            sandbox_settings = SandboxSettings(**sandbox_config)"
+    },
+    {
+     "line": 291,
+     "text": "        else:"
+    },
+    {
+     "line": 292,
+     "text": "            sandbox_settings = SandboxSettings()"
+    }
+   ]
+  },
+  {
+   "file": "app/config.py",
+   "line": 292,
+   "col_cp": 31,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 290,
+     "text": "            sandbox_settings = SandboxSettings(**sandbox_config)"
+    },
+    {
+     "line": 291,
+     "text": "        else:"
+    },
+    {
+     "line": 292,
+     "text": "            sandbox_settings = SandboxSettings()"
+    },
+    {
+     "line": 293,
+     "text": "        daytona_config = raw_config.get(\"daytona\", {})"
+    },
+    {
+     "line": 294,
+     "text": "        if daytona_config:"
+    }
+   ]
+  },
+  {
+   "file": "app/config.py",
+   "line": 336,
+   "col_cp": 25,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 334,
+     "text": ""
+    },
+    {
+     "line": 335,
+     "text": "    @property"
+    },
+    {
+     "line": 336,
+     "text": "    def sandbox(self) -> SandboxSettings:"
+    },
+    {
+     "line": 337,
+     "text": "        return self._config.sandbox"
+    },
+    {
+     "line": 338,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/client.py",
+   "line": 4,
+   "col_cp": 23,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 2,
+     "text": "from typing import Dict, Optional, Protocol"
+    },
+    {
+     "line": 3,
+     "text": ""
+    },
+    {
+     "line": 4,
+     "text": "from app.config import SandboxSettings"
+    },
+    {
+     "line": 5,
+     "text": "from app.sandbox.core.sandbox import DockerSandbox"
+    },
+    {
+     "line": 6,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/client.py",
+   "line": 56,
+   "col_cp": 25,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 54,
+     "text": "    async def create("
+    },
+    {
+     "line": 55,
+     "text": "        self,"
+    },
+    {
+     "line": 56,
+     "text": "        config: Optional[SandboxSettings] = None,"
+    },
+    {
+     "line": 57,
+     "text": "        volume_bindings: Optional[Dict[str, str]] = None,"
+    },
+    {
+     "line": 58,
+     "text": "    ) -> None:"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/client.py",
+   "line": 95,
+   "col_cp": 25,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 93,
+     "text": "    async def create("
+    },
+    {
+     "line": 94,
+     "text": "        self,"
+    },
+    {
+     "line": 95,
+     "text": "        config: Optional[SandboxSettings] = None,"
+    },
+    {
+     "line": 96,
+     "text": "        volume_bindings: Optional[Dict[str, str]] = None,"
+    },
+    {
+     "line": 97,
+     "text": "    ) -> None:"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/manager.py",
+   "line": 9,
+   "col_cp": 23,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 7,
+     "text": "from docker.errors import APIError, ImageNotFound"
+    },
+    {
+     "line": 8,
+     "text": ""
+    },
+    {
+     "line": 9,
+     "text": "from app.config import SandboxSettings"
+    },
+    {
+     "line": 10,
+     "text": "from app.logger import logger"
+    },
+    {
+     "line": 11,
+     "text": "from app.sandbox.core.sandbox import DockerSandbox"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/manager.py",
+   "line": 116,
+   "col_cp": 25,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 114,
+     "text": "    async def create_sandbox("
+    },
+    {
+     "line": 115,
+     "text": "        self,"
+    },
+    {
+     "line": 116,
+     "text": "        config: Optional[SandboxSettings] = None,"
+    },
+    {
+     "line": 117,
+     "text": "        volume_bindings: Optional[Dict[str, str]] = None,"
+    },
+    {
+     "line": 118,
+     "text": "    ) -> str:"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/manager.py",
+   "line": 137,
+   "col_cp": 31,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 135,
+     "text": "                )"
+    },
+    {
+     "line": 136,
+     "text": ""
+    },
+    {
+     "line": 137,
+     "text": "            config = config or SandboxSettings()"
+    },
+    {
+     "line": 138,
+     "text": "            if not await self.ensure_image(config.image):"
+    },
+    {
+     "line": 139,
+     "text": "                raise RuntimeError(f\"Failed to ensure Docker image: {config.image}\")"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/sandbox.py",
+   "line": 13,
+   "col_cp": 23,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 11,
+     "text": "from docker.models.containers import Container"
+    },
+    {
+     "line": 12,
+     "text": ""
+    },
+    {
+     "line": 13,
+     "text": "from app.config import SandboxSettings"
+    },
+    {
+     "line": 14,
+     "text": "from app.sandbox.core.exceptions import SandboxTimeoutError"
+    },
+    {
+     "line": 15,
+     "text": "from app.sandbox.core.terminal import AsyncDockerizedTerminal"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/sandbox.py",
+   "line": 34,
+   "col_cp": 25,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 32,
+     "text": "    def __init__("
+    },
+    {
+     "line": 33,
+     "text": "        self,"
+    },
+    {
+     "line": 34,
+     "text": "        config: Optional[SandboxSettings] = None,"
+    },
+    {
+     "line": 35,
+     "text": "        volume_bindings: Optional[Dict[str, str]] = None,"
+    },
+    {
+     "line": 36,
+     "text": "    ):"
+    }
+   ]
+  },
+  {
+   "file": "app/sandbox/core/sandbox.py",
+   "line": 43,
+   "col_cp": 32,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 41,
+     "text": "            volume_bindings: Volume mappings in {host_path: container_path} format."
+    },
+    {
+     "line": 42,
+     "text": "        \"\"\""
+    },
+    {
+     "line": 43,
+     "text": "        self.config = config or SandboxSettings()"
+    },
+    {
+     "line": 44,
+     "text": "        self.volume_bindings = volume_bindings or {}"
+    },
+    {
+     "line": 45,
+     "text": "        self.client = docker.from_env()"
+    }
+   ]
+  },
+  {
+   "file": "app/tool/file_operators.py",
+   "line": 105,
+   "col_cp": 52,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 103,
+     "text": "        \"\"\"Ensure sandbox is initialized.\"\"\""
+    },
+    {
+     "line": 104,
+     "text": "        if not self.sandbox_client.sandbox:"
+    },
+    {
+     "line": 105,
+     "text": "            await self.sandbox_client.create(config=SandboxSettings())"
+    },
+    {
+     "line": 106,
+     "text": ""
+    },
+    {
+     "line": 107,
+     "text": "    async def read_file(self, path: PathLike) -> str:"
+    }
+   ]
+  },
+  {
+   "file": "tests/sandbox/test_client.py",
+   "line": 8,
+   "col_cp": 23,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 6,
+     "text": "import pytest_asyncio"
+    },
+    {
+     "line": 7,
+     "text": ""
+    },
+    {
+     "line": 8,
+     "text": "from app.config import SandboxSettings"
+    },
+    {
+     "line": 9,
+     "text": "from app.sandbox.client import LocalSandboxClient, create_sandbox_client"
+    },
+    {
+     "line": 10,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "tests/sandbox/test_client.py",
+   "line": 32,
+   "col_cp": 13,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 30,
+     "text": "async def test_sandbox_creation(local_client: LocalSandboxClient):"
+    },
+    {
+     "line": 31,
+     "text": "    \"\"\"Tests sandbox creation with specific configuration.\"\"\""
+    },
+    {
+     "line": 32,
+     "text": "    config = SandboxSettings("
+    },
+    {
+     "line": 33,
+     "text": "        image=\"python:3.12-slim\","
+    },
+    {
+     "line": 34,
+     "text": "        work_dir=\"/workspace\","
+    }
+   ]
+  },
+  {
+   "file": "tests/sandbox/test_sandbox.py",
+   "line": 4,
+   "col_cp": 52,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 2,
+     "text": "import pytest_asyncio"
+    },
+    {
+     "line": 3,
+     "text": ""
+    },
+    {
+     "line": 4,
+     "text": "from app.sandbox.core.sandbox import DockerSandbox, SandboxSettings"
+    },
+    {
+     "line": 5,
+     "text": ""
+    },
+    {
+     "line": 6,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "tests/sandbox/test_sandbox.py",
+   "line": 10,
+   "col_cp": 11,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 8,
+     "text": "def sandbox_config():"
+    },
+    {
+     "line": 9,
+     "text": "    \"\"\"Creates sandbox configuration for testing.\"\"\""
+    },
+    {
+     "line": 10,
+     "text": "    return SandboxSettings("
+    },
+    {
+     "line": 11,
+     "text": "        image=\"python:3.12-slim\","
+    },
+    {
+     "line": 12,
+     "text": "        work_dir=\"/workspace\","
+    }
+   ]
+  },
+  {
+   "file": "tests/sandbox/test_sandbox.py",
+   "line": 144,
+   "col_cp": 21,
+   "token": "SandboxSettings",
+   "context": [
+    {
+     "line": 142,
+     "text": "    \"\"\"Tests error handling with invalid configuration.\"\"\""
+    },
+    {
+     "line": 143,
+     "text": "    # Test invalid configuration"
+    },
+    {
+     "line": 144,
+     "text": "    invalid_config = SandboxSettings(image=\"nonexistent:latest\", work_dir=\"/invalid\")"
+    },
+    {
+     "line": 145,
+     "text": ""
+    },
+    {
+     "line": 146,
+     "text": "    sandbox = DockerSandbox(invalid_config)"
+    }
+   ]
+  }
+ ]
+}

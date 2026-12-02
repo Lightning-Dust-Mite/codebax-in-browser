@@ -1,0 +1,1 @@
+{"packet_id":"709c684ca3c3b0e2","labels":{"skills/nature-figure/assets/figures4papers/figure_Dispersion/plot_illustration.py:394:4":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Call to module-level function in same file.","minutes":1}

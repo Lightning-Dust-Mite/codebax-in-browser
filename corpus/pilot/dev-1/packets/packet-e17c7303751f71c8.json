@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "e17c7303751f71c8",
+ "repo": "fastapi/fastapi",
+ "sha": "7249dc22a18a6292dc784876fd2d9853cead2cf7",
+ "tree_hash": "1f0e6d0206258e82462096afde66b962d12bf38fabadddf1d9fdde29376b0507",
+ "def": {
+  "file": "tests/test_required_noneable.py",
+  "line": 31,
+  "col_cp": 4,
+  "token": "response",
+  "context": [
+   {
+    "line": 29,
+    "text": ""
+   },
+   {
+    "line": 30,
+    "text": "def test_required_noneable_query_value():"
+   },
+   {
+    "line": 31,
+    "text": "    response = client.get(\"/query\", params={\"q\": \"foo\"})"
+   },
+   {
+    "line": 32,
+    "text": "    assert response.status_code == 200"
+   },
+   {
+    "line": 33,
+    "text": "    assert response.json() == \"foo\""
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/test_required_noneable.py",
+   "line": 32,
+   "col_cp": 11,
+   "token": "response",
+   "context": [
+    {
+     "line": 30,
+     "text": "def test_required_noneable_query_value():"
+    },
+    {
+     "line": 31,
+     "text": "    response = client.get(\"/query\", params={\"q\": \"foo\"})"
+    },
+    {
+     "line": 32,
+     "text": "    assert response.status_code == 200"
+    },
+    {
+     "line": 33,
+     "text": "    assert response.json() == \"foo\""
+    },
+    {
+     "line": 34,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "tests/test_required_noneable.py",
+   "line": 33,
+   "col_cp": 11,
+   "token": "response",
+   "context": [
+    {
+     "line": 31,
+     "text": "    response = client.get(\"/query\", params={\"q\": \"foo\"})"
+    },
+    {
+     "line": 32,
+     "text": "    assert response.status_code == 200"
+    },
+    {
+     "line": 33,
+     "text": "    assert response.json() == \"foo\""
+    },
+    {
+     "line": 34,
+     "text": ""
+    },
+    {
+     "line": 35,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}
