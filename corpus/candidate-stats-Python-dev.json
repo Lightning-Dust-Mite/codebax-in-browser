@@ -26,70 +26,70 @@
  "max_candidates": 150,
  "strata": {
   "class": {
-   "declarations": 10021,
+   "declarations": 10016,
    "zero_candidates": 2942,
    "over_cap": 328,
-   "over_cap_share": 0.03273126434487576,
+   "over_cap_share": 0.03274760383386582,
    "p50": 2,
-   "p90": 35,
+   "p90": 36,
    "p99": 411,
    "max": 3391
   },
   "decorated": {
-   "declarations": 10299,
+   "declarations": 10298,
    "zero_candidates": 4170,
-   "over_cap": 912,
-   "over_cap_share": 0.08855228662976988,
+   "over_cap": 911,
+   "over_cap_share": 0.08846377937463586,
    "p50": 2,
    "p90": 145,
    "p99": 906,
    "max": 4913
   },
   "function": {
-   "declarations": 19098,
+   "declarations": 19085,
    "zero_candidates": 5625,
-   "over_cap": 716,
-   "over_cap_share": 0.03749083673683108,
+   "over_cap": 714,
+   "over_cap_share": 0.037411579774692165,
    "p50": 2,
    "p90": 37,
    "p99": 276,
    "max": 5106
   },
   "imported": {
-   "declarations": 50128,
+   "declarations": 50108,
    "zero_candidates": 72,
-   "over_cap": 16471,
-   "over_cap_share": 0.32857883817427386,
+   "over_cap": 16468,
+   "over_cap_share": 0.32865011574998004,
    "p50": 54,
    "p90": 807,
    "p99": 2667,
    "max": 5106
   },
   "local": {
-   "declarations": 205718,
-   "zero_candidates": 10214,
-   "over_cap": 2949,
-   "over_cap_share": 0.014335157837427935,
+   "declarations": 205592,
+   "zero_candidates": 10209,
+   "over_cap": 2945,
+   "over_cap_share": 0.014324487334137515,
    "p50": 2,
    "p90": 17,
    "p99": 191,
    "max": 3325
   },
   "member": {
-   "declarations": 35233,
-   "zero_candidates": 3966,
-   "over_cap": 10714,
-   "over_cap_share": 0.3040899157040275,
+   "declarations": 35221,
+   "zero_candidates": 3965,
+   "over_cap": 10707,
+   "over_cap_share": 0.30399477584395673,
    "p50": 24,
    "p90": 887,
    "p99": 2527,
    "max": 9170
   },
   "module_binding": {
-   "declarations": 14304,
+   "declarations": 14303,
    "zero_candidates": 1900,
    "over_cap": 2290,
-   "over_cap_share": 0.1600950782997763,
+   "over_cap_share": 0.16010627141159198,
    "p50": 5,
    "p90": 385,
    "p99": 5106,
@@ -137,5 +137,5 @@
   }
  },
  "alias_sites": 787,
- "pruned_out_of_scope": 268016076
+ "pruned_out_of_scope": 267792888
 }
