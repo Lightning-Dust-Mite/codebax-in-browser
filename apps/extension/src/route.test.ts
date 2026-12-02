@@ -11,6 +11,7 @@ describe("parseGithubUrl", () => {
       refAndPath: `${SHA}/src/services/typescript.ts`,
       sha: SHA,
       path: "src/services/typescript.ts",
+      encodedPath: "src/services/typescript.ts",
     });
   });
 
@@ -30,8 +31,36 @@ describe("parseGithubUrl", () => {
     expect(parseGithubUrl(`https://github.com/o/r/blob/${SHA}/a.py?plain=1#L10-L12`)?.path).toBe("a.py");
   });
 
-  it("decodes percent-encoded path segments", () => {
-    expect(parseGithubUrl(`https://github.com/o/r/blob/${SHA}/dir%20x/%E5%90%8D.py`)?.path).toBe("dir x/名.py");
+  it("decodes percent-encoded path segments once and offers a re-encoded path for building request URLs", () => {
+    const r = parseGithubUrl(`https://github.com/o/r/blob/${SHA}/dir%20x/%E5%90%8D.py`);
+    expect(r?.path).toBe("dir x/名.py");
+    expect(r?.encodedPath).toBe("dir%20x/%E5%90%8D.py");
+  });
+
+  it("keeps delimiter characters encoded in encodedPath (no query/fragment injection)", () => {
+    const r = parseGithubUrl(`https://github.com/o/r/blob/${SHA}/a%3Fb.py`);
+    expect(r?.path).toBe("a?b.py");
+    expect(r?.encodedPath).toBe("a%3Fb.py");
+    expect(parseGithubUrl(`https://github.com/o/r/blob/${SHA}/a%23b.py`)?.encodedPath).toBe("a%23b.py");
+  });
+
+  it("does not decode twice", () => {
+    const r = parseGithubUrl(`https://github.com/o/r/blob/${SHA}/x%252fy.py`);
+    expect(r?.path).toBe("x%2fy.py");
+    expect(r?.encodedPath).toBe("x%252fy.py");
+  });
+
+  it("follows the URL's own dot-segment normalization, never escaping the repo path", () => {
+    expect(parseGithubUrl(`https://github.com/o/r/blob/${SHA}/a/../b.py`)?.path).toBe("b.py");
+    expect(parseGithubUrl(`https://github.com/o/r/blob/${SHA}/a/%2e%2e/b.py`)?.path).toBe("b.py");
+  });
+
+  it("accepts consecutive hyphens inside an owner name (older accounts)", () => {
+    expect(parseGithubUrl(`https://github.com/o--x/r/blob/${SHA}/a.py`)).not.toBeNull();
+  });
+
+  it("accepts owner names up to 39 characters and rejects 40", () => {
+    expect(parseGithubUrl(`https://github.com/${"a".repeat(39)}/r/blob/${SHA}/a.py`)).not.toBeNull();
   });
 
   it.each([
@@ -47,15 +76,21 @@ describe("parseGithubUrl", () => {
     ["http", `http://github.com/o/r/blob/${SHA}/a.py`],
     ["custom port", `https://github.com:8443/o/r/blob/${SHA}/a.py`],
     ["credentials", `https://u:p@github.com/o/r/blob/${SHA}/a.py`],
-    ["dot-dot segment", `https://github.com/o/r/blob/${SHA}/../x.py`],
-    ["encoded dot-dot", `https://github.com/o/r/blob/${SHA}/%2e%2e/x.py`],
+    ["dot-dot that collapses the path below <ref>/<file>", `https://github.com/o/r/blob/${SHA}/../x.py`],
+    ["encoded dot-dot that collapses the path", `https://github.com/o/r/blob/${SHA}/%2e%2e/x.py`],
+    ["NUL byte", `https://github.com/o/r/blob/${SHA}/a%00b.py`],
+    ["newline", `https://github.com/o/r/blob/${SHA}/a%0Ab.py`],
+    ["tab", `https://github.com/o/r/blob/${SHA}/a%09b.py`],
+    ["DEL", `https://github.com/o/r/blob/${SHA}/a%7Fb.py`],
+    ["encoded slash in the ref segment", "https://github.com/o/r/blob/feature%2Fx/a.py"],
+    ["owner with trailing hyphen", `https://github.com/o-/r/blob/${SHA}/a.py`],
     ["encoded slash", `https://github.com/o/r/blob/${SHA}/a%2Fb.py`],
     ["encoded backslash", `https://github.com/o/r/blob/${SHA}/a%5Cb.py`],
     ["invalid percent escape", `https://github.com/o/r/blob/${SHA}/%E0%A4%A.py`],
     ["empty segment", `https://github.com/o/r/blob/${SHA}//a.py`],
     ["bad owner", `https://github.com/-bad/r/blob/${SHA}/a.py`],
     ["owner too long", `https://github.com/${"a".repeat(40)}/r/blob/${SHA}/a.py`],
-    ["dot repo", `https://github.com/o/../blob/${SHA}/a.py`],
+    ["repo name that is a dot segment (collapses the path)", `https://github.com/o/../blob/${SHA}/a.py`],
     ["not a url", "not a url"],
     ["empty", ""],
   ])("rejects %s", (_name, href) => {
