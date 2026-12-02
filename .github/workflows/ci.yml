@@ -57,20 +57,25 @@ jobs:
           node --version
           node --test tools/scorer/pos.test.mjs
 
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+        with:
+          version: 12.25.1
+
       - name: Install (frozen lockfile, no install scripts)
-        run: npx -y pnpm@12.25.1 install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Generate WXT types
-        run: npx -y pnpm@12.25.1 --filter @codebax/extension exec wxt prepare
+        run: pnpm --filter @codebax/extension exec wxt prepare
 
       - name: Lint
-        run: npx -y pnpm@12.25.1 lint
+        run: pnpm lint
 
       - name: Typecheck
-        run: npx -y pnpm@12.25.1 typecheck
+        run: pnpm typecheck
 
       - name: Unit tests
-        run: npx -y pnpm@12.25.1 test
+        run: pnpm test
 
       - name: Build and content-script size gate
-        run: npx -y pnpm@12.25.1 build
+        run: pnpm build
