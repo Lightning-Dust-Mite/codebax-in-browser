@@ -106,6 +106,52 @@ class MiniCase(unittest.TestCase):
         r = score(self.root, labels, {"s.f": {"references": [R5, R6, R7, "m.py:2:11"]}}, lang="py")
         self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 0, 0))
 
+    def alias_labels(self):
+        labels = json.loads(json.dumps(LABELS))
+        labels["symbols"][0]["alias_refs"] = [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]
+        return labels
+
+    def test_alias_ref_counts_in_definition_metrics_and_is_neutral_for_references(self):
+        alias = "m.py:2:11"
+        res = {"definitions": {R5: D, R6: D, R7: D, alias: D}, "references": [R5, R6, R7]}
+        r = score(self.root, self.alias_labels(), {"s.f": res}, lang="py")
+        self.assertEqual(
+            (r["def_total"], r["def_correct"], r["def_wrong"]),
+            (
+                4,
+                4,
+                0,
+            ),
+        )
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 0, 0))  # omitted alias site: no false negative
+        res["references"] = [R5, R6, R7, alias]
+        r = score(self.root, self.alias_labels(), {"s.f": res}, lang="py")
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 0, 0))  # reported alias site: no false positive
+
+    def test_alias_ref_that_stops_at_the_alias_is_a_wrong_definition(self):
+        alias = "m.py:2:11"
+        res = {"definitions": {R5: D, R6: D, R7: D, alias: "m.py:9:9"}, "references": [R5, R6, R7]}
+        r = score(self.root, self.alias_labels(), {"s.f": res}, lang="py")
+        self.assertEqual((r["def_total"], r["def_correct"], r["def_wrong"]), (4, 3, 1))
+        res["definitions"].pop(alias)
+        r = score(self.root, self.alias_labels(), {"s.f": res}, lang="py")
+        self.assertEqual((r["def_correct"], r["def_wrong"], r["def_unresolved"]), (3, 0, 1))
+
+    def test_alias_refs_must_be_disjoint_and_unique(self):
+        for other in ("refs", "optional_refs", "def_alternatives"):
+            labels = self.alias_labels()
+            labels["symbols"][0][other] = [*labels["symbols"][0].get(other, []), labels["symbols"][0]["alias_refs"][0]]
+            with self.assertRaises(ValueError, msg=other):
+                validate_labels(self.root, labels)
+        dup = self.alias_labels()
+        dup["symbols"][0]["alias_refs"] *= 2
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, dup)
+        as_def = self.alias_labels()
+        as_def["symbols"][0]["alias_refs"] = [dict(as_def["symbols"][0]["def"])]
+        with self.assertRaises(ValueError):
+            validate_labels(self.root, as_def)
+
     def test_missing_symbol_result_counts_everything_missed(self):
         r = self.run_score({}, lang="py")
         self.assertEqual((r["def_unresolved"], r["ref_fn"], r["ref_missing_symbols"]), (3, 3, 1))
@@ -173,7 +219,8 @@ class RealCorpus(unittest.TestCase):
         for s in self.labels["symbols"]:
             d = resolve(REAL, s["def"])
             refs = [resolve(REAL, r) for r in s["refs"]]
-            res[s["id"]] = {"definitions": {o: d for o in refs}, "references": refs}
+            aliases = [resolve(REAL, r) for r in s.get("alias_refs", [])]
+            res[s["id"]] = {"definitions": {o: d for o in [*refs, *aliases]}, "references": refs}
         r = score(REAL, self.labels, res)
         self.assertEqual(r["def_precision"], 1.0)
         self.assertEqual(r["def_coverage"], 1.0)
