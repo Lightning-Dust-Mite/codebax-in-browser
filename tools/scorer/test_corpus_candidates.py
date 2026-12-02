@@ -12,6 +12,7 @@ from corpus_candidates import (
     packet_id,
     prunable,
     resolve_module,
+    resolve_ts_module,
     site_key,
     validate_response,
 )
@@ -177,6 +178,45 @@ class Aliases(unittest.TestCase):
     def test_out_of_scope_prunes_are_counted(self) -> None:
         c = candidate_sites(decl(scope=[1, 5]), RepoIndex(SITES))
         self.assertEqual(c["pruned_out_of_scope"], 2)
+
+
+TS_FILES = ["src/make.ts", "src/index.ts", "src/app.tsx", "lib/util/index.ts", "src/types.d.ts", "src/esm.ts"]
+
+
+def ts_imp(file: str, local: str, orig: str | None, module: str) -> dict[str, Any]:
+    return {"file": file, "line": 1, "col_cp": 0, "local": local, "orig": orig, "module": module}
+
+
+def ts_graph(imports: list[dict[str, Any]]) -> ImportGraph:
+    return ImportGraph(imports, TS_FILES, lambda files, importer, spec, _level: resolve_ts_module(files, importer, spec))
+
+
+class TypeScriptAliases(unittest.TestCase):
+    def test_relative_specifiers_resolve_to_files_and_bare_ones_to_nothing(self) -> None:
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "./make"), {"src/make.ts"})
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "../lib/util"), {"lib/util/index.ts"})
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "./esm.js"), {"src/esm.ts"})
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "./types"), {"src/types.d.ts"})
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "react"), set())
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "@/make"), set())
+        self.assertEqual(resolve_ts_module(TS_FILES, "src/app.tsx", "../../outside"), set())
+
+    def test_named_alias_is_followed_through_a_reexport_chain(self) -> None:
+        d = decl(name="make", file="src/make.ts")
+        graph = ts_graph([ts_imp("src/index.ts", "build", "make", "./make"), ts_imp("src/app.tsx", "b", "build", "./index")])
+        self.assertEqual(graph.alias_names(d), {("src/index.ts", "build"), ("src/app.tsx", "b")})
+
+    def test_default_export_is_bound_under_any_local_name_and_star_reexports_keep_the_name(self) -> None:
+        d = decl(name="make", file="src/make.ts", kind="function", flags=("default_export",))
+        graph = ts_graph([ts_imp("src/index.ts", "*", "*", "./make"), ts_imp("src/app.tsx", "whatever", "default", "./make")])
+        self.assertEqual(graph.alias_names(d), {("src/app.tsx", "whatever")})
+        plain = decl(name="make", file="src/make.ts", kind="function")
+        self.assertEqual(graph.alias_names(plain), set())  # not a default export: `import whatever from` is another symbol
+
+    def test_namespace_imports_and_unresolved_modules_add_nothing(self) -> None:
+        d = decl(name="make", file="src/make.ts")
+        graph = ts_graph([ts_imp("src/app.tsx", "ns", None, "./make"), ts_imp("src/app.tsx", "m", "make", "some-package")])
+        self.assertEqual(graph.alias_names(d), set())
 
 
 class Packets(unittest.TestCase):
