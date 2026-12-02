@@ -19,7 +19,9 @@ High-fan-out symbols (more than `MAX_CANDIDATES`) are flagged, not truncated.
 """
 
 import hashlib
+import json
 import posixpath
+import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
@@ -78,6 +80,19 @@ def alias_names(decl: Mapping[str, Any], imports: Sequence[Mapping[str, Any]], f
     return {p for p in reach if p[1] != decl["name"]}
 
 
+PRUNABLE_KINDS = frozenset({"variable", "import"})
+UNPRUNABLE_FLAGS = frozenset({"nonlocal_decl", "parameter_property"})
+
+
+def prunable(decl: Mapping[str, Any]) -> bool:
+    """Whether candidates may be cut to the declaration's own scope span. Only plain local variables and local imports are
+    cut: parameters are named at call sites outside the span (`f(a=1)`, `f({a: 1})`), `nonlocal` and TypeScript parameter
+    properties are visible outside the span that declares them, and classes, functions and their members are reachable
+    from outside the function that contains them. Everything else keeps its full name-matching superset."""
+    scope = decl.get("scope")
+    return isinstance(scope, list) and decl["kind"] in PRUNABLE_KINDS and not UNPRUNABLE_FLAGS & set(decl.get("flags", ()))
+
+
 def candidate_sites(
     decl: Mapping[str, Any],
     index: RepoIndex,
@@ -88,16 +103,16 @@ def candidate_sites(
     line, column. `pruned_out_of_scope` counts name-matching sites cut by scope pruning; `alias_sites` counts sites added
     through `from m import name as local` aliases (`imports` come from `py_imports`, `files` is the repository file list).
 
-    A declaration whose `scope` is a line span only has candidates inside that span of its own file. The declaration's own
+    A prunable declaration (see `prunable`) only has candidates inside its scope span of its own file. The declaration's own
     site is excluded. `over_cap` marks high-fan-out symbols (k above `MAX_CANDIDATES`): they are reported, not truncated."""
-    scope = decl.get("scope")
-    scoped = isinstance(scope, list)
+    scoped = prunable(decl)
+    span: list[int] | None = decl["scope"] if scoped else None
     out: list[Mapping[str, Any]] = []
     pruned = 0
     for s in index.by_token.get(decl["name"], []):
         if _is_decl_site(s, decl):
             continue
-        if scoped and not (s["file"] == decl["file"] and scope[0] <= s["line"] <= scope[1]):
+        if span is not None and not (s["file"] == decl["file"] and span[0] <= s["line"] <= span[1]):
             pruned += 1
             continue
         out.append(s)
@@ -162,7 +177,7 @@ def packet(
         "sha": sha,
         "tree_hash": tree_hash,
         "def": entry({"file": decl["file"], "line": decl["line"], "col_cp": decl["col_cp"], "token": decl["name"]}),
-        "sites": [{**entry(s), "site_kind": s["kind"]} for s in sites],
+        "sites": [entry(s) for s in sites],
     }
 
 
@@ -170,9 +185,29 @@ def site_key(file: str, line: int, col_cp: int) -> str:
     return f"{file}:{line}:{col_cp}"
 
 
-def validate_response(pkt: Mapping[str, Any], response: Mapping[str, Any]) -> list[str]:
+SITE_KEY = re.compile(r"^.+:[1-9][0-9]*:[0-9]+$")
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate key {key!r}")
+        out[key] = value
+    return out
+
+
+def load_response(text: str) -> Any:
+    """Parse a response, rejecting duplicate object keys (`json.loads` would silently keep the last of two conflicting labels)."""
+    return json.loads(text, object_pairs_hook=_no_duplicate_keys)
+
+
+def validate_response(pkt: Mapping[str, Any], response: Mapping[str, Any], known_sites: Collection[str] | None = None) -> list[str]:
     """Problems with an adjudicator response (empty list = valid). Every site must carry exactly one known label, no site
-    may be invented, `def_alternatives` must be locations from the same repository snapshot, and a rationale is required."""
+    may be invented, `def_alternatives` entries must be `file:line:col` strings (and, when `known_sites` is given, members of
+    that snapshot site set), and a rationale is required. Duplicate keys are rejected by `load_response`, not here."""
+    if not isinstance(response, Mapping):
+        return ["response must be an object"]
     problems: list[str] = []
     if response.get("packet_id") != pkt["packet_id"]:
         problems.append("packet_id does not match")
@@ -182,14 +217,16 @@ def validate_response(pkt: Mapping[str, Any], response: Mapping[str, Any]) -> li
     expected = {site_key(s["file"], s["line"], s["col_cp"]) for s in pkt["sites"]}
     for key in sorted(expected - set(labels)):
         problems.append(f"missing label for {key}")
-    for key in sorted(set(labels) - expected):
+    for key in sorted(str(k) for k in set(labels) - expected):
         problems.append(f"label for unknown site {key}")
     for key, value in labels.items():
         if value not in LABELS:
             problems.append(f"invalid label {value!r} for {key}")
     alts = response.get("def_alternatives", [])
-    if not isinstance(alts, list) or not all(isinstance(a, str) for a in alts):
+    if not isinstance(alts, list) or not all(isinstance(a, str) and SITE_KEY.match(a) for a in alts):
         problems.append("def_alternatives must be a list of file:line:col strings")
+    elif known_sites is not None:
+        problems += [f"def_alternatives entry {a} is not a site of this snapshot" for a in alts if a not in known_sites]
     rationale = response.get("rationale")
     if not isinstance(rationale, str) or not rationale.strip():
         problems.append("rationale is required")
