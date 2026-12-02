@@ -3,6 +3,7 @@ __pycache__/
 node_modules/
 .DS_Store
 benchmarks/mvp0/ext-offscreen/pyright/
+benchmarks/mvp1/v2-offscreen/pyright/
 .output/
 .wxt/
 *.tsbuildinfo

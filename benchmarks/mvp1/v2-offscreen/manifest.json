@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "cbx-v2-offscreen-reclaim-probe",
+  "version": "0.0.1",
+  "description": "Throwaway V2 probe: repeated offscreen analyzer create/close cycles. Do not install outside the harness.",
+  "background": { "service_worker": "sw.js" },
+  "permissions": ["offscreen", "alarms", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"]
+}
