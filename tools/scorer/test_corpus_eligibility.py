@@ -85,6 +85,14 @@ class Exclusion(unittest.TestCase):
         self.assertFalse(is_excluded("x.py", pats))
 
 
+class DotPrefix(unittest.TestCase):
+    def test_dot_directories_are_not_mistaken_for_a_dot_slash_prefix(self) -> None:
+        self.assertFalse(is_excluded(".github/scripts/x.py", []))
+        self.assertTrue(is_excluded("./vendor/x.py", []))
+        self.assertTrue(is_excluded("vendor/x.py", []))
+        self.assertFalse(is_excluded(".vendor/x.py", []))
+
+
 class CountLines(unittest.TestCase):
     SCC = [
         {"Name": "Python", "Files": [{"Location": "src/a.py", "Code": 100}, {"Location": "vendor/b.py", "Code": 900}]},
