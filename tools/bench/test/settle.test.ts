@@ -41,6 +41,11 @@ describe("waitSettled", () => {
     expect(r.unreliableSamples).toBe(2);
     expect(r.readings).not.toContain(0);
   });
+  it("an unreliable sample breaks the agreement window", async () => {
+    const r = await waitSettled(fakeDeps([200, 200, null, 200, 200, 200]), { ...DEFAULT_SETTLE, minMs: 0 }, 1000);
+    expect(r.unreliableSamples).toBe(1);
+    expect(r.readings).toEqual([200, 200, 200]);
+  });
   it("gives up at the cap and reports not settled", async () => {
     let i = 0;
     const deps: SettleDeps & { clock: number } = {

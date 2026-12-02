@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Runner, takeSample } from "../src/sampler.js";
+import { isReliable, type Runner, takeSample } from "../src/sampler.js";
 
 const PS = "100 1 /chrome\n101 100 /h --type=renderer --extension-process\n102 100 /h --type=gpu-process\n";
 
@@ -61,5 +61,25 @@ describe("takeSample", () => {
     const s = takeSample(runner({ fp: () => "no such line" }), 100, "x", 0, 0);
     expect(s.failedCount).toBe(3);
     expect(s.okCount).toBe(0);
+  });
+
+  it("treats unparseable output from a process that has since exited as exited, not failed", () => {
+    const s = takeSample(runner({ fp: () => "", alive: (pid) => pid !== 102 }), 100, "x", 0, 0);
+    expect(s.exitedCount).toBe(1);
+    expect(s.failedCount).toBe(2);
+  });
+
+  it("returns an empty, unreliable sample when the root process is missing", () => {
+    const s = takeSample(runner({ ps: () => "5 1 /other\n" }), 100, "post", 1, 0);
+    expect(s).toMatchObject({ mb: 0, okCount: 0, failedCount: 0 });
+    expect(isReliable(s)).toBe(false);
+  });
+});
+
+describe("isReliable", () => {
+  it("requires at least one measured process and no failures", () => {
+    expect(isReliable({ failedCount: 0, okCount: 3 })).toBe(true);
+    expect(isReliable({ failedCount: 1, okCount: 3 })).toBe(false);
+    expect(isReliable({ failedCount: 0, okCount: 0 })).toBe(false);
   });
 });

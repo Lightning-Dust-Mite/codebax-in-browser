@@ -12,15 +12,16 @@ const sample = {
   failedCount: 0,
   procs: [{ pid: 1, kind: "browser", status: "ok", mb: 20 }],
 };
+const prov = { harness: "h", gitCommit: "c", chromeVersion: "v", pyrightBuild: "p", nodeVersion: "n" };
 const good = {
   schemaVersion: 1,
   mode: "normal",
   cycles: 2,
   headed: false,
   outcome: "complete",
-  provenance: {},
+  provenance: prov,
   settle: { settled: true, unreliableSamples: 0 },
-  events: [],
+  events: [{ tMs: 1, name: "finished", cycle: 0, params: {} }],
   samples: [sample],
   cleanupFailures: [],
 };
@@ -34,6 +35,30 @@ describe("validateMeasurement", () => {
     expect(validateMeasurement({ ...good, mode: "x" })).toContain("unknown mode");
     expect(validateMeasurement(null)).toEqual(["not an object"]);
     expect(validateMeasurement({ ...good, samples: [{}] })).toContain("samples[0] malformed");
+  });
+  it("rejects provenance gaps, bad settle, and a complete outcome without a finished event", () => {
+    expect(validateMeasurement({ ...good, provenance: {} }).join()).toContain("provenance.harness");
+    expect(validateMeasurement({ ...good, settle: {} })).toContain("settle malformed");
+    expect(validateMeasurement({ ...good, events: [] })).toContain("outcome complete requires a finished event");
+    expect(validateMeasurement({ ...good, outcome: "error" })).toContain("outcome error requires an error message");
+  });
+  it("cross-checks counts, sums, ranges and duplicate pids", () => {
+    expect(validateMeasurement({ ...good, samples: [{ ...sample, mb: 99 }] }).join()).toContain(
+      "does not equal the sum",
+    );
+    expect(validateMeasurement({ ...good, samples: [{ ...sample, okCount: 2 }] }).join()).toContain(
+      "okCount does not match",
+    );
+    expect(validateMeasurement({ ...good, samples: [{ ...sample, exitedCount: 1 }] }).join()).toContain(
+      "exitedCount does not match",
+    );
+    expect(validateMeasurement({ ...good, samples: [{ ...sample, cycle: 9 }] }).join()).toContain("cycle out of range");
+    const dup = { ...sample, mb: 40, okCount: 2, procs: [sample.procs[0], sample.procs[0]] };
+    expect(validateMeasurement({ ...good, samples: [dup] }).join()).toContain("duplicate pids");
+    expect(validateMeasurement({ ...good, cycles: 1.5 })).toContain("cycles must be an integer >= 1");
+  });
+  it("rejects malformed events", () => {
+    expect(validateMeasurement({ ...good, events: [{ name: "finished" }] }).join()).toContain("events[0] malformed");
   });
   it("rejects an unknown outcome", () => {
     expect(validateMeasurement({ ...good, outcome: "ok" })).toContain("unknown outcome");
