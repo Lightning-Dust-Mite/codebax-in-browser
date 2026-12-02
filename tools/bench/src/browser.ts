@@ -31,23 +31,35 @@ export function launchBrowser(executable: string, args: readonly string[]): Brow
     pid,
     exited,
     async terminateTree(graceMs: number): Promise<void> {
-      const pids = treePids(pid); // snapshot first: children are re-parented once the root dies
-      for (const p of pids) {
+      const known = new Set<number>([pid]);
+      const snapshot = (): void => {
         try {
-          process.kill(p, "SIGTERM");
+          for (const p of treePids(pid)) known.add(p);
         } catch {
-          /* already gone */
+          /* ps failed: fall back to what is already known */
         }
-      }
+      };
+      const signal = (sig: NodeJS.Signals): void => {
+        for (const p of known)
+          try {
+            process.kill(p, sig);
+          } catch {
+            /* already gone */
+          }
+      };
+      snapshot(); // children re-parent once the root dies, so remember them first
+      signal("SIGTERM");
       const deadline = Date.now() + graceMs;
-      while (pids.some(alive) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-      for (const p of pids.filter(alive)) {
-        try {
-          process.kill(p, "SIGKILL");
-        } catch {
-          /* already gone */
-        }
+      while ([...known].some(alive) && Date.now() < deadline) {
+        snapshot();
+        signal("SIGTERM"); // children spawned after the first snapshot
+        await new Promise((r) => setTimeout(r, 100));
       }
+      signal("SIGKILL");
+      const killDeadline = Date.now() + 2000;
+      while ([...known].some(alive) && Date.now() < killDeadline) await new Promise((r) => setTimeout(r, 50));
+      const left = [...known].filter(alive);
+      if (left.length > 0) throw new Error(`browser processes survived SIGKILL: ${left.join(",")}`);
     },
   };
 }

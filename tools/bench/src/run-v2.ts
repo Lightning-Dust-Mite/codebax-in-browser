@@ -1,58 +1,20 @@
 // V2 harness entry point (typed port of benchmarks/mvp1/run_v2.mjs; the JS harness stays as the archived provenance of PR #8 data).
-// usage: node dist/run-v2.js --chrome <exe> --pyright <dir> --mode <mode> --cycles <n> --out <file.json> [--headed]
+// usage: node dist/run-v2.js --chrome <exe> --pyright <dir> --mode <mode> --cycles <n> --out <file.json> [--headed] [--timeout-ms n]
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { type Args, parseArgs } from "./args.js";
 import { launchBrowser } from "./browser.js";
 import { type CollectedEvent, startCollector } from "./collector.js";
 import { Disposer } from "./disposer.js";
+import { computeOutcome } from "./outcome.js";
 import type { ProbeConfig } from "./probe-config.js";
-import { type Runner, type Sample, takeSample } from "./sampler.js";
-import { type MeasurementV1, MODES, type Mode, SCHEMA_VERSION, validateMeasurement } from "./schema.js";
+import { isReliable, type Runner, type Sample, takeSample } from "./sampler.js";
+import { type MeasurementV1, SCHEMA_VERSION, validateMeasurement } from "./schema.js";
 import { DEFAULT_SETTLE, waitSettled } from "./settle.js";
-
-interface Args {
-  chrome: string;
-  pyright: string;
-  mode: Mode;
-  cycles: number;
-  out: string;
-  headed: boolean;
-  timeoutMs: number;
-}
-
-function parseArgs(argv: readonly string[]): Args {
-  const get = (flag: string): string | undefined => {
-    const i = argv.indexOf(flag);
-    return i >= 0 ? argv[i + 1] : undefined;
-  };
-  const need = (flag: string): string => {
-    const v = get(flag);
-    if (v === undefined) throw new Error(`missing ${flag}`);
-    return v;
-  };
-  const mode = need("--mode") as Mode;
-  if (!MODES.includes(mode)) throw new Error(`unknown --mode ${mode}`);
-  const cycles = Number(need("--cycles"));
-  if (!Number.isInteger(cycles) || cycles < 1) throw new Error("--cycles must be a positive integer");
-  return {
-    chrome:
-      get("--chrome") ??
-      process.env["CHROME_PATH"] ??
-      (() => {
-        throw new Error("missing --chrome or CHROME_PATH");
-      })(),
-    pyright: need("--pyright"),
-    mode,
-    cycles,
-    out: need("--out"),
-    headed: argv.includes("--headed"),
-    timeoutMs: Number(get("--timeout-ms") ?? 200_000 + (cycles + 2) * 90_000),
-  };
-}
 
 const realRunner: Runner = {
   ps: () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }),
@@ -66,8 +28,8 @@ const realRunner: Runner = {
     try {
       process.kill(pid, 0);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "EPERM"; // exists but not ours
     }
   },
   now: () => performance.now(),
@@ -75,7 +37,6 @@ const realRunner: Runner = {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const tryExec = (cmd: string, args: string[]): string => {
   try {
     return execFileSync(cmd, args, { encoding: "utf8" }).trim();
@@ -83,25 +44,66 @@ const tryExec = (cmd: string, args: string[]): string => {
     return "unknown";
   }
 };
+const POST_OFFSETS_S = [0, 10, 20, 30, 45] as const;
 
-async function main(): Promise<number> {
-  const args = parseArgs(process.argv.slice(2));
+async function main(args: Args): Promise<number> {
   const disposer = new Disposer();
   const samples: Sample[] = [];
-  const pendingPost: Promise<void>[] = [];
+  const sampleErrors: string[] = [];
+  const postDone: Promise<void>[] = [];
+  const timers = new Set<NodeJS.Timeout>();
   let settleOutcome = { settled: false, unreliableSamples: 0 };
   let settleDone = false;
-  let outcome: MeasurementV1["outcome"] = "timeout";
-  let errorMessage: string | undefined;
-  const origin = realRunner.now();
-  const mark = (name: string, cycle: number): Sample => {
-    const s = takeSample(realRunner, browserPid, name, cycle, origin);
-    samples.push(s);
-    return s;
-  };
+  let abortReason: string | undefined;
   let browserPid = -1;
-  let finish: () => void = () => undefined;
-  const finished = new Promise<void>((r) => (finish = r));
+  const origin = realRunner.now();
+
+  let release: () => void = () => undefined;
+  const stop = new Promise<void>((r) => (release = r)); // resolves on finished, abort, timeout, handler error or browser exit
+  let haltAll: () => void = () => undefined;
+  const halted = new Promise<void>((r) => (haltAll = r)); // resolves on abort or timeout only: stops sleeps and sampling
+  let stopped = false;
+  const halt = (): void => {
+    stopped = true;
+    haltAll();
+    release();
+  };
+  const abort = (reason: string): void => {
+    if (abortReason === undefined) abortReason = reason;
+    halt();
+  };
+  /** Samples unless aborted; a throwing sampler is recorded and aborts the run instead of crashing it. */
+  const mark = (name: string, cycle: number): Sample | undefined => {
+    if (stopped || browserPid < 0) return undefined;
+    try {
+      const s = takeSample(realRunner, browserPid, name, cycle, origin);
+      samples.push(s);
+      return s;
+    } catch (e) {
+      sampleErrors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+      abort(`sampling failed at ${name}`);
+      return undefined;
+    }
+  };
+  const delay = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const t = setTimeout(() => {
+        timers.delete(t);
+        resolve();
+      }, ms);
+      timers.add(t);
+      void halted.then(() => {
+        clearTimeout(t);
+        timers.delete(t);
+        resolve();
+      });
+    });
+
+  let collectorEvents: readonly CollectedEvent[] = [];
+  let handlerErrors: readonly { name: string; error: unknown }[] = [];
+  let finishedSeen = false;
+  let pyrightBuild = "unknown";
+  let failureText: string | undefined;
 
   try {
     const extDir = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-v2-ext-"));
@@ -116,46 +118,59 @@ async function main(): Promise<number> {
       fs.copyFileSync(path.join(pkgRoot, "static", f), path.join(extDir, f));
     fs.cpSync(args.pyright, path.join(extDir, "pyright"), { recursive: true });
     const workerPath = path.join(args.pyright, "worker.js");
-    const pyrightBuild = fs.existsSync(workerPath)
-      ? `sha256:${createHash("sha256").update(fs.readFileSync(workerPath)).digest("hex").slice(0, 16)}`
-      : "unknown";
+    if (fs.existsSync(workerPath))
+      pyrightBuild = `sha256:${createHash("sha256").update(fs.readFileSync(workerPath)).digest("hex").slice(0, 16)}`;
 
     const collector = await startCollector({
       config: { port: 0, mode: args.mode, cycles: args.cycles } satisfies ProbeConfig,
       now: () => performance.now(),
       unrecorded: ["ready"],
+      onError: (name) => abort(`collector handler failed for ${name}`),
       handlers: {
         installed: () => {
           void waitSettled(
             {
               sample: () => {
                 const s = mark("settle", 0);
-                return s.failedCount > 0 ? null : s.mb;
+                return s !== undefined && isReliable(s) ? s.mb : null;
               },
-              sleep,
+              sleep: delay,
               now: () => performance.now(),
             },
             DEFAULT_SETTLE,
             10_000,
-          ).then((r) => {
-            mark("baseline_settled", 0);
-            settleOutcome = { settled: r.settled, unreliableSamples: r.unreliableSamples };
-            settleDone = true;
-          });
+          )
+            .then((r) => {
+              mark("baseline_settled", 0);
+              settleOutcome = { settled: r.settled, unreliableSamples: r.unreliableSamples };
+              settleDone = true;
+            })
+            .catch((e: unknown) => {
+              sampleErrors.push(`settle: ${e instanceof Error ? e.message : String(e)}`);
+              abort("settle failed");
+            });
+          return undefined;
         },
         ready: () => (settleDone ? "yes" : "no"),
+        probe_error: (ev: CollectedEvent) => {
+          abort(`probe error in ${ev.params["where"] ?? "?"}: ${ev.params["msg"] ?? ""}`);
+          return undefined;
+        },
         cycle_start: (ev: CollectedEvent) => void mark("pre", ev.cycle),
         created: (ev: CollectedEvent) => void mark("loaded", ev.cycle),
         analysis_mid: (ev: CollectedEvent) => void mark("peak", ev.cycle),
         closed: (ev: CollectedEvent) => {
-          for (const s of [0, 10, 20, 30, 45])
-            pendingPost.push(sleep(s * 1000).then(() => void mark(`post_+${s}s`, ev.cycle)));
+          for (const s of POST_OFFSETS_S) postDone.push(delay(s * 1000).then(() => void mark(`post_+${s}s`, ev.cycle)));
+          return undefined;
         },
-        finished: () => void finish(),
+        finished: () => {
+          finishedSeen = true;
+          release();
+          return undefined;
+        },
       },
     });
     disposer.add("close collector", () => collector.close());
-    // The extension reads its port from config.json; the collector's port is only known now.
     fs.writeFileSync(
       path.join(extDir, "config.json"),
       JSON.stringify({ port: collector.port, mode: args.mode, cycles: args.cycles } satisfies ProbeConfig),
@@ -172,69 +187,92 @@ async function main(): Promise<number> {
     ]);
     browserPid = browser.pid;
     disposer.add("terminate browser tree", () => browser.terminateTree(5000));
-    const onSigint = (): void => {
-      errorMessage = "interrupted";
-      outcome = "error";
-      finish();
-    };
-    process.once("SIGINT", onSigint);
-    disposer.add("remove SIGINT handler", () => void process.removeListener("SIGINT", onSigint));
+    void browser.exited.then((code) => {
+      if (!finishedSeen) abort(`browser exited early (code ${String(code)})`);
+    });
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    const handlers = signals.map((sig) => {
+      const h = (): void => abort(`interrupted by ${sig}`);
+      process.once(sig, h);
+      return [sig, h] as const;
+    });
+    disposer.add("remove signal handlers", () => void handlers.forEach(([sig, h]) => process.removeListener(sig, h)));
+    const overall = setTimeout(halt, args.timeoutMs);
+    disposer.add("clear timeout", () => clearTimeout(overall));
 
-    const timer = setTimeout(() => finish(), args.timeoutMs);
-    disposer.add("clear timeout", () => clearTimeout(timer));
-    await finished;
-    if (errorMessage === undefined) {
-      await Promise.all(pendingPost); // let every scheduled post-close sample complete before judging
-      outcome = collector.events.some((e) => e.name === "finished") ? "complete" : "timeout";
-    }
-    if (collector.handlerErrors.length > 0) {
-      outcome = "error";
-      errorMessage = `${collector.handlerErrors.length} collector handler error(s): ${String(collector.handlerErrors[0]?.error)}`;
-    }
-
-    const failures = await disposer.disposeAll();
-    const m: MeasurementV1 = {
-      schemaVersion: SCHEMA_VERSION,
-      mode: args.mode,
-      cycles: args.cycles,
-      headed: args.headed,
-      outcome,
-      ...(errorMessage === undefined ? {} : { error: errorMessage }),
-      provenance: {
-        harness: "@codebax/bench run-v2.ts",
-        gitCommit: tryExec("git", ["-C", pkgRoot, "rev-parse", "HEAD"]),
-        chromeVersion: tryExec(args.chrome, ["--version"]),
-        pyrightBuild,
-        nodeVersion: process.version,
-        host: {
-          arch: os.arch(),
-          cpu: os.cpus()[0]?.model ?? "unknown",
-          cores: os.cpus().length,
-          memGb: Math.round(os.totalmem() / 2 ** 30),
-          os: tryExec("sw_vers", ["-productVersion"]),
-        },
-      },
-      settle: settleOutcome,
-      events: collector.events,
-      samples,
-      cleanupFailures: failures.map((f) => ({
-        label: f.label,
-        message: f.error instanceof Error ? f.error.message : String(f.error),
-      })),
-    };
-    const problems = validateMeasurement(m);
-    if (problems.length > 0) throw new Error(`produced invalid measurement: ${problems.join("; ")}`);
-    fs.writeFileSync(args.out, `${JSON.stringify(m, null, 1)}\n`);
-    return outcome === "complete" && failures.length === 0 ? 0 : 1;
+    await stop;
+    // After `finished`, let every scheduled post-close sample complete (an abort resolves these early).
+    await Promise.all(postDone);
+    collectorEvents = [...collector.events];
+    handlerErrors = [...collector.handlerErrors];
   } catch (e) {
-    const failures = await disposer.disposeAll();
-    console.error(
-      "run failed:",
-      e instanceof Error ? e.message : e,
-      failures.length > 0 ? `(+${failures.length} cleanup failures)` : "",
-    );
+    failureText = e instanceof Error ? e.message : String(e);
+    abort(`harness error: ${failureText}`);
+  }
+
+  for (const t of timers) clearTimeout(t);
+  const cleanupFailures = (await disposer.disposeAll()).map((f) => ({
+    label: f.label,
+    message: f.error instanceof Error ? f.error.message : String(f.error),
+  }));
+  const decided = computeOutcome({
+    finished: finishedSeen,
+    abortReason,
+    handlerErrors,
+    sampleErrors,
+    cleanupFailures: cleanupFailures.length,
+  });
+  const m: MeasurementV1 = {
+    schemaVersion: SCHEMA_VERSION,
+    mode: args.mode,
+    cycles: args.cycles,
+    headed: args.headed,
+    outcome: decided.outcome,
+    ...(decided.error === undefined ? {} : { error: decided.error }),
+    provenance: {
+      harness: "@codebax/bench run-v2.ts",
+      gitCommit: tryExec("git", ["-C", pkgRoot, "rev-parse", "HEAD"]),
+      chromeVersion: tryExec(args.chrome, ["--version"]),
+      pyrightBuild,
+      nodeVersion: process.version,
+      host: {
+        arch: os.arch(),
+        cpu: os.cpus()[0]?.model ?? "unknown",
+        cores: os.cpus().length,
+        memGb: Math.round(os.totalmem() / 2 ** 30),
+        os: tryExec("sw_vers", ["-productVersion"]),
+      },
+    },
+    settle: settleOutcome,
+    events: collectorEvents,
+    samples,
+    cleanupFailures,
+  };
+  const problems = validateMeasurement(m);
+  if (problems.length > 0) {
+    // Still keep whatever was measured, marked as an error, so partial data is never lost.
+    const failed: MeasurementV1 = {
+      ...m,
+      outcome: "error",
+      error: `produced invalid measurement: ${problems.join("; ")}`,
+    };
+    fs.writeFileSync(args.out, `${JSON.stringify(failed, null, 1)}\n`);
+    console.error(failed.error);
     return 2;
   }
+  fs.writeFileSync(args.out, `${JSON.stringify(m, null, 1)}\n`);
+  if (decided.exitCode !== 0)
+    console.error(
+      `run ended with outcome ${decided.outcome}${decided.error === undefined ? "" : `: ${decided.error}`}`,
+    );
+  return decided.exitCode;
 }
 
-process.exitCode = await main();
+let code: number;
+try {
+  code = await main(parseArgs(process.argv.slice(2), process.env));
+} catch (e) {
+  console.error("run failed:", e instanceof Error ? e.message : e);
+  code = 2;
+}
+process.exitCode = code;
