@@ -4,6 +4,7 @@ from corpus_sample import (
     MIN_STRATUM_OCCURRENCES,
     DrawPlan,
     FrameEntry,
+    _key,
     draw,
     frame,
     frame_entries,
@@ -213,6 +214,12 @@ class Plan(unittest.TestCase):
 
 
 class PlanProvenance(unittest.TestCase):
+    def test_supplement_overlap_with_main_is_reported_by_symbol(self) -> None:
+        part = plan_frame()
+        out = plan_draw(part, 7, {**PLAN, "main_symbols": 1000, "supplement_per_stratum": 5}, "dev")
+        self.assertGreater(len(out["supplement"]), 0)
+        self.assertEqual(out["supplement_also_in_main"], sorted(e["sym_id"] for e in out["supplement"]))  # all of the frame is in main
+
     def test_double_label_subset_is_a_seeded_hash_choice_not_a_prefix_and_changes_with_the_seed(self) -> None:
         part = plan_frame()
         plan: DrawPlan = {**PLAN, "main_symbols": 40, "double_label_share": 0.25}
@@ -255,6 +262,8 @@ class PlanProvenance(unittest.TestCase):
         self.assertEqual(len(one), 30)
         self.assertNotEqual(one, two)
         self.assertNotEqual(one, sorted(e["sym_id"] for e in many["high_fanout"])[:30])
+        expected = [e["sym_id"] for e in sorted(many["high_fanout"], key=lambda e: _key(7, "high_fanout", e["sym_id"]))[:30]]
+        self.assertEqual(one, expected)  # ordered by the "high_fanout" key, not the main key
 
 
 if __name__ == "__main__":

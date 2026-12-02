@@ -352,6 +352,18 @@ class HeldoutDraw(unittest.TestCase):
             draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
         self.assertEqual(str(ctx.exception), "heldout draw failed: FileExistsError")
 
+    def test_packets_are_written_once_per_symbol_across_roles(self) -> None:
+        spec = json.loads(json.dumps(PLAN_JSON))
+        spec["languages"]["Python"].update({"main_symbols": 1000, "supplement_per_stratum": 1000})
+        self.plan.write_text(json.dumps(spec), encoding="utf-8")
+        with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
+            summary = draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
+        roles = summary["packets_by_role"]
+        self.assertTrue(set(roles["supplement"]) <= set(roles["main"]))  # the whole frame is in main here
+        files = [p.name for p in (self.out / "packets").glob("packet-*.json")]
+        self.assertEqual(len(files), len(set(files)))
+        self.assertEqual(len(files), len(set(roles["main"]) | set(roles["high_fanout"])))
+
     def test_skipped_high_fanout_symbols_are_listed_for_the_coordinator_only(self) -> None:
         with mock.patch("corpus_pipeline.default_cache", return_value=self.cache):
             summary = draw_heldout(self.split, self.fetch, self.out, self.plan, "A6")
