@@ -1,3 +1,5 @@
+import { bundleResidue } from "./boundaries.ts";
+
 // Manifest/bundle lint (threat model T6, T11): the built extension must request exactly what ADR-0002 allows.
 // Pure functions so each rule has a unit test with a negative control. This is lint, not a security control:
 // the bundle checks are substring/regex based and can be bypassed by obfuscation.
@@ -80,6 +82,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
       errors.push(
         `${rel}: postMessage must be opted out via noScriptStartedPostMessage and appear once, gated (T11); found ${posts}, gated=${gated}, optedOut=${optedOut}`,
       );
+    errors.push(...bundleResidue(src).map((p) => `${rel}: ${p}`));
     if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${rel} must not use eval/new Function`);
     if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src))
       errors.push(`${rel} must not make network requests (dormant bootstrap)`);
