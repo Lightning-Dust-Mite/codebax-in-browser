@@ -106,6 +106,29 @@ class Precedence(unittest.TestCase):
         self.assertEqual(one(decl("p", "parameter", ["parameter_property"], scope=[1, 3], file="m.ts")), "member")
 
 
+class Review(unittest.TestCase):
+    def test_only_lexical_bindings_can_shadow(self) -> None:
+        module_name = decl("name", "variable", file="m.ts", line=1)
+        member = decl("name", "object_property", scope=[3, 6], file="m.ts", line=4)
+        param = decl("name", "parameter", scope=[3, 6], file="m.ts", line=3)
+        self.assertEqual(one(member, [module_name, member]), "member")
+        self.assertEqual(one(param, [module_name, param]), "shadowed")
+        outer = decl("id", "parameter", scope=[1, 9], file="m.ts", line=1)
+        method = decl("id", "method", scope=[3, 5], file="m.ts", line=3)
+        self.assertEqual(one(method, [outer, method]), "member")
+
+    def test_type_level_parameters_get_their_own_stratum(self) -> None:
+        d = decl("cb", "parameter", ["type_level"], scope="module", file="m.ts")
+        self.assertEqual(one(d), "type_level")
+
+    def test_touching_spans_are_not_nested(self) -> None:
+        a = decl("x", "variable", scope=[1, 5], line=2)
+        b = decl("x", "variable", scope=[5, 9], line=6)
+        self.assertEqual(one(b, [a, b]), "local")
+        inner = decl("x", "variable", scope=[2, 4], line=3)
+        self.assertEqual(one(inner, [a, inner]), "shadowed")
+
+
 class Batch(unittest.TestCase):
     def test_counts_include_empty_strata_in_fixed_order(self) -> None:
         decls = [decl("C", "class"), decl("f", "function", line=2)]
