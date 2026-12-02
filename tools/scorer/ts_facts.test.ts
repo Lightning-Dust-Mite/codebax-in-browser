@@ -153,6 +153,18 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(names(mts.decls, "g")[0]?.flags).not.toContain("overload");
   });
 
+  it("records imports and re-exports with their module specifier and default exports", () => {
+    const r = run(
+      "i.ts",
+      'import def, { a as b, c } from "./m";\nimport * as ns from "./n";\nexport { x as y } from "./o";\nexport * from "./p";\nexport * as q from "./r";\nexport default function dflt() {}\n',
+    );
+    const key = (i: { local: string; orig: string | null; module: string }) => `${i.local}|${i.orig}|${i.module}`;
+    expect(r.imports.map(key).sort()).toEqual(
+      ["*|*|./p", "b|a|./m", "c|c|./m", "def|default|./m", "ns|null|./n", "q|null|./r", "y|x|./o"].sort(),
+    );
+    expect(names(r.decls, "dflt")[0]?.flags).toContain("default_export");
+  });
+
   it("flags parameters of body-less functions but not of functions with a body", () => {
     const r = run(
       "bl.ts",
