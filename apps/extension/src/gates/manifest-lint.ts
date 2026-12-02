@@ -8,20 +8,47 @@ const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON
 
 const ALLOWED_MATCHES = ["https://github.com/*"];
 
+/** Shape problems in `content_scripts`. Anything unexpected is an error: the gates must fail closed, never filter it away. */
+export function contentScriptShapeErrors(manifest: unknown): string[] {
+  if (!isObj(manifest)) return ["manifest is not an object"];
+  const cs = manifest["content_scripts"];
+  if (cs === undefined) return [];
+  if (!Array.isArray(cs)) return ["content_scripts must be an array"];
+  const errors: string[] = [];
+  (cs as unknown[]).forEach((entry: unknown, i) => {
+    if (!isObj(entry)) {
+      errors.push(`content_scripts[${i}] must be an object`);
+      return;
+    }
+    for (const kind of ["js", "css"] as const) {
+      const v = entry[kind];
+      if (v === undefined) continue;
+      if (!Array.isArray(v) || !(v as unknown[]).every((f) => typeof f === "string"))
+        errors.push(`content_scripts[${i}].${kind} must be an array of strings`);
+    }
+  });
+  return errors;
+}
+
+/** Declared file names; call only after `contentScriptShapeErrors` returned no errors (otherwise malformed values are skipped). */
 export function contentScriptFiles(manifest: unknown, kinds: readonly ("js" | "css")[]): string[] {
-  if (!isObj(manifest) || !Array.isArray(manifest["content_scripts"])) return [];
-  return manifest["content_scripts"].flatMap((cs: unknown) =>
-    isObj(cs)
-      ? kinds.flatMap((k) =>
-          Array.isArray(cs[k]) ? (cs[k] as unknown[]).filter((f): f is string => typeof f === "string") : [],
-        )
-      : [],
-  );
+  if (!isObj(manifest)) return [];
+  const cs: unknown = manifest["content_scripts"];
+  if (!Array.isArray(cs)) return [];
+  const files: string[] = [];
+  for (const entry of cs as unknown[]) {
+    if (!isObj(entry)) continue;
+    for (const kind of kinds) {
+      const v = entry[kind];
+      if (Array.isArray(v)) for (const f of v as unknown[]) if (typeof f === "string") files.push(f);
+    }
+  }
+  return files;
 }
 
 export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
   if (!isObj(manifest)) return ["manifest is not an object"];
-  const errors: string[] = [];
+  const errors: string[] = [...contentScriptShapeErrors(manifest)];
   if (manifest["manifest_version"] !== 3) errors.push("manifest_version must be 3");
   if (!sameJson(manifest["permissions"] ?? [], []))
     errors.push(`permissions must be empty, got ${JSON.stringify(manifest["permissions"])}`);
@@ -30,7 +57,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
   if (manifest["web_accessible_resources"] !== undefined) errors.push("web_accessible_resources not allowed yet");
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
-  const cs = Array.isArray(manifest["content_scripts"]) ? manifest["content_scripts"] : [];
+  const cs: unknown[] = Array.isArray(manifest["content_scripts"]) ? (manifest["content_scripts"] as unknown[]) : [];
   const first = cs[0];
   if (cs.length !== 1 || !isObj(first) || !sameJson(first["matches"], ALLOWED_MATCHES))
     errors.push(

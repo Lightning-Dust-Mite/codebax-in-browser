@@ -1,6 +1,6 @@
 // Budget gate (ADR-0002): the always-loaded content script must stay <= 5 KB gzip. Fail-closed: it sums every file the BUILT
 // MANIFEST declares for content scripts (js and css) and fails if none are declared or one is missing.
-import { contentScriptFiles } from "./manifest-lint.ts";
+import { contentScriptFiles, contentScriptShapeErrors } from "./manifest-lint.ts";
 
 export const BUDGET_GZ_BYTES = 5 * 1024;
 
@@ -17,6 +17,8 @@ export function evaluateSize(
   gzipSize: (rel: string) => number | null,
   budget = BUDGET_GZ_BYTES,
 ): SizeReport {
+  const shape = contentScriptShapeErrors(manifest);
+  if (shape.length > 0) return { ok: false, totalGz: 0, lines: [], errors: shape };
   const declared = contentScriptFiles(manifest, ["js", "css"]);
   if (declared.length === 0)
     return { ok: false, totalGz: 0, lines: [], errors: ["the built manifest declares no content script files"] };
