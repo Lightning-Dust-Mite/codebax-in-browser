@@ -49,7 +49,7 @@ jobs:
         run: |
           test -f tools/scorer/test_score.py || { echo "::error::tools/scorer/test_score.py is missing"; exit 1; }
           cd tools/scorer
-          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score test_stats
 
       - name: Python lint and types (ruff, pyright; pinned versions)
         run: |
