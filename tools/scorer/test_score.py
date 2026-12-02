@@ -110,17 +110,20 @@ class MiniCase(unittest.TestCase):
             self.run_score({}, split="bogus")
 
     def test_invalid_labels_fail_loudly(self):
-        bad_split = json.loads(json.dumps(LABELS)); bad_split["symbols"][0]["split"] = "held-out"
+        bad_split = json.loads(json.dumps(LABELS))
+        bad_split["symbols"][0]["split"] = "held-out"
         with self.assertRaises(ValueError):
             validate_labels(self.root, bad_split)
-        missing_split = json.loads(json.dumps(LABELS)); del missing_split["symbols"][0]["split"]
+        missing_split = json.loads(json.dumps(LABELS))
+        del missing_split["symbols"][0]["split"]
         with self.assertRaises(ValueError):
             validate_labels(self.root, missing_split)
         overlap = json.loads(json.dumps(LABELS))
         overlap["symbols"][0]["optional_refs"] = [overlap["symbols"][0]["refs"][0]]
         with self.assertRaises(ValueError):
             validate_labels(self.root, overlap)
-        dup = json.loads(json.dumps(LABELS)); dup["symbols"].append(dup["symbols"][0])
+        dup = json.loads(json.dumps(LABELS))
+        dup["symbols"].append(dup["symbols"][0])
         with self.assertRaises(ValueError):
             validate_labels(self.root, dup)
 
