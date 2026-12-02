@@ -5,7 +5,7 @@ import unittest
 import warnings
 from pathlib import Path
 
-from corpus_py_facts import nth_of, py_decls, py_facts, py_sites, summarize
+from corpus_py_facts import nth_of, py_decls, py_facts, py_imports, py_sites, summarize
 from score import resolve
 
 SRC = '''\
@@ -290,6 +290,26 @@ class Walrus(unittest.TestCase):
         decls = {d["name"]: d for d in py_decls(src, "m.py")}
         self.assertEqual(decls["w"]["scope"], [1, 3])
         self.assertEqual(decls["x"]["scope"], [2, 2])
+
+
+class Imports(unittest.TestCase):
+    SRC = (
+        "import os.path as osp\nfrom . import sibling\nfrom ..pkg.mod import (\n    make as build,\n    other,\n)\n"
+        "from x import *\nimport a.b\n"
+    )
+
+    def test_import_bindings_record_local_original_module_and_level(self) -> None:
+        got = {(r["local"], r["orig"], r["module"], r["level"], r["line"], r["col_cp"]) for r in py_imports(self.SRC, "m.py")}
+        self.assertEqual(
+            got,
+            {
+                ("osp", None, "os.path", 0, 1, 18),
+                ("sibling", "sibling", "", 1, 2, 14),
+                ("build", "make", "pkg.mod", 2, 4, 12),
+                ("other", "other", "pkg.mod", 2, 5, 4),
+                ("a", None, "a.b", 0, 8, 7),
+            },
+        )
 
 
 if __name__ == "__main__":
