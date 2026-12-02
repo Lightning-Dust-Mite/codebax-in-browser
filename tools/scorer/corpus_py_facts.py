@@ -39,6 +39,19 @@ class Site(TypedDict):
     kind: str
 
 
+class ImportRec(TypedDict):
+    """One imported name: `local` is the name it is bound to, `orig` the name in `module` (`None` for `import m`, `"*"` for
+    `from m import *`, whose `local` is also `"*"`)."""
+
+    file: str
+    line: int
+    col_cp: int
+    local: str
+    orig: str | None
+    module: str
+    level: int
+
+
 class RepoFacts(TypedDict):
     python: str
     decls: list[Decl]
@@ -306,6 +319,34 @@ class _Collector(ast.NodeVisitor):
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         self._import(node)
+
+
+def py_imports(source: str, file: str) -> list[ImportRec]:
+    """Every import binding of a file with its source module, for alias closure (`from m import x as h`, `import m.n as k`)."""
+    lines = source.split("\n")
+    out: list[ImportRec] = []
+    for node in ast.walk(parse_quietly(source)):
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        for alias in node.names:
+            text = lines[alias.lineno - 1]
+            col = _cp(text, alias.col_offset)
+            if alias.asname:
+                m = re.compile(r"\bas\s+(\w+)").search(text, col)
+                col = m.start(1) if m else col
+            from_import = isinstance(node, ast.ImportFrom)
+            out.append(
+                {
+                    "file": file,
+                    "line": alias.lineno,
+                    "col_cp": col,
+                    "local": alias.asname or alias.name.split(".")[0],
+                    "orig": alias.name if from_import else None,
+                    "module": (node.module or "") if from_import else alias.name,
+                    "level": node.level if from_import else 0,
+                }
+            )
+    return sorted(out, key=lambda r: (r["line"], r["col_cp"]))
 
 
 def py_decls(source: str, file: str) -> list[Decl]:
