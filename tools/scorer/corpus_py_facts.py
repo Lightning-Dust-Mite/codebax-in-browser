@@ -7,6 +7,7 @@ executed.
 """
 
 import ast
+import functools
 import io
 import keyword
 import re
@@ -75,17 +76,51 @@ def nth_in_index(index: dict[str, list[int]], line_text: str, token: str, col_cp
     return nth_of(line_text, token, col_cp)
 
 
+@functools.lru_cache(maxsize=256)
+def _encoded(line_text: str) -> bytes:
+    return line_text.encode("utf-8")
+
+
+@functools.lru_cache(maxsize=256)
+def _has_astral(line_text: str) -> bool:
+    return any(ord(c) > 0xFFFF for c in line_text)
+
+
 def _cp(line_text: str, utf8_col: int) -> int:
-    """Convert an `ast` UTF-8 byte offset within a line to a code point column."""
-    return len(line_text.encode("utf-8")[:utf8_col].decode("utf-8", errors="ignore"))
+    """Convert an `ast` UTF-8 byte offset within a line to a code point column (O(1) for ASCII lines, cached otherwise)."""
+    if line_text.isascii():
+        return utf8_col
+    return len(_encoded(line_text)[:utf8_col].decode("utf-8", errors="ignore"))
+
+
+def ident_at(text: str, col_cp: int) -> str:
+    """The raw identifier starting at `col_cp`, including combining marks (`\\w` alone stops at them)."""
+    end = col_cp
+    while end < len(text) and (text[end] == "_" or ("a" + text[end]).isidentifier()):
+        end += 1
+    return text[col_cp:end]
 
 
 def raw_name(text: str, col_cp: int, ident: str) -> tuple[str, bool]:
     """`ast` NFKC-normalises identifiers while source and tokens keep the raw spelling; return (raw spelling, differs)."""
-    m = re.compile(r"\w+").match(text, col_cp)
-    if m is not None and unicodedata.normalize("NFKC", m.group()) == ident:
-        return m.group(), m.group() != ident
+    raw = ident_at(text, col_cp)
+    if raw and unicodedata.normalize("NFKC", raw) == ident:
+        return raw, raw != ident
     return ident, False
+
+
+def _declared(node: ast.AST, kind: type[ast.Global] | type[ast.Nonlocal]) -> set[str]:
+    """Names in `global`/`nonlocal` statements of this function body, without descending into nested scopes."""
+    names: set[str] = set()
+    stack: list[ast.AST] = list(getattr(node, "body", []))
+    while stack:
+        n = stack.pop()
+        if isinstance(n, kind):
+            names.update(n.names)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        stack.extend(ast.iter_child_nodes(n))
+    return names
 
 
 def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> list[str]:
@@ -117,9 +152,18 @@ class _Collector(ast.NodeVisitor):
     def _in_class(self) -> bool:
         return bool(self.scopes) and isinstance(self.scopes[-1], ast.ClassDef)
 
+    def _binding(self, name: str, flags: set[str]) -> str | list[int] | None:
+        """Flag names rebound under `global`/`nonlocal` in the directly enclosing function; return an overriding scope."""
+        if self.globals and name in self.globals[-1]:
+            flags.add("global_decl")  # binds the module-level name, so it is not local to the function
+            return "module"
+        if self.nonlocals and name in self.nonlocals[-1]:
+            flags.add("nonlocal_decl")  # rebinds an enclosing function's name; scope left as this function
+        return None
+
     def _add(self, name: str, kind: str, line: int, col_cp: int, flags: set[str], scope: str | list[int] | None = None) -> None:
         text = self.lines[line - 1] if 0 < line <= len(self.lines) else ""
-        if any(ord(c) > 0xFFFF for c in text):
+        if _has_astral(text):
             flags.add("nonbmp_line")
         raw, differs = raw_name(text, col_cp, name)
         if differs:
@@ -139,8 +183,9 @@ class _Collector(ast.NodeVisitor):
 
     def _def(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, kind: str) -> None:
         text = self.lines[node.lineno - 1]
-        m = re.compile(r"\b(?:def|class)\s+(\w+)").search(text, _cp(text, node.col_offset))
-        if m is not None and unicodedata.normalize("NFKC", m.group(1)) == node.name:
+        m = re.compile(r"\b(?:def|class)\s+").search(text, _cp(text, node.col_offset))
+        name_col = m.end() if m is not None else -1
+        if m is not None and unicodedata.normalize("NFKC", ident_at(text, name_col)) == node.name:
             decos = _decorator_names(node)
             flags = {"decorated"} if decos else set()
             if "overload" in decos:
@@ -149,11 +194,12 @@ class _Collector(ast.NodeVisitor):
                 flags.add("has_bases")
             if node.name.startswith("_"):
                 flags.add("private")
-            self._add(node.name, "method" if kind == "function" and self._in_class() else kind, node.lineno, m.start(1), flags)
+            scope = self._binding(node.name, flags)
+            self._add(node.name, "method" if kind == "function" and self._in_class() else kind, node.lineno, name_col, flags, scope)
         is_function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         if is_function:
-            self.globals.append({n for stmt in ast.walk(node) if isinstance(stmt, ast.Global) for n in stmt.names})
-            self.nonlocals.append({n for stmt in ast.walk(node) if isinstance(stmt, ast.Nonlocal) for n in stmt.names})
+            self.globals.append(_declared(node, ast.Global))
+            self.nonlocals.append(_declared(node, ast.Nonlocal))
         self.scopes.append(node)
         self.generic_visit(node)
         self.scopes.pop()
@@ -179,12 +225,7 @@ class _Collector(ast.NodeVisitor):
             text = self.lines[node.lineno - 1]
             kind = "attribute" if self._in_class() else "variable"
             flags: set[str] = set()
-            scope: str | list[int] | None = None
-            if self.globals and node.id in self.globals[-1]:
-                flags.add("global_decl")  # assigns the module-level name, so it is not local to the function
-                scope = "module"
-            elif self.nonlocals and node.id in self.nonlocals[-1]:
-                flags.add("nonlocal_decl")  # rebinds an enclosing function's name; scope left as this function
+            scope = self._binding(node.id, flags)
             self._add(node.id, kind, node.lineno, _cp(text, node.col_offset), flags, scope)
 
     def _import(self, node: ast.Import | ast.ImportFrom) -> None:
@@ -197,7 +238,8 @@ class _Collector(ast.NodeVisitor):
             if alias.asname:
                 m = re.compile(r"\bas\s+(\w+)").search(text, col)
                 col = m.start(1) if m else col
-            self._add(bound, "import", alias.lineno, col, {"imported"})
+            flags = {"imported"}
+            self._add(bound, "import", alias.lineno, col, flags, self._binding(bound, flags))
 
     def visit_Import(self, node: ast.Import) -> None:
         self._import(node)
