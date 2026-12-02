@@ -165,6 +165,15 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(names(r.decls, "dflt")[0]?.flags).toContain("default_export");
   });
 
+  it("records local export aliases as imports of the file from itself", () => {
+    const r = run(
+      "dir/loc.ts",
+      "const X = 1;\nconst b = 2;\nexport default X;\nexport { b as e, X as default };\nexport { b };\n",
+    );
+    const key = (i: { local: string; orig: string | null; module: string }) => `${i.local}|${i.orig}|${i.module}`;
+    expect(r.imports.map(key).sort()).toEqual(["default|X|./loc", "default|X|./loc", "e|b|./loc"].sort());
+  });
+
   it("flags parameters of body-less functions but not of functions with a body", () => {
     const r = run(
       "bl.ts",
