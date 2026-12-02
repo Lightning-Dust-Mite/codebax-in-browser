@@ -1,0 +1,84 @@
+// Snapshot identity (threat model T3, CIB-25). Every shard and every query is bound to
+// host + repository id + commit SHA + config fingerprint + analyzer id/version + schema version, and a query is answered only
+// from a shard whose key equals the key the page resolves to. Pure and dependency-free.
+//
+// The commit comes ONLY from the page URL path (checked against the repository by the service worker) or from the service
+// worker's own resolution of a branch name. No function here accepts a SHA read from page DOM text, so a spoofed DOM SHA has
+// no way in: callers hand over the parsed route and the service worker's verdict, nothing else.
+
+import type { BlobRoute } from "./route";
+
+export type SnapshotKey = {
+  host: "github.com";
+  /** Numeric repository id from the API: survives renames and transfers, unlike owner/repo. */
+  repoId: number;
+  sha: string;
+  /** Hash of the analyzer-relevant config (pyproject/tsconfig/...) the index was built with. */
+  configFingerprint: string;
+  analyzer: { id: string; version: string };
+  schemaVersion: number;
+};
+
+/** What the service worker learned about the first path segment (or a branch prefix) by asking the repository. */
+export type RefResolution =
+  | { kind: "commit"; sha: string }
+  | { kind: "branch"; name: string; sha: string }
+  | { kind: "missing" };
+
+export type CommitIdentity = { sha: string; path: string; branch?: string };
+export type Refusal = { ok: false; reason: "unverified" | "ambiguous-ref" | "ref-mismatch" | "missing" };
+
+const SHA = /^[0-9a-f]{40}$/;
+
+/** Bind a route to the commit it really denotes, or refuse. */
+export function identifyCommit(route: BlobRoute, resolution: RefResolution): ({ ok: true } & CommitIdentity) | Refusal {
+  if (resolution.kind === "missing") return { ok: false, reason: "missing" };
+  if (!SHA.test(resolution.sha)) return { ok: false, reason: "unverified" };
+  if (route.sha !== undefined) {
+    // The URL claims a commit. A branch can be NAMED like a SHA, so the claim only holds if the repository says it is a commit.
+    if (resolution.kind === "branch") return { ok: false, reason: "ambiguous-ref" };
+    if (resolution.sha !== route.sha || route.path === undefined) return { ok: false, reason: "ref-mismatch" };
+    return { ok: true, sha: route.sha, path: route.path };
+  }
+  if (resolution.kind !== "branch") return { ok: false, reason: "unverified" };
+  const { name } = resolution;
+  if (route.refAndPath === name || !route.refAndPath.startsWith(`${name}/`))
+    return { ok: false, reason: "ref-mismatch" };
+  const path = route.refAndPath.slice(name.length + 1); // never empty: route segments are non-empty and the name is a strict prefix
+  return { ok: true, sha: resolution.sha, path, branch: name };
+}
+
+export type KeyField = "host" | "repoId" | "sha" | "configFingerprint" | "analyzer" | "schemaVersion";
+export type ShardVerdict =
+  | { ok: true }
+  /** `refuse`: the shard describes another snapshot and must never answer. `reindex`: same source, stale tooling. */
+  | { ok: false; action: "refuse" | "reindex"; mismatched: KeyField[] };
+
+/** May a shard stored under `stored` answer a query for the snapshot `wanted`? Exact equality on every field. */
+export function checkShard(wanted: SnapshotKey, stored: SnapshotKey): ShardVerdict {
+  const mismatched: KeyField[] = [];
+  if (wanted.host !== stored.host) mismatched.push("host");
+  if (wanted.repoId !== stored.repoId) mismatched.push("repoId");
+  if (wanted.sha !== stored.sha) mismatched.push("sha");
+  const source = mismatched.length > 0;
+  if (wanted.configFingerprint !== stored.configFingerprint) mismatched.push("configFingerprint");
+  if (wanted.analyzer.id !== stored.analyzer.id || wanted.analyzer.version !== stored.analyzer.version)
+    mismatched.push("analyzer");
+  if (wanted.schemaVersion !== stored.schemaVersion) mismatched.push("schemaVersion");
+  if (mismatched.length === 0) return { ok: true };
+  return { ok: false, action: source ? "refuse" : "reindex", mismatched };
+}
+
+/** Canonical storage key. Components are length-prefixed, so no value can forge a neighbouring component. */
+export function keyString(key: SnapshotKey): string {
+  const parts = [
+    key.host,
+    String(key.repoId),
+    key.sha,
+    key.configFingerprint,
+    key.analyzer.id,
+    key.analyzer.version,
+    String(key.schemaVersion),
+  ];
+  return parts.map((p) => `${String(p.length)}:${p}`).join("|");
+}
