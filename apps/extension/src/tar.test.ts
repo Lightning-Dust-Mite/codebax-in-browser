@@ -236,6 +236,11 @@ describe("extractTar: hardening found in review", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
+  it("does not arm a timer above the setTimeout limit (it would overflow and fire at once)", async () => {
+    const r = await extractTar(streamOf(tar(entry("r/a.py", "1"))), { limits: { maxMillis: 2 ** 32 } });
+    expect(r.complete).toBe(true);
+  });
+
   it("counts pax/global/long-name headers against maxEntries (metadata flood)", async () => {
     const flood = Array.from({ length: 50 }, () => entry("pax_global_header", "", "g"));
     const r = await extractTar(streamOf(tar(...flood, entry("r/a.py", "1"))), { limits: { maxEntries: 5 } });
