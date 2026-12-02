@@ -2,12 +2,12 @@
  "language": "TypeScript",
  "split": "dev",
  "seed": 3025989073,
- "frame_symbols": 252336,
+ "frame_symbols": 252332,
  "excluded": {
   "symbols": 35781,
-  "symbol_share": 0.12418913149866201,
+  "symbol_share": 0.12419085567121234,
   "high_fanout_symbols": 31950,
-  "high_fanout_site_share": 0.9193779955587937
+  "high_fanout_site_share": 0.9193796318429558
  },
  "per_repo": {
   "yangshun/tech-interview-handbook": {
@@ -235,13 +235,13 @@
    "files": 625,
    "excluded_files": 11,
    "declarations": 28277,
-   "dropped_by_frame_rule": 10687,
+   "dropped_by_frame_rule": 10691,
    "dropped_by_stratum": {
-    "bodyless_parameter": 27,
+    "bodyless_parameter": 31,
     "object_property": 10168,
     "type_level": 492
    },
-   "entries": 17590,
+   "entries": 17586,
    "unparsed": 0
   },
   "DayuanJiang/next-ai-draw-io": {
@@ -271,9 +271,9 @@
    "unparsed": 0
   }
  },
- "dropped_by_frame_rule": 157203,
+ "dropped_by_frame_rule": 157207,
  "dropped_by_stratum": {
-  "bodyless_parameter": 408,
+  "bodyless_parameter": 412,
   "object_property": 152369,
   "type_level": 4426
  },
@@ -283,7 +283,7 @@
   "decorated": 236,
   "function": 10634,
   "imported": 34057,
-  "local": 152657,
+  "local": 152653,
   "member": 25853,
   "module_binding": 22202,
   "nonbmp": 54,
