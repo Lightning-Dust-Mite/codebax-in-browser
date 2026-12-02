@@ -1,0 +1,405 @@
+// Safe streaming tar reader for snapshot tarballs (threat model T1/T7, CIB-26). Pure and dependency-free.
+//
+// The archive is untrusted. Nothing here touches a file system: kept entries are returned as bytes keyed by a normalized,
+// repository-relative path, and every refusal is recorded in a coverage report instead of being dropped silently.
+//
+//  - Only regular files are kept. Symlinks, hardlinks, devices, FIFOs, absolute paths, `..`/`.`/empty segments, backslashes,
+//    control characters, undecodable names and paths over the depth or length caps are SKIPPED and reported (real repositories
+//    contain symlinks, so refusing the whole archive would make them unusable; skipping is what makes them harmless).
+//  - A kept file that is binary (NUL in its first 8 KiB) or has an over-long line is reported (`binary`, `long-line`), not kept.
+//    A duplicate path, or a path differing only by letter case, keeps the FIRST entry and reports the later one.
+//  - Hard caps bound the work: entries, bytes per file, total kept bytes, total bytes read from the stream, wall-clock time.
+//    Reaching one stops extraction with `complete: false` and a `stopReason`: a visible partial state, never a silent truncation.
+//  - Entries over the per-file cap are discarded while streaming (never buffered); skipped data is never held in memory.
+//  - An AbortSignal cancels a pending read immediately (cancel acknowledgement is bounded by the runtime, not by chunk size).
+
+export type TarLimits = {
+  maxEntries: number;
+  maxFileBytes: number;
+  maxKeptBytes: number;
+  /** Bytes read from the (already gunzipped) stream, kept or not: bounds decompression bombs. */
+  maxStreamBytes: number;
+  maxDepth: number;
+  maxPathBytes: number;
+  maxMillis: number;
+};
+
+export const DEFAULT_LIMITS: TarLimits = {
+  maxEntries: 200_000,
+  maxFileBytes: 5_000_000,
+  maxKeptBytes: 300_000_000,
+  maxStreamBytes: 1_000_000_000,
+  maxDepth: 40,
+  maxPathBytes: 1024,
+  maxMillis: 120_000,
+};
+
+export type SkipReason =
+  | "symlink"
+  | "hardlink"
+  | "special-file"
+  | "absolute-path"
+  | "path-traversal"
+  | "bad-path"
+  | "bad-encoding"
+  | "too-deep"
+  | "path-too-long"
+  | "file-too-large"
+  | "duplicate-path"
+  | "case-collision"
+  | "binary"
+  | "long-line"
+  | "filtered";
+
+export type StopReason = "max-entries" | "max-kept-bytes" | "max-stream-bytes" | "timeout" | "aborted" | "corrupt";
+
+export type Skipped = { path: string; reason: SkipReason };
+
+export type TarResult = {
+  files: Map<string, Uint8Array>;
+  skipped: Skipped[];
+  complete: boolean;
+  stopReason?: StopReason;
+  entries: number;
+  keptBytes: number;
+  streamBytes: number;
+};
+
+export type TarOptions = {
+  limits?: Partial<TarLimits>;
+  signal?: AbortSignal;
+  /** Return false to keep a path out (reported as `filtered`); the data is discarded while streaming. */
+  accept?: (path: string) => boolean;
+  /** A kept file with a NUL in its first 8 KiB or a line over this many bytes is reported (`binary`, `long-line`) and not kept. */
+  maxLineBytes?: number;
+  now?: () => number;
+};
+
+const BLOCK = 512;
+
+class Stop extends Error {
+  constructor(readonly reason: StopReason) {
+    super(reason);
+  }
+}
+
+/** Pull-based byte reader over a stream; every read is accounted against the stream cap and the deadline. */
+class Source {
+  private chunk: Uint8Array = new Uint8Array(0);
+  private offset = 0;
+  streamBytes = 0;
+
+  constructor(
+    private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
+    private readonly limits: TarLimits,
+    private readonly now: () => number,
+    private readonly deadline: number,
+    private readonly signal: AbortSignal | undefined,
+    private readonly timedOut: () => boolean,
+  ) {}
+
+  private async fill(): Promise<boolean> {
+    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.now() > this.deadline) throw new Stop("timeout");
+    let next: ReadableStreamReadResult<Uint8Array>;
+    try {
+      next = await this.reader.read();
+    } catch {
+      throw new Stop(this.signal?.aborted ? "aborted" : this.timedOut() ? "timeout" : "corrupt");
+    }
+    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.timedOut()) throw new Stop("timeout");
+    if (next.done) return false;
+    this.streamBytes += next.value.length;
+    if (this.streamBytes > this.limits.maxStreamBytes) throw new Stop("max-stream-bytes");
+    this.chunk = next.value;
+    this.offset = 0;
+    return true;
+  }
+
+  /** Exactly `n` bytes, or fewer at a clean end of stream (the caller decides whether that is corruption). */
+  async take(n: number): Promise<Uint8Array> {
+    const out = new Uint8Array(n);
+    let got = 0;
+    while (got < n) {
+      if (this.offset >= this.chunk.length && !(await this.fill())) return out.subarray(0, got);
+      const part = Math.min(n - got, this.chunk.length - this.offset);
+      out.set(this.chunk.subarray(this.offset, this.offset + part), got);
+      this.offset += part;
+      got += part;
+    }
+    return out;
+  }
+
+  /** Discard `n` bytes without buffering them. Returns false if the stream ended first. */
+  async skip(n: number): Promise<boolean> {
+    let left = n;
+    while (left > 0) {
+      if (this.offset >= this.chunk.length && !(await this.fill())) return false;
+      const part = Math.min(left, this.chunk.length - this.offset);
+      this.offset += part;
+      left -= part;
+    }
+    return true;
+  }
+}
+
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+function cString(bytes: Uint8Array): Uint8Array {
+  const end = bytes.indexOf(0);
+  return end === -1 ? bytes : bytes.subarray(0, end);
+}
+
+function parseOctal(field: Uint8Array): number | null {
+  const first = field[0];
+  if (first !== undefined && first >= 0x80) {
+    // GNU base-256: only non-negative values that fit a safe integer are accepted.
+    let value = first & 0x3f;
+    if ((first & 0x40) !== 0) return null;
+    for (let i = 1; i < field.length; i++) {
+      value = value * 256 + (field[i] ?? 0);
+      if (!Number.isSafeInteger(value)) return null;
+    }
+    return value;
+  }
+  const text = new TextDecoder().decode(cString(field)).trim();
+  if (text === "") return 0;
+  if (!/^[0-7]+$/.test(text)) return null;
+  const value = Number.parseInt(text, 8);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+function checksumOk(header: Uint8Array): boolean {
+  const stored = parseOctal(header.subarray(148, 156));
+  if (stored === null) return false;
+  let sum = 0;
+  for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 0x20 : (header[i] ?? 0);
+  return sum === stored;
+}
+
+function isZero(block: Uint8Array): boolean {
+  for (const b of block) if (b !== 0) return false;
+  return true;
+}
+
+/** Records of a pax extended header: `<len> <key>=<value>\n`. Malformed records are ignored. */
+function parsePax(data: Uint8Array): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  let pos = 0;
+  while (pos < data.length) {
+    const space = data.indexOf(0x20, pos);
+    if (space === -1) break;
+    const len = Number.parseInt(new TextDecoder().decode(data.subarray(pos, space)), 10);
+    if (!Number.isSafeInteger(len) || len <= space - pos + 1 || pos + len > data.length) break;
+    const record = data.subarray(space + 1, pos + len - 1); // drop the trailing newline
+    const eq = record.indexOf(0x3d);
+    if (eq !== -1) out.set(new TextDecoder().decode(record.subarray(0, eq)), record.subarray(eq + 1));
+    pos += len;
+  }
+  return out;
+}
+
+type Verdict = { ok: true; path: string } | { ok: false; reason: SkipReason; shown: string };
+
+/** Normalize an archive path. The first segment (`<repo>-<sha>/`) is the tarball's wrapper directory and is removed. */
+function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
+  if (raw.length > limits.maxPathBytes) return { ok: false, reason: "path-too-long", shown: "(too long)" };
+  let text: string;
+  try {
+    text = decoder.decode(raw);
+  } catch {
+    return { ok: false, reason: "bad-encoding", shown: "(undecodable)" };
+  }
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+  if (/[\u0000-\u001f\u007f]/.test(text) || text.includes("\\"))
+    return { ok: false, reason: "bad-path", shown: JSON.stringify(text) };
+  if (text.startsWith("/")) return { ok: false, reason: "absolute-path", shown: text };
+  const segments = text.split("/");
+  if (segments.at(-1) === "") segments.pop(); // directory entries end with "/"
+  if (segments.some((s) => s === "..")) return { ok: false, reason: "path-traversal", shown: text };
+  if (segments.some((s) => s === "." || s === "")) return { ok: false, reason: "bad-path", shown: text };
+  const rest = segments.slice(1);
+  if (rest.length === 0) return { ok: false, reason: "bad-path", shown: text };
+  if (rest.length > limits.maxDepth) return { ok: false, reason: "too-deep", shown: text };
+  return { ok: true, path: rest.join("/") };
+}
+
+/** Read a (gunzipped) tar stream. Never throws on hostile content: it returns what was safely read and why it stopped. */
+export async function extractTar(stream: ReadableStream<Uint8Array>, options: TarOptions = {}): Promise<TarResult> {
+  const limits: TarLimits = { ...DEFAULT_LIMITS };
+  for (const [key, value] of Object.entries(options.limits ?? {})) {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) limits[key as keyof TarLimits] = value;
+  }
+  const now = options.now ?? (() => performance.now());
+  const reader = stream.getReader();
+  let timedOut = false;
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined); // unblocks a pending read at once
+  };
+  // A stalled source never returns from `read()`, so the deadline needs a real timer, not only a check between chunks.
+  // setTimeout overflows above 2**31 - 1 ms (it would fire at once), so a larger cap is enforced only by the checks between chunks.
+  const timer =
+    limits.maxMillis <= 2_147_483_647
+      ? setTimeout(() => {
+          timedOut = true;
+          onAbort();
+        }, limits.maxMillis)
+      : undefined;
+  if (options.signal?.aborted) onAbort();
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+
+  const result: TarResult = {
+    files: new Map(),
+    skipped: [],
+    complete: false,
+    entries: 0,
+    keptBytes: 0,
+    streamBytes: 0,
+  };
+  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut);
+  let paxPath: Uint8Array | undefined;
+  let paxSize: number | undefined;
+  let longName: Uint8Array | undefined;
+  let metadataHeaders = 0;
+  const seen = new Map<string, string>(); // lower-cased path -> kept path
+  try {
+    for (;;) {
+      const header = await src.take(BLOCK);
+      if (header.length === 0) throw new Stop("corrupt"); // ended at an entry boundary without an end marker: truncated
+      if (isZero(header)) {
+        result.complete = true; // data after the first zero block is ignored, as tar does
+        break;
+      }
+      if (header.length < BLOCK || !checksumOk(header)) throw new Stop("corrupt");
+      const type = String.fromCharCode(header[156] ?? 0);
+      let size = parseOctal(header.subarray(124, 136));
+      if (size === null) throw new Stop("corrupt");
+      if (paxSize !== undefined && (type === "0" || type === "\0" || type === "")) size = paxSize;
+      const padded = Math.ceil(size / BLOCK) * BLOCK;
+
+      if (type === "x" || type === "g" || type === "L") {
+        metadataHeaders += 1;
+        if (result.entries + metadataHeaders > limits.maxEntries) throw new Stop("max-entries");
+        if (size > 1_000_000) throw new Stop("corrupt"); // metadata records are tiny
+        const data = (await src.take(padded)).subarray(0, size);
+        if (data.length < size) throw new Stop("corrupt");
+        if (type === "x") {
+          const rec = parsePax(data);
+          paxPath = rec.get("path") ?? paxPath;
+          const s = rec.get("size");
+          if (s !== undefined) {
+            const n = Number.parseInt(new TextDecoder().decode(s), 10);
+            if (!Number.isSafeInteger(n) || n < 0) throw new Stop("corrupt");
+            paxSize = n;
+          }
+        } else if (type === "L") {
+          longName = cString(data);
+        }
+        continue; // "g" (global header, e.g. the commit comment) carries nothing we trust or need
+      }
+
+      result.entries += 1;
+      if (result.entries > limits.maxEntries) throw new Stop("max-entries");
+      const prefix = cString(header.subarray(345, 500));
+      const name = cString(header.subarray(0, 100));
+      let rawPath = paxPath ?? longName;
+      if (rawPath === undefined) {
+        rawPath = new Uint8Array(prefix.length > 0 ? prefix.length + 1 + name.length : name.length);
+        if (prefix.length > 0) {
+          rawPath.set(prefix, 0);
+          rawPath[prefix.length] = 0x2f;
+        }
+        rawPath.set(name, prefix.length > 0 ? prefix.length + 1 : 0);
+      }
+      paxPath = undefined;
+      longName = undefined;
+      paxSize = undefined;
+
+      const verdict = normalizePath(rawPath, limits);
+      const discard = async (reason: SkipReason, shown: string): Promise<void> => {
+        result.skipped.push({ path: shown, reason });
+        if (!(await src.skip(padded))) throw new Stop("corrupt");
+      };
+
+      if (type === "5") {
+        if (!(await src.skip(padded))) throw new Stop("corrupt");
+        continue;
+      }
+      if (type === "2") {
+        await discard("symlink", verdict.ok ? verdict.path : verdict.shown);
+        continue;
+      }
+      if (type === "1") {
+        await discard("hardlink", verdict.ok ? verdict.path : verdict.shown);
+        continue;
+      }
+      if (type !== "0" && type !== "\0" && type !== "7") {
+        await discard("special-file", verdict.ok ? verdict.path : verdict.shown);
+        continue;
+      }
+      if (!verdict.ok) {
+        await discard(verdict.reason, verdict.shown);
+        continue;
+      }
+      let wanted = true;
+      try {
+        wanted = options.accept === undefined || options.accept(verdict.path);
+      } catch {
+        throw new Stop("corrupt"); // a throwing caller callback must not escape: extractTar reports instead of throwing
+      }
+      if (!wanted) {
+        await discard("filtered", verdict.path);
+        continue;
+      }
+      const earlier = seen.get(verdict.path.toLowerCase());
+      if (earlier !== undefined) {
+        await discard(earlier === verdict.path ? "duplicate-path" : "case-collision", verdict.path);
+        continue;
+      }
+      if (size > limits.maxFileBytes) {
+        await discard("file-too-large", verdict.path);
+        continue;
+      }
+      if (result.keptBytes + size > limits.maxKeptBytes) throw new Stop("max-kept-bytes");
+      const body = await src.take(padded);
+      if (body.length < padded) throw new Stop("corrupt");
+      const content = body.slice(0, size);
+      const verdictOfContent = contentVerdict(content, options.maxLineBytes);
+      if (verdictOfContent !== "ok") {
+        result.skipped.push({ path: verdict.path, reason: verdictOfContent });
+        continue;
+      }
+      seen.set(verdict.path.toLowerCase(), verdict.path);
+      result.files.set(verdict.path, content);
+      result.keptBytes += size;
+    }
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    result.stopReason = error.reason;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onAbort);
+    result.streamBytes = src.streamBytes;
+    void reader.cancel().catch(() => undefined);
+  }
+  return result;
+}
+
+export type ContentVerdict = "ok" | "binary" | "long-line";
+
+/**
+ * Whether a kept file is worth analysing: a NUL byte in the first 8 KiB marks it binary, and a line longer than
+ * `maxLineBytes` (minified or generated code, the "1M-token line" case) would make a tokenizer quadratic. Both are reported
+ * in the coverage list by the caller, never analysed and never silently dropped.
+ */
+export function contentVerdict(bytes: Uint8Array, maxLineBytes = 100_000): ContentVerdict {
+  const head = bytes.subarray(0, 8192);
+  if (head.includes(0)) return "binary";
+  let run = 0;
+  for (const b of bytes) {
+    run = b === 0x0a ? 0 : run + 1;
+    if (run > maxLineBytes) return "long-line";
+  }
+  return "ok";
+}
