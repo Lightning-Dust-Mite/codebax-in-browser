@@ -250,7 +250,9 @@ class LongLines(unittest.TestCase):
 class Quiet(unittest.TestCase):
     def test_invalid_escape_sequences_in_repo_code_raise_no_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "w.py").write_text("import re\npattern = re.compile('\\d+\\s')\nbad = '\\d'\n", encoding="utf-8")
+            (Path(tmp) / "w.py").write_text(
+                "import re\npattern = re.compile('\\d+\\s')\nbad = '\\d'\nname = 1\nf = f\"\\{name}\\d\"\n", encoding="utf-8"
+            )
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 facts = py_facts(Path(tmp), ["w.py"])
