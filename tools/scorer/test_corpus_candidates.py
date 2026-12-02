@@ -275,3 +275,26 @@ class Responses(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndToEndPrunedParameters(unittest.TestCase):
+    """Extractor output through `candidate_sites`: a parameter's references outside its span must survive."""
+
+    @staticmethod
+    def candidates(src: str, name: str) -> list[tuple[int, str]]:
+        from corpus_py_facts import py_decls, py_sites
+
+        decls = [d for d in py_decls(src, "m.py") if d["name"] == name and d["kind"] == "parameter"]
+        index = RepoIndex(py_sites(src, "m.py"))
+        return [(s["line"], s["kind"]) for d in decls for s in candidate_sites(d, index)["sites"]]
+
+    def test_lambda_parameter_in_a_decorator_keeps_its_body_reference(self) -> None:
+        self.assertEqual(self.candidates("@deco(lambda a: a + 1)\ndef f(): pass\n", "a"), [(1, "ident")])
+
+    def test_multiline_decorator_lambda_and_nested_decorated_function(self) -> None:
+        self.assertEqual(self.candidates("@deco(\n    lambda a:\n        a + 1)\ndef f(): pass\n", "a"), [(3, "ident")])
+        self.assertEqual(self.candidates("def outer():\n    @deco(lambda a: a)\n    def g(): pass\n", "a"), [(2, "ident")])
+
+    def test_keyword_argument_outside_the_function_is_kept_and_plain_outside_use_is_cut(self) -> None:
+        src = "def f(a):\n    return a\n\n\nf(a=1)\nx = a\n"
+        self.assertEqual(self.candidates(src, "a"), [(2, "ident"), (5, "kwarg")])
