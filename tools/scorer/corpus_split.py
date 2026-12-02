@@ -1,17 +1,38 @@
-"""Deterministic dev/heldout split for corpus repositories (docs/corpus/PROTOCOL.md).
+"""Deterministic dev/heldout split for corpus repositories (docs/corpus/PROTOCOL.md section 4).
 
-The split depends only on the repository's full name, so nobody can steer a repository into a split, and it is stable across runs.
+`assign_splits` ranks the admitted repositories by sha256 of their ASCII-lower-cased full name and gives the first half to
+heldout. The result depends only on the frozen list of names, so it cannot be steered after the list is frozen, and it
+guarantees counts (a per-repository hash coin flip does not: with few repositories it can leave heldout empty).
 """
 
 import hashlib
+import math
+import re
 
 SPLITS = ("dev", "heldout")
+# GitHub owner (<= 39 chars) / repository name (<= 100 chars). ASCII only, so .lower() is locale- and Unicode-version independent.
+_FULL_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
 
 
-def split_for(repo: str) -> str:
-    """`owner/name` (case-insensitive) -> "dev" or "heldout"."""
-    owner, sep, name = repo.partition("/")
-    if not sep or not owner or not name or "/" in name or any(c.isspace() for c in repo):
-        raise ValueError(f"repo must look like owner/name, got {repo!r}")
-    digest = hashlib.sha256(repo.lower().encode("utf-8")).digest()
-    return "heldout" if digest[0] % 2 == 1 else "dev"
+def normalize(full_name: str) -> str:
+    """Validate `owner/name` and return its ASCII lower-case form. Rejects URLs, `.git` suffixes, `.`/`..` names and non-ASCII."""
+    if not _FULL_NAME.fullmatch(full_name):
+        raise ValueError(f"repo must look like owner/name (ASCII), got {full_name!r}")
+    name = full_name.split("/", 1)[1]
+    if name in (".", "..") or name.lower().endswith(".git"):
+        raise ValueError(f"repo name not allowed: {full_name!r}")
+    return full_name.lower()
+
+
+def rank_key(full_name: str) -> str:
+    return hashlib.sha256(normalize(full_name).encode("utf-8")).hexdigest()
+
+
+def assign_splits(admitted: list[str]) -> dict[str, str]:
+    """Split a frozen list: the first ceil(n/2) names by `rank_key` are heldout, the rest dev. Duplicates (after normalising) are rejected."""
+    names = [normalize(n) for n in admitted]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate repositories in the admitted list")
+    ranked = sorted(names, key=rank_key)
+    cut = math.ceil(len(ranked) / 2)
+    return {name: ("heldout" if i < cut else "dev") for i, name in enumerate(ranked)}
