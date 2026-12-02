@@ -220,7 +220,11 @@
           "line": 1,
           "token": "util",
           "nth": 0
-        },
+        }
+      ],
+      "split": "dev",
+      "note": "alias tokens (`renamed` in export/import specifiers and uses) are alias_refs: the definition query from each must resolve THROUGH the alias to the original declaration a.ts:1 (stopping at the alias site is counted wrong); they are neutral for find-usages (ADR-0004 rows 21 and 22, CIB-24)",
+      "alias_refs": [
         {
           "file": "ts/reexport/index.ts",
           "line": 1,
@@ -245,9 +249,7 @@
           "token": "renamed",
           "nth": 0
         }
-      ],
-      "split": "dev",
-      "note": "alias tokens (`renamed` in export/import specifiers and uses) are expected to resolve THROUGH the alias to the original declaration a.ts:1; stopping at the alias site is counted wrong"
+      ]
     },
     {
       "id": "ts.reexport.util2",
