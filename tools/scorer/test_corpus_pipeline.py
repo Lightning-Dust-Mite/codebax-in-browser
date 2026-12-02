@@ -63,15 +63,20 @@ class Pipeline(unittest.TestCase):
     def test_type_level_declarations_are_dropped_from_the_frame_and_counted(self) -> None:
         # The Python extractor never emits `type_level` (only the TypeScript one does), so force the stratum for one declaration.
         base = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
-        victim = base.facts["decls"][0]["sym_id"]
+        victim = next(d["sym_id"] for d in base.facts["decls"] if base.strata[d["sym_id"]] not in FRAME_EXCLUDED_STRATA)
         forced = {**base.strata, victim: "type_level"}
         with mock.patch("corpus_pipeline.classify_all", return_value=forced):
             rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
-        self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level", "bodyless_parameter", "object_property"})
+        self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level", "bodyless_parameter", "object_property", "imported"})
         self.assertEqual(rf.dropped_by_stratum["type_level"], 1)
-        self.assertEqual(rf.dropped, 1)
+        self.assertEqual(rf.dropped, base.dropped + 1)
         self.assertNotIn(f"o/r|{victim}", [e["sym_id"] for e in rf.entries])
         self.assertEqual(len(rf.entries), len(base.entries) - 1)
+
+    def test_imported_names_are_counted_and_not_in_the_frame(self) -> None:
+        rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
+        self.assertGreater(rf.dropped_by_stratum["imported"], 0)
+        self.assertTrue(all(e["stratum"] != "imported" for e in rf.entries))
 
     def test_missing_or_empty_tree_is_an_error_not_a_smaller_frame(self) -> None:
         with self.assertRaises(FileNotFoundError):
