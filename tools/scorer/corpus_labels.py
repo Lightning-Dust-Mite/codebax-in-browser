@@ -5,6 +5,7 @@ list for the third pass, and the dev-pilot report (true-reference rate, sites pe
 adjudicators' own minute estimates). Nothing here reads a repository or an analyzer.
 """
 
+import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -21,17 +22,21 @@ def validated(packet: Mapping[str, Any], response: Mapping[str, Any]) -> Mapping
     problems = validate_response(packet, response, known_sites=keys)
     if not problems:
         labels = response["labels"]
+        listed: dict[str, list[str]] = {}
         for field in ("undecidable", "constructor_sites"):
             value = response.get(field, [])
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 problems.append(f"{field} must be a list of file:line:col strings")
                 continue
+            listed[field] = value
             problems += [f"{field} entry {v} is not a labelled site" for v in value if v not in keys]
         problems += [
             f"undecidable site {v} must be labelled optional"
-            for v in response.get("undecidable", [])
-            if isinstance(v, str) and v in keys and labels[v] != "optional"
+            for v in listed.get("undecidable", [])
+            if v in keys and labels[v] != "optional"
         ]
+        if "minutes" in response and not _valid_minutes(response["minutes"]):
+            problems.append("minutes must be a finite number >= 0")
         problems += [
             f"def_alternatives entry {v} must be labelled not_target"
             for v in response.get("def_alternatives", [])
@@ -40,6 +45,10 @@ def validated(packet: Mapping[str, Any], response: Mapping[str, Any]) -> Mapping
     if problems:
         raise ValueError("; ".join(problems))
     return response["labels"]
+
+
+def _valid_minutes(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
 def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float | None:
@@ -83,13 +92,19 @@ def pilot_report(packets: Mapping[str, Mapping[str, Any]], responses: Mapping[st
     doubly = 0
     disagreements: list[dict[str, Any]] = []
     for pid, rs in sorted(responses.items()):
+        if pid not in packets:
+            raise ValueError(f"responses for unknown packet {pid!r}")
+        if len(rs) not in (1, 2):
+            raise ValueError(f"packet {pid}: expected one or two responses, got {len(rs)}")
         packet = packets[pid]
         labels = validated(packet, rs[0])
         counts.update(labels.values())
         undecidable += len(set(rs[0].get("undecidable", [])))
         constructors += len(set(rs[0].get("constructor_sites", [])))
         sites += len(labels)
-        minutes += sum(float(r.get("minutes", 0)) for r in rs)
+        for r in rs:
+            validated(packet, r)  # every response is checked, not only the first
+        minutes += float(rs[0].get("minutes", 0))  # first adjudicator only: throughput of one reader, not of the pair
         if len(rs) >= 2:
             doubly += 1
             cmp = compare(packet, rs[0], rs[1])
@@ -111,6 +126,6 @@ def pilot_report(packets: Mapping[str, Mapping[str, Any]], responses: Mapping[st
         else None,
         "kappa": cohen_kappa(first_labels, second_labels),
         "disagreements": disagreements,
-        "adjudicator_minutes": minutes,
-        "decisions_per_hour": sites / (minutes / 60.0) if minutes > 0 else None,
+        "first_pass_minutes": minutes,
+        "first_pass_sites_per_hour": sites / (minutes / 60.0) if minutes > 0 else None,
     }
