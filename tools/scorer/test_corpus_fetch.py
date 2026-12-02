@@ -5,14 +5,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from corpus_fetch import cache_tree, fetch, keep, kept_files, safe_relative, tree_hash
+import corpus_fetch
+from corpus_fetch import ArchiveRejected, cache_tree, fetch, keep, kept_files, safe_relative, tree_hash
 
 TODAY = datetime.date(2026, 12, 2)
+SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
-def make_tarball(dest: Path, members: dict[str, bytes], symlink: tuple[str, str] | None = None) -> None:
+def make_tarball(dest: Path, members: dict[str, bytes] | list[tuple[str, bytes]], symlink: tuple[str, str] | None = None) -> None:
+    items = list(members.items()) if isinstance(members, dict) else members
     with tarfile.open(dest, "w:gz") as tf:
-        for name, data in members.items():
+        for name, data in items:
             info = tarfile.TarInfo(f"o-r-abc123/{name}")
             info.size = len(data)
             tf.addfile(info, io.BytesIO(data))
@@ -89,8 +92,8 @@ class Fetch(unittest.TestCase):
         make_tarball(dest, MEMBERS, symlink=("pkg/link.py", "/etc/passwd"))
 
     def test_keeps_only_language_files_and_skips_symlinks(self) -> None:
-        rec = fetch("o/r", "abc123", "Python", self.cache, TODAY, self.downloader)
-        tree = cache_tree(self.cache, "o/r", "abc123")
+        rec = fetch("o/r", SHA, "Python", self.cache, TODAY, self.downloader)
+        tree = cache_tree(self.cache, "o/r", SHA, "Python")
         self.assertEqual(
             kept_files(tree, "Python"),
             ["node_modules/z.py", "pkg/a.py", "pkg/b.pyi", "pyproject.toml", "tsconfig.json"],
@@ -100,20 +103,109 @@ class Fetch(unittest.TestCase):
         self.assertEqual(rec["fetched_on"], "2026-12-02")
 
     def test_second_fetch_reuses_the_cache(self) -> None:
-        first = fetch("o/r", "abc123", "Python", self.cache, TODAY, self.downloader)
-        second = fetch("o/r", "abc123", "Python", self.cache, TODAY, self.downloader)
+        first = fetch("o/r", SHA, "Python", self.cache, TODAY, self.downloader)
+        second = fetch("o/r", SHA, "Python", self.cache, TODAY, self.downloader)
         self.assertEqual(first, second)
         self.assertEqual(self.calls, 1)
 
     def test_tampered_cache_is_refused(self) -> None:
-        fetch("o/r", "abc123", "Python", self.cache, TODAY, self.downloader)
-        (cache_tree(self.cache, "o/r", "abc123") / "pkg" / "a.py").write_text("x = 999\n")
+        fetch("o/r", SHA, "Python", self.cache, TODAY, self.downloader)
+        (cache_tree(self.cache, "o/r", SHA, "Python") / "pkg" / "a.py").write_text("x = 999\n")
         with self.assertRaises(RuntimeError):
-            fetch("o/r", "abc123", "Python", self.cache, TODAY, self.downloader)
+            fetch("o/r", SHA, "Python", self.cache, TODAY, self.downloader)
 
     def test_typescript_tree_has_its_own_files(self) -> None:
-        fetch("o/r", "abc123", "TypeScript", self.cache, TODAY, self.downloader)
-        self.assertEqual(kept_files(cache_tree(self.cache, "o/r", "abc123"), "TypeScript"), ["pyproject.toml", "src/c.ts", "tsconfig.json"])
+        fetch("o/r", SHA, "TypeScript", self.cache, TODAY, self.downloader)
+        self.assertEqual(
+            kept_files(cache_tree(self.cache, "o/r", SHA, "TypeScript"), "TypeScript"), ["pyproject.toml", "src/c.ts", "tsconfig.json"]
+        )
+
+
+class Hardening(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cache = Path(self.tmp.name) / "cache"
+
+    def fetch_with(self, members: list[tuple[str, bytes]], language: str = "Python") -> dict:
+        def dl(_f: str, _s: str, dest: Path) -> None:
+            make_tarball(dest, members)
+
+        return fetch("o/r", SHA, language, self.cache, TODAY, dl)
+
+    def assert_clean_after_failure(self) -> None:
+        base = self.cache / "o__r" / SHA / "Python"
+        self.assertFalse((base / "tree").exists())
+        self.assertFalse((base / "record.json").exists())
+        self.assertEqual([p.name for p in base.iterdir()], [])
+
+    def test_duplicate_members_are_rejected_and_do_not_wedge_the_cache(self) -> None:
+        with self.assertRaises(ArchiveRejected):
+            self.fetch_with([("a.py", b"1"), ("a.py", b"2")])
+        self.assert_clean_after_failure()
+        rec = self.fetch_with([("a.py", b"1")])
+        self.assertEqual(rec["files"], 1)
+
+    def test_case_colliding_names_are_rejected(self) -> None:
+        with self.assertRaises(ArchiveRejected):
+            self.fetch_with([("A.py", b"1"), ("a.py", b"2")])
+        self.assert_clean_after_failure()
+
+    def test_file_versus_directory_collision_is_rejected(self) -> None:
+        with self.assertRaises(ArchiveRejected):
+            self.fetch_with([("x.py", b"1"), ("x.py/y.py", b"2")])
+        self.assert_clean_after_failure()
+
+    def test_download_failure_leaves_nothing_behind(self) -> None:
+        def boom(_f: str, _s: str, _d: Path) -> None:
+            raise RuntimeError("network down")
+
+        with self.assertRaises(RuntimeError):
+            fetch("o/r", SHA, "Python", self.cache, TODAY, boom)
+        self.assert_clean_after_failure()
+
+    def test_tree_without_record_is_refused_not_deleted(self) -> None:
+        tree = cache_tree(self.cache, "o/r", SHA, "Python")
+        tree.mkdir(parents=True)
+        (tree / "keep.py").write_text("x = 1\n")
+        with self.assertRaisesRegex(RuntimeError, "without a record"):
+            self.fetch_with([("a.py", b"1")])
+        self.assertTrue((tree / "keep.py").exists())
+
+    def test_oversize_file_is_skipped_and_reported(self) -> None:
+        old = corpus_fetch.MAX_FILE_BYTES
+        corpus_fetch.MAX_FILE_BYTES = 10
+        self.addCleanup(setattr, corpus_fetch, "MAX_FILE_BYTES", old)
+        rec = self.fetch_with([("small.py", b"x = 1"), ("big.py", b"y" * 100)])
+        self.assertEqual(rec["skipped_oversize"], ["big.py"])
+        self.assertEqual(rec["files"], 1)
+
+    def test_total_size_over_the_bound_rejects_the_archive(self) -> None:
+        old = corpus_fetch.MAX_TOTAL_BYTES
+        corpus_fetch.MAX_TOTAL_BYTES = 10
+        self.addCleanup(setattr, corpus_fetch, "MAX_TOTAL_BYTES", old)
+        with self.assertRaises(ArchiveRejected):
+            self.fetch_with([("a.py", b"123456"), ("b.py", b"123456")])
+
+    def test_languages_have_separate_cache_entries(self) -> None:
+        py = self.fetch_with([("a.py", b"1"), ("c.ts", b"2")], "Python")
+        ts = self.fetch_with([("a.py", b"1"), ("c.ts", b"2")], "TypeScript")
+        self.assertEqual((py["files"], ts["files"]), (1, 1))
+        self.assertNotEqual(py["tree_hash"], ts["tree_hash"])
+
+    def test_inputs_are_validated(self) -> None:
+        with self.assertRaises(ValueError):
+            cache_tree(self.cache, "o/r", "abc123", "Python")
+        with self.assertRaises(ValueError):
+            cache_tree(self.cache, "../x", SHA, "Python")
+        with self.assertRaises(ValueError):
+            cache_tree(self.cache, "o/r", SHA, "Rust")
+
+    def test_leading_slash_member_is_contained(self) -> None:
+        self.assertEqual(safe_relative("/etc/x.py"), "etc/x.py")
+        rec = self.fetch_with([("../../outside.py", b"1"), ("ok.py", b"2")])
+        self.assertEqual(rec["files"], 1)
+        self.assertFalse((Path(self.tmp.name) / "outside.py").exists())
 
 
 if __name__ == "__main__":
