@@ -1,0 +1,60 @@
+   1 morluto/rea                                   rejected repository size 252705 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+   2 freeCodeCamp/freeCodeCamp                     rejected repository size 586173 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+   3 openclaw/openclaw                             rejected repository size 19604092 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assu
+   4 nilbuild/developer-roadmap                    rejected licence 'NOASSERTION' not in the allowed list
+   5 deepseek-ai/deepseek-harness                  rejected repository size 450653 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+   6 anomalyco/opencode                            rejected repository size 792925 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+   7 firecrawl/firecrawl                           rejected licence 'AGPL-3.0' not in the allowed list
+   8 n8n-io/n8n                                    rejected licence 'NOASSERTION' not in the allowed list
+   9 vuejs/vue                                     rejected inactive: last push 2024-10-10
+  10 microsoft/vscode                              rejected repository size 1770772 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  11 clash-verge-rev/clash-verge-rev               rejected licence 'GPL-3.0' not in the allowed list
+  12 anthropics/claude-code                        rejected licence None not in the allowed list
+  13 stablyai/orca                                 rejected repository size 4130417 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  14 iptv-org/iptv                                 rejected licence 'Unlicense' not in the allowed list
+  15 yangshun/tech-interview-handbook              ELIGIBLE 
+  16 garrytan/gstack                               rejected repository size 298030 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  17 excalidraw/excalidraw                         rejected repository size 110191 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  18 shadcn-ui/ui                                  rejected code lines 591842 > 150000
+  19 earendil-works/pi                             rejected repository size 141490 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  20 TauricResearch/TradingAgents                  ELIGIBLE 
+  21 thedotmack/claude-mem                         rejected repository size 1029292 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  22 immich-app/immich                             rejected licence 'AGPL-3.0' not in the allowed list
+  23 paperclipai/paperclip                         rejected repository size 586630 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  24 supabase/supabase                             rejected repository size 2549429 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  25 nexu-io/open-design                           rejected repository size 3661283 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  26 google-gemini/gemini-cli                      rejected repository size 105929 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  27 angular/angular                               rejected repository size 678389 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  28 microsoft/playwright                          rejected repository size 249273 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  29 ant-design/ant-design                         rejected repository size 281577 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  30 OpenCut-app/OpenCut                           ELIGIBLE 
+  31 tailwindlabs/tailwindcss                      rejected repository size 114750 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  32 Stirling-Tools/Stirling-PDF                   rejected licence 'NOASSERTION' not in the allowed list
+  33 puppeteer/puppeteer                           rejected repository size 1641946 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  34 Egonex-AI/Understand-Anything                 ELIGIBLE 
+  35 OpenHands/OpenHands                           rejected repository size 727346 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  36 heygen-com/hyperframes                        rejected repository size 565148 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  37 modelcontextprotocol/servers                  rejected licence 'NOASSERTION' not in the allowed list
+  38 storybookjs/storybook                         rejected repository size 1164376 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  39 cheaper-inference/OmniRoute                   rejected repository size 3952282 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  40 koala73/worldmonitor                          rejected licence 'AGPL-3.0' not in the allowed list
+  41 mermaid-js/mermaid                            rejected repository size 284550 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  42 ChatGPTNextWeb/NextChat                       ELIGIBLE 
+  43 pingdotgg/t3code                              rejected repository size 1310237 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  44 lobehub/lobehub                               rejected licence 'NOASSERTION' not in the allowed list
+  45 realworld-apps/realworld                      rejected licence 'NOASSERTION' not in the allowed list
+  46 vitejs/vite                                   ELIGIBLE 
+  47 ruvnet/ruflo                                  rejected repository size 761544 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  48 toeverything/AFFiNE                           rejected licence 'NOASSERTION' not in the allowed list
+  49 hoppscotch/hoppscotch                         rejected repository size 101170 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  50 coder/code-server                             ELIGIBLE 
+  51 colbymchenry/codegraph                        rejected code lines 388142 > 150000
+  52 nestjs/nest                                   rejected repository size 496640 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  53 remotion-dev/remotion                         rejected licence 'NOASSERTION' not in the allowed list
+  54 Fission-AI/OpenSpec                           ELIGIBLE 
+  55 Eugeny/tabby                                  rejected repository size 100762 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  56 strapi/strapi                                 rejected licence 'NOASSERTION' not in the allowed list
+  57 cline/cline                                   rejected repository size 639767 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  58 code-yeongyu/oh-my-openagent                  rejected licence 'NOASSERTION' not in the allowed list
+  59 apache/echarts                                rejected repository size 271222 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  60 meta/docusaurus                               rejected repository size 1667539 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum

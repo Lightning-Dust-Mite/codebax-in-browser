@@ -1,0 +1,846 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1 step 3",
+ "language": "TypeScript",
+ "date": "2026-12-02",
+ "scc_version": "scc version 3.1.0",
+ "ranking_file": "corpus/candidates/ranking-TypeScript.json",
+ "start": 0,
+ "count": 60,
+ "results": [
+  {
+   "rank": 1,
+   "id": 1209966933,
+   "full_name": "morluto/rea",
+   "stars": 486345,
+   "size_kb": 252705,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 252705 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 2,
+   "id": 28457823,
+   "full_name": "freeCodeCamp/freeCodeCamp",
+   "stars": 459836,
+   "size_kb": 586173,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 586173 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 3,
+   "id": 1103012935,
+   "full_name": "openclaw/openclaw",
+   "stars": 395540,
+   "size_kb": 19604092,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 19604092 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 4,
+   "id": 85077558,
+   "full_name": "nilbuild/developer-roadmap",
+   "stars": 373180,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 5,
+   "id": 1333065091,
+   "full_name": "deepseek-ai/deepseek-harness",
+   "stars": 289842,
+   "size_kb": 450653,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 450653 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 6,
+   "id": 975734319,
+   "full_name": "anomalyco/opencode",
+   "stars": 230517,
+   "size_kb": 792925,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 792925 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 7,
+   "id": 787076358,
+   "full_name": "firecrawl/firecrawl",
+   "stars": 214697,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 8,
+   "id": 193215554,
+   "full_name": "n8n-io/n8n",
+   "stars": 212803,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 9,
+   "id": 11730342,
+   "full_name": "vuejs/vue",
+   "stars": 212559,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-10-10"
+   ]
+  },
+  {
+   "rank": 10,
+   "id": 41881900,
+   "full_name": "microsoft/vscode",
+   "stars": 195989,
+   "size_kb": 1770772,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1770772 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 11,
+   "id": 721767116,
+   "full_name": "clash-verge-rev/clash-verge-rev",
+   "stars": 161953,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 12,
+   "id": 937253475,
+   "full_name": "anthropics/claude-code",
+   "stars": 157815,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 13,
+   "id": 1183888342,
+   "full_name": "stablyai/orca",
+   "stars": 149979,
+   "size_kb": 4130417,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 4130417 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 14,
+   "id": 157616880,
+   "full_name": "iptv-org/iptv",
+   "stars": 145161,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'Unlicense' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 15,
+   "id": 62607227,
+   "full_name": "yangshun/tech-interview-handbook",
+   "stars": 143830,
+   "size_kb": 33702,
+   "pinned_sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 30831,
+   "files_counted": 284,
+   "parsed": 284,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "2182a70770d6df87b6bd36de3fe043142955b0ce",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 16,
+   "id": 1179264259,
+   "full_name": "garrytan/gstack",
+   "stars": 143207,
+   "size_kb": 298030,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 298030 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 17,
+   "id": 231283452,
+   "full_name": "excalidraw/excalidraw",
+   "stars": 136723,
+   "size_kb": 110191,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 110191 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 18,
+   "id": 585146387,
+   "full_name": "shadcn-ui/ui",
+   "stars": 129706,
+   "size_kb": 75268,
+   "pinned_sha": "c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 591842,
+   "files_counted": 4292,
+   "parsed": 4292,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 591842 > 150000"
+   ]
+  },
+  {
+   "rank": 19,
+   "id": 1035029907,
+   "full_name": "earendil-works/pi",
+   "stars": 125150,
+   "size_kb": 141490,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 141490 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 20,
+   "id": 909213664,
+   "full_name": "TauricResearch/TradingAgents",
+   "stars": 124349,
+   "size_kb": 11469,
+   "pinned_sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 35827,
+   "files_counted": 173,
+   "parsed": 173,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "c2fa046a9bc169b218c827127f2e44338ebd0890",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 21,
+   "id": 1048065319,
+   "full_name": "thedotmack/claude-mem",
+   "stars": 121234,
+   "size_kb": 1029292,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1029292 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 22,
+   "id": 455229168,
+   "full_name": "immich-app/immich",
+   "stars": 120656,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 23,
+   "id": 1170821064,
+   "full_name": "paperclipai/paperclip",
+   "stars": 118768,
+   "size_kb": 586630,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 586630 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 24,
+   "id": 214587193,
+   "full_name": "supabase/supabase",
+   "stars": 115745,
+   "size_kb": 2549429,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 2549429 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 25,
+   "id": 1223170290,
+   "full_name": "nexu-io/open-design",
+   "stars": 110637,
+   "size_kb": 3661283,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 3661283 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 26,
+   "id": 968197216,
+   "full_name": "google-gemini/gemini-cli",
+   "stars": 109503,
+   "size_kb": 105929,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 105929 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 27,
+   "id": 24195339,
+   "full_name": "angular/angular",
+   "stars": 101673,
+   "size_kb": 678389,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 678389 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 28,
+   "id": 221981891,
+   "full_name": "microsoft/playwright",
+   "stars": 101547,
+   "size_kb": 249273,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 249273 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 29,
+   "id": 34526884,
+   "full_name": "ant-design/ant-design",
+   "stars": 100454,
+   "size_kb": 281577,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 281577 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 30,
+   "id": 1006414368,
+   "full_name": "OpenCut-app/OpenCut",
+   "stars": 99729,
+   "size_kb": 28243,
+   "pinned_sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 6610,
+   "files_counted": 66,
+   "parsed": 66,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "87a83a5604b20550430ef4eefbcd573d309694e2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 31,
+   "id": 106017343,
+   "full_name": "tailwindlabs/tailwindcss",
+   "stars": 99069,
+   "size_kb": 114750,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 114750 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 32,
+   "id": 594155488,
+   "full_name": "Stirling-Tools/Stirling-PDF",
+   "stars": 97878,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 33,
+   "id": 90796663,
+   "full_name": "puppeteer/puppeteer",
+   "stars": 95933,
+   "size_kb": 1641946,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1641946 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 34,
+   "id": 1182081931,
+   "full_name": "Egonex-AI/Understand-Anything",
+   "stars": 95118,
+   "size_kb": 35722,
+   "pinned_sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 41435,
+   "files_counted": 263,
+   "parsed": 263,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "5d20a57971bdd8f869803e6506e055998bcb0f97",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 35,
+   "id": 771302083,
+   "full_name": "OpenHands/OpenHands",
+   "stars": 94719,
+   "size_kb": 727346,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 727346 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 36,
+   "id": 1177402105,
+   "full_name": "heygen-com/hyperframes",
+   "stars": 94253,
+   "size_kb": 565148,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 565148 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 37,
+   "id": 890668799,
+   "full_name": "modelcontextprotocol/servers",
+   "stars": 92423,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 38,
+   "id": 54173593,
+   "full_name": "storybookjs/storybook",
+   "stars": 91846,
+   "size_kb": 1164376,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1164376 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 39,
+   "id": 1157102282,
+   "full_name": "cheaper-inference/OmniRoute",
+   "stars": 91700,
+   "size_kb": 3952282,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 3952282 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 40,
+   "id": 1130564872,
+   "full_name": "koala73/worldmonitor",
+   "stars": 91401,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 41,
+   "id": 26066727,
+   "full_name": "mermaid-js/mermaid",
+   "stars": 91327,
+   "size_kb": 284550,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 284550 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 42,
+   "id": 612344730,
+   "full_name": "ChatGPTNextWeb/NextChat",
+   "stars": 88998,
+   "size_kb": 23969,
+   "pinned_sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 38597,
+   "files_counted": 184,
+   "parsed": 184,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "0decdb3e4312306eb4571e1a2deea5c24ff1c0c9",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 43,
+   "id": 1153130349,
+   "full_name": "pingdotgg/t3code",
+   "stars": 86486,
+   "size_kb": 1310237,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1310237 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 44,
+   "id": 643445235,
+   "full_name": "lobehub/lobehub",
+   "stars": 86346,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 45,
+   "id": 52631841,
+   "full_name": "realworld-apps/realworld",
+   "stars": 84423,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 46,
+   "id": 257485422,
+   "full_name": "vitejs/vite",
+   "stars": 84275,
+   "size_kb": 78535,
+   "pinned_sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 84089,
+   "files_counted": 599,
+   "parsed": 598,
+   "parse_rate": 0.9983,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [
+    "packages/vite/src/node/ssr/__tests__/fixtures/errors/syntax-error.ts"
+   ],
+   "root_commit": "820c2cfbefd376b7be2d0ba5ad1fd39d3e45347e",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 47,
+   "id": 995029641,
+   "full_name": "ruvnet/ruflo",
+   "stars": 82761,
+   "size_kb": 761544,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 761544 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 48,
+   "id": 519859998,
+   "full_name": "toeverything/AFFiNE",
+   "stars": 81380,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 49,
+   "id": 203587744,
+   "full_name": "hoppscotch/hoppscotch",
+   "stars": 81034,
+   "size_kb": 101170,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 101170 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 50,
+   "id": 172953845,
+   "full_name": "coder/code-server",
+   "stars": 79998,
+   "size_kb": 54967,
+   "pinned_sha": "15047abf271f8705139e2bca056846db731c683c",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 9408,
+   "files_counted": 85,
+   "parsed": 85,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "776bb227e63573bc6a81d25c11cf27c1cbe634a8",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 51,
+   "id": 1137078255,
+   "full_name": "colbymchenry/codegraph",
+   "stars": 79376,
+   "size_kb": 70027,
+   "pinned_sha": "1e09f1e9a2f8749faca5e43989acc922804e3d39",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 388142,
+   "files_counted": 1490,
+   "parsed": 1489,
+   "parse_rate": 0.9993,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "codegraph-kernel/grammars/**",
+    "codegraph-kernel/grammars/**/parser.c"
+   ],
+   "unparsed_sample": [
+    "src/resolution/name-matcher.ts"
+   ],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 388142 > 150000"
+   ]
+  },
+  {
+   "rank": 52,
+   "id": 80945428,
+   "full_name": "nestjs/nest",
+   "stars": 77245,
+   "size_kb": 496640,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 496640 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 53,
+   "id": 274495425,
+   "full_name": "remotion-dev/remotion",
+   "stars": 77122,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 54,
+   "id": 1032459340,
+   "full_name": "Fission-AI/OpenSpec",
+   "stars": 76224,
+   "size_kb": 14001,
+   "pinned_sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 116852,
+   "files_counted": 517,
+   "parsed": 517,
+   "parse_rate": 1.0,
+   "parse_tool": "typescript 5.9.3",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "src/core/shared/released-generated-fingerprints.ts",
+    "test/fixtures/released-output/**"
+   ],
+   "unparsed_sample": [],
+   "root_commit": "8614f7a405021e51fe3032d463cc292922278bc2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 55,
+   "id": 77213120,
+   "full_name": "Eugeny/tabby",
+   "stars": 75667,
+   "size_kb": 100762,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 100762 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 56,
+   "id": 43441403,
+   "full_name": "strapi/strapi",
+   "stars": 73624,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 57,
+   "id": 824874689,
+   "full_name": "cline/cline",
+   "stars": 72032,
+   "size_kb": 639767,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 639767 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 58,
+   "id": 1108837393,
+   "full_name": "code-yeongyu/oh-my-openagent",
+   "stars": 71264,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 59,
+   "id": 9185792,
+   "full_name": "apache/echarts",
+   "stars": 67853,
+   "size_kb": 271222,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 271222 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 60,
+   "id": 94911145,
+   "full_name": "meta/docusaurus",
+   "stars": 66826,
+   "size_kb": 1667539,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1667539 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  }
+ ]
+}

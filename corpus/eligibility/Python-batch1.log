@@ -1,0 +1,65 @@
+scripts/validate/format.py:27: SyntaxWarning: invalid escape sequence '\s'
+scripts/validate/format.py:28: SyntaxWarning: invalid escape sequence '\*'
+scripts/validate/format.py:29: SyntaxWarning: invalid escape sequence '\['
+   1 public-apis/public-apis                       rejected code lines 1008 < 5000
+   2 EbookFoundation/free-programming-books        rejected licence 'CC-BY-4.0' not in the allowed list
+   3 donnemartin/system-design-primer              rejected licence 'NOASSERTION' not in the allowed list
+   4 vinta/awesome-python                          rejected licence 'NOASSERTION' not in the allowed list
+   5 practical-tutorials/project-based-learning    rejected code lines 1104 < 5000
+   6 NousResearch/hermes-agent                     rejected repository size 1585935 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+   7 TheAlgorithms/Python                          ELIGIBLE 
+   8 yt-dlp/yt-dlp                                 rejected licence 'Unlicense' not in the allowed list
+   9 anthropics/skills                             rejected licence None not in the allowed list
+  10 microsoft/markitdown                          ELIGIBLE 
+  11 521xueweihan/HelloGitHub                      rejected licence None not in the allowed list
+  12 Significant-Gravitas/AutoGPT                  rejected licence 'NOASSERTION' not in the allowed list
+  13 huggingface/transformers                      rejected repository size 586524 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  14 AUTOMATIC1111/stable-diffusion-webui          rejected licence 'AGPL-3.0' not in the allowed list
+  15 langgenius/dify                               rejected licence 'NOASSERTION' not in the allowed list
+  16 nextlevelbuilder/ui-ux-pro-max-skill          ELIGIBLE 
+  17 langflow-ai/langflow                          rejected repository size 1785635 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  18 Graphify-Labs/graphify                        rejected code lines 281873 > 150000
+  19 github/spec-kit                               rejected code lines 278868 > 150000
+  20 langchain-ai/langchain                        rejected repository size 643779 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  21 Comfy-Org/ComfyUI                             rejected licence 'GPL-3.0' not in the allowed list
+  22 harry0703/MoneyPrinterTurbo                   rejected repository size 542407 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  23 Shubhamsaboo/awesome-llm-apps                 rejected repository size 222644 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  24 ytdl-org/youtube-dl                           rejected licence 'Unlicense' not in the allowed list
+  25 krahets/hello-algo                            rejected licence 'NOASSERTION' not in the allowed list
+  26 browser-use/browser-use                       ELIGIBLE 
+  27 debpalash/VoiceStudio                         rejected licence 'AGPL-3.0' not in the allowed list
+  28 sherlock-project/sherlock                     rejected code lines 1607 < 5000
+  29 Panniantong/Agent-Reach                       ELIGIBLE 
+  30 openai/whisper                                rejected code lines 3752 < 5000
+  31 D4Vinci/Scrapling                             ELIGIBLE 
+  32 pytorch/pytorch                               rejected licence 'NOASSERTION' not in the allowed list
+  33 fastapi/fastapi                               ELIGIBLE 
+  34 deepseek-ai/DeepSeek-V3                       rejected code lines 1185 < 5000; no LICENSE/LICENCE/COPYING file at the pinned SHA
+  35 karpathy/autoresearch                         rejected licence None not in the allowed list
+  36 hacksider/Deep-Live-Cam                       rejected licence 'AGPL-3.0' not in the allowed list
+  37 nvbn/thefuck                                  rejected inactive: last push 2024-07-19
+  38 vllm-project/vllm                             rejected repository size 397254 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  39 3b1b/manim                                    ELIGIBLE 
+  40 odysseus-dev/odysseus                         rejected licence 'AGPL-3.0' not in the allowed list
+  41 PaddlePaddle/PaddleOCR                        rejected repository size 1970859 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assum
+  42 home-assistant/core                           rejected repository size 958892 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  43 django/django                                 rejected repository size 285161 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  44 datawhalechina/hello-agents                   rejected licence 'NOASSERTION' not in the allowed list
+  45 unclecode/crawl4ai                            rejected repository size 152304 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  46 666ghj/MiroFish                               rejected licence 'AGPL-3.0' not in the allowed list
+  47 bregman-arie/devops-exercises                 rejected licence 'NOASSERTION' not in the allowed list
+  48 bytedance/deer-flow                           rejected repository size 114042 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  49 OpenMontageInc/OpenMontage                    rejected licence 'AGPL-3.0' not in the allowed list
+  50 fighting41love/funNLP                         rejected licence None not in the allowed list; inactive: last push 2024-05-10
+  51 opendatalab/MinerU                            rejected licence 'NOASSERTION' not in the allowed list
+File Inclusion/Files/phpinfolfi.py:187: SyntaxWarning: invalid escape sequence '\m'
+Server Side Request Forgery/Files/ip.py:53: SyntaxWarning: invalid escape sequence '\~'
+  52 swisskyrepo/PayloadsAllTheThings              rejected code lines 1437 < 5000
+  53 d2l-ai/d2l-zh                                 rejected inactive: last push 2024-07-30
+  54 Z4nzu/hackingtool                             ELIGIBLE 
+  55 hugohe3/ppt-master                            rejected repository size 141604 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  56 abi/screenshot-to-code                        ELIGIBLE 
+  57 rohitg00/ai-engineering-from-scratch          rejected repository size 200380 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  58 headroomlabs-ai/headroom                      rejected repository size 111567 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assump
+  59 shareAI-lab/learn-claude-code                 ELIGIBLE 
+  60 ComposioHQ/awesome-claude-skills              rejected licence None not in the allowed list

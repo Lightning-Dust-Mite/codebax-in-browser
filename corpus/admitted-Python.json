@@ -1,0 +1,335 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1",
+ "language": "Python",
+ "target": 40,
+ "last_rank_examined": 174,
+ "admitted": [
+  {
+   "rank": 7,
+   "id": 63476337,
+   "full_name": "TheAlgorithms/Python",
+   "pinned_sha": "30507bbe41397065728167fb09aa820f9fce8dc7",
+   "code_lines": 99636,
+   "root_commit": "2636f3c62f1a407b2996da6e3fe6fdc5d1ccd764"
+  },
+  {
+   "rank": 10,
+   "id": 888092115,
+   "full_name": "microsoft/markitdown",
+   "pinned_sha": "2b754d73edee2a26cca28f8cd2b7e6aef8da5e92",
+   "code_lines": 22519,
+   "root_commit": "f454a6d3c8012fcd1c2c82885d1add1e463bae7c"
+  },
+  {
+   "rank": 16,
+   "id": 1106996539,
+   "full_name": "nextlevelbuilder/ui-ux-pro-max-skill",
+   "pinned_sha": "1edeab8d34078fe4d785c80889de447ed1c9fa86",
+   "code_lines": 41819,
+   "root_commit": "ce4372c624a3dd79d64b7fa98b8be97ffae196cd"
+  },
+  {
+   "rank": 26,
+   "id": 881458615,
+   "full_name": "browser-use/browser-use",
+   "pinned_sha": "211fd14d6db10abbe843c2da8b567274776910f0",
+   "code_lines": 35013,
+   "root_commit": "eeb91764d18f716364b8167ee714494581c5e7ad"
+  },
+  {
+   "rank": 29,
+   "id": 1165277268,
+   "full_name": "Panniantong/Agent-Reach",
+   "pinned_sha": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+   "code_lines": 14775,
+   "root_commit": "ee2ad83b1206f439a0df2a22da0dcadc8bae783e"
+  },
+  {
+   "rank": 31,
+   "id": 872119017,
+   "full_name": "D4Vinci/Scrapling",
+   "pinned_sha": "0812bf13ba0461d3fc814f964ff7bc87e7e77f99",
+   "code_lines": 39795,
+   "root_commit": "ab0e2779f9c7ec5e5e0b0e445f533ff945d0deb4"
+  },
+  {
+   "rank": 33,
+   "id": 160919119,
+   "full_name": "fastapi/fastapi",
+   "pinned_sha": "7249dc22a18a6292dc784876fd2d9853cead2cf7",
+   "code_lines": 119735,
+   "root_commit": "406c092a3bf65bbd4405ce87611a7e0b9c0ae706"
+  },
+  {
+   "rank": 39,
+   "id": 32689863,
+   "full_name": "3b1b/manim",
+   "pinned_sha": "fafa083a4fb274bba9cabde0b6e2f50ba6da0622",
+   "code_lines": 24503,
+   "root_commit": "d5fbf1b3b4c7f4040f049ea683610eeae864618c"
+  },
+  {
+   "rank": 54,
+   "id": 254832799,
+   "full_name": "Z4nzu/hackingtool",
+   "pinned_sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "code_lines": 12953,
+   "root_commit": "b591e0cce479d3395064de2a7dacdecfa48d2ee2"
+  },
+  {
+   "rank": 56,
+   "id": 718741813,
+   "full_name": "abi/screenshot-to-code",
+   "pinned_sha": "f2e5bbdd1dd5d93c259548d9bccf54e2a5f06a30",
+   "code_lines": 19569,
+   "root_commit": "e8908ac78272f8228772eea6f3e53817b03fb548"
+  },
+  {
+   "rank": 59,
+   "id": 1010681419,
+   "full_name": "shareAI-lab/learn-claude-code",
+   "pinned_sha": "448c75bb596917ad196cc1fb7558f459c5c50fdd",
+   "code_lines": 23375,
+   "root_commit": "c6a27ef1d77c1e57523114ac4d15354751cdcc11"
+  },
+  {
+   "rank": 63,
+   "id": 1140843380,
+   "full_name": "mvanhorn/last30days-skill",
+   "pinned_sha": "d82c139d808e7bf707c77253cc3b90a040f3764a",
+   "code_lines": 119333,
+   "root_commit": "5ca4829be43eb2a4db5ff5fa4a3f65d6b9a93c40"
+  },
+  {
+   "rank": 64,
+   "id": 1032808806,
+   "full_name": "usestrix/strix",
+   "pinned_sha": "e458d8a76152c34f35965326cf484f7803be923f",
+   "code_lines": 80310,
+   "root_commit": "81ac98e8b97a3e941cf5c35388ca694f9e2a5558"
+  },
+  {
+   "rank": 67,
+   "id": 646410686,
+   "full_name": "hiyouga/LlamaFactory",
+   "pinned_sha": "c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db",
+   "code_lines": 56756,
+   "root_commit": "17024ebc1a41c83db110b7b2460b973ffb8ee977"
+  },
+  {
+   "rank": 73,
+   "id": 596892,
+   "full_name": "pallets/flask",
+   "pinned_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+   "code_lines": 15737,
+   "root_commit": "33850c0ebd23ae615e6823993d441f46d80b1ff0"
+  },
+  {
+   "rank": 76,
+   "id": 1185389803,
+   "full_name": "ai-job-search-dev/ai-job-search",
+   "pinned_sha": "98dbac6ef71d7c7353cd854695d2b393c4179a3e",
+   "code_lines": 22160,
+   "root_commit": "c66d599d7530ef6708aa107ffd2c3e0ed5af9478"
+  },
+  {
+   "rank": 83,
+   "id": 656099147,
+   "full_name": "mem0ai/mem0",
+   "pinned_sha": "cae3d8cda89437863e047a311688d7f44cceef60",
+   "code_lines": 115171,
+   "root_commit": "2b82ff695fd1596eb1d31bbb5210ef7ee46fca96"
+  },
+  {
+   "rank": 88,
+   "id": 529502,
+   "full_name": "scrapy/scrapy",
+   "pinned_sha": "d2052b866c35f036d00307b80208b47ba1f9aa6f",
+   "code_lines": 97924,
+   "root_commit": "5c13be380afe5829b456197c01a611d7f204b3a8"
+  },
+  {
+   "rank": 92,
+   "id": 896144595,
+   "full_name": "virattt/ai-hedge-fund",
+   "pinned_sha": "5c553b5222044f6a5527bd377b4104c50ee0ad28",
+   "code_lines": 19881,
+   "root_commit": "0c595638f5e3e2c6de0bfe6ca06773d7384cc3ea"
+  },
+  {
+   "rank": 95,
+   "id": 743230067,
+   "full_name": "bilibili/GPT-SoVITS",
+   "pinned_sha": "6d51ffceafbf240145619af4c92408a6e54b7924",
+   "code_lines": 42434,
+   "root_commit": "6e05506a853af1ec688cdbaa7304e7144a927f8c"
+  },
+  {
+   "rank": 105,
+   "id": 1075431749,
+   "full_name": "karpathy/nanochat",
+   "pinned_sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "code_lines": 6574,
+   "root_commit": "3a5e0bc50b123f37220f1ace6813f080455d19f3"
+  },
+  {
+   "rank": 113,
+   "id": 943934999,
+   "full_name": "FoundationAgents/OpenManus",
+   "pinned_sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "code_lines": 10531,
+   "root_commit": "d028e64a9898f39dacd3075323d29e82c2cdca2c"
+  },
+  {
+   "rank": 114,
+   "id": 668195240,
+   "full_name": "pathwaycom/serviette",
+   "pinned_sha": "53c6382ba8587b232cd9f3be5f316141b136b700",
+   "code_lines": 19155,
+   "root_commit": "e26f857c87238b9947381fab301fde451d380a41"
+  },
+  {
+   "rank": 116,
+   "id": 220809393,
+   "full_name": "Textualize/rich",
+   "pinned_sha": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "code_lines": 47865,
+   "root_commit": "7a5d8184e801ad3c6dce8e847b44e79bc45bc67e"
+  },
+  {
+   "rank": 121,
+   "id": 983345476,
+   "full_name": "Zie619/n8n-workflows",
+   "pinned_sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "code_lines": 6699,
+   "root_commit": "9f681d3dbd7cf34514dcbdb03ff0379cb718ccb2"
+  },
+  {
+   "rank": 126,
+   "id": 1219596233,
+   "full_name": "Yuan1z0825/nature-skills",
+   "pinned_sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+   "code_lines": 45966,
+   "root_commit": "521744850c6058fdc3b89cfa9400e067a5876827"
+  },
+  {
+   "rank": 127,
+   "id": 634224458,
+   "full_name": "AntonOsika/gpt-engineer",
+   "pinned_sha": "a90fcd543eedcc0ff2c34561bc0785d2ba83c47e",
+   "code_lines": 8971,
+   "root_commit": "f8f992098a1e8d01255b6a04da5c23b73a0cfc23"
+  },
+  {
+   "rank": 128,
+   "id": 1362490,
+   "full_name": "psf/requests",
+   "pinned_sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "code_lines": 10742,
+   "root_commit": "e7615cbc6b4af5985c4e0d4848a426e2d35f79c3"
+  },
+  {
+   "rank": 134,
+   "id": 287463830,
+   "full_name": "microsoft/qlib",
+   "pinned_sha": "54355232463878d2eebb91fe0ee5fa7fa1f5976c",
+   "code_lines": 64033,
+   "root_commit": "16cd2df192e1a25ac7a5558c2dd78e465911f22a"
+  },
+  {
+   "rank": 140,
+   "id": 1100776768,
+   "full_name": "anthropics/claude-plugins-official",
+   "pinned_sha": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+   "code_lines": 82513,
+   "root_commit": "4ca561fb8532594e7a5faef945e85096fcec0616"
+  },
+  {
+   "rank": 142,
+   "id": 819554665,
+   "full_name": "exo-explore/exo",
+   "pinned_sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+   "code_lines": 104622,
+   "root_commit": "a21f59ff459c62933832638df628e457030e4970"
+  },
+  {
+   "rank": 144,
+   "id": 1011567289,
+   "full_name": "shiyu-coder/Kronos",
+   "pinned_sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+   "code_lines": 8780,
+   "root_commit": "d2c2aae32ed22541fec9b54e6a7219e98447e7c2"
+  },
+  {
+   "rank": 148,
+   "id": 1092047360,
+   "full_name": "luongnv89/claude-howto",
+   "pinned_sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "code_lines": 10460,
+   "root_commit": "7db5ade777a983a86279b8d45d468a81531453df"
+  },
+  {
+   "rank": 151,
+   "id": 1222527844,
+   "full_name": "ifixai-ai/iFixAi",
+   "pinned_sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+   "code_lines": 143115,
+   "root_commit": "15d997eb92926439d34e846c456f5019913caeb6"
+  },
+  {
+   "rank": 152,
+   "id": 188700274,
+   "full_name": "9001/copyparty",
+   "pinned_sha": "a0a2d5211d7196c5fdc485a58b3e4fb94aa0b177",
+   "code_lines": 54562,
+   "root_commit": "764621e1f81ee4da248d40867520863bdbaf0aad"
+  },
+  {
+   "rank": 153,
+   "id": 519832,
+   "full_name": "mitmproxy/mitmproxy",
+   "pinned_sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "code_lines": 81441,
+   "root_commit": "cb0e3287090786fad566feb67ac07b8ef361b2c3"
+  },
+  {
+   "rank": 164,
+   "id": 1057664813,
+   "full_name": "OpenBMB/VoxCPM",
+   "pinned_sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "code_lines": 11427,
+   "root_commit": "272b8ffbf660b0cfd07e20fdef538f335a4f92ca"
+  },
+  {
+   "rank": 169,
+   "id": 1025856648,
+   "full_name": "wshobson/agents",
+   "pinned_sha": "c96b5f6552dba32e4492307493ee613581430715",
+   "code_lines": 20237,
+   "root_commit": "3e410e11567c5184af65336ae17910a5b3851f33"
+  },
+  {
+   "rank": 171,
+   "id": 237791077,
+   "full_name": "mingrammer/diagrams",
+   "pinned_sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "code_lines": 9017,
+   "root_commit": "b384b723b38183efc5f3b9681d1361f74216d573"
+  },
+  {
+   "rank": 174,
+   "id": 125266328,
+   "full_name": "psf/black",
+   "pinned_sha": "70fef343170b74d2984c372f4ec221c4fe6c859e",
+   "code_lines": 135508,
+   "root_commit": "e74117f172e29e8a980e2c9de929ad50d3769150"
+  }
+ ],
+ "skipped_shared_root": [
+  {
+   "rank": 167,
+   "full_name": "ManimCommunity/manim",
+   "root_commit": "d5fbf1b3b4c7f4040f049ea683610eeae864618c"
+  }
+ ]
+}

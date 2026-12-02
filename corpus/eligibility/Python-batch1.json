@@ -1,0 +1,963 @@
+{
+ "protocol": "docs/corpus/PROTOCOL.md v1 step 3",
+ "language": "Python",
+ "date": "2026-12-02",
+ "scc_version": "scc version 3.1.0",
+ "ranking_file": "corpus/candidates/ranking-Python.json",
+ "start": 0,
+ "count": 60,
+ "results": [
+  {
+   "rank": 1,
+   "id": 54346799,
+   "full_name": "public-apis/public-apis",
+   "stars": 502483,
+   "size_kb": 20298,
+   "pinned_sha": "471427e76857d584a8e4ee5aaaa74105d4b6ca25",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1008,
+   "files_counted": 6,
+   "parsed": 6,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1008 < 5000"
+   ]
+  },
+  {
+   "rank": 2,
+   "id": 13491895,
+   "full_name": "EbookFoundation/free-programming-books",
+   "stars": 402982,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'CC-BY-4.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 3,
+   "id": 83222441,
+   "full_name": "donnemartin/system-design-primer",
+   "stars": 379992,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 4,
+   "id": 21289110,
+   "full_name": "vinta/awesome-python",
+   "stars": 338459,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 5,
+   "id": 88011908,
+   "full_name": "practical-tutorials/project-based-learning",
+   "stars": 290842,
+   "size_kb": 475,
+   "pinned_sha": "d5481a6234a87c328beea13df74b486cdf13ac88",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1104,
+   "files_counted": 1,
+   "parsed": 1,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1104 < 5000"
+   ]
+  },
+  {
+   "rank": 6,
+   "id": 1024554267,
+   "full_name": "NousResearch/hermes-agent",
+   "stars": 267576,
+   "size_kb": 1585935,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1585935 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 7,
+   "id": 63476337,
+   "full_name": "TheAlgorithms/Python",
+   "stars": 226597,
+   "size_kb": 18385,
+   "pinned_sha": "30507bbe41397065728167fb09aa820f9fce8dc7",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 99636,
+   "files_counted": 1608,
+   "parsed": 1587,
+   "parse_rate": 0.9869,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [
+    "matrix/median_matrix.py",
+    "sorts/bucket_sort.py",
+    "maths/greatest_common_divisor.py",
+    "web_programming/crypto_price_tracker.py",
+    "web_programming/instagram_crawler.py",
+    "divide_and_conquer/convex_hull.py",
+    "digital_image_processing/filters/local_binary_pattern.py",
+    "web_programming/fetch_well_rx_price.py",
+    "dynamic_programming/catalan_numbers.py",
+    "data_compression/huffman.py"
+   ],
+   "root_commit": "2636f3c62f1a407b2996da6e3fe6fdc5d1ccd764",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 8,
+   "id": 307260205,
+   "full_name": "yt-dlp/yt-dlp",
+   "stars": 212238,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'Unlicense' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 9,
+   "id": 1061953414,
+   "full_name": "anthropics/skills",
+   "stars": 203345,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 10,
+   "id": 888092115,
+   "full_name": "microsoft/markitdown",
+   "stars": 199347,
+   "size_kb": 6165,
+   "pinned_sha": "2b754d73edee2a26cca28f8cd2b7e6aef8da5e92",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 22519,
+   "files_counted": 95,
+   "parsed": 95,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "packages/markitdown/tests/test_files/**",
+    "packages/markitdown-sample-plugin/tests/test_files/**"
+   ],
+   "unparsed_sample": [],
+   "root_commit": "f454a6d3c8012fcd1c2c82885d1add1e463bae7c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 11,
+   "id": 58028038,
+   "full_name": "521xueweihan/HelloGitHub",
+   "stars": 192432,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 12,
+   "id": 614765452,
+   "full_name": "Significant-Gravitas/AutoGPT",
+   "stars": 188251,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 13,
+   "id": 155220641,
+   "full_name": "huggingface/transformers",
+   "stars": 169497,
+   "size_kb": 586524,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 586524 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 14,
+   "id": 527591471,
+   "full_name": "AUTOMATIC1111/stable-diffusion-webui",
+   "stars": 165417,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 15,
+   "id": 626805178,
+   "full_name": "langgenius/dify",
+   "stars": 162262,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 16,
+   "id": 1106996539,
+   "full_name": "nextlevelbuilder/ui-ux-pro-max-skill",
+   "stars": 157073,
+   "size_kb": 9140,
+   "pinned_sha": "1edeab8d34078fe4d785c80889de447ed1c9fa86",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 41819,
+   "files_counted": 148,
+   "parsed": 148,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "ce4372c624a3dd79d64b7fa98b8be97ffae196cd",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 17,
+   "id": 599320067,
+   "full_name": "langflow-ai/langflow",
+   "stars": 157058,
+   "size_kb": 1785635,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1785635 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 18,
+   "id": 1200597263,
+   "full_name": "Graphify-Labs/graphify",
+   "stars": 155971,
+   "size_kb": 39003,
+   "pinned_sha": "d249de367088771edfe9acbc9613583899cafc89",
+   "default_branch": "v8",
+   "pinned_on": "2026-12-02",
+   "code_lines": 281873,
+   "files_counted": 801,
+   "parsed": 801,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "worked/**/*.html",
+    "graphify-out/**/*.html"
+   ],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 281873 > 150000"
+   ]
+  },
+  {
+   "rank": 19,
+   "id": 1042367133,
+   "full_name": "github/spec-kit",
+   "stars": 153367,
+   "size_kb": 24045,
+   "pinned_sha": "eab9f1649e25a3c73bbe3e58d4de6028c5875daf",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 278868,
+   "files_counted": 731,
+   "parsed": 731,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    ".github/workflows/*.lock.yml",
+    ".github/workflows/*.lock.yml"
+   ],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 278868 > 150000"
+   ]
+  },
+  {
+   "rank": 20,
+   "id": 552661142,
+   "full_name": "langchain-ai/langchain",
+   "stars": 150262,
+   "size_kb": 643779,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 643779 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 21,
+   "id": 589831718,
+   "full_name": "Comfy-Org/ComfyUI",
+   "stars": 149556,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'GPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 22,
+   "id": 770153867,
+   "full_name": "harry0703/MoneyPrinterTurbo",
+   "stars": 147154,
+   "size_kb": 542407,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 542407 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 23,
+   "id": 793375104,
+   "full_name": "Shubhamsaboo/awesome-llm-apps",
+   "stars": 146528,
+   "size_kb": 222644,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 222644 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 24,
+   "id": 1039520,
+   "full_name": "ytdl-org/youtube-dl",
+   "stars": 141718,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'Unlicense' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 25,
+   "id": 561730219,
+   "full_name": "krahets/hello-algo",
+   "stars": 132906,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 26,
+   "id": 881458615,
+   "full_name": "browser-use/browser-use",
+   "stars": 122520,
+   "size_kb": 43613,
+   "pinned_sha": "211fd14d6db10abbe843c2da8b567274776910f0",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 35013,
+   "files_counted": 76,
+   "parsed": 76,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "eeb91764d18f716364b8167ee714494581c5e7ad",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 27,
+   "id": 1206390571,
+   "full_name": "debpalash/VoiceStudio",
+   "stars": 121503,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 28,
+   "id": 162998479,
+   "full_name": "sherlock-project/sherlock",
+   "stars": 120134,
+   "size_kb": 19110,
+   "pinned_sha": "c588d7c8b476df9f9c84912a05d1430fb8cdcdae",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1607,
+   "files_counted": 17,
+   "parsed": 17,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1607 < 5000"
+   ]
+  },
+  {
+   "rank": 29,
+   "id": 1165277268,
+   "full_name": "Panniantong/Agent-Reach",
+   "stars": 116526,
+   "size_kb": 3357,
+   "pinned_sha": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 14775,
+   "files_counted": 89,
+   "parsed": 89,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "ee2ad83b1206f439a0df2a22da0dcadc8bae783e",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 30,
+   "id": 537603333,
+   "full_name": "openai/whisper",
+   "stars": 113948,
+   "size_kb": 12797,
+   "pinned_sha": "86098128c0b4f24f0e2aa2994de830614b474227",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 3752,
+   "files_counted": 20,
+   "parsed": 20,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [
+    "*.ipynb"
+   ],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 3752 < 5000"
+   ]
+  },
+  {
+   "rank": 31,
+   "id": 872119017,
+   "full_name": "D4Vinci/Scrapling",
+   "stars": 107530,
+   "size_kb": 17865,
+   "pinned_sha": "0812bf13ba0461d3fc814f964ff7bc87e7e77f99",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 39795,
+   "files_counted": 174,
+   "parsed": 174,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "ab0e2779f9c7ec5e5e0b0e445f533ff945d0deb4",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 32,
+   "id": 65600975,
+   "full_name": "pytorch/pytorch",
+   "stars": 105880,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 33,
+   "id": 160919119,
+   "full_name": "fastapi/fastapi",
+   "stars": 105168,
+   "size_kb": 61465,
+   "pinned_sha": "7249dc22a18a6292dc784876fd2d9853cead2cf7",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 119735,
+   "files_counted": 1233,
+   "parsed": 1233,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "406c092a3bf65bbd4405ce87611a7e0b9c0ae706",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 34,
+   "id": 908531752,
+   "full_name": "deepseek-ai/DeepSeek-V3",
+   "stars": 104947,
+   "size_kb": 1768,
+   "pinned_sha": "9b4e9788e4a3a731f7567338ed15d3ec549ce03b",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1185,
+   "files_counted": 5,
+   "parsed": 5,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1185 < 5000",
+    "no LICENSE/LICENCE/COPYING file at the pinned SHA"
+   ]
+  },
+  {
+   "rank": 35,
+   "id": 1174820787,
+   "full_name": "karpathy/autoresearch",
+   "stars": 100913,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  },
+  {
+   "rank": 36,
+   "id": 695864515,
+   "full_name": "hacksider/Deep-Live-Cam",
+   "stars": 99068,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 37,
+   "id": 33614304,
+   "full_name": "nvbn/thefuck",
+   "stars": 98024,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-07-19"
+   ]
+  },
+  {
+   "rank": 38,
+   "id": 599547518,
+   "full_name": "vllm-project/vllm",
+   "stars": 97995,
+   "size_kb": 397254,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 397254 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 39,
+   "id": 32689863,
+   "full_name": "3b1b/manim",
+   "stars": 97166,
+   "size_kb": 77331,
+   "pinned_sha": "fafa083a4fb274bba9cabde0b6e2f50ba6da0622",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 24503,
+   "files_counted": 116,
+   "parsed": 116,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE.md"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "d5fbf1b3b4c7f4040f049ea683610eeae864618c",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 40,
+   "id": 1255180606,
+   "full_name": "odysseus-dev/odysseus",
+   "stars": 96110,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 41,
+   "id": 262296122,
+   "full_name": "PaddlePaddle/PaddleOCR",
+   "stars": 93593,
+   "size_kb": 1970859,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 1970859 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 42,
+   "id": 12888993,
+   "full_name": "home-assistant/core",
+   "stars": 92652,
+   "size_kb": 958892,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 958892 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 43,
+   "id": 4164482,
+   "full_name": "django/django",
+   "stars": 91873,
+   "size_kb": 285161,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 285161 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 44,
+   "id": 1052050442,
+   "full_name": "datawhalechina/hello-agents",
+   "stars": 88412,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 45,
+   "id": 798201435,
+   "full_name": "unclecode/crawl4ai",
+   "stars": 88338,
+   "size_kb": 152304,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 152304 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 46,
+   "id": 1104332987,
+   "full_name": "666ghj/MiroFish",
+   "stars": 87313,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 47,
+   "id": 212639071,
+   "full_name": "bregman-arie/devops-exercises",
+   "stars": 87044,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 48,
+   "id": 979115477,
+   "full_name": "bytedance/deer-flow",
+   "stars": 86045,
+   "size_kb": 114042,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 114042 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 49,
+   "id": 1195360525,
+   "full_name": "OpenMontageInc/OpenMontage",
+   "stars": 84948,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'AGPL-3.0' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 50,
+   "id": 145553672,
+   "full_name": "fighting41love/funNLP",
+   "stars": 84850,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list",
+    "inactive: last push 2024-05-10"
+   ]
+  },
+  {
+   "rank": 51,
+   "id": 765083837,
+   "full_name": "opendatalab/MinerU",
+   "stars": 84607,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence 'NOASSERTION' not in the allowed list"
+   ]
+  },
+  {
+   "rank": 52,
+   "id": 71220757,
+   "full_name": "swisskyrepo/PayloadsAllTheThings",
+   "stars": 83134,
+   "size_kb": 23349,
+   "pinned_sha": "08ea40e77db3f42ef8f20c65196f3936a19b6c86",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 1437,
+   "files_counted": 10,
+   "parsed": 10,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "eligible": false,
+   "stage": "measured",
+   "reasons": [
+    "code lines 1437 < 5000"
+   ]
+  },
+  {
+   "rank": 53,
+   "id": 101138315,
+   "full_name": "d2l-ai/d2l-zh",
+   "stars": 82858,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "inactive: last push 2024-07-30"
+   ]
+  },
+  {
+   "rank": 54,
+   "id": 254832799,
+   "full_name": "Z4nzu/hackingtool",
+   "stars": 82314,
+   "size_kb": 6644,
+   "pinned_sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "default_branch": "master",
+   "pinned_on": "2026-12-02",
+   "code_lines": 12953,
+   "files_counted": 122,
+   "parsed": 122,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "b591e0cce479d3395064de2a7dacdecfa48d2ee2",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 55,
+   "id": 1113573066,
+   "full_name": "hugohe3/ppt-master",
+   "stars": 81800,
+   "size_kb": 141604,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 141604 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 56,
+   "id": 718741813,
+   "full_name": "abi/screenshot-to-code",
+   "stars": 81541,
+   "size_kb": 11072,
+   "pinned_sha": "f2e5bbdd1dd5d93c259548d9bccf54e2a5f06a30",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19569,
+   "files_counted": 135,
+   "parsed": 135,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "e8908ac78272f8228772eea6f3e53817b03fb548",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 57,
+   "id": 1185590488,
+   "full_name": "rohitg00/ai-engineering-from-scratch",
+   "stars": 81383,
+   "size_kb": 200380,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 200380 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 58,
+   "id": 1129940957,
+   "full_name": "headroomlabs-ai/headroom",
+   "stars": 81292,
+   "size_kb": 111567,
+   "eligible": false,
+   "stage": "unmeasured",
+   "reasons": [
+    "repository size 111567 KB > 100000 KB cap (not downloaded; exceeds the LOC bound by assumption)"
+   ]
+  },
+  {
+   "rank": 59,
+   "id": 1010681419,
+   "full_name": "shareAI-lab/learn-claude-code",
+   "stars": 81206,
+   "size_kb": 6669,
+   "pinned_sha": "448c75bb596917ad196cc1fb7558f459c5c50fdd",
+   "default_branch": "main",
+   "pinned_on": "2026-12-02",
+   "code_lines": 23375,
+   "files_counted": 57,
+   "parsed": 57,
+   "parse_rate": 1.0,
+   "parse_tool": "python 3.12.14",
+   "license_files": [
+    "LICENSE"
+   ],
+   "gitattributes_patterns": [],
+   "unparsed_sample": [],
+   "root_commit": "c6a27ef1d77c1e57523114ac4d15354751cdcc11",
+   "eligible": true,
+   "stage": "measured",
+   "reasons": []
+  },
+  {
+   "rank": 60,
+   "id": 1078079172,
+   "full_name": "ComposioHQ/awesome-claude-skills",
+   "stars": 80815,
+   "eligible": false,
+   "stage": "prefilter",
+   "reasons": [
+    "licence None not in the allowed list"
+   ]
+  }
+ ]
+}
