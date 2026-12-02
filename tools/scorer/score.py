@@ -21,6 +21,7 @@ Scoring rules (each exists to stop a way of looking better than the analyzer is)
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 SPLITS = {"dev", "heldout"}
 
@@ -63,8 +64,9 @@ def _candidates(pred):
     return list(dict.fromkeys(pred))  # dedupe, keep order
 
 
-def score_symbol(root: Path, sym: dict, res: dict) -> dict:
-    c = dict.fromkeys(COUNTERS, 0)
+def score_symbol(root: Path, sym: dict, res: dict) -> tuple[dict[str, int], dict[str, Any]]:
+    """Counters for one symbol plus the per-symbol detail (wrong definitions, reference false positives/negatives)."""
+    c: dict[str, int] = {k: 0 for k in COUNTERS}
     d = resolve(root, sym["def"])
     ok_defs = {d} | {resolve(root, a) for a in sym.get("def_alternatives", [])}
     optional = {resolve(root, r) for r in sym.get("optional_refs", [])}
@@ -102,39 +104,40 @@ def score_symbol(root: Path, sym: dict, res: dict) -> dict:
         c["ref_fp"] += len(got - want)
         c["ref_fn"] += len(want - got)
         fp, fn = sorted(got - want), sorted(want - got)
-    c["detail"] = {"wrong_defs": wrong, "false_positives": fp, "false_negatives": fn}
-    return c
+    detail = {"wrong_defs": wrong, "false_positives": fp, "false_negatives": fn}
+    return c, detail
 
 
 def _ratio(num, den):
     return num / den if den else None
 
 
-def score(root: Path, labels: dict, results: dict, split: str | None = None, lang: str | None = None) -> dict:
+def score(root: Path, labels: dict, results: dict, split: str | None = None, lang: str | None = None) -> dict[str, Any]:
     validate_labels(root, labels)
     if split is not None and split not in SPLITS:
         raise ValueError(f"unknown split {split!r}")
-    total = dict.fromkeys(COUNTERS, 0)
+    total: dict[str, int] = {k: 0 for k in COUNTERS}
     per_symbol = {}
     for sym in labels["symbols"]:
         if split and sym["split"] != split:
             continue
         if lang and sym["lang"] != lang:
             continue
-        c = score_symbol(root, sym, results.get(sym["id"], {}))
-        per_symbol[sym["id"]] = c.pop("detail") | {k: v for k, v in c.items() if v}
+        c, detail = score_symbol(root, sym, results.get(sym["id"], {}))
+        per_symbol[sym["id"]] = detail | {k: v for k, v in c.items() if v}
         for k in COUNTERS:
             total[k] += c[k]
+    result: dict[str, Any] = dict(total)
     answered = total["def_correct"] + total["def_wrong"]
     tp, fp, fn = total["ref_tp"], total["ref_fp"], total["ref_fn"]
-    total["def_precision"] = _ratio(total["def_correct"], answered)
-    total["def_coverage"] = _ratio(answered, total["def_total"])
-    total["ref_precision"] = _ratio(tp, tp + fp)
-    total["ref_recall"] = _ratio(tp, tp + fn)
+    result["def_precision"] = _ratio(total["def_correct"], answered)
+    result["def_coverage"] = _ratio(answered, total["def_total"])
+    result["ref_precision"] = _ratio(tp, tp + fp)
+    result["ref_recall"] = _ratio(tp, tp + fn)
     # A null ratio means "no answers": never treat it as a pass.
-    total["status"] = {k: ("NO_ANSWERS" if total[k] is None else "OK") for k in ("def_precision", "ref_precision", "ref_recall")}
-    total["per_symbol"] = per_symbol
-    return total
+    result["status"] = {k: ("NO_ANSWERS" if result[k] is None else "OK") for k in ("def_precision", "ref_precision", "ref_recall")}
+    result["per_symbol"] = per_symbol
+    return result
 
 
 if __name__ == "__main__":
