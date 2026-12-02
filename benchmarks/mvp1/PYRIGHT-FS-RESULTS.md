@@ -53,6 +53,7 @@ python3 -I benchmarks/mvp1/pyright-fs/summarize.py <out dir>
 Native dirs: 1.1.414 = `py-eval/lib/python3.12/site-packages/pyright/dist`; control = `rspack build -c rspack.config.js --mode production --output-path ...` plus copied `langserver.index.js`/`package.json` and `dist` symlink.
 
 ## Not verified / caveats
+- Provenance hygiene: the raw `summary.json` files recorded an absolute home-directory prefix in `browserDist`; the prefix was replaced by `~` before commit (no other byte of the raw results was changed).
 - Accuracy vs ground truth (step 3), organic multi-edit/incremental behaviour, didOpen-less workspace discovery, `pyright-internal` config files from repos, Windows/Linux platform behavior, large repos (largest 272 files), index-build time, offscreen-document memory, the wasm-unsafe-eval/CSP question, extension integration.
 - A harness bug found and fixed mid-spike: native was initially given the browser's virtual root URI (it then failed to resolve local imports); results above are from after the fix. Earlier smoke numbers are discarded.
 - Cause labels for differences are heuristics from result paths/hashes; causes 1 and 3 were not confirmed by rebuilding with the stubs or with a matching typeshed.
