@@ -30,7 +30,14 @@ export type Refusal = { ok: false; reason: "unverified" | "ambiguous-ref" | "ref
 
 const SHA = /^[0-9a-f]{40}$/;
 
-/** Bind a route to the commit it really denotes, or refuse. */
+/**
+ * Bind a route to the commit it really denotes, or refuse.
+ *
+ * Caller contract (CIB-26, the service worker): for a branch URL the resolution MUST carry the LONGEST branch name that is a
+ * prefix of `refAndPath` (`feature/x` over `feature` when both exist) and its tip SHA from the repository API. This function
+ * only checks that the name is a path-segment prefix; it cannot tell which of several matching branches is the real one, and
+ * it trusts the name and SHA it is given. Bind the wrong branch and the wrong commit is answered: test that in the SW.
+ */
 export function identifyCommit(route: BlobRoute, resolution: RefResolution): ({ ok: true } & CommitIdentity) | Refusal {
   if (resolution.kind === "missing") return { ok: false, reason: "missing" };
   if (!SHA.test(resolution.sha)) return { ok: false, reason: "unverified" };
@@ -48,14 +55,33 @@ export function identifyCommit(route: BlobRoute, resolution: RefResolution): ({ 
   return { ok: true, sha: resolution.sha, path, branch: name };
 }
 
-export type KeyField = "host" | "repoId" | "sha" | "configFingerprint" | "analyzer" | "schemaVersion";
+export type KeyField = "key" | "host" | "repoId" | "sha" | "configFingerprint" | "analyzer" | "schemaVersion";
 export type ShardVerdict =
   | { ok: true }
   /** `refuse`: the shard describes another snapshot and must never answer. `reindex`: same source, stale tooling. */
   | { ok: false; action: "refuse" | "reindex"; mismatched: KeyField[] };
 
-/** May a shard stored under `stored` answer a query for the snapshot `wanted`? Exact equality on every field. */
+/** A key is well formed when every field is usable as an identity (checked at runtime: the types only constrain callers). */
+export function isWellFormedKey(key: SnapshotKey): boolean {
+  return (
+    (key.host as string) === "github.com" &&
+    Number.isSafeInteger(key.repoId) &&
+    key.repoId > 0 &&
+    SHA.test(key.sha) &&
+    key.configFingerprint !== "" &&
+    key.analyzer.id !== "" &&
+    key.analyzer.version !== "" &&
+    Number.isSafeInteger(key.schemaVersion) &&
+    key.schemaVersion >= 0
+  );
+}
+
+/**
+ * May a shard stored under `stored` answer a query for the snapshot `wanted`? Exact equality on every field. A malformed key
+ * on either side never answers (fail closed), so NaN ids, short or upper-case SHAs and empty fingerprints cannot match.
+ */
 export function checkShard(wanted: SnapshotKey, stored: SnapshotKey): ShardVerdict {
+  if (!isWellFormedKey(wanted) || !isWellFormedKey(stored)) return { ok: false, action: "refuse", mismatched: ["key"] };
   const mismatched: KeyField[] = [];
   if (wanted.host !== stored.host) mismatched.push("host");
   if (wanted.repoId !== stored.repoId) mismatched.push("repoId");
