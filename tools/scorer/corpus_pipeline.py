@@ -111,9 +111,7 @@ def make_packet(rf: RepoFrame, frame_id: str, seed: int, sha: str, tree_hash: st
     )
 
 
-def run(
-    split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "dev", ts_module_dir: Path | None = None
-) -> dict[str, Any]:
+def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "dev", ts_module_dir: Path | None = None) -> dict[str, Any]:
     if split != "dev":
         raise PermissionError("heldout frame counting is a heldout read: write A6 and a reuse-log entry first")
     spec = json.loads(split_path.read_text(encoding="utf-8"))

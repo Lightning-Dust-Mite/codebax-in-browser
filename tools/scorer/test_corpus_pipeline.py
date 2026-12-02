@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +89,32 @@ class Pipeline(unittest.TestCase):
             run(Path("x"), Path("y"), Path("z"), 5, split="heldout")
         with self.assertRaises(PermissionError):
             RepoFrame(self.root, sorted(SRC), "o/r", "heldout")
+
+
+class TypeScriptFrame(unittest.TestCase):
+    TS_DIR = os.environ.get("TS_MODULE_DIR")
+    SRC = {"a.ts": "export function f(x: number) { return x; }\n", "b.ts": "import { f } from './a';\nf(1);\nf(2);\n"}
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        for rel, text in self.SRC.items():
+            (self.root / rel).write_text(text, encoding="utf-8")
+
+    def test_typescript_frame_requires_a_module_dir(self) -> None:
+        with self.assertRaises(ValueError):
+            RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "TypeScript")
+
+    @unittest.skipIf(TS_DIR is None, "TS_MODULE_DIR not set: NOT_RUN (needs a TypeScript 5.x install outside the repository)")
+    def test_typescript_frame_has_entries_candidates_and_a_blind_packet(self) -> None:
+        rf = RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "TypeScript", Path(self.TS_DIR or "."))
+        self.assertIsNone(rf.graph)
+        f = next(e for e in rf.entries if e["sym_id"].startswith("o/r|a.ts:") and e["k"] >= 2)
+        self.assertEqual(rf.candidates(f["sym_id"])["alias_sites"], 0)
+        text = json.dumps(make_packet(rf, f["sym_id"], 7, "a" * 40, "t" * 64))
+        for forbidden in ("stratum", '"pi"', "inclusion"):
+            self.assertNotIn(forbidden, text)
 
 
 class EndToEnd(unittest.TestCase):
