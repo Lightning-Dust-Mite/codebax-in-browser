@@ -1,7 +1,7 @@
 """Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
 
-Python facts come from the standard library, TypeScript facts from the `ts_facts` extractor (TS_MODULE_DIR, no alias closure yet:
-`graph` is None for TypeScript). Packet generation and `run` work on the
+Python facts come from the standard library, TypeScript facts from the `ts_facts` extractor (TS_MODULE_DIR; TypeScript alias closure follows
+relative module specifiers only, not `tsconfig` paths or packages). Packet generation and `run` work on the
 DEV split only and refuse `heldout`. `frame_counts` (CLI `--count-only`) also counts a heldout frame, returning aggregates only, and
 needs a named amendment (`--authorised-by`); `RepoFrame` accepts heldout only with the same name. Counting a heldout frame is a
 heldout read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from corpus_candidates import ImportGraph, RepoIndex, candidate_sites, packet
+from corpus_candidates import ImportGraph, RepoIndex, candidate_sites, packet, resolve_ts_module
 from corpus_classify import classify_all
 from corpus_eligibility import is_excluded, parse_gitattributes
 from corpus_fetch import cache_tree, default_cache, kept_files, tree_hash
@@ -67,6 +67,9 @@ class RepoFrame:
             if ts_module_dir is None:
                 raise ValueError("TypeScript frames need ts_module_dir (a TypeScript 5.x node_modules)")
             self.facts = ts_repo_facts(root, self.files, ts_module_dir)
+            self.graph = ImportGraph(
+                self.facts.get("imports", []), self.files, lambda files, importer, spec, _level: resolve_ts_module(files, importer, spec)
+            )
         elif language == "Python":
             self.facts = py_facts(root, self.files)
             imports = []

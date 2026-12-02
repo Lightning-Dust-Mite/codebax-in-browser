@@ -110,7 +110,7 @@ class Pipeline(unittest.TestCase):
 
 class TypeScriptFrame(unittest.TestCase):
     TS_DIR = os.environ.get("TS_MODULE_DIR")
-    SRC = {"a.ts": "export function f(x: number) { return x; }\n", "b.ts": "import { f } from './a';\nf(1);\nf(2);\n"}
+    SRC = {"a.ts": "export function f(x: number) { return x; }\n", "b.ts": "import { f as g } from './a';\ng(1);\ng(2);\n"}
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -132,9 +132,9 @@ class TypeScriptFrame(unittest.TestCase):
     @unittest.skipIf(TS_DIR is None, "TS_MODULE_DIR not set: NOT_RUN (needs a TypeScript 5.x install outside the repository)")
     def test_typescript_frame_has_entries_candidates_and_a_blind_packet(self) -> None:
         rf = RepoFrame(self.root, sorted(self.SRC), "o/r", "dev", "TypeScript", Path(self.TS_DIR or "."))
-        self.assertIsNone(rf.graph)
+        self.assertIsNotNone(rf.graph)
         f = next(e for e in rf.entries if e["sym_id"].startswith("o/r|a.ts:") and e["k"] >= 2)
-        self.assertEqual(rf.candidates(f["sym_id"])["alias_sites"], 0)
+        self.assertEqual(rf.candidates(f["sym_id"])["alias_sites"], 3)  # `g` in the import specifier and its two calls
         text = json.dumps(make_packet(rf, f["sym_id"], 7, "a" * 40, "t" * 64))
         for forbidden in ("stratum", '"pi"', "inclusion", "kind", "flags", "scope"):
             self.assertNotIn(forbidden, text)
