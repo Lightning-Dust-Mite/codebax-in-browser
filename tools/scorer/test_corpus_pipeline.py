@@ -2,8 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from corpus_classify import classify_all
 from corpus_pipeline import FRAME_EXCLUDED_STRATA, RepoFrame, make_packet, run, screen_files
 
 SRC = {
@@ -59,11 +59,16 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(before, make_packet(rf, entry["sym_id"], 7, "a" * 40, "t" * 64))
 
     def test_type_level_declarations_are_dropped_from_the_frame_and_counted(self) -> None:
-        (self.root / "ty.py").write_text("T = 1\n", encoding="utf-8")
-        rf = RepoFrame(self.root, sorted([*SRC, "ty.py"]), "o/r", "dev")
+        # The Python extractor never emits `type_level` (only the TypeScript one does), so force the stratum for one declaration.
+        base = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
+        victim = base.facts["decls"][0]["sym_id"]
+        forced = {**base.strata, victim: "type_level"}
+        with mock.patch("corpus_pipeline.classify_all", return_value=forced):
+            rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
         self.assertEqual(FRAME_EXCLUDED_STRATA, {"type_level"})
-        rf.strata = {**rf.strata, next(iter(rf.strata)): "type_level"}
-        self.assertEqual(classify_all(rf.facts["decls"], rf.facts["sites"]).keys(), rf.strata.keys())
+        self.assertEqual(rf.dropped, 1)
+        self.assertNotIn(f"o/r|{victim}", [e["sym_id"] for e in rf.entries])
+        self.assertEqual(len(rf.entries), len(base.entries) - 1)
 
     def test_missing_or_empty_tree_is_an_error_not_a_smaller_frame(self) -> None:
         with self.assertRaises(FileNotFoundError):
