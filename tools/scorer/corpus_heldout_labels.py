@@ -36,17 +36,22 @@ def merge_packet(
         else:
             final[site] = third["labels"][site]
             resolved_by_third.append(site)
+    listed = _union(passes, "def_alternatives")
+    alternatives = [site for site in listed if final[site] == "not_target"]
+    conflicts = [site for site in listed if final[site] != "not_target"]
     record: dict[str, Any] = {
         "packet_id": packet["packet_id"],
         "repo": packet["repo"],
         "sha": packet["sha"],
         "def": {k: packet["def"][k] for k in ("file", "line", "col_cp", "token")},
         "labels": final,
-        "def_alternatives": _union(passes, "def_alternatives"),
+        "def_alternatives": alternatives,
         "undecidable": _union(passes, "undecidable"),
         "constructor_sites": _union(passes, "constructor_sites"),
         "passes": 1 + (second is not None) + (third is not None),
     }
+    if conflicts:
+        record["def_alternatives_conflicts"] = {site: final[site] for site in conflicts}
     if resolved_by_third:
         record["resolved_by_third_pass"] = {
             site: {"first": first["labels"][site], "second": (second or {})["labels"][site], "third": final[site]}
