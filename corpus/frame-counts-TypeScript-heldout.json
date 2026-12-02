@@ -1,0 +1,325 @@
+{
+ "language": "TypeScript",
+ "split": "heldout",
+ "authorised_by": "A6",
+ "frame_symbols": 170214,
+ "repos_in_frame": 20,
+ "excluded": {
+  "symbols": 25926,
+  "symbol_share": 0.13218109513612725,
+  "high_fanout_symbols": 22419,
+  "high_fanout_site_share": 0.9354441457900567
+ },
+ "per_repo": {
+  "TauricResearch/TradingAgents": {
+   "files": 176,
+   "excluded_files": 0,
+   "declarations": 27185,
+   "dropped_by_frame_rule": 9667,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1705,
+    "object_property": 7109,
+    "type_level": 853
+   },
+   "entries": 17518,
+   "unparsed": 0
+  },
+  "OpenCut-app/OpenCut": {
+   "files": 67,
+   "excluded_files": 0,
+   "declarations": 2182,
+   "dropped_by_frame_rule": 682,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 328,
+    "object_property": 349,
+    "type_level": 5
+   },
+   "entries": 1500,
+   "unparsed": 0
+  },
+  "Egonex-AI/Understand-Anything": {
+   "files": 270,
+   "excluded_files": 1,
+   "declarations": 22610,
+   "dropped_by_frame_rule": 11099,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 1297,
+    "object_property": 9721,
+    "type_level": 81
+   },
+   "entries": 11511,
+   "unparsed": 0
+  },
+  "ChatGPTNextWeb/NextChat": {
+   "files": 185,
+   "excluded_files": 1,
+   "declarations": 20738,
+   "dropped_by_frame_rule": 14053,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 1715,
+    "object_property": 12222,
+    "type_level": 114
+   },
+   "entries": 6685,
+   "unparsed": 0
+  },
+  "coder/code-server": {
+   "files": 89,
+   "excluded_files": 1,
+   "declarations": 4208,
+   "dropped_by_frame_rule": 1770,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 2,
+    "imported": 625,
+    "object_property": 1114,
+    "type_level": 29
+   },
+   "entries": 2438,
+   "unparsed": 0
+  },
+  "Fission-AI/OpenSpec": {
+   "files": 520,
+   "excluded_files": 1,
+   "declarations": 49751,
+   "dropped_by_frame_rule": 21646,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 4945,
+    "object_property": 16606,
+    "type_level": 95
+   },
+   "entries": 28105,
+   "unparsed": 0
+  },
+  "socketio/socket.io": {
+   "files": 216,
+   "excluded_files": 3,
+   "declarations": 9807,
+   "dropped_by_frame_rule": 2756,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 56,
+    "imported": 908,
+    "object_property": 1453,
+    "type_level": 339
+   },
+   "entries": 7051,
+   "unparsed": 0
+  },
+  "reduxjs/redux": {
+   "files": 83,
+   "excluded_files": 1,
+   "declarations": 3352,
+   "dropped_by_frame_rule": 1452,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 49,
+    "imported": 335,
+    "object_property": 995,
+    "type_level": 73
+   },
+   "entries": 1900,
+   "unparsed": 0
+  },
+  "lyswhut/lx-music-desktop": {
+   "files": 319,
+   "excluded_files": 37,
+   "declarations": 12202,
+   "dropped_by_frame_rule": 4841,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 75,
+    "imported": 1792,
+    "object_property": 2878,
+    "type_level": 96
+   },
+   "entries": 7361,
+   "unparsed": 0
+  },
+  "vuejs/core": {
+   "files": 489,
+   "excluded_files": 10,
+   "declarations": 55454,
+   "dropped_by_frame_rule": 24313,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 163,
+    "imported": 5424,
+    "object_property": 17708,
+    "type_level": 1018
+   },
+   "entries": 31141,
+   "unparsed": 0
+  },
+  "slab/quill": {
+   "files": 121,
+   "excluded_files": 2,
+   "declarations": 6939,
+   "dropped_by_frame_rule": 2984,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 149,
+    "imported": 837,
+    "object_property": 1961,
+    "type_level": 37
+   },
+   "entries": 3955,
+   "unparsed": 0
+  },
+  "react-hook-form/react-hook-form": {
+   "files": 426,
+   "excluded_files": 1,
+   "declarations": 36231,
+   "dropped_by_frame_rule": 19574,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 17,
+    "imported": 2080,
+    "object_property": 17278,
+    "type_level": 199
+   },
+   "entries": 16657,
+   "unparsed": 0
+  },
+  "lfnovo/open-notebook": {
+   "files": 275,
+   "excluded_files": 1,
+   "declarations": 27344,
+   "dropped_by_frame_rule": 20733,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 2797,
+    "object_property": 17818,
+    "type_level": 118
+   },
+   "entries": 6611,
+   "unparsed": 0
+  },
+  "ueberdosis/tiptap": {
+   "files": 1349,
+   "excluded_files": 3,
+   "declarations": 66695,
+   "dropped_by_frame_rule": 39926,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 16,
+    "imported": 6829,
+    "object_property": 32408,
+    "type_level": 673
+   },
+   "entries": 26769,
+   "unparsed": 0
+  },
+  "alan2207/bulletproof-react": {
+   "files": 418,
+   "excluded_files": 7,
+   "declarations": 8816,
+   "dropped_by_frame_rule": 4478,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 2115,
+    "object_property": 2335,
+    "type_level": 28
+   },
+   "entries": 4338,
+   "unparsed": 0
+  },
+  "lerna/lerna": {
+   "files": 694,
+   "excluded_files": 2,
+   "declarations": 18839,
+   "dropped_by_frame_rule": 9714,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 3,
+    "imported": 2231,
+    "object_property": 7368,
+    "type_level": 112
+   },
+   "entries": 9125,
+   "unparsed": 0
+  },
+  "lissy93/web-check": {
+   "files": 166,
+   "excluded_files": 4,
+   "declarations": 5650,
+   "dropped_by_frame_rule": 3235,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 699,
+    "object_property": 2520,
+    "type_level": 16
+   },
+   "entries": 2415,
+   "unparsed": 0
+  },
+  "nativefier/nativefier": {
+   "files": 66,
+   "excluded_files": 0,
+   "declarations": 3260,
+   "dropped_by_frame_rule": 1671,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 398,
+    "object_property": 1226,
+    "type_level": 47
+   },
+   "entries": 1589,
+   "unparsed": 0
+  },
+  "jaredpalmer/formik": {
+   "files": 91,
+   "excluded_files": 5,
+   "declarations": 3799,
+   "dropped_by_frame_rule": 1730,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 0,
+    "imported": 454,
+    "object_property": 1164,
+    "type_level": 112
+   },
+   "entries": 2069,
+   "unparsed": 0
+  },
+  "pear-devs/pear-desktop": {
+   "files": 245,
+   "excluded_files": 14,
+   "declarations": 12967,
+   "dropped_by_frame_rule": 5565,
+   "dropped_by_stratum": {
+    "bodyless_parameter": 11,
+    "imported": 1354,
+    "object_property": 3895,
+    "type_level": 305
+   },
+   "entries": 7402,
+   "unparsed": 0
+  }
+ },
+ "dropped_by_stratum": {
+  "bodyless_parameter": 543,
+  "imported": 38868,
+  "object_property": 158128,
+  "type_level": 4350
+ },
+ "frame_symbols_by_stratum": {
+  "class": 482,
+  "decorated": 10,
+  "function": 6793,
+  "local": 120896,
+  "member": 22797,
+  "module_binding": 14625,
+  "nonbmp": 43,
+  "overload": 212,
+  "reexport": 297,
+  "shadowed": 4059
+ },
+ "frame_sites_by_stratum": {
+  "class": 6759,
+  "decorated": 69,
+  "function": 73521,
+  "local": 471773,
+  "member": 838239,
+  "module_binding": 260951,
+  "nonbmp": 501,
+  "overload": 8729,
+  "reexport": 6561,
+  "shadowed": 13892
+ }
+}
