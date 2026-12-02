@@ -1,0 +1,118 @@
+{
+ "phases": [
+  {
+   "name": "idle_after_install_3s",
+   "MB": 544,
+   "childProcs": 8,
+   "t": 1796168872744
+  },
+  {
+   "name": "offscreen_created",
+   "MB": 571,
+   "childProcs": 8,
+   "t": 1796168873428
+  },
+  {
+   "name": "analyzer_done_+1s",
+   "MB": 615,
+   "childProcs": 8,
+   "t": 1796168874818
+  },
+  {
+   "name": "closed_+0s",
+   "MB": 554,
+   "childProcs": 8,
+   "t": 1796168877818
+  },
+  {
+   "name": "closed_+3s",
+   "MB": 554,
+   "childProcs": 8,
+   "t": 1796168880943
+  },
+  {
+   "name": "closed_+6s",
+   "MB": 554,
+   "childProcs": 8,
+   "t": 1796168883952
+  },
+  {
+   "name": "closed_+9s",
+   "MB": 512,
+   "childProcs": 8,
+   "t": 1796168886943
+  },
+  {
+   "name": "closed_+12s",
+   "MB": 512,
+   "childProcs": 8,
+   "t": 1796168889938
+  },
+  {
+   "name": "closed_+15s",
+   "MB": 511,
+   "childProcs": 8,
+   "t": 1796168892940
+  },
+  {
+   "name": "closed_+18s",
+   "MB": 510,
+   "childProcs": 8,
+   "t": 1796168895947
+  },
+  {
+   "name": "closed_+21s",
+   "MB": 453,
+   "childProcs": 8,
+   "t": 1796168898929
+  },
+  {
+   "name": "closed_+24s",
+   "MB": 418,
+   "childProcs": 7,
+   "t": 1796168901937
+  },
+  {
+   "name": "closed_+27s",
+   "MB": 418,
+   "childProcs": 7,
+   "t": 1796168904938
+  },
+  {
+   "name": "closed_+30s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168907945
+  },
+  {
+   "name": "closed_+33s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168910948
+  },
+  {
+   "name": "closed_+36s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168913945
+  },
+  {
+   "name": "closed_+39s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168916958
+  },
+  {
+   "name": "closed_+42s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168919944
+  },
+  {
+   "name": "closed_+45s",
+   "MB": 341,
+   "childProcs": 6,
+   "t": 1796168922945
+  }
+ ]
+}
