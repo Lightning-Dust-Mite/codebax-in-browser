@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "709c684ca3c3b0e2",
+ "repo": "Yuan1z0825/nature-skills",
+ "sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+ "tree_hash": "1ba8449edf2d055b3375c56306ad3d4caa564fc9c0205e36220dd1353427f507",
+ "def": {
+  "file": "skills/nature-figure/assets/figures4papers/figure_Dispersion/plot_illustration.py",
+  "line": 110,
+  "col_cp": 4,
+  "token": "plot_decorrelation",
+  "context": [
+   {
+    "line": 108,
+    "text": "        return np.min(zs)"
+   },
+   {
+    "line": 109,
+    "text": ""
+   },
+   {
+    "line": 110,
+    "text": "def plot_decorrelation(ax):"
+   },
+   {
+    "line": 111,
+    "text": "    num_points_grid = 512"
+   },
+   {
+    "line": 112,
+    "text": "    num_points_on_ellipsoid = 18"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "skills/nature-figure/assets/figures4papers/figure_Dispersion/plot_illustration.py",
+   "line": 394,
+   "col_cp": 4,
+   "token": "plot_decorrelation",
+   "context": [
+    {
+     "line": 392,
+     "text": ""
+    },
+    {
+     "line": 393,
+     "text": "    ax = fig.add_subplot(1, 4, 2)"
+    },
+    {
+     "line": 394,
+     "text": "    plot_decorrelation(ax)"
+    },
+    {
+     "line": 395,
+     "text": ""
+    },
+    {
+     "line": 396,
+     "text": "    ax = fig.add_subplot(1, 4, 3, projection=\"3d\")"
+    }
+   ]
+  }
+ ]
+}

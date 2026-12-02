@@ -1,0 +1,569 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "22fd0d8e3f339cef",
+ "repo": "Yuan1z0825/nature-skills",
+ "sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+ "tree_hash": "1ba8449edf2d055b3375c56306ad3d4caa564fc9c0205e36220dd1353427f507",
+ "def": {
+  "file": "skills/nature-paper-to-patent/scripts/disclosure/cnipa_epub_parse.py",
+  "line": 17,
+  "col_cp": 24,
+  "token": "asdict",
+  "context": [
+   {
+    "line": 15,
+    "text": "if hasattr(sys.stderr, \"reconfigure\"):"
+   },
+   {
+    "line": 16,
+    "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+   },
+   {
+    "line": 17,
+    "text": "from dataclasses import asdict, dataclass"
+   },
+   {
+    "line": 18,
+    "text": "from pathlib import Path"
+   },
+   {
+    "line": 19,
+    "text": ""
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "skills/nature-figure/scripts/audit_figure_collisions.py",
+   "line": 28,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 26,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 27,
+     "text": "import tempfile"
+    },
+    {
+     "line": 28,
+     "text": "from dataclasses import asdict, dataclass, field"
+    },
+    {
+     "line": 29,
+     "text": "from itertools import combinations"
+    },
+    {
+     "line": 30,
+     "text": "from pathlib import Path"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_figure_collisions.py",
+   "line": 547,
+   "col_cp": 21,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 545,
+     "text": "            \"clipping_tolerance_pt\": clipping_tolerance_pt,"
+    },
+    {
+     "line": 546,
+     "text": "        },"
+    },
+    {
+     "line": 547,
+     "text": "        \"findings\": [asdict(finding) for finding in sorted(findings, key=_finding_sort_key)],"
+    },
+    {
+     "line": 548,
+     "text": "    }"
+    },
+    {
+     "line": 549,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_pdf_text.py",
+   "line": 24,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 22,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 23,
+     "text": "import zlib"
+    },
+    {
+     "line": 24,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 25,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 26,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_pdf_text.py",
+   "line": 201,
+   "col_cp": 26,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 199,
+     "text": "        \"text_run_count\": len(runs),"
+    },
+    {
+     "line": 200,
+     "text": "        \"below_minimum_count\": len(below),"
+    },
+    {
+     "line": 201,
+     "text": "        \"below_minimum\": [asdict(run) for run in below],"
+    },
+    {
+     "line": 202,
+     "text": "        \"spacing_issue_count\": len(spacing_issues),"
+    },
+    {
+     "line": 203,
+     "text": "        \"spacing_issues\": [asdict(run) for run in spacing_issues],"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_pdf_text.py",
+   "line": 203,
+   "col_cp": 27,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 201,
+     "text": "        \"below_minimum\": [asdict(run) for run in below],"
+    },
+    {
+     "line": 202,
+     "text": "        \"spacing_issue_count\": len(spacing_issues),"
+    },
+    {
+     "line": 203,
+     "text": "        \"spacing_issues\": [asdict(run) for run in spacing_issues],"
+    },
+    {
+     "line": 204,
+     "text": "        \"warnings\": warnings,"
+    },
+    {
+     "line": 205,
+     "text": "    }"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_svg_schematic.py",
+   "line": 28,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 26,
+     "text": "if hasattr(sys.stderr, \"reconfigure\"):"
+    },
+    {
+     "line": 27,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 28,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 29,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 30,
+     "text": "from xml.etree import ElementTree as ET  # nosec B405 - DTDs and entities are rejected before parsing"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/audit_svg_schematic.py",
+   "line": 242,
+   "col_cp": 21,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 240,
+     "text": "        \"maximum_found_pt\": max(sizes) if sizes else None,"
+    },
+    {
+     "line": 241,
+     "text": "        \"thresholds\": {\"min_pt\": min_pt, \"max_pt\": max_pt, \"max_width_mm\": max_width_mm},"
+    },
+    {
+     "line": 242,
+     "text": "        \"findings\": [asdict(f) for f in findings],"
+    },
+    {
+     "line": 243,
+     "text": "    }"
+    },
+    {
+     "line": 244,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/validate_figure.py",
+   "line": 24,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 22,
+     "text": "if hasattr(sys.stderr, \"reconfigure\"):"
+    },
+    {
+     "line": 23,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 24,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 25,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 26,
+     "text": "from typing import Callable, Iterable"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-figure/scripts/validate_figure.py",
+   "line": 840,
+   "col_cp": 25,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 838,
+     "text": "            \"backend\": backend,"
+    },
+    {
+     "line": 839,
+     "text": "            \"summary\": summary,"
+    },
+    {
+     "line": 840,
+     "text": "            \"findings\": [asdict(row) for row in findings],"
+    },
+    {
+     "line": 841,
+     "text": "        }"
+    },
+    {
+     "line": 842,
+     "text": "        print(json.dumps(payload, indent=2, ensure_ascii=False))"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-paper-to-patent/scripts/disclosure/cnipa_epub_parse.py",
+   "line": 252,
+   "col_cp": 12,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 250,
+     "text": "    rows = []"
+    },
+    {
+     "line": 251,
+     "text": "    for h in hits:"
+    },
+    {
+     "line": 252,
+     "text": "        d = asdict(h)"
+    },
+    {
+     "line": 253,
+     "text": "        d.pop(\"raw_html\", None)"
+    },
+    {
+     "line": 254,
+     "text": "        rows.append(d)"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-paper2ppt/scripts/audit_pptx_quality.py",
+   "line": 22,
+   "col_cp": 35,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 20,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 21,
+     "text": "import zipfile"
+    },
+    {
+     "line": 22,
+     "text": "from dataclasses import dataclass, asdict"
+    },
+    {
+     "line": 23,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 24,
+     "text": "from typing import Iterable"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-paper2ppt/scripts/audit_pptx_quality.py",
+   "line": 359,
+   "col_cp": 21,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 357,
+     "text": "        \"notes_count\": notes_count,"
+    },
+    {
+     "line": 358,
+     "text": "        \"finding_counts\": counts,"
+    },
+    {
+     "line": 359,
+     "text": "        \"findings\": [asdict(finding) for finding in findings],"
+    },
+    {
+     "line": 360,
+     "text": "        \"slides\": slide_summaries,"
+    },
+    {
+     "line": 361,
+     "text": "    }"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-reader/scripts/validate_reader_math.py",
+   "line": 16,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 14,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 15,
+     "text": "import tempfile"
+    },
+    {
+     "line": 16,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 17,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 18,
+     "text": "from typing import Any"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-reader/scripts/validate_reader_math.py",
+   "line": 399,
+   "col_cp": 22,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 397,
+     "text": "            print(\"Self-test failed: valid fixture was rejected.\", file=sys.stderr)"
+    },
+    {
+     "line": 398,
+     "text": "            for item in good_findings:"
+    },
+    {
+     "line": 399,
+     "text": "                print(asdict(item), file=sys.stderr)"
+    },
+    {
+     "line": 400,
+     "text": "            return 1"
+    },
+    {
+     "line": 401,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-reader/scripts/validate_reader_math.py",
+   "line": 448,
+   "col_cp": 21,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 446,
+     "text": "            \"warn\": sum(item.severity == \"WARN\" for item in findings),"
+    },
+    {
+     "line": 447,
+     "text": "        },"
+    },
+    {
+     "line": 448,
+     "text": "        \"findings\": [asdict(item) for item in findings],"
+    },
+    {
+     "line": 449,
+     "text": "    }"
+    },
+    {
+     "line": 450,
+     "text": "    if args.json_output:"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-response/scripts/check_package_consistency.py",
+   "line": 15,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 13,
+     "text": "if hasattr(sys.stderr, \"reconfigure\"):"
+    },
+    {
+     "line": 14,
+     "text": "    sys.stderr.reconfigure(encoding=\"utf-8\")"
+    },
+    {
+     "line": 15,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 16,
+     "text": "from pathlib import Path"
+    },
+    {
+     "line": 17,
+     "text": "from typing import Iterable"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-response/scripts/check_package_consistency.py",
+   "line": 306,
+   "col_cp": 26,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 304,
+     "text": "    )"
+    },
+    {
+     "line": 305,
+     "text": "    if args.as_json:"
+    },
+    {
+     "line": 306,
+     "text": "        print(json.dumps([asdict(item) for item in findings], ensure_ascii=False, indent=2))"
+    },
+    {
+     "line": 307,
+     "text": "    elif findings:"
+    },
+    {
+     "line": 308,
+     "text": "        for item in findings:"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-shared/scripts/check_consistency.py",
+   "line": 9,
+   "col_cp": 24,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 7,
+     "text": "import json"
+    },
+    {
+     "line": 8,
+     "text": "import re"
+    },
+    {
+     "line": 9,
+     "text": "from dataclasses import asdict, dataclass"
+    },
+    {
+     "line": 10,
+     "text": "from decimal import Decimal, InvalidOperation"
+    },
+    {
+     "line": 11,
+     "text": "from pathlib import Path"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-shared/scripts/check_consistency.py",
+   "line": 259,
+   "col_cp": 26,
+   "token": "asdict",
+   "context": [
+    {
+     "line": 257,
+     "text": ""
+    },
+    {
+     "line": 258,
+     "text": "    if args.as_json:"
+    },
+    {
+     "line": 259,
+     "text": "        print(json.dumps([asdict(item) for item in findings], ensure_ascii=False, indent=2))"
+    },
+    {
+     "line": 260,
+     "text": "    elif findings:"
+    },
+    {
+     "line": 261,
+     "text": "        for finding in findings:"
+    }
+   ]
+  }
+ ]
+}

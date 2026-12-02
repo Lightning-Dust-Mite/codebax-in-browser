@@ -1,0 +1,289 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "c89d40d0a139da45",
+ "repo": "hiyouga/LlamaFactory",
+ "sha": "c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db",
+ "tree_hash": "7f70508834c1560bde35a3236ed95cd4f56c0673f74431d8d29efe0bbf55b2ba",
+ "def": {
+  "file": "src/llamafactory/v1/plugins/trainer_plugins/batching.py",
+  "line": 185,
+  "col_cp": 8,
+  "token": "generate_batch",
+  "context": [
+   {
+    "line": 183,
+    "text": ""
+   },
+   {
+    "line": 184,
+    "text": "    @staticmethod"
+   },
+   {
+    "line": 185,
+    "text": "    def generate_batch(buffer: StatefulBuffer, batch_info: BatchInfo) -> list[BatchInput] | None:"
+   },
+   {
+    "line": 186,
+    "text": "        micro_batch_size = batch_info[\"micro_batch_size\"]"
+   },
+   {
+    "line": 187,
+    "text": "        num_micro_batch = batch_info[\"num_micro_batch\"]"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/llamafactory/v1/core/utils/batching.py",
+   "line": 335,
+   "col_cp": 58,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 333,
+     "text": "            from ...plugins.trainer_plugins.batching import BatchingPlugin"
+    },
+    {
+     "line": 334,
+     "text": ""
+    },
+    {
+     "line": 335,
+     "text": "            return BatchingPlugin(self.batching_strategy).generate_batch(self._buffer, self._batch_info)"
+    },
+    {
+     "line": 336,
+     "text": ""
+    },
+    {
+     "line": 337,
+     "text": "    def _next_samples(self, restart: bool) -> list[ModelInput] | None:"
+    }
+   ]
+  },
+  {
+   "file": "src/llamafactory/v1/plugins/trainer_plugins/batching.py",
+   "line": 57,
+   "col_cp": 8,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 55,
+     "text": "    @staticmethod"
+    },
+    {
+     "line": 56,
+     "text": "    @abstractmethod"
+    },
+    {
+     "line": 57,
+     "text": "    def generate_batch(buffer: StatefulBuffer, batch_info: BatchInfo) -> list[BatchInput] | None: ..."
+    },
+    {
+     "line": 58,
+     "text": ""
+    },
+    {
+     "line": 59,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "src/llamafactory/v1/plugins/trainer_plugins/batching.py",
+   "line": 231,
+   "col_cp": 8,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 229,
+     "text": ""
+    },
+    {
+     "line": 230,
+     "text": "    @staticmethod"
+    },
+    {
+     "line": 231,
+     "text": "    def generate_batch(buffer: StatefulBuffer, batch_info: BatchInfo) -> list[BatchInput] | None:"
+    },
+    {
+     "line": 232,
+     "text": "        micro_batch_sample_counts = _get_dynamic_micro_batch_sizes(buffer.samples, batch_info)"
+    },
+    {
+     "line": 233,
+     "text": "        if len(micro_batch_sample_counts) < batch_info[\"num_micro_batch\"]:"
+    }
+   ]
+  },
+  {
+   "file": "src/llamafactory/v1/plugins/trainer_plugins/batching.py",
+   "line": 272,
+   "col_cp": 8,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 270,
+     "text": ""
+    },
+    {
+     "line": 271,
+     "text": "    @staticmethod"
+    },
+    {
+     "line": 272,
+     "text": "    def generate_batch(buffer: StatefulBuffer, batch_info: BatchInfo) -> list[BatchInput] | None:"
+    },
+    {
+     "line": 273,
+     "text": "        micro_batch_sample_counts = _get_dynamic_padding_free_micro_batch_sizes(buffer.samples, batch_info)"
+    },
+    {
+     "line": 274,
+     "text": "        if len(micro_batch_sample_counts) < batch_info[\"num_micro_batch\"]:"
+    }
+   ]
+  },
+  {
+   "file": "tests_v1/core/utils/test_batching.py",
+   "line": 57,
+   "col_cp": 43,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 55,
+     "text": "    batch_info = {\"micro_batch_size\": 2, \"num_micro_batch\": 1, \"cutoff_len\": 3}"
+    },
+    {
+     "line": 56,
+     "text": ""
+    },
+    {
+     "line": 57,
+     "text": "    batch = BatchingPlugin(\"padding_free\").generate_batch(buffer, batch_info)"
+    },
+    {
+     "line": 58,
+     "text": ""
+    },
+    {
+     "line": 59,
+     "text": "    # Output batch:"
+    }
+   ]
+  },
+  {
+   "file": "tests_v1/core/utils/test_batching.py",
+   "line": 113,
+   "col_cp": 47,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 111,
+     "text": "    buffer = StatefulBuffer()"
+    },
+    {
+     "line": 112,
+     "text": "    buffer.put(samples)"
+    },
+    {
+     "line": 113,
+     "text": "    batch = BatchingPlugin(\"dynamic_batching\").generate_batch(buffer, batch_info)"
+    },
+    {
+     "line": 114,
+     "text": ""
+    },
+    {
+     "line": 115,
+     "text": "    assert batch is not None"
+    }
+   ]
+  },
+  {
+   "file": "tests_v1/core/utils/test_batching.py",
+   "line": 135,
+   "col_cp": 46,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 133,
+     "text": ""
+    },
+    {
+     "line": 134,
+     "text": "    assert _get_dynamic_micro_batch_sizes(buffer.samples, batch_info) == []"
+    },
+    {
+     "line": 135,
+     "text": "    assert BatchingPlugin(\"dynamic_batching\").generate_batch(buffer, batch_info) is None"
+    },
+    {
+     "line": 136,
+     "text": "    # Batch generation does not read from the data iterator. It only returns None and keeps"
+    },
+    {
+     "line": 137,
+     "text": "    # existing samples in the buffer; BatchGenerator._fill_buffer handles refilling."
+    }
+   ]
+  },
+  {
+   "file": "tests_v1/core/utils/test_batching.py",
+   "line": 236,
+   "col_cp": 51,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 234,
+     "text": "    buffer = StatefulBuffer()"
+    },
+    {
+     "line": 235,
+     "text": "    buffer.put(samples)"
+    },
+    {
+     "line": 236,
+     "text": "    batch = BatchingPlugin(\"dynamic_padding_free\").generate_batch(buffer, batch_info)"
+    },
+    {
+     "line": 237,
+     "text": ""
+    },
+    {
+     "line": 238,
+     "text": "    assert batch is not None"
+    }
+   ]
+  },
+  {
+   "file": "tests_v1/core/utils/test_batching.py",
+   "line": 321,
+   "col_cp": 50,
+   "token": "generate_batch",
+   "context": [
+    {
+     "line": 319,
+     "text": ""
+    },
+    {
+     "line": 320,
+     "text": "    assert _get_dynamic_micro_batch_sizes(buffer.samples, batch_info) == []"
+    },
+    {
+     "line": 321,
+     "text": "    assert BatchingPlugin(\"dynamic_padding_free\").generate_batch(buffer, batch_info) is None"
+    },
+    {
+     "line": 322,
+     "text": "    # Batch generation does not read from the data iterator. It only returns None and keeps"
+    },
+    {
+     "line": 323,
+     "text": "    # existing samples in the buffer; BatchGenerator._fill_buffer handles refilling."
+    }
+   ]
+  }
+ ]
+}

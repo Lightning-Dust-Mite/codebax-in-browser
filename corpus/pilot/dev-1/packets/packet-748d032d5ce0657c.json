@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "748d032d5ce0657c",
+ "repo": "bilibili/GPT-SoVITS",
+ "sha": "6d51ffceafbf240145619af4c92408a6e54b7924",
+ "tree_hash": "94ebcb14b13f1f25d31bb9ab51add617180235b67f85be828f99221f6754694f",
+ "def": {
+  "file": "GPT_SoVITS/module/core_vq.py",
+  "line": 78,
+  "col_cp": 11,
+  "token": "device",
+  "context": [
+   {
+    "line": 76,
+    "text": "def kmeans(samples, num_clusters: int, num_iters: int = 10, frames_to_use: int = 10_000, batch_size: int = 64):"
+   },
+   {
+    "line": 77,
+    "text": "    N, D = samples.shape"
+   },
+   {
+    "line": 78,
+    "text": "    dtype, device = samples.dtype, samples.device"
+   },
+   {
+    "line": 79,
+    "text": ""
+   },
+   {
+    "line": 80,
+    "text": "    if frames_to_use < N:"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "GPT_SoVITS/module/core_vq.py",
+   "line": 78,
+   "col_cp": 43,
+   "token": "device",
+   "context": [
+    {
+     "line": 76,
+     "text": "def kmeans(samples, num_clusters: int, num_iters: int = 10, frames_to_use: int = 10_000, batch_size: int = 64):"
+    },
+    {
+     "line": 77,
+     "text": "    N, D = samples.shape"
+    },
+    {
+     "line": 78,
+     "text": "    dtype, device = samples.dtype, samples.device"
+    },
+    {
+     "line": 79,
+     "text": ""
+    },
+    {
+     "line": 80,
+     "text": "    if frames_to_use < N:"
+    }
+   ]
+  },
+  {
+   "file": "GPT_SoVITS/module/core_vq.py",
+   "line": 81,
+   "col_cp": 36,
+   "token": "device",
+   "context": [
+    {
+     "line": 79,
+     "text": ""
+    },
+    {
+     "line": 80,
+     "text": "    if frames_to_use < N:"
+    },
+    {
+     "line": 81,
+     "text": "        indices = torch.randperm(N, device=device)[:frames_to_use]"
+    },
+    {
+     "line": 82,
+     "text": "        samples = samples[indices]"
+    },
+    {
+     "line": 83,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "GPT_SoVITS/module/core_vq.py",
+   "line": 81,
+   "col_cp": 43,
+   "token": "device",
+   "context": [
+    {
+     "line": 79,
+     "text": ""
+    },
+    {
+     "line": 80,
+     "text": "    if frames_to_use < N:"
+    },
+    {
+     "line": 81,
+     "text": "        indices = torch.randperm(N, device=device)[:frames_to_use]"
+    },
+    {
+     "line": 82,
+     "text": "        samples = samples[indices]"
+    },
+    {
+     "line": 83,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

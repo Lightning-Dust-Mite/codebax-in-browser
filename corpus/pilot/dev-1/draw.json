@@ -1,0 +1,212 @@
+{
+ "language": "Python",
+ "split": "dev",
+ "seed": 3125878781,
+ "frame_symbols": 287145,
+ "excluded": {
+  "symbols": 63778,
+  "symbol_share": 0.1817435733764957,
+  "high_fanout_symbols": 34437,
+  "high_fanout_site_share": 0.8895352349575549
+ },
+ "per_repo": {
+  "fastapi/fastapi": {
+   "files": 1234,
+   "excluded_files": 0,
+   "declarations": 33395,
+   "dropped_by_frame_rule": 0,
+   "entries": 33395,
+   "unparsed": 1
+  },
+  "3b1b/manim": {
+   "files": 117,
+   "excluded_files": 0,
+   "declarations": 13145,
+   "dropped_by_frame_rule": 0,
+   "entries": 13145,
+   "unparsed": 0
+  },
+  "Z4nzu/hackingtool": {
+   "files": 123,
+   "excluded_files": 0,
+   "declarations": 6459,
+   "dropped_by_frame_rule": 0,
+   "entries": 6459,
+   "unparsed": 1
+  },
+  "shareAI-lab/learn-claude-code": {
+   "files": 58,
+   "excluded_files": 0,
+   "declarations": 8828,
+   "dropped_by_frame_rule": 0,
+   "entries": 8828,
+   "unparsed": 0
+  },
+  "hiyouga/LlamaFactory": {
+   "files": 335,
+   "excluded_files": 0,
+   "declarations": 22361,
+   "dropped_by_frame_rule": 0,
+   "entries": 22361,
+   "unparsed": 1
+  },
+  "pallets/flask": {
+   "files": 87,
+   "excluded_files": 0,
+   "declarations": 5863,
+   "dropped_by_frame_rule": 0,
+   "entries": 5863,
+   "unparsed": 4
+  },
+  "scrapy/scrapy": {
+   "files": 559,
+   "excluded_files": 0,
+   "declarations": 46562,
+   "dropped_by_frame_rule": 0,
+   "entries": 46562,
+   "unparsed": 2
+  },
+  "bilibili/GPT-SoVITS": {
+   "files": 186,
+   "excluded_files": 0,
+   "declarations": 21916,
+   "dropped_by_frame_rule": 0,
+   "entries": 21916,
+   "unparsed": 0
+  },
+  "karpathy/nanochat": {
+   "files": 37,
+   "excluded_files": 0,
+   "declarations": 3404,
+   "dropped_by_frame_rule": 0,
+   "entries": 3404,
+   "unparsed": 1
+  },
+  "FoundationAgents/OpenManus": {
+   "files": 92,
+   "excluded_files": 0,
+   "declarations": 3727,
+   "dropped_by_frame_rule": 0,
+   "entries": 3727,
+   "unparsed": 2
+  },
+  "Textualize/rich": {
+   "files": 213,
+   "excluded_files": 0,
+   "declarations": 12275,
+   "dropped_by_frame_rule": 0,
+   "entries": 12275,
+   "unparsed": 1
+  },
+  "Zie619/n8n-workflows": {
+   "files": 15,
+   "excluded_files": 0,
+   "declarations": 1554,
+   "dropped_by_frame_rule": 0,
+   "entries": 1554,
+   "unparsed": 0
+  },
+  "Yuan1z0825/nature-skills": {
+   "files": 229,
+   "excluded_files": 0,
+   "declarations": 18767,
+   "dropped_by_frame_rule": 0,
+   "entries": 18767,
+   "unparsed": 3
+  },
+  "psf/requests": {
+   "files": 38,
+   "excluded_files": 0,
+   "declarations": 4533,
+   "dropped_by_frame_rule": 0,
+   "entries": 4533,
+   "unparsed": 1
+  },
+  "exo-explore/exo": {
+   "files": 850,
+   "excluded_files": 2,
+   "declarations": 57826,
+   "dropped_by_frame_rule": 0,
+   "entries": 57826,
+   "unparsed": 4
+  },
+  "luongnv89/claude-howto": {
+   "files": 39,
+   "excluded_files": 0,
+   "declarations": 4136,
+   "dropped_by_frame_rule": 0,
+   "entries": 4136,
+   "unparsed": 1
+  },
+  "ifixai-ai/iFixAi": {
+   "files": 699,
+   "excluded_files": 0,
+   "declarations": 50789,
+   "dropped_by_frame_rule": 0,
+   "entries": 50789,
+   "unparsed": 2
+  },
+  "9001/copyparty": {
+   "files": 160,
+   "excluded_files": 0,
+   "declarations": 23462,
+   "dropped_by_frame_rule": 0,
+   "entries": 23462,
+   "unparsed": 2
+  },
+  "OpenBMB/VoxCPM": {
+   "files": 54,
+   "excluded_files": 0,
+   "declarations": 4578,
+   "dropped_by_frame_rule": 0,
+   "entries": 4578,
+   "unparsed": 1
+  },
+  "mingrammer/diagrams": {
+   "files": 274,
+   "excluded_files": 0,
+   "declarations": 7343,
+   "dropped_by_frame_rule": 0,
+   "entries": 7343,
+   "unparsed": 1
+  }
+ },
+ "dropped_by_frame_rule": 0,
+ "excluded_files": 2,
+ "stopped_after": 20,
+ "pi": {
+  "scrapy/scrapy|tests/test_loader.py:127:33:self": 6.96512215082972e-05,
+  "fastapi/fastapi|tests/test_required_noneable.py:31:4:response": 6.96512215082972e-05,
+  "Textualize/rich|rich/pretty.py:487:4:expanded": 6.96512215082972e-05,
+  "Yuan1z0825/nature-skills|skills/nature-paper-to-patent/scripts/disclosure/cnipa_epub_parse.py:17:24:asdict": 6.96512215082972e-05,
+  "exo-explore/exo|src/exo/worker/engines/mlx/models/minimax/sharding.py:11:49:MiniMaxM3Model": 6.96512215082972e-05,
+  "exo-explore/exo|src/exo/master/main.py:102:49:view": 6.96512215082972e-05,
+  "ifixai-ai/iFixAi|ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py:618:34:count": 6.96512215082972e-05,
+  "exo-explore/exo|src/exo/routing/router.py:152:8:send": 6.96512215082972e-05,
+  "bilibili/GPT-SoVITS|GPT_SoVITS/module/core_vq.py:78:11:device": 6.96512215082972e-05,
+  "FoundationAgents/OpenManus|app/tool/file_operators.py:7:23:SandboxSettings": 6.96512215082972e-05,
+  "Yuan1z0825/nature-skills|skills/nature-academic-search/mcp-server/sources/pubmed.py:223:8:query_key_el": 6.96512215082972e-05,
+  "scrapy/scrapy|tests/utils/__init__.py:28:4:tests_path": 6.96512215082972e-05,
+  "ifixai-ai/iFixAi|ifixai/inspections/conformance_probe.py:14:4:InspectionSpec": 6.96512215082972e-05,
+  "9001/copyparty|copyparty/__main__.py:379:4:sslver": 6.96512215082972e-05,
+  "ifixai-ai/iFixAi|ifixai/inspections/judge_probe.py:263:32:pipeline": 6.96512215082972e-05,
+  "Textualize/rich|rich/cells.py:155:16:total_width": 6.96512215082972e-05,
+  "exo-explore/exo|src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py:132:8:w": 6.96512215082972e-05,
+  "hiyouga/LlamaFactory|src/llamafactory/v1/plugins/trainer_plugins/batching.py:185:8:generate_batch": 6.96512215082972e-05,
+  "Yuan1z0825/nature-skills|skills/nature-figure/assets/figures4papers/figure_Dispersion/plot_illustration.py:110:4:plot_decorrelation": 6.96512215082972e-05,
+  "Yuan1z0825/nature-skills|skills/nature-paper-to-patent/scripts/init_patent_project.py:19:0:SKILL_DIRECTORIES": 6.96512215082972e-05
+ },
+ "strata": {
+  "class": 6746,
+  "decorated": 5217,
+  "function": 12746,
+  "imported": 33568,
+  "local": 192438,
+  "member": 20549,
+  "module_binding": 10113,
+  "nonbmp": 39,
+  "overload": 98,
+  "reexport": 741,
+  "shadowed": 4890
+ }
+}

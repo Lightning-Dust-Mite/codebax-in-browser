@@ -1,0 +1,1 @@
+{"packet_id":"466e86894ed10524","labels":{"tests/test_loader.py:129:21":"target","tests/test_loader.py:133:39":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"self param of test_add_value_list_list; uses inside that method body.","minutes":1}

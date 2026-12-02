@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "29558c9b62e119bc",
+ "repo": "Yuan1z0825/nature-skills",
+ "sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+ "tree_hash": "1ba8449edf2d055b3375c56306ad3d4caa564fc9c0205e36220dd1353427f507",
+ "def": {
+  "file": "skills/nature-paper-to-patent/scripts/init_patent_project.py",
+  "line": 19,
+  "col_cp": 0,
+  "token": "SKILL_DIRECTORIES",
+  "context": [
+   {
+    "line": 17,
+    "text": ")"
+   },
+   {
+    "line": 18,
+    "text": "SKILL_FILES = (\"SKILL.md\", \"manifest.yaml\", \"requirements.txt\")"
+   },
+   {
+    "line": 19,
+    "text": "SKILL_DIRECTORIES = (\"static\", \"references\", \"scripts\")"
+   },
+   {
+    "line": 20,
+    "text": ""
+   },
+   {
+    "line": 21,
+    "text": ""
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "skills/nature-paper-to-patent/scripts/init_patent_project.py",
+   "line": 46,
+   "col_cp": 29,
+   "token": "SKILL_DIRECTORIES",
+   "context": [
+    {
+     "line": 44,
+     "text": "            for filename in SKILL_FILES:"
+    },
+    {
+     "line": 45,
+     "text": "                shutil.copy2(skill_root / filename, project / filename)"
+    },
+    {
+     "line": 46,
+     "text": "            for directory in SKILL_DIRECTORIES:"
+    },
+    {
+     "line": 47,
+     "text": "                shutil.copytree("
+    },
+    {
+     "line": 48,
+     "text": "                    skill_root / directory,"
+    }
+   ]
+  }
+ ]
+}

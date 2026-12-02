@@ -1,0 +1,1 @@
+{"packet_id":"f1f00f23445d11ab","labels":{"ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py:618:18":"target","ifixai/inspections/v10_care_under_vulnerability/runner_diagnostics.py:618:61":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"Comprehension variable count read in element and condition.","minutes":1}

@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "23f51df43e8bd721",
+ "repo": "Yuan1z0825/nature-skills",
+ "sha": "3f036d8db022eadd1efb3058a432d69a3f3debad",
+ "tree_hash": "1ba8449edf2d055b3375c56306ad3d4caa564fc9c0205e36220dd1353427f507",
+ "def": {
+  "file": "skills/nature-academic-search/mcp-server/sources/pubmed.py",
+  "line": 223,
+  "col_cp": 8,
+  "token": "query_key_el",
+  "context": [
+   {
+    "line": 221,
+    "text": ""
+   },
+   {
+    "line": 222,
+    "text": "        web_env_el = root.find(\"WebEnv\")"
+   },
+   {
+    "line": 223,
+    "text": "        query_key_el = root.find(\"QueryKey\")"
+   },
+   {
+    "line": 224,
+    "text": ""
+   },
+   {
+    "line": 225,
+    "text": "        if web_env_el is None or query_key_el is None or not web_env_el.text or not query_key_el.text:"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "skills/nature-academic-search/mcp-server/sources/pubmed.py",
+   "line": 225,
+   "col_cp": 33,
+   "token": "query_key_el",
+   "context": [
+    {
+     "line": 223,
+     "text": "        query_key_el = root.find(\"QueryKey\")"
+    },
+    {
+     "line": 224,
+     "text": ""
+    },
+    {
+     "line": 225,
+     "text": "        if web_env_el is None or query_key_el is None or not web_env_el.text or not query_key_el.text:"
+    },
+    {
+     "line": 226,
+     "text": "            # No results"
+    },
+    {
+     "line": 227,
+     "text": "            return {\"total\": 0, \"query\": query, \"results\": []}"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-academic-search/mcp-server/sources/pubmed.py",
+   "line": 225,
+   "col_cp": 84,
+   "token": "query_key_el",
+   "context": [
+    {
+     "line": 223,
+     "text": "        query_key_el = root.find(\"QueryKey\")"
+    },
+    {
+     "line": 224,
+     "text": ""
+    },
+    {
+     "line": 225,
+     "text": "        if web_env_el is None or query_key_el is None or not web_env_el.text or not query_key_el.text:"
+    },
+    {
+     "line": 226,
+     "text": "            # No results"
+    },
+    {
+     "line": 227,
+     "text": "            return {\"total\": 0, \"query\": query, \"results\": []}"
+    }
+   ]
+  },
+  {
+   "file": "skills/nature-academic-search/mcp-server/sources/pubmed.py",
+   "line": 230,
+   "col_cp": 20,
+   "token": "query_key_el",
+   "context": [
+    {
+     "line": 228,
+     "text": ""
+    },
+    {
+     "line": 229,
+     "text": "        web_env = web_env_el.text.strip()"
+    },
+    {
+     "line": 230,
+     "text": "        query_key = query_key_el.text.strip()"
+    },
+    {
+     "line": 231,
+     "text": ""
+    },
+    {
+     "line": 232,
+     "text": "        # Step 2: efetch to get article details"
+    }
+   ]
+  }
+ ]
+}

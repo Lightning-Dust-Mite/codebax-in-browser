@@ -1,0 +1,34 @@
+{
+ "packets": 20,
+ "doubly_labelled": 20,
+ "sites_first_pass": 342,
+ "label_counts_first_pass": {
+  "target": 33,
+  "not_target": 302,
+  "optional": 7
+ },
+ "true_reference_rate": 0.09649122807017543,
+ "undecidable_sites_first_pass": 6,
+ "undecidable_rate": 0.017543859649122806,
+ "constructor_sites_first_pass": 1,
+ "double_labelled_sites": 342,
+ "observed_agreement": 0.9941520467836257,
+ "kappa": 0.9728700618752972,
+ "disagreements": [
+  {
+   "packet_id": "c89d40d0a139da45",
+   "site": "src/llamafactory/v1/plugins/trainer_plugins/batching.py:231:8",
+   "first": "not_target",
+   "second": "optional"
+  },
+  {
+   "packet_id": "c89d40d0a139da45",
+   "site": "src/llamafactory/v1/plugins/trainer_plugins/batching.py:272:8",
+   "first": "not_target",
+   "second": "optional"
+  }
+ ],
+ "first_pass_minutes": 40.0,
+ "first_pass_sites_per_hour": 513.0,
+ "disagreement_count": 2
+}

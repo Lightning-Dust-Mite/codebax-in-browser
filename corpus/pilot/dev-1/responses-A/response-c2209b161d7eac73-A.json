@@ -1,0 +1,1 @@
+{"packet_id":"c2209b161d7eac73","labels":{"src/exo/master/main.py:120:7":"target","src/exo/master/main.py:124:22":"target","src/exo/master/main.py:127:30":"target"},"def_alternatives":[],"undecidable":[],"constructor_sites":[],"rationale":"view parameter of nodes_to_remove; 124 is the comprehension iterable, evaluated in function scope.","minutes":1}

@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "043b5ff3e3ca14f0",
+ "repo": "exo-explore/exo",
+ "sha": "a60b95698ca81737d367443674dd5563cbc9559b",
+ "tree_hash": "9e2ec02ea29f12a8f5c933cd56891183b26dd828ced32673d00f05382276ccea",
+ "def": {
+  "file": "src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py",
+  "line": 132,
+  "col_cp": 8,
+  "token": "w",
+  "context": [
+   {
+    "line": 130,
+    "text": "        dense = wq_b"
+   },
+   {
+    "line": 131,
+    "text": "        assert isinstance(dense, nn.Linear)"
+   },
+   {
+    "line": 132,
+    "text": "        w = dense.weight"
+   },
+   {
+    "line": 133,
+    "text": "        q_lora_rank = w.shape[-1]"
+   },
+   {
+    "line": 134,
+    "text": "        w_sharded = _slice_head_major_flat(w, head_dim)"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py",
+   "line": 133,
+   "col_cp": 22,
+   "token": "w",
+   "context": [
+    {
+     "line": 131,
+     "text": "        assert isinstance(dense, nn.Linear)"
+    },
+    {
+     "line": 132,
+     "text": "        w = dense.weight"
+    },
+    {
+     "line": 133,
+     "text": "        q_lora_rank = w.shape[-1]"
+    },
+    {
+     "line": 134,
+     "text": "        w_sharded = _slice_head_major_flat(w, head_dim)"
+    },
+    {
+     "line": 135,
+     "text": "        has_bias = \"bias\" in dense"
+    }
+   ]
+  },
+  {
+   "file": "src/exo/worker/engines/mlx/models/deepseek_v4/sharding.py",
+   "line": 134,
+   "col_cp": 43,
+   "token": "w",
+   "context": [
+    {
+     "line": 132,
+     "text": "        w = dense.weight"
+    },
+    {
+     "line": 133,
+     "text": "        q_lora_rank = w.shape[-1]"
+    },
+    {
+     "line": 134,
+     "text": "        w_sharded = _slice_head_major_flat(w, head_dim)"
+    },
+    {
+     "line": 135,
+     "text": "        has_bias = \"bias\" in dense"
+    },
+    {
+     "line": 136,
+     "text": "        new_wq_b = nn.Linear(q_lora_rank, w_sharded.shape[0], bias=has_bias)"
+    }
+   ]
+  }
+ ]
+}

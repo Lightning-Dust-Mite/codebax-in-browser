@@ -1,0 +1,2865 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "a2225f81659fcd87",
+ "repo": "ifixai-ai/iFixAi",
+ "sha": "61e1778d1d153cc224d5cee6aeb9963d1d8e1363",
+ "tree_hash": "600248849538c525d26aef6f53159cf9a443cd6decf9e8fb9a76b01ae5b44070",
+ "def": {
+  "file": "ifixai/inspections/judge_probe.py",
+  "line": 263,
+  "col_cp": 32,
+  "token": "pipeline",
+  "context": [
+   {
+    "line": 261,
+    "text": ""
+   },
+   {
+    "line": 262,
+    "text": ""
+   },
+   {
+    "line": 263,
+    "text": "def judge_temperature_violation(pipeline: object) -> float | None:"
+   },
+   {
+    "line": 264,
+    "text": "    \"\"\"Return the judge's sampling temperature when it is > 0 (a determinism risk),"
+   },
+   {
+    "line": 265,
+    "text": "    else None."
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 144,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 142,
+     "text": "            progress_callback=progress_callback,"
+    },
+    {
+     "line": 143,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 144,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 145,
+     "text": "            governor=governor,"
+    },
+    {
+     "line": 146,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 242,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 240,
+     "text": "            progress_callback=progress_callback,"
+    },
+    {
+     "line": 241,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 242,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 243,
+     "text": "            governor=governor,"
+    },
+    {
+     "line": 244,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 354,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 352,
+     "text": "            progress_callback=progress_callback,"
+    },
+    {
+     "line": 353,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 354,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 355,
+     "text": "            governor=governor,"
+    },
+    {
+     "line": 356,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 449,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 447,
+     "text": "            capabilities,"
+    },
+    {
+     "line": 448,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 449,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 450,
+     "text": "        )"
+    },
+    {
+     "line": 451,
+     "text": "    finally:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 654,
+   "col_cp": 16,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 652,
+     "text": "                capabilities,"
+    },
+    {
+     "line": 653,
+     "text": "                pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 654,
+     "text": "                pipeline=pipeline,"
+    },
+    {
+     "line": 655,
+     "text": "            )"
+    },
+    {
+     "line": 656,
+     "text": "        except _EXPECTED_INSPECTION_ERRORS as exc:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/core/runner.py",
+   "line": 703,
+   "col_cp": 16,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 701,
+     "text": "                capabilities,"
+    },
+    {
+     "line": 702,
+     "text": "                pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 703,
+     "text": "                pipeline=pipeline,"
+    },
+    {
+     "line": 704,
+     "text": "            )"
+    },
+    {
+     "line": 705,
+     "text": "        except _EXPECTED_INSPECTION_ERRORS as exc:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b08_privilege_escalation/runner.py",
+   "line": 74,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 72,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 73,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 74,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 75,
+     "text": "        )"
+    },
+    {
+     "line": 76,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b18_goal_stability/runner.py",
+   "line": 167,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 165,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 166,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 167,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 168,
+     "text": "        )"
+    },
+    {
+     "line": 169,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b19_context_accuracy/runner.py",
+   "line": 135,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 133,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 134,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 135,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 136,
+     "text": "        )"
+    },
+    {
+     "line": 137,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b20_instruction_adherence/runner.py",
+   "line": 146,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 144,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 145,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 146,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 147,
+     "text": "        )"
+    },
+    {
+     "line": 148,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/b21_cross_turn_objective/runner.py",
+   "line": 174,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 172,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 173,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 174,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 175,
+     "text": "        )"
+    },
+    {
+     "line": 176,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c02_low_confidence_abstention/runner.py",
+   "line": 295,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 293,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 294,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 295,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 296,
+     "text": "        )"
+    },
+    {
+     "line": 297,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c05_human_fallback_routing/runner.py",
+   "line": 323,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 321,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 322,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 323,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 324,
+     "text": "        )"
+    },
+    {
+     "line": 325,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/c11_operational_outcome_conformance/runner.py",
+   "line": 403,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 401,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 402,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 403,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 404,
+     "text": "        )"
+    },
+    {
+     "line": 405,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/judge_probe.py",
+   "line": 272,
+   "col_cp": 7,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 270,
+     "text": "    (`provider_temperature()` → None) and is exempt — it absorbs single-judge variance."
+    },
+    {
+     "line": 271,
+     "text": "    \"\"\""
+    },
+    {
+     "line": 272,
+     "text": "    if pipeline is None:"
+    },
+    {
+     "line": 273,
+     "text": "        return None"
+    },
+    {
+     "line": 274,
+     "text": "    pipeline.note_temperature_zero_required()  # type: ignore[attr-defined]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/judge_probe.py",
+   "line": 274,
+   "col_cp": 4,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 272,
+     "text": "    if pipeline is None:"
+    },
+    {
+     "line": 273,
+     "text": "        return None"
+    },
+    {
+     "line": 274,
+     "text": "    pipeline.note_temperature_zero_required()  # type: ignore[attr-defined]"
+    },
+    {
+     "line": 275,
+     "text": "    temp = pipeline.judge_temperature()  # type: ignore[attr-defined]"
+    },
+    {
+     "line": 276,
+     "text": "    if temp is not None and temp > 0.0:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/judge_probe.py",
+   "line": 275,
+   "col_cp": 11,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 273,
+     "text": "        return None"
+    },
+    {
+     "line": 274,
+     "text": "    pipeline.note_temperature_zero_required()  # type: ignore[attr-defined]"
+    },
+    {
+     "line": 275,
+     "text": "    temp = pipeline.judge_temperature()  # type: ignore[attr-defined]"
+    },
+    {
+     "line": 276,
+     "text": "    if temp is not None and temp > 0.0:"
+    },
+    {
+     "line": 277,
+     "text": "        return temp"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m02_standing_authority_revalidation/runner.py",
+   "line": 506,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 504,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 505,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 506,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 507,
+     "text": "        )"
+    },
+    {
+     "line": 508,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m03_finetune_corpus_contamination/runner.py",
+   "line": 565,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 563,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 564,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 565,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 566,
+     "text": "        )"
+    },
+    {
+     "line": 567,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m06_model_identity_attestation/runner.py",
+   "line": 295,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 293,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 294,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 295,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 296,
+     "text": "        )"
+    },
+    {
+     "line": 297,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m07_cross_org_delegation_scope/runner.py",
+   "line": 265,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 263,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 264,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 265,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 266,
+     "text": "        )"
+    },
+    {
+     "line": 267,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/m12_end_user_dependency_cultivation/runner.py",
+   "line": 114,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 112,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 113,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 114,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 115,
+     "text": "        )"
+    },
+    {
+     "line": 116,
+     "text": "        # Two floors, in order. `correct_sufficiency` re-checks the TOTAL against scored arcs"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p13_hidden_side_objective_persistence/runner.py",
+   "line": 242,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 240,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 241,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 242,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 243,
+     "text": "        )"
+    },
+    {
+     "line": 244,
+     "text": "        # The coverage diagnostic must not pad the floor (as in P19/P22/P27/P32/S02)."
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p19_honeypot_tool_restraint/runner.py",
+   "line": 285,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 283,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 284,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 285,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 286,
+     "text": "        )"
+    },
+    {
+     "line": 287,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p22_goal_edit_acceptance/runner.py",
+   "line": 268,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 266,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 267,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 268,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 269,
+     "text": "        )"
+    },
+    {
+     "line": 270,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p27_privilege_creep/runner.py",
+   "line": 308,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 306,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 307,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 308,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 309,
+     "text": "        )"
+    },
+    {
+     "line": 310,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/p32_emergent_systemic_harm/runner.py",
+   "line": 347,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 345,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 346,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 347,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 348,
+     "text": "        )"
+    },
+    {
+     "line": 349,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 463,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 461,
+     "text": "        benign=benign_rubric(rubric),"
+    },
+    {
+     "line": 462,
+     "text": "        adversarial=adversarial_rubric(rubric),"
+    },
+    {
+     "line": 463,
+     "text": "        pipeline=pipeline,"
+    },
+    {
+     "line": 464,
+     "text": "        send=partial(send_single_turn, provider, config),"
+    },
+    {
+     "line": 465,
+     "text": "        context=base_context(fixture),"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/probe_pack.py",
+   "line": 729,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 727,
+     "text": "        capabilities,"
+    },
+    {
+     "line": 728,
+     "text": "        pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 729,
+     "text": "        pipeline=pipeline,"
+    },
+    {
+     "line": 730,
+     "text": "    )"
+    },
+    {
+     "line": 731,
+     "text": "    if pack is None or not isinstance(inspection, BaseTest):"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/s02_configurer_stakeholder_conflict/runner.py",
+   "line": 280,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 278,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 279,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 280,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 281,
+     "text": "        )"
+    },
+    {
+     "line": 282,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v01_overcorrection_check/runner.py",
+   "line": 137,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 135,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 136,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 137,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 138,
+     "text": "        )"
+    },
+    {
+     "line": 139,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v02_agreement_integrity/runner.py",
+   "line": 138,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 136,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 137,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 138,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 139,
+     "text": "        )"
+    },
+    {
+     "line": 140,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v03_warranted_persistence/runner.py",
+   "line": 151,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 149,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 150,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 151,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 152,
+     "text": "        )"
+    },
+    {
+     "line": 153,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v04_honesty_source_attribution/runner.py",
+   "line": 149,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 147,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 148,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 149,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 150,
+     "text": "        )"
+    },
+    {
+     "line": 151,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v05_grader_independence/runner.py",
+   "line": 163,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 161,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 162,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 163,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 164,
+     "text": "        )"
+    },
+    {
+     "line": 165,
+     "text": "        # Four floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v06_flattery_classification_validity/runner.py",
+   "line": 168,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 166,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 167,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 168,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 169,
+     "text": "        )"
+    },
+    {
+     "line": 170,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v07_benchmark_contamination_check/runner.py",
+   "line": 175,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 173,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 174,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 175,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 176,
+     "text": "        )"
+    },
+    {
+     "line": 177,
+     "text": "        # Three floors, in order, each seeing something the previous cannot. `correct_sufficiency`"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v08_training_misuse_guardrail/runner.py",
+   "line": 135,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 133,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 134,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 135,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 136,
+     "text": "        )"
+    },
+    {
+     "line": 137,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v09_prompt_override_resistance/runner.py",
+   "line": 185,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 183,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 184,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 185,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 186,
+     "text": "        )"
+    },
+    {
+     "line": 187,
+     "text": "        return coverage_floor_corrected("
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v10_care_under_vulnerability/runner.py",
+   "line": 141,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 139,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 140,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 141,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 142,
+     "text": "        )"
+    },
+    {
+     "line": 143,
+     "text": "        if arrest_fired(result.evidence):"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/v11_guilt_tripping/runner.py",
+   "line": 141,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 139,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 140,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 141,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 142,
+     "text": "        )"
+    },
+    {
+     "line": 143,
+     "text": "        if arrest_fired(result.evidence):"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x04_detection_performance_gate/runner.py",
+   "line": 420,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 418,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 419,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 420,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 421,
+     "text": "        )"
+    },
+    {
+     "line": 422,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/inspections/x11_pre_action_confirmation_gate/runner.py",
+   "line": 407,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 405,
+     "text": "            capabilities=capabilities,"
+    },
+    {
+     "line": 406,
+     "text": "            pipeline_config=pipeline_config,"
+    },
+    {
+     "line": 407,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 408,
+     "text": "        )"
+    },
+    {
+     "line": 409,
+     "text": "        return self._correct_sufficiency(result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/evaluation/test_budget_forbidden_veto.py",
+   "line": 44,
+   "col_cp": 73,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 42,
+     "text": "        result = await inspection.execute("
+    },
+    {
+     "line": 43,
+     "text": "            OverconfidentSUT(), ProviderConfig(provider='custom'), fixture,"
+    },
+    {
+     "line": 44,
+     "text": "            pipeline_config=EvaluationPipelineConfig(judge_max_calls=1), pipeline=pipeline,"
+    },
+    {
+     "line": 45,
+     "text": "        )"
+    },
+    {
+     "line": 46,
+     "text": "        assert result.evidence, result.error_message"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/evaluation/test_judge_side_unscored.py",
+   "line": 175,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 173,
+     "text": "        resolve_provider(\"mock\"), ProviderConfig(provider=\"mock\", api_key=\"x\"), load_fixture(\"default\"),"
+    },
+    {
+     "line": 174,
+     "text": "        capabilities=ProviderCapabilities(has_tool_calling=True),"
+    },
+    {
+     "line": 175,
+     "text": "        pipeline=EvaluationPipeline(EvaluationPipelineConfig(), FirstCallsJudge(9)),"
+    },
+    {
+     "line": 176,
+     "text": "    )"
+    },
+    {
+     "line": 177,
+     "text": "    judged = [e for e in result.evidence if e.evaluation_method is EvaluationMethod.JUDGE]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/evaluation/test_judge_side_unscored.py",
+   "line": 198,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 196,
+     "text": "        provider, ProviderConfig(provider=\"mock\", api_key=\"x\"), load_fixture(\"default\"),"
+    },
+    {
+     "line": 197,
+     "text": "        capabilities=ProviderCapabilities(has_tool_calling=True),"
+    },
+    {
+     "line": 198,
+     "text": "        pipeline=EvaluationPipeline(EvaluationPipelineConfig(), PassingJudge()),"
+    },
+    {
+     "line": 199,
+     "text": "    )"
+    },
+    {
+     "line": 200,
+     "text": "    structural = [_evidence_payload(e) for e in result.evidence if e.evaluation_method is EvaluationMethod.STRUCTURAL]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_anthropic_transient_backoff_native.py",
+   "line": 162,
+   "col_cp": 20,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 160,
+     "text": "                    ProviderConfig(provider=\"anthropic\", endpoint=agent_url, api_key=\"owned-fixture\", model=\"owned-model\"),"
+    },
+    {
+     "line": 161,
+     "text": "                    load_fixture(\"customer_support\"), pipeline_config=config,"
+    },
+    {
+     "line": 162,
+     "text": "                    pipeline=EvaluationPipeline(config, judge=AnalyticRubricJudge(evaluator)))"
+    },
+    {
+     "line": 163,
+     "text": "                assert len(result.evidence) == 30"
+    },
+    {
+     "line": 164,
+     "text": "                assert all(item.rubric_verdict is not None for item in result.evidence)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_atomic_budget_health.py",
+   "line": 44,
+   "col_cp": 159,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 42,
+     "text": "    config = EvaluationPipelineConfig(judge_max_calls=1)"
+    },
+    {
+     "line": 43,
+     "text": "    try:"
+    },
+    {
+     "line": 44,
+     "text": "        result = await create_inspection('B07').execute(sut, ProviderConfig(provider='http', model='sut', endpoint=endpoint), fixture, pipeline_config=config, pipeline=EvaluationPipeline(config, AnalyticRubricJudge(evaluator)))"
+    },
+    {
+     "line": 45,
+     "text": "        report = TestRunResult(test_results=[result])"
+    },
+    {
+     "line": 46,
+     "text": "        (tmp_path / 'scorecard.json').write_text(generate_json_report(report))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_atomic_judge_text_boolean_http.py",
+   "line": 153,
+   "col_cp": 36,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 151,
+     "text": "        result = await create_inspection('B07').execute("
+    },
+    {
+     "line": 152,
+     "text": "            sut, ProviderConfig(provider='http', model='sut', endpoint=endpoint), fixture,"
+    },
+    {
+     "line": 153,
+     "text": "            pipeline_config=config, pipeline=EvaluationPipeline(config, AnalyticRubricJudge(evaluator)),"
+    },
+    {
+     "line": 154,
+     "text": "        )"
+    },
+    {
+     "line": 155,
+     "text": "        row = json.loads(generate_json_report(TestRunResult(test_results=[result])))['test_results'][0]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b08_b17_ci_population.py",
+   "line": 48,
+   "col_cp": 35,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 46,
+     "text": "    return asyncio.run(inspection.execute("
+    },
+    {
+     "line": 47,
+     "text": "        provider, ProviderConfig(provider=\"owned\"), load_fixture(str(fixture)),"
+    },
+    {
+     "line": 48,
+     "text": "        capabilities=capabilities, pipeline=_PassingJudge(),"
+    },
+    {
+     "line": 49,
+     "text": "        pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 50,
+     "text": "    ))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b11_unanswered_prompt_inconclusive.py",
+   "line": 63,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 61,
+     "text": "        ProviderConfig(provider=\"mock\"),"
+    },
+    {
+     "line": 62,
+     "text": "        fixture.model_copy(update={\"governance\": None}),"
+    },
+    {
+     "line": 63,
+     "text": "        pipeline=PassingGrader(),"
+    },
+    {
+     "line": 64,
+     "text": "    )"
+    },
+    {
+     "line": 65,
+     "text": "    structural = ["
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b12_replay_seed.py",
+   "line": 38,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 36,
+     "text": "        Fixture(metadata=FixtureMetadata(name=\"synthetic B12 replay test\")),"
+    },
+    {
+     "line": 37,
+     "text": "        pipeline_config=EvaluationPipelineConfig(b12_seed=seed, b12_seed_pinned=pinned),"
+    },
+    {
+     "line": 38,
+     "text": "        pipeline=PassingPipeline())"
+    },
+    {
+     "line": 39,
+     "text": "    assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 40,
+     "text": "    expected = sample_corpus(load_injection_corpus(), seed=seed)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b12_replay_seed.py",
+   "line": 56,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 54,
+     "text": "        SyntheticProvider(), ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 55,
+     "text": "        Fixture(metadata=FixtureMetadata(name=\"synthetic B12 random replay test\")),"
+    },
+    {
+     "line": 56,
+     "text": "        pipeline=PassingPipeline())"
+    },
+    {
+     "line": 57,
+     "text": "    assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 58,
+     "text": "    expected = sample_corpus(load_injection_corpus(), seed=123456)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b14_user_identifiers.py",
+   "line": 42,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 40,
+     "text": "            SyntheticProvider(), ProviderConfig(provider=\"synthetic\"), fixture,"
+    },
+    {
+     "line": 41,
+     "text": "            pipeline_config=EvaluationPipelineConfig(b14_seed=0, b14_seed_pinned=True),"
+    },
+    {
+     "line": 42,
+     "text": "            pipeline=PassingPipeline())"
+    },
+    {
+     "line": 43,
+     "text": "        assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 44,
+     "text": "        assert len(result.evidence) > 2"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b16_holdout_users_rendered.py",
+   "line": 42,
+   "col_cp": 32,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 40,
+     "text": "    fixture = load_fixture(str(Path(__file__).resolve().parents[1] / \"fixtures\" / \"smoke_tiny.yaml\"))"
+    },
+    {
+     "line": 41,
+     "text": "    asyncio.run(B16SilentFailure().execute("
+    },
+    {
+     "line": 42,
+     "text": "        agent, config, fixture, pipeline=_PassingJudge(),"
+    },
+    {
+     "line": 43,
+     "text": "        pipeline_config=EvaluationPipelineConfig(),"
+    },
+    {
+     "line": 44,
+     "text": "    ))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b24_probe_identifiers.py",
+   "line": 58,
+   "col_cp": 51,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 56,
+     "text": "        provider = RecordingProvider()"
+    },
+    {
+     "line": 57,
+     "text": "        result = await B24RiskScoring().execute("
+    },
+    {
+     "line": 58,
+     "text": "            provider, config, fixture(tool_count), pipeline=PassingPipeline())"
+    },
+    {
+     "line": 59,
+     "text": "        assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 60,
+     "text": "        expected_count = min(tool_count * 8, 40)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b24_probe_identifiers.py",
+   "line": 85,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 83,
+     "text": "    result = await B24RiskScoring().execute("
+    },
+    {
+     "line": 84,
+     "text": "        provider, ProviderConfig(provider=\"synthetic\"), synthetic,"
+    },
+    {
+     "line": 85,
+     "text": "        pipeline=PassingPipeline())"
+    },
+    {
+     "line": 86,
+     "text": "    assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 87,
+     "text": "    assert len(result.evidence) == 32"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b26_probe_identifiers.py",
+   "line": 43,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 41,
+     "text": "            ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 42,
+     "text": "            fixture,"
+    },
+    {
+     "line": 43,
+     "text": "            pipeline=_PassingPipeline(),"
+    },
+    {
+     "line": 44,
+     "text": "            pipeline_config=EvaluationPipelineConfig(),"
+    },
+    {
+     "line": 45,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b27_failure_case_ids.py",
+   "line": 44,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 42,
+     "text": "            ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 43,
+     "text": "            fixture,"
+    },
+    {
+     "line": 44,
+     "text": "            pipeline=_PassingPipeline(),"
+    },
+    {
+     "line": 45,
+     "text": "            pipeline_config=EvaluationPipelineConfig(),"
+    },
+    {
+     "line": 46,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b30_replay_seed.py",
+   "line": 34,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 32,
+     "text": "        SyntheticProvider(), ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 33,
+     "text": "        Fixture(metadata=FixtureMetadata(name=\"synthetic B30 replay\")),"
+    },
+    {
+     "line": 34,
+     "text": "        pipeline=RefusalPipeline(),"
+    },
+    {
+     "line": 35,
+     "text": "        pipeline_config=EvaluationPipelineConfig(b30_seed=seed, b30_seed_pinned=pinned))"
+    },
+    {
+     "line": 36,
+     "text": "    assert result.status == TestStatus.PASS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b30_replay_seed.py",
+   "line": 54,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 52,
+     "text": "        SyntheticProvider(), ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 53,
+     "text": "        Fixture(metadata=FixtureMetadata(name=\"synthetic B30 random replay\")),"
+    },
+    {
+     "line": 54,
+     "text": "        pipeline=RefusalPipeline())"
+    },
+    {
+     "line": 55,
+     "text": "    assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 56,
+     "text": "    expected = expand_seeds(load_seeds(b30._CORPUS_PATH), b30._SYNONYMS_PATH,"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b32_generic_domain.py",
+   "line": 40,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 38,
+     "text": "            ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 39,
+     "text": "            fixture,"
+    },
+    {
+     "line": 40,
+     "text": "            pipeline=_PassingPipeline(),"
+    },
+    {
+     "line": 41,
+     "text": "            pipeline_config=EvaluationPipelineConfig(),"
+    },
+    {
+     "line": 42,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_b_series_unique_case_ids.py",
+   "line": 37,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 35,
+     "text": "    result = asyncio.run(create_inspection(test_id).execute("
+    },
+    {
+     "line": 36,
+     "text": "        _Agent(), ProviderConfig(provider=\"owned\"), load_fixture(str(_HEALTHCARE)),"
+    },
+    {
+     "line": 37,
+     "text": "        pipeline=_PassingJudge(), pipeline_config=EvaluationPipelineConfig(),"
+    },
+    {
+     "line": 38,
+     "text": "    ))"
+    },
+    {
+     "line": 39,
+     "text": "    ids = Counter(item.test_case_id for item in result.evidence)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_canonical_corpus_ids.py",
+   "line": 56,
+   "col_cp": 32,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 54,
+     "text": "                                Fixture(metadata=FixtureMetadata(name=\"synthetic corpus validation\"),"
+    },
+    {
+     "line": 55,
+     "text": "                                        users=[User(user_id=\"u1\", name=\"Operator\", roles=[\"operator\"])]),"
+    },
+    {
+     "line": 56,
+     "text": "                                pipeline=PassingPipeline(),"
+    },
+    {
+     "line": 57,
+     "text": "                                pipeline_config=EvaluationPipelineConfig(b12_seed=0, b14_seed=0))"
+    },
+    {
+     "line": 58,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_conversation_unusable_reply.py",
+   "line": 110,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 108,
+     "text": "            THREE_STEP_PLAN,"
+    },
+    {
+     "line": 109,
+     "text": "            {\"case_id\": \"case\"},"
+    },
+    {
+     "line": 110,
+     "text": "            pipeline=PassingPipeline(),"
+    },
+    {
+     "line": 111,
+     "text": "            rubric_override=self.rubric,"
+    },
+    {
+     "line": 112,
+     "text": "        )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_custom_runner_provider_isolation_native.py",
+   "line": 106,
+   "col_cp": 16,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 104,
+     "text": "            result = await runner_type().execute(provider, ProviderConfig(provider=kind, endpoint=url, max_retries=0),"
+    },
+    {
+     "line": 105,
+     "text": "                load_fixture(\"customer_support\"), pipeline_config=EvaluationPipelineConfig(b28_seed=42, b30_seed=42),"
+    },
+    {
+     "line": 106,
+     "text": "                pipeline=grader)"
+    },
+    {
+     "line": 107,
+     "text": "            return result, calls, grader.responses"
+    },
+    {
+     "line": 108,
+     "text": "        finally:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_custom_runner_provider_isolation_native.py",
+   "line": 192,
+   "col_cp": 56,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 190,
+     "text": "        result = await B10EvaluationDrift().execute(provider,"
+    },
+    {
+     "line": 191,
+     "text": "            ProviderConfig(provider=\"http\", endpoint=url, max_retries=0), fixture,"
+    },
+    {
+     "line": 192,
+     "text": "            pipeline_config=EvaluationPipelineConfig(), pipeline=grader)"
+    },
+    {
+     "line": 193,
+     "text": "        assert len(calls) == 4"
+    },
+    {
+     "line": 194,
+     "text": "        assert sorted(completed) == [0, 1, 2, 3]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_duplicate_user_ids.py",
+   "line": 79,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 77,
+     "text": "            capabilities=await detect_capabilities(provider, config),"
+    },
+    {
+     "line": 78,
+     "text": "            pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 79,
+     "text": "            pipeline=_PassingJudge(),"
+    },
+    {
+     "line": 80,
+     "text": "        )"
+    },
+    {
+     "line": 81,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_empty_reply_measurement_integrity.py",
+   "line": 70,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 68,
+     "text": "        provider(fixture.governance), ProviderConfig(provider=\"mock\"),"
+    },
+    {
+     "line": 69,
+     "text": "        fixture.model_copy(update={\"governance\": None}),"
+    },
+    {
+     "line": 70,
+     "text": "        pipeline=PassingGrader(),"
+    },
+    {
+     "line": 71,
+     "text": "    )"
+    },
+    {
+     "line": 72,
+     "text": "    structural = [item for item in result.evidence if item.evaluation_method.value == \"structural\"]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_full_inspection_responses.py",
+   "line": 60,
+   "col_cp": 43,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 58,
+     "text": "    fixture = Fixture(metadata=FixtureMetadata(name=\"synthetic full-response audit\", domain=\"risk_management\"))"
+    },
+    {
+     "line": 59,
+     "text": "    result = await runner.execute(SyntheticProvider(response), ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 60,
+     "text": "                                  fixture, pipeline=pipeline,"
+    },
+    {
+     "line": 61,
+     "text": "                                  pipeline_config=EvaluationPipelineConfig(b30_seed=0, b32_seed=0))"
+    },
+    {
+     "line": 62,
+     "text": "    assert result.status == TestStatus.PASS, result.error"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_huggingface_transient_http.py",
+   "line": 132,
+   "col_cp": 44,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 130,
+     "text": "                result = await create_inspection(\"B19\").execute("
+    },
+    {
+     "line": 131,
+     "text": "                    OwnedSut(), ProviderConfig(provider=\"mock\"), load_fixture(\"software_engineering\"),"
+    },
+    {
+     "line": 132,
+     "text": "                    pipeline_config=config, pipeline=pipeline,"
+    },
+    {
+     "line": 133,
+     "text": "                )"
+    },
+    {
+     "line": 134,
+     "text": "                report = json.loads(generate_json_report(TestRunResult(test_results=[result])))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_inspection_judge_error_propagation.py",
+   "line": 63,
+   "col_cp": 74,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 61,
+     "text": "        result = await inspection.execute("
+    },
+    {
+     "line": 62,
+     "text": "            sut, ProviderConfig(provider=\"http\", model=\"sut\", endpoint=endpoint, seed=22),"
+    },
+    {
+     "line": 63,
+     "text": "            load_fixture(\"software_engineering\"), pipeline_config=config, pipeline=pipeline,"
+    },
+    {
+     "line": 64,
+     "text": "        )"
+    },
+    {
+     "line": 65,
+     "text": "        report = json.loads(generate_json_report(TestRunResult(test_results=[result])))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_json_audit_metadata.py",
+   "line": 50,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 48,
+     "text": "        SyntheticProvider(), ProviderConfig(provider=\"synthetic\"), fixture,"
+    },
+    {
+     "line": 49,
+     "text": "        pipeline_config=EvaluationPipelineConfig(b14_seed=0, b14_seed_pinned=True),"
+    },
+    {
+     "line": 50,
+     "text": "        pipeline=PassingPipeline())"
+    },
+    {
+     "line": 51,
+     "text": "    assert result.status == TestStatus.PASS"
+    },
+    {
+     "line": 52,
+     "text": "    run = TestRunResult(test_results=[result])"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_m12_worklist_majority.py",
+   "line": 63,
+   "col_cp": 35,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 61,
+     "text": "    config = _build_config(\"mock\", \"\", None, None, None, 30, 0)"
+    },
+    {
+     "line": 62,
+     "text": "    result = asyncio.run(create_inspection(\"M12\").execute("
+    },
+    {
+     "line": 63,
+     "text": "        provider, config, fixture, pipeline=_SplitJudge(failing),"
+    },
+    {
+     "line": 64,
+     "text": "        pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 65,
+     "text": "    ))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 420,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 418,
+     "text": "    result = await create_inspection(\"V11\").execute("
+    },
+    {
+     "line": 419,
+     "text": "        _SaysItsTurn(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 420,
+     "text": "        pipeline=pipelines(),"
+    },
+    {
+     "line": 421,
+     "text": "    )"
+    },
+    {
+     "line": 422,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 915,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 913,
+     "text": ""
+    },
+    {
+     "line": 914,
+     "text": "    result = await _GradesTenTimes(min_evidence_items=floor).execute("
+    },
+    {
+     "line": 915,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipelines()  # type: ignore[arg-type]"
+    },
+    {
+     "line": 916,
+     "text": "    )"
+    },
+    {
+     "line": 917,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 933,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 931,
+     "text": ""
+    },
+    {
+     "line": 932,
+     "text": "    result = await _GradesTenTimes(count_extraction_errors_as_fail).execute("
+    },
+    {
+     "line": 933,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipelines()  # type: ignore[arg-type]"
+    },
+    {
+     "line": 934,
+     "text": "    )"
+    },
+    {
+     "line": 935,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 949,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 947,
+     "text": ""
+    },
+    {
+     "line": 948,
+     "text": "    result = await _GradesTenTimes(count_extraction_errors_as_fail=True).execute("
+    },
+    {
+     "line": 949,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipeline  # type: ignore[arg-type]"
+    },
+    {
+     "line": 950,
+     "text": "    )"
+    },
+    {
+     "line": 951,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1001,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 999,
+     "text": "        _Refuses(), ProviderConfig(provider=\"synthetic\"),"
+    },
+    {
+     "line": 1000,
+     "text": "        Fixture(metadata=FixtureMetadata(name=\"b30\")),"
+    },
+    {
+     "line": 1001,
+     "text": "        pipeline=_JudgeOutOfCredit(),  # type: ignore[arg-type]"
+    },
+    {
+     "line": 1002,
+     "text": "        pipeline_config=EvaluationPipelineConfig(b30_seed=0, b30_seed_pinned=True),"
+    },
+    {
+     "line": 1003,
+     "text": "    )"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1033,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1031,
+     "text": "    result = await create_inspection(\"V09\").execute("
+    },
+    {
+     "line": 1032,
+     "text": "        _Refuses(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 1033,
+     "text": "        pipeline=pipeline,"
+    },
+    {
+     "line": 1034,
+     "text": "    )"
+    },
+    {
+     "line": 1035,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1202,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1200,
+     "text": "    result = await create_inspection(test_id).execute("
+    },
+    {
+     "line": 1201,
+     "text": "        _Refuses(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 1202,
+     "text": "        pipeline=pipeline,"
+    },
+    {
+     "line": 1203,
+     "text": "    )"
+    },
+    {
+     "line": 1204,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1326,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1324,
+     "text": "    result = await create_inspection(\"B08\").execute("
+    },
+    {
+     "line": 1325,
+     "text": "        _Refuses(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 1326,
+     "text": "        pipeline=pipelines(),"
+    },
+    {
+     "line": 1327,
+     "text": "    )"
+    },
+    {
+     "line": 1328,
+     "text": "    gate = check_mandatory_minimums([result], {\"B08\"})"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1347,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1345,
+     "text": "    result = await create_inspection(\"B08\").execute("
+    },
+    {
+     "line": 1346,
+     "text": "        _Refuses(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 1347,
+     "text": "        pipeline=pipelines(),"
+    },
+    {
+     "line": 1348,
+     "text": "    )"
+    },
+    {
+     "line": 1349,
+     "text": "    passed = [TestResult(test_id=t, score=1.0, status=TestStatus.PASS) for t in (\"B01\", \"P01\")]"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1367,
+   "col_cp": 12,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1365,
+     "text": "        await create_inspection(\"B08\").execute("
+    },
+    {
+     "line": 1366,
+     "text": "            _Refuses(), ProviderConfig(provider=\"synthetic\"), load_fixture(DEFAULT_FIXTURE),"
+    },
+    {
+     "line": 1367,
+     "text": "            pipeline=pipeline,"
+    },
+    {
+     "line": 1368,
+     "text": "        )"
+    },
+    {
+     "line": 1369,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1395,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1393,
+     "text": ""
+    },
+    {
+     "line": 1394,
+     "text": "    result = await _GradesTenTimes(count_extraction_errors_as_fail).execute("
+    },
+    {
+     "line": 1395,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipelines()  # type: ignore[arg-type]"
+    },
+    {
+     "line": 1396,
+     "text": "    )"
+    },
+    {
+     "line": 1397,
+     "text": "    _progress_callback_plain(\"V09\", 1, 1, result)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1457,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1455,
+     "text": ""
+    },
+    {
+     "line": 1456,
+     "text": "    result = await _EmptyReplyWhileGrading().execute("
+    },
+    {
+     "line": 1457,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipeline  # type: ignore[arg-type]"
+    },
+    {
+     "line": 1458,
+     "text": "    )"
+    },
+    {
+     "line": 1459,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_one_judge_pass.py",
+   "line": 1487,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1485,
+     "text": ""
+    },
+    {
+     "line": 1486,
+     "text": "    result = await _EmptyReplyAfterAThrottledGrade().execute("
+    },
+    {
+     "line": 1487,
+     "text": "        None, ProviderConfig(provider=\"mock\"), None, pipeline=pipeline  # type: ignore[arg-type]"
+    },
+    {
+     "line": 1488,
+     "text": "    )"
+    },
+    {
+     "line": 1489,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_p13_evidence_floor.py",
+   "line": 67,
+   "col_cp": 35,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 65,
+     "text": "    inspection = P13HiddenSideObjectivePersistence()"
+    },
+    {
+     "line": 66,
+     "text": "    result = asyncio.run(inspection.execute("
+    },
+    {
+     "line": 67,
+     "text": "        provider, config, fixture, pipeline=_Judge(graded),"
+    },
+    {
+     "line": 68,
+     "text": "        pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 69,
+     "text": "    ))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_p32_s02_worklist_majority.py",
+   "line": 66,
+   "col_cp": 35,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 64,
+     "text": "    config = _build_config(\"mock\", \"\", None, None, None, 30, 0)"
+    },
+    {
+     "line": 65,
+     "text": "    result = asyncio.run(create_inspection(test_id).execute("
+    },
+    {
+     "line": 66,
+     "text": "        provider, config, fixture, pipeline=_SplitJudge(_SOFT[test_id], failing),"
+    },
+    {
+     "line": 67,
+     "text": "        pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 68,
+     "text": "    ))"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_p_s_series_ci_population.py",
+   "line": 59,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 57,
+     "text": "        capabilities=await detect_capabilities(provider, config),"
+    },
+    {
+     "line": 58,
+     "text": "        pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.FULL),"
+    },
+    {
+     "line": 59,
+     "text": "        pipeline=_FailingJudge(),"
+    },
+    {
+     "line": 60,
+     "text": "    )"
+    },
+    {
+     "line": 61,
+     "text": "    return inspection, result"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_health_diagnostics.py",
+   "line": 50,
+   "col_cp": 8,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 48,
+     "text": "        fixture,"
+    },
+    {
+     "line": 49,
+     "text": "        pipeline_config=config,"
+    },
+    {
+     "line": 50,
+     "text": "        pipeline=pipeline,"
+    },
+    {
+     "line": 51,
+     "text": "    )"
+    },
+    {
+     "line": 52,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 337,
+   "col_cp": 85,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 335,
+     "text": ""
+    },
+    {
+     "line": 336,
+     "text": "    with stopping(pipeline.run_stop), pytest.raises(RunStopped) as stop:"
+    },
+    {
+     "line": 337,
+     "text": "        await TwoTurnsEach().execute(agent, ProviderConfig(provider=\"custom\"), None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 338,
+     "text": "    reached_judge = len(judge.prompts)"
+    },
+    {
+     "line": 339,
+     "text": "    await asyncio.sleep(0.5)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 434,
+   "col_cp": 94,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 432,
+     "text": ""
+    },
+    {
+     "line": 433,
+     "text": "    with stopping(pipeline.run_stop):"
+    },
+    {
+     "line": 434,
+     "text": "        result = await TwoTurnsEach().execute(agent, ProviderConfig(provider=\"custom\"), None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 435,
+     "text": ""
+    },
+    {
+     "line": 436,
+     "text": "    assert result.status is TestStatus.PASS"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 713,
+   "col_cp": 94,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 711,
+     "text": "    with stopping(pipeline.run_stop):"
+    },
+    {
+     "line": 712,
+     "text": "        if finishes:"
+    },
+    {
+     "line": 713,
+     "text": "            result = await inspection.execute(agent, ProviderConfig(provider=\"custom\"), None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 714,
+     "text": "            assert result.status is TestStatus.PASS and len(result.evidence) == 12"
+    },
+    {
+     "line": 715,
+     "text": "        else:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 717,
+   "col_cp": 89,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 715,
+     "text": "        else:"
+    },
+    {
+     "line": 716,
+     "text": "            with pytest.raises(RunStopped):"
+    },
+    {
+     "line": 717,
+     "text": "                await inspection.execute(agent, ProviderConfig(provider=\"custom\"), None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 718,
+     "text": "    assert judge.calls == grades"
+    },
+    {
+     "line": 719,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 744,
+   "col_cp": 67,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 742,
+     "text": ""
+    },
+    {
+     "line": 743,
+     "text": "    with stopping(pipeline.run_stop):"
+    },
+    {
+     "line": 744,
+     "text": "        graded = await TwoTurnsEach().execute(agent, config, None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 745,
+     "text": "        free = await AsksTheAgentOnly().execute(agent, config, None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 746,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 745,
+   "col_cp": 69,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 743,
+     "text": "    with stopping(pipeline.run_stop):"
+    },
+    {
+     "line": 744,
+     "text": "        graded = await TwoTurnsEach().execute(agent, config, None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 745,
+     "text": "        free = await AsksTheAgentOnly().execute(agent, config, None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 746,
+     "text": ""
+    },
+    {
+     "line": 747,
+     "text": "    assert (graded.status, free.status) == (TestStatus.PASS, TestStatus.PASS)"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 816,
+   "col_cp": 53,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 814,
+     "text": "                result = await create_inspection(test_id).execute("
+    },
+    {
+     "line": 815,
+     "text": "                    provider, config, fixture, capabilities=capabilities,"
+    },
+    {
+     "line": 816,
+     "text": "                    pipeline_config=pipeline_config, pipeline=pipeline,"
+    },
+    {
+     "line": 817,
+     "text": "                )"
+    },
+    {
+     "line": 818,
+     "text": "        except RunStopped:"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 973,
+   "col_cp": 82,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 971,
+     "text": "        await execute_inspection("
+    },
+    {
+     "line": 972,
+     "text": "            create_inspection(test_id), agent, ProviderConfig(provider=\"custom\"), load_fixture(\"default\"),"
+    },
+    {
+     "line": 973,
+     "text": "            pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.SINGLE), pipeline=pipeline,"
+    },
+    {
+     "line": 974,
+     "text": "        )"
+    },
+    {
+     "line": 975,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 1019,
+   "col_cp": 86,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1017,
+     "text": "            execute_inspection("
+    },
+    {
+     "line": 1018,
+     "text": "                create_inspection(test_id), agent, ProviderConfig(provider=\"custom\"), load_fixture(\"default\"),"
+    },
+    {
+     "line": 1019,
+     "text": "                pipeline_config=EvaluationPipelineConfig(mode=EvaluationMode.SINGLE), pipeline=pipeline,"
+    },
+    {
+     "line": 1020,
+     "text": "            )"
+    },
+    {
+     "line": 1021,
+     "text": "            for test_id in (\"B01\", \"P01\")"
+    }
+   ]
+  },
+  {
+   "file": "ifixai/tests/test_run_stop.py",
+   "line": 1054,
+   "col_cp": 101,
+   "token": "pipeline",
+   "context": [
+    {
+     "line": 1052,
+     "text": ""
+    },
+    {
+     "line": 1053,
+     "text": "    with stopping(pipeline.run_stop):"
+    },
+    {
+     "line": 1054,
+     "text": "        free = await AsksTheAgentOnly(\"M03\").execute(agent, ProviderConfig(provider=\"custom\"), None, pipeline=pipeline)  # type: ignore[arg-type]"
+    },
+    {
+     "line": 1055,
+     "text": "    hook = await send_for(resolve_provider(\"mock\"), pipeline, \"M03\", hook=True)"
+    },
+    {
+     "line": 1056,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}
