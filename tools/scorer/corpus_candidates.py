@@ -83,7 +83,8 @@ class ImportGraph:
     def alias_names(self, decl: Mapping[str, Any]) -> set[tuple[str, str]]:
         """`(file, local name)` pairs, other than the declaration itself, through which a module-level declaration is
         reachable by `from m import name [as local]` and `from m import *`, followed through re-exports. Same-name imports are
-        not listed: they are already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x` already matches)."""
+        not listed: they are already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x`
+        already matches)."""
         if decl.get("scope") != "module":
             return set()
         seen = {(decl["file"], decl["name"])}
