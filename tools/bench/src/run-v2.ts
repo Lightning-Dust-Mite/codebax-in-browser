@@ -196,7 +196,9 @@ async function main(args: Args): Promise<number> {
       process.once(sig, h);
       return [sig, h] as const;
     });
-    disposer.add("remove signal handlers", () => void handlers.forEach(([sig, h]) => process.removeListener(sig, h)));
+    disposer.add("remove signal handlers", () => {
+      for (const [sig, h] of handlers) process.removeListener(sig, h);
+    });
     const overall = setTimeout(halt, args.timeoutMs);
     disposer.add("clear timeout", () => clearTimeout(overall));
 
