@@ -80,6 +80,35 @@ class Responses(unittest.TestCase):
         self.assertEqual((rep["undecidable_sites_first_pass"], rep["constructor_sites_first_pass"]), (1, 2))
         self.assertAlmostEqual(rep["undecidable_rate"], 0.25)
 
+    def test_minutes_must_be_a_finite_non_negative_number(self) -> None:
+        for bad in ("abc", None, [1], True, -5, float("nan"), float("inf")):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                validated(packet(), {**response(["target"] * 4), "minutes": bad})
+        validated(packet(), {**response(["target"] * 4), "minutes": 2.5})
+
+    def test_malformed_undecidable_is_a_value_error_not_a_type_error(self) -> None:
+        for bad in (None, 3, "x", [1]):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                validated(packet(), {**response(["target"] * 4), "undecidable": bad})
+
+    def test_pilot_report_rejects_unknown_packets_and_wrong_response_counts_and_checks_every_response(self) -> None:
+        ok = response(["target"] * 4, "p1", 1)
+        with self.assertRaises(ValueError):
+            pilot_report({"p1": packet("p1")}, {"zz": [ok]})
+        with self.assertRaises(ValueError):
+            pilot_report({"p1": packet("p1")}, {"p1": []})
+        with self.assertRaises(ValueError):
+            pilot_report({"p1": packet("p1")}, {"p1": [ok, ok, ok]})
+        with self.assertRaises(ValueError):
+            pilot_report({"p1": packet("p1")}, {"p1": [ok, {**ok, "rationale": ""}]})  # the SECOND response is invalid
+
+    def test_kappa_uses_all_three_labels_in_the_chance_term(self) -> None:
+        a = ["target"] * 5 + ["not_target"] * 3 + ["optional"] * 2
+        b = ["target"] * 5 + ["not_target"] * 2 + ["optional"] * 3
+        # observed 9/10 (only index 7 differs); expected (5*5 + 3*2 + 2*3) / 100 = 0.37; kappa = 0.53 / 0.63.
+        # Dropping `optional` from the chance term would give (0.9 - 0.31) / 0.69 instead.
+        self.assertAlmostEqual(cohen_kappa(a, b) or 0.0, 0.53 / 0.63)
+
     def test_compare_lists_the_disagreeing_sites_for_the_third_pass(self) -> None:
         a = response(["target", "target", "not_target", "optional"])
         b = response(["target", "not_target", "not_target", "target"])
@@ -104,14 +133,14 @@ class Responses(unittest.TestCase):
         self.assertEqual((r["double_labelled_sites"], r["observed_agreement"]), (4, 0.75))
         self.assertAlmostEqual(r["kappa"], 0.5)
         self.assertEqual(len(r["disagreements"]), 1)
-        self.assertEqual(r["adjudicator_minutes"], 15)
-        self.assertAlmostEqual(r["decisions_per_hour"], 8 / (15 / 60))
+        self.assertEqual(r["first_pass_minutes"], 9)  # first adjudicator only: 6 + 3
+        self.assertAlmostEqual(r["first_pass_sites_per_hour"], 8 / (9 / 60))
 
     def test_empty_report_has_no_rates(self) -> None:
         r = pilot_report({}, {})
         self.assertIsNone(r["true_reference_rate"])
         self.assertIsNone(r["kappa"])
-        self.assertIsNone(r["decisions_per_hour"])
+        self.assertIsNone(r["first_pass_sites_per_hour"])
 
 
 if __name__ == "__main__":
