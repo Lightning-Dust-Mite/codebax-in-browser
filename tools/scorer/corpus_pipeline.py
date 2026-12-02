@@ -1,6 +1,7 @@
 """Frame construction and packet generation for the dev pilot (docs/corpus/SAMPLING-PLAN.md, PROTOCOL.md amendment A5).
 
-Python repositories only; TypeScript needs the `ts_facts` extractor run and is not wired here. Everything here works on the
+Python facts come from the standard library, TypeScript facts from the `ts_facts` extractor (TS_MODULE_DIR, no alias closure yet:
+`graph` is None for TypeScript). Everything here works on the
 DEV split only: `run`, the command line and `RepoFrame` itself refuse `heldout`, because counting a heldout frame is a heldout
 read that A6 and a reuse-log entry must precede. Packets are blind (see `corpus_candidates.packet`): they carry no stratum,
 inclusion probability or engine output; the stratum and pi stay in the frame and the `draw.json` that the adjudicator never
@@ -11,6 +12,7 @@ receives.
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,7 @@ from corpus_eligibility import is_excluded, parse_gitattributes
 from corpus_fetch import cache_tree, default_cache, kept_files, tree_hash
 from corpus_py_facts import RepoFacts, py_facts, py_imports
 from corpus_sample import FrameEntry, draw, frame, project, seed_for
+from corpus_ts_run import ts_repo_facts
 
 FRAME_EXCLUDED_STRATA = frozenset({"type_level"})  # binds nothing and has no references (A5 item 6)
 
@@ -36,7 +39,9 @@ def screen_files(root: Path, files: Sequence[str]) -> tuple[list[str], list[str]
 class RepoFrame:
     """Facts, index and import graph of one repository, so candidates of any drawn symbol can be computed on demand."""
 
-    def __init__(self, root: Path, files: Sequence[str], repo: str, split: str) -> None:
+    def __init__(
+        self, root: Path, files: Sequence[str], repo: str, split: str, language: str = "Python", ts_module_dir: Path | None = None
+    ) -> None:
         if split != "dev":
             raise PermissionError("heldout trees are not read here: write A6 and a reuse-log entry first")
         if not root.is_dir() or not files:
@@ -44,13 +49,19 @@ class RepoFrame:
         self.root, self.repo, self.split = root, repo, split
         self._lines: dict[str, list[str]] = {}
         self.files, self.excluded_files = screen_files(root, files)
-        self.facts: RepoFacts = py_facts(root, self.files)
-        imports = []
-        for rel in self.files:
-            if rel not in self.facts["unparsed"]:
-                imports += py_imports((root / rel).read_text(encoding="utf-8"), rel)
+        self.graph: ImportGraph | None = None
+        if language == "TypeScript":
+            if ts_module_dir is None:
+                raise ValueError("TypeScript frames need ts_module_dir (a TypeScript 5.x node_modules)")
+            self.facts: RepoFacts = ts_repo_facts(root, self.files, ts_module_dir)  # type: ignore[assignment]
+        else:
+            self.facts = py_facts(root, self.files)
+            imports = []
+            for rel in self.files:
+                if rel not in self.facts["unparsed"]:
+                    imports += py_imports((root / rel).read_text(encoding="utf-8"), rel)
+            self.graph = ImportGraph(imports, self.files)
         self.index = RepoIndex(self.facts["sites"])
-        self.graph = ImportGraph(imports, self.files)
         self.strata = classify_all(self.facts["decls"], self.facts["sites"])
         self.decls = {d["sym_id"]: d for d in self.facts["decls"]}
         self.dropped = sum(1 for s in self.strata.values() if s in FRAME_EXCLUDED_STRATA)
@@ -100,7 +111,9 @@ def make_packet(rf: RepoFrame, frame_id: str, seed: int, sha: str, tree_hash: st
     )
 
 
-def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "dev") -> dict[str, Any]:
+def run(
+    split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "dev", ts_module_dir: Path | None = None
+) -> dict[str, Any]:
     if split != "dev":
         raise PermissionError("heldout frame counting is a heldout read: write A6 and a reuse-log entry first")
     spec = json.loads(split_path.read_text(encoding="utf-8"))
@@ -118,7 +131,7 @@ def run(split_path: Path, fetch_path: Path, out: Path, size: int, split: str = "
         files = kept_files(root, language)
         if tree_hash(root, files) != rec["tree_hash"]:
             raise ValueError(f"{repo['full_name']}: cached tree does not match its recorded tree_hash; refetch before drawing")
-        frames[repo["full_name"]] = RepoFrame(root, files, repo["full_name"], split)
+        frames[repo["full_name"]] = RepoFrame(root, files, repo["full_name"], split, language, ts_module_dir)
         entries += frames[repo["full_name"]].entries
     part = frame(entries, split)
     orders = draw(part["eligible"], seed, split)
@@ -154,5 +167,6 @@ if __name__ == "__main__":
     parser.add_argument("--size", type=int, default=20)
     parser.add_argument("--split", default="dev")
     ns = parser.parse_args()
-    result = run(ns.split_json, ns.fetch_json, ns.out_dir, ns.size, ns.split)
+    ts_dir = Path(os.environ["TS_MODULE_DIR"]) if "TS_MODULE_DIR" in os.environ else None
+    result = run(ns.split_json, ns.fetch_json, ns.out_dir, ns.size, ns.split, ts_dir)
     print(json.dumps({k: v for k, v in result.items() if k not in ("pi", "per_repo")}, indent=1))
