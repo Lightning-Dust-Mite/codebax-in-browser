@@ -204,3 +204,18 @@ scip-python LICENSE.txt: MIT (Microsoft Pyright copyright) — compatible with A
 | sourcegraph/scip-typescript | Apache-2.0 | 2026-12-01 | |
 | sourcegraph/scip-python | MIT (LICENSE.txt is Microsoft Pyright MIT; GitHub API NOASSERTION) | 2026-12-01 | pyright fork |
 | scip-code/scip | Apache-2.0 | 2026-11-30 | schema |
+
+## ERRATUM (2026-12-02): scorer v1 numbers above were too lenient; v3 re-run
+Independent review of the scorer (PR #2) found that scorer v1 (used for every accuracy table above) (a) counted the DECLARATION occurrence as a definition query, so an echo of the declaration earned a free correct answer, (b) treated "ambiguous" answers as neither right nor wrong (a free pass on precision), (c) accepted overload alternatives symbol-wide, and (d) the adapters turned LSP errors into abstentions. Scorer v3 (PR #2) fixes (a)-(d): usages only, candidate lists must be entirely correct, errors fail the run, labels validated. Overload convention (measured): pyright and the TS service return every declaration of an overloaded symbol including the implementation signature, so all are accepted; the corpus therefore cannot test which overload a call binds to.
+Re-run with v3 adapters + scorer, same fixtures (native engines; counts are USAGE occurrences, declarations excluded):
+| split | engine | uses | def precision | def coverage | ref precision | ref recall |
+|---|---|---|---|---|---|---|
+| dev | pyright 1.1.414 | 19 | 1.00 | 0.95 | 1.00 | 1.00 |
+| dev | ty 0.0.115 | 19 | 1.00 | 0.95 | 1.00 | 0.79 |
+| dev | pyrefly 1.5.1 | 19 | 1.00 | 1.00 | 0.92 | 0.63 |
+| dev | TypeScript 5.9.3 LS | 19 | 1.00 | 1.00 | 1.00 | 1.00 |
+| heldout | pyright | 7 | 1.00 | 0.86 | 1.00 | 0.86 |
+| heldout | ty | 7 | 1.00 | 1.00 | 1.00 | 0.71 |
+| heldout | pyrefly | 7 | 1.00 | 1.00 | 1.00 | 1.00 |
+| heldout | TypeScript 5.9.3 LS (11 uses) | 11 | 1.00 | 1.00 | 1.00 | 1.00 |
+The ranking conclusions above are unchanged in kind (no analyzer wins; dev and heldout rankings differ; n far too small), but all earlier coverage/precision denominators included declaration echoes and are superseded by this table. The browser-build results above (ty_wasm, pyright browser, pyrefly_wasm) were produced with the v1 adapters, which collapsed candidate lists into "ambiguous"; re-scoring them under v3 counts those as wrong (e.g. ty_wasm dev precision 0.94, pyright-browser dev 0.92) which is partly an artifact of the lost candidate lists, so they are NOT comparable with the table above until the browser harnesses emit candidate lists (CIB-13 follow-up). Their integration gaps (no FS adapter / no extra-paths config) are unchanged.
