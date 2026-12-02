@@ -61,23 +61,35 @@ def resolve_module(files: Collection[str], importer: str, module: str, level: in
     return {f for f in files if any(f == t or f.endswith("/" + t) for t in tails)}
 
 
-def alias_names(decl: Mapping[str, Any], imports: Sequence[Mapping[str, Any]], files: Collection[str]) -> set[tuple[str, str]]:
-    """`(file, local name)` pairs, other than the declaration itself, through which a module-level declaration is reachable by
-    `from m import name [as local]`, followed through re-exports to a fixed point. Same-name imports are not listed: they are
-    already found by name matching. Only plain `from m import x` forms are followed (not `import m as k; k.x`, which the
-    attribute token `x` already matches)."""
-    if decl.get("scope") != "module":
-        return set()
-    reach = {(decl["file"], decl["name"])}
-    resolved = [(r, resolve_module(files, r["file"], r["module"], r["level"])) for r in imports if r["orig"] is not None]
-    grew = True
-    while grew:
-        grew = False
-        for r, targets in resolved:
-            if any((t, r["orig"]) in reach for t in targets) and (r["file"], r["local"]) not in reach:
-                reach.add((r["file"], r["local"]))
-                grew = True
-    return {p for p in reach if p[1] != decl["name"]}
+class ImportGraph:
+    """`from m import name [as local]` edges resolved once per repository: `(target file, imported name)` to the importers."""
+
+    def __init__(self, imports: Sequence[Mapping[str, Any]], files: Collection[str]) -> None:
+        self.importers: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        cache: dict[tuple[str, str, int], set[str]] = {}
+        for r in imports:
+            if r["orig"] is None:
+                continue
+            key = (r["file"], r["module"], r["level"])
+            if key not in cache:
+                cache[key] = resolve_module(files, r["file"], r["module"], r["level"])
+            for target in cache[key]:
+                self.importers[(target, r["orig"])].append((r["file"], r["local"]))
+
+    def alias_names(self, decl: Mapping[str, Any]) -> set[tuple[str, str]]:
+        """`(file, local name)` pairs, other than the declaration itself, through which a module-level declaration is
+        reachable by `from m import name [as local]`, followed through re-exports. Same-name imports are not listed: they are
+        already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x` already matches)."""
+        if decl.get("scope") != "module":
+            return set()
+        seen = {(decl["file"], decl["name"])}
+        queue = [(decl["file"], decl["name"])]
+        while queue:
+            for hop in self.importers.get(queue.pop(), ()):
+                if hop not in seen:
+                    seen.add(hop)
+                    queue.append(hop)
+        return {p for p in seen if p[1] != decl["name"]}
 
 
 PRUNABLE_KINDS = frozenset({"variable", "import"})
@@ -96,12 +108,11 @@ def prunable(decl: Mapping[str, Any]) -> bool:
 def candidate_sites(
     decl: Mapping[str, Any],
     index: RepoIndex,
-    imports: Sequence[Mapping[str, Any]] = (),
-    files: Collection[str] = (),
+    graph: ImportGraph | None = None,
 ) -> dict[str, Any]:
     """Candidates for `decl`: `{sym_id, k, over_cap, scoped, pruned_out_of_scope, alias_sites, sites}`, sites sorted by file,
     line, column. `pruned_out_of_scope` counts name-matching sites cut by scope pruning; `alias_sites` counts sites added
-    through `from m import name as local` aliases (`imports` come from `py_imports`, `files` is the repository file list).
+    through `from m import name as local` aliases (`graph` is built once per repository from `py_imports`).
 
     A prunable declaration (see `prunable`) only has candidates inside its scope span of its own file. The declaration's own
     site is excluded. `over_cap` marks high-fan-out symbols (k above `MAX_CANDIDATES`): they are reported, not truncated."""
@@ -117,7 +128,7 @@ def candidate_sites(
             continue
         out.append(s)
     n_alias = 0
-    for file, local in sorted(alias_names(decl, imports, files)) if imports else ():
+    for file, local in sorted(graph.alias_names(decl)) if graph is not None else ():
         for s in index.by_token.get(local, []):
             if s["file"] == file:
                 out.append(s)

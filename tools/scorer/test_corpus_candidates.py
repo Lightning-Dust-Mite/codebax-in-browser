@@ -4,8 +4,8 @@ from typing import Any
 from corpus_candidates import (
     MAX_CANDIDATES,
     PACKET_FORMAT,
+    ImportGraph,
     RepoIndex,
-    alias_names,
     candidate_sites,
     load_response,
     packet,
@@ -126,21 +126,21 @@ class Aliases(unittest.TestCase):
     def test_from_import_alias_is_followed_through_a_reexport(self) -> None:
         d = decl(name="make", file="pkg/core.py")
         imports = [imp("pkg/__init__.py", "build", "make", "core", 1), imp("app.py", "b", "build", "pkg")]
-        self.assertEqual(alias_names(d, imports, FILES), {("pkg/__init__.py", "build"), ("app.py", "b")})
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("pkg/__init__.py", "build"), ("app.py", "b")})
 
     def test_same_name_import_and_unrelated_import_add_nothing(self) -> None:
         d = decl(name="make", file="pkg/core.py")
         imports = [imp("app.py", "make", "make", "pkg.core"), imp("app.py", "z", "make", "other.mod")]
-        self.assertEqual(alias_names(d, imports, FILES), set())
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), set())
 
     def test_non_module_level_declarations_have_no_aliases(self) -> None:
         d = decl(name="make", file="pkg/core.py", scope=[1, 3])
-        self.assertEqual(alias_names(d, [imp("app.py", "m", "make", "pkg.core")], FILES), set())
+        self.assertEqual(ImportGraph([imp("app.py", "m", "make", "pkg.core")], FILES).alias_names(d), set())
 
     def test_alias_sites_join_the_candidates_and_are_counted(self) -> None:
         d = decl(name="make", file="pkg/core.py")
         sites = [site("pkg/core.py", 1, 0, "make"), site("app.py", 1, 20, "m"), site("app.py", 4, 0, "m"), site("other.py", 2, 0, "m")]
-        c = candidate_sites(d, RepoIndex(sites), [imp("app.py", "m", "make", "pkg.core")], FILES)
+        c = candidate_sites(d, RepoIndex(sites), ImportGraph([imp("app.py", "m", "make", "pkg.core")], FILES))
         self.assertEqual([(s["file"], s["line"]) for s in c["sites"]], [("app.py", 1), ("app.py", 4)])
         self.assertEqual(c["alias_sites"], 2)
 
