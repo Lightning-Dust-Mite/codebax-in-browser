@@ -45,13 +45,26 @@ class MergePacket(unittest.TestCase):
         self.assertEqual(r["resolved_by_third_pass"], {"m.py:6:0": {"first": "optional", "second": "not_target", "third": "not_target"}})
         self.assertEqual(r["passes"], 3)
 
-    def test_undecidable_is_the_union_of_passes(self) -> None:
+    def test_flags_are_the_union_of_all_passes(self) -> None:
         r = merge_packet(
             packet(),
-            response("optional", "target", undecidable=["m.py:5:0"]),
+            response("optional", "target", undecidable=["m.py:5:0"], constructor_sites=["m.py:6:0"]),
             response("optional", "target", undecidable=["m.py:6:0"]),
         )
         self.assertEqual(r["undecidable"], ["m.py:5:0", "m.py:6:0"])
+        self.assertEqual(r["constructor_sites"], ["m.py:6:0"])
+        r3 = merge_packet(
+            packet(),
+            response("target", "optional"),
+            response("target", "not_target"),
+            response("target", "not_target", undecidable=["m.py:6:0"], def_alternatives=["m.py:6:0"]),
+        )
+        self.assertEqual((r3["undecidable"], r3["def_alternatives"]), (["m.py:6:0"], ["m.py:6:0"]))
+
+    def test_response_must_label_exactly_the_packet_sites(self) -> None:
+        short = {"labels": {"m.py:5:0": "target"}}
+        with self.assertRaisesRegex(ValueError, "exactly the packet"):
+            merge_packet(packet(), short)
 
 
 class MergeAll(unittest.TestCase):
