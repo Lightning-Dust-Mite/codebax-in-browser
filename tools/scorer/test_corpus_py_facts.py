@@ -1,4 +1,6 @@
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -128,6 +130,76 @@ class Repo(unittest.TestCase):
         self.assertEqual(nth_of(line, "x", 5), 1)
         with self.assertRaises(ValueError):
             nth_of(line, "x", 1)
+
+
+def all_entries(source: str) -> list[str]:
+    return [s["token"] for s in py_sites(source, "m.py") if s["kind"] == "all_entry"]
+
+
+class AllEntries(unittest.TestCase):
+    def test_prefixed_literal_does_not_lose_the_file(self) -> None:
+        self.assertEqual(all_entries("__all__ = [u'i', 'j']\n"), ["j"])
+
+    def test_implicit_concatenation_gives_no_false_site(self) -> None:
+        self.assertEqual(all_entries("__all__ = ['j' 'k', 'm']\n"), ["m"])
+
+    def test_raw_triple_quoted_and_escaped_literals_are_skipped(self) -> None:
+        self.assertEqual(all_entries("__all__ = [r'o', '''tri''', 'a\\x62', 'ok']\n"), ["ok"])
+
+    def test_augmented_annotated_extend_append_and_plus_forms(self) -> None:
+        src = (
+            "__all__: list[str] = ['a']\n"
+            "__all__ += ['b']\n"
+            "__all__.extend(['c', 'd'])\n"
+            "__all__.append('e')\n"
+            "__all__ = ['f'] + ['g']\n"
+            "__all__ = ('h',)\n"
+        )
+        self.assertEqual(sorted(all_entries(src)), ["a", "b", "c", "d", "e", "f", "g", "h"])
+
+    def test_non_literal_entries_are_ignored(self) -> None:
+        self.assertEqual(all_entries("names = ['x']\n__all__ = names + ['y']\n"), ["y"])
+
+
+class Scopes(unittest.TestCase):
+    def test_global_assignment_binds_the_module_name(self) -> None:
+        src = "G = 0\n\n\ndef f():\n    global G\n    G = 3\n    local = 1\n"
+        decls = py_decls(src, "m.py")
+        inner = [d for d in decls if d["name"] == "G" and d["line"] == 6][0]
+        self.assertEqual(inner["scope"], "module")
+        self.assertIn("global_decl", inner["flags"])
+        local = [d for d in decls if d["name"] == "local"][0]
+        self.assertIsInstance(local["scope"], list)
+
+    def test_nonlocal_is_flagged(self) -> None:
+        src = "def f():\n    n = 0\n\n    def g():\n        nonlocal n\n        n = 1\n"
+        flagged = [d for d in py_decls(src, "m.py") if d["name"] == "n" and d["line"] == 6][0]
+        self.assertIn("nonlocal_decl", flagged["flags"])
+
+
+class Normalisation(unittest.TestCase):
+    def test_nfkc_normalised_names_keep_their_raw_spelling(self) -> None:
+        src = "class \ufb01x:\n    pass\n\n\ndef \ufb02y(\ufb01le):\n    return \ufb01le\n"
+        decls = py_decls(src, "m.py")
+        names = {d["name"] for d in decls}
+        self.assertEqual(names, {"\ufb01x", "\ufb02y", "\ufb01le"})
+        self.assertTrue(all("nfkc_normalized" in d["flags"] for d in decls))
+        tokens = {s["token"] for s in py_sites(src, "m.py")}
+        self.assertTrue(names <= tokens)
+
+
+class Performance(unittest.TestCase):
+    def test_long_single_line_is_linear_not_quadratic(self) -> None:
+        source = "x = [" + ", ".join(f"name{i}" for i in range(4000)) + "]\n"
+        started = time.monotonic()
+        sites = py_sites(source, "m.py")
+        self.assertGreaterEqual(len(sites), 4000)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_facts_record_the_interpreter_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(py_facts(Path(tmp), ["a.py"])["python"], sys.version.split()[0])
 
 
 if __name__ == "__main__":
