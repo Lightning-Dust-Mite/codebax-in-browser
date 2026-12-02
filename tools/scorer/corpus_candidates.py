@@ -72,13 +72,18 @@ def resolve_ts_module(files: Collection[str], importer: str, spec: str) -> set[s
     if not spec.startswith("."):
         return set()
     stem = posixpath.normpath(posixpath.join(posixpath.dirname(importer), spec))
-    if stem.startswith(".."):
+    if stem == ".":
+        stem = ""  # the repository root itself: `.` or `./` from a root file, `..` from a one-deep file
+    elif stem.startswith(".."):
         return set()
     wanted = {stem + ext for ext in _TS_EXTENSIONS} | {posixpath.join(stem, "index" + ext) for ext in _TS_EXTENSIONS}
+    if stem.endswith(_TS_EXTENSIONS):
+        wanted.add(stem)  # `./b.ts` / `./b.d.ts` (allowImportingTsExtensions)
     base, ext = posixpath.splitext(stem)
     if ext in _JS_TO_TS:
         wanted |= {base + e for e in _JS_TO_TS[ext]}
-    return {f for f in files if f in wanted}
+    file_set = files if isinstance(files, (set, frozenset)) else set(files)
+    return {w for w in wanted if w in file_set}
 
 
 class ImportGraph:
@@ -91,6 +96,7 @@ class ImportGraph:
         resolver: Callable[[Collection[str], str, str, int], set[str]] | None = None,
     ) -> None:
         resolve = resolver or resolve_module
+        files = frozenset(files)  # one set for every specifier lookup
         self.importers: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
         self.star_importers: dict[str, list[str]] = defaultdict(list)  # target file -> files doing `from target import *`
         cache: dict[tuple[str, str, int], set[str]] = {}
