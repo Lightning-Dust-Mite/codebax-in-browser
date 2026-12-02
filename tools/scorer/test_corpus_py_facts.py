@@ -298,6 +298,24 @@ class Walrus(unittest.TestCase):
         self.assertNotIn("walrus", decls["a"]["flags"])
 
 
+class KeywordArguments(unittest.TestCase):
+    def test_keyword_argument_names_are_kwarg_sites_and_other_uses_are_not(self) -> None:
+        src = "def f(a, b):\n    return a\n\n\nf(a=1, b=2)\ng = dict(a=3)\nx = a\n"
+        kinds = {(s["line"], s["token"]): s["kind"] for s in py_sites(src, "m.py")}
+        self.assertEqual(kinds[(5, "a")], "kwarg")
+        self.assertEqual(kinds[(5, "b")], "kwarg")
+        self.assertEqual(kinds[(6, "a")], "kwarg")
+        self.assertEqual(kinds[(2, "a")], "ident")
+        self.assertEqual(kinds[(7, "a")], "ident")
+        self.assertEqual(kinds[(1, "a")], "ident")  # the parameter declaration itself is not a keyword argument
+
+    def test_double_star_unpacking_is_not_a_keyword_argument_and_unicode_columns_hold(self) -> None:
+        src = "f(**opts)\nf('名前', größe=1)\n"
+        kinds = {(s["line"], s["token"]): s["kind"] for s in py_sites(src, "m.py")}
+        self.assertEqual(kinds[(1, "opts")], "ident")
+        self.assertEqual(kinds[(2, "größe")], "kwarg")
+
+
 class ClassBodyImports(unittest.TestCase):
     def test_import_in_a_class_body_is_flagged_but_function_local_import_is_not(self) -> None:
         src = "def g():\n    import json\n    class C:\n        import os\n    return C\n"

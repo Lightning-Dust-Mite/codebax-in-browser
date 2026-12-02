@@ -89,7 +89,7 @@ class Candidates(unittest.TestCase):
         self.assertFalse(prunable(decl(scope=[1, 5], flags=("parameter_property",))))  # `this.x` outside the constructor
         for flag in ("parameter_binding", "walrus", "class_body", "namespace_member"):
             self.assertFalse(prunable(decl(scope=[1, 5], flags=(flag,))), flag)
-        self.assertFalse(prunable(decl(scope=[1, 5], kind="parameter")))  # keyword arguments at call sites
+        self.assertTrue(prunable(decl(scope=[1, 5], kind="parameter")))  # plain parameter: span plus kwarg sites
         for kind in ("class", "function", "method", "attribute"):
             self.assertFalse(prunable(decl(scope=[1, 5], kind=kind)), kind)
 
@@ -97,6 +97,20 @@ class Candidates(unittest.TestCase):
         sites = [site("a.py", 2, 4), site("a.py", 5, 8), site("a.py", 7, 11)]
         c = candidate_sites(decl(scope=[3, 5], line=5, col=8, flags=("nonlocal_decl",)), RepoIndex(sites))
         self.assertEqual([s["line"] for s in c["sites"]], [2, 7])
+
+    def test_a_parameter_keeps_keyword_argument_sites_anywhere_but_not_other_outside_sites(self) -> None:
+        sites = [
+            site("a.py", 2, 4),  # inside the function span
+            site("b.py", 9, 4, kind="kwarg"),  # f(x=1) elsewhere: names the parameter
+            site("a.py", 90, 0),  # unrelated plain use of the same name
+            site("c.py", 3, 0, kind="attr"),
+        ]
+        c = candidate_sites(decl(scope=[1, 5], line=1, col=9, kind="parameter"), RepoIndex(sites))
+        self.assertEqual([(s["file"], s["line"]) for s in c["sites"]], [("a.py", 2), ("b.py", 9)])
+
+    def test_a_plain_local_variable_does_not_keep_kwarg_sites(self) -> None:
+        sites = [site("b.py", 9, 4, kind="kwarg")]
+        self.assertEqual(candidate_sites(decl(scope=[1, 5]), RepoIndex(sites))["k"], 0)
 
     def test_a_different_token_is_never_a_candidate(self) -> None:
         c = candidate_sites(decl(name="y", line=5, col=1), RepoIndex(SITES))
@@ -261,3 +275,26 @@ class Responses(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndToEndPrunedParameters(unittest.TestCase):
+    """Extractor output through `candidate_sites`: a parameter's references outside its span must survive."""
+
+    @staticmethod
+    def candidates(src: str, name: str) -> list[tuple[int, str]]:
+        from corpus_py_facts import py_decls, py_sites
+
+        decls = [d for d in py_decls(src, "m.py") if d["name"] == name and d["kind"] == "parameter"]
+        index = RepoIndex(py_sites(src, "m.py"))
+        return [(s["line"], s["kind"]) for d in decls for s in candidate_sites(d, index)["sites"]]
+
+    def test_lambda_parameter_in_a_decorator_keeps_its_body_reference(self) -> None:
+        self.assertEqual(self.candidates("@deco(lambda a: a + 1)\ndef f(): pass\n", "a"), [(1, "ident")])
+
+    def test_multiline_decorator_lambda_and_nested_decorated_function(self) -> None:
+        self.assertEqual(self.candidates("@deco(\n    lambda a:\n        a + 1)\ndef f(): pass\n", "a"), [(3, "ident")])
+        self.assertEqual(self.candidates("def outer():\n    @deco(lambda a: a)\n    def g(): pass\n", "a"), [(2, "ident")])
+
+    def test_keyword_argument_outside_the_function_is_kept_and_plain_outside_use_is_cut(self) -> None:
+        src = "def f(a):\n    return a\n\n\nf(a=1)\nx = a\n"
+        self.assertEqual(self.candidates(src, "a"), [(2, "ident"), (5, "kwarg")])
