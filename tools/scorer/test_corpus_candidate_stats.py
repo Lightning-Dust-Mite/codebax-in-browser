@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from corpus_candidate_stats import measure_repo, percentile, summarize
+from corpus_candidate_stats import dev_repos, measure_repo, percentile, summarize
 
 FILES = {
     "pkg/__init__.py": "from .core import make as build\n",
@@ -16,6 +16,11 @@ class Stats(unittest.TestCase):
         values = list(range(1, 11))
         self.assertEqual([percentile(values, q) for q in (0.5, 0.9, 0.99, 1.0)], [5, 9, 10, 10])
         self.assertEqual(percentile([7], 0.5), 7)
+        self.assertEqual(percentile([1, 2, 3, 4, 5], 0.5), 3)  # rank ceil(2.5) = 3, not banker's rounding
+
+    def test_only_dev_repositories_are_ever_measured(self) -> None:
+        split = {"repos": [{"full_name": "a/a", "split": "dev"}, {"full_name": "b/b", "split": "heldout"}]}
+        self.assertEqual([r["full_name"] for r in dev_repos(split)], ["a/a"])
 
     def test_alias_sites_are_counted_for_a_reexported_function(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

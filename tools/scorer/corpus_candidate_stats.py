@@ -8,6 +8,7 @@ scope pruning removes. Python only; TypeScript needs the `ts_facts` extractor an
 """
 
 import json
+import math
 import sys
 from collections import defaultdict
 from collections.abc import Sequence
@@ -21,8 +22,8 @@ from corpus_py_facts import py_facts, py_imports
 
 
 def percentile(sorted_values: Sequence[int], q: float) -> int:
-    """Nearest-rank percentile of a sorted, non-empty sequence."""
-    return sorted_values[max(0, min(len(sorted_values) - 1, round(q * len(sorted_values)) - 1))]
+    """Nearest-rank percentile of a sorted, non-empty sequence: the value at rank ceil(q * n)."""
+    return sorted_values[max(0, min(len(sorted_values) - 1, math.ceil(q * len(sorted_values)) - 1))]
 
 
 def measure_repo(root: Path, files: list[str]) -> dict[str, Any]:
@@ -78,6 +79,11 @@ def summarize(per_repo: Sequence[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def dev_repos(split: dict[str, Any]) -> list[dict[str, Any]]:
+    """Only DEV repositories: heldout ones must never be read by measurement (ADR-0005 contamination rule)."""
+    return [r for r in split["repos"] if r["split"] == "dev"]
+
+
 def main(argv: list[str]) -> None:
     split = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
     fetched = {r["full_name"]: r for r in json.loads(Path(argv[1]).read_text(encoding="utf-8"))["records"]}
@@ -85,9 +91,7 @@ def main(argv: list[str]) -> None:
     cache = default_cache()
     per_repo: list[dict[str, Any]] = []
     names: list[str] = []
-    for repo in split["repos"]:
-        if repo["split"] != "dev":
-            continue
+    for repo in dev_repos(split):
         rec = fetched[repo["full_name"]]
         root = cache_tree(cache, repo["full_name"], rec["sha"], language)
         files = kept_files(root, language)
