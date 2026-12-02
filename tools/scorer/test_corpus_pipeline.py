@@ -73,6 +73,17 @@ class Pipeline(unittest.TestCase):
         self.assertNotIn(f"o/r|{victim}", [e["sym_id"] for e in rf.entries])
         self.assertEqual(len(rf.entries), len(base.entries) - 1)
 
+    def test_every_frame_excluded_stratum_is_dropped_and_counted_by_name(self) -> None:
+        base = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
+        victims = [d["sym_id"] for d in base.facts["decls"] if base.strata[d["sym_id"]] not in FRAME_EXCLUDED_STRATA][:2]
+        forced = {**base.strata, victims[0]: "object_property", victims[1]: "bodyless_parameter"}
+        with mock.patch("corpus_pipeline.classify_all", return_value=forced):
+            rf = RepoFrame(self.root, sorted(SRC), "o/r", "dev")
+        self.assertEqual(rf.dropped_by_stratum["object_property"], 1)
+        self.assertEqual(rf.dropped_by_stratum["bodyless_parameter"], 1)
+        self.assertEqual(rf.counts()["dropped_by_stratum"], rf.dropped_by_stratum)
+        self.assertEqual(len(rf.entries), len(base.entries) - 2)
+
     def test_missing_or_empty_tree_is_an_error_not_a_smaller_frame(self) -> None:
         with self.assertRaises(FileNotFoundError):
             RepoFrame(self.root / "absent", ["a.py"], "o/r", "dev")
