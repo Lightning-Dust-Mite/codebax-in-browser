@@ -36,3 +36,30 @@ def assign_splits(admitted: list[str]) -> dict[str, str]:
     ranked = sorted(names, key=rank_key)
     cut = math.ceil(len(ranked) / 2)
     return {name: ("heldout" if i < cut else "dev") for i, name in enumerate(ranked)}
+
+
+def main(admitted_path: str) -> None:
+    """Print the split of a frozen `corpus/admitted-<language>.json` as JSON (one record per repository, rank order)."""
+    import json
+    from pathlib import Path
+
+    frozen = json.loads(Path(admitted_path).read_text(encoding="utf-8"))
+    splits = assign_splits([r["full_name"] for r in frozen["admitted"]])
+    repos = [
+        {
+            "rank": r["rank"],
+            "id": r["id"],
+            "full_name": r["full_name"],
+            "pinned_sha": r["pinned_sha"],
+            "split": splits[normalize(r["full_name"])],
+        }
+        for r in frozen["admitted"]
+    ]
+    counts = {s: sum(1 for r in repos if r["split"] == s) for s in SPLITS}
+    print(json.dumps({"protocol": frozen["protocol"], "language": frozen["language"], "counts": counts, "repos": repos}, indent=1))
+
+
+if __name__ == "__main__":
+    import sys
+
+    main(sys.argv[1])
