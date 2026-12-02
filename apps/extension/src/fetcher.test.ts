@@ -49,6 +49,8 @@ describe("allow-list", () => {
       "http://codeload.github.com/o",
       "https://codeload.github.com:8443/o",
       "https://user:pw@codeload.github.com/o",
+      "https://u@codeload.github.com/o",
+      "https://:p@codeload.github.com/o",
       "https://codeload.github.com.evil.com/o",
       "https://evilgithub.com/o",
       "https://render.githubusercontent.com/o",
@@ -108,6 +110,16 @@ describe("fetchSnapshotTar", () => {
     expect(seen?.headers).toBeUndefined();
   });
 
+  it("never trusts an empty final URL (synthetic response) and never gunzips an allowed-but-wrong host", async () => {
+    expect(await call(reply({ url: "" }))).toEqual({ kind: "off-allowlist" });
+    expect(await call(reply({ url: "https://github.com/login?return_to=x", body: new Uint8Array(4) }))).toEqual({
+      kind: "unexpected-redirect",
+    });
+    expect(await call(reply({ url: "https://api.github.com/repos/o/r", body: new Uint8Array(4) }))).toEqual({
+      kind: "unexpected-redirect",
+    });
+  });
+
   it("refuses a response whose final URL left the allow-list after a redirect, and cancels the body", async () => {
     let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
@@ -129,6 +141,10 @@ describe("fetchSnapshotTar", () => {
     expect(await call(reply({ status: 410 }))).toEqual({ kind: "not-found" });
     expect(await call(reply({ status: 500, body: new Uint8Array(1) }))).toEqual({ kind: "http-error", status: 500 });
     expect(await call(reply({ status: 403 }))).toEqual({ kind: "http-error", status: 403 });
+    expect(await call(reply({ status: 403, headers: { "retry-after": "20" } }))).toEqual({
+      kind: "rate-limited",
+      retryAfterMs: 20_000,
+    });
   });
 
   it("recognises rate limiting: 429 with Retry-After seconds or a date, 403 with remaining=0 and a reset epoch", async () => {
@@ -162,6 +178,32 @@ describe("fetchSnapshotTar", () => {
       kind: "rate-limited",
       retryAfterMs: 0,
     });
+  });
+
+  it("cuts a download that streams past the compressed cap even with no content-length (chunked)", async () => {
+    const chunks = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1000));
+      },
+    });
+    const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(chunks);
+      Object.defineProperty(res, "url", { value: String(input) });
+      return res;
+    }) as typeof fetch;
+    const out = await call(fetchFn, { maxCompressedBytes: 5000 });
+    expect(out.kind).toBe("ok");
+    if (out.kind !== "ok") return;
+    await expect(new Response(out.tar).arrayBuffer()).rejects.toThrow();
+  });
+
+  it("does not trust a malformed content-length (multiple values, negative, empty) and an empty Retry-After is no hint", async () => {
+    for (const bad of ["1, 2", "-5", "", "abc", "1e3"]) {
+      const out = await call(reply({ headers: { "content-length": bad }, body: new Uint8Array(1) }));
+      expect(out.kind, bad).toBe("ok");
+      expect(out.kind === "ok" ? out.compressedBytes : "x", bad).toBeUndefined();
+    }
+    expect(await call(reply({ status: 429, headers: { "retry-after": "  " } }))).toEqual({ kind: "rate-limited" });
   });
 
   it("refuses an oversize declared download before reading it", async () => {
