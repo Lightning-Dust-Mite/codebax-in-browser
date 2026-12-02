@@ -19,7 +19,7 @@ Evidence for amendment A6. DEV split only; no heldout repository was read or lab
 | wall time per adjudicator for 20 packets | about 2.3 min (A) and 3.0 min (B); about 106k and 116k model tokens |
 
 ## How to read this (limits, not hedging)
-- n = 20 symbols, 342 sites. The kappa is inflated by easy packets: 14 of 20 packets have at most 3 sites and no disagreement is possible on most of them; the two disagreements sit in one symbol. It shows the protocol is executable and unambiguous on typical cases, not that the labels are correct.
+- n = 20 symbols, 342 sites. The kappa is inflated by easy packets: 13 of 20 packets have at most 3 sites and no disagreement is possible on most of them; the two disagreements sit in one symbol. It shows the protocol is executable and unambiguous on typical cases, not that the labels are correct.
 - Agreement between two agents of the same model family measures consistency, not truth. Both can be wrong the same way (shared reading of a rule). Only the human spot-check (CIB-33, pending) and a comparison with the existing hand-labelled fixtures can bound label error.
 - The adjudicators' `minutes` self-estimates (40 minutes in total) are not measurements; the wall times above are. Decisions per hour for a HUMAN adjudicator is not measured at all.
 - Every candidate list is the scanner's superset; the pilot cannot show missed references (the scanner would have to be audited against a text search per symbol).
