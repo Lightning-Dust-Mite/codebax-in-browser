@@ -135,6 +135,20 @@ class Aliases(unittest.TestCase):
         imports = [imp("app.py", "make", "make", "pkg.core"), imp("app.py", "z", "make", "other.mod")]
         self.assertEqual(ImportGraph(imports, FILES).alias_names(d), set())
 
+    def test_star_reexport_links_the_package_name_to_the_defining_module(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [imp("pkg/__init__.py", "*", "*", "core", 1), imp("app.py", "build", "make", "pkg")]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("app.py", "build")})
+
+    def test_mutual_reexports_terminate(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [
+            imp("pkg/__init__.py", "a", "make", "core", 1),
+            imp("pkg/core.py", "make", "a", "pkg"),  # cycle back to the definition file
+            imp("app.py", "z", "a", "pkg"),
+        ]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("pkg/__init__.py", "a"), ("app.py", "z")})
+
     def test_non_module_level_declarations_have_no_aliases(self) -> None:
         d = decl(name="make", file="pkg/core.py", scope=[1, 3])
         self.assertEqual(ImportGraph([imp("app.py", "m", "make", "pkg.core")], FILES).alias_names(d), set())

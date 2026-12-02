@@ -66,6 +66,7 @@ class ImportGraph:
 
     def __init__(self, imports: Sequence[Mapping[str, Any]], files: Collection[str]) -> None:
         self.importers: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        self.star_importers: dict[str, list[str]] = defaultdict(list)  # target file -> files doing `from target import *`
         cache: dict[tuple[str, str, int], set[str]] = {}
         for r in imports:
             if r["orig"] is None:
@@ -74,18 +75,23 @@ class ImportGraph:
             if key not in cache:
                 cache[key] = resolve_module(files, r["file"], r["module"], r["level"])
             for target in cache[key]:
-                self.importers[(target, r["orig"])].append((r["file"], r["local"]))
+                if r["orig"] == "*":
+                    self.star_importers[target].append(r["file"])
+                else:
+                    self.importers[(target, r["orig"])].append((r["file"], r["local"]))
 
     def alias_names(self, decl: Mapping[str, Any]) -> set[tuple[str, str]]:
         """`(file, local name)` pairs, other than the declaration itself, through which a module-level declaration is
-        reachable by `from m import name [as local]`, followed through re-exports. Same-name imports are not listed: they are
-        already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x` already matches)."""
+        reachable by `from m import name [as local]` and `from m import *`, followed through re-exports. Same-name imports are
+        not listed: they are already found by name matching. `import m as k; k.x` needs no closure (the attribute token `x` already matches)."""
         if decl.get("scope") != "module":
             return set()
         seen = {(decl["file"], decl["name"])}
         queue = [(decl["file"], decl["name"])]
         while queue:
-            for hop in self.importers.get(queue.pop(), ()):
+            file, name = queue.pop()
+            hops = [*self.importers.get((file, name), ()), *((f, name) for f in self.star_importers.get(file, ()))]
+            for hop in hops:
                 if hop not in seen:
                     seen.add(hop)
                     queue.append(hop)
