@@ -159,6 +159,7 @@ describe("wrong-commit contracts the ticket names", () => {
       { ...KEY, sha: "abc" },
       { ...KEY, configFingerprint: "" },
       { ...KEY, analyzer: { id: "", version: "1" } },
+      { ...KEY, analyzer: { id: "pyright", version: "" } },
       { ...KEY, schemaVersion: -1 },
       { ...KEY, host: "gitlab.com" as "github.com" },
     ]) {
@@ -166,6 +167,14 @@ describe("wrong-commit contracts the ticket names", () => {
       expect(checkShard(bad, bad)).toMatchObject({ ok: false, action: "refuse" });
     }
     expect(isWellFormedKey(KEY)).toBe(true);
+  });
+
+  it("reports a malformed STORED key as a key problem, not as a field mismatch", () => {
+    expect(checkShard(KEY, { ...KEY, repoId: Number.NaN })).toEqual({
+      ok: false,
+      action: "refuse",
+      mismatched: ["key"],
+    });
   });
 });
 
@@ -186,6 +195,11 @@ describe("keyString", () => {
     const a = keyString({ ...KEY, configFingerprint: "x|3:y", analyzer: { id: "z", version: "1" } });
     const b = keyString({ ...KEY, configFingerprint: "x", analyzer: { id: "y|1:z", version: "1" } });
     expect(a).not.toBe(b);
+  });
+
+  it("refuses to serialize a malformed key", () => {
+    expect(() => keyString({ ...KEY, repoId: Number.NaN })).toThrow(RangeError);
+    expect(() => keyString({ ...KEY, sha: "abc" })).toThrow(RangeError);
   });
 
   it("is injective where only the length prefix tells components apart", () => {
