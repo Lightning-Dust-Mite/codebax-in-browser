@@ -143,6 +143,10 @@ def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
     return names
 
 
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_SCOPE_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, *_COMPREHENSIONS)  # each opens its own Python 3 scope
+
+
 class _Collector(ast.NodeVisitor):
     def __init__(self, file: str, lines: list[str]) -> None:
         self.file = file
@@ -151,10 +155,11 @@ class _Collector(ast.NodeVisitor):
         self.scopes: list[ast.AST] = []
         self.globals: list[set[str]] = []  # names declared `global` in each enclosing function
         self.nonlocals: list[set[str]] = []
+        self.loop_targets: set[int] = set()  # ids of Name nodes that are `for` targets
 
     def _scope(self) -> str | list[int]:
         for node in reversed(self.scopes):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if isinstance(node, _SCOPE_NODES):
                 return [node.lineno, node.end_lineno or node.lineno]
         return "module"
 
@@ -225,6 +230,33 @@ class _Collector(ast.NodeVisitor):
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self._def(node, "class")
 
+    def _comprehension(self, node: ast.AST) -> None:
+        self.scopes.append(node)
+        self.generic_visit(node)
+        self.scopes.pop()
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._comprehension(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._comprehension(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._comprehension(node)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._comprehension(node)
+
+    def _loop(self, node: ast.For | ast.AsyncFor) -> None:
+        self.loop_targets.update(id(n) for n in ast.walk(node.target) if isinstance(n, ast.Name))
+        self.generic_visit(node)
+
+    def visit_For(self, node: ast.For) -> None:
+        self._loop(node)
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        self._loop(node)
+
     def visit_arg(self, node: ast.arg) -> None:
         text = self.lines[node.lineno - 1]
         self._add(node.arg, "parameter", node.lineno, _cp(text, node.col_offset), set())
@@ -234,6 +266,8 @@ class _Collector(ast.NodeVisitor):
             text = self.lines[node.lineno - 1]
             kind = "attribute" if self._in_class() else "variable"
             flags: set[str] = set()
+            if id(node) in self.loop_targets:
+                flags.add("loop_target")  # throwaway binding: not a meaningful module-level name
             scope = self._binding(node.id, flags)
             self._add(node.id, kind, node.lineno, _cp(text, node.col_offset), flags, scope)
 
@@ -248,6 +282,10 @@ class _Collector(ast.NodeVisitor):
                 m = re.compile(r"\bas\s+(\w+)").search(text, col)
                 col = m.start(1) if m else col
             flags = {"imported"}
+            if alias.asname is not None and alias.asname == alias.name:
+                flags.add("alias_same")  # `import x as x` / `from m import x as x`: the PEP 484 explicit re-export idiom
+            if isinstance(node, ast.ImportFrom) and node.level > 0:
+                flags.add("relative")
             self._add(bound, "import", alias.lineno, col, flags, self._binding(bound, flags))
 
     def visit_Import(self, node: ast.Import) -> None:
