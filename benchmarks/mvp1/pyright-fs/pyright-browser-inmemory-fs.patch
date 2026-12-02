@@ -1,0 +1,89 @@
+diff --git a/packages/pyright-internal/src/browser/browserFileSystem.ts b/packages/pyright-internal/src/browser/browserFileSystem.ts
+index 9caf9f3..f93b786 100644
+--- a/packages/pyright-internal/src/browser/browserFileSystem.ts
++++ b/packages/pyright-internal/src/browser/browserFileSystem.ts
+@@ -123,6 +123,10 @@ export class BrowserFileSystem implements FileSystem {
+             throw new Error(`${path} doesn't exist`);
+         }
+ 
++        if (entry.inline !== undefined) {
++            return encoding ? entry.inline : Buffer.from(entry.inline, 'utf8');
++        }
++
+         const relativePath = this._getRelativePath(path, entry.prefix);
+         if (!relativePath) {
+             return '';
+@@ -137,6 +141,10 @@ export class BrowserFileSystem implements FileSystem {
+             throw new Error(`${path} doesn't exist`);
+         }
+ 
++        if (entry.inline !== undefined) {
++            return Buffer.from(entry.inline, 'utf8').subarray(offset, offset + length);
++        }
++
+         const relativePath = this._getRelativePath(path, entry.prefix);
+         if (!relativePath || length === 0) {
+             return Buffer.alloc(0);
+@@ -175,7 +183,7 @@ export class BrowserFileSystem implements FileSystem {
+         const file = !entry.children;
+ 
+         return {
+-            size: 1, // For now, we don't care actual file size. and it can only access ones we bundled.
++            size: entry.inline?.length ?? 1, // For now, we don't care actual file size. and it can only access ones we bundled.
+             mtimeMs: -1, // No modified time for browser.
+             ctimeMs: -1, // No creation time for browser.
+             isFile: () => file,
+@@ -527,6 +535,14 @@ export class BrowserFileSystem implements FileSystem {
+         return relativePath.slice(prefix ? prefix.length + 1 : 0);
+     }
+ 
++    /** Serves an in-memory repository snapshot ({ 'repo/a.py': text }) as ordinary importable files under the root. */
++    setSnapshot(files: Record<string, string>) {
++        for (const [file, text] of Object.entries(files)) {
++            this._createEntry(file, this._root, undefined, this._map, this._reverseMap, text);
++        }
++        this._cache.clear();
++    }
++
+     private _addToFolderMap(
+         folderIndex: { content: string | undefined; baseUri: Uri; authHeader?: string },
+         map: Map<string, Entry>,
+@@ -558,7 +574,8 @@ export class BrowserFileSystem implements FileSystem {
+         baseUri: Uri,
+         authHeader: string | undefined,
+         map: Map<string, Entry>,
+-        reverseMap: Map<string, Entry>
++        reverseMap: Map<string, Entry>,
++        inline?: string
+     ) {
+         const normalized = normalizeSlashes(file);
+         const prefix = this.computePrefix(file);
+@@ -605,6 +622,7 @@ export class BrowserFileSystem implements FileSystem {
+             authHeader,
+             children: undefined,
+             parent: parentEntry,
++            inline,
+         };
+         reverseUri = reverseUri.resolvePaths(fileName);
+         current.set(fileName, finalEntry);
+@@ -753,4 +771,5 @@ type Entry = {
+     prefix: string;
+     children: Map<string, Entry> | undefined;
+     parent?: Entry;
++    inline?: string;
+ };
+diff --git a/packages/pyright-internal/src/browser/worker.ts b/packages/pyright-internal/src/browser/worker.ts
+index 68fc666..65584d5 100644
+--- a/packages/pyright-internal/src/browser/worker.ts
++++ b/packages/pyright-internal/src/browser/worker.ts
+@@ -25,6 +25,10 @@ async function main() {
+         throw new Error('The browser distribution is missing builtins.pyi');
+     }
+     new BrowserPyrightServer(connection, fileSystem);
++    connection.onRequest('codebax/setSnapshot', (files: Record<string, string>) => {
++        fileSystem.setSnapshot(files);
++        return Object.keys(files).length;
++    });
+     await connection.sendNotification('pyright/ready');
+     isReady = true;
+ }

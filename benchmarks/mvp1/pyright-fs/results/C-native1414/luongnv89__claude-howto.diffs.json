@@ -1,0 +1,1446 @@
+[
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:10:16",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:10:23",
+  "name": "findall",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:305:4-305:11",
+    "typeshed:stdlib/re.pyi:307:4-307:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:306:4-306:11",
+    "typeshed:stdlib/re.pyi:308:4-308:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:13:14",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:13:21",
+  "name": "findall",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:305:4-305:11",
+    "typeshed:stdlib/re.pyi:307:4-307:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:306:4-306:11",
+    "typeshed:stdlib/re.pyi:308:4-308:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:17:17",
+  "name": "sum",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2213:4-2213:7",
+    "typeshed:stdlib/builtins.pyi:2215:4-2215:7",
+    "typeshed:stdlib/builtins.pyi:2217:4-2217:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2274:4-2274:7",
+    "typeshed:stdlib/builtins.pyi:2276:4-2276:7",
+    "typeshed:stdlib/builtins.pyi:2278:4-2278:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:17:21",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:17:46",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:20:17",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:20:24",
+  "name": "findall",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:305:4-305:11",
+    "typeshed:stdlib/re.pyi:307:4-307:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:306:4-306:11",
+    "typeshed:stdlib/re.pyi:308:4-308:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:31:9",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:32:17",
+  "name": "read",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:241:8-241:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:245:8-245:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:34:30",
+  "name": "items",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1317:8-1317:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1324:8-1324:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/analyze-metrics.py:35:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:14:29",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:16:26",
+  "name": "split",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:614:8-614:13",
+    "typeshed:stdlib/builtins.pyi:616:8-616:13"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:610:8-610:13",
+    "typeshed:stdlib/builtins.pyi:612:8-612:13"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:18:49",
+  "name": "int",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:252:6-252:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:246:6-246:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:37:25",
+  "name": "findall",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:305:4-305:11",
+    "typeshed:stdlib/re.pyi:307:4-307:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/re.pyi:306:4-306:11",
+    "typeshed:stdlib/re.pyi:308:4-308:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:38:26",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:42:48",
+  "name": "int",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:252:6-252:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:246:6-246:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:59:36",
+  "name": "isspace",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:536:8-536:15"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:532:8-532:15"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:64:49",
+  "name": "float",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:365:6-365:11"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:361:6-361:11"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:72:16",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:84:15",
+  "name": "max",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1940:4-1940:7",
+    "typeshed:stdlib/builtins.pyi:1944:4-1944:7",
+    "typeshed:stdlib/builtins.pyi:1946:4-1946:7",
+    "typeshed:stdlib/builtins.pyi:1948:4-1948:7",
+    "typeshed:stdlib/builtins.pyi:1950:4-1950:7",
+    "typeshed:stdlib/builtins.pyi:1952:4-1952:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1995:4-1995:7",
+    "typeshed:stdlib/builtins.pyi:1999:4-1999:7",
+    "typeshed:stdlib/builtins.pyi:2001:4-2001:7",
+    "typeshed:stdlib/builtins.pyi:2003:4-2003:7",
+    "typeshed:stdlib/builtins.pyi:2005:4-2005:7",
+    "typeshed:stdlib/builtins.pyi:2007:4-2007:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:84:22",
+  "name": "min",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1955:4-1955:7",
+    "typeshed:stdlib/builtins.pyi:1959:4-1959:7",
+    "typeshed:stdlib/builtins.pyi:1961:4-1961:7",
+    "typeshed:stdlib/builtins.pyi:1963:4-1963:7",
+    "typeshed:stdlib/builtins.pyi:1965:4-1965:7",
+    "typeshed:stdlib/builtins.pyi:1967:4-1967:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:7",
+    "typeshed:stdlib/builtins.pyi:2014:4-2014:7",
+    "typeshed:stdlib/builtins.pyi:2016:4-2016:7",
+    "typeshed:stdlib/builtins.pyi:2018:4-2018:7",
+    "typeshed:stdlib/builtins.pyi:2020:4-2020:7",
+    "typeshed:stdlib/builtins.pyi:2022:4-2022:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:86:39",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:91:37",
+  "name": "round",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2174:4-2174:9",
+    "typeshed:stdlib/builtins.pyi:2176:4-2176:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2233:4-2233:9",
+    "typeshed:stdlib/builtins.pyi:2235:4-2235:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:92:29",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:93:31",
+  "name": "round",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2174:4-2174:9",
+    "typeshed:stdlib/builtins.pyi:2176:4-2176:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2233:4-2233:9",
+    "typeshed:stdlib/builtins.pyi:2235:4-2235:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:94:16",
+  "name": "sum",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2213:4-2213:7",
+    "typeshed:stdlib/builtins.pyi:2215:4-2215:7",
+    "typeshed:stdlib/builtins.pyi:2217:4-2217:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2274:4-2274:7",
+    "typeshed:stdlib/builtins.pyi:2276:4-2276:7",
+    "typeshed:stdlib/builtins.pyi:2278:4-2278:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:94:20",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:94:50",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:101:31",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:101:48",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:104:9",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:105:24",
+  "name": "read",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:241:8-241:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:245:8-245:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:107:9",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:108:23",
+  "name": "read",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:241:8-241:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/_io.pyi:245:8-245:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:116:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:117:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:118:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:120:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:121:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:122:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:123:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:124:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:125:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:127:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:128:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:129:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:130:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:131:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:132:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:134:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:146:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:147:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:148:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:149:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:151:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:153:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:155:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:157:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:160:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:162:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:164:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:166:4",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:170:7",
+  "name": "len",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1826:4-1826:7"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1881:4-1881:7"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:171:8",
+  "name": "print",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2075:4-2075:9",
+    "typeshed:stdlib/builtins.pyi:2083:4-2083:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2130:4-2130:9",
+    "typeshed:stdlib/builtins.pyi:2138:4-2138:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/code-review-specialist/scripts/compare-complexity.py:172:12",
+  "name": "exit",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/sys/__init__.pyi:379:4-379:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/sys/__init__.pyi:380:4-380:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:13:21",
+  "name": "startswith",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:623:8-623:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:619:8-619:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:13:53",
+  "name": "startswith",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:623:8-623:18"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:619:8-619:18"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:21:27",
+  "name": "append",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:8-1225:14"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1232:8-1232:14"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:31:38",
+  "name": "list",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1218:6-1218:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1225:6-1225:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:31:43",
+  "name": "dict",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1281:6-1281:10"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1288:6-1288:10"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:31:53",
+  "name": "str",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:486:6-486:9"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:482:6-482:9"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:38:40",
+  "name": "join",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:541:8-541:12",
+    "typeshed:stdlib/builtins.pyi:543:8-543:12"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:537:8-537:12",
+    "typeshed:stdlib/builtins.pyi:539:8-539:12"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ },
+ {
+  "kind": "definition",
+  "at": "03-skills/doc-generator/generate-docs.py:48:9",
+  "name": "open",
+  "native": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:1984:4-1984:8",
+    "typeshed:stdlib/builtins.pyi:1997:4-1997:8",
+    "typeshed:stdlib/builtins.pyi:2010:4-2010:8",
+    "typeshed:stdlib/builtins.pyi:2021:4-2021:8",
+    "typeshed:stdlib/builtins.pyi:2032:4-2032:8",
+    "typeshed:stdlib/builtins.pyi:2045:4-2045:8",
+    "typeshed:stdlib/builtins.pyi:2058:4-2058:8"
+   ]
+  },
+  "browser": {
+   "locs": [
+    "typeshed:stdlib/builtins.pyi:2039:4-2039:8",
+    "typeshed:stdlib/builtins.pyi:2052:4-2052:8",
+    "typeshed:stdlib/builtins.pyi:2065:4-2065:8",
+    "typeshed:stdlib/builtins.pyi:2076:4-2076:8",
+    "typeshed:stdlib/builtins.pyi:2087:4-2087:8",
+    "typeshed:stdlib/builtins.pyi:2100:4-2100:8",
+    "typeshed:stdlib/builtins.pyi:2113:4-2113:8"
+   ]
+  },
+  "cat": "differs",
+  "cause": "typeshed file content differs between native 1.1.414 bundle and browser (1.1.415-dev) bundle"
+ }
+]
