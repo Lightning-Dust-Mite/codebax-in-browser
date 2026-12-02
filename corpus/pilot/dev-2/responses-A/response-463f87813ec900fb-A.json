@@ -1,0 +1,13 @@
+{
+ "packet_id": "463f87813ec900fb",
+ "labels": {
+  "admin/tests/unit/content_auto_update_backoff.spec.ts:80:36": "target",
+  "admin/tests/unit/content_auto_update_backoff.spec.ts:81:15": "target",
+  "admin/tests/unit/content_auto_update_backoff.spec.ts:82:15": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

@@ -1,0 +1,20 @@
+{
+ "packet_id": "0f723dc333bb0d71",
+ "labels": {
+  "tests/unit/mcp-sync-core.test.ts:1574:8": "target",
+  "tests/unit/mcp-sync-core.test.ts:1575:14": "target",
+  "tests/unit/mcp-sync-core.test.ts:1576:14": "target",
+  "tests/unit/mcp-sync-core.test.ts:1577:15": "target",
+  "tests/unit/mcp-sync-core.test.ts:1581:14": "target",
+  "tests/unit/mcp-sync-core.test.ts:1582:14": "target",
+  "tests/unit/mcp-sync-core.test.ts:1583:15": "target",
+  "tests/unit/mcp-sync-core.test.ts:1584:15": "target",
+  "tests/unit/mcp-sync-core.test.ts:1585:8": "target",
+  "tests/unit/mcp-sync-core.test.ts:1586:15": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

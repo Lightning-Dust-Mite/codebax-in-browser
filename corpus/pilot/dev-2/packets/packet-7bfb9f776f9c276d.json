@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "7bfb9f776f9c276d",
+ "repo": "DayuanJiang/next-ai-draw-io",
+ "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+ "tree_hash": "7e91962a8a4974f1e2935a88797d4421b9a9b2e0c4fe12eeb7048eccccca9e86",
+ "def": {
+  "file": "packages/mcp-server/shell/mcp-sync-core.ts",
+  "line": 752,
+  "col_cp": 14,
+  "token": "projectionShown",
+  "context": [
+   {
+    "line": 750,
+    "text": "        options.onStateRecreated?.()"
+   },
+   {
+    "line": 751,
+    "text": "        // The old state's pending work is gone with it"
+   },
+   {
+    "line": 752,
+    "text": "        const projectionShown = projectionExportActive"
+   },
+   {
+    "line": 753,
+    "text": "        endProjection()"
+   },
+   {
+    "line": 754,
+    "text": "        forceReload = false"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/mcp-server/shell/mcp-sync-core.ts",
+   "line": 764,
+   "col_cp": 16,
+   "token": "projectionShown",
+   "context": [
+    {
+     "line": 762,
+     "text": "            // the canvas can only be newer, so it wins (edits made while the"
+    },
+    {
+     "line": 763,
+     "text": "            // server was down are saved now)"
+    },
+    {
+     "line": 764,
+     "text": "            if (projectionShown && mine) {"
+    },
+    {
+     "line": 765,
+     "text": "                canvas.load(mine, { mode: \"load\" })"
+    },
+    {
+     "line": 766,
+     "text": "                expectLoad()"
+    }
+   ]
+  }
+ ]
+}

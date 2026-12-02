@@ -1,0 +1,205 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "185d21376904f991",
+ "repo": "ChromeDevTools/chrome-devtools-mcp",
+ "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+ "tree_hash": "a553f4cf1ce861ce428cccd46a7a035df9e2ae9323fde2ab50b514cf93c02b05",
+ "def": {
+  "file": "tests/network_overrides.test.ts",
+  "line": 206,
+  "col_cp": 12,
+  "token": "page",
+  "context": [
+   {
+    "line": 204,
+    "text": "    await withMcpContext(async (response, context, args) => {"
+   },
+   {
+    "line": 205,
+    "text": "      const mcpPage = context.getSelectedMcpPage();"
+   },
+   {
+    "line": 206,
+    "text": "      const page = mcpPage.pptrPage;"
+   },
+   {
+    "line": 207,
+    "text": "      await mockNetwork(args).handler("
+   },
+   {
+    "line": 208,
+    "text": "        {"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 213,
+   "col_cp": 10,
+   "token": "page",
+   "context": [
+    {
+     "line": 211,
+     "text": "            body: filePath,"
+    },
+    {
+     "line": 212,
+     "text": "          },"
+    },
+    {
+     "line": 213,
+     "text": "          page: mcpPage,"
+    },
+    {
+     "line": 214,
+     "text": "        },"
+    },
+    {
+     "line": 215,
+     "text": "        response,"
+    }
+   ]
+  },
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 219,
+   "col_cp": 12,
+   "token": "page",
+   "context": [
+    {
+     "line": 217,
+     "text": "      );"
+    },
+    {
+     "line": 218,
+     "text": ""
+    },
+    {
+     "line": 219,
+     "text": "      await page.goto(server.getRoute('/local-page'));"
+    },
+    {
+     "line": 220,
+     "text": "      assert.strictEqual("
+    },
+    {
+     "line": 221,
+     "text": "        await page.evaluate("
+    }
+   ]
+  },
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 221,
+   "col_cp": 14,
+   "token": "page",
+   "context": [
+    {
+     "line": 219,
+     "text": "      await page.goto(server.getRoute('/local-page'));"
+    },
+    {
+     "line": 220,
+     "text": "      assert.strictEqual("
+    },
+    {
+     "line": 221,
+     "text": "        await page.evaluate("
+    },
+    {
+     "line": 222,
+     "text": "          () => document.documentElement.dataset.overrideSource,"
+    },
+    {
+     "line": 223,
+     "text": "        ),"
+    }
+   ]
+  },
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 231,
+   "col_cp": 12,
+   "token": "page",
+   "context": [
+    {
+     "line": 229,
+     "text": "        \"document.documentElement.dataset.overrideSource = 'rebuilt';\","
+    },
+    {
+     "line": 230,
+     "text": "      );"
+    },
+    {
+     "line": 231,
+     "text": "      await page.reload();"
+    },
+    {
+     "line": 232,
+     "text": "      assert.strictEqual("
+    },
+    {
+     "line": 233,
+     "text": "        await page.evaluate("
+    }
+   ]
+  },
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 233,
+   "col_cp": 14,
+   "token": "page",
+   "context": [
+    {
+     "line": 231,
+     "text": "      await page.reload();"
+    },
+    {
+     "line": 232,
+     "text": "      assert.strictEqual("
+    },
+    {
+     "line": 233,
+     "text": "        await page.evaluate("
+    },
+    {
+     "line": 234,
+     "text": "          () => document.documentElement.dataset.overrideSource,"
+    },
+    {
+     "line": 235,
+     "text": "        ),"
+    }
+   ]
+  },
+  {
+   "file": "tests/network_overrides.test.ts",
+   "line": 241,
+   "col_cp": 21,
+   "token": "page",
+   "context": [
+    {
+     "line": 239,
+     "text": "      response.resetResponseLineForTesting();"
+    },
+    {
+     "line": 240,
+     "text": "      await removeNetworkMock(args).handler("
+    },
+    {
+     "line": 241,
+     "text": "        {params: {}, page: mcpPage},"
+    },
+    {
+     "line": 242,
+     "text": "        response,"
+    },
+    {
+     "line": 243,
+     "text": "        context,"
+    }
+   ]
+  }
+ ]
+}

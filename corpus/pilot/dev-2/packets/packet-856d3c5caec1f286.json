@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "856d3c5caec1f286",
+ "repo": "vercel-labs/skills",
+ "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+ "tree_hash": "114419ca1e9a15a0febe8a7e3ae6c4dd929a650194c47d246403f3f4f4c4cb69",
+ "def": {
+  "file": "src/sources/parser.ts",
+  "line": 291,
+  "col_cp": 9,
+  "token": "parseGitLabWebUrl",
+  "context": [
+   {
+    "line": 289,
+    "text": " * `anyPage` is set (gitlab.com, where the host already says it is GitLab)."
+   },
+   {
+    "line": 290,
+    "text": " */"
+   },
+   {
+    "line": 291,
+    "text": "function parseGitLabWebUrl("
+   },
+   {
+    "line": 292,
+    "text": "  url: WebUrl,"
+   },
+   {
+    "line": 293,
+    "text": "  options: { anyPage: boolean },"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/sources/parser.ts",
+   "line": 666,
+   "col_cp": 4,
+   "token": "parseGitLabWebUrl",
+   "context": [
+    {
+     "line": 664,
+     "text": "  const gitlab ="
+    },
+    {
+     "line": 665,
+     "text": "    gitlabUrl &&"
+    },
+    {
+     "line": 666,
+     "text": "    parseGitLabWebUrl(gitlabUrl, { anyPage: !!gitlabComUrl }, fragmentRef, fragmentSkillFilter);"
+    },
+    {
+     "line": 667,
+     "text": "  if (gitlab) {"
+    },
+    {
+     "line": 668,
+     "text": "    return gitlab;"
+    }
+   ]
+  }
+ ]
+}

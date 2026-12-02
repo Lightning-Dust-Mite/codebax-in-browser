@@ -1,0 +1,11 @@
+{
+ "packet_id": "b5fd7077e37ad32f",
+ "labels": {
+  "tests/playwright/e2e/edges.spec.ts:196:69": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

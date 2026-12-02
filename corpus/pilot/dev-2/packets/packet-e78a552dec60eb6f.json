@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "e78a552dec60eb6f",
+ "repo": "nolimits4web/swiper",
+ "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+ "tree_hash": "8dff6ff500b9c9d7da290328fb8e53c369eb4b1d2cfba7b833384871b1e2a1ce",
+ "def": {
+  "file": "src/core/events/onLoad.ts",
+  "line": 4,
+  "col_cp": 45,
+  "token": "e",
+  "context": [
+   {
+    "line": 2,
+    "text": "import type { Swiper } from '../core';"
+   },
+   {
+    "line": 3,
+    "text": ""
+   },
+   {
+    "line": 4,
+    "text": "export default function onLoad(this: Swiper, e: Event): void {"
+   },
+   {
+    "line": 5,
+    "text": "  const swiper = this;"
+   },
+   {
+    "line": 6,
+    "text": "  if (swiper.destroyed) return;"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "src/core/events/onLoad.ts",
+   "line": 7,
+   "col_cp": 31,
+   "token": "e",
+   "context": [
+    {
+     "line": 5,
+     "text": "  const swiper = this;"
+    },
+    {
+     "line": 6,
+     "text": "  if (swiper.destroyed) return;"
+    },
+    {
+     "line": 7,
+     "text": "  processLazyPreloader(swiper, e.target as HTMLImageElement);"
+    },
+    {
+     "line": 8,
+     "text": "  if ("
+    },
+    {
+     "line": 9,
+     "text": "    e.type === 'error' ||"
+    }
+   ]
+  },
+  {
+   "file": "src/core/events/onLoad.ts",
+   "line": 9,
+   "col_cp": 4,
+   "token": "e",
+   "context": [
+    {
+     "line": 7,
+     "text": "  processLazyPreloader(swiper, e.target as HTMLImageElement);"
+    },
+    {
+     "line": 8,
+     "text": "  if ("
+    },
+    {
+     "line": 9,
+     "text": "    e.type === 'error' ||"
+    },
+    {
+     "line": 10,
+     "text": "    swiper.params.cssMode ||"
+    },
+    {
+     "line": 11,
+     "text": "    (swiper.params.slidesPerView !== 'auto' && !swiper.params.autoHeight)"
+    }
+   ]
+  }
+ ]
+}

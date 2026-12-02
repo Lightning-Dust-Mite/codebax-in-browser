@@ -1,0 +1,121 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "5fc06ba7628787da",
+ "repo": "colinhacks/zod",
+ "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+ "tree_hash": "e0d61364bbf6e713740f20cb2a28562a6ffbf5d7b10f575452592f8b72efd2c2",
+ "def": {
+  "file": "packages/zod/src/v4/classic/schemas.ts",
+  "line": 2917,
+  "col_cp": 17,
+  "token": "ZodJSONSchema",
+  "context": [
+   {
+    "line": 2915,
+    "text": "  input: util.JSONType;"
+   },
+   {
+    "line": 2916,
+    "text": "}"
+   },
+   {
+    "line": 2917,
+    "text": "export interface ZodJSONSchema extends _ZodJSONSchema {"
+   },
+   {
+    "line": 2918,
+    "text": "  _zod: ZodJSONSchemaInternals;"
+   },
+   {
+    "line": 2919,
+    "text": "}"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/zod/src/v4/classic/schemas.ts",
+   "line": 2909,
+   "col_cp": 55,
+   "token": "ZodJSONSchema",
+   "context": [
+    {
+     "line": 2907,
+     "text": "// json"
+    },
+    {
+     "line": 2908,
+     "text": "type _ZodJSONSchema = ZodUnion<"
+    },
+    {
+     "line": 2909,
+     "text": "  [ZodString, ZodNumber, ZodBoolean, ZodNull, ZodArray<ZodJSONSchema>, ZodRecord<ZodString, ZodJSONSchema>]"
+    },
+    {
+     "line": 2910,
+     "text": ">;"
+    },
+    {
+     "line": 2911,
+     "text": "type _ZodJSONSchemaInternals = _ZodJSONSchema[\"_zod\"];"
+    }
+   ]
+  },
+  {
+   "file": "packages/zod/src/v4/classic/schemas.ts",
+   "line": 2909,
+   "col_cp": 92,
+   "token": "ZodJSONSchema",
+   "context": [
+    {
+     "line": 2907,
+     "text": "// json"
+    },
+    {
+     "line": 2908,
+     "text": "type _ZodJSONSchema = ZodUnion<"
+    },
+    {
+     "line": 2909,
+     "text": "  [ZodString, ZodNumber, ZodBoolean, ZodNull, ZodArray<ZodJSONSchema>, ZodRecord<ZodString, ZodJSONSchema>]"
+    },
+    {
+     "line": 2910,
+     "text": ">;"
+    },
+    {
+     "line": 2911,
+     "text": "type _ZodJSONSchemaInternals = _ZodJSONSchema[\"_zod\"];"
+    }
+   ]
+  },
+  {
+   "file": "packages/zod/src/v4/classic/schemas.ts",
+   "line": 2921,
+   "col_cp": 63,
+   "token": "ZodJSONSchema",
+   "context": [
+    {
+     "line": 2919,
+     "text": "}"
+    },
+    {
+     "line": 2920,
+     "text": ""
+    },
+    {
+     "line": 2921,
+     "text": "export function json(params?: string | core.$ZodCustomParams): ZodJSONSchema {"
+    },
+    {
+     "line": 2922,
+     "text": "  const jsonSchema: any = lazy(() => {"
+    },
+    {
+     "line": 2923,
+     "text": "    return union([string(params), number(), boolean(), _null(), array(jsonSchema), record(string(), jsonSchema)]);"
+    }
+   ]
+  }
+ ]
+}

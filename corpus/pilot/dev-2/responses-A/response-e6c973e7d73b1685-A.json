@@ -1,0 +1,11 @@
+{
+ "packet_id": "e6c973e7d73b1685",
+ "labels": {
+  "packages/styled-components/src/parser/parser.test.ts:593:19": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

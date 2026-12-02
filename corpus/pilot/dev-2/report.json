@@ -1,0 +1,21 @@
+{
+ "packets": 20,
+ "doubly_labelled": 20,
+ "sites_first_pass": 44,
+ "label_counts_first_pass": {
+  "target": 41,
+  "not_target": 3,
+  "optional": 0
+ },
+ "true_reference_rate": 0.9318181818181818,
+ "undecidable_sites_first_pass": 0,
+ "undecidable_rate": 0.0,
+ "constructor_sites_first_pass": 0,
+ "double_labelled_sites": 44,
+ "observed_agreement": 1.0,
+ "kappa": 1.0,
+ "disagreements": [],
+ "first_pass_minutes": 40.0,
+ "first_pass_sites_per_hour": 66.0,
+ "disagreement_count": 0
+}

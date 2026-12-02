@@ -1,0 +1,11 @@
+{
+ "packet_id": "856d3c5caec1f286",
+ "labels": {
+  "src/sources/parser.ts:666:4": "target"
+ },
+ "def_alternatives": [],
+ "undecidable": [],
+ "constructor_sites": [],
+ "rationale": "Same-scope local/param/type/function uses refer to the declaration; sites that are object-literal property keys (page:, validated:) are not the variable.",
+ "minutes": 2
+}

@@ -1,0 +1,93 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "85655b0e968d7965",
+ "repo": "colinhacks/zod",
+ "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+ "tree_hash": "e0d61364bbf6e713740f20cb2a28562a6ffbf5d7b10f575452592f8b72efd2c2",
+ "def": {
+  "file": "packages/bench/moltar-libs.ts",
+  "line": 311,
+  "col_cp": 34,
+  "token": "r",
+  "context": [
+   {
+    "line": 309,
+    "text": "for (const r of runners) r.fn();"
+   },
+   {
+    "line": 310,
+    "text": "const iters = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, calibrate(r.fn)]));"
+   },
+   {
+    "line": 311,
+    "text": "const best = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, Number.POSITIVE_INFINITY]));"
+   },
+   {
+    "line": 312,
+    "text": ""
+   },
+   {
+    "line": 313,
+    "text": "for (let round = 0; round < ROUNDS; round++) {"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/bench/moltar-libs.ts",
+   "line": 311,
+   "col_cp": 44,
+   "token": "r",
+   "context": [
+    {
+     "line": 309,
+     "text": "for (const r of runners) r.fn();"
+    },
+    {
+     "line": 310,
+     "text": "const iters = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, calibrate(r.fn)]));"
+    },
+    {
+     "line": 311,
+     "text": "const best = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, Number.POSITIVE_INFINITY]));"
+    },
+    {
+     "line": 312,
+     "text": ""
+    },
+    {
+     "line": 313,
+     "text": "for (let round = 0; round < ROUNDS; round++) {"
+    }
+   ]
+  },
+  {
+   "file": "packages/bench/moltar-libs.ts",
+   "line": 311,
+   "col_cp": 60,
+   "token": "r",
+   "context": [
+    {
+     "line": 309,
+     "text": "for (const r of runners) r.fn();"
+    },
+    {
+     "line": 310,
+     "text": "const iters = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, calibrate(r.fn)]));"
+    },
+    {
+     "line": 311,
+     "text": "const best = new Map(runners.map((r) => [`${r.entry.name}|${r.entry.category}`, Number.POSITIVE_INFINITY]));"
+    },
+    {
+     "line": 312,
+     "text": ""
+    },
+    {
+     "line": 313,
+     "text": "for (let round = 0; round < ROUNDS; round++) {"
+    }
+   ]
+  }
+ ]
+}

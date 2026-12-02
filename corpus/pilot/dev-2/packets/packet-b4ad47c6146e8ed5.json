@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "b4ad47c6146e8ed5",
+ "repo": "styled-components/styled-components",
+ "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+ "tree_hash": "8d252617c1a375493e4d2c165904dd94bc1b3b0efe39d1bcb59eec6304237826",
+ "def": {
+  "file": "packages/styled-components/src/utils/compiler.ts",
+  "line": 193,
+  "col_cp": 9,
+  "token": "source",
+  "context": [
+   {
+    "line": 191,
+    "text": "      __NATIVE_WEB__ ? rewriteBridgeValue : undefined"
+   },
+   {
+    "line": 192,
+    "text": "    ),"
+   },
+   {
+    "line": 193,
+    "text": "  emit: (source, filled, parentSelector, { componentId, fragments, ids }) =>"
+   },
+   {
+    "line": 194,
+    "text": "    compileWebFilled("
+   },
+   {
+    "line": 195,
+    "text": "      source,"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/styled-components/src/utils/compiler.ts",
+   "line": 195,
+   "col_cp": 6,
+   "token": "source",
+   "context": [
+    {
+     "line": 193,
+     "text": "  emit: (source, filled, parentSelector, { componentId, fragments, ids }) =>"
+    },
+    {
+     "line": 194,
+     "text": "    compileWebFilled("
+    },
+    {
+     "line": 195,
+     "text": "      source,"
+    },
+    {
+     "line": 196,
+     "text": "      filled,"
+    },
+    {
+     "line": 197,
+     "text": "      parentSelector,"
+    }
+   ]
+  }
+ ]
+}

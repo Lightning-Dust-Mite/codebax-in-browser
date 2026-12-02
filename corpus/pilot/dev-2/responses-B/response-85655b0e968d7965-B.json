@@ -1,0 +1,1 @@
+{"packet_id": "85655b0e968d7965", "labels": {"packages/bench/moltar-libs.ts:311:44": "target", "packages/bench/moltar-libs.ts:311:60": "target"}, "def_alternatives": [], "undecidable": [], "constructor_sites": [], "rationale": "Same-scope lexical uses are target; object-literal property keys named like the symbol are not_target.", "minutes": 2}

@@ -1,0 +1,65 @@
+{
+ "format": "corpus-adjudication-packet/1",
+ "packet_id": "ec47eaa416733c64",
+ "repo": "xyflow/xyflow",
+ "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+ "tree_hash": "ffec49da6b5679fbb9a208f88d22e01fc96c5c20362ff6b2ab30817e45506a13",
+ "def": {
+  "file": "packages/react/src/components/BatchProvider/index.tsx",
+  "line": 48,
+  "col_cp": 15,
+  "token": "middleware",
+  "context": [
+   {
+    "line": 46,
+    "text": "    }) as NodeChange<NodeType>[];"
+   },
+   {
+    "line": 47,
+    "text": ""
+   },
+   {
+    "line": 48,
+    "text": "    for (const middleware of onNodesChangeMiddlewareMap.values()) {"
+   },
+   {
+    "line": 49,
+    "text": "      changes = middleware(changes);"
+   },
+   {
+    "line": 50,
+    "text": "    }"
+   }
+  ]
+ },
+ "sites": [
+  {
+   "file": "packages/react/src/components/BatchProvider/index.tsx",
+   "line": 49,
+   "col_cp": 16,
+   "token": "middleware",
+   "context": [
+    {
+     "line": 47,
+     "text": ""
+    },
+    {
+     "line": 48,
+     "text": "    for (const middleware of onNodesChangeMiddlewareMap.values()) {"
+    },
+    {
+     "line": 49,
+     "text": "      changes = middleware(changes);"
+    },
+    {
+     "line": 50,
+     "text": "    }"
+    },
+    {
+     "line": 51,
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

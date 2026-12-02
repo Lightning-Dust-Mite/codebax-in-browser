@@ -1,0 +1,1 @@
+{"packet_id": "856d3c5caec1f286", "labels": {"src/sources/parser.ts:666:4": "target"}, "def_alternatives": [], "undecidable": [], "constructor_sites": [], "rationale": "Same-scope lexical uses are target; object-literal property keys named like the symbol are not_target.", "minutes": 2}
