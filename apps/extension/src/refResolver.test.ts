@@ -52,6 +52,13 @@ describe("pickLongestBranch", () => {
     expect(pickLongestBranch("feature/src/a.ts", heads)?.name).toBe("feature");
     expect(pickLongestBranch("feature/x/y/a.ts", heads)?.name).toBe("feature/x/y");
   });
+  it("is independent of the order the API lists the branches in", () => {
+    for (const order of [[...heads].reverse(), [heads[1], heads[2], heads[0]], [heads[2], heads[0], heads[1]]]) {
+      expect(pickLongestBranch("feature/x/src/a.ts", order as typeof heads)?.name).toBe("feature/x");
+      expect(pickLongestBranch("feature/x/y/a.ts", order as typeof heads)?.name).toBe("feature/x/y");
+    }
+  });
+
   it("does not match a name that is only a string prefix, a whole path, or nothing", () => {
     expect(pickLongestBranch("featurex/a.ts", heads)).toBeNull();
     expect(pickLongestBranch("feature", heads)).toBeNull();
@@ -167,6 +174,31 @@ describe("resolveRoute", () => {
     expect(await resolveRoute(route(`${SHA_A}/a.ts`), api({ commitResult: limited }))).toEqual({
       ok: false,
       reason: "rate-limited",
+    });
+  });
+
+  it("maps a rejected API promise to unavailable instead of rejecting", async () => {
+    const boom = new TypeError("Failed to fetch");
+    const bad = (k: keyof GithubApi): GithubApi => ({
+      ...api({ heads: [{ name: "main", sha: SHA_A }], commits: { [SHA_A]: true } }),
+      [k]: async () => {
+        throw boom;
+      },
+    });
+    for (const k of ["repoId", "matchingHeads", "matchingTags"] as const) {
+      expect(await resolveRoute(route("main/a.ts"), bad(k))).toEqual({ ok: false, reason: "unavailable" });
+    }
+    expect(await resolveRoute(route(`${SHA_A}/a.ts`), bad("isCommit"))).toEqual({ ok: false, reason: "unavailable" });
+  });
+
+  it("maps a not-found branch list and a not-found commit check", async () => {
+    expect(await resolveRoute(route("main/a.ts"), api({ headsResult: { ok: false, reason: "not-found" } }))).toEqual({
+      ok: false,
+      reason: "missing",
+    });
+    expect(await resolveRoute(route(`${SHA_A}/a.ts`), api({ commitResult: { ok: false, reason: "error" } }))).toEqual({
+      ok: false,
+      reason: "unavailable",
     });
   });
 

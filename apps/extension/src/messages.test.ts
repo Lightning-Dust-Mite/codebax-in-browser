@@ -54,6 +54,20 @@ describe("validateSender", () => {
     expect(validateSender({ id: ID, url: HREF, frameId: 0 }, ID, HREF)).toBe(false);
   });
 
+  it("rejects userinfo, a different port, a query difference and a null tab", () => {
+    const u = (url: string) => ({ ...sender, url });
+    expect(validateSender(u("https://github.com@evil.example/o/r/blob/main/src/a.ts"), ID, HREF)).toBe(false);
+    expect(
+      validateSender(
+        u("https://github.com:8443/o/r/blob/main/src/a.ts"),
+        ID,
+        "https://github.com:8443/o/r/blob/main/src/a.ts",
+      ),
+    ).toBe(false);
+    expect(validateSender(u(`${HREF}?plain=1`), ID, HREF)).toBe(false);
+    expect(validateSender({ ...sender, tab: undefined }, ID, HREF)).toBe(false);
+  });
+
   it("rejects a request that names a different page than the sender is on, or a non-github sender", () => {
     expect(validateSender(sender, ID, "https://github.com/o/r/blob/main/src/b.ts")).toBe(false);
     expect(validateSender(sender, ID, "https://github.com/x/y/blob/main/src/a.ts")).toBe(false);
