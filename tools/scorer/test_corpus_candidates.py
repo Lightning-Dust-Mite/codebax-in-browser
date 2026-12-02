@@ -4,12 +4,14 @@ from typing import Any
 from corpus_candidates import (
     MAX_CANDIDATES,
     PACKET_FORMAT,
+    ImportGraph,
     RepoIndex,
     candidate_sites,
     load_response,
     packet,
     packet_id,
     prunable,
+    resolve_module,
     site_key,
     validate_response,
 )
@@ -106,6 +108,61 @@ class Candidates(unittest.TestCase):
         self.assertTrue(c["over_cap"])
         self.assertEqual(c["k"], len(many))
         self.assertEqual(len(c["sites"]), len(many))
+
+
+def imp(file: str, local: str, orig: str | None, module: str, level: int = 0) -> dict[str, Any]:
+    return {"file": file, "line": 1, "col_cp": 0, "local": local, "orig": orig, "module": module, "level": level}
+
+
+FILES = ["pkg/__init__.py", "pkg/core.py", "pkg/sub/__init__.py", "src/lib/util.py", "app.py"]
+
+
+class Aliases(unittest.TestCase):
+    def test_module_resolution_absolute_relative_and_src_layout(self) -> None:
+        self.assertEqual(resolve_module(FILES, "app.py", "pkg.core", 0), {"pkg/core.py"})
+        self.assertEqual(resolve_module(FILES, "app.py", "lib.util", 0), {"src/lib/util.py"})
+        self.assertEqual(resolve_module(FILES, "pkg/sub/x.py", "core", 2), {"pkg/core.py"})
+        self.assertEqual(resolve_module(FILES, "pkg/core.py", "", 1), {"pkg/__init__.py"})
+        self.assertEqual(resolve_module(FILES, "app.py", "os.path", 0), set())
+
+    def test_from_import_alias_is_followed_through_a_reexport(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [imp("pkg/__init__.py", "build", "make", "core", 1), imp("app.py", "b", "build", "pkg")]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("pkg/__init__.py", "build"), ("app.py", "b")})
+
+    def test_same_name_import_and_unrelated_import_add_nothing(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [imp("app.py", "make", "make", "pkg.core"), imp("app.py", "z", "make", "other.mod")]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), set())
+
+    def test_star_reexport_links_the_package_name_to_the_defining_module(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [imp("pkg/__init__.py", "*", "*", "core", 1), imp("app.py", "build", "make", "pkg")]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("app.py", "build")})
+
+    def test_mutual_reexports_terminate(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        imports = [
+            imp("pkg/__init__.py", "a", "make", "core", 1),
+            imp("pkg/core.py", "make", "a", "pkg"),  # cycle back to the definition file
+            imp("app.py", "z", "a", "pkg"),
+        ]
+        self.assertEqual(ImportGraph(imports, FILES).alias_names(d), {("pkg/__init__.py", "a"), ("app.py", "z")})
+
+    def test_non_module_level_declarations_have_no_aliases(self) -> None:
+        d = decl(name="make", file="pkg/core.py", scope=[1, 3])
+        self.assertEqual(ImportGraph([imp("app.py", "m", "make", "pkg.core")], FILES).alias_names(d), set())
+
+    def test_alias_sites_join_the_candidates_and_are_counted(self) -> None:
+        d = decl(name="make", file="pkg/core.py")
+        sites = [site("pkg/core.py", 1, 0, "make"), site("app.py", 1, 20, "m"), site("app.py", 4, 0, "m"), site("other.py", 2, 0, "m")]
+        c = candidate_sites(d, RepoIndex(sites), ImportGraph([imp("app.py", "m", "make", "pkg.core")], FILES))
+        self.assertEqual([(s["file"], s["line"]) for s in c["sites"]], [("app.py", 1), ("app.py", 4)])
+        self.assertEqual(c["alias_sites"], 2)
+
+    def test_out_of_scope_prunes_are_counted(self) -> None:
+        c = candidate_sites(decl(scope=[1, 5]), RepoIndex(SITES))
+        self.assertEqual(c["pruned_out_of_scope"], 2)
 
 
 class Packets(unittest.TestCase):
