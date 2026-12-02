@@ -64,13 +64,13 @@ never read as zero); every run `outcome: complete`. Cycles 2.. are summarised (c
 | normal (headed) | 5 | 22 / 86-87 / 0 in 3 of 4, 29 in 1 of 4 / 0 | 268 -> 334 |
 | control (headed) | 3 | 22 / - / 21 / exits ~+45 s | 270 |
 
-**Release time (extension-process footprint falls from ~70 MB to <= control + 10 MB = 31 MB, or the process is gone):** observed in 34 of 34 steady cycles
-across all modes by +30 s; by +20 s in only 21 of 34 (normal 7/9, close-during 2/4, cancel 1/4, keep-alive 5/9, headed 1/4). So reclamation is bimodal: some cycles free within 10 s, others hold
-~70 MB until between +20 s and +30 s. With 0 failures in 34 cycles the exact one-sided 95% upper bound on the rate of exceeding 30 s is 8.4%; the 10 s sampling resolution means the true
+**Release time (extension-process footprint falls from ~70 MB to <= control + 10 MB = 31 MB, or the process is gone):** observed in 30 of 30 steady cycles
+across the five offscreen modes by +30 s (normal 9, close-during 4, cancel 4, keep-alive 9, headed 4); by +20 s in only 16 of 30 (normal 7/9, close-during 2/4, cancel 1/4, keep-alive 5/9, headed 1/4). So reclamation is bimodal: some cycles free within 10 s, others hold
+~70 MB until between +20 s and +30 s. With 0 failures in 30 cycles the exact one-sided 95% upper bound on the rate of exceeding 30 s is 9.5%; the 10 s sampling resolution means the true
 release time in the slow cycles is only known to lie in (20, 30] s. This meets "released <= 30 s in >= 9/10 cycles" on this probe but with little margin; it does not establish a product-level result.
 
 **First valid cross-cycle test (keep-alive):** the extension process stayed alive across cycles 3-10 (one process restart between cycles 2 and 3 despite the ping, cause unexplained) with extension-process footprint at +45 s of
-24, 24, 24, 25, 25, 25, 25 (cycles 3-10 summary: flat, +-1 MB, no upward trend), and whole-browser footprint at +45 s flat at 226-227 MB for cycles 5-10. No growth is visible over 8-10 cycles; this does not
+24-28 MB in cycles 3-10 (flat, no upward trend), and whole-browser footprint at +45 s flat at 226-227 MB for cycles 5-10. No growth is visible over 8-10 cycles; this does not
 substitute for the 100-cycle navigation criterion, which remains unmeasured, and the ping is a measurement device only (the product must not keep its service worker alive).
 
 **Residual:** after release the in-process footprint sits 2-7 MB above the control's 21 MB (24-29) until the extension process exits; the offscreen-attributable idle residual is therefore bounded by ~7 MB in this probe, not 0.
