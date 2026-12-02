@@ -65,8 +65,39 @@ describe("handleMessage", () => {
       identity: { sha: SHA_B, path: "a.py" },
     });
     const no = deps({ commit: false });
-    expect(await handleMessage(no, msg(href), sender(href))).toMatchObject({ ok: false });
+    expect(await handleMessage(no, msg(href), sender(href))).toEqual({ ok: false, reason: "missing" });
     expect(no.loads).toEqual([]);
+  });
+
+  it("refuses a URL-claimed sha that is really a branch name, and a branch whose name does not fit the URL", async () => {
+    const href = `https://github.com/o/r/blob/${SHA_B}/a.py`;
+    const named = deps({ commit: false, heads: [{ name: SHA_B, sha: SHA_A }] });
+    expect(await handleMessage(named, msg(href), sender(href))).toEqual({ ok: false, reason: "ambiguous-ref" });
+    expect(named.loads).toEqual([]);
+    const other = deps({ commit: true, heads: [] });
+    const claimed = `https://github.com/o/r/blob/${SHA_A}/a.py`;
+    expect(await handleMessage(other, msg(claimed), sender(claimed))).toMatchObject({
+      ok: true,
+      identity: { sha: SHA_A },
+    });
+  });
+
+  it("passes the abort signal to the loader", async () => {
+    const signal = new AbortController().signal;
+    let seen: AbortSignal | undefined;
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async (_o, _r, _s, options) => {
+      seen = options?.signal;
+      return { ok: true, files: new Map(), coverage };
+    });
+    await handleMessage({ ...d, signal }, msg(), sender());
+    expect(seen).toBe(signal);
+  });
+
+  it("refuses a sender whose page is not on github.com even when href matches it", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    const evil = "https://evil.example/o/r/blob/main/src/x.py";
+    expect(await handleMessage(d, msg(evil), sender(evil))).toEqual({ ok: false, reason: "bad-request" });
+    expect(d.loads).toEqual([]);
   });
 
   it("refuses a malformed request, one with extra fields, and one that names a SHA of its own", async () => {
