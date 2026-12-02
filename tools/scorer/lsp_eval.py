@@ -102,7 +102,7 @@ def main():
                     rel = "EXTERNAL:" + path  # outside the fixtures (typeshed, libs): scores as wrong, never aborts the run
                 try:
                     text = Path(path).read_text(encoding="utf-8").split("\n")[loc["range"]["start"]["line"]]
-                except OSError:
+                except (OSError, UnicodeDecodeError):
                     text = ""
                 return f'{rel}:{loc["range"]["start"]["line"] + 1}:{from_u16(text, loc["range"]["start"]["character"])}'
 
@@ -124,6 +124,9 @@ def main():
             res["references"] = None if r is None else [to_cp(x) for x in r]
             results[s["id"]] = res
         cli.p.kill()
+    missing = {s["id"] for s in syms} - set(results)
+    if missing:  # a skipped symbol would otherwise score as a silent all-abstain
+        raise RuntimeError(f"no results for symbols (root mismatch?): {sorted(missing)}")
     Path(out).write_text(json.dumps(results, indent=1))
 
 

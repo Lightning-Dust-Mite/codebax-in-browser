@@ -19,12 +19,11 @@ LABELS = {
                   {"file": "m.py", "line": 6, "token": "f", "nth": 0},
                   {"file": "m.py", "line": 7, "token": "f", "nth": 0}]},
         {"id": "s.x", "lang": "ts", "split": "heldout",
-         "def": {"file": "m.py", "line": 1, "token": "x", "nth": 0},
-         "refs": [{"file": "m.py", "line": 2, "token": "x", "nth": 0}]},
+         "def": {"file": "n.ts", "line": 1, "token": "x", "nth": 0},
+         "refs": [{"file": "n.ts", "line": 2, "token": "x", "nth": 0}]},
     ]
 }
 D, R5, R6, R7 = "m.py:1:4", "m.py:5:0", "m.py:6:0", "m.py:7:0"
-XD, XR = "m.py:1:6", "m.py:2:11"
 
 
 class MiniCase(unittest.TestCase):
@@ -32,6 +31,7 @@ class MiniCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "m.py").write_text(SRC, encoding="utf-8")
+        (self.root / "n.ts").write_text("function g(x) {\n  return x;\n}\n", encoding="utf-8")
         self.addCleanup(self.tmp.cleanup)
 
     def run_score(self, results, **kw):
