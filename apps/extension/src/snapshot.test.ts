@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGithubUrl } from "./route";
-import { checkShard, identifyCommit, keyString, type SnapshotKey } from "./snapshot";
+import { checkShard, identifyCommit, isWellFormedKey, keyString, type SnapshotKey } from "./snapshot";
 
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
@@ -66,16 +66,6 @@ describe("identifyCommit", () => {
       reason: "unverified",
     });
   });
-
-  it("has no input through which a DOM-provided sha could be supplied (spoofed DOM sha negative control)", () => {
-    // The only SHA sources are the parsed URL route and the service worker's resolution. A page that prints a different sha
-    // in its DOM changes neither, so the identity stays that of the URL.
-    const r = route(`https://github.com/o/r/blob/${OLD}/a.py`);
-    const spoofedDomSha = NEW;
-    const identity = identifyCommit(r, { kind: "commit", sha: OLD });
-    expect(identity).toMatchObject({ ok: true, sha: OLD });
-    expect(JSON.stringify(identity)).not.toContain(spoofedDomSha);
-  });
 });
 
 describe("checkShard", () => {
@@ -121,6 +111,64 @@ describe("checkShard", () => {
   });
 });
 
+describe("wrong-commit contracts the ticket names", () => {
+  it("a page that shows another sha in its DOM cannot change the bound commit: only route + resolution are inputs", () => {
+    // The route is parsed from the URL; the resolution comes from the service worker. Binding a URL that names OLD to a
+    // resolution that says the commit is NEW is refused, so a mismatch between what the page claims and what the repository
+    // says never produces an identity.
+    const r = route(`https://github.com/o/r/blob/${OLD}/a.py`);
+    expect(identifyCommit(r, { kind: "commit", sha: NEW })).toEqual({ ok: false, reason: "ref-mismatch" });
+  });
+
+  it("refuses a sha that differs only in the tail or in letter case", () => {
+    const tail = `${"a".repeat(39)}c`;
+    expect(checkShard({ ...KEY, sha: tail }, KEY)).toMatchObject({ ok: false, action: "refuse", mismatched: ["sha"] });
+    expect(checkShard({ ...KEY, sha: OLD.toUpperCase() }, KEY)).toEqual({
+      ok: false,
+      action: "refuse",
+      mismatched: ["key"],
+    });
+  });
+
+  it("asks for a reindex when only the analyzer id changes", () => {
+    expect(checkShard({ ...KEY, analyzer: { id: "ty", version: "1.1.414" } }, KEY)).toEqual({
+      ok: false,
+      action: "reindex",
+      mismatched: ["analyzer"],
+    });
+  });
+
+  it("does not let a branch named like a longer ref prefix-match (main vs main-2, main vs mainline/x)", () => {
+    const r = route("https://github.com/o/r/blob/main-2/src/a.py");
+    expect(identifyCommit(r, { kind: "branch", name: "main", sha: NEW })).toEqual({
+      ok: false,
+      reason: "ref-mismatch",
+    });
+    const s = route("https://github.com/o/r/blob/mainline/x/a.py");
+    expect(identifyCommit(s, { kind: "branch", name: "main", sha: NEW })).toEqual({
+      ok: false,
+      reason: "ref-mismatch",
+    });
+  });
+
+  it("fails closed on malformed keys: NaN or non-positive repo ids, short sha, empty fields, foreign host", () => {
+    for (const bad of [
+      { ...KEY, repoId: Number.NaN },
+      { ...KEY, repoId: 0 },
+      { ...KEY, repoId: 1.5 },
+      { ...KEY, sha: "abc" },
+      { ...KEY, configFingerprint: "" },
+      { ...KEY, analyzer: { id: "", version: "1" } },
+      { ...KEY, schemaVersion: -1 },
+      { ...KEY, host: "gitlab.com" as "github.com" },
+    ]) {
+      expect(isWellFormedKey(bad)).toBe(false);
+      expect(checkShard(bad, bad)).toMatchObject({ ok: false, action: "refuse" });
+    }
+    expect(isWellFormedKey(KEY)).toBe(true);
+  });
+});
+
 describe("keyString", () => {
   it("is deterministic and distinguishes every field", () => {
     expect(keyString(KEY)).toBe(keyString({ ...KEY }));
@@ -138,5 +186,14 @@ describe("keyString", () => {
     const a = keyString({ ...KEY, configFingerprint: "x|3:y", analyzer: { id: "z", version: "1" } });
     const b = keyString({ ...KEY, configFingerprint: "x", analyzer: { id: "y|1:z", version: "1" } });
     expect(a).not.toBe(b);
+  });
+
+  it("is injective where only the length prefix tells components apart", () => {
+    // Without the length prefix both would serialize to the same text: "…|ab|c|…" vs "…|a|bc|…" differ here, but a value
+    // carrying the delimiter makes the unprefixed forms equal. Prefixes keep them different.
+    const a = keyString({ ...KEY, configFingerprint: "a|b", analyzer: { id: "c", version: "1" } });
+    const b = keyString({ ...KEY, configFingerprint: "a", analyzer: { id: "b|c", version: "1" } });
+    expect(a).not.toBe(b);
+    expect(a).toContain("3:a|b");
   });
 });
