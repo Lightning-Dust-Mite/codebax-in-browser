@@ -132,7 +132,7 @@ def main():
             if not str(fx / s["def"]["file"]).startswith(root + "/"):
                 continue
             d = resolve(fx, s["def"])
-            occ = [d] + [resolve(fx, r) for r in s["refs"]]
+            occ = [d] + [resolve(fx, r) for r in s["refs"]] + [resolve(fx, r) for r in s.get("alias_refs", [])]
             res = {"definitions": {}, "references": None}
 
             def to_cp(loc):

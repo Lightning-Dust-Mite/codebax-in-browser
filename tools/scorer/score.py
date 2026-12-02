@@ -17,7 +17,10 @@ Scoring rules (each exists to stop a way of looking better than the analyzer is)
 - Label extras: def_alternatives (accepted extra definitions, e.g. the OTHER overload signatures AND the
   implementation: pyright and the TypeScript language service return all declarations, so any non-empty
   subset of the group is accepted and the scorer cannot test overload binding), optional_refs (neutral both
-  as hit and as false positive), split (dev | heldout, validated).
+  as hit and as false positive), alias_refs (import/re-export alias tokens and their later uses: the definition
+  query from such a site must resolve THROUGH to the original declaration and counts in the definition metrics,
+  while the site is neutral for references: not required, and not a false positive when reported;
+  ADR-0004 rows 21 and 22), split (dev | heldout, validated).
 """
 
 import json
@@ -48,10 +51,14 @@ def validate_labels(root: Path, labels: dict) -> None:
         refs = [resolve(root, r) for r in sym["refs"]]
         alts = {resolve(root, a) for a in sym.get("def_alternatives", [])}
         opt = {resolve(root, r) for r in sym.get("optional_refs", [])}
-        if d in refs or len(set(refs)) != len(refs):
-            raise ValueError(f"{sid}: refs must be unique and exclude the definition")
+        alias_list = [resolve(root, r) for r in sym.get("alias_refs", [])]
+        alias = set(alias_list)
+        if d in refs or len(set(refs)) != len(refs) or len(alias) != len(alias_list):
+            raise ValueError(f"{sid}: refs and alias_refs must be unique and exclude the definition")
         if set(refs) & opt or set(refs) & alts or d in alts or d in opt:
             raise ValueError(f"{sid}: refs, optional_refs, def_alternatives and def must be disjoint")
+        if alias & set(refs) or alias & opt or alias & alts or d in alias:
+            raise ValueError(f"{sid}: alias_refs must be disjoint from refs, optional_refs, def_alternatives and def")
 
 
 COUNTERS = (
@@ -83,12 +90,13 @@ def score_symbol(root: Path, sym: dict, res: dict) -> tuple[dict[str, int], dict
     ok_defs = {d} | {resolve(root, a) for a in sym.get("def_alternatives", [])}
     optional = {resolve(root, r) for r in sym.get("optional_refs", [])}
     uses = [resolve(root, r) for r in sym["refs"]]
+    alias = {resolve(root, r) for r in sym.get("alias_refs", [])}
     defs = res.get("definitions", {})
     echo = _candidates(defs.get(d))
     if echo and all(x in ok_defs for x in echo):
         c["decl_echo_correct"] += 1
     wrong = []
-    for o in uses:
+    for o in [*uses, *sorted(alias)]:
         c["def_total"] += 1
         pred = defs.get(o)
         cands = _candidates(pred)
@@ -111,7 +119,7 @@ def score_symbol(root: Path, sym: dict, res: dict) -> tuple[dict[str, int], dict
         fn = list(uses)
     else:
         want = set(uses)
-        got = set(pred_refs) - ok_defs - optional
+        got = set(pred_refs) - ok_defs - optional - alias
         c["ref_tp"] += len(want & got)
         c["ref_fp"] += len(got - want)
         c["ref_fn"] += len(want - got)
