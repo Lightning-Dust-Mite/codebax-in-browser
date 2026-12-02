@@ -71,6 +71,15 @@ def imported_roots(path: Path) -> set[str]:
     return {root for root, _ in imported_pairs(path)}
 
 
+def violations(path: Path) -> list[str]:
+    """Banned imports, and imports of an exempt module outside its allow-list, found in one file."""
+    found = [f"imports {root}" for root, _ in sorted(imported_pairs(path), key=str) if root in BANNED]
+    for root, imported in sorted(imported_pairs(path), key=str):
+        if root in EXEMPT and imported not in ALLOWED_FROM_EXEMPT.get(root, set()):
+            found.append(f"imports {root}.{imported}, which is not on the allow-list")
+    return found
+
+
 class Independence(unittest.TestCase):
     def test_every_corpus_module_is_classified(self) -> None:
         found = {p.stem for p in HERE.glob("corpus_*.py")}
@@ -84,10 +93,23 @@ class Independence(unittest.TestCase):
 
     def test_blind_modules_use_exempt_modules_only_through_their_allowed_names(self) -> None:
         for name in sorted(BLIND):
-            for root, imported in imported_pairs(HERE / f"{name}.py"):
-                if root in EXEMPT:
-                    allowed = ALLOWED_FROM_EXEMPT.get(root, set())
-                    self.assertIn(imported, allowed, f"{name} imports {root}.{imported}, which is not on the allow-list")
+            self.assertEqual(violations(HERE / f"{name}.py"), [], name)
+
+    def test_the_policy_itself_is_pinned(self) -> None:
+        # The detector tests iterate BANNED, so shrinking it would weaken them silently: pin the minimum and the allow-list.
+        self.assertLessEqual({"lsp_eval", "ts_eval", "score", "subprocess", "pyright"}, BANNED)
+        self.assertEqual(ALLOWED_FROM_EXEMPT, {"corpus_fetch": {"cache_tree", "default_cache", "kept_files", "tree_hash"}})
+
+    def test_the_allow_list_check_rejects_unlisted_names_of_exempt_modules(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "x.py"
+            p.write_text("from corpus_fetch import kept_files, download_tarball\nimport corpus_query\n", encoding="utf-8")
+            found = violations(p)
+            self.assertEqual(len(found), 2)
+            self.assertTrue(any("corpus_fetch.download_tarball" in f for f in found))
+            self.assertTrue(any("corpus_query" in f for f in found))
 
     def test_blind_and_exempt_do_not_overlap(self) -> None:
         self.assertEqual(BLIND & set(EXEMPT), set())
