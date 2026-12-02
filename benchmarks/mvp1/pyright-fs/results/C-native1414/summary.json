@@ -1,0 +1,262 @@
+{
+ "nativeVersion": "1.1.414",
+ "browserDist": "/Users/bryantliu/.cache/codebax-toolchain/out/pyright-cib22",
+ "repos": [
+  {
+   "repo": "karpathy/nanochat",
+   "sha": "92d63d4e8bb4df75c3b71618f31ddde2378b2bcd",
+   "files": 36,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 232,
+     "identical-both-abstain": 34,
+     "differs": 34
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 3.7016020000000935,
+    "defMedianMs": 0.584617999999864,
+    "refMedianMs": 1.5810379999984434
+   },
+   "browser": {
+    "workerReadyMs": 814.8347599999997,
+    "setSnapshotMs": 51.24710199999936,
+    "defMedianMs": 2.110775000001013,
+    "refMedianMs": 6.851294000000053,
+    "peakJsHeapSampledBytes": 98638788
+   },
+   "nativeDefAbstain": 34,
+   "nativeInRepoDefs": 207
+  },
+  {
+   "repo": "Zie619/n8n-workflows",
+   "sha": "94007c1445d9258a7da116646b79473e7c7c3282",
+   "files": 14,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 174,
+     "identical-both-abstain": 32,
+     "differs": 94
+    },
+    "ref": {
+     "identical": 50
+    }
+   },
+   "native": {
+    "readyMs": 0.9205009999986942,
+    "defMedianMs": 0.5896969999994326,
+    "refMedianMs": 3.9181009999992966
+   },
+   "browser": {
+    "workerReadyMs": 781.9545670000007,
+    "setSnapshotMs": 51.18375699999888,
+    "defMedianMs": 2.163752000000386,
+    "refMedianMs": 4.697529999997641,
+    "peakJsHeapSampledBytes": 83292040
+   },
+   "nativeDefAbstain": 32,
+   "nativeInRepoDefs": 166
+  },
+  {
+   "repo": "mingrammer/diagrams",
+   "sha": "5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1",
+   "files": 272,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 221,
+     "differs": 58,
+     "identical-both-abstain": 21
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.8243170000023383,
+    "defMedianMs": 0.5411370000001625,
+    "refMedianMs": 2.3091540000023087
+   },
+   "browser": {
+    "workerReadyMs": 773.3283640000009,
+    "setSnapshotMs": 42.41620900000271,
+    "defMedianMs": 2.0240259999991395,
+    "refMedianMs": 48.281584999996994,
+    "peakJsHeapSampledBytes": 96256812
+   },
+   "nativeDefAbstain": 21,
+   "nativeInRepoDefs": 203
+  },
+  {
+   "repo": "luongnv89/claude-howto",
+   "sha": "5609e68a6ce838579e15fd31ceb6025be08841df",
+   "files": 38,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 221,
+     "differs": 76,
+     "identical-both-abstain": 3
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.7629180000003544,
+    "defMedianMs": 0.6413339999999152,
+    "refMedianMs": 4.959012000006624
+   },
+   "browser": {
+    "workerReadyMs": 1309.0750540000008,
+    "setSnapshotMs": 87.64693899999838,
+    "defMedianMs": 2.3386239999963436,
+    "refMedianMs": 10.097335999991628,
+    "peakJsHeapSampledBytes": 109971392
+   },
+   "nativeDefAbstain": 3,
+   "nativeInRepoDefs": 184
+  },
+  {
+   "repo": "FoundationAgents/OpenManus",
+   "sha": "3309bf4e416fb1c74b008f3e86494439a31bad53",
+   "files": 90,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 210,
+     "differs": 55,
+     "identical-both-abstain": 35
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.6801719999930356,
+    "defMedianMs": 0.6770399999950314,
+    "refMedianMs": 12.655763999995543
+   },
+   "browser": {
+    "workerReadyMs": 823.960248000003,
+    "setSnapshotMs": 58.34176700000535,
+    "defMedianMs": 2.1770499999984168,
+    "refMedianMs": 63.41827799999737,
+    "peakJsHeapSampledBytes": 114040700
+   },
+   "nativeDefAbstain": 35,
+   "nativeInRepoDefs": 202
+  },
+  {
+   "repo": "psf/requests",
+   "sha": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+   "files": 37,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "browser-abstains": 62,
+     "identical": 134,
+     "identical-both-abstain": 65,
+     "differs": 39
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.7622580000024755,
+    "defMedianMs": 0.6865269999980228,
+    "refMedianMs": 1.5444359999964945
+   },
+   "browser": {
+    "workerReadyMs": 846.6093519999995,
+    "setSnapshotMs": 59.592604999998,
+    "defMedianMs": 2.383045000009588,
+    "refMedianMs": 5.210751999999047,
+    "peakJsHeapSampledBytes": 106977328
+   },
+   "nativeDefAbstain": 65,
+   "nativeInRepoDefs": 117
+  },
+  {
+   "repo": "OpenBMB/VoxCPM",
+   "sha": "300e4260b509066151d623dc9c0aa922cf82232b",
+   "files": 53,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 209,
+     "differs": 70,
+     "identical-both-abstain": 21
+    },
+    "ref": {
+     "identical": 48,
+     "identical-both-abstain": 2
+    }
+   },
+   "native": {
+    "readyMs": 0.7621840000065276,
+    "defMedianMs": 0.6501290000014706,
+    "refMedianMs": 6.1968029999989085
+   },
+   "browser": {
+    "workerReadyMs": 901.3336540000018,
+    "setSnapshotMs": 84.24946399999317,
+    "defMedianMs": 2.1813830000028247,
+    "refMedianMs": 8.250299000006635,
+    "peakJsHeapSampledBytes": 104080044
+   },
+   "nativeDefAbstain": 21,
+   "nativeInRepoDefs": 190
+  },
+  {
+   "repo": "Z4nzu/hackingtool",
+   "sha": "c3a858990f1f772e5c59f10c51f1a7aeb888ef23",
+   "files": 122,
+   "occurrences": 300,
+   "refSites": 50,
+   "counts": {
+    "def": {
+     "identical": 222,
+     "differs": 74,
+     "identical-both-abstain": 4
+    },
+    "ref": {
+     "identical": 49,
+     "identical-both-abstain": 1
+    }
+   },
+   "native": {
+    "readyMs": 0.7460129999963101,
+    "defMedianMs": 0.6663080000143964,
+    "refMedianMs": 13.947607999987667
+   },
+   "browser": {
+    "workerReadyMs": 1289.0739630000025,
+    "setSnapshotMs": 126.40089399999124,
+    "defMedianMs": 2.3932159999967553,
+    "refMedianMs": 66.70328899999731,
+    "peakJsHeapSampledBytes": 134013992
+   },
+   "nativeDefAbstain": 4,
+   "nativeInRepoDefs": 184
+  }
+ ]
+}
