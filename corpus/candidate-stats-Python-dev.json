@@ -67,13 +67,13 @@
   },
   "local": {
    "declarations": 205870,
-   "zero_candidates": 1993,
-   "over_cap": 48685,
-   "over_cap_share": 0.23648418905134308,
-   "p50": 4,
-   "p90": 1671,
-   "p99": 15630,
-   "max": 15630
+   "zero_candidates": 10252,
+   "over_cap": 2949,
+   "over_cap_share": 0.014324573760139894,
+   "p50": 2,
+   "p90": 18,
+   "p99": 191,
+   "max": 3325
   },
   "member": {
    "declarations": 35233,
@@ -127,15 +127,15 @@
   },
   "shadowed": {
    "declarations": 5341,
-   "zero_candidates": 71,
-   "over_cap": 1684,
-   "over_cap_share": 0.31529676090619735,
-   "p50": 14,
-   "p90": 1856,
-   "p99": 15630,
-   "max": 15630
+   "zero_candidates": 456,
+   "over_cap": 40,
+   "over_cap_share": 0.007489234225800412,
+   "p50": 2,
+   "p90": 32,
+   "p99": 100,
+   "max": 5106
   }
  },
  "alias_sites": 787,
- "pruned_out_of_scope": 67814241
+ "pruned_out_of_scope": 268079953
 }
