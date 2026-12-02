@@ -224,6 +224,16 @@ describe.skipIf(tsDir === undefined)("ts_facts robustness", () => {
     expect(names(f.decls, "plain")[0]?.flags).not.toContain("parameter_binding");
   });
 
+  it("flags members of a namespace, which stay reachable outside an enclosing function", () => {
+    const src =
+      "function make() { namespace N { export const m = 1; export var v = 2; } const loc = 1; return N; }\nnamespace Top { export const t = 1; }\n";
+    const f = tsFileFacts(ts, "n.ts", src);
+    expect(names(f.decls, "m")[0]?.flags).toContain("namespace_member");
+    expect(names(f.decls, "v")[0]?.flags).toContain("namespace_member");
+    expect(names(f.decls, "t")[0]?.flags).toContain("namespace_member");
+    expect(names(f.decls, "loc")[0]?.flags).not.toContain("namespace_member");
+  });
+
   it("is linear on a long single line and on large files", () => {
     const longLine = `const x = [${Array.from({ length: 4000 }, (_, i) => `n${i}`).join(", ")}];\n`;
     let t0 = Date.now();

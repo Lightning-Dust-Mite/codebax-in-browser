@@ -307,6 +307,15 @@ export function tsFileFacts(ts: TsApi, file: string, rawText: string): FileFacts
     ) {
       flags.add("parameter_property");
     }
+    // An `export` inside a namespace nested in a function is reachable as `ns.member` from outside that function.
+    for (let cur: TsNode | undefined = owner.parent; cur !== undefined; cur = cur.parent) {
+      const k = kindName(cur);
+      if (k === "ModuleBlock") {
+        flags.add("namespace_member");
+        break;
+      }
+      if (FUNCTION_LIKE.has(k)) break;
+    }
     if (ownerKind === "BindingElement") {
       let cur: TsNode | undefined = owner.parent;
       while (
