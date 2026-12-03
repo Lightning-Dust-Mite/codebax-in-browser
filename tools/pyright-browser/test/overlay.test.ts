@@ -145,9 +145,14 @@ describe("the shipped overlay directory", () => {
       expect(code).toMatch(/classifyPath\(/);
       expect(code).toMatch(/classifyLocation\(/);
     });
-    it("passes CancellationToken.None to every provider call and never to a real token", () => {
+    it("passes CancellationToken.None at each of the seven call sites and never a real token", () => {
       expect(code).not.toMatch(/new CancellationTokenSource|createCancellationToken/);
-      expect([...code.matchAll(/CancellationToken\.None/g)].length).toBeGreaterThanOrEqual(6);
+      expect([...code.matchAll(/CancellationToken\.None/g)]).toHaveLength(7);
+      expect(code).toMatch(/getSourceMapper\(uri, CancellationToken\.None\)/);
+      expect(code).toMatch(/getDefinitionsForNode\(mapper, ev, node, offset, CancellationToken\.None\)/);
+      expect(code).toMatch(/program\.analyze\(undefined, CancellationToken\.None\)/);
+      expect(code).toMatch(/new ReferencesProvider\(p, CancellationToken\.None,/);
+      expect([...code.matchAll(/\}, CancellationToken\.None\);/g)]).toHaveLength(3); // program.run in definitions, occurrences, references
     });
   });
   it("keeps the snapshot file system free of imports from Pyright", () => {
