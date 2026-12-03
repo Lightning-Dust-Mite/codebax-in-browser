@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../analyzer/protocol";
 import { encodeShard, FLAG_ABSTAIN } from "../../defShard";
-import {
-  createPyAnalyzer,
-  firstInvalidSnapshotKey,
-  type PyAnalyzeVerdict,
-  toWirePyVerdict,
-} from "./driver";
+import { createPyAnalyzer, firstInvalidSnapshotKey, type PyAnalyzeVerdict, toWirePyVerdict } from "./driver";
 import type { PyCoverage, PyIndexOutcome } from "./port";
 import type { PyWorkerReply, PyWorkerRequest, WorkerLike } from "./workerRunner";
 
