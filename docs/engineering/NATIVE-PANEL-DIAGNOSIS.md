@@ -36,7 +36,7 @@ Smallest next probe if the question matters (needs a founder-visible reason, abo
 |---|---|---|---|
 | >= 300 independent occurrences per language scored against GitHub native | NOT_VERIFIED / DEFERRED | founder | A lawful at-scale source exists, or the founder separately approves a reviewed method after GitHub terms review |
 | Cross-file coverage of native navigation | NOT_VERIFIED / DEFERRED (cross-file panels abstain by design: no path or column is shown, and following the link needs a login) | founder | Same as above |
-| Parser accepts singular and plural reference headers | PASS offline (`python3 -m unittest` in `tools/scorer`, 383 tests, 3 skipped) | author | none |
+| Parser accepts singular and plural reference headers | PASS offline (`python3 -m unittest` in `tools/scorer`, 384 tests in CI run 47226640230) | author | none |
 | Cause of `ca` no-panel | NOT_VERIFIED | author | The 3-query probe above, if approved |
 | Why use-site variables get no Definition | NOT_VERIFIED | author | none planned |
 No accuracy or security gate elsewhere is changed. The native-panel workflow keeps its pacing floor (>= 3 s), abort rules, and 6000 cap; the probe input adds a 16-query cap and a path allow-list.
