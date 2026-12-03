@@ -14,6 +14,7 @@ import {
   type WireVerdict,
   wrap,
 } from "../../analyzer/protocol";
+import { type PyAnalyzer, toWirePyVerdict } from "../py/wirePyVerdict";
 import { type AnalyzeRequest, type AnalyzeVerdict, analyze as analyzeSnapshot } from "./analyzerHost";
 import type { LibFiles, SnapshotBytes } from "./host";
 
@@ -27,12 +28,17 @@ export type HandlerOptions = {
   /** Resolve a `ref` file payload to bytes; null when the reference is unknown. */
   resolveRef: (ref: string) => SnapshotBytes | null;
   analyze?: (request: AnalyzeRequest) => AnalyzeVerdict;
+  /** Python analyzer (CIB-29), injected so this module never creates a worker. Without it a `python` request is `unsupported-language`. */
+  python?: Pick<PyAnalyzer, "analyze" | "cancel">;
   /** Run the job off the message turn so a cancel that is already queued is seen first. Default: macrotask. */
   schedule?: (run: () => void) => void;
   onReject?: (reason: string) => void;
 };
 
 export const SEEN_MEMORY = 1024;
+
+/** `cancelPy` is set once a Python job is in flight; it terminates that job's worker. */
+type JobState = { cancelled: boolean; cancelPy?: () => void };
 
 export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }>): WireVerdict {
   if (v.status === "unavailable") return { status: "unavailable", reason: v.reason };
@@ -46,7 +52,7 @@ export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }
 export function startOffscreenHandler(opts: HandlerOptions): () => void {
   const run = opts.analyze ?? analyzeSnapshot;
   const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
-  const active = new Map<string, { cancelled: boolean }>();
+  const active = new Map<string, JobState>();
   const seen = new Set<string>();
   const send = (m: Parameters<typeof wrap>[0]): void => {
     try {
@@ -61,7 +67,7 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
     if (seen.size > SEEN_MEMORY) seen.delete(seen.values().next().value as string);
   }
 
-  function execute(req: AnalyzeRequestMsg, state: { cancelled: boolean }): void {
+  function execute(req: AnalyzeRequestMsg, state: JobState): void {
     const finish = (m: Parameters<typeof wrap>[0]): void => {
       active.delete(req.id);
       send(m);
@@ -76,6 +82,11 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         : opts.resolveRef(req.files.ref);
     if (files === null) {
       finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "files-unavailable" } });
+      return;
+    }
+    const python = req.language === "python" ? opts.python : undefined;
+    if (python !== undefined) {
+      executePython(req, state, python, files, finish);
       return;
     }
     const libFiles = opts.getLibFiles();
@@ -102,6 +113,40 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
     }
   }
 
+  // Runs before `getLibFiles()`: Python needs no TS libs. The analyzer promise settles after the runner's synchronous cancel, so the
+  // cancel-ack goes out a microtask later. Exactly one terminal message by construction: either `analyze` throws (error, return) or its promise settles once.
+  function executePython(
+    req: AnalyzeRequestMsg,
+    state: JobState,
+    python: Pick<PyAnalyzer, "analyze" | "cancel">,
+    files: SnapshotBytes,
+    finish: (m: Parameters<typeof wrap>[0]) => void,
+  ): void {
+    send({ type: "progress", id: req.id, phase: "indexing" });
+    state.cancelPy = () => void python.cancel(req.id);
+    let pending: ReturnType<PyAnalyzer["analyze"]>;
+    try {
+      pending = python.analyze(req.id, { files, inputComplete: req.inputComplete });
+    } catch {
+      finish({ type: "error", id: req.id, code: "internal" });
+      return;
+    }
+    pending.then(
+      (verdict) => {
+        if (verdict.status === "cancelled" || state.cancelled) {
+          finish({ type: "cancel-ack", id: req.id });
+          return;
+        }
+        try {
+          finish({ type: "result", id: req.id, verdict: toWirePyVerdict(verdict) });
+        } catch {
+          finish({ type: "error", id: req.id, code: "internal" });
+        }
+      },
+      () => finish({ type: "error", id: req.id, code: "internal" }),
+    );
+  }
+
   function onMessage(message: unknown, sender: MessageSender): void {
     if (!senderIsServiceWorker(sender, opts.runtimeId, opts.swUrl)) {
       opts.onReject?.("sender");
@@ -126,6 +171,11 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         return;
       }
       state.cancelled = true;
+      try {
+        state.cancelPy?.();
+      } catch {
+        // `cancelled` is already set, so the settled job still answers cancel-ack; a throwing cancel must not escape the listener.
+      }
       return;
     }
     if (active.has(msg.id) || seen.has(msg.id)) {
