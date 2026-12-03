@@ -9,6 +9,9 @@ const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const ALLOWED_MATCHES = ["https://github.com/*"];
+// Founder decision 2026-12-03 (ADR-0002): exactly these, nothing broader. Exact-list comparison, so any extra entry fails closed.
+export const ALLOWED_PERMISSIONS: readonly string[] = ["offscreen"];
+export const ALLOWED_HOST_PERMISSIONS: readonly string[] = ["https://codeload.github.com/*"];
 
 /** Shape problems in `content_scripts`. Anything unexpected is an error: the gates must fail closed, never filter it away. */
 export function contentScriptShapeErrors(manifest: unknown): string[] {
@@ -52,10 +55,14 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   if (!isObj(manifest)) return ["manifest is not an object"];
   const errors: string[] = [...contentScriptShapeErrors(manifest)];
   if (manifest["manifest_version"] !== 3) errors.push("manifest_version must be 3");
-  if (!sameJson(manifest["permissions"] ?? [], []))
-    errors.push(`permissions must be empty, got ${JSON.stringify(manifest["permissions"])}`);
-  if (manifest["host_permissions"] !== undefined && !sameJson(manifest["host_permissions"], []))
-    errors.push(`host_permissions must be absent/empty, got ${JSON.stringify(manifest["host_permissions"])}`);
+  if (!sameJson(manifest["permissions"], ALLOWED_PERMISSIONS))
+    errors.push(
+      `permissions must be exactly ${JSON.stringify(ALLOWED_PERMISSIONS)}, got ${JSON.stringify(manifest["permissions"])}`,
+    );
+  if (!sameJson(manifest["host_permissions"], ALLOWED_HOST_PERMISSIONS))
+    errors.push(
+      `host_permissions must be exactly ${JSON.stringify(ALLOWED_HOST_PERMISSIONS)}, got ${JSON.stringify(manifest["host_permissions"])}`,
+    );
   if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
   if (manifest["web_accessible_resources"] !== undefined) errors.push("web_accessible_resources not allowed yet");
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
