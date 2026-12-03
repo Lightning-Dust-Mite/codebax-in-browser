@@ -80,9 +80,9 @@ export function analyzeClicks(clicks, { thresholdMs = THRESHOLD_MS, minCold = CO
   const aux = clicks.filter(isAux);
   const valid = headline.filter(isValidMeasurement);
   const notValid = headline.length - valid.length;
-  const val = (c) => c[TIMING_FIELD];
+  const val = (c) => c[TIMING_FIELD]; // rows without a timing (MISS, REFUSED, errors) are counted elsewhere; describe() only summarizes timed rows
   const dep = { independent: false };
-  const describe = (rows, opts = {}) => ({ ...summarize(rows.map(val), thresholdMs, opts), distinct_file_token_pairs: distinctPairs(rows) });
+  const describe = (rows, opts = {}) => ({ ...summarize(rows.map(val).filter(Number.isFinite), thresholdMs, opts), distinct_file_token_pairs: distinctPairs(rows) });
   const describeGroups = (rows, keyFn, opts = dep) => Object.fromEntries(Object.entries(groupBy(rows, keyFn)).map(([k, g]) => [k, describe(g, opts)]));
   const decomposition = (rows) => Object.fromEntries(DECOMP.map((f) => [f, summarize(rows.map((c) => c[f]).filter((v) => typeof v === "number"), thresholdMs, dep)]));
   const reason = (c) => (c.error ? `error:${c.error}` : `${c.outcome}${c.correct === false ? ":wrong-line" : ""}`);
