@@ -50,7 +50,7 @@ export function formatBytes(n: number): string {
 
 /** The first 7 characters, the usual short commit form. */
 export function shortSha(sha: string): string {
-  return clip(sha, 7);
+  return sha.slice(0, 7);
 }
 
 /** Bounds displayed stored strings so a huge hostile value cannot flood the page. */
