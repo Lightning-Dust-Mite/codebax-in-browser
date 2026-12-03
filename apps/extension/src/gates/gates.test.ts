@@ -209,7 +209,7 @@ describe("lintOffscreen (network ban)", () => {
   it("rejects an inline script, a remote script, a missing script and an unreadable one", () => {
     expect(lintDoc("", "<script>1</script>").join()).toContain("inline script");
     expect(lintDoc("", '<script src="https://evil.example/a.js"></script>').join()).toContain("remote script");
-    expect(lintDoc("", "<html></html>").join()).toContain("references no script");
+    expect(lintDoc("", "<html></html>").join()).toContain("exactly one script");
     const unreadable = lintOffscreenDocument(html, () => {
       throw new Error("ENOENT");
     });
