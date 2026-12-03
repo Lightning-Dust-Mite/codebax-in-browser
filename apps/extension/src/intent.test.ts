@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createIntentTrigger, type IntentEvent, MODIFIER_KEYS } from "./intent";
 import type { BlobRoute } from "./route";
+import { watchRoute } from "./routeWatch";
 
 const ROUTE: BlobRoute = { owner: "o", repo: "r", refAndPath: "main/a.py" };
 const INSIDE = { inside: true };
@@ -112,5 +113,33 @@ describe("intent trigger", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("route watcher wiring (as in entrypoints/content.ts)", () => {
+  it("watchRoute drives setRoute: listeners on a blob page, removed on leaving, intent loads once", () => {
+    const { trigger, count, load, fire } = setup();
+    const navListeners = new Set<() => void>();
+    const nav = {
+      addEventListener: (_t: "currententrychange", l: () => void) => void navListeners.add(l),
+      removeEventListener: (_t: "currententrychange", l: () => void) => void navListeners.delete(l),
+    };
+    let href = "https://github.com/o/r";
+    watchRoute(
+      nav,
+      () => href,
+      (route) => trigger.setRoute(route),
+    );
+    expect(count()).toBe(0);
+    href = "https://github.com/o/r/blob/main/a.py";
+    for (const l of navListeners) l();
+    expect(count()).toBe(2);
+    href = "https://github.com/o/r/issues";
+    for (const l of navListeners) l();
+    expect(count()).toBe(0);
+    href = "https://github.com/o/r/blob/main/a.py";
+    for (const l of navListeners) l();
+    fire("keydown", { key: "Control" });
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });
