@@ -16,7 +16,7 @@
 import ts from "typescript";
 import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
 import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
-import { planProjects } from "./projects";
+import { type ProjectPlan, planProjects } from "./projects";
 
 /** Most programs (one per config with owned files, plus the inferred one) one snapshot may build. */
 export const MAX_PROGRAMS = 200;
@@ -58,14 +58,16 @@ export type IndexCoverage = {
   unresolvedSpecifiers: { package: number; relative: number; paths: number };
   configs: { path: string; kind: "tsconfig" | "jsconfig"; partial: boolean; partialReasons: string[]; files: number }[];
   /** Bounds that were hit: configs not parsed, programs not built (limit) or that threw (failed). */
-  limits: { configsDropped: number; programsDropped: number; programsFailed: number };
+  limits: { configsDropped: number; programsDropped: number; programsFailed: number; aborted: boolean };
   missingLibs: string[];
   cancelled: boolean;
 };
 
 export type IndexOutcome =
   | { status: "complete"; shards: Map<string, Uint8Array>; coverage: IndexCoverage }
-  | { status: "cancelled"; coverage: IndexCoverage };
+  | { status: "cancelled"; coverage: IndexCoverage }
+  /** An unexpected exception ended the job early: `shards` holds what was built, `coverage.limits.aborted` is true. Never publish as complete. */
+  | { status: "partial"; shards: Map<string, Uint8Array>; coverage: IndexCoverage };
 
 type Target =
   | { kind: "definition"; file: string; line: number; col: number; multi: boolean }
@@ -289,7 +291,8 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     return cancelled;
   };
   const vfs = createSnapshotVfs(files, options.libFiles, cancel);
-  const plan = planProjects(vfs, options.inferredLib);
+  let plan: ProjectPlan = { configs: [], owner: new Map(), inferred: [], inferredOptions: {}, configsDropped: 0 };
+  let aborted = false;
   const c: Counters = {
     indexed: 0,
     skipped: { ...vfs.skipped },
@@ -300,72 +303,79 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     multi: 0,
     unresolved: { package: 0, relative: 0, paths: 0 },
   };
-  const ownedBy = new Map<string, string[]>();
-  for (const [file, cfg] of [...plan.owner].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const list = ownedBy.get(cfg);
-    if (list === undefined) ownedBy.set(cfg, [file]);
-    else list.push(file);
-  }
   const shards = new Map<string, Uint8Array>();
+  const ownedBy = new Map<string, string[]>();
   let programsDropped = 0;
   let programsFailed = 0;
   const skip = (r: FileSkip, n = 1): void => {
     c.skipped[r] = (c.skipped[r] ?? 0) + n;
   };
 
-  const groups: { rootNames: string[]; options: ts.CompilerOptions; owned: string[] }[] = [];
-  for (const cfg of plan.configs) {
-    const owned = ownedBy.get(cfg.path) ?? [];
-    if (owned.length > 0) groups.push({ rootNames: cfg.rootNames, options: cfg.options, owned });
-  }
-  if (plan.inferred.length > 0)
-    groups.push({
-      rootNames: plan.inferred.map((f) => `/${f}`),
-      options: plan.inferredOptions,
-      owned: plan.inferred,
-    });
+  try {
+    plan = planProjects(vfs, options.inferredLib);
+    for (const [file, cfg] of [...plan.owner].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      const list = ownedBy.get(cfg);
+      if (list === undefined) ownedBy.set(cfg, [file]);
+      else list.push(file);
+    }
+    const groups: { rootNames: string[]; options: ts.CompilerOptions; owned: string[] }[] = [];
+    for (const cfg of plan.configs) {
+      const owned = ownedBy.get(cfg.path) ?? [];
+      if (owned.length > 0) groups.push({ rootNames: cfg.rootNames, options: cfg.options, owned });
+    }
+    if (plan.inferred.length > 0)
+      groups.push({
+        rootNames: plan.inferred.map((f) => `/${f}`),
+        options: plan.inferredOptions,
+        owned: plan.inferred,
+      });
 
-  outer: for (const [gi, g] of groups.entries()) {
-    if (cancel()) break;
-    if (gi >= MAX_PROGRAMS) {
-      programsDropped++;
-      skip("program-limit", g.owned.length);
-      continue;
-    }
-    let program: ts.Program;
-    try {
-      program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
-    } catch {
-      programsFailed++;
-      skip("program-error", g.owned.length);
-      continue;
-    }
-    const checker = program.getTypeChecker();
-    const refused = vfs.refused();
-    for (const key of g.owned) {
-      if (cancel()) break outer;
-      const sf = program.getSourceFile(`/${key}`);
-      if (sf === undefined) {
-        skip(
-          refused.tooLarge.has(key)
-            ? "too-large"
-            : refused.parseError.has(key)
-              ? "parse-error"
-              : vfs.readText(key) === undefined
-                ? "not-utf8"
-                : "not-in-program",
-        );
+    outer: for (const [gi, g] of groups.entries()) {
+      if (cancel()) break;
+      if (gi >= MAX_PROGRAMS) {
+        programsDropped++;
+        skip("program-limit", g.owned.length);
         continue;
       }
-      let bytes: Uint8Array | null;
+      let program: ts.Program;
+      let checker: ts.TypeChecker;
       try {
-        bytes = indexFile(checker, sf, key, g.options, c);
+        program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
+        checker = program.getTypeChecker();
       } catch {
-        skip("checker-error");
+        programsFailed++;
+        skip("program-error", g.owned.length);
         continue;
       }
-      if (bytes !== null) shards.set(key, bytes);
+      const refused = vfs.refused();
+      for (const key of g.owned) {
+        if (cancel()) break outer;
+        const sf = program.getSourceFile(`/${key}`);
+        if (sf === undefined) {
+          skip(
+            refused.tooLarge.has(key)
+              ? "too-large"
+              : refused.parseError.has(key)
+                ? "parse-error"
+                : vfs.readText(key) === undefined
+                  ? "not-utf8"
+                  : "not-in-program",
+          );
+          continue;
+        }
+        let bytes: Uint8Array | null;
+        try {
+          bytes = indexFile(checker, sf, key, g.options, c);
+        } catch {
+          skip("checker-error");
+          continue;
+        }
+        if (bytes !== null) shards.set(key, bytes);
+      }
     }
+  } catch {
+    // Anything unexpected (a compiler bug, a stack overflow outside the guarded calls): keep what was built, flag it
+    aborted = true;
   }
 
   const skippedCount = Object.values(c.skipped).reduce((a, b) => a + b, 0);
@@ -388,9 +398,10 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       partialReasons: p.partialReasons,
       files: ownedBy.get(p.path)?.length ?? 0,
     })),
-    limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed },
+    limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed, aborted },
     missingLibs: vfs.missingLibs(),
     cancelled,
   };
-  return cancelled ? { status: "cancelled", coverage } : { status: "complete", shards, coverage };
+  if (cancelled) return { status: "cancelled", coverage };
+  return { status: aborted ? "partial" : "complete", shards, coverage };
 }
