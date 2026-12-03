@@ -149,4 +149,3 @@ Date: 2026-12-03. Label: Implemented evidence from the hosted `pyright-overlay-b
 | Node smoke against this bundle | NOT_RUN (needs the macOS sandbox profile; `PINNED_SHA256` in `node-smoke.ts` now names these hashes) |
 
 The engine bundle grew by 33,604 bytes raw for `DefinitionProvider`, `ReferencesProvider` and the path module. No local Mac build was compared, so whether it is byte-identical to the CI build is NOT_VERIFIED.
-
