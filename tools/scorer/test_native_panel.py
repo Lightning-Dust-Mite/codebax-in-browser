@@ -29,7 +29,7 @@ class ParseRealPanels(unittest.TestCase):
         self.assertIsNone(p.kind)
         self.assertEqual([e.line for e in p.references], [7, 15])
 
-    def test_multiline_code_entry_stays_one_entry(self):
+    def test_import_reference_text_is_kept(self):
         p = parse_panel(real("py.import_Signal"))
         self.assertEqual(p.references[0].text, "from .base import Signal")
 
