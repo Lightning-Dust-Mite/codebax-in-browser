@@ -175,3 +175,190 @@ describe("cooperative cancellation", () => {
     expect(out.coverage.cancelled).toBe(true);
   });
 });
+
+describe("fail-closed against a hostile engine", () => {
+  const raw = (fn: () => unknown): PyEngine => ({
+    id: "t",
+    version: "0",
+    analyzeFile: (_f, ctx) => {
+      ctx.step();
+      return fn() as readonly PyOccurrence[];
+    },
+  });
+  const occ = (over: Record<string, unknown>): unknown => ({
+    line: 1,
+    start: 0,
+    end: 1,
+    target: { kind: "external" },
+    ...over,
+  });
+  const violates = (engine: PyEngine, files = { "a.py": "xyz\nabc" }) => {
+    const out = indexPySnapshot(snap(files), engine);
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files.skippedByReason["contract-violation"]).toBe(1);
+    return out;
+  };
+
+  it("survives null, non-array and garbage output without aborting the job", () => {
+    for (const bad of [
+      null,
+      undefined,
+      7,
+      "x",
+      {},
+      [null],
+      [1],
+      [occ({ target: undefined })],
+      [occ({ target: null })],
+    ]) {
+      const out = violates(raw(() => bad));
+      expect(out.coverage.limits.aborted).toBe(false);
+    }
+  });
+  it("still indexes the other files when one file is garbage", () => {
+    const e: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (f, ctx) => {
+        ctx.step();
+        return f.path === "a.py" ? (null as never) : [];
+      },
+    };
+    const out = indexPySnapshot(snap({ "a.py": "x", "b.py": "x" }), e);
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files).toMatchObject({ indexed: 1, skipped: 1 });
+    expect(out.coverage.limits.aborted).toBe(false);
+  });
+  it("rejects a definition without a position, with a non-string path, or with a wrong kind", () => {
+    violates(raw(() => [occ({ target: { kind: "definition" } })]));
+    violates(raw(() => [occ({ target: { kind: "definition", at: { path: 5, line: 1, col: 0 } } })]));
+    violates(raw(() => [occ({ target: { kind: "teleport" } })]));
+    violates(raw(() => [occ({ target: { kind: "abstain", reason: "because" } })]));
+  });
+  it("rejects integers that would wrap in a Uint32Array instead of encoding a wrong target", () => {
+    const at = { path: "a.py", line: 2 ** 32 + 5, col: 0 };
+    violates(raw(() => [occ({ target: { kind: "definition", at } })]));
+    violates(raw(() => [occ({ line: 2 ** 32 + 5 })]));
+    violates(raw(() => [occ({ end: 2 ** 32 + 1 })]));
+    violates(raw(() => [occ({ start: -1 })]));
+    violates(raw(() => [occ({ start: 0.5, end: 1 })]));
+    violates(raw(() => [occ({ start: Number.NaN })]));
+  });
+  it("rejects occurrences beyond the file text", () => {
+    violates(raw(() => [occ({ line: 3 })])); // text has 2 lines
+    violates(raw(() => [occ({ start: 0, end: 4 })])); // line 1 is 3 characters
+  });
+  it("rejects duplicate occurrences but accepts unsorted ones deterministically", () => {
+    const a = occ({ line: 2, start: 0, end: 3 });
+    const b = occ({ line: 1, start: 0, end: 3 });
+    violates(raw(() => [b, b]));
+    const sorted = indexPySnapshot(
+      snap({ "a.py": "xyz\nabc" }),
+      raw(() => [b, a]),
+    );
+    const shuffled = indexPySnapshot(
+      snap({ "a.py": "xyz\nabc" }),
+      raw(() => [a, b]),
+    );
+    expect(sorted.status).toBe("complete");
+    if (sorted.status !== "complete" || shuffled.status !== "complete") return;
+    expect(
+      Buffer.from(sorted.shards.get("a.py") as Uint8Array).equals(
+        Buffer.from(shuffled.shards.get("a.py") as Uint8Array),
+      ),
+    ).toBe(true);
+  });
+  it("caps occurrences per file before copying", () => {
+    const out = indexPySnapshot(
+      snap({ "a.py": "x" }),
+      raw(() => new Array(10).fill(occ({}))),
+      {
+        limits: { maxOccurrencesPerFile: 5 },
+      },
+    );
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files.skippedByReason["occurrence-limit"]).toBe(1);
+  });
+  it("still skips a file whose engine swallows a limit error and returns normally", () => {
+    const swallow: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (_f, ctx) => {
+        try {
+          for (;;) ctx.step(1000);
+        } catch {
+          return [];
+        }
+      },
+    };
+    const out = indexPySnapshot(snap({ "a.py": "x" }), swallow, { limits: { maxStepsPerFile: 5000 } });
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files.skippedByReason["step-budget"]).toBe(1);
+    const deep: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (_f, ctx) => {
+        ctx.step();
+        try {
+          for (;;) ctx.enter();
+        } catch {
+          return [];
+        }
+      },
+    };
+    const o2 = indexPySnapshot(snap({ "a.py": "x" }), deep, { limits: { maxDepth: 3 } });
+    expect(o2.status).toBe("partial");
+    expect(o2.coverage.files.skippedByReason["depth-limit"]).toBe(1);
+  });
+  it("treats a non-empty file analysed with zero steps as a contract violation", () => {
+    violates({ id: "t", version: "0", analyzeFile: () => [] });
+  });
+  it("does not let leave() drive the depth below zero and bypass maxDepth", () => {
+    const e: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (_f, ctx) => {
+        ctx.step();
+        for (let i = 0; i < 100; i++) ctx.leave();
+        for (let i = 0; i < 3; i++) ctx.enter();
+        return [];
+      },
+    };
+    const out = indexPySnapshot(snap({ "a.py": "x" }), e, { limits: { maxDepth: 2 } });
+    expect(out.coverage.files.skippedByReason["depth-limit"]).toBe(1);
+  });
+  it("reports partial with aborted when the cancellation token itself throws", () => {
+    const out = indexPySnapshot(snap(BASE), fakeEngine, {
+      cancel: {
+        isCancellationRequested: () => {
+          throw new Error("token bug");
+        },
+      },
+    });
+    expect(out.status).toBe("partial");
+    expect(out.coverage.limits.aborted).toBe(true);
+  });
+  it("abstains with path-table-full once the shard path table is exhausted", () => {
+    const n = 4100;
+    const files: Record<string, string> = { "a.py": "x".repeat(n) };
+    for (let i = 0; i < n; i++) files[`t${i}.py`] = "";
+    const e: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (f, ctx) => {
+        ctx.step();
+        if (f.path !== "a.py") return [];
+        return Array.from({ length: n }, (_, i) => ({
+          line: 1,
+          start: i,
+          end: i + 1,
+          target: { kind: "definition" as const, at: { path: `t${i}.py`, line: 1, col: 0 } },
+        }));
+      },
+    };
+    const out = indexPySnapshot(snap(files), e);
+    expect(out.status).toBe("complete");
+    expect(out.coverage.occurrences.abstainedByReason["path-table-full"]).toBeGreaterThan(0);
+    expect(out.coverage.occurrences.answered + out.coverage.occurrences.abstained).toBe(n);
+  });
+});
