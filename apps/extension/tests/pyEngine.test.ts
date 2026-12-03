@@ -11,6 +11,7 @@ import {
   HELPER_DETAIL,
   isLockable,
   type ReviewedFinding,
+  scanEngine,
   TIMER_DETAIL,
   TYPESHED_FILE,
   validateLock,
@@ -206,46 +207,85 @@ describe("hard zero set", () => {
     const text = Object.values(ZERO_SNIPPETS).join("\n");
     for (const name of ZERO_SET) expect(text, name).toContain(name);
   });
+  const zeroViolation = /zero set|unreviewed|more than one rspack/;
   for (const [name, snippet] of Object.entries(ZERO_SNIPPETS)) {
-    it(`fails on ${name} with the baseline lock`, () => {
-      const v = run(`${BASE_ENGINE}${snippet}\n`);
+    it(`the scan itself reports ${name}, whatever the lock says`, () => {
+      const engine = `${BASE_ENGINE}${snippet}\n`;
+      // Independent of validateLock and of any lock: the scan result alone must carry the violation.
+      expect(scanEngine(engine).violations.length).toBeGreaterThan(0);
+      const v = run(engine);
       expect(v.ok).toBe(false);
-      expect(v.errors.length).toBeGreaterThan(0);
+      expect(v.errors.some((e) => e.startsWith(`${ENGINE_FILE}:`) && zeroViolation.test(e))).toBe(true);
     });
-    it(`still fails on ${name} when the lock tries to list it`, () => {
-      const { dir, lock } = fixture(`${BASE_ENGINE}${snippet}\n`);
-      const first = run(`${BASE_ENGINE}${snippet}\n`);
-      // Echo every observed finding AND the raw scanner wording of the construct into the lock: nothing may relax the zero set.
-      const listed = [
-        ...first.observed.map((o) => rf(o.rule, o.detail, o.count)),
-        rf("reference", `reference to ${name}`, 1),
-        rf("string", `string "${name}"`, 1),
-        rf("dynamic import", "import() is not allowed", 1),
-        rf("static import", "import/export", 1),
-      ];
-      lock.reviewedFindings = listed;
+    it(`still fails on ${name} with a lock that is valid and equals the observed multiset`, () => {
+      const engine = `${BASE_ENGINE}${snippet}\n`;
+      const { dir, lock } = fixture(engine);
+      // Every observed finding is lockable by construction, so this lock validates and matches the scan exactly: only the zero set can fail it.
+      lock.reviewedFindings = run(engine).observed.map((o) =>
+        rf(o.rule, o.detail, o.count, o.rule === "shared-memory-name" ? "reviewed-unverified" : "reviewed"),
+      );
+      expect(validateLock(lock)).toEqual([]);
       const v = verifyPyEngine(dir, lock);
       expect(v.ok).toBe(false);
-      expect(messages(v)).toMatch(/zero set|unreviewed|not in the lockable vocabulary/);
+      expect(v.errors.filter((e) => !e.includes("zero set") && !e.includes("unreviewed"))).toEqual([]);
     });
   }
-  it('fails on a second Function("return this") helper site even when the lock lists count 2', () => {
+  const ADVERSARIAL: Record<string, string> = {
+    "escaped identifier Worker": 'var w=new Wor\\u{6b}er("x");',
+    "escaped identifier fetch": 'fet\\u0063h("u");',
+    "self.Worker": 'var w=new self.Worker("x");',
+    "globalThis folded key": 'var w=globalThis["Wor"+"ker"];',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: engine source text that contains a literal `${`
+    "template folded key": 'var w=self[`Wor${"ker"}`];',
+    "tagged Function template": "var f=Function`return 1`;",
+    "constructor.constructor call": 'var f=x.constructor.constructor("return 1")();',
+    "constructor chain via name": 'var f=x.constructor.name.constructor("return 1");',
+    "helper with an extra try statement":
+      'function g(){if("object"==typeof globalThis)return globalThis;try{h();return this||Function("return this")()}catch(e){}}',
+    "helper with a different string":
+      'function g(){if("object"==typeof globalThis)return globalThis;try{return this||Function("return 1")()}catch(e){}}',
+    "helper with && instead of ||":
+      'function g(){if("object"==typeof globalThis)return globalThis;try{return this&&Function("return this")()}catch(e){}}',
+    "helper without the call result invoked":
+      'function g(){if("object"==typeof globalThis)return globalThis;try{return this||Function("return this")}catch(e){}}',
+    "helper without a catch clause":
+      'function g(){if("object"==typeof globalThis)return globalThis;try{return this||Function("return this")()}finally{}}',
+    "constant string timer": 'setTimeout("a"+"b",0);',
+  };
+  for (const [name, snippet] of Object.entries(ADVERSARIAL)) {
+    it(`the scan reports the adversarial case: ${name}`, () => {
+      const engine = `${BASE_ENGINE}${snippet}\n`;
+      expect(scanEngine(engine).violations.length).toBeGreaterThan(0);
+      expect(run(engine).ok).toBe(false);
+    });
+  }
+  it("the scan reports a second helper site on its own, and the multiset fails with the baseline lock", () => {
     const helper = BASE_ENGINE.split("\n")[0] as string;
     const engine = `${BASE_ENGINE}${helper}\n`;
-    const findings = BASE_FINDINGS.map((f) => (f.detail === HELPER_DETAIL ? { ...f, count: 2 } : f));
-    const v = run(engine, findings);
+    expect(scanEngine(engine).helperSites).toBe(2);
+    expect(scanEngine(engine).violations.join("\n")).toMatch(/more than one rspack global helper/);
+    const v = run(engine);
     expect(v.ok).toBe(false);
-    expect(messages(v)).toMatch(/more than one rspack global helper|exactly 1/);
+    expect(messages(v)).toMatch(/more than one rspack global helper/);
+    expect(messages(v)).toContain("observed 2, locked 1");
+  });
+  it("rejects a lock that lists count 2 for the helper", () => {
+    const helper = BASE_ENGINE.split("\n")[0] as string;
+    const findings = BASE_FINDINGS.map((f) => (f.detail === HELPER_DETAIL ? { ...f, count: 2 } : f));
+    const v = run(`${BASE_ENGINE}${helper}\n`, findings);
+    expect(v.ok).toBe(false);
+    expect(messages(v)).toContain("exactly 1");
   });
   it('fails on an unguarded Function("return this") that is not the enumerated helper', () => {
-    const v = run(`${BASE_ENGINE}var q=this||Function("return this")();\n`);
-    expect(v.ok).toBe(false);
-    expect(messages(v)).toContain("zero set");
+    const engine = `${BASE_ENGINE}var q=this||Function("return this")();\n`;
+    expect(scanEngine(engine).violations.join("\n")).toContain("zero set");
+    expect(run(engine).ok).toBe(false);
   });
   it("fails on a helper whose guard is not the typeof globalThis early return", () => {
     const helper =
       'function g(){if("object"==typeof window)return window;try{return this||Function("return this")()}catch(e){}}';
     const engine = BASE_ENGINE.replace(BASE_ENGINE.split("\n")[0] as string, helper);
+    expect(scanEngine(engine).violations.join("\n")).toContain("zero set");
     expect(run(engine).ok).toBe(false);
   });
   it("rejects lock entries outside the vocabulary", () => {
@@ -302,4 +342,36 @@ describe("typeshed module as data", () => {
       expect(run(BASE_ENGINE, BASE_FINDINGS, text).ok).toBe(false);
     });
   }
+});
+
+// DOCUMENTED LIMITS (see the header of scripts/pyEngine.ts). These pin what the static scan does NOT see, so a change in behaviour is
+// noticed and reviewed. They are not endorsements: the sha256 pin and a human byte review are the real control.
+describe("documented scanner limits", () => {
+  const scan = (snippet: string) => scanEngine(`${snippet}\n`);
+  it("the timer rule is shape-only: a non-constant first argument is accepted as a function", () => {
+    const s = scan('setTimeout("a"+q,0);');
+    expect(s.violations).toEqual([]);
+    expect(s.observed).toEqual([{ rule: "timer-call", detail: TIMER_DETAIL }]);
+  });
+  it("member-form timers are not observed", () => {
+    const s = scan("self.setTimeout(q,0);");
+    expect(s.violations).toEqual([]);
+    expect(s.observed).toEqual([]);
+  });
+  it("names built by concat, a variable substitution or runtime code are not seen", () => {
+    for (const snippet of [
+      'var a=self["Wor".concat("ker")];',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: engine source text that contains a literal `${`
+      'var k="ker";var a=self[`Wor${k}`];',
+      'var a=self[["re","koW"].reverse().join("")];',
+      'var a=self[atob("V29ya2Vy")];',
+    ])
+      expect(scan(snippet).violations, snippet).toEqual([]);
+  });
+  it("unicode escapes inside template literal parts are not inspected", () => {
+    expect(scan("var a=`\\\\u$" + "{x}`;").observed).toEqual([]);
+    expect(scan("var a=`\\\\u003c`;").observed).toEqual([
+      { rule: "unicode-escape", detail: "string literal `\\\\u003c`" },
+    ]);
+  });
 });
