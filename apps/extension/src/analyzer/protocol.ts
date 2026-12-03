@@ -1,0 +1,310 @@
+// Typed, validated service-worker <-> offscreen analyzer protocol (CIB-27, ADR-0002 decision 4). Pure: no chrome.* call, no import
+// of the analyzer, the fetcher or the snapshot loader, so both zones can share it. Every parser takes `unknown` and accepts only
+// the exact documented shape: unknown keys, wrong types, oversized payloads and prototype-pollution keys are refused.
+// KNOWN LIMITATION: the analyzer runs synchronously, so a cancel cannot interrupt a running job; only a cancel that arrives before
+// the job starts is acknowledged, and a job that never answers is bounded by the client's 30 s forceRelease. The 250 ms ack target
+// is NOT achievable mid-run until the analyzer runs in a worker (follow-up).
+// A verdict on the wire carries no snapshot identity (same as analyzerHost): the service worker pairs it with the key it asked for.
+
+import { MAX_PATH_BYTES } from "../defShard";
+import { isWellFormedKey, type SnapshotKey } from "../snapshot";
+
+export const CHANNEL = "codebax-analyzer";
+export const PROTOCOL_VERSION = 1;
+
+export const LIMITS = {
+  idPattern: /^[A-Za-z0-9_-]{8,64}$/,
+  maxLanguage: 32,
+  maxRef: 128,
+  maxPath: MAX_PATH_BYTES,
+  maxKeyField: 64,
+  maxFiles: 20_000,
+  maxTotalBytes: 64 * 1024 * 1024,
+  maxReasons: 8,
+  maxCount: 2 ** 31,
+} as const;
+
+export type FileEntry = { path: string; bytes: Uint8Array };
+/** Snapshot sources travel as bytes or as a reference the offscreen side resolves itself (never a URL: it must not fetch). */
+export type FilesPayload = { kind: "bytes"; entries: FileEntry[] } | { kind: "ref"; ref: string };
+
+export type PartialReason = "input-incomplete" | "index-partial" | "files-skipped";
+export type UnavailableReason = "unsupported-language" | "analyzer-error" | "libs-unavailable" | "files-unavailable";
+export type ErrorCode = "bad-request" | "internal";
+export type ProgressPhase = "queued" | "indexing";
+
+export type AnalyzeRequestMsg = {
+  type: "analyze";
+  id: string;
+  key: SnapshotKey;
+  language: string;
+  files: FilesPayload;
+  /** The loader's `coverage.complete`. */
+  inputComplete: boolean;
+};
+export type CancelMsg = { type: "cancel"; id: string };
+
+export type WireCoverage = { indexed: number; skipped: number };
+export type WireVerdict =
+  | { status: "complete"; shards: FileEntry[]; coverage: WireCoverage }
+  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
+  | { status: "unavailable"; reason: UnavailableReason };
+
+export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase };
+export type ResultMsg = { type: "result"; id: string; verdict: WireVerdict };
+export type CancelAckMsg = { type: "cancel-ack"; id: string };
+export type ErrorMsg = { type: "error"; id: string; code: ErrorCode };
+
+export type SwToOffscreen = AnalyzeRequestMsg | CancelMsg;
+export type OffscreenToSw = ProgressMsg | ResultMsg | CancelAckMsg | ErrorMsg;
+
+/** Envelope on every message; anything without it is not on this channel. */
+export type Envelope<T> = { channel: typeof CHANNEL; v: typeof PROTOCOL_VERSION } & T;
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
+const bad = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
+
+// Exact key set: an own `__proto__`/`constructor`/`prototype` key is never in an expected set, so it is refused as an unknown key.
+function plainObject(x: unknown, keys: readonly string[]): Record<string, unknown> | null {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
+  const proto = Object.getPrototypeOf(x);
+  if (proto !== Object.prototype && proto !== null) return null;
+  const own = Object.keys(x);
+  if (own.length !== keys.length || !keys.every((k) => own.includes(k))) return null;
+  return x as Record<string, unknown>;
+}
+
+const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
+const isCount = (x: unknown): x is number =>
+  Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
+const utf8 = new TextEncoder();
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+// Mirrors FORMAT_CHARS and DRIVE_LETTER in snapshot/extract.ts (pinned by a test), plus bidi embedding/isolate controls.
+const FORMAT_CHARS = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+const DRIVE_LETTER = /^[A-Za-z]:/;
+
+/** The extractor's path rules: repo-relative, NFC, well-formed, within the byte cap, no traversal, backslash or control chars. */
+export function isSafePath(x: unknown): x is string {
+  if (typeof x !== "string" || x.length === 0 || x.length > LIMITS.maxPath) return false;
+  if (utf8.encode(x).length > LIMITS.maxPath) return false;
+  if (x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
+  if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x) || FORMAT_CHARS.test(x) || DRIVE_LETTER.test(x))
+    return false;
+  return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
+function parseEntries(x: unknown): FileEntry[] | null {
+  if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
+  const seen = new Set<string>();
+  const out: FileEntry[] = [];
+  let total = 0;
+  for (const e of x as unknown[]) {
+    const o = plainObject(e, ["path", "bytes"]);
+    if (o === null) return null;
+    // Each property is read once into a local: a getter cannot return a different value to the check and to the use.
+    const path = o["path"];
+    const bytes = o["bytes"];
+    if (!isSafePath(path) || !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) return null;
+    const folded = path.toLowerCase();
+    if (seen.has(folded)) return null; // duplicate or case-insensitive collision
+    seen.add(folded);
+    total += bytes.byteLength;
+    if (total > LIMITS.maxTotalBytes) return null;
+    out.push({ path, bytes });
+  }
+  return out;
+}
+
+function parseKey(x: unknown): SnapshotKey | null {
+  const o = plainObject(x, ["host", "repoId", "sha", "configFingerprint", "analyzer", "schemaVersion"]);
+  if (o === null) return null;
+  const a = plainObject(o["analyzer"], ["id", "version"]);
+  if (a === null || typeof a["id"] !== "string" || typeof a["version"] !== "string") return null;
+  if (a["id"].length > LIMITS.maxKeyField || a["version"].length > LIMITS.maxKeyField) return null;
+  if (typeof o["host"] !== "string" || typeof o["sha"] !== "string" || typeof o["configFingerprint"] !== "string")
+    return null;
+  if (typeof o["repoId"] !== "number" || typeof o["schemaVersion"] !== "number") return null;
+  const key = {
+    host: o["host"],
+    repoId: o["repoId"],
+    sha: o["sha"],
+    configFingerprint: o["configFingerprint"],
+    analyzer: { id: a["id"], version: a["version"] },
+    schemaVersion: o["schemaVersion"],
+  } as SnapshotKey;
+  return isWellFormedKey(key) && key.configFingerprint.length <= 256 ? key : null;
+}
+
+function parseFiles(x: unknown): FilesPayload | null {
+  if (typeof x !== "object" || x === null) return null;
+  const kind = (x as Record<string, unknown>)["kind"];
+  if (kind === "bytes") {
+    const o = plainObject(x, ["kind", "entries"]);
+    const entries = o === null ? null : parseEntries(o["entries"]);
+    return entries === null ? null : { kind: "bytes", entries };
+  }
+  if (kind === "ref") {
+    const o = plainObject(x, ["kind", "ref"]);
+    const ref = o?.["ref"];
+    return typeof ref === "string" && ref.length > 0 && ref.length <= LIMITS.maxRef ? { kind: "ref", ref } : null;
+  }
+  return null;
+}
+
+function envelope(x: unknown): Record<string, unknown> | null {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
+  const proto = Object.getPrototypeOf(x);
+  if (proto !== Object.prototype && proto !== null) return null; // a class instance is not a structured-clone message
+  const o = x as Record<string, unknown>;
+  return o["channel"] === CHANNEL && o["v"] === PROTOCOL_VERSION ? o : null;
+}
+
+function strip(o: Record<string, unknown>): Record<string, unknown> {
+  const { channel: _c, v: _v, ...rest } = o;
+  return rest;
+}
+
+/** Wrap a message for sending. */
+export function wrap<T extends SwToOffscreen | OffscreenToSw>(msg: T): Envelope<T> {
+  return { channel: CHANNEL, v: PROTOCOL_VERSION, ...msg };
+}
+
+export function parseSwToOffscreen(x: unknown): Parsed<SwToOffscreen> {
+  const env = envelope(x);
+  if (env === null) return bad("not on the analyzer channel");
+  const o = strip(env);
+  if (o["type"] === "cancel") {
+    const c = plainObject(o, ["type", "id"]);
+    return c !== null && isId(c["id"]) ? { ok: true, value: { type: "cancel", id: c["id"] } } : bad("malformed cancel");
+  }
+  if (o["type"] !== "analyze") return bad("unknown type");
+  const a = plainObject(o, ["type", "id", "key", "language", "files", "inputComplete"]);
+  if (a === null || !isId(a["id"])) return bad("malformed analyze");
+  const language = a["language"];
+  if (typeof language !== "string" || language.length === 0 || language.length > LIMITS.maxLanguage)
+    return bad("bad language");
+  if (typeof a["inputComplete"] !== "boolean") return bad("bad inputComplete");
+  const key = parseKey(a["key"]);
+  if (key === null) return bad("bad key");
+  const files = parseFiles(a["files"]);
+  if (files === null) return bad("bad files");
+  return { ok: true, value: { type: "analyze", id: a["id"], key, language, files, inputComplete: a["inputComplete"] } };
+}
+
+const PARTIAL: ReadonlySet<string> = new Set<PartialReason>(["input-incomplete", "index-partial", "files-skipped"]);
+const UNAVAILABLE: ReadonlySet<string> = new Set<UnavailableReason>([
+  "unsupported-language",
+  "analyzer-error",
+  "libs-unavailable",
+  "files-unavailable",
+]);
+
+function parseCoverage(x: unknown): WireCoverage | null {
+  const o = plainObject(x, ["indexed", "skipped"]);
+  return o !== null && isCount(o["indexed"]) && isCount(o["skipped"])
+    ? { indexed: o["indexed"], skipped: o["skipped"] }
+    : null;
+}
+
+function parseVerdict(x: unknown): WireVerdict | null {
+  if (typeof x !== "object" || x === null) return null;
+  const status = (x as Record<string, unknown>)["status"];
+  if (status === "unavailable") {
+    const o = plainObject(x, ["status", "reason"]);
+    return o !== null && typeof o["reason"] === "string" && UNAVAILABLE.has(o["reason"])
+      ? { status, reason: o["reason"] as UnavailableReason }
+      : null;
+  }
+  if (status === "complete") {
+    const o = plainObject(x, ["status", "shards", "coverage"]);
+    const shards = o === null ? null : parseEntries(o["shards"]);
+    const coverage = o === null ? null : parseCoverage(o["coverage"]);
+    // A complete verdict that skipped a file, or that indexed nothing and carries no shards, is a contradiction (an empty success
+    // could read as "no definitions"): reject instead of trusting it.
+    return shards !== null && coverage !== null && coverage.skipped === 0 && coverage.indexed > 0 && shards.length > 0
+      ? { status, shards, coverage }
+      : null;
+  }
+  if (status === "partial") {
+    const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
+    if (o === null || !Array.isArray(o["reasons"])) return null;
+    const reasons = o["reasons"] as unknown[];
+    if (reasons.length === 0 || reasons.length > LIMITS.maxReasons) return null;
+    if (!reasons.every((r) => typeof r === "string" && PARTIAL.has(r)) || new Set(reasons).size !== reasons.length)
+      return null;
+    const shards = parseEntries(o["shards"]);
+    const coverage = parseCoverage(o["coverage"]);
+    return shards !== null && coverage !== null
+      ? { status, reasons: reasons as PartialReason[], shards, coverage }
+      : null;
+  }
+  return null;
+}
+
+export function parseOffscreenToSw(x: unknown): Parsed<OffscreenToSw> {
+  const env = envelope(x);
+  if (env === null) return bad("not on the analyzer channel");
+  const o = strip(env);
+  switch (o["type"]) {
+    case "progress": {
+      const p = plainObject(o, ["type", "id", "phase"]);
+      if (p === null || !isId(p["id"]) || (p["phase"] !== "queued" && p["phase"] !== "indexing"))
+        return bad("malformed progress");
+      return { ok: true, value: { type: "progress", id: p["id"], phase: p["phase"] } };
+    }
+    case "cancel-ack": {
+      const p = plainObject(o, ["type", "id"]);
+      return p !== null && isId(p["id"])
+        ? { ok: true, value: { type: "cancel-ack", id: p["id"] } }
+        : bad("malformed cancel-ack");
+    }
+    case "error": {
+      const p = plainObject(o, ["type", "id", "code"]);
+      if (p === null || !isId(p["id"]) || (p["code"] !== "bad-request" && p["code"] !== "internal"))
+        return bad("malformed error");
+      return { ok: true, value: { type: "error", id: p["id"], code: p["code"] } };
+    }
+    case "result": {
+      const p = plainObject(o, ["type", "id", "verdict"]);
+      if (p === null || !isId(p["id"])) return bad("malformed result");
+      const verdict = parseVerdict(p["verdict"]);
+      return verdict === null
+        ? bad("malformed verdict")
+        : { ok: true, value: { type: "result", id: p["id"], verdict } };
+    }
+    default:
+      return bad("unknown type");
+  }
+}
+
+/** Best-effort id of a malformed-but-enveloped message, so the client can fail the matching request closed. */
+export function peekId(x: unknown): string | null {
+  const env = envelope(x);
+  const id = env?.["id"];
+  return isId(id) ? id : null;
+}
+
+/** What the runtime tells us about who sent a message (a subset of chrome.runtime.MessageSender). */
+export type MessageSender = {
+  id?: string | undefined;
+  url?: string | undefined;
+  tab?: unknown;
+  frameId?: number | undefined;
+};
+
+/** Service worker accepts analyzer replies only from this extension's own offscreen document (never a tab / content script). */
+export function senderIsOffscreen(s: MessageSender, runtimeId: string, offscreenUrl: string): boolean {
+  return runtimeId !== "" && s.id === runtimeId && s.tab === undefined && s.url === offscreenUrl;
+}
+
+/** Offscreen accepts requests only from this extension's service worker: same id, no tab, and the worker script URL. */
+export function senderIsServiceWorker(s: MessageSender, runtimeId: string, swUrl: string): boolean {
+  return runtimeId !== "" && s.id === runtimeId && s.tab === undefined && s.url === swUrl;
+}
+
+/** The thin injectable transport. Production adapter over chrome.runtime lives in the entrypoints; tests inject a fake. */
+export interface AnalyzerPort {
+  send(message: unknown): Promise<void>;
+  subscribe(handler: (message: unknown, sender: MessageSender) => void): () => void;
+}
