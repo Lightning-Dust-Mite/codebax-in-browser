@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "./args.ts";
 import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
+import { selectEmitted } from "./emitted.ts";
 import { planPackageManager } from "./pm.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,6 @@ const CLONE_TIMEOUT = 5 * MIN;
 const INSTALL_TIMEOUT = 15 * MIN;
 const BUILD_TIMEOUT = 15 * MIN;
 const AUDIT_TIMEOUT = 5 * MIN;
-const EMITTED_EXT = new Set([".js", ".mjs", ".cjs", ".wasm", ".map", ".json", ".html", ".css"]);
 
 const out = parsed.out;
 const scratch = parsed.scratch ?? fs.mkdtempSync(path.join(os.tmpdir(), "pyright-browser-"));
@@ -127,9 +127,7 @@ const t0 = Date.now();
 const [buildCmd, ...buildArgs] = plan.build;
 must(run(buildCmd as string, buildArgs, pkgDir, BUILD_TIMEOUT), plan.build.join(" "));
 const buildMs = Date.now() - t0;
-const emitted = [...listTree(pkgDir)]
-  .filter(([p, mtime]) => before.get(p) !== mtime && EMITTED_EXT.has(path.extname(p)))
-  .map(([p]) => p);
+const emitted = selectEmitted(before, listTree(pkgDir));
 if (emitted.length === 0) throw new Error("build produced no new or changed files under packages/pyright");
 
 fs.rmSync(out, { recursive: true, force: true });
