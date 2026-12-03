@@ -26,6 +26,12 @@ export function copyPyEngine(env: Record<string, string | undefined>, outDir: st
     if (!st.isFile()) return { ok: false, lines: [`py engine copy: ${from} is not a regular file`] };
     planned.push([from, path.join(outDir, rel)]);
   }
+  // The destination must not be a link either: a symlinked pyright/ or target file would write outside the build output.
+  for (const [, to] of planned)
+    for (const p of [path.dirname(to), to]) {
+      const st = fs.lstatSync(p, { throwIfNoEntry: false });
+      if (st?.isSymbolicLink() === true) return { ok: false, lines: [`py engine copy: destination ${p} is a symlink`] };
+    }
   for (const [from, to] of planned) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
