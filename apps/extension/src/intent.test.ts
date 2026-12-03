@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from "vitest";
+import { createIntentTrigger, type IntentEvent, MODIFIER_KEYS } from "./intent";
+import type { BlobRoute } from "./route";
+
+const ROUTE: BlobRoute = { owner: "o", repo: "r", refAndPath: "main/a.py" };
+const INSIDE = { inside: true };
+
+function setup(loadChunk: () => Promise<unknown> = () => Promise.resolve()) {
+  const listeners = new Map<string, Set<(e: IntentEvent) => void>>();
+  const captures: boolean[] = [];
+  const target = {
+    addEventListener: (t: string, l: (e: IntentEvent) => void, capture: boolean) => {
+      captures.push(capture);
+      listeners.set(t, (listeners.get(t) ?? new Set()).add(l));
+    },
+    removeEventListener: (t: string, l: (e: IntentEvent) => void) => void listeners.get(t)?.delete(l),
+  };
+  const load = vi.fn(loadChunk);
+  const trigger = createIntentTrigger({
+    target,
+    isCodeRegion: (t) => t === INSIDE,
+    loadChunk: load,
+  });
+  const fire = (type: string, e: Omit<IntentEvent, "type"> = {}) => {
+    for (const l of [...(listeners.get(type) ?? [])]) l({ type, ...e });
+  };
+  const count = () => [...listeners.values()].reduce((n, s) => n + s.size, 0);
+  return { trigger, load, fire, count, captures };
+}
+
+describe("intent trigger", () => {
+  it("registers nothing until a supported route is reported, and nothing for an unsupported one", () => {
+    const { trigger, count } = setup();
+    expect(count()).toBe(0);
+    trigger.setRoute(null);
+    expect(count()).toBe(0);
+    trigger.setRoute(ROUTE);
+    expect(count()).toBe(2);
+  });
+  it("registers once for repeated route reports and uses capture listeners", () => {
+    const { trigger, count, captures } = setup();
+    trigger.setRoute(ROUTE);
+    trigger.setRoute({ ...ROUTE, refAndPath: "main/b.py" });
+    expect(count()).toBe(2);
+    expect(captures.every(Boolean)).toBe(true);
+  });
+  it("removes the listeners when navigating to an unsupported route, and re-adds them on return", () => {
+    const { trigger, count, load, fire } = setup();
+    trigger.setRoute(ROUTE);
+    trigger.setRoute(null);
+    expect(count()).toBe(0);
+    fire("keydown", { key: "Control" });
+    expect(load).not.toHaveBeenCalled();
+    trigger.setRoute(ROUTE);
+    expect(count()).toBe(2);
+  });
+  it.each([...MODIFIER_KEYS])("modifier key %s loads the chunk", (key) => {
+    const { trigger, load, fire } = setup();
+    trigger.setRoute(ROUTE);
+    fire("keydown", { key });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it.each(["a", "Shift", "Enter", "Tab"])("key %s is not intent", (key) => {
+    const { trigger, load, fire } = setup();
+    trigger.setRoute(ROUTE);
+    fire("keydown", { key });
+    expect(load).not.toHaveBeenCalled();
+  });
+  it("pointer over the code lines loads the chunk; pointer elsewhere does not", () => {
+    const { trigger, load, fire } = setup();
+    trigger.setRoute(ROUTE);
+    fire("pointerover", { target: { inside: false } });
+    fire("pointerover", { target: null });
+    expect(load).not.toHaveBeenCalled();
+    fire("pointerover", { target: INSIDE });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it("loads at most once per page lifetime, even across navigation away and back", () => {
+    const { trigger, load, fire, count } = setup();
+    trigger.setRoute(ROUTE);
+    fire("keydown", { key: "Meta" });
+    fire("pointerover", { target: INSIDE });
+    expect(count()).toBe(0); // detached once intent was seen
+    trigger.setRoute(null);
+    trigger.setRoute(ROUTE);
+    expect(count()).toBe(0);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it("a failed (rejected or throwing) load is not retried and does not escape", async () => {
+    for (const loader of [
+      () => Promise.reject(new Error("chunk")),
+      () => {
+        throw new Error("sync");
+      },
+    ]) {
+      const { trigger, load, fire } = setup(loader);
+      trigger.setRoute(ROUTE);
+      fire("keydown", { key: "Alt" });
+      await Promise.resolve();
+      trigger.setRoute(ROUTE);
+      fire("keydown", { key: "Alt" });
+      expect(load).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("sets no timers", () => {
+    vi.useFakeTimers();
+    try {
+      const { trigger, fire } = setup();
+      trigger.setRoute(ROUTE);
+      fire("keydown", { key: "Control" });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
