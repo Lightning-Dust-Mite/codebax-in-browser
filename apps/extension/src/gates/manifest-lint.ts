@@ -10,7 +10,10 @@ type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** Top-level manifest keys the build may emit. Everything else (CSP, declarative_net_request, sandbox, side_panel, commands, ...) fails closed. */
+/**
+ * Top-level manifest keys the build may emit. Everything else (CSP, declarative_net_request, sandbox, side_panel, action, commands,
+ * options_page, ...) fails closed. `options_ui` (CIB-33, ADR-0011) is the one UI surface, shape-checked by `optionsUiErrors`.
+ */
 export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "manifest_version",
   "name",
@@ -22,6 +25,7 @@ export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "permissions",
   "host_permissions",
   "web_accessible_resources",
+  "options_ui",
 ];
 /** Fields a content_scripts entry may carry; `exclude_matches`, `world`, `all_frames`, `match_origin_as_fallback`, globs etc. are rejected. */
 const ALLOWED_CONTENT_SCRIPT_KEYS = ["matches", "js", "css", "run_at"];
@@ -56,6 +60,28 @@ export function warErrors(manifest: Json): string[] {
   if (entry["use_dynamic_url"] !== true) errors.push("web_accessible_resources use_dynamic_url must be true");
   return errors;
 }
+/** ADR-0011: the options page's published path. The built page (and the scripts it loads) are linted by options-gate.ts. */
+export const OPTIONS_PAGE = "options.html";
+const ALLOWED_OPTIONS_UI_KEYS = ["page", "open_in_tab"];
+
+/**
+ * ADR-0011 `options_ui`: absent, or exactly `{page: "options.html", open_in_tab: true}`. Optional here so a manifest without the page
+ * stays valid for unit fixtures; the built-output gate (options-gate.ts) requires it. Any other key (`chrome_style`, `browser_style`),
+ * another or non-string page (remote URL, `../`, a different file), a missing or non-true `open_in_tab`, and a non-object value are errors.
+ * `options_page` (the legacy key) is not on the top-level allowlist, so it fails there.
+ */
+export function optionsUiErrors(manifest: Json): string[] {
+  const ui = manifest["options_ui"];
+  if (ui === undefined) return [];
+  if (!isObj(ui)) return ["options_ui must be an object (ADR-0011)"];
+  const errors: string[] = [];
+  for (const key of Object.keys(ui))
+    if (!ALLOWED_OPTIONS_UI_KEYS.includes(key)) errors.push(`options_ui key "${key}" is not allowed`);
+  if (ui["page"] !== OPTIONS_PAGE) errors.push(`options_ui page must be exactly ${JSON.stringify(OPTIONS_PAGE)}`);
+  if (ui["open_in_tab"] !== true) errors.push("options_ui open_in_tab must be true");
+  return errors;
+}
+
 // Founder decision 2026-12-03 (ADR-0002): exactly these, nothing broader. Exact-list comparison, so any extra entry fails closed.
 export const ALLOWED_PERMISSIONS: readonly string[] = ["offscreen"];
 export const ALLOWED_HOST_PERMISSIONS: readonly string[] = ["https://codeload.github.com/*"];
@@ -152,6 +178,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   if (manifest["content_security_policy"] !== undefined)
     errors.push("content_security_policy must be absent (the default MV3 policy applies)");
   errors.push(...warErrors(manifest));
+  errors.push(...optionsUiErrors(manifest));
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
   const cs: unknown[] = Array.isArray(manifest["content_scripts"]) ? (manifest["content_scripts"] as unknown[]) : [];
   const first = cs[0];
@@ -357,6 +384,7 @@ export function uncoveredScriptFiles(
   manifest: unknown,
   offscreenScripts: readonly string[],
   allFiles: readonly string[],
+  optionsScripts: readonly string[] = [],
 ): string[] {
   const m = isObj(manifest) ? manifest : {};
   const background = m["background"];
@@ -368,7 +396,9 @@ export function uncoveredScriptFiles(
     LAZY_CHUNK_WAR_RESOURCE,
     PY_WORKER_FILE,
     ...PY_ENGINE_FILES,
+    ...optionsScripts.map((s) => s.replace(/^\//, "")),
     "offscreen.html",
+    OPTIONS_PAGE,
     "manifest.json",
   ]);
   return allFiles
