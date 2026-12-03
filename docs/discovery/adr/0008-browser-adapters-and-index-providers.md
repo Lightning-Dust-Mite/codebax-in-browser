@@ -1,0 +1,303 @@
+# ADR-0008: Browser capability and interaction adapters, and the index-provider seam (status: PROPOSED, CIB-66; an independent review precedes ACCEPTED; Level 1 routine architecture, no product guarantee changes; nothing here is measured on Firefox, Safari or a phone)
+
+Base: `origin/main` `d42bfd2`. All `file:line` references below were re-read at that commit, paths under `apps/extension/` unless stated. Evidence classes: DOC (documentation read by the CIB-61/62/64/65 authors, not independently re-verified here), SRC (read from this repository), NOT_RUN (nothing executed). **No Firefox, Safari, simulator, emulator or device run has happened** (see "NOT_VERIFIED").
+
+Authority: founder mobile amendment of 2026-12-03 (epic CIB-59), `FOUNDER-DECISIONS-2026-12-03.md` rows 2, 4, 9, 10 (routine architecture delegated to engineering; permissions narrow; budgets unchanged), ADR-0001/0002/0006/0007. Inputs: `docs/discovery/mobile/{safari,firefox-android,oss-reuse,measurement-plan}.md` and `mobile/data/*`.
+
+## 1. Context
+
+The product is a public OSS monorepo (ADR-0001) that today builds only for Chromium. The topology (ADR-0002) is: dormant content-script bootstrap, stateless MV3 service worker, analyzer in a Chrome `offscreen` document, immutable snapshot-keyed shards in IndexedDB (ADR-0007). The founder amendment asks that the same product be able to reach Safari (iOS/iPadOS/macOS) and Firefox for Android without a second product and without a rewrite of working components.
+
+What the evidence says about the platforms (all DOC or NOT_RUN):
+
+- **Firefox**: no `offscreen` API and Mozilla closed the request WONTFIX (Bugzilla 1807830, cited via an independent review in `firefox-android.md` D10); MV3 uses event pages, `background.service_worker` is unsupported (D4); Navigation API from Firefox 147 (D9); Android kills idle processes (D3); permissions are auto-granted on Android (D2). Whether a Worker for the Python engine can live in an event page is UNTESTED and called the central feasibility question.
+- **Safari**: `offscreen` is UNKNOWN (WebKit bug 321513 implements it behind the `WK_WEB_EXTENSIONS_OFFSCREEN` flag, shipping status unknown); Worker, WASM CSP, IndexedDB/OPFS in extension context UNKNOWN; `runtime.getContexts` NOT_FEASIBLE (webkit.org/b/294456); host access always needs a user action; no Xcode on the build machine (`safari.md` findings 1-5).
+- **Touch**: no hover; the intent trigger and hit test assume pointer/keyboard modifiers (SRC below). No studied OSS project has a touch navigation model (`oss-reuse.md` T17: NO PRECEDENT).
+- **Resources**: every performance number in the repo is from one Intel Mac, mostly headless Chromium 143; none transfers to a phone (`measurement-plan.md` section 1). B1..B10 are candidate mobile budgets, unmeasured.
+
+## 2. Decision drivers
+
+1. Keep one public monorepo and one semantic engine per language. No per-platform copies of analyzers or of the query contract.
+2. Reuse what already works: the semantic query contract (ADR-0004 conventions, `src/lazy/lookup.ts`), snapshot identity (`src/snapshot.ts`), language adapters (`src/indexer/ts`, `src/indexer/py/port.ts`), index formats (CBXS `src/defShard.ts`, shard store `src/store/`).
+3. Introduce an adapter ONLY where a platform difference is evidenced (a row in section 3 backed by DOC or SRC). An adapter without a recorded difference is rejected.
+4. Initial content runtime stays tiny: no React per page, no analyzer per mobile tab; the 5 KB bootstrap gate and the candidate B2 (initial content JS <= 30 KiB gz) stay.
+5. Never assume Chromium APIs on Safari/Firefox: capability detection first, browser-specific implementation only where detection cannot express the difference.
+6. Do not rewrite a working component without a concrete limitation recorded in section 3.
+7. Fail closed: an unavailable capability yields an explicit typed refusal or `unavailable`, never a silent fallback to a weaker or remote path.
+8. Local-first and no-telemetry (founder decision 2) are not weakened; the free local path remains complete on its own.
+9. Every result is bound to the immutable repository snapshot (host, repo id, commit SHA, config fingerprint, analyzer id/version, schema version).
+
+## 3. Current Chromium-specific decisions (the evidence table)
+
+Reversibility: EASY (config or small isolated change), MEDIUM (touches a boundary or gate, needs tests), HARD (changes topology; needs measurement and an ADR amendment). "Adapter?" says whether an adapter is justified; a row marked NONE is portable as it stands.
+
+| # | Chromium-specific decision | file:line (d42bfd2) | Evidence of difference | Reversibility | Adapter needed (evidence-backed) |
+|---|---|---|---|---|---|
+| C1 | Analyzer host is a Chrome `offscreen` document; manifest requires exactly `permissions: ["offscreen"]` | `wxt.config.ts:13`; `src/gates/manifest-lint.ts:28,73-76`; `entrypoints/offscreen/index.html`; `entrypoints/offscreen/main.ts:6` | Firefox: no API, WONTFIX (DOC, `firefox-android.md` D10); Safari: UNKNOWN (WebKit 321513; `safari.md` finding 2) | HARD | **AnalyzerHost** (section 5.2): `offscreen` on Chromium, event-page host on Firefox, Safari host UNKNOWN until probed (candidates: offscreen if shipped, hidden extension page, Worker in background page: all unevaluated) |
+| C2 | Lint forbids `WebAssembly`, `Worker`, `SharedWorker` constructs in the offscreen bundle and `eval`/`Function` (`:176`) | `src/gates/manifest-lint.ts:160-170` (list incl. `WebAssembly` at 166; Worker at 169-170) | Not platform-specific, but any analyzer host (any browser) that runs a Worker or wasm engine needs these gates re-scoped to "the analyzer zone", and the Safari wasm CSP is UNKNOWN (WebKit 290153) | MEDIUM | None for the lint itself; the gate must be target-aware and zone-aware (task N1/N3) |
+| C3 | Manifest lint and build check are Chrome-only: `manifest_version === 3`; permission and host lists compared exactly; top-level key allowlist lacks `browser_specific_settings`; `background.service_worker` is the only key read, so a Firefox `background.scripts` bundle is silently skipped (fails open) | `src/gates/manifest-lint.ts:12-22` (allowlist), `:28-29` (lists), `:72-80`, `:126-136` (service_worker only); `scripts/check-built.ts:1,9` (hard-coded `.output/chrome-mv3`), `:16-24` (offscreen.html mandatory) | Firefox: `scripts` key, `gecko.id` required (DOC D4, D6); WXT defaults Firefox to MV2 (D11); Safari drops keys (oss-reuse Gitako) | EASY | None at runtime. **Target-aware gate** (build tooling): a `TargetProfile` table consumed by lint and check-built, with negative controls. A weaker gate for any target is forbidden |
+| C4 | Background is an MV3 service worker via `defineBackground`, stateless, listener registered synchronously, answers with `return true` | `entrypoints/background.ts:7-18` (listener `:8`) | Firefox event page: same WXT entry compiles to `scripts` (DOC D4/D11, how WXT emits it NOT_RUN); Safari nonpersistent background wake latency UNKNOWN; Android kills idle processes (D3) | EASY (design already tolerates cold start) | NONE for lifecycle (the stateless design is the portable choice). Cold-wake cost is a measurement (CIB-72), not an adapter |
+| C5 | Browser API surface: `browser.runtime.onMessage`, `browser.runtime.id`, `sender.{id,frameId,tab,url}` validation | `entrypoints/background.ts:8,10`; `src/messages.ts:41-45` | WXT `browser` namespace is portable; sender fields present on Firefox per DOC but NOT_VERIFIED; Safari NOT_VERIFIED | EASY | **Transport** (section 5.4) as a thin typed wrapper so the sender checks are one tested function with per-browser notes; no new behavior |
+| C6 | Shard transport from the service worker/offscreen to the content script is unimplemented; ADR-0007 section 5 assumes JSON-serialised `runtime` messages (base64 or number array, or a port) | `src/store/shardStore.ts` (store only); `src/lazy/lookup.ts:18-21` (`LookupClient`); `src/lazy/boot.ts:19` (`unavailableClient` placeholder); `docs/discovery/adr/0007-shard-store.md` section 5 | Message serialisation differs by browser (Chromium JSON; Firefox structured clone per DOC, not verified here); Safari NOT_VERIFIED | MEDIUM (nothing wired yet, so no rewrite cost) | **Transport** (5.4), chosen by measurement (ADR-0002 V3), not by assumption |
+| C7 | Store owner and placement: IndexedDB in the extension origin, owned by SW or offscreen; no OPFS; `navigator.storage.persist()` unused; eviction unknown | `src/store/shardStore.ts:134-137` (`indexedDB` default factory; injectable via `options.factory`), `src/store/idb.ts`; ADR-0007 sections 3-4 and open question 3-4 | Safari: IndexedDB/OPFS in extension context UNKNOWN; 7-day cap scope for extension storage not addressed (`safari.md` matrix); Firefox Android: process kills (D3); none measured | MEDIUM (store is already a seam via `factory`) | **SnapshotStore** (5.3) as an interface over the EXISTING store (no rewrite); a second backend (OPFS) only if IndexedDB is shown to fail on a target |
+| C8 | Soft-navigation detection uses only `window.navigation` and stays dormant without it | `entrypoints/content.ts:22-27`; `src/routeWatch.ts:22-33` (dormancy `:30,32`) | Navigation API: Firefox 147, Chrome 102, Safari 26.2 (DOC D9). Older Firefox: permanently dormant (silent feature loss) | EASY | NONE now (set `strict_min_version >= 147`; Safari >= 26.2). A fallback (Turbo events, oss-reuse T5) is deferred: needs a spike, not adopted here |
+| C9 | Interaction is pointer/keyboard: modifier keys (`Control`, `Meta`, `Alt`) and `pointerover` over code lines are the intent signal | `src/intent.ts:26,43-48,62-63`; `entrypoints/content.ts:16-20` | Touch has no hover or modifier key; no precedent exists (oss-reuse T17) | MEDIUM | **InteractionSource** (5.5): pointer/keyboard source (existing behavior) plus a touch source (tap) selected by capability detection (`matchMedia('(pointer: coarse)')`, `navigator.maxTouchPoints`; oss-reuse T12), UA sniffing only as last resort |
+| C10 | Hit testing uses `document.caretPositionFromPoint` | `src/lazy/boot.ts:8-13` (call at `:10`); `src/lazy/domHit.ts:22` (`CaretResolver` seam already exists) | Support on Safari/Firefox Android NOT_VERIFIED in the docs read; layout differences untested (`firefox-android.md` A12) | EASY (seam exists) | NONE new: `CaretResolver` already is the adapter. Add a capability probe and an `unsupported-dom`-style typed refusal if absent; no `caretRangeFromPoint` fallback until evidence shows it is needed |
+| C11 | Network: snapshot fetch from an extension context to `codeload.github.com` (allow-listed host, `credentials: "omit"`); GitHub API from the same context | `src/fetcher.ts:13,91-93`; `src/githubApi.ts:28,40-42`; `wxt.config.ts:14` | Firefox desktop MV3: users may revoke host permissions; no `permissions.contains` check (A14, DOC D5); Safari never grants host access without a user action (finding 4) | MEDIUM | **HostCapabilities** (5.1) reports `hostAccess: granted\|needs-user-action\|denied`; the fetch path refuses with a typed reason instead of a silent no-op. No new permission (founder decision 2) |
+| C12 | Build/runtime flag: modulepreload polyfill disabled because the offscreen document must have no network API | `wxt.config.ts:4-7` | Firefox supports `modulepreload` from 115 per DOC (A8, not verified) | EASY | NONE |
+| C13 | Evidence base: all memory, cold-click and reclaim numbers are Chromium-only | `docs/discovery/RESULTS.md`, `benchmarks/mvp1/*`; `mobile/measurement-plan.md` section 1 | Not transferable to Gecko/WebKit/phone | n/a | NONE (measurement, CIB-72) |
+
+Rows C1, C3, C6, C7, C9, C11 justify adapters. C4, C8, C10, C12 are explicitly NOT adapters: the existing design is already portable or a seam exists. Because the Python engine decision (ADR-0003) and its host are still open, C1 and C2 cannot be finalised for Python (see section 9).
+
+## 4. Decision
+
+1. Introduce a small set of **narrow, typed seams** at the six places evidenced above (section 5). Each seam has exactly one default implementation that wraps the code that exists today (Chromium), and a second implementation is written only when a spike on that browser shows the default cannot work.
+2. **Select by capability detection at startup** (`HostCapabilities`); use build-target-specific code (WXT per-entrypoint `include`/`exclude`, DOC D11) only where a capability cannot be probed at runtime (for example the manifest and the analyzer host entrypoint, which are fixed at build time).
+3. **No duplicate semantic engines**: the TypeScript indexer and the Python engine port are used as they are; adapters change where and how they run, not what they compute. Shard bytes (CBXS) and snapshot keys are identical across platforms.
+4. **Make the gates target-aware before any non-Chromium artifact exists** (task N1). A build for any target must not pass a weaker gate than Chromium (the permission list, residue checks, network lint).
+5. **Index-provider seam** (section 6): one `IndexProvider` interface; provider A (mobile-local bounded on-demand) and B (prebuilt import) are in scope for design; C is future OSS; D is PARKED and unauthorized (constraints only).
+6. Where the platform answer is UNKNOWN (Safari `offscreen`, Worker, WASM, IndexedDB), the ADR does not choose; it names the probe and the fail-closed default (the analyzer host reports `unavailable`, no index is built, the UI abstains).
+
+## 5. Adapter interfaces (specification; TypeScript signatures only, no code is added by this ADR)
+
+Shared result vocabulary (used by every seam that answers a semantic question):
+
+```ts
+/** Typed outcome of a semantic query. Nothing returns a bare null or a guess. */
+type QueryOutcome<T> =
+  | { kind: "resolved"; value: T; binding: SnapshotBinding }
+  | { kind: "ambiguous"; candidates: readonly T[]; binding: SnapshotBinding } // ADR-0004: several genuine declarations
+  | { kind: "partial"; value: T; missing: readonly PartialReason[]; binding: SnapshotBinding } // coverage gaps made explicit
+  | { kind: "stale"; wanted: SnapshotKeyLike; have: SnapshotKeyLike } // identity mismatch: never served
+  | { kind: "unresolved"; reason: "import-unresolved" | "dynamic" | "no-symbol" | "external" } // abstain, ADR-0004
+  | { kind: "refused"; reason: RefusalReason }; // policy, capability, integrity or bound violation
+
+/** Every answer carries exactly the identity it was computed from (src/snapshot.ts SnapshotKey). */
+type SnapshotBinding = {
+  key: SnapshotKeyLike; // host, repoId, sha, configFingerprint, analyzer{id,version}, schemaVersion
+  provider: ProviderId; // which provider produced it (section 6)
+};
+```
+
+`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `PartialReason`/`RefusalReason` are closed string unions defined with the implementing task (they extend the existing `PyAbstainReason`, `PyFileSkip`, `Refused`, `UnsupportedReason` sets, which stay authoritative).
+
+### 5.1 HostCapabilities
+
+```ts
+type CapabilityState = "supported" | "unsupported" | "unknown";
+
+interface HostCapabilities {
+  readonly browser: "chromium" | "firefox" | "safari" | "unknown"; // informational; never a branch condition by itself
+  readonly analyzerHost: { offscreen: CapabilityState; backgroundDocument: CapabilityState; worker: CapabilityState; wasm: CapabilityState };
+  readonly storage: { indexedDb: CapabilityState; opfs: CapabilityState; persist: CapabilityState };
+  readonly navigationApi: CapabilityState;      // window.navigation (Firefox >= 147, Safari >= 26.2, Chrome >= 102)
+  readonly hostAccess: "granted" | "needs-user-action" | "denied" | "unknown"; // for codeload.github.com only
+  readonly input: { finePointer: CapabilityState; coarsePointer: CapabilityState; hover: CapabilityState };
+  readonly caretFromPoint: CapabilityState;
+  /** Resolved once per context start; never polled; no network. */
+  probe(): Promise<void>;
+}
+```
+
+Invariants: (1) `unknown` is treated as `unsupported` by every consumer (fail closed). (2) Probing makes no network request and starts no analyzer. (3) A capability the build target does not declare is never reported `supported`. (4) The probe code lives in the background/offscreen/lazy contexts, not in the 5 KB bootstrap, except the two cheap synchronous checks the bootstrap already needs.
+
+### 5.2 AnalyzerHost
+
+```ts
+interface AnalyzerHost {
+  readonly id: "chromium-offscreen" | "background-document" | string; // string reserved for a Safari host once probed
+  /** Resolves `unavailable` rather than throwing when the host cannot be created; never falls back to the page. */
+  open(job: AnalysisJob, signal: AbortSignal): Promise<
+    | { kind: "opened"; session: AnalyzerSession }
+    | { kind: "unavailable"; reason: "no-host" | "no-worker" | "no-wasm" | "resource-admission" | "user-not-consented" }
+  >;
+}
+
+interface AnalyzerSession {
+  /** Snapshot files are handed in; the host never fetches. */
+  run(files: SnapshotFiles): Promise<QueryOutcome<IndexBuildReport>>;
+  cancel(): Promise<void>;    // acknowledgement <= 250 ms (founder row 4); hard termination is permitted
+  close(): Promise<void>;     // release: nothing resident outside a consented job (candidate B10)
+}
+
+type AnalysisJob = { key: SnapshotKeyLike; analyzer: { id: string; version: string }; limits: Readonly<Record<string, number>> };
+```
+
+Invariants:
+
+- **No network in the analyzer host.** The host has no `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, remote `importScripts` or dynamic remote `import()`; the existing build lint (`src/gates/manifest-lint.ts:160-176`) is the model and must be applied to EVERY host implementation (target-aware), plus a network-capture test per target. Snapshot bytes arrive by message from the fetcher context only.
+- **Consent and bounds first.** A job starts only on user intent, within `PyLimits`/TypeScript limits (`src/indexer/py/port.ts:26-50`) and under the resource admission check; one heavy job per machine, deduped by snapshot key; the host is closed immediately after the job.
+- **One engine.** `AnalyzerHost` runs the same `src/indexer/ts` and `PyEngine` code on every browser; a host that cannot run it returns `unavailable`, it does not substitute another engine.
+- **Fail closed.** No host available means no index and an `unavailable`/abstain UI. It never means "run the analyzer in the page" (ADR-0002 decision 4) and never means "upload to a server".
+- Default implementation `chromium-offscreen` wraps the existing offscreen document; `background-document` (Firefox event page) is written ONLY after the spike in task N2 shows it meets the idle/reclaim objectives or the shortfall is recorded for the founder.
+
+### 5.3 SnapshotStore
+
+```ts
+interface SnapshotStore {
+  /** Existing semantics of src/store/shardStore.ts: whole-snapshot units, complete-last marker, LRU, quota path, user delete. */
+  put(key: SnapshotKeyLike, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult>;
+  get(wanted: SnapshotKeyLike, shardName: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: "missing" | "refused" | "bad-key" }>;
+  has(wanted: SnapshotKeyLike): Promise<boolean>;
+  deleteSnapshot(key: SnapshotKeyLike): Promise<void>;
+  deleteRepository(repoId: number): Promise<void>;
+  deleteAll(): Promise<void>;
+  /** Storage may vanish at any time (eviction, private mode): a missing snapshot is a miss, never an error. */
+  readonly volatility: "best-effort" | "persistent";
+}
+```
+
+Invariants: shards are immutable and keyed by the full snapshot key; `get` serves only a shard whose stored key equals the wanted key (`checkShard`, `src/snapshot.ts:83`); a half-written snapshot is invisible; quota failure degrades by serving from the network or abstaining; a schema bump deletes rather than misreads. The default implementation IS the existing IndexedDB store (no rewrite: `options.factory` is already the seam, `src/store/shardStore.ts:137`); an OPFS-backed implementation is justified only by a recorded IndexedDB failure on a target (Safari is the only candidate today, UNKNOWN).
+
+### 5.4 Transport
+
+```ts
+interface Transport {
+  /** Content script to background: request carries href and token position only (threat model T2/T3); never a SHA or page text. */
+  lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget> | { kind: "refused"; reason: "unavailable" }>;
+  /** Current file's definition shard, delivered before the click (ADR-0002 decision 2). Mechanism chosen by measurement (V3). */
+  fetchShard(href: string): Promise<{ ok: true; bytes: Uint8Array; binding: SnapshotBinding } | { ok: false; reason: "unavailable" | "refused" | "stale" }>;
+}
+```
+
+Invariants: the sender is validated by one function (`src/messages.ts:41-45` today) on every browser; a closed port or killed worker maps to `unavailable`, never to an answer (`src/lazy/lookup.ts:19`); a reply whose binding differs from the key the page resolves to is `stale` and discarded; the mechanism (JSON-safe encoding, port with transfer, `storage.local` read) is one per target and is chosen by measurement, not assumption; a keep-alive hack is never an implementation.
+
+### 5.5 InteractionSource
+
+```ts
+type IntentEvent =
+  | { kind: "intent"; via: "pointer-hover" | "modifier-key" | "touch-start" }   // only warms the lazy chunk; never navigates
+  | { kind: "activate"; via: "modifier-click" | "tap"; x: number; y: number };   // asks for a lookup at a point
+
+interface InteractionSource {
+  /** Attach only on a supported blob route; detach on navigation or after the first intent. No timers, no polling. */
+  attach(root: EventTarget, isCodeRegion: (t: EventTarget | null) => boolean, on: (e: IntentEvent) => void): () => void;
+}
+```
+
+Invariants: non-hijacking (a tap or click on a link, selection or ordinary scroll is never consumed unless the action sheet was explicitly requested); the source is selected from `HostCapabilities.input` at attach time; the bootstrap carries only the cheap capability check and loads the touch source lazily (no per-page React; the byte budget in section 2 holds); an unsupported input mode means the page is left untouched. The semantic action sheet and the bottom-sheet results belong to CIB-69/CIB-70 and consume `QueryOutcome`; this ADR fixes only the seam.
+
+## 6. Index providers (seam and constraints)
+
+```ts
+type ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote" | "managed-cloud";
+
+interface IndexProvider {
+  readonly id: ProviderId;
+  readonly status: "available" | "unavailable" | "disabled-by-policy";
+  /** Demand-driven: the provider is asked for what one lookup needs (one definition shard, later one references/hover shard). */
+  shard(wanted: SnapshotKeyLike, shardName: string, signal: AbortSignal): Promise<
+    | { kind: "resolved"; bytes: Uint8Array; provenance: Provenance; binding: SnapshotBinding }
+    | { kind: "partial"; bytes: Uint8Array; provenance: Provenance; binding: SnapshotBinding; missing: readonly PartialReason[] }
+    | { kind: "stale"; have: SnapshotKeyLike }
+    | { kind: "unresolved"; reason: "no-index" | "not-covered" }
+    | { kind: "refused"; reason: "identity" | "integrity" | "provenance" | "access" | "analyzer-incompatible" | "resource-bound" | "consent-required" | "policy" }
+  >;
+}
+
+type Provenance = {
+  producer: { id: string; version: string };   // the analyzer/tool that built the artifact
+  builtFrom: SnapshotKeyLike;                  // must equal the wanted key
+  digest: { alg: "sha-256"; hex: string };     // integrity of the bytes
+  signature?: unknown;                         // required for B and C; format is a decision for the implementing task
+  fetchedFrom?: string;                        // origin, for audit
+};
+```
+
+| Provider | Scope in this ADR | Constraints |
+|---|---|---|
+| A. mobile-local bounded on-demand | In scope (design); the default local path | Built on the device by `AnalyzerHost` under consent and bounds (resource bounds per tier, partial results typed `partial`, cancel <= 250 ms). May index only the files a lookup needs where the engine supports it; whole-program engines (TypeScript checker, ADR-0006) cannot, so provider A may legitimately answer `unresolved: not-covered` on a large repo. Never weakened or removed by the existence of B/C/D. |
+| B. prebuilt index import | In scope (design) | The artifact is data, never code. Before use verify: identity (`builtFrom` equals the wanted snapshot key, exact), integrity (digest over the shard bytes, checked before decode and again against `defShard` magic/version/bounds), provenance (producer id/version and signature or pinned-digest source, user-visible), access control (a private repo's artifact only from a source the user authorized for that repo; no credentials in the artifact URL or in logs), analyzer compatibility (producer/schema version supported by the installed decoder, else `refused: analyzer-incompatible`), resource bounds (artifact size, shard count and decoded size caps before allocation). Retrieval is demand-driven per shard; a whole-index download is never required. |
+| C. personal remote engine (future, OSS) | Interface only; no implementation, no network permission granted by this ADR | A user-run engine the user addresses explicitly. Needs a new host permission and separate authorization (founder decision 2). Same verification list as B plus transport authentication. Never default, never discovered automatically. |
+| D. managed cloud | **PARKED and UNAUTHORIZED. Constraints only; nothing is designed or built.** | Any future design requires a founder decision: explicit per-use opt-in, no silent upload of repository code or metadata, no silent switch to cloud when local fails, free local path unchanged, privacy/retention/IAM/payment review. Until then `status` is `disabled-by-policy` and the provider cannot be constructed. |
+
+Cross-cutting provider invariants:
+
+1. **Never silent upload, never silent switch to cloud.** Data leaves the device only for a provider the user enabled for that repository, and every such request is visible in a user-readable record (what, to whom). A provider failure does not cause automatic selection of a more remote provider.
+2. **Never weaken the free local path.** A and the shard store must keep working with every other provider disabled; features may not be gated behind B/C/D.
+3. **Every result is bound to the immutable snapshot**: identity (host, repo id), sha, config fingerprint, analyzer id/version, schema version, checked with `checkShard`. A mismatch is `stale`, never served, never "close enough".
+4. **Selection is explicit and ordered by user policy, not by availability alone**: default A (when `AnalyzerHost` is available) then abstain; B only if the user supplied a source for that repo; C only if configured.
+5. **Demand-driven shard retrieval**: providers are asked for one shard per lookup need; background prefetch of unrelated shards is not allowed (no idle polling, B4 candidate).
+6. Providers B/C return bytes into the same `SnapshotStore`; the content script cannot tell which provider produced a shard except through `binding.provider`.
+
+## 7. Explicit non-goals
+
+- No decision to ship Safari or mobile; this ADR only prevents Chromium lock-in (feasibility is not support, `safari.md`).
+- No Safari host design: UNKNOWN is preserved; no code, no Xcode work.
+- No UI design: the touch action sheet, bottom sheet, accessibility and gestures are CIB-69/70/71.
+- No new permissions, hosts, dependencies or telemetry (founder decisions 1 and 2). No `optional_host_permissions` (oss-reuse T13).
+- No second semantic engine, no per-platform analyzer, no change to CBXS, `SnapshotKey` or ADR-0004 conventions.
+- No rewrite of the shard store, the fetcher, the sender validation or the intent trigger beyond wrapping them behind the seams.
+- No providers C or D implementation; D is not even designed.
+- No GitHub-Enterprise or non-GitHub hosts.
+- No Turbo-event fallback for route watching (deferred, oss-reuse T5).
+- No vendoring of third-party source (oss-reuse T16).
+
+## 8. Migration plan (small PRs; one ticket per PR; each independently mergeable and leaves Chromium behavior unchanged)
+
+Existing Jira keys are reused only where the summary fits; those marked NEW must be created by the coordinator (this author cannot and did not create Jira issues).
+
+| Step | Task | Key | Depends on | Output | Owner |
+|---|---|---|---|---|---|
+| 1 | ADR-0008 review and ACCEPT (independent reviewer, not the author) | CIB-66 | none | this document | reviewer + engineering lead |
+| 2 | Target-aware gates: `TargetProfile` (permissions/hosts/background key/analyzer host entrypoint) consumed by `lintManifest`, `check-built` (`--target`), `boundaries`; read `background.scripts` as well as `service_worker`; allow `browser_specific_settings` only on Firefox targets; negative-control tests proving no target passes a weaker gate | **N1 NEW** | ADR accepted | gates + tests (no runtime change) | extension engineering |
+| 3 | `HostCapabilities` probe module and typed refusals; wire `unknown` as unsupported; unit tests with injected globals | **N3 NEW** | N1 | capability module in the background/lazy contexts (not the 5 KB bootstrap) | extension engineering |
+| 4 | Firefox event-page analyzer-host spike on desktop Firefox then Android (can a Worker + engine run in a persistent `scripts` page; idle memory, reclaim, kill behavior) and early Safari packaging/probe (offscreen, Worker, WASM CSP, IndexedDB on macOS Safari and simulator) | **N2 NEW** (Firefox) and **CIB-68** (Safari) | N1 (target-aware gate) | spike results labelled DESKTOP_PROXY/SIMULATOR/REAL_DEVICE; fill `HostCapabilities` unknowns | extension engineering; founder owns Xcode install authorization |
+| 5 | Introduce `AnalyzerHost` with the existing offscreen document as the only implementation; add the network-capture lint to the host interface (not just Chromium) | **N4 NEW** | N3 | wrapper, no behavior change | extension engineering |
+| 6 | `Transport` + the V3 measurement (JSON-safe vs port vs `storage.local`); replace `unavailableClient` | **N5 NEW** (ties to ADR-0002 V3 and ADR-0007 section 5) | N5 | typed transport, `stale` handling | extension engineering |
+| 7 | `SnapshotStore` interface over the existing store (extract the type; no behavior change); store-owner decision (SW vs analyzer host) from measurement | **N6 NEW** | N6 | interface + conformance tests runnable against any backend | extension engineering |
+| 8 | `InteractionSource`: extract pointer/keyboard source from `intent.ts`; add touch source behind capability detection; non-hijacking tests | **CIB-69** | N3 | seam + tap activation | UI engineering |
+| 9 | Results presentation and accessibility on `QueryOutcome` | CIB-70, CIB-71 | step 8 | bottom sheet, a11y | UI engineering |
+| 10 | Mobile budgets as release gates and device validation (B1..B10, cold wake, kill/eviction, 7-day storage) | **CIB-72** | steps 4-7 | measured verdicts replacing NOT_RUN | measurement owner |
+| 11 | `IndexProvider` interface and provider A; B design (artifact format, signing, source authorization) as its own ADR; C interface-only; D constraints recorded | **CIB-73** (A, B, C design; D stays PARKED) | steps 5-7, ADR-0003 resolved | provider seam + ADR-0009 for B/C | extension engineering |
+
+Dependencies note: steps 2-3 are the only ones that must precede any non-Chromium artifact. Steps 5-7 may proceed in parallel after N3 (disjoint files). Everything after step 4 can pause if the spike shows a platform cannot host the analyzer; the fail-closed default (no index, abstain) then ships.
+
+### Tasks proposed for the coordinator to create
+
+- **N1**: Target-aware manifest lint, check-built and boundary gates with negative controls (config/test).
+- **N2**: Spike: Firefox event-page analyzer host on desktop Firefox then Android (memory, lifetime, reclaim, process kill).
+- **N3**: `HostCapabilities` probe and typed refusal vocabulary.
+- **N4**: `AnalyzerHost` interface wrapping the existing offscreen document.
+- **N5**: `Transport` interface, V3 measurement and `unavailableClient` replacement.
+- **N6**: `SnapshotStore` interface extraction and store-owner decision.
+- Optional **N7**: captured real-GitHub DOM fixtures and a scheduled live-DOM canary (oss-reuse T10), needed for any mobile layout claim (C10).
+
+## 9. Risks
+
+1. **No viable analyzer host on Safari** (offscreen absent, Worker/WASM UNKNOWN): Safari may only ever get provider B (prebuilt import) or nothing. Mitigation: B is in the seam from the start; fail closed otherwise.
+2. **Firefox event page cannot meet the idle/reclaim objectives** (idle <= 30 MiB incremental, reclaim <= 30 s, objectives not yet demonstrated even on Chromium): then the Firefox analyzer host is a founder budget question (never silent), or Firefox is B-only.
+3. **Mobile resources**: the 512 MiB provisional 25k-LOC build peak (founder row 4) is likely infeasible on a phone; provider A will then be bounded to small repositories or per-file work, with typed `partial`/`unresolved: not-covered`. The tier thresholds are unknown until CIB-72.
+4. **Adapter bloat**: six interfaces could outgrow their evidence. Control: each interface exists only for its section 3 row; a second implementation requires a recorded failure of the default; the review of every adapter PR checks this.
+5. **Gate weakening by target**: the highest-impact failure is a Firefox/Safari build that passes a weaker lint (C3). Control: N1 precedes every other non-Chromium step, with negative controls.
+6. **Prebuilt/remote artifact attacks** (poisoned shard, wrong snapshot, decompression bomb, private-repo leak): control by the section 6 verification list; B is not implemented until its own ADR defines the signature scheme.
+7. **Silent privacy regression** through convenience (auto-selecting a remote provider on local failure): control by provider invariant 1 and a test that fails if any non-local provider is constructible without a user setting.
+8. **Platform lifecycle**: Android process kill and Safari background eviction can drop in-memory shards and the whole store (C7); the store already treats a missing snapshot as a miss; real-device behavior is UNKNOWN.
+9. **Evidence staleness**: the mobile docs record pins as of 2026-12-03 (WebKit 321513 status, Firefox bug citation via review not re-fetched, Apple membership pages in conflict); decisions that depend on them must be re-verified when a spike runs.
+
+## 10. NOT_VERIFIED
+
+- Everything about Firefox, Android, Safari, iOS and iPadOS behavior: no Firefox, Safari, simulator, emulator or device run has occurred (`firefox-android.md` section 3, `safari.md` E1/E6, `measurement-plan.md`). Every platform fact above is DOC.
+- That a persistent Firefox event page can host the analyzer Worker/engine; that the Safari offscreen (WebKit 321513) is shipped and complete; Worker, WASM CSP and IndexedDB/OPFS in a Safari extension context.
+- That `caretPositionFromPoint` (`src/lazy/boot.ts:10`), `pointerover` and the sender fields behave as on Chromium on Gecko/WebKit.
+- How WXT emits the Firefox MV3 background key and whether its output satisfies the stateless design (`firefox-android.md` D11 doc gap).
+- The cost of each transport mechanism (ADR-0002 V3), the cold-wake latency on Safari/Firefox, and every candidate budget B1..B10 on any device.
+- That the proposed interface set is sufficient or minimal: it is a specification reviewed by reading, with no prototype and no compile check (the TypeScript above is illustrative signatures; it has not been type-checked).
+- The pre-existing line references in `firefox-android.md` Section 2 were at `dd15aee`; this ADR's references were re-read at `d42bfd2`, and the table in section 3 supersedes them. The Firefox WONTFIX citation is second-hand.
+- Whether Jira summaries of CIB-68..73 carry acceptance criteria that differ from the fit asserted in section 8 (only the summaries were read).
+
+## 11. Open decisions (flagged for the founder; none is decided or assumed by this ADR)
+
+1. **Python engine dependency** (ADR-0003 PROVISIONAL, `src/indexer/py/port.ts:1-5`): pyright browser build vs ty_wasm vs hand-written resolver needs a dependency approval that is not granted. The choice determines whether `AnalyzerHost` needs `WebAssembly`/Worker on each target (C2, `manifest-lint.ts:166-170` forbid both today) and whether Python can run on a phone at all. Needs the founder's dependency decision.
+2. **Xcode installation** (needs explicit owner authorization: licence acceptance, multi-GB download, simulator runtimes, admission) to run CIB-68 and answer the Safari unknowns. Real-device Safari testing needs a decision on the Apple Developer Program (paid; free Personal Team path conflicting in Apple docs, `safari.md` finding 5).
+3. **Firefox desktop/Android test environment** (Firefox, `web-ext`, `adb`, an AVD system image) for N2: a download and storage authorization.
+4. **Budget scope on mobile**: whether the 512 MiB build-peak and 30/15 MiB idle numbers apply unchanged to a phone, or whether mobile defaults to provider B or a reduced tier (founder row 4 is PROVISIONAL; this ADR does not weaken it).
+5. **Provider B/C**: whether the product wants a prebuilt-index path at all, and who is the trusted producer; **provider D** stays PARKED and needs its own founder decision if ever raised.
+6. **Minimum supported versions** (`strict_min_version` Firefox >= 147, Safari >= 26.2 from the Navigation API) as a product decision.
+7. **Store persistence** (`navigator.storage.persist()`) and eviction visibility (ADR-0007 open questions 2 and 4), now with a mobile eviction risk attached.
+
+None of these is a Level 2 product change that this ADR makes; they are listed because the migration plan depends on their answers.
+
+## Status and review
+
+PROPOSED. Authored by the implementing agent; **not an independent review** and not self-accepted. ACCEPTED requires an independent review of: the section 3 evidence (each row checked against the cited line), the interface invariants, and that no adapter lacks an evidenced difference.
