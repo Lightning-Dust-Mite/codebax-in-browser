@@ -1,0 +1,101 @@
+# ADR-0009: True lazy delivery of the lazy chunk (CIB-29 / CIB-27)
+
+Status: PROPOSED for the load mechanism (nothing here is built or run in a browser); the WAR allowlist POLICY below is ACCEPTED WITH CONDITIONS under the delegated authority, citing the founder decision of 2026-12-03 "packet B" as relayed by the coordinator. `FOUNDER-DECISIONS-2026-12-03.md` does not contain packet B (it lists rows 1-12 only); a durable record of packet B is an open question (Q1). The status moves to ACCEPTED only on an independent reviewer PASS.
+
+Evidence labels used below: **Implemented** (in the repository at the merge of this PR), **Verified** (observed, with the command or source named), **Proposed** (design, not built), **NOT_VERIFIED** (needs a real browser or a build that was not run).
+
+## Context
+ADR-0002 decision 1 gives the always-loaded content script a 5 KiB gzip bootstrap and a lazy chunk (bootstrap + chunk <= 50 KiB gz). Today delivery is only lazily *executed*, not lazily *delivered*: WXT 0.21.5 builds content scripts as a single IIFE (`node_modules/wxt/dist/internal/builders/vite/index.mjs:160`, `formats: ["iife"]`), so the literal `import("../src/lazy/boot")` in `entrypoints/content.ts` is inlined and every byte ships and is parsed with the bootstrap (Verified by source reading; the comment in `content.ts` says the same). `entrypoints/lazy.ts` builds a separate `lazy.js` only so the size gate has an artifact; it is never loaded. The mobile target (<= 30 KiB gz initial JS) and the semantic index later make real byte deferral necessary. Distinction used throughout: **lazy execution** (code present, not run) versus **lazy byte delivery** (bytes not fetched, parsed or held until user intent).
+
+Founder decision (packet B, 2026-12-03): true lazy delivery APPROVED WITH CONDITIONS: prefer separate packaged extension chunks; a narrowly scoped `web_accessible_resources` (WAR) allowlist; `use_dynamic_url` where supported; `matches` restricted to the supported GitHub origins; must not expose credentials or tokens, private source, semantic index contents, privileged endpoints, unnecessary analyzer assets or arbitrary extension resources; no remote executable code; no `scripting` permission (needs further authorization); required verification: threat-model review, browser compatibility checks, manifest validation, forged-message negative tests, resource-exposure tests, CSP validation, actual bundle inspection, real-browser functional verification; bootstrap <= 5 KiB gz and existing desktop budgets preserved; never silently weaken a gate.
+
+## Decision (Proposed)
+1. **Separate packaged file, one WAR entry.** The chunk is the already-built unlisted script `lazy.js` (`entrypoints/lazy.ts`, IIFE, self-contained). The manifest gets exactly one WAR entry: `{ "resources": ["lazy.js"], "matches": ["https://github.com/*"], "use_dynamic_url": true }` on Chromium (`chrome-mv3`, the only target built today). No other resource, no wildcard, no `extension_ids`, no `<all_urls>`. `matches` is the same single origin pattern as `content_scripts[0].matches` (the lint derives both from one constant).
+2. **Load path.** The bootstrap replaces the inlined literal import by `import(browser.runtime.getURL("/lazy.js"))`, executed in the content script's isolated world after the first user intent (unchanged `createIntentTrigger`). Page-world `<script>` injection is rejected (T2: the page could then observe and tamper with the chunk, and GitHub's `script-src` does not list `chrome-extension:`); `scripting.executeScript` is rejected (`scripting` is not authorized); `fetch` plus `eval`/`new Function` is rejected (remote-code class, and the lint bans it).
+3. **Consequences of that path (Proposed, each NOT_VERIFIED in a browser).**
+   - `lazy.js` is IIFE output evaluated as a module: it has no exports, so it must start itself (as `entrypoints/lazy.ts` already does by calling `bootChunk()`), and a second `import()` of the same URL is a no-op, which the trigger's existing "load once" behaviour must tolerate. Handing a handle back to the bootstrap, if ever needed, must use the isolated world's own globals, never a DOM event or `postMessage` (page-visible and forgeable).
+   - The `import()` specifier is no longer a literal, so `boundaries.ts` cannot trace that one edge. The chunk's own imports remain covered because `entrypoints/lazy.ts` is itself scanned. The content-script lint must therefore allow exactly one non-literal `import()` whose argument is `browser.runtime.getURL("/lazy.js")` (or its minified equivalent) and nothing else (follow-up, see Implementation plan).
+   - The chunk must be self-contained: no further `import()` or shared chunk. Octohint's failure (RESULTS.md:72) was a transitive shared chunk (`assets/isArrayLike-....js`) not listed in WAR: "Denying load of chrome-extension://.../assets/....js. Resources must be listed in web_accessible_resources" under `use_dynamic_url: true` on Chromium 143. That also is Verified evidence that, on that Chromium, a content-script dynamic `import()` of a packaged file requires WAR. check-built must fail if `lazy.js` contains any `import(` or `import ` statement.
+4. **Other browsers (no support claimed).** WXT omits `use_dynamic_url` for Firefox and Safari targets (`internal/manifest.mjs:287`), consistent with it being a Chromium feature, but we have no evidence of WAR-loaded content-script chunks working in either, so they keep the current inline bootstrap (lazy execution only) and the lint continues to forbid WAR for them. Firefox and Safari behaviour: NOT_VERIFIED (CIB-62 and CIB-61 are the feasibility records).
+
+```mermaid
+flowchart LR
+  A["github.com page loads"] --> B["content.js bootstrap<br/>about 3.2 KB gz"]
+  B -->|"no intent"| C["nothing else fetched"]
+  B -->|"first modifier key or pointer over code"| D["import runtime.getURL lazy.js"]
+  D --> E["lazy.js from the extension package"]
+  E --> F["chunk runs in the isolated world"]
+```
+
+What bytes load when (Proposed; NOT_VERIFIED in a browser). The bootstrap is the only extension JS delivered on page load. `lazy.js` is requested only after a user-intent event on a supported file view, from the package, never from the network. The bootstrap size shown (about 3.2 KB gz, 3244 B) is the figure quoted by the coordinator for the current build, not re-measured here.
+
+## Threat model (this decision)
+```mermaid
+flowchart TB
+  subgraph PW["Page world (untrusted: GitHub JS, user content)"]
+    P["page scripts"]
+  end
+  subgraph IW["Isolated world (extension content script)"]
+    CS["bootstrap and lazy chunk"]
+  end
+  subgraph EXT["Extension package"]
+    WAR["lazy.js (the only WAR file)"]
+    PRIV["background, offscreen, shards, analyzer: NOT exposed"]
+  end
+  P -.->|"may request the WAR URL if it learns it"| WAR
+  CS -->|"import"| WAR
+  P -.-x|"no access"| PRIV
+```
+
+Trust boundaries (Proposed). The page world is untrusted and can reach `lazy.js` only through the WAR entry; it has no route to the background, the offscreen analyzer, the shard store or any other extension file. The content script in the isolated world is the only importer of the chunk. Dashed lines are things the page may attempt; the crossed edge is denied by the manifest.
+
+Threats and mitigations:
+- **T-L1 page reads the chunk.** Any github.com script that learns the URL can fetch `lazy.js` bytes. Mitigation: the chunk is public by construction. It must contain no tokens, no credentials, no repository or private source text, no semantic index or shard data, no analyzer, no endpoint addresses beyond what the manifest already states. Index and snapshot bytes arrive only by extension messaging, never inside the chunk. Enforced by `lintChunk` (no eval, fetch, postMessage, Node modules, TypeScript residue) plus the planned no-`import(` rule and the existing boundary scan; a check-built string scan for credential-like content is a follow-up.
+- **T-L2 fingerprinting by extension presence.** Without WAR a page cannot probe the extension. With a static WAR URL, a page that knows the extension id can probe `chrome-extension://<id>/lazy.js`. `use_dynamic_url: true` makes that URL a per-session dynamic id (Chrome docs, fetched 2026-12-03: "only allow resources to be accessed through a dynamic ID", regenerated on browser restart or extension reload), so the static probe fails. Residual: WXT dispatches a document CustomEvent whose name embeds the runtime id on every load and has no opt-out (accepted residual in `content.ts`, T11), so the extension id is already page-visible; the dynamic URL still prevents confirming the file, but the id itself is not hidden. This ADR does not claim fingerprint resistance. Whether `runtime.getURL` returns the dynamic URL under `use_dynamic_url`: the Chrome page does not say; NOT_VERIFIED (Q2).
+- **T-L3 forged messages and events.** The chunk has no transport yet (`unavailableClient`) and `lintChunk` forbids `postMessage`, so there is nothing for a page to forge a message to. The only page-influenced input is DOM events: `intent.ts` and `routeWatch.ts` have no `isTrusted` check (Verified by grep), so a page can dispatch synthetic key or pointer events and cause the chunk to load. Impact: loads public bytes earlier than necessary; no privilege gained. Hardening (reject `event.isTrusted === false`) is proposed as a follow-up with its own test, not done here. Forged-message negative tests for the future transport are NOT_RUN (no transport).
+- **T-L4 page CSP versus `import()` of a `chrome-extension://` URL.** GitHub's `script-src` observed on 2026-12-03 (`curl -sI https://github.com/Lightning-Dust-Mite/codebax-in-browser`, logged-out) is `github.githubassets.com 'sha256-...'` with `default-src 'none'`, `connect-src` an explicit list without `chrome-extension:`, and `worker-src` limited to github.com asset paths. That blocks page-world `<script src=chrome-extension://...>` and likely page-world `fetch` of the URL, which is helpful but is not relied on as a control (CSP can change, and other origins could be affected). Whether an isolated-world `import()` of the WAR URL is exempt from the page CSP is NOT_VERIFIED; that is the first thing the real-browser spike must establish, because a CSP block would make this mechanism unworkable. Extension pages keep the default MV3 CSP (no `content_security_policy` key, enforced by lint).
+- **T-L5 over-exposure by later changes.** A new WAR resource, a wildcard, an added match origin or `extension_ids` silently widens the exposure. Mitigation: exact-allowlist lint (below), so a widening needs a deliberate lint and ADR change.
+- **T-L6 remote code.** The chunk is a packaged file; the lint continues to ban `eval`, `new Function`, remote `import()` and network APIs in content bundles.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant B as Bootstrap (isolated world)
+  participant X as Extension package
+  participant C as lazy.js
+  U->>B: first modifier key or pointer over code
+  B->>B: runtime.getURL lazy.js
+  B->>X: import(url), allowed by WAR for github.com
+  X-->>B: lazy.js bytes
+  B->>C: evaluate, chunk starts itself
+  C-->>U: navigation on click (later tickets)
+```
+
+Load sequence (Proposed; NOT_VERIFIED). The chunk is requested once, after intent, through the WAR entry; evaluation starts the chunk itself because the IIFE exports nothing.
+
+## manifest-lint changes
+Today `lintManifest` rejects any `web_accessible_resources` (`manifest-lint.ts:87`). Replacement (Implemented in this PR, with tests): the key is on the top-level allowlist; WAR must be **absent or exactly** one entry whose keys are exactly `resources`, `matches`, `use_dynamic_url`, with `resources` equal to `["lazy.js"]`, `matches` equal to the single content-script match pattern `https://github.com/*`, and `use_dynamic_url` strictly `true`. Everything else fails closed: an empty array (still an error: it must be absent or the exact entry), an extra or wildcard resource, an extra match origin, `<all_urls>`, `extension_ids` (any value, including `"*"`), a missing or non-`true` `use_dynamic_url`, a second entry, a string entry (MV2 form). Existing rules are unchanged: `permissions` stays exactly `["offscreen"]` so `scripting` still fails, `host_permissions`, top-level key allowlist, content script shape, `externally_connectable` and CSP rules all remain. "Absent or exact" keeps CI green until the build actually emits the entry; making it required is the follow-up flip (below).
+
+## check-built and size changes (Proposed, not implemented here)
+When the config emits the WAR: (a) require `lazy.js` to exist and to be listed in the manifest WAR; (b) report bootstrap gz (gated at <= 5 KiB, unchanged) separately from deferred bytes (`lazy.js` gz, gated by the existing 50 KiB bootstrap + chunk budget and by the mobile <= 30 KiB initial target, which then counts only the bootstrap, so the mobile claim becomes measurable per initial JS); (c) the content script must contain no inlined chunk: its gz drops by the chunk size, and a regression test fails if `lazy.js` content reappears in `content.js`; (d) `lazy.js` must contain no `import(`/`import ` statements and passes `lintChunk`; (e) bundle inspection of the real build output replaces the current vacuity note in `size-gate.ts`. None of the existing gates is relaxed.
+
+## Implementation plan
+1. This PR: ADR plus the exact-allowlist lint and tests (Implemented). T11 in the threat model is amended to point here.
+2. Follow-up A (needs a build, admission): spike the load path in `chrome-mv3`: `wxt.config.ts` WAR entry (manifest hook, `use_dynamic_url: true` is also what WXT itself adds for generated WAR on non-Firefox/Safari), `content.ts` `import(browser.runtime.getURL("/lazy.js"))`, the lint rule for the single non-literal `import()`, check-built changes above, then flip WAR from "absent or exact" to "required and exact".
+3. Follow-up B: real-browser verification (headed Chromium): WAR load works from the isolated world on a real github.com file page; CSP does not block it; resource-exposure test (page `fetch` of the dynamic and the static URL, of `manifest.json`, `background.js`, `offscreen.html` all fail); `runtime.getURL` returns the dynamic URL; no request for `lazy.js` before intent; synthetic-event behaviour; network capture with zero non-allowlisted requests.
+4. Follow-up C: `isTrusted` check on intent events; credential-pattern scan of `lazy.js`.
+
+## What CI can and cannot verify
+CI (`.github/workflows/ci.yml`) runs lint, `tsc`, vitest and `pnpm build` (build plus manifest lint plus size gate) with no Playwright or Chromium step (Verified: no match in `.github/`). CI can therefore verify the manifest allowlist, bundle residue lint, size gates and, after follow-up A, that `lazy.js` is a separate file listed in WAR. It cannot verify any browser behaviour.
+
+## NOT_VERIFIED / NOT_RUN
+- Everything in a real browser: isolated-world `import()` of the WAR URL, page-CSP exemption, `use_dynamic_url` URL semantics, resource exposure, forged DOM events, headed functional run.
+- Build output: `wxt build`, bundle inspection and the 3244 B bootstrap figure were NOT_RUN in this PR (heavy admission refused: `REFUSE heavy ... swap I/O`); the config change that emits the WAR is deliberately not made.
+- Firefox and Safari behaviour; mobile (<= 30 KiB) measurement; forged-message tests (no transport exists).
+- Durable record of packet B.
+
+## Open questions
+- Q1: Where is the durable record of founder packet B? Not in `FOUNDER-DECISIONS-2026-12-03.md`. Add it, or cite its Jira comment.
+- Q2: Under `use_dynamic_url: true`, does `browser.runtime.getURL` in a content script return the dynamic URL, and does `import()` of it pass the WAR check? Octohint's failure (static-id chunk specifiers denied) suggests only getURL-derived URLs can work. Resolve in the spike.
+- Q3: Is an IIFE `lazy.js` evaluated via `import()` accepted as a module in the isolated world with WXT's `defineUnlistedScript` wrapper, and are its globals shared with the bootstrap? If not, a custom Vite ES-module chunk build is needed (more config).
+- Q4: Does the 50 KiB budget now mean the chunk alone, since it is delivered separately? Kept as bootstrap + chunk (stricter) until decided.
