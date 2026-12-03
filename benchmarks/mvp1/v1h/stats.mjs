@@ -2,6 +2,7 @@
 export const THRESHOLD_MS = 100;
 export const P99_MIN_N = 200;
 export const COLD_MIN_N = 40;
+export const COLD_MIN_DISTINCT_PAIRS = 30;
 export const TIMING_FIELD = "pointerdown_to_paint_ms"; // pointerdown event timeStamp -> two animation frames after the result is applied (NOT click-to-result)
 
 function assertSamples(values) {
@@ -50,7 +51,7 @@ export function summarizeGroups(items, keyFn, valueFn, thresholdMs = THRESHOLD_M
   return Object.fromEntries(Object.entries(groupBy(items, keyFn)).map(([k, g]) => [k, summarize(g.map(valueFn), thresholdMs, opts)]));
 }
 
-export const isValidMeasurement = (c) => Boolean(c) && !c.error && c.outcome === "ANSWERED" && c.correct === true && typeof c[TIMING_FIELD] === "number";
+export const isValidMeasurement = (c) => Boolean(c) && !c.error && c.outcome === "ANSWERED" && c.correct === true && Number.isFinite(c[TIMING_FIELD]) && c[TIMING_FIELD] >= 0;
 export const isAux = (c) => String(c?.case ?? "").startsWith("aux_");
 export const distinctPairs = (rows) => new Set(rows.map((c) => `${c.file_id}\u0000${c.token}`)).size;
 const DECOMP = ["input_delay_ms", "intent_ms", "lookup_start_ms", "lookup_ms", "scroll_ms", TIMING_FIELD];
@@ -67,14 +68,14 @@ export function summarizeAllClicks(clicks, thresholdMs = THRESHOLD_MS) {
   return {
     n: clicks.length, valid: valid.length, failed, p50: show(at(50)), p95: show(p95), max: show(max),
     over_threshold_including_failed: valid.filter((v) => v > thresholdMs).length + failed,
-    meets_p95_and_max: ranked.length === 0 ? null : failed === 0 && p95 <= thresholdMs && max <= thresholdMs,
-    note: "a failed, timed-out, wrong-line or refused click is counted as over the threshold",
+    observation_only_all_within_threshold: ranked.length === 0 ? null : failed === 0 && p95 <= thresholdMs && max <= thresholdMs,
+    note: "observation only, NOT a gate: mixes dependent warm repeats and ignores environment and min-n; a failed, timed-out, wrong-line or refused click is counted as over the threshold",
   };
 }
 
 // Analyse per-click records. Headline statistics use valid measurements only, but the gate (meets_*) is false when any headline click is not valid.
 // The gated group is the COLD one: the first click after every navigation (hard or soft). Warm repeats are dependent and are reported, never gated.
-export function analyzeClicks(clicks, { thresholdMs = THRESHOLD_MS, minCold = COLD_MIN_N } = {}) {
+export function analyzeClicks(clicks, { thresholdMs = THRESHOLD_MS, minCold = COLD_MIN_N, minDistinctPairs = COLD_MIN_DISTINCT_PAIRS, plannedCold = null } = {}) {
   const headline = clicks.filter((c) => !isAux(c));
   const aux = clicks.filter(isAux);
   const valid = headline.filter(isValidMeasurement);
@@ -96,6 +97,8 @@ export function analyzeClicks(clicks, { thresholdMs = THRESHOLD_MS, minCold = CO
     const d = describe(rows, { independent: true });
     const own = [...blockers];
     if (rows.length < minCold) own.push(`${label}: n=${rows.length} < min ${minCold}`);
+    if (d.distinct_file_token_pairs < minDistinctPairs) own.push(`${label}: ${d.distinct_file_token_pairs} distinct (file,token) pairs < min ${minDistinctPairs}`);
+    if (label === "cold" && plannedCold !== null && rows.length < plannedCold) own.push(`cold: ${rows.length} valid of ${plannedCold} planned cold samples (failed or skipped navigations and clicks count as lost)`);
     d.meets_p95_and_max = notValid > 0 ? false : own.length ? null : d.meets_p95_and_max;
     d.gate_blockers = own;
     return d;
@@ -105,6 +108,8 @@ export function analyzeClicks(clicks, { thresholdMs = THRESHOLD_MS, minCold = CO
     not_valid_breakdown: Object.fromEntries(Object.entries(groupBy(headline.filter((c) => !isValidMeasurement(c)), reason)).map(([k, g]) => [k, g.length])),
     gate: {
       criterion: `P95 and max <= ${thresholdMs} ms on the COLD group (first click after each navigation); null = not decidable, false = failed or invalid clicks present`,
+      cold_planned: plannedCold,
+      cold_attempted: headline.filter((c) => c.first_click_after_navigation).length,
       cold_first_click_after_navigation: gateOf(cold, "cold"),
       cold_after_sw_idle_variant_A: coldSw.length ? gateOf(coldSw, "sw-woke") : null,
       blockers,
