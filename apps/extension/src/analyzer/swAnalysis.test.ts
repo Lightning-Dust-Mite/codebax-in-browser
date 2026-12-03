@@ -252,7 +252,7 @@ describe("createAnalysis chooses the analyzer by the job's language", () => {
     });
     expect(h.calls[0]).toMatchObject({ language: "python" });
     expect(h.calls[0]?.key.analyzer).toEqual(PY_ANALYZER);
-    expect(h.put.mock.calls[0]?.[0]).toEqual(h.calls[0]?.key);
+    expect(h.put).toHaveBeenCalledWith(h.calls[0]?.key, expect.any(Map));
   });
 
   it("keys a TypeScript job with TS_ANALYZER, different from the Python key for the same snapshot", async () => {
