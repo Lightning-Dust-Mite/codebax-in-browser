@@ -15,7 +15,7 @@ import {
 
 const MIB = 1024 * 1024;
 const BUDGET = 256 * MIB;
-const sha = (n: number): string => n.toString(16).padStart(40, "0");
+const sha = (n: number): string => n.toString(16).padEnd(40, "0");
 
 function entry(n: number, over: Partial<StoreEntry> = {}, keyOver: Partial<SnapshotKey> = {}): StoreEntry {
   const key: SnapshotKey = {
@@ -108,7 +108,7 @@ describe("formatBytes", () => {
 
 describe("shortSha, clip, groupByRepository", () => {
   it("shortens to 7 characters and bounds long strings with an ellipsis", () => {
-    expect(shortSha(sha(255))).toBe("0000000");
+    expect(shortSha(sha(255))).toBe("ff00000");
     expect(clip("abc", 5)).toBe("abc");
     expect(clip("abcdef", 5)).toBe("abcde…");
   });
@@ -128,7 +128,7 @@ describe("renderOptions: listing", () => {
     const c = renderOptions(root, s.deps);
     await c.idle();
     expect(root.textContent).toContain("2 snapshots in 2 repositories: 4.0 MiB of 256.0 MiB (1.6%)");
-    expect(items(root)).toEqual(["0000002 · ts 1.2.3 · 1 shard · 3.0 MiB", "0000001 · ts 1.2.3 · 3 shards · 1.0 MiB"]);
+    expect(items(root)).toEqual(["2000000 · ts 1.2.3 · 1 shard · 3.0 MiB", "1000000 · ts 1.2.3 · 3 shards · 1.0 MiB"]);
     expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Repository 100", "Repository 7"]);
     expect(root.querySelector("progress")?.value).toBeCloseTo(1.56, 1);
   });
@@ -188,7 +188,7 @@ describe("renderOptions: clearing", () => {
     await click(root, c, "Clear this repository"); // the first group is repository 100
     expect(s.calls.deleteRepository).toEqual([100]);
     expect(s.calls.deleteAll).toBe(0);
-    expect(items(root)).toEqual(["0000001 · ts 1.2.3 · 3 shards · 1.0 MiB"]);
+    expect(items(root)).toEqual(["1000000 · ts 1.2.3 · 3 shards · 1.0 MiB"]);
     expect(alertText(root)).toBeNull();
   });
 

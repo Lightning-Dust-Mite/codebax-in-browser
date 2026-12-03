@@ -13,7 +13,7 @@ const BUDGET = 64 * 1024 * 1024;
 const keyOf = (n: number, over: Partial<SnapshotKey> = {}): SnapshotKey => ({
   host: "github.com",
   repoId: 100,
-  sha: n.toString(16).padStart(40, "0"),
+  sha: n.toString(16).padEnd(40, "0"),
   configFingerprint: "cfg-1",
   analyzer: { id: "ts", version: "1.0.0" },
   schemaVersion: 1,
@@ -73,7 +73,7 @@ describe("options page over the real shard store", () => {
     await renderOptions(root, deps()).idle();
     expect(root.textContent).toContain("2 snapshots in 2 repositories: 600 B of 64.0 MiB");
     expect(items(root).sort()).toEqual(
-      ["0000001 · ts 1.0.0 · 2 shards · 200 B", "0000002 · ts 1.0.0 · 2 shards · 400 B"].sort(),
+      ["1000000 · ts 1.0.0 · 2 shards · 200 B", "2000000 · ts 1.0.0 · 2 shards · 400 B"].sort(),
     );
   });
 
