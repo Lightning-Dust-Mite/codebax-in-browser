@@ -24,7 +24,7 @@ export type AnalyzeRequest = {
   cancel?: CancellationToken;
 };
 
-export type PartialReason = "input-incomplete" | "index-partial";
+export type PartialReason = "input-incomplete" | "index-partial" | "files-skipped";
 
 export type AnalyzeVerdict =
   | { status: "unavailable"; reason: "unsupported-language" | "analyzer-error" }
@@ -53,6 +53,8 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
     const reasons: PartialReason[] = [];
     if (!request.inputComplete) reasons.push("input-incomplete");
     if (out.status === "partial") reasons.push("index-partial");
+    // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
+    if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
     if (reasons.length === 0)
       return { status: "complete", cacheable: true, shards: out.shards, coverage: out.coverage };
     return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage };
@@ -86,12 +88,8 @@ export function answerDefinition(verdict: AnalyzeVerdict, path: string, line: nu
   if (verdict.status === "unavailable") return { kind: "unavailable", reason: verdict.reason };
   if (verdict.status === "cancelled") return { kind: "incomplete" };
   const bytes = verdict.shards.get(path);
-  if (bytes === undefined) {
-    // No shard for this file: a miss only when the indexer skipped nothing, otherwise this file may be one it skipped.
-    return verdict.status === "complete" && verdict.coverage.files.skipped === 0
-      ? { kind: "not-found" }
-      : { kind: "incomplete" };
-  }
+  // No shard for this file: a complete verdict skipped nothing, so the file is genuinely absent.
+  if (bytes === undefined) return verdict.status === "complete" ? { kind: "not-found" } : { kind: "incomplete" };
   const decoded = decodeShard(bytes, path);
   if (!decoded.ok) return { kind: "incomplete" }; // a shard that does not decode proves nothing
   const hit = lookup(decoded.shard, line, col);
