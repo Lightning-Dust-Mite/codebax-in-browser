@@ -110,3 +110,48 @@ describe("limits", () => {
     expect(p.configsDropped).toBe(5);
   });
 });
+
+describe("spec bounds before TypeScript compiles them", () => {
+  const chain = (n: number, tail: string) => `${"**/".repeat(n)}${tail}`;
+  const spaced = (n: number, tail: string) => `${Array.from({ length: n }, (_, i) => `d${i}`).join("/**/")}/**/${tail}`;
+  it("collapses adjacent ** without changing meaning: 20 of them parse instantly and the config is not partial", () => {
+    const t = performance.now();
+    const c = plan({
+      "tsconfig.json": JSON.stringify({ include: [chain(20, "nomatch.ts"), "**/*.ts"], exclude: [chain(20, "zz")] }),
+      "a.ts": "",
+    }).configs[0];
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(c?.partialReasons).toEqual([]);
+    expect(c?.rootNames).toEqual(["/a.ts"]);
+  });
+  it("refuses an include or exclude with more than 3 ** (20 separated ones) in under 100 ms, partial and owning nothing", () => {
+    for (const cfg of [
+      { include: [spaced(20, "nomatch.ts")], exclude: [spaced(20, "zz")] },
+      { include: ["**/*.ts"], exclude: [spaced(20, "zz")] },
+      { include: ["a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b"] },
+    ]) {
+      const t = performance.now();
+      const c = plan({ "tsconfig.json": JSON.stringify(cfg), "a.ts": "" }).configs[0];
+      expect(performance.now() - t).toBeLessThan(100);
+      expect(c?.partialReasons).toContain("pattern-limit");
+      expect(c?.rootNames).toEqual([]);
+    }
+  });
+  it("refuses the same specs when they sit in a relative base config", () => {
+    const t = performance.now();
+    const p = plan({
+      "base.json": JSON.stringify({ include: [spaced(20, "nomatch.ts")] }),
+      "mid.json": '{"extends":"./base.json"}',
+      "tsconfig.json": '{"extends":"./mid"}',
+      "a.ts": "",
+    });
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(p.configs[0]?.partialReasons).toContain("pattern-limit");
+    expect(p.inferred).toEqual(["a.ts"]);
+  });
+  it("stops discovering configs when asked to", () => {
+    const files = { "a/tsconfig.json": "{}", "b/tsconfig.json": "{}" };
+    const p = planProjects(createSnapshotVfs(snapshotOf(files), loadLibFiles()), undefined, () => true);
+    expect(p.configs).toEqual([]);
+  });
+});

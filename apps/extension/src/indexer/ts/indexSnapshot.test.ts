@@ -342,6 +342,20 @@ describe("hostile inputs do not abort the job", () => {
     const out = indexSnapshot(files, { libFiles, inferredLib: SMALL_LIB });
     expect(out.coverage.files.skippedByReason).toEqual({ "too-large": 1 });
   });
+  it("returns partial, not complete, when a config's patterns were refused", () => {
+    const include = Array.from({ length: 20 }, (_, i) => `a${i}`).join("/**/");
+    const t = performance.now();
+    const r = indexSnapshot(
+      snapshotOf({ "tsconfig.json": JSON.stringify({ include: [`**/${include}/**/x.ts`] }), "a.ts": "export {};\n" }),
+      {
+        libFiles,
+        inferredLib: SMALL_LIB,
+      },
+    );
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(r.status).toBe("partial");
+    expect(r.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
+  });
   it("reports the limits block", () => {
     expect(run({ "a.ts": "export {};\n" }).coverage.limits).toEqual({
       configsDropped: 0,
@@ -368,7 +382,7 @@ describe("failures inside the compiler", () => {
       throw new RangeError("boom");
     };
     const out = indexSnapshot(files, opts);
-    expect(out.status).toBe("complete");
+    expect(out.status).toBe("partial");
     expect(out.coverage.limits.programsFailed).toBe(1);
     expect(out.coverage.files.skippedByReason).toEqual({ "program-error": 2 });
     expect(out.coverage.files.indexed).toBe(0);
