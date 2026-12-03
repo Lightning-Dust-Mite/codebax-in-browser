@@ -26,7 +26,12 @@ export type ProjectPlan = {
   /** Sorted source files no config owns. */
   inferred: string[];
   inferredOptions: ts.CompilerOptions;
+  /** Configs found but not parsed because the count exceeded MAX_CONFIGS (their files fall to the inferred project). */
+  configsDropped: number;
 };
+
+/** Most configs one snapshot may bring into play; the rest are counted, not parsed. */
+export const MAX_CONFIGS = 200;
 
 /** Lib files the inferred project asks for unless the caller overrides them: modern ECMAScript and the DOM. */
 export const DEFAULT_INFERRED_LIB: readonly string[] = ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"];
@@ -114,7 +119,9 @@ function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
   const json = read.config as RawConfig;
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
   const dir = `/${dirOf(key)}`.replace(/\/$/, "") || "/";
+  const limitsBefore = vfs.patternLimitHits();
   const parsed = ts.parseJsonConfigFileContent(json, vfs.parseHost, dir, undefined, abs);
+  if (vfs.patternLimitHits() > limitsBefore) reasons.push("pattern-limit");
   for (const d of parsed.errors) {
     if (d.code === 18003) continue; // "no inputs were found": an empty project, not a partial one
     reasons.push(`diagnostic:TS${d.code}`);
@@ -122,8 +129,8 @@ function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
   const references: string[] = [];
   for (const ref of parsed.projectReferences ?? []) {
     const p = ref.path.replace(/^\/+/, "");
-    if (vfs.paths.includes(p)) references.push(p);
-    else if (vfs.paths.includes(`${p}/tsconfig.json`)) references.push(`${p}/tsconfig.json`);
+    if (vfs.has(p)) references.push(p);
+    else if (vfs.has(`${p}/tsconfig.json`)) references.push(`${p}/tsconfig.json`);
     else reasons.push(`reference-missing:${ref.path}`);
   }
   const rootNames = parsed.fileNames.filter((f) => SOURCE_EXTENSION.test(f));
@@ -154,10 +161,15 @@ export function planProjects(vfs: SnapshotVfs, inferredLib: readonly string[] = 
   }
   const seen = new Set<string>();
   const projects = new Map<string, ConfigProject>();
-  while (queue.length > 0) {
-    const key = queue.shift() as string;
+  let configsDropped = 0;
+  for (let qi = 0; qi < queue.length; qi++) {
+    const key = queue[qi] as string;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (projects.size >= MAX_CONFIGS) {
+      configsDropped++;
+      continue;
+    }
     const { project, references } = parseConfig(vfs, key);
     projects.set(key, project);
     queue.push(...references);
@@ -175,5 +187,5 @@ export function planProjects(vfs: SnapshotVfs, inferredLib: readonly string[] = 
     }
   }
   const inferred = vfs.paths.filter((p) => SOURCE_EXTENSION.test(p) && !owner.has(p));
-  return { configs, owner, inferred, inferredOptions: inferredOptions(inferredLib) };
+  return { configs, owner, inferred, inferredOptions: inferredOptions(inferredLib), configsDropped };
 }
