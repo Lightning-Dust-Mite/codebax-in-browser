@@ -102,7 +102,7 @@ so they say nothing final about the product's accuracy or coverage.
 ## Negative tests through the bundled engine
 
 Through the engine's own file system object (not the unit-tested class in isolation), using `Uri` objects built by the bundle's own `resolvePaths`:
-`/etc/passwd`, `/repo/../etc/passwd`, `/typeshed/stdlib/../../etc/passwd`, `/typeshed/third-party`, `/tmp` and `/home/user/.ssh/id_rsa` all report
+`/etc/passwd`, `/repo/../etc/passwd`, `/typeshed/stdlib/../../etc/passwd`, `/typeshed/third-party`, `/tmp` and `/srv/private/key` all report
 `existsSync` false, `readFileSync` and `statSync` throw "doesn't exist", and `readdirSync` returns an empty list; the `..` variants normalise to `/etc/passwd` and are
 refused the same way. As positive controls, `/repo/py/app.py` and `/typeshed/stdlib/builtins.pyi` exist. `writeFileSync` (inside `/repo` and outside), `mkdirSync`,
 `unlinkSync`, `rmdirSync`, `copyFileSync` and `chdir` all throw "the snapshot file system is read-only". Not tested here: symlinks and non-`file` URI schemes through

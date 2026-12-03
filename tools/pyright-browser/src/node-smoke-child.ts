@@ -267,7 +267,7 @@ try {
     "/typeshed/stdlib/../../etc/passwd",
     "/typeshed/third-party",
     "/tmp",
-    "/home/user/.ssh/id_rsa",
+    "/srv/private/key",
   ];
   for (const p of outsidePaths) {
     const u = probe(p);
