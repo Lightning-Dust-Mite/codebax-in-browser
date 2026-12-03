@@ -611,3 +611,34 @@ describe("PyAnalyzer buffer ownership", () => {
     expect(workers[0]?.posted[0]?.transfer).toContain(own.buffer);
   });
 });
+
+describe("PyAnalyzer busy precedence and aborted replies", () => {
+  it.each([
+    ["an invalid key", snapshot({ "../x.py": [1] })],
+    ["an empty snapshot", new Map<string, Uint8Array>()],
+  ])("answers busy, not files-unavailable, for %s while a job is in flight", async (_n, files) => {
+    const { analyzer, workers } = setup();
+    const first = analyzer.analyze("job-00001", request());
+    expect(await analyzer.analyze("job-00002", request(files))).toEqual(unavailable("busy"));
+    workers[0]?.emit(reply(workers[0].token));
+    expect((await first).status).toBe("complete");
+  });
+
+  it("accepts a new job once the previous one has settled", async () => {
+    const { analyzer, workers } = setup();
+    const first = analyzer.analyze("job-00001", request());
+    workers[0]?.emit(reply(workers[0].token));
+    await first;
+    expect(await analyzer.analyze("job-00002", request(snapshot({ "../x.py": [1] })))).toEqual(
+      unavailable("files-unavailable"),
+    );
+  });
+
+  it("answers analyzer-error for an aborted partial reply that does not account for every file", async () => {
+    const aborted: PyCoverage = {
+      ...cov(1, 0),
+      limits: { filesDropped: 0, totalStepsExhausted: false, aborted: true },
+    };
+    expect(await answer("partial", shardsOf("a.py"), aborted)).toEqual(unavailable("analyzer-error"));
+  });
+});
