@@ -1,18 +1,33 @@
 import fcntl
 import json
 import os
+import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
 from campaign_resume import (
+    EXIT_DUPLICATE,
+    EXIT_ORPHANED,
+    EXIT_OTHER_WAITER,
+    EXIT_STOP,
+    EXIT_TIMEOUT,
+    EXIT_UNKNOWN_JOB,
     LSOF_FAILED,
     MAX_CONSECUTIVE_FAILURES,
     MAX_PER_DAY,
     MIN_GAP_S,
     Ledger,
+    await_marker,
+    consume,
     decide,
+    job_status,
+    list_jobs,
     main,
+    pid_alive,
+    read_job,
+    register_job,
     resume_prompt,
     run,
     session_alive_in,
@@ -111,6 +126,185 @@ class RunMarked(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(main(["x", "run-marked", tmp, "id", "true"]), 2)
             self.assertFalse((Path(tmp) / ".claude").exists())
+
+
+def dead_pid() -> int:
+    p = subprocess.Popen(["true"])
+    p.wait()
+    return p.pid
+
+
+class JobRegistry(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def statuses(self) -> dict[str, str]:
+        return {r["id"]: r["status"] for r in list_jobs(self.root)}
+
+    def test_duplicate_registration_returns_the_first_record(self) -> None:
+        first, created1 = register_job(self.root, "bench-1", pid=os.getpid(), ticket="CIB-1", now=1.0)
+        second, created2 = register_job(self.root, "bench-1", pid=999999, ticket="CIB-2", now=2.0)
+        self.assertEqual((created1, created2), (True, False))
+        self.assertEqual(second, first)
+        self.assertEqual(read_job(self.root, "bench-1"), first)
+        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "jobs").iterdir()), ["bench-1.json"])  # no temp left
+
+    def test_unsafe_id_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            register_job(self.root, "../x", pid=1)
+
+    def test_concurrent_registration_creates_exactly_one(self) -> None:
+        barrier = threading.Barrier(16)
+        results: list[bool] = []
+
+        def go(i: int) -> None:
+            barrier.wait()
+            results.append(register_job(self.root, "race", pid=os.getpid(), owner=f"w{i}")[1])
+
+        threads = [threading.Thread(target=go, args=(i,)) for i in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results.count(True), 1)
+        self.assertEqual(len(results), 16)
+        job = read_job(self.root, "race")
+        assert job is not None
+        self.assertEqual(sum(1 for _ in (self.root / ".claude" / "jobs").iterdir()), 1)
+
+    def test_orphan_detection_in_both_directions(self) -> None:
+        register_job(self.root, "live", pid=os.getpid())
+        register_job(self.root, "gone", pid=dead_pid())
+        register_job(self.root, "done", pid=dead_pid())
+        write_marker(self.root, "done", 0)
+        write_marker(self.root, "stray", 0)  # marker with no registered job
+        self.assertEqual(self.statuses(), {"live": "RUNNING", "gone": "ORPHANED_PRODUCER", "done": "DONE", "stray": "ORPHANED_MARKER"})
+        self.assertEqual(main(["x", "jobs", str(self.root)]), 1)  # non-zero while anything is orphaned
+
+    def test_overdue_job_is_flagged(self) -> None:
+        register_job(self.root, "slow", pid=os.getpid(), timeout_s=10, now=100.0)
+        self.assertEqual(job_status(self.root, "slow", now=105.0), "RUNNING")
+        self.assertEqual(job_status(self.root, "slow", now=111.0), "OVERDUE")
+
+    def test_consume_twice_is_a_noop_and_cleans_up(self) -> None:
+        register_job(self.root, "j", pid=dead_pid())
+        write_marker(self.root, "j", 0)
+        self.assertTrue(consume(self.root, "j"))
+        self.assertFalse(consume(self.root, "j"))
+        self.assertTrue((self.root / ".claude" / "completions" / "processed" / "j.json").exists())
+        self.assertEqual(list_jobs(self.root), [])
+        self.assertEqual(list((self.root / ".claude" / "jobs").iterdir()), [])
+
+    def test_run_marked_registers_and_refuses_a_duplicate(self) -> None:
+        self.assertEqual(main(["x", "run-marked", str(self.root), "dup", "--", "true"]), 0)
+        self.assertEqual(self.statuses(), {"dup": "DONE"})
+        self.assertEqual(main(["x", "run-marked", str(self.root), "dup", "--", "true"]), EXIT_DUPLICATE)
+        register_job(self.root, "held", pid=os.getpid())
+        self.assertEqual(main(["x", "run-marked", str(self.root), "held", "--", "true"]), EXIT_DUPLICATE)
+        self.assertFalse((self.root / ".claude" / "completions" / "held.json").exists())
+
+    def test_marker_write_leaves_no_temp_file(self) -> None:
+        write_marker(self.root, "m", 0)
+        self.assertEqual([p.name for p in (self.root / ".claude" / "completions").iterdir()], ["m.json"])
+
+    def test_pid_alive(self) -> None:
+        self.assertTrue(pid_alive(os.getpid()))
+        self.assertFalse(pid_alive(dead_pid()))
+        self.assertFalse(pid_alive(0))
+
+
+class Await(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.slept: list[float] = []
+        self.now = 0.0
+
+    def sleep(self, s: float) -> None:
+        self.slept.append(s)
+        self.now += s
+
+    def wait(self, job: str, timeout: float = 5.0) -> int:
+        return await_marker(self.root, job, timeout, poll_s=1.0, sleep=self.sleep, clock=lambda: self.now)
+
+    def test_returns_immediately_when_the_marker_exists(self) -> None:
+        write_marker(self.root, "j", 0)
+        self.assertEqual(self.wait("j"), 0)
+        self.assertEqual(self.slept, [])
+
+    def test_hard_timeout(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        self.assertEqual(self.wait("j", timeout=3.0), EXIT_TIMEOUT)
+        self.assertEqual(sum(self.slept), 3.0)
+
+    def test_marker_appearing_while_waiting_ends_the_wait(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        orig = self.sleep
+
+        def sleep_then_mark(s: float) -> None:
+            orig(s)
+            if len(self.slept) == 2:
+                write_marker(self.root, "j", 0)
+
+        code = await_marker(self.root, "j", 50, poll_s=1.0, sleep=sleep_then_mark, clock=lambda: self.now)
+        self.assertEqual((code, len(self.slept)), (0, 2))
+
+    def test_stop_file_ends_the_wait(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        orig = self.sleep
+
+        def sleep_then_stop(s: float) -> None:
+            orig(s)
+            (self.root / "STOP").write_text("")
+
+        self.assertEqual(await_marker(self.root, "j", 50, sleep=sleep_then_stop, clock=lambda: self.now), EXIT_STOP)
+        self.assertEqual(len(self.slept), 1)
+
+    def test_stop_before_start_waits_for_nothing(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        (self.root / "STOP").write_text("")
+        self.assertEqual(self.wait("j"), EXIT_STOP)
+        self.assertEqual(self.slept, [])
+
+    def test_orphaned_producer_and_unknown_job_are_not_waited_on(self) -> None:
+        register_job(self.root, "gone", pid=dead_pid())
+        self.assertEqual(self.wait("gone"), EXIT_ORPHANED)
+        self.assertEqual(self.wait("never-registered"), EXIT_UNKNOWN_JOB)
+        self.assertEqual(self.slept, [])
+
+    def test_producer_dying_mid_wait_is_detected(self) -> None:
+        p = subprocess.Popen(["sleep", "30"])
+        register_job(self.root, "j", pid=p.pid)
+        orig = self.sleep
+
+        def sleep_then_die(s: float) -> None:
+            orig(s)
+            p.kill()
+            p.wait()
+
+        self.assertEqual(await_marker(self.root, "j", 50, sleep=sleep_then_die, clock=lambda: self.now), EXIT_ORPHANED)
+
+    def test_second_waiter_is_refused_while_the_first_holds_the_lock(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        lock_path = self.root / ".claude" / "jobs" / "j.wait"
+        with lock_path.open("a+") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(self.wait("j"), EXIT_OTHER_WAITER)
+
+    def test_stale_lock_file_from_a_dead_waiter_does_not_block(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        (self.root / ".claude" / "jobs" / "j.wait").write_text(str(dead_pid()))
+        self.assertEqual(self.wait("j", timeout=2.0), EXIT_TIMEOUT)  # got past the lock, then timed out normally
+
+    def test_cli_await_reports_exit_code(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        write_marker(self.root, "j", 0)
+        self.assertEqual(main(["x", "await", str(self.root), "j", "--timeout", "1"]), 0)
+        self.assertEqual(main(["x", "await", str(self.root), "nope", "--timeout", "1"]), EXIT_UNKNOWN_JOB)
+        self.assertEqual(main(["x", "consume", str(self.root), "j"]), 0)
 
 
 class EndToEnd(unittest.TestCase):
