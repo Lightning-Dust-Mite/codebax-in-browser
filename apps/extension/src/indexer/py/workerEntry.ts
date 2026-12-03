@@ -8,6 +8,12 @@
 //    settles the job as `unavailable`; the worker is never answered with a made-up reply. The overlay's own RangeError propagates.
 //  - a failed `load` is remembered: `load` is not retried, and every later message rethrows that same error (deterministic; the
 //    runner drops the worker after the first error anyway and the next job respawns a fresh one).
+//  - per-path checks only: case-only collisions and NFC-equivalent keys are enforced by the overlay's validateSnapshotKeys
+//    (tools/pyright-browser/overlay/codebaxEngine.ts:139, a RangeError that propagates) and by the driver before it spawns a job.
+//  - `PyWorkerScope` is a structural slice. Whether the real DedicatedWorkerGlobalScope is assignable under strictFunctionTypes is
+//    NOT_VERIFIED here (no webworker lib in this project's tsconfig); the entrypoint PR must adapt it with a typed adapter or cast.
+//  - an engine instance is rebuilt per request in a long-lived worker and nothing disposes the previous Program: memory growth is
+//    unmeasured and must be measured before wiring (hosted chrome-e2e informational heap).
 
 import { isSafePath, LIMITS } from "../../analyzer/protocol";
 import type { CodebaxOccurrencesSource } from "./navAdapter";

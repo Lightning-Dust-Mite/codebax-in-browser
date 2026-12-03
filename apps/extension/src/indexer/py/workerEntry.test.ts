@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { LIMITS } from "../../analyzer/protocol";
 import type { NavOccurrenceLike } from "./navAdapter";
 import { type PyWorkerGlobals, type PyWorkerScope, startPyWorker } from "./workerEntry";
-import { LIMITS } from "../../analyzer/protocol";
 import { parsePyWorkerReply } from "./workerRunner";
 
 const enc = new TextEncoder();
