@@ -350,3 +350,100 @@ Three different "back"s exist and are kept separate so nothing is hijacked:
 | Restore finds the origin line missing (file changed, e.g. branch URL) | Land on the nearest line number, footer note, no selection restore. |
 | Navigation API absent | No stack, no sheet; dormant. |
 | Chunk reloaded (extension update) during use | Stack lost; the page is unaffected. |
+
+---
+
+## 5. Accessibility (CIB-71)
+
+Target: **WCAG 2.2 Level AA** for the extension-owned UI (toggle, chip, highlight, tooltip, sheet). GitHub's own page is out of scope (we do not own it); our additions must not make it worse (no focus theft, no obscured focus, no new keyboard trap). Real assistive-technology behaviour is NOT_VERIFIED throughout.
+
+### 5.1 Targets, text and contrast
+
+- **AX-1 Target size:** every interactive control in the host is >= **44 x 44 pt** (iOS convention) / **48 x 48 dp** (Android), implemented as 48 x 48 CSS px minimum with >= 8 CSS px between adjacent targets. This is stricter than WCAG 2.5.8 (24 CSS px), deliberately. The grab handle hit area is 48 x 24 and is accompanied by 48 px buttons.
+- **AX-2 Contrast:** text >= 4.5:1, large text and UI component boundaries/icons >= 3:1 (1.4.3, 1.4.11), in light, dark and forced-colors. Colours are CSS custom properties in the shadow root; `forced-colors: active` uses system colours (`CanvasText`, `Canvas`, `Highlight`, `LinkText`) and borders instead of fills so state remains visible.
+- **AX-3 Theme source:** `prefers-color-scheme` and `forced-colors` only. Reading GitHub's own theme attribute would extend the "nothing else in the page is read" contract (fixtures README) and is open question Q-6; until decided, a mismatch between OS theme and the GitHub theme is possible (NOT_VERIFIED, cosmetic).
+- **AX-4 Larger text / dynamic type:** all sizes in `rem`/`em`; no fixed `height` on text containers (use `min-height`); body text base `1rem`, `line-height >= 1.5`. As progressive enhancement the base font may use the platform text-style keyword (`font: -apple-system-body`) so iOS text-size settings are honoured; whether it behaves as expected in an extension shadow root on iOS/iPadOS is NOT_VERIFIED, and Android font scale and browser "text zoom" are tested by protocol D-7. Layout must pass at **200% text** and **320 CSS px width reflow** without horizontal scrolling inside the sheet (1.4.4, 1.4.10; CIB-71 "no horizontal scroll regressions at large text"). Code-line context rows wrap (`white-space: pre-wrap; overflow-wrap: anywhere`) because they are a **display copy**; the source view itself is never re-wrapped (OF-1).
+- **AX-5 Text spacing:** the sheet tolerates user-overridden line height 1.5, paragraph/letter/word spacing (1.4.12) without clipping.
+- **AX-6 Orientation:** no orientation lock (1.3.4); portrait and landscape layouts per 2.2.
+- **AX-7 Motion:** every transition is gated by `prefers-reduced-motion`; no flashing; no looping animation at all, so there is nothing to pause (2.2.2).
+
+### 5.2 Focus order, roles and labels
+
+| Element | Role / label | Notes |
+|---|---|---|
+| Host container | `role="region"` `aria-label="Code navigation"` (the toggle and chip live here; present only when mounted) | one landmark, never `main` |
+| Navigate toggle | `<button aria-pressed>` "Navigate" (visible text; the accessible name contains the visible label, 2.5.3) | focusable, tab order: after the sheet if open, else last in the host |
+| Selection chip | `<button>` "Navigate to <token>" | appears only on a real selection; **does not take focus** on appearance (3.2.1/3.2.2: no context change on focus) |
+| Sheet | `role="dialog"`, `aria-labelledby` = title, `aria-modal` per SH-2 | title is `tabindex="-1"` and receives focus on open |
+| Banner | inside the title region; `data-state` per 3.4; text **is** the state name, not colour | |
+| Action list | `role="list"` of buttons (actions) or `role="listbox"` only if arrow-key navigation is implemented; MVP: plain buttons in DOM order | each row a `<button>` with name "Go to Definition, `path` line N" |
+| Group header | `<button aria-expanded aria-controls>` named "`path`, N usages" | |
+| Usage row | `<button>` named "`path` line N: `context`" (context truncated to 120 characters for the name; full text in the visible content) | |
+| Detent controls | buttons "Expand", "Collapse", "Close" | with `aria-expanded`-like state expressed in the title text: "Half height" (no custom roles) |
+| Live region | one `aria-live="polite"` `aria-atomic="true"` status element in the host | see 5.3 |
+
+- **AX-8 Focus on open:** when the sheet opens (any route) focus moves to the sheet title (`tabindex=-1`). Not moved earlier, not stolen on `loading -> result` transitions (updates are announced, 5.3).
+- **AX-9 Focus return:** on close, focus returns to the element focused before open if it is still connected, else to the Navigate toggle, else is left (never forced into the page's code). Route-B chip origin: return to the previously focused element or nothing.
+- **AX-10 Focus order** inside the sheet: title, state banner (not focusable), primary action, other actions, list (groups then rows), "Show 20 more", header buttons last? **No**: header buttons are first in DOM order after the title (Expand/Collapse/Close) so keyboard and switch users reach Close in <= 3 Tab presses; this is the DOM order, and visual order follows it (2.4.3).
+- **AX-11 Focus not obscured (2.4.11):** when the sheet is at `half`/`full` over the viewport and focus returns to a page control, the page control must not be hidden entirely behind the sheet: on focus of any page element the sheet, if open and non-modal, collapses to `peek` if the focused element's rect intersects it (a `focusin` listener on `document`, present only while the sheet is open). NOT_VERIFIED on real pages.
+- **AX-12 Trap rules:** modal state (`full`) traps Tab within the sheet and `Esc` always closes (2.1.2: never a trap). At `peek`/`half` there is no trap.
+- **AX-13 Pointer gestures (2.5.1, 2.5.7):** every drag has a button alternative; pointer cancellation (2.5.2): actions fire on `pointerup`/`click`, abortable by moving off the control; `down` events never trigger an action (our Route A tap activates on `pointerup` only).
+- **AX-14 Status:** see 5.3. `aria-modal` support in VoiceOver/TalkBack is NOT_VERIFIED; if unreliable, `full` falls back to non-modal with the same focus order and the page remains reachable.
+
+### 5.3 Screen-reader behaviour (VoiceOver, TalkBack): spec only, NOT_VERIFIED
+
+- **Announcements** (single polite live region; text replaced, not appended, to avoid chatter): `loading`: "Looking up `token`"; `resolved`: "Definition: `file`, line N"; `ambiguous`: "N declarations found"; usages: "N usages shown, M more available" (N exact only when known); `partial`: "Partial results"; `stale`: "Results are for another version"; `unresolved`: "Can't resolve `token`. Not defined in this repository"; `external`: "External symbol"; `unindexed`: "This version isn't indexed"; `unavailable`: "Navigation isn't available". On navigating to a target: "Moved to `file`, line N" announced after scroll, before highlight.
+- **Activation without a pointer-event tap.** VoiceOver's and TalkBack's double-tap activation delivers a synthesized click, and the exact event sequence is **NOT_VERIFIED**. SPEC: in Navigate mode the extension also listens for `click` (capture, passive) and activates when a click arrives **without a preceding qualifying `pointerdown`/`pointerup` pair of ours** and the click target/caret passes conditions 2-5 of 1.4 (so a normal finger tap is not handled twice). A screen-reader user can also use the Route-B path: select a word with the screen reader's text selection, then the chip (a real button) is reachable. These two paths are the minimum a screen-reader user has to Navigate; if neither works on a device, the real-device protocol (D-8) records FAIL and the finding goes to the ticket.
+- Code is announced by the browser from GitHub's DOM, not by us.
+
+### 5.4 Reduced motion, high contrast, voice and switch
+
+Reduced motion (AX-7); forced-colors (AX-2); no timing-dependent interaction other than the 8 s load bound, which ends in a stated state (2.2.1 is not triggered because the user gets the `unavailable` state and "Try again"); Voice Control / Switch Control: all actions are buttons with visible text equal to the accessible name (2.5.3).
+
+### 5.5 Keyboard (iPad hardware keyboard, desktop)
+
+Only keys that cannot collide with GitHub's single-key shortcuts or the OS are used, and **only while the sheet or toggle has focus**, except one chord:
+
+| Key | Context | Action |
+|---|---|---|
+| `Tab` / `Shift+Tab` | sheet | focus order 5.2 (`full`: trapped) |
+| `Enter` / `Space` | any button | activate (native) |
+| `Esc` | tooltip, sheet | close (tooltip first) |
+| `ArrowUp`/`ArrowDown` | usage list | move between rows (roving `tabindex`) **only if** the list is a listbox; otherwise not implemented in MVP1.2 |
+| `Cmd/Ctrl + Shift + Enter` | page, with a non-collapsed selection that is exactly one identifier token in the code region | open the action sheet for the selection (candidate; conflicts with browser or VoiceOver shortcuts NOT_VERIFIED, Q-4). `Ctrl+Option` combinations are **avoided** because they are the VoiceOver modifier. |
+| `Cmd/Ctrl + click`, `Alt + click` | token | 1.2 |
+
+GitHub's own shortcuts remain untouched: no global single-key shortcut is added and no `keydown` is prevented outside the host (IX-4).
+
+### 5.6 WCAG 2.2 AA checklist and test plan
+
+`A` = automated DOM/CSS test on fixtures (7.1); `M` = manual, real device (7.3); `N` = not applicable. **Nothing below is PASS today.** Initial status of every row is NOT_RUN; rows marked `M` can never be PASS from fixtures alone and stay NOT_VERIFIED until a real-device record exists.
+
+| SC | Applies to | Method | Test |
+|---|---|---|---|
+| 1.1.1 Non-text content | icons | A | every icon has text or `aria-hidden` + adjacent text |
+| 1.3.1 Info and relationships | sheet structure, group headers | A | roles/names per 5.2 |
+| 1.3.4 Orientation | layouts | A (CSS) + M | no orientation media-lock; D-3 |
+| 1.4.1 Use of colour | states | A | each `data-state` has distinct icon and text; screenshot-free check by attribute |
+| 1.4.3 / 1.4.11 Contrast | text, controls | A | computed colour pairs from tokens (light, dark, forced) |
+| 1.4.4 Resize text | sheet | A (rem units) + M | D-7 at 200% |
+| 1.4.10 Reflow | sheet at 320 px | A (no fixed widths; layout test needs a real browser, so also M) | D-7 |
+| 1.4.12 Text spacing | rows | M | D-7 |
+| 1.4.13 Content on hover | tooltip | A | dismiss, hover, persist behaviours |
+| 2.1.1 Keyboard | all controls | A | every control reachable and operable |
+| 2.1.2 No keyboard trap | modal | A | Esc closes, Tab cycles |
+| 2.4.3 Focus order | sheet | A | DOM order test |
+| 2.4.7 Focus visible | controls | A (CSS present) + M | 3:1 focus ring |
+| 2.4.11 Focus not obscured | sheet vs page | M | D-9 |
+| 2.5.1 Pointer gestures | drag | A | button alternatives exist |
+| 2.5.2 Pointer cancellation | tap | A | activation on up only; abort on move |
+| 2.5.3 Label in name | buttons | A | name contains visible text |
+| 2.5.7 Dragging movements | drag | A | same |
+| 2.5.8 Target size (minimum) | all | A (min-size style) + M | we require 48 px (AX-1) |
+| 3.2.1 / 3.2.2 On focus / on input | chip, toggle | A | no context change on focus |
+| 4.1.2 Name, role, value | all | A | roles per table |
+| 4.1.3 Status messages | live region | A (region present, text set) + M | D-8 |
+| 2.3.1 Three flashes | n/a | N | no flashing |
+| 2.2.2 Pause, stop, hide | n/a | N | no moving content (AX-7) |
+
+**Automated tooling.** An axe-style engine is the natural check, but adding `axe-core` is a **new dev dependency and needs founder approval** (founder row 1 approved only `typescript`, a DOM library and `fake-indexeddb`). Until approved, the A rows are covered by repository-written structural assertions (roles, names, minimum size styles, tab order, `aria-*` presence) over the fixtures. Contrast and layout need a real rendering engine and are therefore M (or a headed-browser harness) and not claimed from happy-dom. Q-3.
