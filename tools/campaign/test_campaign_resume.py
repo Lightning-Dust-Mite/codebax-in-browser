@@ -106,7 +106,7 @@ class Marker(unittest.TestCase):
 
     def test_prompt_names_the_markers_and_the_boundaries(self) -> None:
         text = resume_prompt(["a", "b"])
-        for needle in ("a, b", "STOP", "admission", "processed"):
+        for needle in ("a, b", "STOP", "admission", "consume"):
             self.assertIn(needle, text)
 
 
@@ -209,6 +209,60 @@ class JobRegistry(unittest.TestCase):
         write_marker(self.root, "m", 0)
         self.assertEqual([p.name for p in (self.root / ".claude" / "completions").iterdir()], ["m.json"])
 
+    def test_hand_moved_marker_does_not_wedge_the_registry(self) -> None:
+        register_job(self.root, "j", pid=dead_pid(), now=1.0)
+        write_marker(self.root, "j", 0, now=2.0)
+        comp = self.root / ".claude" / "completions"
+        (comp / "processed").mkdir()
+        (comp / "j.json").rename(comp / "processed" / "j.json")  # what the old prompt told the session to do
+        self.assertEqual(job_status(self.root, "j"), "DONE_CONSUMED")
+        self.assertEqual(self.wait_code("j"), 0)
+        self.assertEqual(main(["x", "jobs", str(self.root)]), 0)  # reports once and heals
+        self.assertIsNone(read_job(self.root, "j"))
+        self.assertEqual(main(["x", "run-marked", str(self.root), "j", "--", "true"]), 0)  # id usable again
+
+    def test_register_heals_a_leftover_record(self) -> None:
+        register_job(self.root, "j", pid=dead_pid(), now=1.0)
+        write_marker(self.root, "j", 0, now=2.0)
+        consume(self.root, "j")
+        register_job(self.root, "j", pid=dead_pid(), now=1.5)  # simulate the leftover record of the consumed run
+        _, created = register_job(self.root, "j", pid=os.getpid(), now=3.0)
+        self.assertTrue(created)
+
+    def test_reused_id_with_an_older_processed_marker_is_not_consumed(self) -> None:
+        write_marker(self.root, "j", 0, now=1.0)
+        consume(self.root, "j")
+        register_job(self.root, "j", pid=os.getpid(), now=5.0)
+        self.assertEqual(job_status(self.root, "j", now=6.0), "RUNNING")
+
+    def test_consume_keeps_the_wait_lock_file(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        wait = self.root / ".claude" / "jobs" / "j.wait"
+        wait.write_text("1")
+        write_marker(self.root, "j", 0)
+        consume(self.root, "j")
+        self.assertTrue(wait.exists())
+
+    def test_pid_range_is_validated(self) -> None:
+        for bad in (0, -1, 2**31, 2**22 + 1):
+            with self.assertRaises(ValueError):
+                register_job(self.root, "p", pid=bad)
+        self.assertEqual(main(["x", "register", str(self.root), "p", "--pid", str(2**40)]), 2)
+        self.assertFalse(pid_alive(2**31))
+        self.assertFalse(pid_alive(2**70))  # OverflowError inside os.kill
+        self.assertIsNone(read_job(self.root, "p"))
+
+    def test_ids_differing_only_by_case_are_refused(self) -> None:
+        register_job(self.root, "Job", pid=os.getpid())
+        with self.assertRaises(ValueError):
+            register_job(self.root, "job", pid=os.getpid())
+        _, created = register_job(self.root, "Job", pid=os.getpid())
+        self.assertFalse(created)
+        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "jobs").iterdir()), ["Job.json"])
+
+    def wait_code(self, job: str) -> int:
+        return await_marker(self.root, job, 1.0, sleep=lambda _s: None)
+
     def test_pid_alive(self) -> None:
         self.assertTrue(pid_alive(os.getpid()))
         self.assertFalse(pid_alive(dead_pid()))
@@ -233,6 +287,27 @@ class Await(unittest.TestCase):
     def test_returns_immediately_when_the_marker_exists(self) -> None:
         write_marker(self.root, "j", 0)
         self.assertEqual(self.wait("j"), 0)
+        self.assertEqual(self.slept, [])
+
+    def test_non_finite_or_extreme_timeouts_stay_bounded(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                self.wait("j", timeout=bad)
+        for arg in ("nan", "inf", "-inf", "abc"):
+            with self.assertRaises(SystemExit) as cm:
+                main(["x", "await", str(self.root), "j", "--timeout", arg])
+            self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(self.slept, [])
+        self.assertEqual(self.wait("j", timeout=-5.0), EXIT_TIMEOUT)  # negative clamps to zero: returns at once
+        self.assertEqual(self.slept, [])
+        code = await_marker(self.root, "j", 1e308, poll_s=3600.0, sleep=self.sleep, clock=lambda: self.now)
+        self.assertEqual(code, EXIT_TIMEOUT)
+        self.assertEqual(sum(self.slept), 6 * 3600)  # clamped to the hard ceiling
+
+    def test_zero_timeout_returns_immediately(self) -> None:
+        register_job(self.root, "j", pid=os.getpid())
+        self.assertEqual(self.wait("j", timeout=0.0), EXIT_TIMEOUT)
         self.assertEqual(self.slept, [])
 
     def test_hard_timeout(self) -> None:
