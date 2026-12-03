@@ -740,11 +740,12 @@ def watch_admission(
     dispatched (0), nothing is pending (0), the window ends (3), STOP or an unresumable campaign (4), another waiter exists (5),
     or the checker is unusable 3 times in a row (8). It never grants on a refusal or on an unparseable answer."""
     _check_ids(cond)
-    # The weight is bound to the condition: `light` jobs wait for a light ADMIT, `heavy` jobs for a heavy one, never the other way.
-    # A condition with another name (a task-specific id) is gated as heavy unless it says otherwise.
-    if cond in ADMISSION_WEIGHTS and weight not in (None, cond):
-        raise ValueError(f"condition {cond!r} is watched with weight {cond!r}, not {weight!r}")
-    weight = weight or (cond if cond in ADMISSION_WEIGHTS else "heavy")
+    # The weight is bound to the condition: only a condition literally named `light` may be watched with the light weight; every
+    # other condition id (`heavy` or a task-specific id) is gated as heavy and refuses any other --weight.
+    required = "light" if cond == "light" else "heavy"
+    if weight not in (None, required):
+        raise ValueError(f"condition {cond!r} is watched with weight {required!r}, not {weight!r}")
+    weight = required
     if weight not in ADMISSION_WEIGHTS:
         raise ValueError(f"weight must be one of {ADMISSION_WEIGHTS}")
     if not (math.isfinite(interval_s) and math.isfinite(max_interval_s) and math.isfinite(window_s)):
@@ -854,9 +855,14 @@ def spawn_watcher(campaign_dir: Path, cond: str, extra: Sequence[str] = ()) -> i
 
 def _read_description(path: Path) -> str:
     """At most MAX_DESCRIPTION characters of a regular UTF-8 file; never reads the whole file, never follows a FIFO or device."""
-    with path.open("r", encoding="utf-8") as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)  # O_NONBLOCK: opening a FIFO with no writer must not hang
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("not a regular file")
+    except BaseException:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, "r", encoding="utf-8") as f:
         return f.read(MAX_DESCRIPTION)
 
 
@@ -868,7 +874,7 @@ def _admission_cli(args: list[str]) -> int:
     enq.add_argument("cond")
     enq.add_argument("id")
     enq.add_argument("--description-file")
-    enq.add_argument("--command", default="")
+    enq.add_argument("--command", default="", help="informational note stored in the job record; the watcher never runs it")
     enq.add_argument("--start", action="store_true", help="also start a detached watcher if none is running")
     for name in ("admission-watch", "admission-status"):
         p = sub.add_parser(name)
@@ -876,7 +882,10 @@ def _admission_cli(args: list[str]) -> int:
         p.add_argument("cond")
         if name == "admission-watch":
             p.add_argument(
-                "--weight", choices=ADMISSION_WEIGHTS, default=None, help="default: the condition name if it is a weight, else heavy"
+                "--weight",
+                choices=ADMISSION_WEIGHTS,
+                default=None,
+                help="default and only allowed value: heavy, except for the condition named light",
             )
             p.add_argument("--interval", type=_finite_seconds, default=ADMISSION_MIN_INTERVAL_S)
             p.add_argument("--max-interval", type=_finite_seconds, default=ADMISSION_MAX_INTERVAL_S)
