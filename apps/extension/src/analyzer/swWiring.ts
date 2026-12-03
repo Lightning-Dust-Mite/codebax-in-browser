@@ -10,6 +10,13 @@ import type { RuntimeLike } from "./runtimePort";
 import { type AnalyzeSnapshot, createAnalysis } from "./swAnalysis";
 import { createSwPort, offscreenUrlOf } from "./swPort";
 
+/**
+ * Python routing switch handed to `SwDeps.pythonEnabled` by the background entry (CIB-29, ADR-0010 decision 8). Stays false until the
+ * offscreen Python worker is wired (PR G): with it on and no worker, a Python page would download a snapshot only to be told
+ * `unavailable`. Flipping it is its own reviewed change.
+ */
+export const PYTHON_ANALYSIS_ENABLED = false;
+
 export type SwAnalyzerEnv = {
   runtime: RuntimeLike;
   offscreenApi: OffscreenApi;

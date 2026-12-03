@@ -1,7 +1,7 @@
 import { type ChromeOffscreenLike, chromeOffscreenApi } from "../src/analyzer/offscreenLifecycle";
 import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
-import { createSwAnalyzer } from "../src/analyzer/swWiring";
+import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED } from "../src/analyzer/swWiring";
 import { createGithubApi } from "../src/githubApi";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
@@ -27,6 +27,7 @@ export default defineBackground(() => {
         load: loadSnapshot,
         analyze: analyzer.analyze,
         runtimeId: browser.runtime.id,
+        pythonEnabled: PYTHON_ANALYSIS_ENABLED,
       },
       message,
       sender,
