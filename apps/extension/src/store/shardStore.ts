@@ -5,8 +5,9 @@
 //  - A snapshot is visible only through a manifest record in state "complete". It is written LAST, in a transaction of its own
 //    after the shards committed, so a crash or failure in between leaves an invisible "writing" record that is swept.
 //  - A read answers only when checkShard(wanted, storedKey) is ok. A stale or foreign key is never answered.
-//  - Eviction removes whole snapshots, least recently used first, never one marked in use; a failed write never touches
-//    committed snapshots (every transaction is atomic).
+//  - Eviction removes whole snapshots, least recently used first, never one marked in use. Eviction is committed BEFORE the
+//    write, so a put that then fails may already have evicted snapshots; but every transaction is atomic, so a failure never
+//    leaves a half-written or corrupted snapshot or manifest, and committed snapshots that were not evicted stay intact.
 //  - No timers, no polling: all work happens inside a caller's call.
 
 import { checkShard, keyString, type SnapshotKey } from "../snapshot";
@@ -93,6 +94,9 @@ function isManifest(v: unknown): v is ManifestRecord {
     typeof m.id === "string" &&
     typeof m.key === "object" &&
     m.key !== null &&
+    typeof m.key.analyzer === "object" &&
+    m.key.analyzer !== null &&
+    idOf(m.key) === m.id &&
     typeof m.repoId === "number" &&
     (m.state === "writing" || m.state === "complete") &&
     typeof m.bytes === "number" &&
@@ -100,6 +104,15 @@ function isManifest(v: unknown): v is ManifestRecord {
     typeof m.createdAt === "number" &&
     typeof m.lastUsed === "number"
   );
+}
+
+/** `keyString` or null for a malformed key: a stored record whose key does not reproduce its id is not trusted. */
+function idOf(key: SnapshotKey): string | null {
+  try {
+    return keyString(key);
+  } catch {
+    return null;
+  }
 }
 
 function shardRange(id: string): IDBKeyRange {
@@ -166,7 +179,12 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     const stale = (await allManifests()).filter((m) => m.state === "writing" && m.createdAt < cutoff).map((m) => m.id);
     await deleteIds(stale);
   }
-  await exclusive(sweepStale);
+  try {
+    await exclusive(sweepStale);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
 
   async function putOnce(
     key: SnapshotKey,
@@ -264,17 +282,18 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     } catch {
       return { ok: false, reason: "bad-key" };
     }
-    return inTransaction(db, [MANIFESTS, SHARDS], "readwrite", async (tx): Promise<GetResult> => {
-      const manifests = tx.objectStore(MANIFESTS);
-      const m: unknown = await request(manifests.get(id));
+    const result = await inTransaction(db, [MANIFESTS, SHARDS], "readonly", async (tx): Promise<GetResult> => {
+      const m: unknown = await request(tx.objectStore(MANIFESTS).get(id));
       if (!isManifest(m) || m.state !== "complete") return { ok: false, reason: "missing" };
       if (!checkShard(key, m.key).ok) return { ok: false, reason: "refused" };
       const s: unknown = await request(tx.objectStore(SHARDS).get([id, name]));
       if (typeof s !== "object" || s === null || !((s as ShardRecord).bytes instanceof Uint8Array))
         return { ok: false, reason: "missing" };
-      await request(manifests.put({ ...m, lastUsed: now() })); // LRU touch: the manifest only, never the shard
       return { ok: true, bytes: (s as ShardRecord).bytes };
     });
+    // LRU touch in its own transaction, best effort: a failed touch (for example under quota pressure) must not fail the read.
+    if (result.ok) await touch(id).catch(() => undefined);
+    return result;
   }
 
   return {
