@@ -12,7 +12,7 @@ Retrieved 2026-12-03. Probe: `benchmarks/mobile-probe/`.
 | Probe in desktop WebKit / Firefox | NOT_RUN | Only `chromium-1200` and `chromium_headless_shell-1200` are installed in `~/.cache/codebax-toolchain/browsers`; nothing was downloaded. |
 | Probe on iOS Safari, Android Firefox, any phone, simulator or emulator | NOT_RUN | No device or Xcode/Android image available here. |
 | Probe page served over localhost and its CSP variants fetched | PASS (headers only) | `node` request to `serve.mjs` returned the expected `Content-Security-Policy` per `?variant=`; no browser executed the page. |
-| `node --test benchmarks/mobile-probe` | PASS | 7 tests (schema validator and pure helpers). |
+| `node --test benchmarks/mobile-probe/probe-core.test.js benchmarks/mobile-probe/serve.test.mjs` | PASS | 9 tests (schema validator, pure helpers, server robustness and variant headers). |
 | `node --check` of all probe sources | PASS | Syntax only. |
 
 Consequence: **no probe result file exists**, and the probe's browser-side checks (`probe.js`) have never executed in any browser. Treat them as unverified code until the first run. The runner (`run.mjs`) will write `benchmarks/mobile-probe/results/<engine>-<date>.json` when admitted.
@@ -66,15 +66,17 @@ Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox
 - Quota-exceeded aborts cannot be simulated; only `estimate()` numbers and `persist` API presence are recorded. `persist()` is never called.
 - Workers are created from blob URLs, so under the CSP variants they fail as data. The page cannot tell "blob workers blocked" from "workers unsupported" except through the `securitypolicyviolation` records in `cspViolations`. Packaged-file worker URLs in an extension are not tested.
 - Browser checks are bounded (3 s each, concurrent); the report fails validation if `durationMs` exceeds 10 s. No network requests; temporary IndexedDB databases and OPFS directories are deleted in `finally`.
-- CSP variants served by `serve.mjs`: `default` (none), `ext-like` (`script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`), `no-wasm-keyword` (`script-src 'self'`).
+- CSP variants served by `serve.mjs`: `default` (none), `ext-like` (`script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`), `no-wasm-keyword` (`script-src 'self'`), `isolated` (no CSP; `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, to see whether shared memory and `crossOriginIsolated` become available). `wasm.threads` records module validation, `new WebAssembly.Memory({shared:true})`, `SharedArrayBuffer` presence and `crossOriginIsolated`.
+- Engines word CSP failures differently and `securitypolicyviolation` is delivered asynchronously. `wasm.csp_effect` waits one short task, classifies a failure as CSP-caused only when a violation event was seen, and records the raw error name and message as data.
 
 ## Owner steps to run on a device (NOT_RUN)
 
 1. On a Mac with this checkout: `node benchmarks/mobile-probe/serve.mjs --host 0.0.0.0 --port 8765`.
-2. The page needs a secure context for IndexedDB-adjacent, OPFS, storage and clipboard APIs. Plain `http://<lan-ip>` is NOT a secure context, so most storage rows will say UNSUPPORTED for that reason, which would be a false negative. Use one of:
-   - Android Firefox/Chrome: `adb reverse tcp:8765 tcp:8765`, then open `http://localhost:8765/probe.html` on the phone.
-   - iOS Safari: use an HTTPS tunnel or a locally trusted HTTPS proxy to port 8765 (not provided here; adding one needs the owner's choice of tool).
-3. Open `/probe.html`, `/probe.html?variant=ext-like` and `/probe.html?variant=no-wasm-keyword`. Each runs automatically within about 3 s.
+2. Secure context matters. IndexedDB, Workers and WebAssembly work in insecure contexts; what is lost is `navigator.storage` (`estimate`, `persist`, `getDirectory`, so OPFS), the async clipboard, and `crossOriginIsolated`. Opening the page over plain `http://<lan-ip>` would therefore report storage and OPFS rows as UNSUPPORTED for that reason, a false negative; the report's `secureContext` field shows it. Prefer:
+   - Android (Firefox or Chrome over USB): serve on loopback only, `node benchmarks/mobile-probe/serve.mjs` (default host 127.0.0.1), then `adb reverse tcp:8765 tcp:8765` and open `http://localhost:8765/probe.html` on the phone. Do not bind 0.0.0.0.
+   - iOS Simulator (Mac host): `http://localhost:8765/probe.html` works as a secure context, with the default 127.0.0.1 server.
+   - Physical iPhone/iPad: needs trusted HTTPS (a tunnel or a locally trusted certificate; tool choice is the owner's, none is provided here), which then needs the server bound beyond loopback or a tunnel to it.
+3. Open `/probe.html`, `/probe.html?variant=ext-like` and `/probe.html?variant=no-wasm-keyword` and `/probe.html?variant=isolated`. Each runs automatically within about 3 s.
 4. Tap "Copy JSON" or "Download JSON" for each. Record device model, OS version, browser version, battery saver on/off and whether a private tab was used.
 5. Save as `benchmarks/mobile-probe/results/<engine>-<device>-<date>.json`, set `environment` to `real-device` (or `simulator` / `emulator`), and wrap the runs as `{schema: "cib63-probe-results/1", environment, engine, date, note, runs: [...]}`; the validator in `probe-core.js` checks the shape.
 6. Do not claim extension-context behaviour from a web-page run: the probe runs in a normal page, which differs from an extension page in CSP, storage partitioning and worker rules.
