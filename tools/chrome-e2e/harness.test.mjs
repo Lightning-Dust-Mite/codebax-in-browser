@@ -177,6 +177,7 @@ test("every probe id has a body that uses its own API", () => {
   for (const p of PROBES) {
     assert.ok(typeof BODY[p.id] === "string" && BODY[p.id].length > 0, `no body for ${p.id}`);
     assert.ok(BODY[p.id].includes(token[p.id]), `${p.id} body lacks ${token[p.id]}`);
+    assert.equal(typeof p.api, "string", `${p.id} has no api name`);
     assert.ok(probeSource(p, "http://127.0.0.1:1/x").includes(JSON.stringify(p.api)));
   }
   assert.deepEqual(Object.keys(BODY).sort(), PROBES.map((p) => p.id).sort());
