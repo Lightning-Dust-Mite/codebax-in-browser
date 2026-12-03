@@ -5,7 +5,6 @@
 // that was requested, so a redirect, a cache mix-up or a hostile mirror cannot make the analyzer answer for another commit.
 // Nothing here reads a SHA from page DOM text: callers hand over the verified values.
 
-import { codeloadUrl } from "../fetcher";
 import type { SnapshotKey } from "../snapshot";
 
 /** The verified identity an acquisition is bound to and that every outcome carries back. */
@@ -21,10 +20,18 @@ export type SnapshotIdentity = {
 
 export type IdentityInput = { repoId: number; sha: string; owner: string; repo: string };
 
+// Same shapes as fetcher.ts (`codeloadUrl`), restated here on purpose: importing the fetcher would put network-capable code
+// into the analyzer bundle, which must have none (founder decision 2026-12-03, no analyzer-worker network access).
+const SHA = /^[0-9a-f]{40}$/;
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+
 /** An identity, or null when any field is not usable (non-positive id, short or upper-case SHA, owner/repo that fail the codeload rules). */
 export function makeSnapshotIdentity(input: IdentityInput): SnapshotIdentity | null {
   if (!Number.isSafeInteger(input.repoId) || input.repoId <= 0) return null;
-  if (codeloadUrl(input.owner, input.repo, input.sha) === null) return null;
+  const { owner, repo, sha } = input;
+  if (owner.length > 39 || !OWNER.test(owner) || !REPO.test(repo) || repo === "." || repo === ".." || !SHA.test(sha))
+    return null;
   return { host: "github.com", repoId: input.repoId, sha: input.sha, owner: input.owner, repo: input.repo };
 }
 
