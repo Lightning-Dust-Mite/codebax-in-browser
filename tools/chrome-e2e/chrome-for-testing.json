@@ -1,0 +1,8 @@
+{
+  "version": "158.0.8127.107",
+  "channel": "Stable (last-known-good-versions-with-downloads, 2026-12-03)",
+  "platform": "linux64",
+  "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
+  "sha256": "6cd5523dce2a8fe69e1578f36602afcee2ddda3d89ca8030abe25d60929353f7",
+  "bytes": 208053173
+}

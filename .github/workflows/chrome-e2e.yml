@@ -1,0 +1,184 @@
+# Real-browser verification of the built extension on a GitHub-hosted runner (CIB-28). Harness, assertions and honest limits:
+# docs/engineering/HOSTED-CHROME-E2E.md. A pinned Chrome for Testing runs HEADED under Xvfb, loads the unpacked extension built from
+# the checked-out head, and a raw-CDP harness checks the offscreen analyzer, every CSP violation and every network request.
+#
+# Security properties: read-only token, no secrets, no persisted credentials, no pull_request_target, actions pinned by full commit
+# SHA, frozen lockfile with install scripts off, bounded time, 7-day artifact retention. The browser only ever talks to the extension
+# itself and a local fixture server on 127.0.0.1 (every other name fails to resolve and any attempt fails the run).
+# Hosted evidence covers platform-independent functional and CSP behaviour only. It is NOT evidence for the 30 MiB offscreen budget,
+# Mac-specific behaviour or performance on a real device.
+name: chrome-e2e
+
+on:
+  pull_request:
+    paths:
+      - "tools/chrome-e2e/**"
+      - "apps/extension/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/chrome-e2e.yml"
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Branch whose extension this run must equal byte for byte (the same-tree guard base), e.g. the PR branch under review"
+        required: true
+        type: string
+      allow_no_sandbox:
+        description: "Allow Chrome without its sandbox when the userns restriction cannot be lifted (otherwise that fails the run)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  real-chrome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      BASE_REF: ${{ inputs.base_ref }}
+      CHROME_ALLOW_NO_SANDBOX: ${{ inputs.allow_no_sandbox && '1' || '0' }}
+    steps:
+      - name: Evidence directory
+        run: echo "OUT_DIR=$RUNNER_TEMP/chrome-e2e-out" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Record provenance and apply the same-tree guard
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA" || { echo "::error::checked-out HEAD is not the PR head"; exit 1; }
+          ext_tree="$(git rev-parse HEAD:apps/extension)"
+          if [ -z "$BASE_SHA" ] && [ -n "$BASE_REF" ]; then
+            BASE_SHA="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
+          fi
+          base_ext_tree=""; unchanged=0
+          if [ -n "$BASE_SHA" ]; then
+            git cat-file -e "$BASE_SHA^{commit}"
+            base_ext_tree="$(git rev-parse "$BASE_SHA:apps/extension")"
+            if git diff --quiet "$BASE_SHA" HEAD -- apps/extension package.json pnpm-lock.yaml pnpm-workspace.yaml; then unchanged=1; fi
+          fi
+          # pull_request: the PR head's own build is tested and the trees are only recorded. workflow_dispatch: an explicit stacked
+          # verification, enforced against base_ref. The decision logic is unit-tested (guardDecision in tools/chrome-e2e/lib.mjs).
+          decision="$(EVENT_NAME="$GITHUB_EVENT_NAME" BASE_REF="$BASE_REF" UNCHANGED="$unchanged" node tools/chrome-e2e/guard.mjs)" \
+            || { echo "::error::same-tree guard failed: $decision"; exit 1; }
+          echo "$decision"
+          jq -n --argjson guard "$decision" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg ext "$ext_tree" --arg baseExt "$base_ext_tree" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg repo "$GITHUB_REPOSITORY" --arg event "$GITHUB_EVENT_NAME" \
+            --arg runner "$(uname -srm)" --arg image "${ImageOS:-}-${ImageVersion:-}" \
+            '{headSha:$head, baseSha:$base, guard:$guard.guard, guardReason:$guard.reason, extensionGitTree:$ext, baseExtensionGitTree:$baseExt,
+              treesEqual:($ext == $baseExt), runId:$run, runAttempt:$attempt, repository:$repo, event:$event, runner:$runner,
+              runnerImage:$image}' > "$OUT_DIR/provenance.json"
+          cat "$OUT_DIR/provenance.json"
+
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 12.25.1
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Harness unit tests (decoder and classifiers)
+        run: node --test tools/chrome-e2e/harness.test.mjs
+
+      - name: Build the extension (runs the manifest, size and offscreen gates)
+        run: |
+          pnpm --filter @codebax/extension exec wxt prepare
+          pnpm --filter @codebax/extension build
+
+      - name: Package the exact build and record its hashes
+        run: |
+          set -euo pipefail
+          src="apps/extension/.output/chrome-mv3"
+          test -f "$src/manifest.json" && test -f "$src/background.js" && test -f "$src/offscreen.html"
+          stage="$RUNNER_TEMP/ext-zip-src"
+          rm -rf "$stage" && cp -a "$src" "$stage"
+          find "$stage" -exec touch -h -d '2020-01-01T00:00:00Z' {} +
+          (cd "$stage" && find . -type f | LC_ALL=C sort | zip -X -q -@ "$OUT_DIR/codebax-extension-chrome-mv3.zip")
+          (cd "$OUT_DIR" && sha256sum codebax-extension-chrome-mv3.zip | tee codebax-extension-chrome-mv3.zip.sha256)
+          jq --arg z "$(sha256sum "$OUT_DIR/codebax-extension-chrome-mv3.zip" | cut -d' ' -f1)" '. + {extensionZipSha256:$z}' \
+            "$OUT_DIR/provenance.json" > "$OUT_DIR/provenance.tmp" && mv "$OUT_DIR/provenance.tmp" "$OUT_DIR/provenance.json"
+
+      - name: Bundle the service-worker harness (same pinned vite as WXT)
+        run: node tools/chrome-e2e/bundle.mjs "$RUNNER_TEMP/sw-harness/sw-harness.js"
+
+      - name: Fetch pinned Chrome for Testing and verify its checksum
+        run: |
+          set -euo pipefail
+          cfg=tools/chrome-e2e/chrome-for-testing.json
+          url="$(jq -r .url "$cfg")"; sha="$(jq -r .sha256 "$cfg")"; ver="$(jq -r .version "$cfg")"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/chrome.zip" "$url"
+          echo "$sha  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cft" && unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP/cft"
+          bin="$RUNNER_TEMP/cft/chrome-linux64/chrome"
+          "$bin" --version | tee "$OUT_DIR/chrome-version.txt"
+          grep -q "$ver" "$OUT_DIR/chrome-version.txt"
+          echo "CHROME_BIN=$bin" >> "$GITHUB_ENV"
+          jq --arg v "$ver" --arg s "$sha" '. + {chromeForTestingVersion:$v, chromeForTestingZipSha256:$s}' \
+            "$OUT_DIR/provenance.json" > "$OUT_DIR/provenance.tmp" && mv "$OUT_DIR/provenance.tmp" "$OUT_DIR/provenance.json"
+
+      - name: Allow Chrome's user-namespace sandbox, or record that it is off
+        run: |
+          if sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; then
+            echo "sandbox: on (AppArmor userns restriction lifted for this ephemeral VM)"
+          else
+            echo "::warning::could not lift the userns restriction; Chrome would run with --no-sandbox, which fails the run unless allow_no_sandbox is set"
+            echo "CHROME_NO_SANDBOX=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check Xvfb
+        run: command -v xvfb-run || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; }
+
+      - name: Real Chrome verification (headed, under Xvfb)
+        env:
+          EXT_DIR: apps/extension/.output/chrome-mv3
+          SW_BUNDLE: ${{ runner.temp }}/sw-harness/sw-harness.js
+          PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-out/provenance.json
+        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$OUT_DIR/report.json" ]; then
+            {
+              echo "### Hosted real-Chrome verification"
+              jq -r '"Verdict: **" + .verdict + "**  (" + (.assertions|length|tostring) + " assertions)"' "$OUT_DIR/report.json"
+              echo
+              jq -r '.assertions[] | "- " + .result + " `" + .id + "`"' "$OUT_DIR/report.json"
+              echo
+              echo "Hosted numbers are informational only: not acceptance evidence for the 30 MiB budget or Mac performance."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report.json was written." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evidence (retained 7 days)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: chrome-e2e-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/chrome-e2e-out
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
