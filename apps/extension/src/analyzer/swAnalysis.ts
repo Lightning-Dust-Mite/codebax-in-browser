@@ -13,7 +13,8 @@ import { configFingerprint, snapshotKeyFor } from "./analysisKey";
 import type { AnalyzerClient, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
-export type AnalysisUnavailableReason = ClientUnavailableReason | "payload-too-large";
+/** `internal-error`: this module failed before or around the client (e.g. the client could not be constructed); never a wire fault. */
+export type AnalysisUnavailableReason = ClientUnavailableReason | "payload-too-large" | "internal-error";
 
 /** What the content script learns: a verdict summary. `cached` says the shards were published to the store for this key. */
 export type AnalysisReply =
@@ -26,6 +27,8 @@ export type AnalysisJob = {
   language: "typescript" | "javascript";
   files: ReadonlyMap<string, Uint8Array>;
   coverage: Pick<Coverage, "complete">;
+  /** Cancels this request's pending analysis and retry sleeps; overrides `AnalysisDeps.signal`. */
+  signal?: AbortSignal;
 };
 
 /** Never rejects. */
@@ -61,6 +64,14 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Per-request cap on analyzable payload bytes in the service worker. The loader may hold up to 128 MiB; the SW path is bounded well
+ * below that (and below the protocol's `LIMITS.maxTotalBytes`) because one request can hold the extracted files, their base64 form
+ * (about 4/3 of the size) and a re-encoding on every `send-failed` retry at the same time. Over the cap the reply is
+ * `unavailable/payload-too-large` and nothing is encoded. The figure is a budget, not a measurement (NOT_VERIFIED in a real worker).
+ */
+export const SW_MAX_PAYLOAD_BYTES = 32 * 1024 * 1024;
+
 /** The loader's files as the one payload every attempt sends; null when it exceeds the protocol limits (never truncated). */
 export function payloadOf(files: ReadonlyMap<string, Uint8Array>): FilesPayload | null {
   if (files.size > LIMITS.maxFiles) return null;
@@ -68,7 +79,7 @@ export function payloadOf(files: ReadonlyMap<string, Uint8Array>): FilesPayload 
   const entries: { path: string; bytes: Uint8Array }[] = [];
   for (const [path, bytes] of files) {
     total += bytes.byteLength;
-    if (total > LIMITS.maxTotalBytes) return null;
+    if (total > Math.min(SW_MAX_PAYLOAD_BYTES, LIMITS.maxTotalBytes)) return null;
     entries.push({ path, bytes });
   }
   return { kind: "bytes", entries };
@@ -85,21 +96,22 @@ async function run(
   files: FilesPayload,
 ): Promise<ClientVerdict> {
   const { attempts, baseMs, maxMs } = deps.backoff ?? DEFAULT_BACKOFF;
+  const signal = job.signal ?? deps.signal;
   const sleep = deps.sleep ?? defaultSleep;
   const inputComplete = job.coverage.complete;
   let verdict: ClientVerdict = { status: "unavailable", reason: "busy" };
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (deps.signal?.aborted === true) return { status: "unavailable", reason: "cancelled" };
+    if (signal?.aborted === true) return { status: "unavailable", reason: "cancelled" };
     const client = deps.client();
     const onAbort = (): void => void client.cancel(key);
-    deps.signal?.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
     try {
       verdict = await client.analyze({ key, language: job.language, files, inputComplete });
     } finally {
-      deps.signal?.removeEventListener("abort", onAbort);
+      signal?.removeEventListener("abort", onAbort);
     }
     if (verdict.status !== "unavailable" || !RETRIABLE.has(verdict.reason)) return verdict;
-    if (attempt < attempts - 1) await sleep(Math.min(maxMs, baseMs * 2 ** attempt), deps.signal);
+    if (attempt < attempts - 1) await sleep(Math.min(maxMs, baseMs * 2 ** attempt), signal);
   }
   return verdict;
 }
@@ -133,7 +145,7 @@ export function createAnalysis(deps: AnalysisDeps): AnalyzeSnapshot {
         }
       }
     } catch {
-      return unavailable("protocol-error");
+      return unavailable("internal-error");
     }
   };
 }
