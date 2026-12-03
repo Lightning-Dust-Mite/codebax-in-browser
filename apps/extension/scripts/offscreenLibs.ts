@@ -32,7 +32,7 @@ export function bundledLibs(libDir: string): Map<string, string> {
 
 export function packLibs(libs: ReadonlyMap<string, string>): string {
   const json = Buffer.from(JSON.stringify(Object.fromEntries([...libs].sort(([a], [b]) => (a < b ? -1 : 1)))), "utf8");
-  return LIB_BLOB_MAGIC + zlib.gzipSync(json, { level: 9, mtime: 0 }).toString("base64");
+  return LIB_BLOB_MAGIC + zlib.gzipSync(json, { level: 9 }).toString("base64");
 }
 
 const PLACEHOLDER = "src/indexer/ts/libBlob.ts";
