@@ -26,8 +26,18 @@ built-in WebSocket; no new dependency, no lockfile change).
 - The snapshot is a small fixture passed to the analyzer. The fixture server only serves the control probes.
 - The offscreen JS heap numbers in the report are informational. A hosted Linux runner is NOT acceptance evidence for the 30 MiB budget, Mac behaviour or real-device performance.
 - CDP Network covers every attached renderer, worker and service-worker target. Browser-process traffic is not visible to it; it is suppressed by flags and by the resolver rule `MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`.
-- `--load-extension` is used (Chrome for Testing keeps it). The userns sandbox is enabled when the runner allows it; otherwise the report records `noSandbox: true`.
+- `--load-extension` is used (Chrome for Testing keeps it). The userns sandbox is enabled by lifting the AppArmor restriction on the ephemeral VM. If that fails, the assertion `chrome-sandbox-enabled` FAILS the run unless the dispatch input `allow_no_sandbox` is set; `report.chrome.noSandbox` always records the mode.
+
+## CSP coverage, stated precisely
+
+- Offscreen document: the DOM `securitypolicyviolation` event and `Audits.issueAdded` are the two channels that saw both negative controls, so they are the two that back the zero-violation claim. `Console.messageAdded` and `Log.entryAdded` are monitored but carried no CSP messages in Chrome 158 and are reported as not backing it.
+- Service worker: `Audits.issueAdded` only. A `securitypolicyviolation` handler can only be added during a worker's initial evaluation, which a debugger-attached harness cannot do, so the DOM channel does not exist for workers.
+- Requests and violations that happen BEFORE the harness attaches to a target are not seen (browser-level auto-attach with wait-for-debugger covers documents created after attach; the service worker already runs when attached, though `Audits.enable` and `Runtime.enable` replay what was buffered).
+
+## The exact-set expectation includes the declaration identifier
+
+`reference-positions-exact-set` expects the use sites of `add` AND its declaration identifier `util.ts:1:16`. That is the indexer's documented behaviour, not a value tuned to one run: `apps/extension/src/indexer/ts/indexSnapshot.ts` visits every identifier (line 215, `ts.isIdentifier(node)`), including declaration names, and its unit test `indexSnapshot.test.ts` line 75 is titled "answers declaration sites with themselves" (`expect(r.at("a.ts", 1, "add")).toEqual(def("a.ts", 1, 16))`). The shadowing parameter must stay out of the set.
 
 ## Provenance
 
-`provenance.json` records the PR head and base SHAs, the git tree id of `apps/extension`, the sha256 of the packaged extension zip, the Chrome for Testing version and zip sha256, and the run id. `extension-files.sha256` lists every file of the loaded build. The job refuses to run when its branch changes the extension, `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` relative to the PR base, so a PR stacked on the reviewed head reports on that head's extension byte for byte.
+`provenance.json` records the PR head and base SHAs, the git tree id of `apps/extension`, the sha256 of the packaged extension zip, the Chrome for Testing version and zip sha256, and the run id. `extension-files.sha256` lists every file of the loaded build. The job refuses to run when its branch (on a manual dispatch: the branch named by the `base_ref` input) changes the extension, `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` relative to the PR base, so a PR stacked on the reviewed head reports on that head's extension byte for byte.
