@@ -18,7 +18,8 @@ import os from "node:os";
 import path from "node:path";
 import { Cdp } from "./cdp.mjs";
 import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
-import { classifyUrl, decodeShard, isCspText, occurrenceAt, tableOf } from "./lib.mjs";
+import { PROBES, WORKER_SELF_SOURCE, probeSource } from "./egress.mjs";
+import { classifyProbe, classifyUrl, decodeShard, isCspText, occurrenceAt, summarizeEgress, tableOf } from "./lib.mjs";
 
 const need = (k) => {
   const v = process.env[k];
@@ -56,6 +57,7 @@ const report = {
     "lazy.js delivery and intent trigger on a real github.com page",
     "the exact background.js bytes wiring these same modules: the harness composes the same production modules inside the real service worker (see swHarness.ts)",
     "Safari, Firefox and mobile browsers",
+    "complete network containment of the Python worker: the egress probes are a finite set of channels measured in one run on one Chrome version (see report.egress)",
   ],
 };
 const assertion = (id, ok, detail) => {
@@ -664,6 +666,107 @@ async function run() {
     "network-channel-detects-prohibited-host",
     sawNet(bad, () => true) && classifyUrl(bad, { extensionId, fixtureOrigin }).allowed === false,
     { badFetch },
+  );
+  phase = "post-net-control";
+
+  // 6b. Egress probes from a dedicated worker (CIB-29). No `new Worker` exists in the extension yet, so the HARNESS creates one from the
+  // offscreen document (never extension code) and probes the REACHABLE 127.0.0.1 server from inside it. External hosts cannot be used:
+  // the resolver rule fails them whatever the CSP says. Each probe is judged by the server's per-path hit count plus CSP signals on
+  // the worker target. The assertions below only prove the PROBING WORKED; a probe that reaches the server is a measured GAP, reported
+  // in report.egress and egress-probe.json, and deliberately does not fail the run.
+  const selfBefore = fixtureHits.get("/egress/selftest") ?? 0;
+  await fetch(`${fixtureOrigin}/egress/selftest`, { cache: "no-store" }).then((r) => r.text());
+  assertion(
+    "egress-hit-counter-selftest",
+    (fixtureHits.get("/egress/selftest") ?? 0) === selfBefore + 1,
+    "the fixture server's per-path hit counter counted a direct request",
+  );
+  phase = "egress-worker-spawn";
+  const egress = {
+    NOTE: "OBSERVED BEHAVIOUR of one Chrome version in one run. Not an enforced boundary, not a static heuristic, not artifact identity (that is provenance.extensionTreeSha256). Finite probes cannot show that no other channel exists, so this is never a containment claim.",
+    chromeProduct: report.chrome.product,
+    chromeUserAgent: report.chrome.userAgent,
+    manifestContentSecurityPolicy: manifest.content_security_policy ?? null,
+    status: "PROBES_NOT_EXECUTED",
+    probes: [],
+  };
+  report.egress = egress;
+  const spawnResult = await evalIn(
+    offSession,
+    `(() => { try { globalThis.__cbxProbeWorker = new Worker(chrome.runtime.getURL("pyWorker.js")); return "constructed"; } catch (e) { return "threw " + e.name + ": " + e.message; } })()`,
+  );
+  let workerSession;
+  try {
+    workerSession = await waitFor(
+      "probe worker session",
+      () => sessionOf((x) => x.type === "worker" && x.url === `chrome-extension://${extensionId}/pyWorker.js` && x.ready),
+      20_000,
+    );
+  } catch {
+    // reported through the assertion below
+  }
+  let workerSelf = null;
+  if (workerSession !== undefined) {
+    const wt = sess(workerSession).targetId;
+    workerSelf = await evalIn(workerSession, WORKER_SELF_SOURCE, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
+    egress.workerSelf = workerSelf;
+    egress.observedWorkerScriptCsp = await evalIn(
+      offSession,
+      `fetch(chrome.runtime.getURL("pyWorker.js")).then((r) => r.headers.get("content-security-policy"), (e) => "error " + e.name)`,
+      { awaitPromise: true },
+    ).catch((e) => `harness error: ${e.message}`);
+    for (const pr of PROBES) {
+      const probeUrl = `${pr.ws ? "ws" : "http"}://127.0.0.1:${port}${pr.path}`;
+      const before = fixtureHits.get(pr.path) ?? 0;
+      phase = `egress-${pr.id}`;
+      const outcome = await evalIn(workerSession, probeSource(pr, probeUrl), { awaitPromise: true }).catch(
+        (e) => `harness error: ${e.message}`,
+      );
+      await sleep(700); // let the server and every CDP channel deliver
+      const hits = (fixtureHits.get(pr.path) ?? 0) - before;
+      const cspSignals = violations.filter((v) => v.phase === phase && v.targetId === wt);
+      egress.probes.push({
+        id: pr.id,
+        directive: pr.directive,
+        expected: pr.expected,
+        path: pr.path,
+        outcomeInWorker: outcome,
+        serverHits: hits,
+        cdpNetworkRequestsSeenFromWorker: network.filter(
+          (n) => n.phase === phase && n.targetId === wt && n.url.includes(pr.path),
+        ).length,
+        cspSignalCount: cspSignals.length,
+        cspSignalChannels: [...new Set(cspSignals.map((v) => v.channel))],
+        verdict: classifyProbe({ expected: pr.expected, hits, cspSignals: cspSignals.length }),
+      });
+    }
+    phase = "egress-done";
+    egress.status = summarizeEgress(egress.probes);
+    await evalIn(offSession, "globalThis.__cbxProbeWorker?.terminate()").catch(() => {});
+  }
+  egress.workerSpawn = spawnResult;
+  egress.serverHitsByPath = Object.fromEntries([...fixtureHits].filter(([k]) => k.startsWith("/egress/")));
+  egress.statement =
+    egress.status === "MEASURED_GAP"
+      ? "MEASURED GAP, not a PASS: a dedicated worker created from the offscreen document under the CURRENT policy reached the local server through the probes marked LEAK_OBSERVED_GAP. This is the baseline that shows the probes can detect a leak. No containment is claimed."
+      : egress.status === "UNEXPECTED_REACH"
+        ? "UNEXPECTED: a probe predicted to be enforced reached the server. Investigate; no containment is claimed."
+        : egress.status === "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM"
+          ? "No probe reached the server in this run. That is a finite negative result, NOT evidence of containment: other channels and other conditions were not tested."
+          : "The worker probes did not run, so nothing was measured about worker egress.";
+  report.measuredGaps = egress.probes.filter((x) => x.verdict === "LEAK_OBSERVED_GAP").map((x) => x.id);
+  fs.writeFileSync(path.join(OUT_DIR, "egress-probe.json"), `${JSON.stringify(egress, null, 2)}\n`);
+  console.log(`EGRESS ${egress.status}: ${egress.probes.map((x) => `${x.id}=${x.serverHits}`).join(" ")}`);
+  assertion(
+    "egress-worker-probes-executed",
+    workerSession !== undefined &&
+      egress.probes.length === PROBES.length &&
+      egress.probes.every((x) => !String(x.outcomeInWorker).startsWith("harness error")),
+    {
+      workerSpawn: spawnResult,
+      workerAttached: workerSession !== undefined,
+      outcomes: egress.probes.map((x) => ({ id: x.id, outcome: x.outcomeInWorker, hits: x.serverHits })),
+    },
   );
   phase = "post-net-control";
 
