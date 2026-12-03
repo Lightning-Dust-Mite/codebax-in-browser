@@ -170,8 +170,15 @@ function resolveInSnapshot(dir: string, spec: string): string | null {
   return out.length === 0 ? null : normalizeSnapshotPath(out.join("/"));
 }
 
+/** Snapshot key of the config file a relative `extends` names (`<path>`, `<path>.json`, `<path>/tsconfig.json`), if it exists. */
+function resolveExtends(ctx: ChainContext, key: string, spec: string): string | undefined {
+  const base = resolveInSnapshot(dirOf(key), spec);
+  return base === null ? undefined : [base, `${base}.json`, `${base}/tsconfig.json`].find((f) => ctx.vfs.has(f));
+}
+
 /** A base config's specs are compiled raw by TypeScript, so they must already be in bounded form: no rewrite is possible. */
 function rawSpecsOk(cfg: RawConfig): boolean {
+  if (Array.isArray(cfg.files) && cfg.files.length > MAX_FILES_LIST) return false;
   for (const field of ["include", "exclude"] as const) {
     const v = cfg[field];
     if (!Array.isArray(v)) continue;
@@ -201,9 +208,7 @@ function chainRefused(
     // TypeScript may resolve an entry the walker does not follow (package, bare dot, non-string): refuse rather than skip
     if (typeof e !== "string" || !isRelative(e)) return "extends-refused";
     if (depth >= MAX_EXTENDS_DEPTH || ctx.shouldStop?.()) return "extends-refused";
-    const base = resolveInSnapshot(dirOf(key), e);
-    const file =
-      base === null ? undefined : [base, `${base}.json`, `${base}/tsconfig.json`].find((f) => ctx.vfs.has(f));
+    const file = resolveExtends(ctx, key, e);
     if (file === undefined) return "extends-refused";
     if (budget.seen.has(file)) return "extends-refused";
     budget.seen.add(file);
@@ -218,6 +223,91 @@ function chainRefused(
     if (refused !== null) return refused;
   }
   return null;
+}
+
+/** Most entries a `files` array may list; beyond it the config is refused (`files-limit`). */
+export const MAX_FILES_LIST = 50_000;
+
+/** Where TypeScript looks for sources: `.ts`-like always, JavaScript only with allowJs. JSON is never a root: it is not indexed. */
+const TS_EXTENSIONS = [".ts", ".tsx", ".d.ts", ".mts", ".cts", ".d.mts", ".d.cts"];
+const JS_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs"];
+const DEFAULT_EXCLUDE = ["node_modules", "bower_components", "jspm_packages"];
+
+/** One inherited field (`files`, `include` or `exclude`) with the directory its specs are relative to (the config that defined it). */
+type Field = { specs: string[]; dir: string };
+type Effective = { files?: Field; include?: Field; exclude?: Field };
+
+const stringsOf = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
+
+/**
+ * The files/include/exclude a config ends up with after `extends`, computed here so TypeScript never compiles a glob: the first
+ * definition wins (own, then each extends entry in order), as in TypeScript's merge, and relative to the file that defined it.
+ * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8).
+ */
+function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number): Effective {
+  const out: Effective = {};
+  for (const f of ["files", "include", "exclude"] as const) {
+    const specs = stringsOf(json[f]);
+    if (specs !== undefined) out[f] = { specs, dir: dirOf(key) };
+  }
+  const ext = json.extends;
+  const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
+  for (const e of list) {
+    if (typeof e !== "string" || !isRelative(e) || depth >= MAX_EXTENDS_DEPTH) continue;
+    const file = resolveExtends(ctx, key, e);
+    const text = file === undefined ? undefined : ctx.vfs.readText(file);
+    if (file === undefined || text === undefined) continue;
+    const read = ts.parseConfigFileTextToJson(`/${file}`, text);
+    if (read.error !== undefined || typeof read.config !== "object" || read.config === null) continue;
+    const eff = effectiveFields(ctx, file, read.config as RawConfig, depth + 1);
+    for (const f of ["files", "include", "exclude"] as const) {
+      const inherited = eff[f];
+      if (out[f] === undefined && inherited !== undefined) out[f] = inherited;
+    }
+  }
+  return out;
+}
+
+/**
+ * Root files of a config by the indexer's own linear matcher (`host.readDirectory`: memoised, budgeted, stop-aware). TypeScript is
+ * given empty files/include/exclude, so none of its glob regexes ever runs on repository text. `files` entries are taken as listed
+ * (they ignore `exclude`); `include` defaults to everything when neither is given; the default exclude and `outDir` apply only
+ * when no `exclude` is defined, as in TypeScript.
+ */
+function selectFiles(
+  vfs: SnapshotVfs,
+  key: string,
+  eff: Effective,
+  allowJs: boolean,
+  outDirs: readonly string[],
+): string[] {
+  const exts = allowJs ? [...TS_EXTENSIONS, ...JS_EXTENSIONS] : TS_EXTENSIONS;
+  const root = (dir: string): string => `/${dir}`;
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const add = (f: string): void => {
+    if (!seen.has(f)) {
+      seen.add(f);
+      names.push(f);
+    }
+  };
+  for (const spec of eff.files?.specs ?? []) {
+    const k = spec.length > MAX_PATTERN_CHARS ? null : resolveInSnapshot(eff.files?.dir ?? "", spec);
+    if (k !== null && vfs.has(k) && SOURCE_EXTENSION.test(k)) add(`/${k}`);
+  }
+  const include = eff.include ?? (eff.files === undefined ? { specs: ["**/*"], dir: dirOf(key) } : undefined);
+  if (include !== undefined && include.specs.length > 0) {
+    const exclude = eff.exclude ?? { specs: DEFAULT_EXCLUDE, dir: dirOf(key) };
+    const excluded = new Set(
+      exclude.specs.length > 0 ? vfs.parseHost.readDirectory(root(exclude.dir), exts, undefined, exclude.specs) : [],
+    );
+    for (const f of vfs.parseHost.readDirectory(root(include.dir), exts, undefined, include.specs)) {
+      const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
+      if (!excluded.has(f) && !underOut) add(f);
+    }
+  }
+  return names;
 }
 
 type Parsed = { project: ConfigProject; references: string[] };
@@ -243,18 +333,26 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
   }
   const json = read.config as RawConfig;
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
-  const refusal: Refusal | null = boundSpecs(json)
-    ? chainRefused(ctx, key, json, 0, { nodes: 0, seen: new Set([key]) })
-    : "pattern-limit";
+  const tooManyFiles = Array.isArray(json.files) && json.files.length > MAX_FILES_LIST;
+  const refusal: Refusal | "files-limit" | null = tooManyFiles
+    ? "files-limit"
+    : boundSpecs(json)
+      ? chainRefused(ctx, key, json, 0, { nodes: 0, seen: new Set([key]) })
+      : "pattern-limit";
   if (refusal !== null) {
-    // Refused, never guessed: the config owns nothing and is partial; its base configs are not even read by TypeScript.
+    // Refused, never guessed: the config owns nothing and is partial; its base configs are not read at all.
     reasons.push(refusal);
     json.include = [];
     json.exclude = [];
+    json.files = [];
     delete json.extends;
   }
+  const eff = effectiveFields(ctx, key, json, 0);
+  // TypeScript must never see a spec: it gets empty lists (which also stop it inheriting any from a base) and our own file list.
+  json.include = [];
+  json.exclude = [];
+  json.files = [];
   const dir = `/${dirOf(key)}`.replace(/\/$/, "") || "/";
-  const limitsBefore = vfs.patternLimitHits();
   const parsed = ts.parseJsonConfigFileContent(
     json,
     vfs.parseHost,
@@ -265,9 +363,8 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     undefined,
     ctx.extendedConfigCache,
   );
-  if (vfs.patternLimitHits() > limitsBefore) reasons.push("pattern-limit");
   for (const d of parsed.errors) {
-    if (d.code === 18003) continue; // "no inputs were found": an empty project, not a partial one
+    if (d.code === 18003 || d.code === 18002) continue; // "no inputs" / empty files list: we supplied the lists ourselves
     reasons.push(`diagnostic:TS${d.code}`);
   }
   const references: string[] = [];
@@ -277,7 +374,15 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     else if (vfs.has(`${p}/tsconfig.json`)) references.push(`${p}/tsconfig.json`);
     else reasons.push(`reference-missing:${ref.path}`);
   }
-  const rootNames = parsed.fileNames.filter((f) => SOURCE_EXTENSION.test(f));
+  const outDirs = [parsed.options.outDir, parsed.options.declarationDir].filter(
+    (o): o is string => typeof o === "string",
+  );
+  const before = vfs.patternLimitHits();
+  let rootNames = selectFiles(vfs, key, eff, parsed.options.allowJs === true, outDirs);
+  if (vfs.patternLimitHits() > before) {
+    reasons.push("pattern-limit"); // the budget ran out: nothing is guessed, the config owns nothing
+    rootNames = [];
+  }
   return {
     project: {
       path: key,
