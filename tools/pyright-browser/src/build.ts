@@ -1,5 +1,5 @@
 // Scripted, bounded, non-interactive build of the pinned Pyright browser bundle (CIB-22, ADR 0003 addendum).
-// Usage: node src/build.ts --run [--out <dir>] [--scratch <dir>] [--audit]
+// Usage: node src/build.ts --run [--out <dir under out/>] [--scratch <new dir>] [--audit]
 // HEAVY (clone, npm ci, rspack build): run only after `scripts/memory-admission.py check --weight heavy` allows;
 // without --run it only prints this usage. Never runs fixture or analysed-repo code. Install uses --ignore-scripts;
 // the only code executed from the pinned checkout is its own `build:browser` script (the build itself), under a
@@ -9,13 +9,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseBuildArgs } from "./args.ts";
 import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
 
-const argv = process.argv.slice(2);
-if (!argv.includes("--run")) {
-  console.error(
-    "usage: build.ts --run [--out <dir>] [--scratch <dir>] [--audit]   (heavy; check memory admission first)",
-  );
+const here = path.dirname(fileURLToPath(import.meta.url));
+const USAGE =
+  "usage: build.ts --run [--out <dir under tools/pyright-browser/out>] [--scratch <new dir>] [--audit]   (heavy; check memory admission first)";
+let parsed: ReturnType<typeof parseBuildArgs>;
+try {
+  parsed = parseBuildArgs(process.argv.slice(2), path.join(here, "..", "out"));
+} catch (e) {
+  console.error(`${(e as Error).message}\n${USAGE}`);
+  process.exit(2);
+}
+if (!parsed.run) {
+  console.error(USAGE);
   process.exit(2);
 }
 
@@ -26,13 +34,8 @@ const BUILD_TIMEOUT = 15 * MIN;
 const AUDIT_TIMEOUT = 5 * MIN;
 const EMITTED_EXT = new Set([".js", ".mjs", ".cjs", ".wasm", ".map", ".json", ".html", ".css"]);
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const opt = (name: string): string | undefined => {
-  const i = argv.indexOf(name);
-  return i === -1 ? undefined : argv[i + 1];
-};
-const out = path.resolve(opt("--out") ?? path.join(here, "..", "out"));
-const scratch = opt("--scratch") ?? fs.mkdtempSync(path.join(os.tmpdir(), "pyright-browser-"));
+const out = parsed.out;
+const scratch = parsed.scratch ?? fs.mkdtempSync(path.join(os.tmpdir(), "pyright-browser-"));
 const src = path.join(scratch, "pyright");
 
 function run(cmd: string, args: string[], cwd: string, timeout: number): SpawnSyncReturns<string> {
@@ -102,7 +105,7 @@ if (!fs.existsSync(path.join(src, "package-lock.json"))) throw new Error("refusi
 
 must(run("npm", ["ci", "--ignore-scripts"], src, INSTALL_TIMEOUT), "npm ci");
 let audit: unknown = "NOT_RUN (pass --audit)";
-if (argv.includes("--audit")) {
+if (parsed.audit) {
   const a = run("npm", ["audit", "--json"], src, AUDIT_TIMEOUT); // exits 1 when vulnerabilities exist; keep the JSON
   try {
     audit = JSON.parse(a.stdout);

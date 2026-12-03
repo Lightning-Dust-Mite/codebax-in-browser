@@ -9,8 +9,8 @@ const one = (code: string, rule: string) => scanSource("x.js", code).filter((f) 
 describe("scanSource positives", () => {
   it.each([
     ["var a=eval(s);", "eval", "blocking"],
-    ["var f=new Function('a','return a');", "new-Function", "blocking"],
-    ['var f=Function("a","return a");', "new-Function", "blocking"],
+    ["var f=new Function('a','return a');", "Function", "blocking"],
+    ['var f=Function("a","return a");', "Function", "blocking"],
     ['setTimeout("go()",0);', "timer-string", "blocking"],
     ['importScripts("https://cdn.example/x.js");', "importScripts", "blocking"],
     ['importScripts("//cdn.example/x.js");', "importScripts", "blocking"],
@@ -36,7 +36,7 @@ describe("scanSource positives", () => {
   });
 
   it("classifies a constant global probe as benign and reports it", () => {
-    const hits = one('var g=Function("return this")();', "new-Function");
+    const hits = one('var g=Function("return this")();', "Function");
     expect(hits).toHaveLength(1);
     expect(hits[0]?.classification).toBe("benign");
   });
@@ -68,7 +68,7 @@ describe("scanSource negatives", () => {
     "foo.import(x); important(1);",
     "var XMLHttpRequestLike=1; const MyWebSocket=2;",
     "x.open('GET',url,true); y.open(a,b)",
-    "setTimeout(function(){},0); setTimeout(fn,10);",
+    "setTimeout(function(){},0); setTimeout(()=>1,10);",
     "el.addEventListener('click',h); el.setAttribute('class','a');",
     "var s='button1'; const online=1;",
   ])("no findings for %s", (code) => {
@@ -89,7 +89,7 @@ describe("scanDir", () => {
       const r = scanDir(dir);
       expect(r.scannedFiles).toEqual(["a.js", "sub/b.mjs", "sub/c.cjs"]);
       expect(r.unscannedFiles).toEqual(["d.wasm", "e.js.map"]);
-      expect(r.counts).toEqual({ blocking: 1, "needs-replacement": 1, benign: 0 });
+      expect(r.counts).toEqual({ blocking: 1, "needs-replacement": 1, "needs-review": 0, benign: 0 });
       expect(r.findings.map((f) => f.file)).toEqual(["a.js", "sub/b.mjs"]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
