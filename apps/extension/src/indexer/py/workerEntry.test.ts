@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NavOccurrenceLike } from "./navAdapter";
 import { type PyWorkerGlobals, type PyWorkerScope, startPyWorker } from "./workerEntry";
+import { LIMITS } from "../../analyzer/protocol";
 import { parsePyWorkerReply } from "./workerRunner";
 
 const enc = new TextEncoder();
@@ -141,6 +142,45 @@ describe("startPyWorker", () => {
         expect(h.posted).toHaveLength(0);
       });
     }
+
+    it("rejects more than LIMITS.maxFiles files", () => {
+      const files = Array.from({ length: LIMITS.maxFiles + 1 }, (_, i) => file(`f${i}.py`, ""));
+      const h = harness(() => goodGlobals());
+      expect(() => h.send(request({ files }))).toThrow(TypeError);
+      expect(h.posted).toHaveLength(0);
+    });
+
+    it("rejects a total size above LIMITS.maxTotalBytes", () => {
+      const big = new Uint8Array(1);
+      Object.defineProperty(big, "byteLength", { value: LIMITS.maxTotalBytes + 1 });
+      const h = harness(() => goodGlobals());
+      expect(() => h.send(request({ files: [{ path: "a.py", bytes: big }] }))).toThrow(TypeError);
+      expect(h.posted).toHaveLength(0);
+    });
+
+    it("accepts a token of LIMITS.maxCount and rejects one above it", () => {
+      const h = harness(() => goodGlobals());
+      h.send(request({ token: LIMITS.maxCount }));
+      expect((h.posted[0]?.message as { token: number }).token).toBe(LIMITS.maxCount);
+      expect(() => h.send(request({ token: LIMITS.maxCount + 1 }))).toThrow(TypeError);
+      expect(h.posted).toHaveLength(1);
+    });
+
+    it("leaves case-only path collisions to the overlay, whose RangeError propagates", () => {
+      // Mirrors the overlay's validateSnapshotKeys: the entry only checks each path alone.
+      const h = harness(() => ({
+        engine: {
+          createCodebaxEngine: ({ repo }: Seen) => {
+            const lower = new Set([...repo.keys()].map((k) => k.toLowerCase()));
+            if (lower.size !== repo.size) throw new RangeError("case-only collision");
+            return { occurrences: () => [abstain] };
+          },
+        },
+        stdlib: { VERSIONS: "" },
+      }));
+      expect(() => h.send(request({ files: [file("A.py"), file("a.py")] }))).toThrow(RangeError);
+      expect(h.posted).toHaveLength(0);
+    });
 
     it("does not poison the worker: a valid request after a malformed one is answered", () => {
       const h = harness(() => goodGlobals());
