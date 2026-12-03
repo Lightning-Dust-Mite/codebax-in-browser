@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
-import { PY_ENGINE_URLS } from "../src/indexer/py/pyWorkerFiles.ts";
+import { PY_ENGINE_URLS, PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
 
 /** The one compiler build the exemptions were reviewed against. A different version or file content fails closed. */
 export const TYPESCRIPT_PIN = {
@@ -44,6 +44,13 @@ export type ExemptionId =
   | "superCall-destructure-parent";
 /** The one shape the pyWorker profile honours: the worker's single `importScripts(<the two pinned literals>)` call. */
 export type PyWorkerExemptionId = "pyworker-import-scripts";
+/**
+ * The one shape the offscreen profile honours for `Worker` (ADR-0010 decision 5, founder decision 2026-12-04, Option A): the single
+ * construction `new Worker("/pyWorker.js")`. A live capability, unlike the inert compiler shapes, so it is bound to an identity.
+ */
+export type OffscreenWorkerExemptionId = "offscreen-py-worker-construct";
+/** The root-relative URL the one approved construction passes, derived from the shared constant so it cannot drift from the built file. */
+export const PY_WORKER_URL = `/${PY_WORKER_FILE}`;
 /** Exact exemption set of the pyWorker profile. Disjoint from `EXPECTED_EXEMPTIONS`: ids are never shared across profiles. */
 export const PY_WORKER_EXPECTED_EXEMPTIONS: Readonly<Record<PyWorkerExemptionId, number>> = {
   "pyworker-import-scripts": 1,
@@ -73,6 +80,8 @@ export type LintProfile = {
   readonly compilerShapes: boolean;
   /** Recognise the pyWorker's identity-bound `importScripts` call shape. Off everywhere else: an `importScripts` is then an error. */
   readonly importScriptsShape: boolean;
+  /** Recognise the offscreen document's single `new Worker("/pyWorker.js")` shape, and refuse a `with` statement (it could redirect it). */
+  readonly workerConstructShape: boolean;
   /** A classic (non-module) script: `import.meta` is a finding. */
   readonly classicScript: boolean;
   readonly expected: Readonly<Record<string, number>>;
@@ -82,6 +91,7 @@ export const OFFSCREEN_PROFILE: LintProfile = {
   label: "offscreen bundle",
   compilerShapes: true,
   importScriptsShape: false,
+  workerConstructShape: true,
   classicScript: false,
   expected: EXPECTED_EXEMPTIONS,
 };
@@ -90,6 +100,7 @@ export const PY_WORKER_PROFILE: LintProfile = {
   label: "pyWorker bundle",
   compilerShapes: false,
   importScriptsShape: true,
+  workerConstructShape: false,
   classicScript: true,
   expected: PY_WORKER_EXPECTED_EXEMPTIONS,
 };
@@ -120,7 +131,7 @@ const isBannedValue = (v: string): boolean => BANNED.includes(v) || NODE_MODULE.
 export type Finding = {
   rule: string;
   detail: string;
-  exemption?: ExemptionId | PyWorkerExemptionId;
+  exemption?: ExemptionId | PyWorkerExemptionId | OffscreenWorkerExemptionId;
   instance?: number;
 };
 export type Scan = {
@@ -306,10 +317,27 @@ function importScriptsShape(node: ts.Identifier): { id: PyWorkerExemptionId; ins
   return pinned ? { id: "pyworker-import-scripts", instance: node.getStart() } : undefined;
 }
 
+/**
+ * `new Worker("/pyWorker.js")` exactly: the identifier is the direct callee of a `new` (not parenthesized, not a member, not an
+ * optional chain, not a plain call) with exactly one argument, a string (or substitution-free template) literal equal to the pinned
+ * URL; no options argument, no spread. A declaration or any other reference of the name is a finding of its own with no exemption, so
+ * a shadowed `Worker` cannot borrow this shape.
+ */
+function workerConstructShape(node: ts.Identifier): { id: OffscreenWorkerExemptionId; instance: number } | undefined {
+  const site = node.parent;
+  if (!site || !ts.isNewExpression(site) || site.expression !== node) return undefined;
+  const args = site.arguments;
+  if (args === undefined || args.length !== 1) return undefined;
+  const [url] = args;
+  return url !== undefined && isStringish(url) && url.text === PY_WORKER_URL
+    ? { id: "offscreen-py-worker-construct", instance: node.getStart() }
+    : undefined;
+}
+
 function finding(
   detail: string,
   rule: string,
-  shape?: { id: ExemptionId | PyWorkerExemptionId; instance: number },
+  shape?: { id: ExemptionId | PyWorkerExemptionId | OffscreenWorkerExemptionId; instance: number },
 ): Finding {
   return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
@@ -333,7 +361,9 @@ export function classify(
             ? functionShape(node)
             : node.text === "importScripts" && profile.importScriptsShape
               ? importScriptsShape(node)
-              : undefined,
+              : node.text === "Worker" && profile.workerConstructShape
+                ? workerConstructShape(node)
+                : undefined,
         ),
       );
     return;
@@ -369,6 +399,8 @@ export function classify(
     if (v !== null && !isStringish(node) && isBannedValue(v))
       out.push(finding(`constant expression building "${v}"`, "folded string"));
   }
+  if (profile.workerConstructShape && ts.isWithStatement(node))
+    out.push(finding("with statement is not allowed: it could redirect the approved Worker construction", "with"));
   classifyConstructorAccess(node, out, profile);
   if (ts.isTaggedTemplateExpression(node)) classifyTag(node, out);
   if (ts.isCallExpression(node) || ts.isNewExpression(node)) classifyCall(node, out);
