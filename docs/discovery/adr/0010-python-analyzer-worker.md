@@ -1,6 +1,6 @@
 # ADR-0010: Python analyzer worker: delivery, lint profiles, offscreen wiring (CIB-29)
 
-Status: ACCEPTED for exactly one point, the offscreen `new Worker("/pyWorker.js")` allowance of decisions 5 and 10 (Option A), by the founder decision recorded 2026-12-04 (see "Founder decision 2026-12-04" below). Every other decision stays PROPOSED until the PR that implements it merges. IMPLEMENTED for the PR G scope (offscreen wiring, the offscreen allowance, `check-built` identity) means "merged", and VERIFIED only after the hosted real-Chrome run (PR I1/I2) passes on the exact head. Until that run passes, every browser behaviour below is NOT_VERIFIED, and this ADR does NOT claim that Python analysis works: nothing sends a Python request yet (PR H owns the routing).
+Status: ACCEPTED for exactly one point, the offscreen `new Worker("/pyWorker.js")` allowance of decisions 5 and 10 (Option A), by the founder decision recorded 2026-12-04 in `../FOUNDER-DECISIONS-2026-12-04.md` row D1 (see "Founder decision 2026-12-04" below). Every other decision stays PROPOSED until the PR that implements it merges. IMPLEMENTED for the PR G scope (offscreen wiring, the offscreen allowance, `check-built` identity) means "merged", and VERIFIED only after the hosted real-Chrome run (PR I1/I2) passes on the exact head. Until that run passes, every browser behaviour below is NOT_VERIFIED, and this ADR does NOT claim that Python analysis works: nothing sends a Python request yet (PR H owns the routing).
 
 Evidence labels (per `../DOC-CONVENTIONS.md`): **Implemented** (in the repository at `origin/main` `8c61c0f` (includes PR #135), read in this PR), **Verified** (observed, with the source named), **Proposed** (design, not built), **NOT_VERIFIED** (needs a build or browser run that has not happened), **NOT_RUN** (a measurement nobody has attempted). These sit alongside the result vocabulary PASS / FAIL / BLOCKED / NOT_RUN / DEFERRED / WAIVED / NOT_VERIFIED and never replace it.
 
@@ -10,7 +10,7 @@ Authority: ADR-0002 decision 4 (analysis in an offscreen document, reason `WORKE
 
 The founder approved ADR-0010 Option A: authorise exactly ONE identity-bound Python dedicated-worker construction site in the existing offscreen document, `new Worker("/pyWorker.js")` (decisions 5 and 10). It is not a general weakening. It keeps: the exact construction-site and argument validation; exactly one approved shape; separate offscreen, worker, engine and typeshed lint profiles; artifact hash identity; strict reachability boundaries; no arbitrary Worker URLs; no remote code; no additional construction sites; no network; no new manifest permissions; the existing CSP; and the negative-control and mutation tests. Python routing stays OFF until the real-browser verification (PR I2) passes.
 
-Source and its limit: the decision was relayed to the PR G author in the campaign dispatch dated 2026-12-04. No founder-decision file for 2026-12-04 exists in this repository at this commit, so the citation is the dispatch, NOT_VERIFIED as a repository record; the coordinator should add the durable file and this paragraph should then cite it.
+Source: `../FOUNDER-DECISIONS-2026-12-04.md` row D1, the durable repository record of this decision (a faithful summary relayed by the campaign coordinator; no founder message is stored in the repository).
 
 What this PR (PR G, CIB-29) implements, and what is still NOT_VERIFIED:
 - Implemented in PR G: `entrypoints/offscreen/main.ts` builds `createPyAnalyzer` with `createWorker: () => new Worker("/pyWorker.js")` and `timeoutMs: PY_JOB_TIMEOUT_MS` (100 000 ms, `pyWorkerFiles.ts`) and injects it into the handler; the offscreen lint profile recognises that exact shape (`offscreen-py-worker-construct`, expected count 1) and honours it only against a verified `pyWorker.js`; `check-built` verifies `pyWorker.js` first, then lints the offscreen chunk and requires exactly one site; the reachability test is split (see decision 5).
@@ -235,7 +235,7 @@ Text description: A precedes everything; B and C are independent of each other; 
 | Memory budgets (30 MiB idle, 512 MiB build tier, 30 s reclamation) | NOT_RUN |
 | Native versus browser parity and Gate B accuracy | NOT_RUN |
 | Licence of bundled dependencies in the engine and typeshed | NOT_RUN, blocks release |
-| The lint allowance changes a gate criterion | Resolved by the founder decision of 2026-12-04 (Option A, one shape); the durable repository record of that decision is still missing (see "Founder decision 2026-12-04") |
+| The lint allowance changes a gate criterion | Resolved by the founder decision of 2026-12-04 (Option A, one shape); recorded in `../FOUNDER-DECISIONS-2026-12-04.md` row D1 |
 | The minified production chunk keeps the exact `new Worker("/pyWorker.js")` shape | NOT_VERIFIED locally (no local build was run); `check-built` in hosted CI is the evidence, and a different shape fails the build |
 
 ## Not changed by this ADR
