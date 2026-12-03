@@ -233,7 +233,9 @@ async function setupSession(sessionId, info, waiting) {
   await cmd("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
   if (waiting) await cmd("Runtime.runIfWaitingForDebugger");
   // Installed after resume so a paused worker cannot block it; documents already got the hook through addScriptToEvaluateOnNewDocument.
-  await cmd("Runtime.evaluate", { expression: HOOK });
+  // A worker accepts a securitypolicyviolation handler only during its initial evaluation, so the DOM channel exists for documents only;
+  // workers are covered by the Log, Audits and Runtime channels.
+  if (!isWorker) await cmd("Runtime.evaluate", { expression: HOOK });
   rec.ready = now();
 }
 
@@ -307,6 +309,7 @@ async function run() {
     "--disable-component-update",
     "--disable-sync",
     "--disable-default-apps",
+    "--disable-component-extensions-with-background-pages",
     "--disable-gpu",
     "--disable-dev-shm-usage",
     "--window-size=1280,800",
@@ -347,16 +350,31 @@ async function run() {
   await cdp.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
   await cdp.send("Target.setDiscoverTargets", { discover: true });
 
-  // 1. The extension loaded: its service worker exists.
+  // 1. The extension loaded: a service worker whose manifest is the extension under test exists (built-in component extensions may
+  // have service workers of their own, so the match is by manifest name and version, not by file name).
+  const isSw = (t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url);
   let swTarget;
+  let swSession;
   try {
-    swTarget = await waitFor(
+    await waitFor(
       "extension service worker target",
       async () => {
         const { targetInfos } = await cdp.send("Target.getTargets");
-        return targetInfos.find(
-          (t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url),
-        );
+        for (const t of targetInfos.filter(isSw)) {
+          const sid = sessionOf((s) => s.targetId === t.targetId && s.ready);
+          if (sid === undefined) continue;
+          try {
+            const m = await evalIn(sid, "(({ name, version }) => ({ name, version }))(chrome.runtime.getManifest())");
+            if (m.name === manifest.name && m.version === manifest.version) {
+              swTarget = t;
+              swSession = sid;
+              return true;
+            }
+          } catch {
+            // not ours or not ready yet
+          }
+        }
+        return false;
       },
       40_000,
     );
@@ -372,11 +390,6 @@ async function run() {
   }
   extensionId = new URL(swTarget.url).host;
   assertion("extension-loaded-in-real-chrome", true, `service worker ${swTarget.url} running in ${version.product}`);
-  const swSession = await waitFor(
-    "service worker session",
-    () => sessionOf((s) => s.targetId === swTarget.targetId && s.ready),
-    30_000,
-  );
 
   // 2. Put the harness in the real service worker and create the offscreen document through the production lifecycle.
   await evalIn(swSession, fs.readFileSync(SW_BUNDLE, "utf8"));
@@ -629,7 +642,7 @@ async function run() {
   // 8. Network verdict over everything recorded on every target.
   const verdict = network.map((n) => ({
     ...n,
-    ...classifyUrl(n.url, { extensionId, fixtureOrigin }),
+    ...classifyUrl(n.url, { extensionId, fixtureOrigin }, n.targetType),
     control: CONTROL_URLS.has(n.url),
   }));
   const prohibited = verdict.filter((n) => !n.allowed && !n.control);

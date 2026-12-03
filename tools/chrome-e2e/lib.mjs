@@ -51,13 +51,17 @@ export function occurrenceAt(shard, line, col) {
  * Is a request URL allowed? Only the extension's own origin, blob URLs of it, and the local fixture server. `data:` and `about:` are
  * not network requests and are accepted but reported as their own category so they stay visible.
  */
-export function classifyUrl(url, { extensionId, fixtureOrigin }) {
+export function classifyUrl(url, { extensionId, fixtureOrigin }, targetType = "") {
   let u;
   try {
     u = new URL(url);
   } catch {
     return { allowed: false, category: "unparseable" };
   }
+  // The headed browser's own WebUI (omnibox popup, tab strip) loads its resources from chrome:// URLs on a browser_ui target. That is
+  // the browser's built-in UI, not a page and not the extension; it is reported under its own category and nowhere else accepted.
+  if ((u.protocol === "chrome:" || u.protocol === "chrome-untrusted:") && targetType === "browser_ui")
+    return { allowed: true, category: "browser-internal-ui" };
   if (u.protocol === "chrome-extension:")
     return u.host === extensionId
       ? { allowed: true, category: "extension" }
