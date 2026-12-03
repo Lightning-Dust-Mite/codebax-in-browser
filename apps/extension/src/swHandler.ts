@@ -9,12 +9,13 @@
 import { parseRequest, type Sender, validateSender } from "./messages";
 import { type GithubApi, resolveRoute } from "./refResolver";
 import { identifyCommit } from "./snapshot";
+import { makeSnapshotIdentity, type SnapshotIdentity } from "./snapshot/identity";
 import type { Coverage, LoadOptions, LoadOutcome } from "./snapshotLoader";
 
 export type SwDeps = {
   /** Fresh adapter per resolution: its repository-id pin must not outlive one request. */
   createApi: () => GithubApi;
-  load: (owner: string, repo: string, sha: string, options?: LoadOptions) => Promise<LoadOutcome>;
+  load: (identity: SnapshotIdentity, options?: LoadOptions) => Promise<LoadOutcome>;
   runtimeId: string;
   signal?: AbortSignal;
 };
@@ -49,12 +50,15 @@ export async function handleMessage(deps: SwDeps, message: unknown, sender: Send
     if (!resolved.ok) return refuse(resolved.reason);
     const identity = identifyCommit(route, resolved.resolution);
     if (!identity.ok) return refuse(identity.reason);
-    const loaded = await deps.load(
-      route.owner,
-      route.repo,
-      identity.sha,
-      deps.signal === undefined ? {} : { signal: deps.signal },
-    );
+    // The verified identity the extractor binds the archive to: repository id from the API, commit from identifyCommit.
+    const bound = makeSnapshotIdentity({
+      repoId: resolved.repoId,
+      owner: route.owner,
+      repo: route.repo,
+      sha: identity.sha,
+    });
+    if (bound === null) return refuse("unverified");
+    const loaded = await deps.load(bound, deps.signal === undefined ? {} : { signal: deps.signal });
     if (!loaded.ok) return refuse("load-failed", loaded.reason);
     return {
       ok: true,
