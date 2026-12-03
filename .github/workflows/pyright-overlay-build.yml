@@ -128,6 +128,7 @@ jobs:
           name: pyright-overlay-build
           path: tools/pyright-browser/out
           retention-days: 7
+          overwrite: true
           if-no-files-found: warn
 
   # Runs the CI-built bundle in a fresh VM. The downloaded artifact is untrusted data: its two JS files are checked against the hashes the
