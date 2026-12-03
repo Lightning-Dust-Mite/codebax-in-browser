@@ -3,7 +3,14 @@
 // inferred project. Nothing here reads outside the snapshot, and options that could pull in outside state are overwritten.
 
 import ts from "typescript";
-import { type SnapshotVfs, SOURCE_EXTENSION } from "./host";
+import {
+  MAX_PATTERN_CHARS,
+  MAX_PATTERN_SEGMENTS,
+  MAX_PATTERNS,
+  normalizeSnapshotPath,
+  type SnapshotVfs,
+  SOURCE_EXTENSION,
+} from "./host";
 
 export type ConfigProject = {
   /** Snapshot key of the config file. */
@@ -96,6 +103,63 @@ function stripPackageExtends(json: RawConfig): string[] {
   return dropped;
 }
 
+/** Most `**` segments and wildcard characters one spec may keep: TypeScript compiles each spec into a backtracking regex. */
+export const MAX_DOUBLE_STAR = 3;
+export const MAX_WILDCARDS = 16;
+const MAX_EXTENDS_DEPTH = 8;
+
+/** The spec with adjacent `**` collapsed (same meaning), or null when it is too long, too deep or too wild to hand to TypeScript. */
+export function boundedSpec(spec: unknown): string | null {
+  if (typeof spec !== "string" || spec.length > MAX_PATTERN_CHARS) return null;
+  const segs = spec.split("/");
+  if (segs.length > MAX_PATTERN_SEGMENTS) return null;
+  const collapsed = segs.filter((x, i) => !(x === "**" && segs[i - 1] === "**"));
+  if (collapsed.filter((x) => x === "**").length > MAX_DOUBLE_STAR) return null;
+  if ((spec.match(/[*?]/g) ?? []).length > MAX_WILDCARDS) return null;
+  return collapsed.join("/");
+}
+
+/** Replace include/exclude by their bounded form in place; false if any spec is refused or there are too many. */
+function boundSpecs(json: RawConfig): boolean {
+  let ok = true;
+  for (const field of ["include", "exclude"] as const) {
+    const v = json[field];
+    if (!Array.isArray(v)) continue;
+    const out: string[] = [];
+    for (const spec of v) {
+      const b = boundedSpec(spec);
+      if (b === null) ok = false;
+      else out.push(b);
+    }
+    if (v.length > MAX_PATTERNS) ok = false;
+    json[field] = out;
+  }
+  return ok;
+}
+
+/**
+ * Do the relative configs this one extends (transitively, inside the snapshot) carry specs TypeScript must not compile? TypeScript
+ * reads those files itself, so they are checked first; a violation anywhere in the chain refuses the whole chain.
+ */
+function chainRefused(vfs: SnapshotVfs, key: string, json: RawConfig, depth: number): boolean {
+  const ext = json.extends;
+  const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
+  for (const e of list) {
+    if (typeof e !== "string" || !isRelative(e)) continue;
+    if (depth >= MAX_EXTENDS_DEPTH) return true;
+    const base = normalizeSnapshotPath(`${dirOf(key)}/${e}`);
+    const file = base === null ? null : [base, `${base}.json`].find((f) => vfs.has(f));
+    if (file === undefined || file === null) continue;
+    const text = vfs.readText(file);
+    if (text === undefined) continue;
+    const read = ts.parseConfigFileTextToJson(`/${file}`, text);
+    const cfg = read.config as RawConfig | undefined;
+    if (cfg === undefined || typeof cfg !== "object" || cfg === null) continue;
+    if (!boundSpecs(cfg) || chainRefused(vfs, file, cfg, depth + 1)) return true;
+  }
+  return false;
+}
+
 type Parsed = { project: ConfigProject; references: string[] };
 
 function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
@@ -118,6 +182,13 @@ function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
   }
   const json = read.config as RawConfig;
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
+  if (!boundSpecs(json) || chainRefused(vfs, key, json, 0)) {
+    // Refused, never guessed: the config owns nothing and is partial; its base configs are not even read by TypeScript.
+    reasons.push("pattern-limit");
+    json.include = [];
+    json.exclude = [];
+    delete json.extends;
+  }
   const dir = `/${dirOf(key)}`.replace(/\/$/, "") || "/";
   const limitsBefore = vfs.patternLimitHits();
   const parsed = ts.parseJsonConfigFileContent(json, vfs.parseHost, dir, undefined, abs);
@@ -152,7 +223,11 @@ function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
  * config whose file list contains it. Project references need no output files: a reference only adds the referenced config to
  * the set, and imports across it resolve to sources because the snapshot has nothing else.
  */
-export function planProjects(vfs: SnapshotVfs, inferredLib: readonly string[] = DEFAULT_INFERRED_LIB): ProjectPlan {
+export function planProjects(
+  vfs: SnapshotVfs,
+  inferredLib: readonly string[] = DEFAULT_INFERRED_LIB,
+  shouldStop?: () => boolean,
+): ProjectPlan {
   const queue: string[] = [];
   const dirsWithTsconfig = new Set(vfs.paths.filter((p) => p.endsWith("tsconfig.json")).map(dirOf));
   for (const p of vfs.paths) {
@@ -166,6 +241,7 @@ export function planProjects(vfs: SnapshotVfs, inferredLib: readonly string[] = 
     const key = queue[qi] as string;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (shouldStop?.()) break;
     if (projects.size >= MAX_CONFIGS) {
       configsDropped++;
       continue;
