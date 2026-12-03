@@ -87,7 +87,7 @@ The user long-presses a word. The OS makes the native word selection (we do noth
 
 ### 1.3 Action menu (the "semantic action sheet")
 
-Opened for a token, it shows a header (token text, kind if known, e.g. `parse_url` · function) and a vertical list of actions. Every action row is >= 48 x 48 CSS px, labelled by text (not icon alone).
+Opened for a token, it shows a header (token text, kind if known, e.g. `parse_url` (function)) and a vertical list of actions. Every action row is >= 48 x 48 CSS px, labelled by text (not icon alone).
 
 | Action | Enabled when | Behaviour | Notes |
 |---|---|---|---|
