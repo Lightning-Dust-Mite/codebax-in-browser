@@ -12,22 +12,19 @@ ADR 0003 addendum. Nothing was vendored into the extension and no build output i
 | Overlay compiles against Pyright 1.1.415 internals (ts-loader inside rspack, no error) | PASS (exit 0, two builds) |
 | Build exit status, both builds | PASS (0) |
 | Byte-identical second build (both emitted files, manifest file list, overlay hashes, lockfile hash) | PASS for ONE comparison pair on one machine, same node, same pnpm; not a claim about other hosts |
-| Engine bundle has no `importScripts`, `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon`, `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:` | PASS (0 hits each in `codebaxEngine.js`) |
+| Engine bundle has no `importScripts`, `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon`, `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:` | No direct occurrence found by minified-bundle substring count (0 hits each in `codebaxEngine.js`); computed or aliased access is not covered, a runtime negative test is still required |
 | Engine bundle has no `SharedArrayBuffer` or `Atomics` | FAIL as a literal grep (6 and 2 hits), reachability NOT_VERIFIED (see below) |
-| Inspector CLI over the emitted bundle | exit 1 (7 blocking, 108 needs-replacement, 217 needs-review, 1 benign); all 7 blocking and all stdlib-file findings are Python stub text, an inspector false-positive class |
+| Inspector CLI over the emitted bundle | exit 1 (7 blocking, 108 needs-replacement, 217 needs-review, 1 benign); all 7 blocking and the large majority of the others are Python stub text in the stdlib module (an inspector false-positive class); the engine file's findings are the three listed below |
 | Runtime behaviour of the bundle (loads in a worker, analyses a snapshot) | NOT_RUN |
 | Third-party licence review of the bundled dependencies | NOT_RUN |
 | `pnpm audit` | RUN, see below; result is an input to review, not a PASS |
 
 ## Admission and reservation
 
-`scripts/memory-admission.py check --weight heavy` printed ADMIT immediately before each build. It refused several times earlier in the session
-(sustained swap I/O at or above 16 MiB/s, then a hysteresis recovery period); the run waited with bounded 30 s polling and was never overridden. The
-reservation protocol is owned by `scripts/disk-admission.py run`. Its only declared workload classes are Rust-oriented: `build-cold-isolated` (60 GiB disk,
-16 GiB memory) was refused as over capacity (115.6 GiB free against the 100 GiB floor), so the builds were reserved under `build-crate` (10 GiB disk, 6 GiB
-memory, the smallest class whose minimums are not below the declared need). That is a judgement call, not a measured fit: this Node build used about 1.4 GB of
-scratch disk and under 1 GiB of memory. One heavy lane was used. The reservation left behind after the first job exited was released explicitly
-(`disk-admission.py release --label ...`) before the second build, and the second was released after it. No other session's work was touched.
+`scripts/memory-admission.py check --weight heavy` printed ADMIT immediately before each build; one heavy lane was used and the gate was never overridden. The
+reservation protocol is owned by `scripts/disk-admission.py run`, whose declared workload classes are Rust-oriented: `build-cold-isolated` (60 GiB disk, 16 GiB memory) was
+refused as over capacity (115.6 GiB free against the 100 GiB floor), so both builds were reserved under `build-crate` (10 GiB disk, 6 GiB memory). That is a judgement call, not a measured
+fit: the largest single process of a build had about 0.9 GiB resident (table below; process-tree total not measured), and scratch disk use of roughly 1.4 GB is approximate and was not measured in these builds.
 
 ## Command line, environment and cost
 
@@ -65,7 +62,7 @@ Two emitted files (the overlay build writes only `dist/codebax/`; upstream `inde
 | Total | 6,261,267 | 1,217,712 | |
 
 Compared with run 1 of the upstream build (worker 3.57 MB raw, 0.83 MB gz, plus stubs 0.65 MB gz, 1.55 MB gz in all), the overlay bundle is 1.22 MB gz in total, about 21
-percent smaller. The size comparison is two single builds, not a benchmark.
+percent smaller. This compares one concatenated pair of files against the sum of 760 separately gzipped files that include the upstream playground `index.html`, `client.js` and `folderIndex.json`; the stub gz difference is mostly packaging, not content. It is not a benchmark.
 
 `typeshed-stdlib.js` assigns `self.codebaxTypeshedStdlib`, an object of 754 keys: 753 `.pyi` stubs plus `VERSIONS` (present, 6,490 characters). It was loaded in node
 and counted; the `.pyi` count matches the 753 files of run 1. gz is the sum of per-file gzip level 9.
@@ -97,14 +94,14 @@ Engine bundle `codebaxEngine.js` (hit counts):
 | Pattern | Hits | Context |
 |---|---:|---|
 | `importScripts` | 0 | Absent. The rspack webworker runtime did not emit a chunk loader; the bundle is one chunk (`chunkLoading`, `__webpack_require__.l` and `import.meta` are also 0). |
-| `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon` | 0 each | Absent. |
-| `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:` | 0 each | Absent. |
+| `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon` | 0 each | No occurrence found. |
+| `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:` | 0 each | No occurrence found. |
 | `SharedArrayBuffer` | 6 | Three are the `buffer` polyfill's `typeof SharedArrayBuffer` feature test (`"u">typeof SharedArrayBuffer&&(...)`), one is `new SharedArrayBuffer(8*(this._maxWorkers+1))` inside `CacheManager._getSharedUsageBuffer`, guarded by `this._maxWorkers>0` and `try{...}catch{return}`, one is `new SharedArrayBuffer(4)` in `SharedArraySenderStrategy.enableCancellation`, and one is the text of an error message in the receiver strategy. |
 | `Atomics` | 2 | `Atomics.store` in `SharedArraySenderStrategy.sendCancellation` and `Atomics.load` in the `SharedArrayReceiverStrategy` cancellation token. These are the vscode-jsonrpc shared-array cancellation classes. |
 | `Function(` (inspector, benign) | 1 | The constant global probe `return globalThis; try{return this||Function("return this")()}`; under a no-eval CSP it throws and the code falls back, per the inspector's own note. |
 | `timer-variable` (inspector, needs-replacement) | 2 | The `process/browser` shim's `setTimeout(e,0)` (a function argument, not a string), pulled in through `ProvidePlugin`. |
 
-Reading: the XHR, blob-cancel and network surface of upstream's worker is gone, and the chunk-loader risk named in the overlay review did not materialise. The
+Reading: no direct occurrence of the XHR, blob-cancel, network or `importScripts` strings was found by substring count, and the chunk-loader risk named in the overlay review did not show up that way. The counts are minified-bundle substring counts and cannot see computed or aliased access (`self["fetch"]`, `globalThis[x]`, string concatenation, `fetch.call`, unusual spacing); the `Function("return this")` hit shows dynamic global access exists in the bundle. A runtime negative test is still required. The
 `SharedArrayBuffer` and `Atomics` strings are NOT gone: the shared-array cancellation classes and the cache manager's usage buffer are bundled. Whether any of them is
 reached from `createCodebaxEngine` and `analyze()` is NOT_VERIFIED (the entry passes `CancellationToken.None` and does not create a sender or receiver strategy, and
 `new CacheManager()` is constructed with no workers, so the static reading is that they are dead or guarded, but that is a code reading, not a run). The cache manager's use is wrapped in try and catch; the sender strategy's is not.
@@ -112,7 +109,7 @@ reached from `createCodebaxEngine` and `analyze()` is NOT_VERIFIED (the entry pa
 Typeshed file `typeshed-stdlib.js`: the same grep reports `eval(` 9 (Python stub text such as `def eval(...)`, `literal_eval`, `runeval`), `fetch(` 2 (`imaplib` and
 `urllib.robotparser` method stubs), `EventSource` 2 (`DeregisterEventSource`, `RegisterEventSource` in `_winapi`), `import(` 3 (`def probably_a_local_import(`, `def transform_import(`,
 `def importfile(`); all others are 0. The inspector's 7 blocking findings (5 `eval` and 2 `Function`, all in `typeshed-stdlib.js`) and the 108 needs-replacement and 217 needs-review findings
-(`dynamic-import`, `unicode-escape`, `fetch`, `alias`) all fall inside this file and are Python source embedded in a JSON-like string literal, not executable JavaScript. The inspector does not
+(`dynamic-import`, `unicode-escape`, `fetch`, `alias`) are almost all inside this file (the engine file's findings are the three listed in the table above) and are Python source embedded in a JSON-like string literal, not executable JavaScript. The inspector does not
 distinguish string literals from code, so it exits 1 on this file. This is an inspector limitation to fix before the inspector is used as a gate on the overlay output (not done here); until then, a gate has to scan
 `codebaxEngine.js` only or treat `typeshed-stdlib.js` as data.
 
@@ -120,14 +117,14 @@ distinguish string literals from code, so it exits 1 on this file. This is an in
 
 Run once inside build 1 (`pnpm audit --json`, stored in `out/run1/npm-audit.json`, not committed). It reports 102 advisories across 1,168 dependencies of the upstream monorepo (2 critical, 51 high, 41 moderate, 8 low by the
 tool's metadata). 97 of 102 advisory entries concern only paths marked dev; the 5 not marked dev (`brace-expansion` 3 and `minimatch` 2, moderate or high
-denial of service) are reached through the monorepo's lint and test tooling, not through the files bundled into `codebaxEngine.js`. Whether any advisory package is present in the engine bundle is NOT_VERIFIED
+denial of service) have dependency paths through the monorepo's lint and test tooling in the audit output; that none of them is bundled into `codebaxEngine.js` is NOT_VERIFIED
 (no bundle-level dependency list was produced). The audit trusts the registry's advisory database as of the run and was not repeated.
 
 ## Proposed recommendation
 
 Proposed, on static evidence only: take the overlay bundle as the engine candidate and move to the next measurement, a runtime load of `codebaxEngine.js` plus
 `typeshed-stdlib.js` in a worker under the extension CSP with a small snapshot (NOT_RUN here). On the evidence above, the overlay compiles, builds in about two minutes on
-one lane, builds reproducibly across two runs, and drops the upstream network, `importScripts` and blob-cancel code. The caveats are: the shared-array cancellation and cache-usage code is present and its
+one lane, produced two byte-identical builds on one host, and drops the upstream network, `importScripts` and blob-cancel code. The caveats are: the shared-array cancellation and cache-usage code is present and its
 reachability is a reading, not a test; the inspector needs to treat `typeshed-stdlib.js` as data before it can gate the overlay output; the pnpm binary is not hash-verified; the licences of bundled
 dependencies are NOT_RUN (not reviewed); and everything here is two builds on one host.
 
