@@ -1,0 +1,149 @@
+# Native GitHub symbols-panel collection for ADR-0001 falsifier 1 (CIB-21). MANUAL ONLY (workflow_dispatch): it contacts public
+# github.com pages from a hosted runner, so it never runs on pull_request or push.
+#
+# What it does: a pinned Chrome for Testing (headless, no extension, no login, no cookies, no token) opens PUBLIC blob pages of the
+# labelled heldout corpus at the pinned commit SHA, clicks the labelled token and dumps the raw text of GitHub's native symbols panel to
+# JSON (tools/panel-driver). tools/scorer/panel_evidence.py then converts the dumps to score.py results plus a coverage table.
+# Pacing: one page load at a time, DELAY_MS+jitter pause between loads, a hard query cap and a wall-clock deadline. A 429/403 or a
+# rate-limit/captcha page stops the run at once and is recorded as the verdict-relevant fact (NOT_VERIFIED), never retried.
+# It does NOT score (that needs the pinned repositories checked out) and it does NOT decide the falsifier.
+#
+# Security properties: contents: read only, no secrets, no persisted credentials, actions pinned by full commit SHA, bounded time,
+# 7-day artifact retention, dispatch inputs reach the shell only through env (never interpolated into scripts).
+name: native-panel
+
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "Heldout label set"
+        required: true
+        default: Python
+        type: choice
+        options: [Python, TypeScript]
+      max_packets:
+        description: "Packets to take (sorted by packet id). Smoke runs use <= 10"
+        required: true
+        default: "2"
+        type: string
+      max_queries:
+        description: "Hard cap on page loads (a packet costs 1 + up to 3 loads)"
+        required: true
+        default: "8"
+        type: string
+      delay_ms:
+        description: "Base pause between page loads in ms (>= 3000)"
+        required: true
+        default: "4000"
+        type: string
+      allow_no_sandbox:
+        description: "Allow Chrome without its sandbox when the userns restriction cannot be lifted"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-panel
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      LANGUAGE: ${{ inputs.language }}
+      MAX_PACKETS: ${{ inputs.max_packets }}
+      MAX_QUERIES: ${{ inputs.max_queries }}
+      DELAY_MS: ${{ inputs.delay_ms }}
+    steps:
+      - name: Validate inputs
+        run: |
+          for v in MAX_PACKETS MAX_QUERIES DELAY_MS; do
+            [[ "${!v}" =~ ^[0-9]{1,6}$ ]] || { echo "::error::$v must be a non-negative integer"; exit 1; }
+          done
+          [ "$DELAY_MS" -ge 3000 ] || { echo "::error::DELAY_MS must be at least 3000 (polite pacing)"; exit 1; }
+          [ "$MAX_QUERIES" -le 6000 ] || { echo "::error::MAX_QUERIES is capped at 6000 per run"; exit 1; }
+          case "$LANGUAGE" in Python|TypeScript) ;; *) echo "::error::bad language"; exit 1;; esac
+          echo "OUT_DIR=$RUNNER_TEMP/native-panel-out" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Driver unit tests and scorer bridge tests (offline)
+        run: |
+          node --test tools/panel-driver/*.test.mjs
+          cd tools/scorer && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_native_panel test_panel_evidence
+
+      - name: Fetch pinned Chrome for Testing and verify its checksum
+        run: |
+          set -euo pipefail
+          cfg=tools/chrome-e2e/chrome-for-testing.json
+          url="$(jq -r .url "$cfg")"; sha="$(jq -r .sha256 "$cfg")"; ver="$(jq -r .version "$cfg")"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/chrome.zip" "$url"
+          echo "$sha  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cft" "$OUT_DIR" && unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP/cft"
+          bin="$RUNNER_TEMP/cft/chrome-linux64/chrome"
+          "$bin" --version | tee "$OUT_DIR/chrome-version.txt"
+          grep -q "$ver" "$OUT_DIR/chrome-version.txt"
+          echo "CHROME_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Allow Chrome's user-namespace sandbox, or record that it is off
+        env:
+          ALLOW_NO_SANDBOX: ${{ inputs.allow_no_sandbox && '1' || '0' }}
+        run: |
+          if sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; then
+            echo "sandbox: on"
+          elif [ "$ALLOW_NO_SANDBOX" = "1" ]; then
+            echo "::warning::Chrome runs with --no-sandbox (explicitly allowed)"
+            echo "CHROME_NO_SANDBOX=1" >> "$GITHUB_ENV"
+          else
+            echo "::error::could not lift the userns restriction and allow_no_sandbox is not set"; exit 1
+          fi
+
+      - name: Collect native panel text (public github.com, no login)
+        env:
+          LABELS: corpus/heldout/labels-${{ inputs.language }}.json
+          DEADLINE_MS: "5100000"
+        run: node tools/panel-driver/run.mjs
+
+      - name: Convert to scorer results and coverage (not a verdict)
+        run: |
+          cd tools/scorer
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 panel_evidence.py "$OUT_DIR/panel-evidence.json" "$OUT_DIR/scorer-input" | tee "$OUT_DIR/coverage-line.json"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Native symbols-panel collection ($LANGUAGE)"
+            if [ -f "$OUT_DIR/panel-evidence.json" ]; then
+              jq -r '"Queries recorded: " + (.queries|length|tostring) + " of " + (.planned|tostring) + " planned"' "$OUT_DIR/panel-evidence.json"
+              jq -r '"Status counts: " + (.counts|tostring)' "$OUT_DIR/panel-evidence.json"
+              jq -r '"Aborted: " + (.aborted // "no")' "$OUT_DIR/panel-evidence.json"
+            else
+              echo "No panel-evidence.json was written."
+            fi
+            echo
+            echo "Collection only. No precision/recall is computed here and no falsifier verdict is implied."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence (retained 7 days)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-panel-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-panel-out
+          retention-days: 7
+          if-no-files-found: error

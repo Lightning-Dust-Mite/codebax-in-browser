@@ -5,6 +5,7 @@
       "apps/**",
       "tools/bench/**",
       "tools/chrome-e2e/**",
+      "tools/panel-driver/**",
       "tools/pyright-browser/**",
       "tools/scorer/**",
       "!**/.output",
@@ -26,6 +27,12 @@
       "preset": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["tools/panel-driver/**"],
+      "linter": { "rules": { "correctness": { "noUndeclaredVariables": "error" } } }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {
