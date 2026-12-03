@@ -16,12 +16,14 @@ launcher starts nothing heavy itself. It never kills a process except its direct
 (its own children are orphaned, not killed). Every decision is appended to `completions.log`.
 """
 
+import argparse
 import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -221,11 +223,232 @@ def write_marker(
     comp = campaign_dir / ".claude" / "completions"
     comp.mkdir(parents=True, exist_ok=True)
     final = comp / f"{marker_id}.json"
-    tmp = comp / f".{marker_id}.tmp"
     body = {"id": marker_id, "finished_at": time.time() if now is None else now, "rc": rc, "results": list(results), "note": note}
-    tmp.write_text(json.dumps(body), encoding="utf-8")
-    tmp.replace(final)
+    _atomic_write(final, json.dumps(body))
     return final
+
+
+# --- Job registry (CIB-57): one stable id per logical job, one waiter, idempotent consume ------------------------------------------
+MAX_AWAIT_S = 6 * 3600  # hard ceiling on any `await`, whatever the caller asks for
+AWAIT_POLL_S = 1.0
+EXIT_TIMEOUT, EXIT_STOP, EXIT_OTHER_WAITER, EXIT_ORPHANED, EXIT_UNKNOWN_JOB, EXIT_DUPLICATE = 3, 4, 5, 6, 7, 75
+
+
+def _atomic_write(final: Path, text: str) -> None:
+    """Write to a unique temp file in the same directory, then rename: readers never see half a file, a crash leaves no fixed-name temp."""
+    fd, tmp = tempfile.mkstemp(dir=final.parent, prefix=f".{final.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, final)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    return True
+
+
+def _jobs_dir(campaign_dir: Path) -> Path:
+    return campaign_dir / ".claude" / "jobs"
+
+
+def _marker_path(campaign_dir: Path, job_id: str) -> Path:
+    return campaign_dir / ".claude" / "completions" / f"{job_id}.json"
+
+
+def register_job(
+    campaign_dir: Path,
+    job_id: str,
+    *,
+    pid: int,
+    command: str = "",
+    owner: str = "",
+    ticket: str = "",
+    expected: str = "",
+    timeout_s: int = RUN_TIMEOUT_S,
+    now: float | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Register a logical job. Returns (record, created). A second registration of the same id returns the first record unchanged:
+    the record is written complete to a temp file and hard-linked into place, which fails atomically if the id already exists."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    jobs = _jobs_dir(campaign_dir)
+    jobs.mkdir(parents=True, exist_ok=True)
+    final = jobs / f"{job_id}.json"
+    record: dict[str, Any] = {
+        "id": job_id, "pid": pid, "command": command[:500], "owner_worktree": owner, "ticket": ticket,
+        "expected_output": expected, "timeout_s": min(max(timeout_s, 1), MAX_AWAIT_S * 4), "started": time.time() if now is None else now,
+    }  # fmt: skip
+    fd, tmp = tempfile.mkstemp(dir=jobs, prefix=f".{job_id}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(record))
+        try:
+            os.link(tmp, final)
+        except FileExistsError:
+            return read_job(campaign_dir, job_id) or record, False
+        return record, True
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def read_job(campaign_dir: Path, job_id: str) -> dict[str, Any] | None:
+    try:
+        raw = json.loads((_jobs_dir(campaign_dir) / f"{job_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def job_status(campaign_dir: Path, job_id: str, now: float | None = None) -> str:
+    """DONE (marker present), RUNNING, OVERDUE (alive past its timeout), ORPHANED_PRODUCER (pid gone, no marker), UNKNOWN (no record)."""
+    t = time.time() if now is None else now
+    if _marker_path(campaign_dir, job_id).exists():
+        return "DONE" if read_job(campaign_dir, job_id) else "ORPHANED_MARKER"
+    job = read_job(campaign_dir, job_id)
+    if job is None:
+        return "UNKNOWN"
+    pid = job.get("pid")
+    if not isinstance(pid, int) or not pid_alive(pid):
+        return "ORPHANED_PRODUCER"
+    started, limit = job.get("started"), job.get("timeout_s")
+    if isinstance(started, (int, float)) and isinstance(limit, (int, float)) and t - started > limit:
+        return "OVERDUE"
+    return "RUNNING"
+
+
+def list_jobs(campaign_dir: Path, now: float | None = None) -> list[dict[str, Any]]:
+    """Every registered job and every unprocessed marker with its status; ORPHANED_* rows need a person or the owning session."""
+    ids = {p.stem for p in _jobs_dir(campaign_dir).glob("*.json") if SAFE_ID.fullmatch(p.stem)}
+    ids |= {p.stem for p in (campaign_dir / ".claude" / "completions").glob("*.json") if SAFE_ID.fullmatch(p.stem)}
+    rows = []
+    for job_id in sorted(ids):
+        job = read_job(campaign_dir, job_id) or {}
+        rows.append({
+            "id": job_id, "status": job_status(campaign_dir, job_id, now), "pid": job.get("pid"), "ticket": job.get("ticket", ""),
+            "owner_worktree": job.get("owner_worktree", ""), "marker": _marker_path(campaign_dir, job_id).exists(),
+        })  # fmt: skip
+    return rows
+
+
+def consume(campaign_dir: Path, job_id: str) -> bool:
+    """Idempotent: move the marker to processed/, drop the job record and waiter lock. Returns False when there was nothing to do."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    moved = False
+    marker = _marker_path(campaign_dir, job_id)
+    processed = marker.parent / "processed"
+    try:
+        processed.mkdir(parents=True, exist_ok=True)
+        os.replace(marker, processed / marker.name)
+        moved = True
+    except FileNotFoundError:
+        pass
+    for p in (_jobs_dir(campaign_dir) / f"{job_id}.json", _jobs_dir(campaign_dir) / f"{job_id}.wait"):
+        try:
+            p.unlink()
+            moved = True
+        except FileNotFoundError:
+            pass
+    return moved
+
+
+def await_marker(
+    campaign_dir: Path,
+    job_id: str,
+    timeout_s: float,
+    *,
+    poll_s: float = AWAIT_POLL_S,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Bounded wait for a job's marker; returns 0 at once if it exists. One waiter per job id (flock; the kernel drops it with the
+    process, so a dead waiter's lock file never blocks). Refuses to wait on a job nobody registered or whose producer is gone."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    if _marker_path(campaign_dir, job_id).exists():
+        return 0
+    if (campaign_dir / "STOP").exists():
+        return EXIT_STOP
+    status = job_status(campaign_dir, job_id)
+    if status == "UNKNOWN":
+        return EXIT_UNKNOWN_JOB
+    if status == "ORPHANED_PRODUCER":
+        return EXIT_ORPHANED
+    _jobs_dir(campaign_dir).mkdir(parents=True, exist_ok=True)
+    with (_jobs_dir(campaign_dir) / f"{job_id}.wait").open("a+", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return EXIT_OTHER_WAITER
+        lock.seek(0)
+        lock.truncate()
+        lock.write(str(os.getpid()))
+        lock.flush()
+        deadline = clock() + min(max(timeout_s, 0.0), MAX_AWAIT_S)
+        while True:
+            if _marker_path(campaign_dir, job_id).exists():
+                return 0
+            if (campaign_dir / "STOP").exists():
+                return EXIT_STOP
+            if job_status(campaign_dir, job_id) == "ORPHANED_PRODUCER":
+                return EXIT_ORPHANED
+            if clock() >= deadline:
+                return EXIT_TIMEOUT
+            sleep(poll_s)
+
+
+def _job_cli(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="campaign_resume.py")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("jobs").add_argument("dir")
+    reg = sub.add_parser("register")
+    reg.add_argument("dir")
+    reg.add_argument("id")
+    reg.add_argument("--pid", type=int, required=True)
+    reg.add_argument("--command", default="")
+    reg.add_argument("--owner", default="")
+    reg.add_argument("--ticket", default="")
+    reg.add_argument("--expected", default="")
+    reg.add_argument("--timeout", type=int, default=RUN_TIMEOUT_S)
+    wait = sub.add_parser("await")
+    wait.add_argument("dir")
+    wait.add_argument("id")
+    wait.add_argument("--timeout", type=float, required=True)
+    con = sub.add_parser("consume")
+    con.add_argument("dir")
+    con.add_argument("id")
+    ns = parser.parse_args(args)
+    camp = Path(ns.dir)
+    if ns.cmd == "jobs":
+        rows = list_jobs(camp)
+        print(json.dumps(rows, indent=1))
+        return 1 if any(r["status"].startswith("ORPHANED") for r in rows) else 0
+    if not SAFE_ID.fullmatch(ns.id):
+        print(f"unsafe job id {ns.id!r}", file=sys.stderr)
+        return 2
+    if ns.cmd == "register":
+        record, created = register_job(
+            camp, ns.id, pid=ns.pid, command=ns.command, owner=ns.owner, ticket=ns.ticket, expected=ns.expected, timeout_s=ns.timeout
+        )
+        print(json.dumps({"created": created, "record": record}))
+        return 0
+    if ns.cmd == "consume":
+        print(json.dumps({"consumed": consume(camp, ns.id)}))
+        return 0
+    code = await_marker(camp, ns.id, ns.timeout)
+    print(json.dumps({"id": ns.id, "exit": code}))
+    return code
 
 
 def main(argv: Sequence[str]) -> int:
@@ -239,6 +462,14 @@ def main(argv: Sequence[str]) -> int:
         if not SAFE_ID.fullmatch(rest[1]):
             print(f"run-marked: unsafe marker id {rest[1]!r}", file=sys.stderr)
             return 2
+        camp = Path(rest[0])
+        if _marker_path(camp, rest[1]).exists():
+            print(f"run-marked: job {rest[1]!r} already has a marker; not starting a duplicate", file=sys.stderr)
+            return EXIT_DUPLICATE
+        _, created = register_job(camp, rest[1], pid=os.getpid(), command=" ".join(cmd))
+        if not created:
+            print(f"run-marked: job {rest[1]!r} is already registered; not starting a duplicate (see `jobs`)", file=sys.stderr)
+            return EXIT_DUPLICATE
         try:
             rc = subprocess.run(cmd, check=False).returncode
         except OSError as e:
@@ -259,6 +490,8 @@ def main(argv: Sequence[str]) -> int:
             return 2
         print(write_marker(Path(rest[0]), rest[1], int(rest[2]), rest[3:]))
         return 0
+    if args[:1] in (["jobs"], ["await"], ["consume"], ["register"]):
+        return _job_cli(args)
     dry = "--dry-run" in args
     dirs = [a for a in args if not a.startswith("--")]
     if len(dirs) != 1:
