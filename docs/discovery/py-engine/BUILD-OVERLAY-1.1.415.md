@@ -93,7 +93,7 @@ Engine bundle `codebaxEngine.js` (hit counts):
 
 | Pattern | Hits | Context |
 |---|---:|---|
-| `importScripts` | 0 | Absent. The rspack webworker runtime did not emit a chunk loader; the bundle is one chunk (`chunkLoading`, `__webpack_require__.l` and `import.meta` are also 0). |
+| `importScripts` | 0 | No occurrence found. The rspack webworker runtime did not emit a chunk loader; the bundle is one chunk (`chunkLoading`, `__webpack_require__.l` and `import.meta` are also 0). |
 | `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon` | 0 each | No occurrence found. |
 | `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:` | 0 each | No occurrence found. |
 | `SharedArrayBuffer` | 6 | Three are the `buffer` polyfill's `typeof SharedArrayBuffer` feature test (`"u">typeof SharedArrayBuffer&&(...)`), one is `new SharedArrayBuffer(8*(this._maxWorkers+1))` inside `CacheManager._getSharedUsageBuffer`, guarded by `this._maxWorkers>0` and `try{...}catch{return}`, one is `new SharedArrayBuffer(4)` in `SharedArraySenderStrategy.enableCancellation`, and one is the text of an error message in the receiver strategy. |
