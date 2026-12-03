@@ -34,8 +34,17 @@ if (fs.existsSync(offscreenFile)) {
   const packed = present.some((rel) => fs.readFileSync(path.join(outDir, rel)).includes(LIB_BLOB_MAGIC));
   for (const rel of present) {
     const txt = fs.readFileSync(path.join(outDir, rel), "utf8");
-    for (const re of [/["'`]node:[\w/]+["'`]/g, /\bimport\s*\(\s*[^"'`\s)]/g, /\beval\b/g, /\bFunction\s*\(/g, /\bversion\s*=\s*"5\.[^"]*"/g])
-      for (const m of txt.matchAll(re)) console.log(`CTX ${re.source} @${m.index}: ${JSON.stringify(txt.slice(Math.max(0, (m.index ?? 0) - 90), (m.index ?? 0) + 110))}`);
+    for (const re of [
+      /["'`]node:[\w/]+["'`]/g,
+      /\bimport\s*\(\s*[^"'`\s)]/g,
+      /\beval\b/g,
+      /\bFunction\s*\(/g,
+      /\bversion\s*=\s*"5\.[^"]*"/g,
+    ])
+      for (const m of txt.matchAll(re))
+        console.log(
+          `CTX ${re.source} @${m.index}: ${JSON.stringify(txt.slice(Math.max(0, (m.index ?? 0) - 90), (m.index ?? 0) + 110))}`,
+        );
   }
   const size = evaluateOffscreenSize(sizes);
   for (const l of size.lines) console.log(`offscreen size: ${l}`);
