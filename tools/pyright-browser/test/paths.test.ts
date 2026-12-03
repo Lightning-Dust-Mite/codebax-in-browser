@@ -27,7 +27,17 @@ describe("classifyPath table", () => {
 });
 
 describe("snapshot keys", () => {
-  it.each(["a.py", "pkg/mod.py", "hed/stdlib/x.pyi", "a..b/c.py", ".github/x.py", "\u00e9.py"])("%s is a key", (k) => {
+  it.each([
+    "a.py",
+    "pkg/mod.py",
+    "hed/stdlib/x.pyi",
+    "a..b/c.py",
+    ".github/x.py",
+    "\u00e9.py",
+    "100%.py",
+    "a%20b.py",
+    "%2e%2e/x.py",
+  ])("%s is a key", (k) => {
     expect(P.isSnapshotKey(k)).toBe(true);
   });
   it.each([
@@ -38,7 +48,6 @@ describe("snapshot keys", () => {
     ["../a.py", "dot-segment"],
     ["a/./b.py", "dot-segment"],
     ["a\\b.py", "backslash"],
-    ["a%20b.py", "percent"],
     ["a\u0000b.py", "control-character"],
     ["a\u0085b.py", "control-character"],
     ["C:/x", "drive-letter"],
@@ -55,6 +64,13 @@ describe("snapshot keys", () => {
     expect(P.repoPathOf("pkg/a.py")).toBe("/repo/pkg/a.py");
     for (const k of ["../etc/passwd", "", "C:/x", "e\u0301.py", "\ud800", "a\u200b", "a".repeat(2000)])
       expect(() => P.repoPathOf(k)).toThrow(RangeError);
+  });
+  it("a percent sequence stays literal: the repo path keeps it and contains no traversal", () => {
+    const abs = P.repoPathOf("%2e%2e/x.py");
+    expect(abs).toBe("/repo/%2e%2e/x.py");
+    expect(abs.split("/")).not.toContain("..");
+    expect(classifyPath(abs)).toEqual({ kind: "repo", key: "%2e%2e/x.py" });
+    expect(decodeURIComponent(abs).split("/")).toContain(".."); // what a decoder WOULD produce: why the literal reading is documented
   });
   it("round-trips: every key maps to a path that classifies back to the same key", () => {
     for (const k of ["a.py", "hed/stdlib/string/templatelib.pyi", "typeshed/stdlib/x.pyi", "\u{1f600}/x.py"]) {
@@ -105,7 +121,6 @@ describe("mutants of the classifier", () => {
     ["no traversal check", { dotSegments: false }],
     ["no empty-segment check", { emptySegments: false }],
     ["no backslash check", { backslash: false }],
-    ["no percent check", { percent: false }],
     ["no C0 control check", { control: false }],
     ["no C1 control check", { c1Control: false }],
     ["no lone-surrogate check", { wellFormed: false }],
