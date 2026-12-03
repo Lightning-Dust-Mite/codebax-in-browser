@@ -3,15 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { lintChunk, lintManifest, lintOffscreenDocument } from "../src/gates/manifest-lint.ts";
-import { evaluateChunkSize, evaluateSize, LAZY_CHUNK_FILE } from "../src/gates/size-gate.ts";
+import { evaluateBuilt } from "../src/gates/built-gate.ts";
+import { lintOffscreenDocument } from "../src/gates/manifest-lint.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
-
-const lintErrors = lintManifest(manifest, (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"));
-for (const e of lintErrors) console.error(`manifest lint: ${e}`);
-if (lintErrors.length === 0) console.log("manifest lint: ok");
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
@@ -23,27 +19,27 @@ const offscreenErrors = fs.existsSync(offscreenFile)
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 
-const size = evaluateSize(manifest, (rel) => {
-  const file = path.join(outDir, rel);
-  return fs.existsSync(file) ? zlib.gzipSync(new Uint8Array(fs.readFileSync(file)), { level: 9 }).length : null;
-});
-for (const l of size.lines) console.log(`size gate: ${l}`);
-for (const e of size.errors) console.error(`size gate: ${e}`);
-if (size.ok) console.log(`size gate: ok (${size.totalGz} B)`);
-
-// Lazy chunk artifact (required, separately gated). Not declared in the manifest and never loaded at runtime yet.
+// True lazy delivery (ADR-0009): the manifest must list exactly lazy.js as web accessible, the file must exist and be self-contained,
+// the bootstrap must load it exactly once without inlining it, and bootstrap and chunk sizes are reported and gated separately.
 const gzipOf = (rel: string): number | null => {
   const file = path.join(outDir, rel);
   return fs.existsSync(file) ? zlib.gzipSync(new Uint8Array(fs.readFileSync(file)), { level: 9 }).length : null;
 };
-const chunk = evaluateChunkSize(gzipOf, size.totalGz);
-const chunkLint = fs.existsSync(path.join(outDir, LAZY_CHUNK_FILE))
-  ? lintChunk(fs.readFileSync(path.join(outDir, LAZY_CHUNK_FILE), "utf8")).map((e) => `${LAZY_CHUNK_FILE}: ${e}`)
-  : [];
-for (const e of chunkLint) console.error(`manifest lint: ${e}`);
-for (const l of chunk.lines) console.log(`size gate: ${l}`);
-for (const e of chunk.errors) console.error(`size gate: ${e}`);
-if (chunk.ok) console.log(`size gate: bootstrap + lazy chunk ok (${chunk.totalGz} B)`);
+const readOf = (rel: string): string | null => {
+  const file = path.join(outDir, rel);
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+};
+// Measured sizes of every built script, printed unconditionally so a CI log carries the evidence even when a gate fails.
+const walk = (dir: string): string[] =>
+  fs.readdirSync(path.join(outDir, dir), { withFileTypes: true }).flatMap((d) => {
+    const rel = path.posix.join(dir, d.name);
+    return d.isDirectory() ? walk(rel) : [rel];
+  });
+for (const rel of walk(".").filter((f) => f.endsWith(".js") || f.endsWith(".html") || f.endsWith(".json")))
+  console.log(`built file: ${rel} = ${fs.statSync(path.join(outDir, rel)).size} B raw, ${gzipOf(rel)} B gzip`);
+const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf });
+for (const l of built.lines) console.log(`size gate: ${l}`);
+for (const e of built.errors) console.error(`built gate: ${e}`);
+if (built.ok) console.log(`built gate: ok (bootstrap ${built.bootstrapGz} B gzip, lazy chunk ${built.lazyGz} B gzip)`);
 
-process.exitCode =
-  lintErrors.length === 0 && offscreenErrors.length === 0 && chunkLint.length === 0 && size.ok && chunk.ok ? 0 : 1;
+process.exitCode = offscreenErrors.length === 0 && built.ok ? 0 : 1;

@@ -117,6 +117,7 @@ describe("content bundle import() rule (ADR-0009)", () => {
       permissions: ["offscreen"],
       host_permissions: ["https://codeload.github.com/*"],
       content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+      web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
     };
     const base = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';
     expect(lintManifest(m, () => `${base}${ok}`)).toEqual([]);
@@ -126,22 +127,31 @@ describe("content bundle import() rule (ADR-0009)", () => {
   });
 });
 
-describe("lazy.js is not exposed", () => {
-  it("manifest lint rejects web_accessible_resources, so lazy.js cannot be web accessible", () => {
-    const m = {
-      manifest_version: 3,
-      permissions: [],
-      content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
-      web_accessible_resources: [{ resources: [LAZY_CHUNK_FILE], matches: ["https://github.com/*"] }],
-    };
-    const bundle = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';
-    expect(lintManifest(m, () => bundle).join()).toContain("web_accessible_resources");
+describe("lazy.js is the only web-accessible file", () => {
+  const base = {
+    manifest_version: 3,
+    permissions: ["offscreen"],
+    host_permissions: ["https://codeload.github.com/*"],
+    content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+  };
+  const bundle = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';
+  const war = (resources: string[]) => [{ resources, matches: ["https://github.com/*"], use_dynamic_url: true }];
+  it("accepts exactly lazy.js", () => {
+    expect(lintManifest({ ...base, web_accessible_resources: war([LAZY_CHUNK_FILE]) }, () => bundle)).toEqual([]);
   });
-  it("the built manifest does not declare lazy.js (checked when a build exists)", () => {
+  it("rejects any other web-accessible file, so nothing else can be exposed", () => {
+    for (const r of ["offscreen.html", "background.js", "manifest.json", "*", "chunks/shared.js"])
+      expect(lintManifest({ ...base, web_accessible_resources: war([r]) }, () => bundle).join(), r).toContain(
+        "web_accessible_resources",
+      );
+  });
+  it("rejects a manifest without the WAR entry (the chunk could not load)", () => {
+    expect(lintManifest(base, () => bundle).join()).toContain("web_accessible_resources is required");
+  });
+  it("the built manifest lists exactly lazy.js (checked when a build exists)", () => {
     const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.output/chrome-mv3/manifest.json");
     if (!fs.existsSync(file)) return;
-    const text = fs.readFileSync(file, "utf8");
-    expect(text).not.toContain(LAZY_CHUNK_FILE);
-    expect(text).not.toContain("web_accessible_resources");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8")) as { web_accessible_resources?: unknown };
+    expect(manifest.web_accessible_resources).toEqual(war([LAZY_CHUNK_FILE]));
   });
 });

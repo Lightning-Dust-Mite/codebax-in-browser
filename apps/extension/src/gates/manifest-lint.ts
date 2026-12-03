@@ -30,15 +30,17 @@ export const LAZY_CHUNK_WAR_RESOURCE = "lazy.js";
 const ALLOWED_WAR_ENTRY_KEYS = ["resources", "matches", "use_dynamic_url"];
 
 /**
- * ADR-0009 web_accessible_resources allowlist: absent, or exactly one entry `{resources: ["lazy.js"], matches: ["https://github.com/*"],
- * use_dynamic_url: true}`. Absent stays legal until the build emits the entry (follow-up). Anything else fails closed: other or
- * wildcard resources, more origins, `extension_ids`, a missing or non-true `use_dynamic_url`, extra entries, string (MV2) entries.
+ * ADR-0009 web_accessible_resources allowlist: REQUIRED, and exactly one entry `{resources: ["lazy.js"], matches: ["https://github.com/*"],
+ * use_dynamic_url: true}` (the build emits it since CIB-29; it ships together with the built-output chunk checks in built-gate.ts).
+ * Anything else fails closed: absent, other or wildcard resources, more origins, `extension_ids`, a missing or non-true
+ * `use_dynamic_url`, extra entries, string (MV2) entries.
  */
 export function warErrors(manifest: Json): string[] {
   const war = manifest["web_accessible_resources"];
-  if (war === undefined) return [];
+  if (war === undefined)
+    return ["web_accessible_resources is required: exactly the allowlisted lazy chunk entry (ADR-0009)"];
   if (!Array.isArray(war) || war.length !== 1)
-    return ["web_accessible_resources must be absent or exactly one allowlisted entry (ADR-0009)"];
+    return ["web_accessible_resources must be exactly one allowlisted entry (ADR-0009)"];
   const entry: unknown = war[0];
   if (!isObj(entry)) return ["web_accessible_resources entry must be an object (ADR-0009)"];
   const errors: string[] = [];
