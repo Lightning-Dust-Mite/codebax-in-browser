@@ -6,7 +6,8 @@ const GOOD_BUNDLE =
   'const o={noScriptStartedPostMessage:!0};this.options?.noScriptStartedPostMessage||window.postMessage("x","*");';
 const good = {
   manifest_version: 3,
-  permissions: [],
+  permissions: ["offscreen"],
+  host_permissions: ["https://codeload.github.com/*"],
   content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
 };
 const read = (src: string) => () => src;
@@ -17,10 +18,43 @@ describe("lintManifest", () => {
     expect(lint(good)).toEqual([]);
   });
   it.each([
-    ["permissions", { ...good, permissions: ["tabs"] }, "permissions must be empty"],
-    ["host_permissions", { ...good, host_permissions: ["https://*/*"] }, "host_permissions"],
+    ["permissions (extra tabs)", { ...good, permissions: ["offscreen", "tabs"] }, "permissions must be exactly"],
+    ["permissions (extra scripting)", { ...good, permissions: ["offscreen", "scripting"] }, "permissions must be exactly"],
+    ["permissions (extra storage)", { ...good, permissions: ["offscreen", "storage"] }, "permissions must be exactly"],
+    ["permissions (offscreen missing)", { ...good, permissions: [] }, "permissions must be exactly"],
+    ["permissions (absent)", { ...good, permissions: undefined }, "permissions must be exactly"],
+    ["permissions (not an array)", { ...good, permissions: "offscreen" }, "permissions must be exactly"],
+    ["host_permissions (wildcard)", { ...good, host_permissions: ["https://*/*"] }, "host_permissions must be exactly"],
+    ["host_permissions (<all_urls>)", { ...good, host_permissions: ["<all_urls>"] }, "host_permissions must be exactly"],
+    [
+      "host_permissions (http)",
+      { ...good, host_permissions: ["http://codeload.github.com/*"] },
+      "host_permissions must be exactly",
+    ],
+    [
+      "host_permissions (api.github.com)",
+      { ...good, host_permissions: ["https://codeload.github.com/*", "https://api.github.com/*"] },
+      "host_permissions must be exactly",
+    ],
+    [
+      "host_permissions (other github subdomain)",
+      { ...good, host_permissions: ["https://raw.github.com/*"] },
+      "host_permissions must be exactly",
+    ],
+    [
+      "host_permissions (github wildcard subdomain)",
+      { ...good, host_permissions: ["https://*.github.com/*"] },
+      "host_permissions must be exactly",
+    ],
+    ["host_permissions (empty)", { ...good, host_permissions: [] }, "host_permissions must be exactly"],
+    ["host_permissions (absent)", { ...good, host_permissions: undefined }, "host_permissions must be exactly"],
     ["optional_host_permissions", { ...good, optional_host_permissions: ["https://*/*"] }, "optional_host_permissions"],
     ["web_accessible_resources", { ...good, web_accessible_resources: [] }, "web_accessible_resources"],
+    [
+      "web_accessible_resources (non-empty)",
+      { ...good, web_accessible_resources: [{ resources: ["offscreen.html"], matches: ["https://github.com/*"] }] },
+      "web_accessible_resources",
+    ],
     ["externally_connectable", { ...good, externally_connectable: { matches: [] } }, "externally_connectable"],
     ["manifest_version", { ...good, manifest_version: 2 }, "manifest_version must be 3"],
     [
@@ -37,10 +71,10 @@ describe("lintManifest", () => {
   ])("rejects a bad %s", (_name, m, fragment) => {
     expect(lint(m).join("\n")).toContain(fragment);
   });
-  it("allows empty host_permissions and an absent permissions key", () => {
-    expect(lint({ ...good, host_permissions: [] })).toEqual([]);
-    const { permissions: _omit, ...noPerms } = good;
-    expect(lint(noPerms)).toEqual([]);
+  it("accepts exactly the founder-approved permissions (offscreen, codeload.github.com) and nothing else", () => {
+    expect(lint(good)).toEqual([]);
+    expect(good.permissions).toEqual(["offscreen"]);
+    expect(good.host_permissions).toEqual(["https://codeload.github.com/*"]);
   });
   it.each([
     ["XMLHttpRequest", "new XMLHttpRequest()"],
