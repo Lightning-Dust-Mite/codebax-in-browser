@@ -23,6 +23,8 @@ const coverage: Coverage = {
   skippedTruncated: false,
 };
 
+const { skipped: _s, skippedTruncated: _t, ...replied } = coverage;
+
 type Fake = { heads?: Head[]; commit?: boolean; repoId?: ApiResult<number>; throws?: boolean };
 function api(f: Fake = {}): GithubApi {
   const guard = <T>(v: T): T => {
@@ -57,7 +59,11 @@ describe("handleMessage", () => {
   it("resolves a branch URL to the tip commit, loads exactly that sha and returns identity and coverage only", async () => {
     const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
     const r = await handleMessage(d, msg(), sender());
-    expect(r).toEqual({ ok: true, identity: { repoId: 42, sha: SHA_A, path: "src/x.py", branch: "main" }, coverage });
+    expect(r).toEqual({
+      ok: true,
+      identity: { repoId: 42, sha: SHA_A, path: "src/x.py", branch: "main" },
+      coverage: replied,
+    });
     expect(d.loads).toEqual([`o/r@${SHA_A}#42`]);
   });
 

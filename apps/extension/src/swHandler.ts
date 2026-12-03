@@ -32,9 +32,20 @@ export type Refused =
   | "ref-mismatch"
   | "load-failed";
 
+/**
+ * What the reply carries about coverage: counts and flags only. `skipped` (paths from the archive) is attacker-controlled text and
+ * is stripped here, so nothing an archive says about itself reaches the content script.
+ */
+export type ReplyCoverage = Omit<Coverage, "skipped" | "skippedTruncated">;
+
 export type SwAnswer =
-  | { ok: true; identity: { repoId: number; sha: string; path: string; branch?: string }; coverage: Coverage }
+  | { ok: true; identity: { repoId: number; sha: string; path: string; branch?: string }; coverage: ReplyCoverage }
   | { ok: false; reason: Refused; detail?: string };
+
+function replyCoverage(c: Coverage): ReplyCoverage {
+  const { skipped: _paths, skippedTruncated: _truncated, ...counts } = c;
+  return counts;
+}
 
 const refuse = (reason: Refused, detail?: string): SwAnswer =>
   detail === undefined ? { ok: false, reason } : { ok: false, reason, detail };
@@ -68,7 +79,7 @@ export async function handleMessage(deps: SwDeps, message: unknown, sender: Send
         path: identity.path,
         ...(identity.branch === undefined ? {} : { branch: identity.branch }),
       },
-      coverage: loaded.coverage,
+      coverage: replyCoverage(loaded.coverage),
     };
   } catch {
     return refuse("unavailable");
