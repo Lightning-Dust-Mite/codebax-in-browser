@@ -1,8 +1,11 @@
 // Static CSP and network-capability inspector for emitted JavaScript and HTML. A HEURISTIC textual scan, not a
 // security proof: it over-approximates simple forms (it also matches inside strings and comments) but it can miss
 // dynamically composed names and indirect access (see KNOWN_MISSES). It never executes the scanned code.
+
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { renderTypeshedModule, TYPESHED_GLOBAL, TYPESHED_MODULE } from "./typeshed.ts";
 
 export const KNOWN_MISSES: readonly string[] = [
   "names built at runtime (self['fe'+'tch'], String.fromCharCode, atob) and Reflect.get/Object.getOwnPropertyDescriptor access",
@@ -29,6 +32,8 @@ export interface Finding {
 
 export interface Report {
   scannedFiles: string[];
+  /** Generated typeshed stdlib modules verified structurally as data; not regex-scanned (see isStdlibDataModule). */
+  dataFiles: string[];
   unscannedFiles: string[];
   findings: Finding[];
   counts: Record<Classification, number>;
@@ -310,15 +315,68 @@ function walk(dir: string, root = dir): string[] {
   return out.sort();
 }
 
-export function scanDir(dir: string): Report {
+const STDLIB_PREFIX = `self.${TYPESHED_GLOBAL} = `;
+
+/**
+ * True only for the exact bytes `renderTypeshedModule` generates: the fixed prefix, one JSON object of string values,
+ * `;\n`, and nothing else. The literal is parsed with JSON.parse (never executed) and the module is re-rendered from the
+ * parse and compared, so extra statements, comments, calls, duplicate keys, reordering, whitespace or an unescaped `<` all
+ * fail. Anything that is not a match must go through the normal scan (fail closed).
+ */
+export function isStdlibDataModule(input: string | Buffer): boolean {
+  const text = typeof input === "string" ? input : input.toString("utf8");
+  // Invalid UTF-8 decodes to U+FFFD; the bytes must survive a decode and re-encode unchanged.
+  if (typeof input !== "string" && !Buffer.from(text, "utf8").equals(input)) return false;
+  if (!text.startsWith(STDLIB_PREFIX) || !text.endsWith(";\n")) return false;
+  const literal = text.slice(STDLIB_PREFIX.length, -2);
+  if (!literal.startsWith("{") || literal.includes("<")) return false;
+  let value: unknown;
+  try {
+    value = JSON.parse(literal);
+  } catch {
+    return false;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  if (!entries.every((e): e is [string, string] => typeof e[1] === "string")) return false;
+  return renderTypeshedModule(new Map(entries)) === text;
+}
+
+/** A manifest entry to bind a data file to: `path` relative to the scanned directory, `sha256` of its bytes. */
+export interface ManifestEntry {
+  path: string;
+  sha256: string;
+}
+
+export interface ScanDirOptions {
+  /** When given, a stdlib module is data only if its sha256 equals the entry with its path; without it, the exact generated shape alone decides. */
+  manifest?: readonly ManifestEntry[];
+}
+
+export function scanDir(dir: string, opts: ScanDirOptions = {}): Report {
   const files = walk(dir);
   const isScanned = (f: string): boolean => JS_EXT.has(path.extname(f)) || HTML_EXT.has(path.extname(f));
-  const scannedFiles = files.filter(isScanned);
+  const candidates = files.filter(isScanned);
+  const scannedFiles: string[] = [];
+  const dataFiles: string[] = [];
+  const findings: Finding[] = [];
+  for (const f of candidates) {
+    const buf = fs.readFileSync(path.join(dir, f));
+    const text = buf.toString("utf8");
+    const bound =
+      !opts.manifest ||
+      opts.manifest.some((m) => m.path === f && m.sha256 === crypto.createHash("sha256").update(buf).digest("hex"));
+    if (path.posix.basename(f) === TYPESHED_MODULE && bound && isStdlibDataModule(buf)) {
+      dataFiles.push(f);
+      continue;
+    }
+    scannedFiles.push(f);
+    findings.push(...scanSource(f, text));
+  }
   const unscannedFiles = files.filter((f) => !isScanned(f));
-  const findings = scannedFiles.flatMap((f) => scanSource(f, fs.readFileSync(path.join(dir, f), "utf8")));
   const counts: Record<Classification, number> = { blocking: 0, "needs-replacement": 0, "needs-review": 0, benign: 0 };
   for (const f of findings) counts[f.classification]++;
-  return { scannedFiles, unscannedFiles, findings, counts };
+  return { scannedFiles, dataFiles, unscannedFiles, findings, counts };
 }
 
 /** Unscanned files whose extension is not explicitly allowed (e.g. [".map"]); these must fail the inspection. */

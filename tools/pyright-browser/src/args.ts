@@ -5,12 +5,13 @@ import path from "node:path";
 export interface BuildArgs {
   run: boolean;
   audit: boolean;
+  overlay: boolean;
   out: string;
   scratch: string | undefined;
 }
 
 // Resolves symlinks of the deepest existing ancestor so a link cannot point the recursive delete elsewhere.
-function realish(p: string): string {
+export function realish(p: string): string {
   const abs = path.resolve(p);
   const rest: string[] = [];
   let cur = abs;
@@ -23,16 +24,17 @@ function realish(p: string): string {
   return path.join(fs.realpathSync(cur), ...rest);
 }
 
-const within = (child: string, root: string): boolean => child === root || child.startsWith(root + path.sep);
+export const within = (child: string, root: string): boolean => child === root || child.startsWith(root + path.sep);
 
 /** Parses build.ts options; throws on unknown flags, missing or `--`-prefixed values, and unsafe --out/--scratch. */
 export function parseBuildArgs(argv: readonly string[], outRoot: string): BuildArgs {
-  const result: BuildArgs = { run: false, audit: false, out: realish(outRoot), scratch: undefined };
+  const result: BuildArgs = { run: false, audit: false, overlay: false, out: realish(outRoot), scratch: undefined };
   const root = realish(outRoot);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a === "--run") result.run = true;
     else if (a === "--audit") result.audit = true;
+    else if (a === "--overlay") result.overlay = true;
     else if (a === "--out" || a === "--scratch") {
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value`);

@@ -40,4 +40,19 @@ describe("buildManifest", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("records overlay descriptions beside the bundle files, empty when there is no overlay", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "manifest-"));
+    try {
+      fs.writeFileSync(path.join(dir, "a.js"), "x");
+      const meta = { builtAt: "t", node: "v", tools: {} };
+      expect(buildManifest(dir, ["a.js"], meta).overlay).toEqual([]);
+      const overlay = [{ path: "codebaxEngine.ts", rawBytes: 3, gzBytes: 23, sha256: "ab".repeat(32) }];
+      const m = buildManifest(dir, ["a.js"], { ...meta, overlay });
+      expect(m.overlay).toEqual(overlay);
+      expect(m.files.map((f) => f.path)).toEqual(["a.js"]);
+      expect(m.totals.rawBytes).toBe(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
