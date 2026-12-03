@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import ts from "typescript";
@@ -13,8 +12,6 @@ import { libClosure, libFileName, referencedLibs } from "./libSet";
 import { DEFAULT_INFERRED_LIB } from "./projects";
 
 const libDir = path.dirname(createRequire(import.meta.url).resolve("typescript"));
-const read = (name: string): string | undefined =>
-  fs.existsSync(path.join(libDir, name)) ? fs.readFileSync(path.join(libDir, name), "utf8") : undefined;
 
 describe("libSet", () => {
   it("maps reference names like the compiler", () => {
