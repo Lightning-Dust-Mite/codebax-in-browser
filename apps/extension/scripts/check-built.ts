@@ -10,10 +10,12 @@ import {
   offscreenScriptSrcs,
   uncoveredScriptFiles,
 } from "../src/gates/manifest-lint.ts";
+import { pyEngineState } from "../src/gates/py-engine-state.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
+import { PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
-import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import { builtOffscreenLint, builtPyWorkerLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -71,6 +73,19 @@ offscreenErrors.push(
     allFiles,
   ),
 );
+// The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
+// engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
+const pyWorkerFile = path.join(outDir, PY_WORKER_FILE);
+if (allFiles.includes(PY_WORKER_FILE))
+  offscreenErrors.push(
+    ...builtPyWorkerLint((l) => console.log(l))(fs.readFileSync(pyWorkerFile, "utf8")).map(
+      (e) => `${PY_WORKER_FILE}: ${e}`,
+    ),
+  );
+else console.log(`pyWorker lint: NOT_INCLUDED (${PY_WORKER_FILE} is not in the build)`);
+const pyEngine = pyEngineState(allFiles);
+for (const l of pyEngine.lines) console.log(l);
+offscreenErrors.push(...pyEngine.errors);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 
