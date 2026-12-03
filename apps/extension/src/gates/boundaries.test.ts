@@ -280,6 +280,31 @@ describe("the offscreen entry does not reach the Python worker side", () => {
   });
 });
 
+describe("the python worker entrypoint and the offscreen entry reach disjoint python modules", () => {
+  const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
+  const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
+  const WORKER_SIDE = [
+    "src/indexer/py/workerEntry.ts",
+    "src/indexer/py/workerSide.ts",
+    "src/indexer/py/navAdapter.ts",
+    "src/indexer/py/indexSnapshot.ts",
+    "src/indexer/py/vfs.ts",
+  ];
+  it("pyWorker.ts reaches the worker side and nothing in the analyzer zone or the offscreen handler", () => {
+    const { files, unresolved } = reachableFiles(["entrypoints/pyWorker.ts"], read, exists);
+    expect(unresolved).toEqual([]);
+    for (const f of WORKER_SIDE) expect(files, f).toContain(f);
+    expect(files.filter(inAnalyzerZone)).toEqual([]);
+    expect(files).not.toContain("src/indexer/py/driver.ts");
+    expect(files).not.toContain("src/indexer/py/wirePyVerdict.ts");
+  });
+  it("none of those worker-side modules is reachable from the offscreen entry (the existing check, restated here)", () => {
+    const { files } = reachableFiles(["entrypoints/offscreen/main.ts"], read, exists);
+    for (const f of WORKER_SIDE) expect(files, f).not.toContain(f);
+    expect(files).not.toContain("entrypoints/pyWorker.ts");
+  });
+});
+
 describe("analyzer zone never reaches network modules", () => {
   const base: Record<string, string> = {
     "entrypoints/offscreen/main.ts": 'import { run } from "../../src/indexer/ts/host";',
@@ -323,6 +348,26 @@ describe("analyzer zone never reaches network modules", () => {
       ),
     ).toEqual(["src/Fetcher.ts"]);
   });
+  it("covers the python worker entrypoint without widening the analyzer zone", () => {
+    expect(inNetworkBanZone("entrypoints/pyWorker.ts")).toBe(true);
+    expect(inAnalyzerZone("entrypoints/pyWorker.ts")).toBe(false);
+    expect(boundaryProblem("typescript", 1, "entrypoints/pyWorker.ts")).toContain("allowed only inside");
+    expect(inNetworkBanZone("entrypoints/background.ts")).toBe(false);
+  });
+  it("fails a fixture where the python worker entrypoint reaches a network module", () => {
+    const files: Record<string, string> = {
+      "entrypoints/pyWorker.ts": 'import "../src/indexer/py/workerEntry";',
+      "src/indexer/py/workerEntry.ts": 'import "../../fetcher";',
+      "src/fetcher.ts": "",
+    };
+    expect(
+      networkModulesReachable(
+        ["entrypoints/pyWorker.ts"],
+        (r) => files[r] ?? "",
+        (r) => r in files,
+      ),
+    ).toEqual(["src/fetcher.ts"]);
+  });
   it("covers the python indexer without widening the analyzer zone", () => {
     expect(inNetworkBanZone("src/indexer/py/vfs.ts")).toBe(true);
     expect(inNetworkBanZone("entrypoints/offscreen/main.ts")).toBe(true);
@@ -345,6 +390,7 @@ describe("analyzer zone never reaches network modules", () => {
     const zone = all.filter((f) => SCANNABLE.test(f) && inNetworkBanZone(f));
     expect(zone.length).toBeGreaterThan(0);
     expect(zone.some((f) => f.startsWith("src/indexer/py/"))).toBe(true);
+    expect(zone).toContain("entrypoints/pyWorker.ts");
     expect(networkModulesReachable(zone, read, exists)).toEqual([]);
     for (const f of zone) expect(untraceableImportProblems(read(f)), f).toEqual([]);
   });

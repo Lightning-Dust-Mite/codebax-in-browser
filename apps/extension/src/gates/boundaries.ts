@@ -173,8 +173,11 @@ export function typescriptResidue(src: string): string[] {
 /** Network-capable modules (package-relative). The analyzer zone (the offscreen document included) must never reach them. */
 export const NETWORK_MODULES: readonly string[] = ["src/fetcher.ts", "src/snapshotLoader.ts"];
 
-/** Zone where network modules are banned: the analyzer zone plus the Python indexer (not in ANALYZER_ZONE: it must not gain the `typescript` allowance). */
-export const NETWORK_BAN_ZONE: readonly string[] = [...ANALYZER_ZONE, "src/indexer/py/"];
+/**
+ * Zone where network modules are banned: the analyzer zone, the Python indexer and the Python worker entrypoint (none of the last two
+ * is in ANALYZER_ZONE: they must not gain the `typescript` allowance).
+ */
+export const NETWORK_BAN_ZONE: readonly string[] = [...ANALYZER_ZONE, "src/indexer/py/", "entrypoints/pyWorker.ts"];
 
 /** Is this package-relative path inside the network-ban zone? */
 export function inNetworkBanZone(rel: string): boolean {
