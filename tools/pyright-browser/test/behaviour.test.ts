@@ -126,3 +126,95 @@ describe("judging references, occurrences and bounds", () => {
     expect(judge(name, json([{ path: "app.py", diagnosticCount: 0 }, ...rows.slice(1)])).pass).toBe(false);
   });
 });
+
+describe("mutants for the remaining definition and path cases", () => {
+  const defn = (target: unknown) => json({ ok: true, locations: [], target });
+  const table: [string, unknown, unknown[]][] = [
+    [
+      "defs.import-alias-resolves-through-reexport",
+      { kind: "definition", at: CLASS },
+      [
+        { kind: "definition", at: { ...CLASS, col: 7 } },
+        { kind: "definition", at: CLASS, multi: true },
+        { kind: "constructor", cls: CLASS },
+      ],
+    ],
+    [
+      "defs.renamed-import-call-is-constructor",
+      { kind: "constructor", cls: CLASS },
+      [{ kind: "definition", at: CLASS }],
+    ],
+    [
+      "defs.renamed-import-token-resolves",
+      { kind: "definition", at: CLASS },
+      [{ kind: "abstain", reason: "no-declaration" }],
+    ],
+    [
+      "defs.function-call-is-not-constructor",
+      { kind: "definition", at: { path: "pkg/core.py", line: 9, col: 4 } },
+      [
+        { kind: "constructor", cls: CLASS },
+        { kind: "definition", at: { path: "pkg/core.py", line: 9, col: 5 } },
+      ],
+    ],
+    [
+      "defs.method-call",
+      { kind: "definition", at: { path: "pkg/core.py", line: 5, col: 8 } },
+      [{ kind: "definition", at: { path: "pkg/core.py", line: 6, col: 8 } }],
+    ],
+    [
+      "defs.unresolved-import-use-abstains",
+      { kind: "abstain", reason: "import-unresolved" },
+      [
+        { kind: "abstain", reason: "no-declaration" },
+        { kind: "external", marker: "stdlib" },
+      ],
+    ],
+    [
+      "defs.unresolved-import-statement-abstains",
+      { kind: "abstain", reason: "no-declaration" },
+      [{ kind: "abstain", reason: "import-unresolved" }],
+    ],
+    [
+      "defs.astral-line-utf16-column",
+      { kind: "definition", at: { path: "app.py", line: 12, col: 0 } },
+      [{ kind: "definition", at: { path: "app.py", line: 12, col: 1 } }],
+    ],
+  ];
+  for (const [name, good, bads] of table) {
+    it(`${name}: accepts the measured answer and rejects each mutant`, () => {
+      expect(judge(name, defn(good)).pass).toBe(true);
+      for (const b of bads) expect(judge(name, defn(b)).pass, JSON.stringify(b)).toBe(false);
+    });
+  }
+  it("keeps keyword, bounds and path cases strict", () => {
+    const kw = "defs.keyword-has-no-symbol";
+    expect(judge(kw, json({ ok: true, locations: [], target: { kind: "abstain", reason: "no-symbol" } })).pass).toBe(
+      true,
+    );
+    expect(
+      judge(
+        kw,
+        json({
+          ok: true,
+          locations: [{ classification: "external", marker: "stdlib" }],
+          target: { kind: "abstain", reason: "no-symbol" },
+        }),
+      ).pass,
+    ).toBe(false);
+    for (const n of ["bounds.column-at-line-end-is-valid", "bounds.column-on-line-terminator-is-accepted"]) {
+      expect(judge(n, defn({ kind: "abstain", reason: "no-symbol" })).pass).toBe(true);
+      expect(judge(n, json({ ok: false, reason: "bad-position" })).pass).toBe(false);
+    }
+    expect(
+      judge(
+        "bounds.column-past-end",
+        json({ ok: true, locations: [], target: { kind: "abstain", reason: "no-symbol" } }),
+      ).pass,
+    ).toBe(false);
+    expect(judge("path.dot-dot", json({ ok: false, reason: "not-in-snapshot" })).pass).toBe(false);
+    expect(judge("refs.keyword-is-not-found", json({ ok: true, references: [], dropped: 0, found: true })).pass).toBe(
+      false,
+    );
+  });
+});
