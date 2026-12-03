@@ -1,6 +1,6 @@
 # Overlay bundle Node smoke: first execution (CIB-29)
 
-Date: 2026-12-03. Label: Implemented evidence from a Node process, on one machine (macOS, Darwin 24.6, node v24.20.0): three runs of the first harness revision and one run of the hardened revision this PR now contains. This is the first time the
+Date: 2026-12-03. Label: Implemented evidence from a Node process, on one machine (macOS, Darwin 24.6, node v24.20.0): three runs of the first harness revision and one run of the current revision this PR now contains. This is the first time the
 overlay bundle built in `BUILD-OVERLAY-1.1.415.md` was executed. It is NOT browser evidence: no Worker, no extension page, no content security policy, no
 cancellation and no real browser memory model were involved. Every conclusion is Proposed. Nothing here changes ADR 0003 (still PROVISIONAL).
 
@@ -14,7 +14,7 @@ cancellation and no real browser memory model were involved. Every conclusion is
 | Bundle called `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` or `require` in this workload | PASS as an observation only: the counting traps stayed at 0 in all runs (reset after the probes). It shows the bundle did not call those names here, not that it cannot |
 | File access outside `/repo` and `/typeshed/stdlib` through the engine's own file system during analysis and queries | PASS as an observation: 0 attempts. Real containment is the OS sandbox and `--permission` (next section), not this counter |
 | Containment probes (TCP, unix-domain connect, home read, out-of-temp write, `--permission` read and spawn) all denied before the bundle was spawned | PASS (current revision, 1 run; the first revision recorded the same outcomes but did not abort on failure) |
-| Guest objects and errors cannot reach the host realm through `constructor.constructor` (shim objects, engine objects, and errors caught at stack exhaustion) | PASS in the current revision for the probed functions. The first revision FAILED the object probe and the second revision had an unprobed route through host functions; see the history below |
+| Guest objects and errors cannot reach the host realm through `constructor.constructor` (shim objects, engine objects, and errors caught at stack exhaustion) | PASS in the current revision for the enumerated probes and sweep only (not a general claim). The first revision FAILED the object probe; the second had an unprobed route through host functions; the third had an unprobed route through dynamic `import()`; see the history below |
 | Out-of-root reads return not-exists and writes throw, through the bundled engine | PASS (6 out-of-root paths, 7 write-type methods) |
 | Definition parity with the fixture labels (definitions only) | PARTIAL: 29 correct, 1 wrong, 6 unanswered of 36 scored occurrences, see below |
 | Find-usages (references) parity | NOT_RUN (the overlay exposes no references API; the harness did not build one) |
@@ -42,9 +42,10 @@ narrows reads and blocks child processes and workers for the node process, but i
 Without `sandbox-exec` on darwin the script REFUSES to run the bundle; the operator can pass `--unsafe-no-net-sandbox` to run with `--permission` only, and the
 flag is recorded as `unsafeNoNetSandbox` in `summary.json`. This run did not use it.
 
-The `vm` context is not a security boundary and is not counted as one; containment ultimately rests on `--permission` plus `sandbox-exec`. Everything
-below is a defence in depth that makes a bundle escape harder and, more importantly, that failed twice in review before it held, so the history is part of
-the result:
+Plainly: a `node:vm` context is NOT a security boundary, and nothing here makes it one. Containment of the untrusted bundle rests on `--permission` plus
+`sandbox-exec` (the denial probes above); the guest-realm work below is defence in depth. Three separate routes from the guest to the host `process` were found
+and fixed across independent reviews, each one invisible to the probes that existed at the time, so "the guest realm is free of host objects" is stated ONLY
+as "for the enumerated probes below", never in general. The history is part of the result:
 
 1. First revision: the context was created from a host `{}` and host objects (`console`, `URL`, `setTimeout`, `performance`, `TextEncoder`) were put in it.
    The escape probe added next showed `self.constructor.constructor("return typeof process")()` returned `"object"`: the guest global reached the host `process`.
@@ -55,7 +56,16 @@ the result:
    try/catch inside the host function cannot help, because the error is created before the function body runs. The bundle could do this itself through
    `console.log` or `performance.now`. The probes of that revision looked only at shim and engine objects, not at errors crossing the call boundary, so they
    passed. This route was not exercised in the runs recorded for that revision.
-3. Current revision: NO host function is given to the guest at all. Console lines are buffered inside the guest and the clock is `Date.now()` inside the
+3. Third route: dynamic `import()` inside the guest. `vm.Script`/`vm.runInContext` without `importModuleDynamically` makes node reject the import with a
+   HOST-realm error (`ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING`), and `import("x").catch((e) => e.constructor.constructor("return process")())` returned the host
+   `process` (reproduced by the reviewer for a bare specifier, `node:fs`, `fs`, a `data:` URL and `./x.js`). It needs no host function, so the recursion and
+   object probes could not see it; a hostile bundle needs only an `import(...)` at load time. Fix: every evaluation of guest source (shim, probes, bundle) goes
+   through `runGuest` in `src/smoke-probes.ts`, which passes an `importModuleDynamically` hook that throws a PRIMITIVE string (any `Error` created in the hook
+   would be host-realm); the guest then sees a string whose `constructor.constructor` is the guest `Function`. node ignores the hook unless started with
+   `--experimental-vm-modules` (it then rejects with `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG`, again a host error), so the parent starts the child with that
+   flag; the sweep detects a missing flag. The hook never loads anything. Evidence: the sweep below, and two mutant tests that turn it red when the hook is omitted
+   or the flag is missing.
+4. Current revision, host functions: NO host function is given to the guest at all. Console lines are buffered inside the guest and the clock is `Date.now()` inside the
    context; the host reads them back through guest functions that take nothing and return a JSON string, called with no guest code on the stack. The guest-side
    file-system instrumentation is guest code too. The two engine `Map` inputs are built inside the context from a JSON string. The host-side `node:fs` and
    `node:net` counters are host functions that are never reachable from the guest. Before the bundle is evaluated, and again for the engine's file system after
@@ -66,9 +76,26 @@ the result:
    `test/smoke-probes.test.ts` runs the same probe with a host function deliberately handed to the guest and shows it reports `"object"`, so the probe does detect
    the reproduced route. In the real run all 12 entries (plain overflow plus 11 shim functions) and both engine file-system methods came back clean.
 
-Limits of this: the probe samples up to 200 caught errors per function and says nothing about unknown `vm` escape routes (stack-trace hooks, other error
-objects, getters on objects crossing the boundary when the host reads guest results). The host does read guest objects after the run (engine results, parse
-trees), which executes guest code on the host side by design.
+   Enumerated sweep (`SWEEP_PROBE_SOURCE`), run inside the guest before the bundle is evaluated and again after it has loaded, aborting with exit 3 on any
+   leak or any required route that was not exercised. For each construct below the caught value (or rejection value) must have a `constructor.constructor`
+   whose result for `typeof process` is `"undefined"`: dynamic `import()` with a bare, `node:`, `fs`, `data:`, relative and `https:` specifier, `import()` inside
+   `eval`, indirect `eval` and `new Function`; syntax errors from `new Function`, `eval` and `import.meta`; bad `RegExp` patterns and flags; invalid array,
+   string, `ArrayBuffer` and typed-array lengths; `JSON.parse` of deep unclosed nesting and bad input, `JSON.stringify` of a circular and a deeply nested value;
+   `Intl` with a bad locale and a bad time zone; `localeCompare` with a bad locale; invalid `Date`; `decodeURIComponent`; `BigInt(1.5)`; `WeakRef(1)`; null
+   property read; an undeclared variable; `class extends null`; `defineProperty` on a frozen object; `arguments.callee` in strict mode; Symbol to string;
+   `Reflect.ownKeys(1)`; `Error.captureStackTrace(1)`; a throwing and a revoked `Proxy`; throwing `Symbol.species` and `Symbol.toPrimitive`; a throwing
+   generator; `Promise.reject` of a primitive; a rejecting thenable and a thenable whose `then` getter throws; a throwing async iterator; `WebAssembly.compile`,
+   `new WebAssembly.Module` and `WebAssembly.instantiate` on bad bytes; `Atomics.wait` on non-shared memory (and a timing-out wait on shared memory);
+   stack overflow; and the plain values `globalThis`, its prototype, `Function("return this")()` and the `CallSite` objects (with their `getThis`, `getFunction`,
+   `getEvalOrigin`, `getTypeName`, `getMethodName`, `getFileName` results) obtained through `Error.prepareStackTrace`. `structuredClone`, `MessageChannel`,
+   `BroadcastChannel`, `setImmediate`, `process`, `Buffer` and `URL` are absent from the context and the sweep records that. In the real run 58 distinct
+   constructs produced 62 checked values, all `"undefined"`, in both sweeps. Not probed: a genuine heap out-of-memory (V8 aborts the whole process, which is
+   not catchable and not a guest-to-host leak), and anything not on this list.
+
+Limits of this: the recursion probe samples up to 200 caught errors per function; the sweep and the probes are an ENUMERATED list, not a proof, and an escape
+route that is not on the list is not covered. The host does read guest objects after the run (engine results, parse trees), which executes guest code on the
+host side by design, and the harness's own escape probes pass only strings and guest objects into the guest (the probe inputs are built inside the guest;
+the holder object the host fills carries guest objects only). That the bundle can do nothing worse than a guest-realm computation is therefore NOT claimed.
 
 The shim, exactly: `console` (lines buffered in the guest, first 1,000 kept), `TextEncoder` and `TextDecoder` (UTF-8, written in the shim), `setTimeout` and
 `clearTimeout` (a queue of at most 1,000 entries, run only when the host drains them), `queueMicrotask`, `performance.now` (`Date.now()` based, millisecond
@@ -81,12 +108,12 @@ of those names; the guest can overwrite them. The engine file-system counter wra
 revision. The first revision recorded 18 and 29 because it read the counters AFTER the negative tests, which add one `/repo` call (the positive-control
 `existsSync`) and five stdlib-root calls (four on `/typeshed/third-party` and one on `builtins.pyi`); the current revision reads them before. The host-side
 counters wrap only `node:fs` (`readFileSync`, `readdirSync`, `statSync`, `existsSync`, `writeFileSync`, `mkdirSync`, `openSync`) and `node:net` (`connect`,
-`createConnection`) in the harness realm, count only after the bundle was loaded, and read 0. The guest is given no way to name those modules, so that number is
-a tripwire for a harness mistake, not a measure of the bundle.
+`createConnection`) in the harness realm, count only after the bundle was loaded, and read 0. Nothing in the guest is handed a reference to those modules, so that
+number is a tripwire for a harness mistake, not a measure of the bundle and not evidence of containment.
 
 ## Startup, time and memory
 
-Three runs of the first revision plus one of the current revision, same machine, which was under some memory pressure from other work (the heavy-lane admission check printed ADMIT at run time; that is not verifiable from this PR). The current revision's run was visibly slower (the recursion probes take about 2.2 s before the bundle is loaded and the machine was busier), so its numbers are listed separately and are not a regression claim: evaluate stdlib 207 ms, evaluate engine 612 ms, create engine 642 ms, `analyze()` returns 2,269 ms, first definition 2,272 ms, peak RSS 196 MB, child wall time 5.3 s (all cumulative from after the probes, except wall time). Times are milliseconds measured
+Three runs of the first revision plus one of the current revision, same machine, which was under some memory pressure from other work (the heavy-lane admission check printed ADMIT at run time; that is not verifiable from this PR). The current revision's run was visibly slower and heavier (the recursion probes and the sweep take about 1.1 s before the bundle is loaded, the sweep's deep JSON cases raise the peak, and the machine was busy), so its numbers are listed separately and are not a regression claim: evaluate stdlib 347 ms, evaluate engine 498 ms, create engine 511 ms, `analyze()` returns 1,473 ms, first definition 1,474 ms (all cumulative from after the probes), peak RSS 340 MB, child wall time 2.9 s. Times are milliseconds measured
 inside the child from just before the stdlib module is evaluated, and exclude node's own startup.
 
 | Step | Time (3 runs, first revision) |
@@ -98,7 +125,7 @@ inside the child from just before the stdlib module is evaluated, and exclude no
 | First definition result, cumulative ("time to first result") | 678 to 865 ms |
 | All 46 definition queries done, cumulative | 682 to 869 ms |
 | Whole child process wall time, including node startup and permission setup | 0.90 to 1.14 s |
-| Peak resident set (`resourceUsage().maxRSS`) | 148 to 152 MB |
+| Peak resident set (`resourceUsage().maxRSS`) | 148 to 152 MB (first revision; 340 MB in the current revision with the sweep) |
 
 `analyze()` is one synchronous call of roughly 0.5 to 0.65 s for this tiny fixture, and the overlay documents it as not interruptible. Whether a 250 ms
 cancel by terminating the worker is achievable in a browser is NOT_VERIFIED; this number only says the call does not return in under 250 ms even for 7 files.
@@ -177,7 +204,7 @@ node tools/pyright-browser/src/node-smoke.ts \
   --fixture tests/fixtures/semantic_sdk --out <NEW_EMPTY_DIR_OUTSIDE_THE_REPO> --score tools/scorer/score.py
 ```
 
-On a machine without `sandbox-exec` the command refuses to run; `--unsafe-no-net-sandbox` runs with `node --permission` only and is recorded in the output.
+The child is started with `--experimental-vm-modules` (needed for the guest dynamic-import hook; the hook only rejects). On a machine without `sandbox-exec` the command refuses to run; `--unsafe-no-net-sandbox` runs with `node --permission` only and is recorded in the output.
 
 It writes `summary.json` (everything above) and `results.json` (scorer format) to the output directory, removes its temp directories, and exits non-zero when a probe does not bite,
 the child fails or the hashes differ. `<HOME>` stands for the user's home directory throughout; no absolute home path is recorded in this repository.
