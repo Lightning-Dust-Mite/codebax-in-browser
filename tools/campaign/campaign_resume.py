@@ -16,14 +16,19 @@ launcher starts nothing heavy itself. It never kills a process except its direct
 (its own children are orphaned, not killed). Every decision is appended to `completions.log`.
 """
 
+import argparse
+import contextlib
 import fcntl
 import json
+import math
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -93,14 +98,17 @@ def decide(
     return Decision("run", "unconsumed marker, no live session, budget available", fresh)
 
 
-def resume_prompt(markers: Sequence[str]) -> str:
+def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None) -> str:
     ids = ", ".join(markers)
+    where = str(campaign_dir.resolve()) if campaign_dir is not None else "."
+    consume_cmd = f"python3 {shlex.quote(str(Path(__file__).resolve()))} consume {shlex.quote(where)} <marker>"
     return (
         "Resume the CIB campaign (host-local continuation, marker(s): "
         f"{ids}). Read CAMPAIGN_STATE.json, HANDOFF.md and .claude/completions/<marker>.json in the campaign directory, process "
         "the completed evidence it names, update Jira and the state file, do the required independent review and merge workflow, then "
         "continue the next actionable task. Respect resource admission, the founder-decision boundaries recorded in "
-        "CAMPAIGN_STATE.json and the STOP file. When a marker is fully processed, move it to .claude/completions/processed/. "
+        f"CAMPAIGN_STATE.json and the STOP file. When a marker is fully processed, run `{consume_cmd}` "
+        "for it (never move the file by hand: that leaves a stale job record). "
         "Do not start a second heavy job while admission refuses."
     )
 
@@ -192,7 +200,7 @@ def run(
         # in the directory, which may not be the campaign session (NOT_VERIFIED, see the continuation doc).
         pick = [f"--resume={session_id}"] if session_id else ["--continue"]
         cmd = list(command) if command is not None else [
-            "claude", "-p", resume_prompt(decision.markers), *pick, "--permission-mode", "auto",
+            "claude", "-p", resume_prompt(decision.markers, campaign_dir), *pick, "--permission-mode", "auto",
         ]  # fmt: skip
         out = claude_dir / "resume-runs"
         out.mkdir(exist_ok=True)
@@ -221,11 +229,321 @@ def write_marker(
     comp = campaign_dir / ".claude" / "completions"
     comp.mkdir(parents=True, exist_ok=True)
     final = comp / f"{marker_id}.json"
-    tmp = comp / f".{marker_id}.tmp"
     body = {"id": marker_id, "finished_at": time.time() if now is None else now, "rc": rc, "results": list(results), "note": note}
-    tmp.write_text(json.dumps(body), encoding="utf-8")
-    tmp.replace(final)
+    _atomic_write(final, json.dumps(body))
     return final
+
+
+# --- Job registry (CIB-57): one stable id per logical job, one waiter, idempotent consume ------------------------------------------
+MAX_PID = 2**22  # Linux pid_max ceiling (macOS is lower); anything above is not a real pid
+MAX_AWAIT_S = 6 * 3600  # hard ceiling on any `await`, whatever the caller asks for
+AWAIT_POLL_S = 1.0
+EXIT_TIMEOUT, EXIT_STOP, EXIT_OTHER_WAITER, EXIT_ORPHANED, EXIT_UNKNOWN_JOB, EXIT_DUPLICATE = 3, 4, 5, 6, 7, 75
+
+
+def _atomic_write(final: Path, text: str) -> None:
+    """Write to a unique temp file in the same directory, then rename: readers never see half a file, a crash leaves no fixed-name temp."""
+    fd, tmp = tempfile.mkstemp(dir=final.parent, prefix=f".{final.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, final)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0 or pid > MAX_PID:
+        return False
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OverflowError, ValueError):
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    return True
+
+
+def _jobs_dir(campaign_dir: Path) -> Path:
+    return campaign_dir / ".claude" / "jobs"
+
+
+def _marker_path(campaign_dir: Path, job_id: str) -> Path:
+    return campaign_dir / ".claude" / "completions" / f"{job_id}.json"
+
+
+def register_job(
+    campaign_dir: Path,
+    job_id: str,
+    *,
+    pid: int,
+    command: str = "",
+    owner: str = "",
+    ticket: str = "",
+    expected: str = "",
+    timeout_s: int = RUN_TIMEOUT_S,
+    now: float | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Register a logical job. Returns (record, created). A second registration of the same id returns the first record unchanged:
+    the record is written complete to a temp file and hard-linked into place, which fails atomically if the id already exists."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    if not 0 < pid <= MAX_PID:
+        raise ValueError(f"pid {pid} out of range 1..{MAX_PID}")
+    jobs = _jobs_dir(campaign_dir)
+    jobs.mkdir(parents=True, exist_ok=True)
+    with _registry_lock(jobs):  # heal, clash check and create are one step: no other register or heal can interleave
+        return _register_locked(campaign_dir, job_id, jobs, pid, command, owner, ticket, expected, timeout_s, now)
+
+
+@contextlib.contextmanager
+def _registry_lock(jobs: Path) -> Iterator[None]:
+    with (jobs / ".registry.lock").open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released by the kernel when the holder exits
+        yield
+
+
+def _delete_if_same(campaign_dir: Path, job_id: str, judged: dict[str, Any]) -> bool:
+    """Compare-and-delete (caller holds the registry lock): remove the record only if it is still the one that was judged.
+    Returns True when the judged record is gone, False when a different record is now in place (left untouched)."""
+    current = read_job(campaign_dir, job_id)
+    if current is None:
+        return True
+    if current.get("started") != judged.get("started") or current.get("pid") != judged.get("pid"):
+        return False
+    (_jobs_dir(campaign_dir) / f"{job_id}.json").unlink(missing_ok=True)
+    return True
+
+
+def _heal_consumed(campaign_dir: Path, job_id: str, judged: dict[str, Any], before_delete: Callable[[], None] | None = None) -> bool:
+    """Self-heal a record judged DONE_CONSUMED. `before_delete` is a test seam between the judgement and the delete."""
+    if before_delete is not None:
+        before_delete()
+    jobs = _jobs_dir(campaign_dir)
+    with _registry_lock(jobs):
+        return _delete_if_same(campaign_dir, job_id, judged)
+
+
+def _register_locked(
+    campaign_dir: Path,
+    job_id: str,
+    jobs: Path,
+    pid: int,
+    command: str,
+    owner: str,
+    ticket: str,
+    expected: str,
+    timeout_s: int,
+    now: float | None,
+) -> tuple[dict[str, Any], bool]:
+    existing = read_job(campaign_dir, job_id)
+    if existing is not None and job_status(campaign_dir, job_id, now) == "DONE_CONSUMED":
+        _delete_if_same(campaign_dir, job_id, existing)  # self-heal: a hand-moved marker left a stale record
+    clash = [p.stem for p in jobs.glob("*.json") if p.stem.lower() == job_id.lower() and p.stem != job_id]
+    if clash:
+        raise ValueError(f"job id {job_id!r} differs only by case from registered {clash[0]!r}")
+    final = jobs / f"{job_id}.json"
+    record: dict[str, Any] = {
+        "id": job_id, "pid": pid, "command": command[:500], "owner_worktree": owner, "ticket": ticket,
+        "expected_output": expected, "timeout_s": min(max(timeout_s, 1), MAX_AWAIT_S * 4), "started": time.time() if now is None else now,
+    }  # fmt: skip
+    fd, tmp = tempfile.mkstemp(dir=jobs, prefix=f".{job_id}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(record))
+        try:
+            os.link(tmp, final)
+        except FileExistsError:
+            return read_job(campaign_dir, job_id) or record, False
+        return record, True
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def read_job(campaign_dir: Path, job_id: str) -> dict[str, Any] | None:
+    try:
+        raw = json.loads((_jobs_dir(campaign_dir) / f"{job_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _consumed_since(campaign_dir: Path, job_id: str, started: object) -> bool:
+    """True when processed/<id>.json exists and was finished at or after this job started (so an older, reused id does not count)."""
+    path = _marker_path(campaign_dir, job_id).parent / "processed" / f"{job_id}.json"
+    try:
+        finished = json.loads(path.read_text(encoding="utf-8")).get("finished_at")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(finished, (int, float)) and isinstance(started, (int, float)) and finished >= started
+
+
+def job_status(campaign_dir: Path, job_id: str, now: float | None = None) -> str:
+    """DONE (marker present), DONE_CONSUMED (marker already in processed/, record left behind), RUNNING, OVERDUE (alive past its
+    timeout), ORPHANED_PRODUCER (pid gone, no marker), UNKNOWN (no record)."""
+    t = time.time() if now is None else now
+    if _marker_path(campaign_dir, job_id).exists():
+        return "DONE" if read_job(campaign_dir, job_id) else "ORPHANED_MARKER"
+    job = read_job(campaign_dir, job_id)
+    if job is None:
+        return "UNKNOWN"
+    if _consumed_since(campaign_dir, job_id, job.get("started")):
+        return "DONE_CONSUMED"
+    pid = job.get("pid")
+    if not isinstance(pid, int) or not pid_alive(pid):
+        return "ORPHANED_PRODUCER"
+    started, limit = job.get("started"), job.get("timeout_s")
+    if isinstance(started, (int, float)) and isinstance(limit, (int, float)) and t - started > limit:
+        return "OVERDUE"
+    return "RUNNING"
+
+
+def list_jobs(campaign_dir: Path, now: float | None = None) -> list[dict[str, Any]]:
+    """Every registered job and every unprocessed marker with its status; ORPHANED_* rows need a person or the owning session."""
+    ids = {p.stem for p in _jobs_dir(campaign_dir).glob("*.json") if SAFE_ID.fullmatch(p.stem)}
+    ids |= {p.stem for p in (campaign_dir / ".claude" / "completions").glob("*.json") if SAFE_ID.fullmatch(p.stem)}
+    rows = []
+    for job_id in sorted(ids):
+        job = read_job(campaign_dir, job_id) or {}
+        status = job_status(campaign_dir, job_id, now)
+        if status == "DONE_CONSUMED" and not _heal_consumed(campaign_dir, job_id, job):
+            status = job_status(campaign_dir, job_id, now)  # a fresh record replaced it meanwhile: report that one, delete nothing
+        rows.append({
+            "id": job_id, "status": status, "pid": job.get("pid"), "ticket": job.get("ticket", ""),
+            "owner_worktree": job.get("owner_worktree", ""), "marker": _marker_path(campaign_dir, job_id).exists(),
+        })  # fmt: skip
+    return rows
+
+
+def consume(campaign_dir: Path, job_id: str) -> bool:
+    """Idempotent: move the marker to processed/, drop the job record. The `.wait` lock file is left (harmless: flock dies with
+    its holder). Returns False when there was nothing to do."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    moved = False
+    marker = _marker_path(campaign_dir, job_id)
+    processed = marker.parent / "processed"
+    try:
+        processed.mkdir(parents=True, exist_ok=True)
+        os.replace(marker, processed / marker.name)
+        moved = True
+    except FileNotFoundError:
+        pass
+    for p in (_jobs_dir(campaign_dir) / f"{job_id}.json",):
+        try:
+            p.unlink()
+            moved = True
+        except FileNotFoundError:
+            pass
+    return moved
+
+
+def await_marker(
+    campaign_dir: Path,
+    job_id: str,
+    timeout_s: float,
+    *,
+    poll_s: float = AWAIT_POLL_S,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Bounded wait for a job's marker; returns 0 at once if it exists. One waiter per job id (flock; the kernel drops it with the
+    process, so a dead waiter's lock file never blocks). Refuses to wait on a job nobody registered or whose producer is gone."""
+    if not SAFE_ID.fullmatch(job_id):
+        raise ValueError(f"unsafe job id {job_id!r}")
+    if not math.isfinite(timeout_s):
+        raise ValueError(f"timeout must be finite, got {timeout_s!r}")
+    timeout_s = min(max(timeout_s, 0.0), float(MAX_AWAIT_S))
+    if _marker_path(campaign_dir, job_id).exists():
+        return 0
+    if (campaign_dir / "STOP").exists():
+        return EXIT_STOP
+    status = job_status(campaign_dir, job_id)
+    if status == "DONE_CONSUMED":
+        return 0
+    if status == "UNKNOWN":
+        return EXIT_UNKNOWN_JOB
+    if status == "ORPHANED_PRODUCER":
+        return EXIT_ORPHANED
+    _jobs_dir(campaign_dir).mkdir(parents=True, exist_ok=True)
+    with (_jobs_dir(campaign_dir) / f"{job_id}.wait").open("a+", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return EXIT_OTHER_WAITER
+        lock.seek(0)
+        lock.truncate()
+        lock.write(str(os.getpid()))
+        lock.flush()
+        deadline = clock() + timeout_s
+        while True:
+            if _marker_path(campaign_dir, job_id).exists():
+                return 0
+            if (campaign_dir / "STOP").exists():
+                return EXIT_STOP
+            if job_status(campaign_dir, job_id) == "ORPHANED_PRODUCER":
+                return EXIT_ORPHANED
+            if clock() >= deadline:
+                return EXIT_TIMEOUT
+            sleep(poll_s)
+
+
+def _finite_seconds(raw: str) -> float:
+    try:
+        value = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {raw!r}") from None
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"timeout must be finite, got {raw!r}")
+    return value
+
+
+def _job_cli(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="campaign_resume.py")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("jobs").add_argument("dir")
+    reg = sub.add_parser("register")
+    reg.add_argument("dir")
+    reg.add_argument("id")
+    reg.add_argument("--pid", type=int, required=True)
+    reg.add_argument("--command", default="")
+    reg.add_argument("--owner", default="")
+    reg.add_argument("--ticket", default="")
+    reg.add_argument("--expected", default="")
+    reg.add_argument("--timeout", type=int, default=RUN_TIMEOUT_S)
+    wait = sub.add_parser("await")
+    wait.add_argument("dir")
+    wait.add_argument("id")
+    wait.add_argument("--timeout", type=_finite_seconds, required=True)
+    con = sub.add_parser("consume")
+    con.add_argument("dir")
+    con.add_argument("id")
+    ns = parser.parse_args(args)
+    camp = Path(ns.dir)
+    if ns.cmd == "jobs":
+        rows = list_jobs(camp)
+        print(json.dumps(rows, indent=1))
+        return 1 if any(r["status"].startswith("ORPHANED") for r in rows) else 0
+    if not SAFE_ID.fullmatch(ns.id):
+        print(f"unsafe job id {ns.id!r}", file=sys.stderr)
+        return 2
+    if ns.cmd == "register":
+        try:
+            record, created = register_job(
+                camp, ns.id, pid=ns.pid, command=ns.command, owner=ns.owner, ticket=ns.ticket, expected=ns.expected, timeout_s=ns.timeout
+            )
+        except ValueError as e:
+            print(f"register: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps({"created": created, "record": record}))
+        return 0
+    if ns.cmd == "consume":
+        print(json.dumps({"consumed": consume(camp, ns.id)}))
+        return 0
+    code = await_marker(camp, ns.id, ns.timeout)
+    print(json.dumps({"id": ns.id, "exit": code}))
+    return code
 
 
 def main(argv: Sequence[str]) -> int:
@@ -239,6 +557,18 @@ def main(argv: Sequence[str]) -> int:
         if not SAFE_ID.fullmatch(rest[1]):
             print(f"run-marked: unsafe marker id {rest[1]!r}", file=sys.stderr)
             return 2
+        camp = Path(rest[0])
+        if _marker_path(camp, rest[1]).exists():
+            print(f"run-marked: job {rest[1]!r} already has a marker; not starting a duplicate", file=sys.stderr)
+            return EXIT_DUPLICATE
+        try:
+            _, created = register_job(camp, rest[1], pid=os.getpid(), command=" ".join(cmd))
+        except ValueError as e:
+            print(f"run-marked: {e}", file=sys.stderr)
+            return 2
+        if not created:
+            print(f"run-marked: job {rest[1]!r} is already registered; not starting a duplicate (see `jobs`)", file=sys.stderr)
+            return EXIT_DUPLICATE
         try:
             rc = subprocess.run(cmd, check=False).returncode
         except OSError as e:
@@ -259,6 +589,8 @@ def main(argv: Sequence[str]) -> int:
             return 2
         print(write_marker(Path(rest[0]), rest[1], int(rest[2]), rest[3:]))
         return 0
+    if args[:1] in (["jobs"], ["await"], ["consume"], ["register"]):
+        return _job_cli(args)
     dry = "--dry-run" in args
     dirs = [a for a in args if not a.startswith("--")]
     if len(dirs) != 1:
