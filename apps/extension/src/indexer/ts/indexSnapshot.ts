@@ -404,9 +404,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
   };
   if (cancelled) return { status: "cancelled", coverage };
   const l = coverage.limits;
-  const refused = coverage.configs.some((x) =>
-    x.partialReasons.some((r) => r === "pattern-limit" || r === "extends-refused"),
-  );
+  const refused = coverage.configs.some((x) => x.partial); // any partial config: a publisher must not treat the index as complete
   const incomplete = aborted || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
   return { status: incomplete ? "partial" : "complete", shards, coverage };
 }
