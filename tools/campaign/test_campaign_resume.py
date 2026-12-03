@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from campaign_resume import (
     ADMISSION_MAX_WINDOW_S,
@@ -20,7 +21,9 @@ from campaign_resume import (
     EXIT_UNKNOWN_JOB,
     EXIT_UNPARSEABLE,
     LSOF_FAILED,
+    MAX_COND_LEN,
     MAX_CONSECUTIVE_FAILURES,
+    MAX_JOB_ID_LEN,
     MAX_PER_DAY,
     MIN_GAP_S,
     Ledger,
@@ -797,7 +800,9 @@ class WatchSingleton(AdmissionBase):
         self.assertEqual(len(self.markers()), 1)
         dispatched = sorted(p.stem for p in (self.camp / ".claude/admission/heavy/dispatched").glob("*.json"))
         self.assertEqual(dispatched, ["j0", "j1", "j2"])
-        self.assertEqual(sorted(c for c, _ in codes), [0] + [EXIT_OTHER_WAITER] * 5)  # one winner, five rejected
+        # one winner dispatched; a loser either was rejected (5) or, after its short lock retry, found nothing pending (0)
+        self.assertEqual([w for c, w in codes if w.startswith("dispatched")].__len__(), 1)
+        self.assertTrue(all(c in (0, EXIT_OTHER_WAITER) for c, _ in codes), codes)
 
     def test_conditions_are_independent(self) -> None:
         enqueue_job(self.camp, "heavy", "j1")
@@ -826,8 +831,10 @@ class DispatchOnce(AdmissionBase):
             t.start()
         for t in threads:
             t.join()
-        self.assertEqual([r for r in results if r is not None], [f"admission-heavy-{int(NOW)}"])
-        self.assertEqual(self.markers(), [f"admission-heavy-{int(NOW)}"])
+        won = [r for r in results if r is not None]
+        self.assertEqual(len(won), 1)
+        self.assertRegex(won[0], rf"admission-heavy-{int(NOW)}-[0-9a-f]{{8}}")
+        self.assertEqual(self.markers(), won)
 
     def test_a_consumed_marker_is_never_written_again_by_a_replayed_batch(self) -> None:
         enqueue_job(self.camp, "heavy", "j1")
@@ -853,7 +860,7 @@ class DispatchOnce(AdmissionBase):
         self.assertEqual(dispatch_pending(self.camp, "heavy", now=NOW), "admission-heavy-77")
         self.assertEqual(self.markers(), ["admission-heavy-77"])
         self.assertEqual(pending_jobs(self.camp, "heavy"), ["j3"])  # waits for the next grant
-        self.assertEqual(dispatch_pending(self.camp, "heavy", now=NOW + 10), f"admission-heavy-{int(NOW) + 10}")
+        self.assertRegex(dispatch_pending(self.camp, "heavy", now=NOW + 10) or "", rf"admission-heavy-{int(NOW) + 10}-[0-9a-f]{{8}}")
 
 
 class Enqueue(AdmissionBase):
@@ -966,3 +973,121 @@ class AdmissionCli(AdmissionBase):
     def test_bad_arguments_exit_2(self) -> None:
         self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "../c", "a"]), 2)
         self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--description-file", "/nonexistent/f"]), 2)
+
+
+class ReviewFixes(AdmissionBase):
+    def test_weight_is_bound_to_the_condition(self) -> None:
+        enqueue_job(self.camp, "heavy", "j1")
+        chk = Script(("ADMIT", ADMIT_LINE))
+        with self.assertRaises(ValueError):
+            self.watch(chk, "heavy", weight="light")
+        self.assertEqual((chk.calls, self.markers()), (0, []))
+        self.assertEqual(main(["x", "admission-watch", str(self.camp), "heavy", "--weight", "light"]), 2)
+        self.assertEqual(main(["x", "admission-watch", str(self.camp), "light", "--weight", "heavy"]), 2)
+        self.assertEqual(self.markers(), [])
+
+    def test_the_checker_command_uses_the_conditions_weight(self) -> None:
+        seen: list[list[str]] = []
+
+        def fake(cmd: object, **_kw: object) -> subprocess.CompletedProcess[str]:
+            seen.append(list(cmd))  # type: ignore[call-overload]
+            return subprocess.CompletedProcess([], 0, ADMIT_LINE.replace("heavy", "light"), "")
+
+        enqueue_job(self.camp, "light", "j1")
+        enqueue_job(self.camp, "task-x", "j2")
+        with mock.patch("campaign_resume.subprocess.run", fake):
+            watch_admission(self.camp, "light", sleep=self.clk.sleep, clock=self.clk.clock)
+            watch_admission(self.camp, "task-x", sleep=self.clk.sleep, clock=self.clk.clock)
+        self.assertEqual([c[-1] for c in seen], ["light", "heavy"])
+
+    def test_two_batches_in_the_same_second_get_distinct_markers(self) -> None:
+        enqueue_job(self.camp, "heavy", "a")
+        first = dispatch_pending(self.camp, "heavy", now=NOW)
+        enqueue_job(self.camp, "heavy", "b")
+        second = dispatch_pending(self.camp, "heavy", now=NOW)
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(self.markers()), 2)
+
+    def test_enqueue_waits_for_a_dispatch_in_progress(self) -> None:
+        enqueue_job(self.camp, "heavy", "a")
+        done = threading.Event()
+        out: list[bool] = []
+
+        def go() -> None:
+            out.append(enqueue_job(self.camp, "heavy", "a")[1])
+            done.set()
+
+        with (self.camp / ".claude/admission/heavy/dispatch.lock").open("a+") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            t = threading.Thread(target=go)
+            t.start()
+            self.assertFalse(done.wait(0.3))  # blocked while a dispatch holds the lock
+            os.replace(self.camp / ".claude/admission/heavy/pending/a.json", self.camp / ".claude/admission/heavy/dispatched/a.json")
+        t.join(5)
+        self.assertEqual(out, [False])  # saw the dispatched record, not an empty gap: no duplicate job
+
+    def test_id_lengths_and_description_file_errors_are_clean(self) -> None:
+        with self.assertRaises(ValueError):
+            enqueue_job(self.camp, "heavy", "x" * (MAX_JOB_ID_LEN + 1))
+        with self.assertRaises(ValueError):
+            enqueue_job(self.camp, "c" * (MAX_COND_LEN + 1), "a")
+        enqueue_job(self.camp, "c" * MAX_COND_LEN, "x" * MAX_JOB_ID_LEN)
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "x" * 300]), 2)
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "c" * 300, "a"]), 2)
+        self.assertEqual(main(["x", "admission-status", str(self.camp), "c" * 300]), 2)
+        bad = self.camp / "bad.txt"
+        bad.write_bytes(b"\xff\xfe\x80 not utf-8")
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--description-file", str(bad)]), 2)
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--description-file", str(self.camp)]), 2)
+
+    def test_description_file_is_read_only_up_to_the_cap(self) -> None:
+        big = self.camp / "big.txt"
+        big.write_text("y" * 5_000_000, encoding="utf-8")
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--description-file", str(big)]), 0)
+        rec = json.loads((self.camp / ".claude/admission/heavy/pending/a.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rec["description"]), 4096)
+
+    def test_a_starting_watcher_survives_a_brief_status_probe(self) -> None:
+        enqueue_job(self.camp, "heavy", "j1")
+        lockfile = self.camp / ".claude/admission/heavy/watch.lock"
+        held = lockfile.open("a+")
+        fcntl.flock(held, fcntl.LOCK_EX)  # what admission_status holds for a moment
+        threading.Timer(0.15, lambda: (fcntl.flock(held, fcntl.LOCK_UN), held.close())).start()
+        self.assertEqual(self.watch(Script(("ADMIT", ADMIT_LINE)))[0], 0)
+
+    def test_enqueue_start_and_status_restart_spawn_only_when_appropriate(self) -> None:
+        with mock.patch("campaign_resume.spawn_watcher", return_value=4242) as spawn:
+            self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--start"]), 0)
+            self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "heavy", "a", "--start"]), EXIT_DUPLICATE)
+            self.assertEqual(spawn.call_count, 1)  # a duplicate enqueue starts nothing
+            self.assertEqual(main(["x", "admission-status", str(self.camp), "heavy", "--restart"]), 0)
+            self.assertEqual(spawn.call_count, 2)  # ORPHANED: restart
+            (self.camp / ".claude/admission/heavy/pending/a.json").unlink()
+            self.assertEqual(main(["x", "admission-status", str(self.camp), "heavy", "--restart"]), 0)
+            self.assertEqual(spawn.call_count, 2)  # IDLE: nothing to restart
+
+    def test_sigterm_ends_the_cli_watcher_with_exit_4_and_cleans_up(self) -> None:
+        enqueue_job(self.camp, "heavy", "j1")
+        fake = self.camp / "fake_check.sh"
+        fake.write_text(f"#!/bin/sh\necho '{REFUSE_LINE.splitlines()[0]}'\nexit 77\n", encoding="utf-8")
+        fake.chmod(0o755)
+        here = str(Path(__file__).parent)
+        code = (
+            f"import sys; sys.path.insert(0, {here!r}); import campaign_resume as c; "
+            f"c.default_admission_command = lambda w: [{str(fake)!r}]; "
+            f"sys.exit(c.main(['x', 'admission-watch', {str(self.camp)!r}, 'heavy']))"
+        )
+        proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if (self.camp / ".claude/admission/heavy/watcher.json").exists():
+                    break
+                time.sleep(0.05)
+            proc.terminate()
+            self.assertEqual(proc.wait(10), EXIT_STOP)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        self.assertFalse((self.camp / ".claude/admission/heavy/watcher.json").exists())
+        self.assertEqual(admission_status(self.camp, "heavy")["status"], "ORPHANED")
+        self.assertIn("exit 4 terminated by signal", self.log())
