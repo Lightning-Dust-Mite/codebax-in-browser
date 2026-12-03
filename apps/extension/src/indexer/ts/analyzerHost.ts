@@ -19,6 +19,8 @@ export type AnalyzeRequest = {
   /** The loader's `coverage.complete`: true only when the whole archive was read and no source file was dropped. */
   inputComplete: boolean;
   libFiles: LibFiles;
+  /** Lib files for files no config owns; defaults to the indexer's own default. */
+  inferredLib?: readonly string[];
   cancel?: CancellationToken;
 };
 
@@ -44,6 +46,7 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
   try {
     const out = indexSnapshot(request.files, {
       libFiles: request.libFiles,
+      ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
       ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
     });
     if (out.status === "cancelled") return { status: "cancelled" };
