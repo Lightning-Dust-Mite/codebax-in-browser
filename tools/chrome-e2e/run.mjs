@@ -17,7 +17,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Cdp } from "./cdp.mjs";
-import { PROBES, probeSource, WORKER_SELF_SOURCE } from "./egress.mjs";
+import { PROBES, parseProbeResult, probeSource, WORKER_SELF_SOURCE } from "./egress.mjs";
 import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
 import { classifyProbe, classifyUrl, decodeShard, isCspText, occurrenceAt, summarizeEgress, tableOf } from "./lib.mjs";
 
