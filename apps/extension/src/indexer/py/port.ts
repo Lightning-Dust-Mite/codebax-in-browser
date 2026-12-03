@@ -7,7 +7,10 @@
 // Conventions fixed here (founder decisions of 2026-12-03, ADR-0004):
 //  - an unresolved import ABSTAINS (`import-unresolved`); there is no lexical-name fallback, ever;
 //  - a constructor call maps to the CLASS (the `constructor` target below can only ever record its class);
-//  - aliases (`from m import f as g`) resolve THROUGH to the original declaration: the engine must return the final target.
+//  - aliases (`from m import f as g`) resolve THROUGH to the original declaration: the engine must return the final target;
+//  - target positions are range-checked and checked to lie in a snapshot file only: that the position exists in the target file's
+//    text is ENGINE-TRUSTED and NOT_VERIFIED (a wrong position can only mis-navigate inside the same snapshot).
+//  - lines are split on `\n` only (a lone `\r` is part of the line); this must match the DOM line model, NOT_VERIFIED against GitHub.
 
 /** Read-only view of the repository snapshot an engine may consult. Nothing else exists for it: no disk, no network. */
 export type PySnapshotVfs = {
