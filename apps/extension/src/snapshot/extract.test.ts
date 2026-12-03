@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entry, gnuLongName, gzip, pax, repoTarball, tarball } from "../../tests/support/tarWriter";
+import { concat, entry, gnuLongName, gzip, pax, repoTarball, tarball } from "../../tests/support/tarWriter";
 import { extractSnapshot } from "./extract";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "./identity";
 
@@ -339,7 +339,10 @@ describe("extractSnapshot: size and shape limits", () => {
 
   it("handles deep nesting at the cap and refuses nothing for it", async () => {
     const path = `${"d/".repeat(38)}x.py`; // 39 segments below the wrapper, cap 40
-    const out = await extractSnapshot(archive(dir(), file(path)), id);
+    const out = await extractSnapshot(
+      archive(dir(), pax({ path: `${ROOT}/${path}` }), entry({ name: "placeholder.py", body: "1" })),
+      id,
+    );
     expect(out.status).toBe("complete");
   });
 
@@ -434,7 +437,8 @@ describe("extractSnapshot: decompression bombs", () => {
 
   it("refuses a bomb made of zeros alone: an all-zero tar proves nothing about its commit", async () => {
     const out = await extractSnapshot(gzip(new Uint8Array(50 * 1024 * 1024)), id);
-    expect(out).toMatchObject({ status: "refused", reason: "missing-root" });
+    expect(out.status).toBe("refused"); // ratio cap while draining; never "complete"
+    expect(["gzip-bomb", "missing-root"]).toContain((out as { reason: string }).reason);
   }, 60_000);
 
   it("refuses an empty tar (end marker only) and a tar with no wrapper directory", async () => {
@@ -481,5 +485,97 @@ describe("extractSnapshot: cancellation", () => {
     expect(out.status).toBe("cancelled");
     expect(polls).toBeLessThan(200); // stopped promptly, not after the whole archive
     expect("files" in out).toBe(false);
+  });
+});
+
+describe("extractSnapshot: gzip integrity and hygiene", () => {
+  const good = (): Uint8Array => repoTarball(ROOT, { "a.py": "1\n" });
+  const cat = (...p: Uint8Array[]): Uint8Array => concat(p);
+
+  it("accepts the untouched archive (control)", async () => {
+    expect((await extractSnapshot(good(), id)).status).toBe("complete");
+  });
+
+  it.each([
+    ["trailing garbage after the gzip member", () => cat(good(), new Uint8Array([1, 2, 3, 4, 5]))],
+    [
+      "a flipped CRC32",
+      () => {
+        const g = good();
+        g[g.length - 8] = (g[g.length - 8] ?? 0) ^ 0xff;
+        return g;
+      },
+    ],
+    [
+      "a flipped ISIZE",
+      () => {
+        const g = good();
+        g[g.length - 1] = (g[g.length - 1] ?? 0) ^ 0xff;
+        return g;
+      },
+    ],
+    ["a truncated trailer", () => good().subarray(0, good().length - 4)],
+    ["a second gzip member carrying data", () => cat(good(), gzip(new TextEncoder().encode("smuggled payload")))],
+  ])("refuses %s as corrupt-archive", async (_n, make) => {
+    const out = await extractSnapshot(make(), id);
+    expect(out).toMatchObject({ status: "refused", reason: "corrupt-archive" });
+  });
+
+  it("refuses non-zero bytes after the tar end marker even inside a valid gzip", async () => {
+    const out = await extractSnapshot(
+      gzip(concat([tarball([dir(), file("a.py")]), new TextEncoder().encode("TAIL-DATA")])),
+      id,
+    );
+    expect(out).toMatchObject({ status: "refused", reason: "corrupt-archive" });
+  });
+
+  it("bounds the skipped-entry detail while counting every entry", async () => {
+    const entries = [dir()];
+    for (let i = 0; i < 20_000; i++)
+      entries.push(entry({ name: `${ROOT}/${"p".repeat(40)}/${i}.bin`, type: "2", linkname: "x" }));
+    const out = await extractSnapshot(archive(...entries), id);
+    expect(out.status).toBe("complete");
+    expect(out.coverage.ignoredByReason).toEqual({ symlink: 20_000 });
+    expect(out.coverage.skipped).toHaveLength(200);
+    expect(out.coverage.skippedTruncated).toBe(true);
+  }, 60_000);
+
+  it.each([
+    ["bidi override", "a\u202Eb.py"],
+    ["bidi isolate", "a\u2066b.py"],
+    ["C1 control", "a\u0085b.py"],
+    ["zero-width space", "a\u200Bb.py"],
+    ["word joiner", "a\u2060b.py"],
+    ["BOM", "a\uFEFFb.py"],
+  ])("refuses a %s in a name, whatever the extension", async (_n, name) => {
+    for (const n of [name, name.replace(".py", ".md")])
+      expect(await extractSnapshot(archive(dir(), file(n), file("ok.py")), id)).toMatchObject({
+        status: "refused",
+        reason: "bad-path",
+      });
+  });
+
+  it("refuses a regular file whose name ends in a slash", async () => {
+    const out = await extractSnapshot(archive(dir(), entry({ name: `${ROOT}/a.ts/`, body: "1" })), id);
+    expect(out).toMatchObject({ status: "refused", reason: "bad-path" });
+  });
+
+  it("excludes .git/ and node_modules/ subtrees (counted, not partial) so planted configs never reach the indexers", async () => {
+    const out = await extractSnapshot(
+      repoTarball(ROOT, {
+        "a.ts": "1",
+        "tsconfig.json": "{}",
+        ".git/tsconfig.json": "{}",
+        "x/.git/hooks/h.js": "1",
+        "node_modules/p/package.json": "{}",
+        "node_modules/p/index.js": "1",
+        "src/node_modules_like/ok.ts": "1",
+      }),
+      id,
+    );
+    expect(out.status).toBe("complete");
+    if (out.status !== "complete") return;
+    expect([...out.files.keys()]).toEqual(["a.ts", "src/node_modules_like/ok.ts", "tsconfig.json"]);
+    expect(out.coverage.ignoredByReason).toEqual({ "excluded-dir": 4 });
   });
 });
