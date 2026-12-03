@@ -257,9 +257,12 @@ jobs:
       - name: Build the extension with the CI-built engine (engine required)
         env:
           CODEBAX_REQUIRE_PY_ENGINE: "1"
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ needs.build.outputs.build_head }}"
+          test "$(git rev-parse HEAD)" = "$BUILD_HEAD"
           engine_dir="$RUNNER_TEMP/overlay/a/bundle/dist/codebax"
           test -f "$engine_dir/codebaxEngine.js" && test -f "$engine_dir/typeshed-stdlib.js"
           pnpm --filter @codebax/extension exec wxt prepare
@@ -272,13 +275,13 @@ jobs:
           ! grep -E 'NOT_INCLUDED|content NOT_VERIFIED|py engine: FAIL' "$RUNNER_TEMP/engine-build.log"
           # The built output holds exactly the bytes the build job hashed.
           out=apps/extension/.output/chrome-mv3
-          test "$(sha256sum "$out/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "${{ needs.build.outputs.engine_sha256 }}"
-          test "$(sha256sum "$out/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "${{ needs.build.outputs.stdlib_sha256 }}"
+          test "$(sha256sum "$out/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
+          test "$(sha256sum "$out/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "$STDLIB_SHA256"
           {
             echo "### Extension build with the CI-built engine"
             echo "- check-built: py engine INCLUDED (sha256, size and finding multiset equal the lock), exit 0"
-            echo "- engine sha256 \`${{ needs.build.outputs.engine_sha256 }}\`, typeshed sha256 \`${{ needs.build.outputs.stdlib_sha256 }}\`"
-            echo "- build head \`${{ needs.build.outputs.build_head }}\`"
+            echo "- engine sha256 \`$ENGINE_SHA256\`, typeshed sha256 \`$STDLIB_SHA256\`"
+            echo "- build head \`$BUILD_HEAD\`"
             echo "- Copy + build gate only: no browser run, no worker start, no routing (NOT_VERIFIED here)."
           } >> "$GITHUB_STEP_SUMMARY"
 
