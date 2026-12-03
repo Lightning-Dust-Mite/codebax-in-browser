@@ -6,7 +6,7 @@ import { encodeShard } from "../defShard";
 import { createChunk } from "./chunk";
 import type { CaretResolver } from "./domHit";
 import { createShardClient } from "./lookup";
-import { requestShard, type RuntimePort } from "./transport";
+import { type RuntimePort, requestShard } from "./transport";
 
 const HREF = "https://github.com/o/r/blob/main/a.py#L3";
 

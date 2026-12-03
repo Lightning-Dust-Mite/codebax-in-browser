@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { indexedReply, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
-import { requestShard, type RuntimePort } from "./transport";
+import { type RuntimePort, requestShard } from "./transport";
 
 const HREF = "https://github.com/o/r/blob/main/a.py#L3";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -21,13 +21,23 @@ describe("requestShard", () => {
   });
 
   it("passes unindexed through", async () => {
-    expect(await requestShard(port(() => ({ ok: true, status: "unindexed" })), HREF)).toEqual({ status: "unindexed" });
+    expect(
+      await requestShard(
+        port(() => ({ ok: true, status: "unindexed" })),
+        HREF,
+      ),
+    ).toEqual({ status: "unindexed" });
   });
 
   it.each(["bad-href", "forbidden", "unsupported-language", "too-large", "rate-limited", "unavailable"])(
     "a refusal (%s) is unavailable",
     async (reason) => {
-      expect(await requestShard(port(() => ({ ok: false, reason })), HREF)).toEqual({ status: "unavailable" });
+      expect(
+        await requestShard(
+          port(() => ({ ok: false, reason })),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
     },
   );
 
@@ -60,7 +70,12 @@ describe("requestShard", () => {
       hostile,
       hostileIndexed,
     ])
-      expect(await requestShard(port(() => reply), HREF)).toEqual({ status: "unavailable" });
+      expect(
+        await requestShard(
+          port(() => reply),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
   });
 
   it("negative control: size mismatch and bad base64 are unavailable", async () => {
@@ -70,17 +85,37 @@ describe("requestShard", () => {
       indexedReply(bytes, "a.py", bytes.length - 1),
       { ...indexedReply(bytes), data: "!!!not base64!!!" },
     ])
-      expect(await requestShard(port(() => reply), HREF)).toEqual({ status: "unavailable" });
+      expect(
+        await requestShard(
+          port(() => reply),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
   });
 
   it("negative control: a reply for another file than the page's is unavailable", async () => {
     // reply names other.py (a valid shard for it) while the page is a.py
     const other = encodeShard(sampleShard("other.py"));
-    expect(await requestShard(port(() => indexedReply(other, "other.py")), HREF)).toEqual({ status: "unavailable" });
+    expect(
+      await requestShard(
+        port(() => indexedReply(other, "other.py")),
+        HREF,
+      ),
+    ).toEqual({ status: "unavailable" });
     // path matches the page, but the bytes are the shard of another file
-    expect(await requestShard(port(() => indexedReply(other, "a.py")), HREF)).toEqual({ status: "unavailable" });
+    expect(
+      await requestShard(
+        port(() => indexedReply(other, "a.py")),
+        HREF,
+      ),
+    ).toEqual({ status: "unavailable" });
     // a reply path that is only a text suffix of the page path (not a whole segment) does not match
-    expect(await requestShard(port(() => indexedReply(encodeShard(sampleShard("xa.py")), "xa.py")), HREF)).toEqual({
+    expect(
+      await requestShard(
+        port(() => indexedReply(encodeShard(sampleShard("xa.py")), "xa.py")),
+        HREF,
+      ),
+    ).toEqual({
       status: "unavailable",
     });
   });
@@ -88,11 +123,30 @@ describe("requestShard", () => {
   it("matches a branch route by path suffix and a SHA route by its stated path", async () => {
     const nested = "https://github.com/o/r/blob/feature/x/src/a.py";
     const bytes = encodeShard(sampleShard("src/a.py"));
-    expect((await requestShard(port(() => indexedReply(bytes, "src/a.py")), nested)).status).toBe("indexed");
+    expect(
+      (
+        await requestShard(
+          port(() => indexedReply(bytes, "src/a.py")),
+          nested,
+        )
+      ).status,
+    ).toBe("indexed");
     const bySha = `https://github.com/o/r/blob/${SHA}/src/a.py`;
-    expect((await requestShard(port(() => indexedReply(bytes, "src/a.py")), bySha)).status).toBe("indexed");
+    expect(
+      (
+        await requestShard(
+          port(() => indexedReply(bytes, "src/a.py")),
+          bySha,
+        )
+      ).status,
+    ).toBe("indexed");
     const wrong = encodeShard(sampleShard("a.py"));
-    expect(await requestShard(port(() => indexedReply(wrong, "a.py")), bySha)).toEqual({ status: "unavailable" });
+    expect(
+      await requestShard(
+        port(() => indexedReply(wrong, "a.py")),
+        bySha,
+      ),
+    ).toEqual({ status: "unavailable" });
   });
 
   it("negative control: undecodable shard bytes are unavailable", async () => {
@@ -100,7 +154,12 @@ describe("requestShard", () => {
     const corrupt = bytes.slice();
     corrupt[0] = 0;
     for (const b of [corrupt, bytes.slice(0, bytes.length - 1), new Uint8Array(bytes.length)])
-      expect(await requestShard(port(() => indexedReply(b)), HREF)).toEqual({ status: "unavailable" });
+      expect(
+        await requestShard(
+          port(() => indexedReply(b)),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
   });
 
   it("a rejecting, throwing or missing channel is unavailable and is not retried", async () => {

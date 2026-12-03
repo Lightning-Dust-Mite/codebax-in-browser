@@ -9,7 +9,7 @@ import { watchRoute } from "../routeWatch";
 import { type Chunk, createChunk } from "./chunk";
 import type { CaretResolver } from "./domHit";
 import { createShardClient } from "./lookup";
-import { requestShard, type RuntimePort } from "./transport";
+import { type RuntimePort, requestShard } from "./transport";
 
 declare const chrome: { runtime: { sendMessage(message: unknown): Promise<unknown> } };
 

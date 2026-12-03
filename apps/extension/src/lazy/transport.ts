@@ -13,10 +13,7 @@ export interface RuntimePort {
   sendMessage(message: unknown): Promise<unknown>;
 }
 
-export type ShardResult =
-  | { status: "indexed"; shard: DefShard }
-  | { status: "unindexed" }
-  | { status: "unavailable" };
+export type ShardResult = { status: "indexed"; shard: DefShard } | { status: "unindexed" } | { status: "unavailable" };
 
 const UNAVAILABLE: ShardResult = { status: "unavailable" };
 
