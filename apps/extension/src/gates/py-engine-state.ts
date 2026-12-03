@@ -3,7 +3,7 @@ import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../indexer/py/pyWorkerFiles.ts"
 // Three-state report for the Python engine in a build (ADR-0010 decision 3). Pure: the caller supplies the regular files of the
 // build output (listBuildEntries, links excluded). NOT_INCLUDED is a valid engine-less build of the TypeScript product, but it carries
 // no Python claim and is never reported as PASS. Presence is all this checks: the engine and typeshed content profiles and the lock
-// (sha256, size, reviewed findings) are separate, later changes, so INCLUDED here is NOT_VERIFIED for content.
+// (sha256, size, reviewed findings) are separate, later changes, so INCLUDED is refused with an error until they are wired.
 
 export type PyEngineState = "INCLUDED" | "NOT_INCLUDED" | "FAIL";
 export type PyEngineReport = { state: PyEngineState; lines: string[]; errors: string[] };
@@ -26,11 +26,13 @@ export function pyEngineState(files: readonly string[]): PyEngineReport {
       ],
       errors: [],
     };
+  // Fail closed (C1): presence by name is not verification. Until the engine and typeshed content profiles and the lock check are wired
+  // into check-built, an included engine is refused: arbitrary JS at these paths must never pass the build gate.
   return {
     state: "INCLUDED",
-    lines: [
-      "py engine: INCLUDED (both files present and covered); content profiles and the lock are NOT_VERIFIED here, only presence is checked",
+    lines: ["py engine: INCLUDED (both files present), content NOT_VERIFIED"],
+    errors: [
+      "py engine present but content profile/lock verification is not implemented: refusing INCLUDED (pyright/ files are not linted)",
     ],
-    errors: [],
   };
 }
