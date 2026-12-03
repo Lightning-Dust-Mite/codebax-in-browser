@@ -1,18 +1,26 @@
 // Python analyzer driver for the offscreen document (CIB-29). It sits between the analyzer protocol (protocol.ts) and the worker runner
 // (workerRunner.ts) and decides what the runner is allowed to see and what is allowed back out:
-//  - the input snapshot is validated BEFORE any worker exists: every key must satisfy `isSafePath` (the extractor's rules, which the
-//    overlay's `validateSnapshotKeys` is never looser than; a test pins that), no two keys may differ only by case, the file count and
-//    total bytes obey `LIMITS`, and every view must be ArrayBuffer-backed. A bad snapshot is `files-unavailable`, no worker is spawned;
-//  - only `.py` and `.pyi` files are sent to the worker; the rest of the snapshot is never copied or detached;
+//  - the input snapshot is validated BEFORE any worker exists: every key must satisfy `isSafePath` (the extractor's rules) and no two
+//    keys may differ only by case; the file count and total bytes obey `LIMITS`; every view must be ArrayBuffer-backed. The driver's
+//    key rules are never looser than the overlay's `validateSnapshotKeys` (a test pins that over a corpus), so the overlay is not
+//    expected to refuse a snapshot this driver accepted. A bad snapshot is `files-unavailable` and no worker is spawned;
+//  - a snapshot with no `.py`/`.pyi` file is also `files-unavailable`: the wire refuses a `complete` verdict that indexed nothing, and
+//    an empty success could read as "no definitions";
+//  - only `.py` and `.pyi` files are sent to the worker;
 //  - one job in flight (a second `analyze` is `busy`); `cancel(id)` terminates the worker through the runner and the verdict is
-//    `cancelled` synchronously (the runner settles inside `cancel`), with nothing published for that job;
-//  - a deadline (`timeoutMs`, injected timers) terminates the worker and answers `analyzer-error`, never a hang;
-//  - the worker is untrusted: the runner validates the reply shape and LIMITS; this driver additionally requires every returned shard to
-//    decode under its own path and to belong to a submitted Python file, else the job is `analyzer-error` and nothing is published.
-// OWNERSHIP: the runner TRANSFERS the Python files' ArrayBuffers to the worker (documented in workerRunner.ts). After `analyze` the
-// caller's views over those buffers are detached; pass bytes this job owns. Messages carry no SharedArrayBuffer.
-// This module never creates a Worker (`createWorker` is injected), so no Worker, eval, WebAssembly or network name appears here, and it
-// does not import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
+//    `cancelled` (the runner settles inside `cancel`), with nothing published for that job;
+//  - a deadline (`timeoutMs`, injected timers) terminates the worker and answers `analyzer-error`, never a hang; an invalid
+//    `timeoutMs` makes every job `analyzer-error` (fail closed) instead of throwing; `analyze` never throws;
+//  - the worker is untrusted: the runner validates the reply shape and LIMITS; this driver also cross-checks the reply against what it
+//    sent. Every file sent is accounted for (`indexed + skipped === sent`), the shard count equals `indexed`, a `complete` reply
+//    skipped nothing, every shard decodes under its own path, and every path a shard names is a file that was sent. Any mismatch is
+//    `analyzer-error` and nothing is published (a reply that fails this must never reach the shard cache).
+// OWNERSHIP: the runner TRANSFERS the buffers of the files it is given (workerRunner.ts), which detaches every view over them. A Python
+// view that owns its whole buffer exclusively (offset 0, full length, no non-Python view of the same buffer) is transferred as is, so the
+// caller's view is detached after `analyze`; any other Python view is COPIED first, so views over a shared buffer (for example the
+// non-Python files of one archive buffer) are never detached. Messages carry no SharedArrayBuffer.
+// This module never creates a worker (`createWorker` is injected) and uses no eval, WebAssembly or network identifier, and it does not
+// import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
 import {
   isSafePath,
@@ -83,64 +91,95 @@ export function firstInvalidSnapshotKey(keys: Iterable<string>): string | undefi
   return undefined;
 }
 
-/** The Python files to send, or null when the snapshot must be refused. */
+/** The Python files to send (copied where they do not own their buffer), or null when the snapshot must be refused. */
 function pythonInput(request: PyAnalyzeRequest): Map<string, Uint8Array> | null {
   if (request.files.size > LIMITS.maxFiles) return null;
   if (firstInvalidSnapshotKey(request.files.keys()) !== undefined) return null;
   let total = 0;
-  const out = new Map<string, Uint8Array>();
+  const others = new Set<ArrayBufferLike>();
   for (const [path, bytes] of request.files) {
     if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) return null;
     total += bytes.byteLength;
     if (total > LIMITS.maxTotalBytes) return null;
-    if (PY_SOURCE.test(path)) out.set(path, bytes);
+    if (!PY_SOURCE.test(path)) others.add(bytes.buffer);
   }
-  return out;
+  const out = new Map<string, Uint8Array>();
+  for (const [path, bytes] of request.files) {
+    if (!PY_SOURCE.test(path)) continue;
+    const owns = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && !others.has(bytes.buffer);
+    out.set(path, owns ? bytes : bytes.slice());
+  }
+  return out.size === 0 ? null : out;
 }
 
-/** Every shard decodes under its own path and belongs to a submitted file; the worker's contents are not trusted. */
-function shardsAreSound(shards: ReadonlyMap<string, Uint8Array>, sent: ReadonlyMap<string, Uint8Array>): boolean {
+/**
+ * The worker's reply checked against what was sent: complete accounting, shard count, every shard decodes under its own path and names
+ * only sent files. `complete` additionally requires that nothing was skipped.
+ */
+function replyIsSound(
+  status: "complete" | "partial",
+  shards: ReadonlyMap<string, Uint8Array>,
+  coverage: PyCoverage,
+  sent: ReadonlyMap<string, Uint8Array>,
+): boolean {
+  const { indexed, skipped } = coverage.files;
+  if (indexed + skipped !== sent.size || shards.size !== indexed) return false;
+  if (status === "complete" && skipped !== 0) return false;
   for (const [path, bytes] of shards) {
-    if (!sent.has(path) || !decodeShard(bytes, path).ok) return false;
+    const decoded = decodeShard(bytes, path);
+    if (!sent.has(path) || !decoded.ok || !decoded.shard.paths.every((p) => sent.has(p))) return false;
   }
   return true;
 }
 
+const MAX_TIMER_MS = 2_147_483_647;
+const failed: PyAnalyzeVerdict = { status: "unavailable", reason: "analyzer-error" };
+
 export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
   const runner: PyWorkerRunner = createPyWorkerRunner({ createWorker: opts.createWorker });
   const timers = opts.timers ?? defaultTimers;
+  const timeoutOk = Number.isSafeInteger(opts.timeoutMs) && opts.timeoutMs > 0 && opts.timeoutMs <= MAX_TIMER_MS;
 
   async function analyze(id: string, request: PyAnalyzeRequest, signal?: AbortSignal): Promise<PyAnalyzeVerdict> {
-    if (!LIMITS.idPattern.test(id)) return { status: "unavailable", reason: "files-unavailable" };
-    const sent = pythonInput(request);
-    if (sent === null) return { status: "unavailable", reason: "files-unavailable" };
-    let timedOut = false;
-    const handle = timers.set(() => {
-      timedOut = true;
-      runner.cancel(id);
-    }, opts.timeoutMs);
-    let outcome: Awaited<ReturnType<PyWorkerRunner["run"]>>;
     try {
-      outcome = await runner.run({ id, files: sent }, signal);
+      if (!timeoutOk) return failed;
+      if (!LIMITS.idPattern.test(id)) return { status: "unavailable", reason: "files-unavailable" };
+      const sent = pythonInput(request);
+      if (sent === null) return { status: "unavailable", reason: "files-unavailable" };
+      let timedOut = false;
+      let settled = false;
+      // A stale timer (one whose clear failed) must not cancel a later job that reuses the id.
+      const handle = timers.set(() => {
+        if (settled) return;
+        timedOut = true;
+        runner.cancel(id);
+      }, opts.timeoutMs);
+      let outcome: Awaited<ReturnType<PyWorkerRunner["run"]>>;
+      try {
+        outcome = await runner.run({ id, files: sent }, signal);
+      } finally {
+        settled = true;
+        try {
+          timers.clear(handle);
+        } catch {
+          // the timer callback is already inert
+        }
+      }
+      if (outcome.status === "cancelled") return timedOut ? failed : { status: "cancelled" };
+      if (outcome.status === "unavailable") {
+        return { status: "unavailable", reason: outcome.reason === "busy" ? "busy" : "analyzer-error" };
+      }
+      if (!replyIsSound(outcome.status, outcome.shards, outcome.coverage, sent)) return failed;
+      const reasons: PartialReason[] = [];
+      if (!request.inputComplete) reasons.push("input-incomplete");
+      if (outcome.status === "partial") reasons.push("index-partial");
+      if (outcome.coverage.files.skipped > 0) reasons.push("files-skipped");
+      return reasons.length === 0
+        ? { status: "complete", cacheable: true, shards: outcome.shards, coverage: outcome.coverage }
+        : { status: "partial", cacheable: false, reasons, shards: outcome.shards, coverage: outcome.coverage };
     } catch {
-      return { status: "unavailable", reason: "analyzer-error" }; // the runner never rejects; defensive only
-    } finally {
-      timers.clear(handle);
+      return failed; // timers.set threw, or the runner rejected (it never does): fail closed, never throw
     }
-    if (outcome.status === "cancelled") {
-      return timedOut ? { status: "unavailable", reason: "analyzer-error" } : { status: "cancelled" };
-    }
-    if (outcome.status === "unavailable") {
-      return { status: "unavailable", reason: outcome.reason === "busy" ? "busy" : "analyzer-error" };
-    }
-    if (!shardsAreSound(outcome.shards, sent)) return { status: "unavailable", reason: "analyzer-error" };
-    const reasons: PartialReason[] = [];
-    if (!request.inputComplete) reasons.push("input-incomplete");
-    if (outcome.status === "partial") reasons.push("index-partial");
-    if (outcome.coverage.files.skipped > 0) reasons.push("files-skipped");
-    return reasons.length === 0
-      ? { status: "complete", cacheable: true, shards: outcome.shards, coverage: outcome.coverage }
-      : { status: "partial", cacheable: false, reasons, shards: outcome.shards, coverage: outcome.coverage };
   }
 
   return { analyze, cancel: (id) => runner.cancel(id), dispose: () => runner.dispose() };
