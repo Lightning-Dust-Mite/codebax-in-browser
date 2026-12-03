@@ -14,6 +14,7 @@ const STUBS = new Map([
   ["VERSIONS", "builtins: 3.0-\nast: 3.0-\n"],
 ]);
 const valid = renderTypeshedModule(STUBS);
+const PREFIX = "self.codebaxTypeshedStdlib = ";
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 describe("isStdlibDataModule", () => {
@@ -32,7 +33,10 @@ describe("isStdlibDataModule", () => {
     ["trailing comment", `${valid}// done\n`],
     ["missing final newline", valid.slice(0, -1)],
     ["eval call as value", 'self.codebaxTypeshedStdlib = eval("1");\n'],
-    ["JSON.parse wrapper", `self.codebaxTypeshedStdlib = JSON.parse(${JSON.stringify(valid.slice(31, -2))});\n`],
+    [
+      "JSON.parse wrapper",
+      `self.codebaxTypeshedStdlib = JSON.parse(${JSON.stringify(valid.slice(PREFIX.length, -2))});\n`,
+    ],
     ["computed property", 'self.codebaxTypeshedStdlib = {["a"+"b"]: "x"};\n'],
     ["unescaped </script>", valid.replace("{", '{"x.pyi":"</script>",')],
     ["unescaped <", valid.replace("\\u003cb>", "<b>")],
@@ -88,6 +92,19 @@ describe("scanDir with the stdlib module", () => {
     });
   });
 
+  it("rejects a stray invalid UTF-8 byte inside a string value, which decodes to U+FFFD", () => {
+    const bytes = Buffer.concat([Buffer.from(renderTypeshedModule(new Map([["a.pyi", "x\u{fffd}y"]])), "utf8")]);
+    const at = bytes.indexOf(Buffer.from("x\u{fffd}y"));
+    const bad = Buffer.concat([bytes.subarray(0, at + 1), Buffer.from([0xff]), bytes.subarray(at + 4)]);
+    expect(isStdlibDataModule(bytes)).toBe(true);
+    expect(isStdlibDataModule(bad)).toBe(false);
+    withDir({ [file]: bad }, (d) => {
+      const r = scanDir(d);
+      expect(r.dataFiles).toEqual([]);
+      expect(r.scannedFiles).toEqual([file]);
+    });
+  });
+
   it("does not treat a valid-looking module under another name as data", () => {
     withDir({ "other.js": valid }, (d) => {
       const r = scanDir(d);
@@ -102,9 +119,18 @@ describe("scanDir with the stdlib module", () => {
       const wrong = scanDir(d, { manifest: [{ path: file, sha256: sha("x") }] });
       expect(wrong.dataFiles).toEqual([]);
       expect(wrong.counts.blocking).toBeGreaterThan(0);
+      const otherPath = scanDir(d, { manifest: [{ path: "elsewhere/typeshed-stdlib.js", sha256: sha(valid) }] });
+      expect(otherPath.dataFiles).toEqual([]);
+      expect(otherPath.counts.blocking).toBeGreaterThan(0);
       const missing = scanDir(d, { manifest: [] });
       expect(missing.dataFiles).toEqual([]);
       expect(missing.counts.blocking).toBeGreaterThan(0);
+    });
+  });
+
+  it("without a manifest any nested file named typeshed-stdlib.js that passes the exact check is data (pinned)", () => {
+    withDir({ [`x/y/${TYPESHED_MODULE}`]: valid }, (d) => {
+      expect(scanDir(d).dataFiles).toEqual([`x/y/${TYPESHED_MODULE}`]);
     });
   });
 
