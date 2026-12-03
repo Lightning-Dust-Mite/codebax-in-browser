@@ -48,7 +48,13 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
   const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
   const active = new Map<string, { cancelled: boolean }>();
   const seen = new Set<string>();
-  const send = (m: Parameters<typeof wrap>[0]): void => void opts.port.send(wrap(m)).catch(() => undefined);
+  const send = (m: Parameters<typeof wrap>[0]): void => {
+    try {
+      opts.port.send(wrap(m)).catch(() => undefined);
+    } catch {
+      // A port that throws synchronously must not crash the handler; the client's timeout / forceRelease covers the lost reply.
+    }
+  };
 
   function remember(id: string): void {
     seen.add(id);
