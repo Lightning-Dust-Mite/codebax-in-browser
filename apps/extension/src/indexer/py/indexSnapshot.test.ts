@@ -119,7 +119,14 @@ describe("bounds make the outcome partial, never complete", () => {
 });
 
 describe("engine contract", () => {
-  const withOccs = (occs: PyOccurrence[]): PyEngine => ({ id: "t", version: "0", analyzeFile: () => occs });
+  const withOccs = (occs: PyOccurrence[]): PyEngine => ({
+    id: "t",
+    version: "0",
+    analyzeFile: (_f, ctx) => {
+      ctx.step();
+      return occs;
+    },
+  });
   it("skips a file whose occurrences overlap", () => {
     const e = withOccs([
       { line: 1, start: 0, end: 5, target: { kind: "external" } },
