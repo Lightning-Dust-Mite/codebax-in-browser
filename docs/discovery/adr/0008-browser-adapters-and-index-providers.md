@@ -63,16 +63,28 @@ Rows C1, C5, C6, C7, C9, C11 justify runtime adapters (C3 justifies a build-time
 Shared result vocabulary (used by every seam that answers a semantic question):
 
 ```ts
-/** Typed outcome of a semantic query. Nothing returns a bare null or a guess. */
+/**
+ * Typed, VERDICT-ONLY outcome of a semantic query, as seen by the content script. Nothing returns a bare null or a guess.
+ * The service worker is the SOLE authority for snapshot identity (coordinator decision, Level 1): the page never receives a
+ * SnapshotBinding or key (a page-held key can be forged, threat model T2/T3). `display` is NON-AUTHORITATIVE: a short label for
+ * UI chips only; no decision may be made from it.
+ */
 type QueryOutcome<T> =
-  | { kind: "resolved"; value: T; binding: SnapshotBinding }
-  | { kind: "ambiguous"; candidates: readonly T[]; binding: SnapshotBinding } // ADR-0004: several genuine declarations
-  | { kind: "partial"; value: T; missing: readonly PartialReason[]; binding: SnapshotBinding } // coverage gaps made explicit
-  | { kind: "stale"; wanted: SnapshotKeyLike; have: SnapshotKeyLike } // identity mismatch: never served
+  | { kind: "resolved"; value: T; display: DisplayLabel }
+  | { kind: "ambiguous"; candidates: readonly T[]; display: DisplayLabel } // ADR-0004: several genuine declarations
+  | { kind: "partial"; value: T; missing: readonly PartialReason[]; display: DisplayLabel } // coverage gaps made explicit
+  | { kind: "stale" } // produced by the service worker on identity mismatch; wanted/have keys stay SW-internal (logged, never sent)
   | { kind: "unresolved"; reason: "import-unresolved" | "dynamic" | "no-symbol" | "external" } // abstain, ADR-0004
   | { kind: "refused"; reason: RefusalReason }; // policy, capability, integrity or bound violation
 
-/** Every answer carries exactly the identity it was computed from (src/snapshot.ts SnapshotKey). */
+/** Non-authoritative, for UI chips only (short sha + repo/ref label). Never an input to any decision. */
+type DisplayLabel = { shortSha: string; repoLabel: string; refLabel?: string };
+
+/**
+ * SERVICE-WORKER-INTERNAL. Every answer is computed from, and checked against, exactly this identity (src/snapshot.ts SnapshotKey).
+ * It is attached to provider results and store reads inside the service worker/analyzer host and is stripped before a reply
+ * is sent to the content script (which receives only the verdict plus `display`).
+ */
 type SnapshotBinding = {
   key: SnapshotKeyLike; // host, repoId, sha, configFingerprint, analyzer{id,version}, schemaVersion
   provider: ProviderId; // which provider produced it (section 6)
@@ -169,7 +181,7 @@ Invariants: shards are immutable and keyed by the full snapshot key; `getShard` 
 ```ts
 interface Transport {
   /** Content script to background: request carries href and token position only (threat model T2/T3); never a SHA or page text. */
-  lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget> | { kind: "refused"; reason: "unavailable" }>;
+  lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget>>; // verdict + display only; never a binding or key. until amendment 2 (section 8) adds a distinct `unavailable` kind, it is carried as `refused` with an `unavailable` reason
   /** Current file's definition shard, delivered before the click (ADR-0002 decision 2). Mechanism chosen by measurement (V3). */
   fetchShard(href: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: "unavailable" | "refused" | "stale" }>; // identity verified by the service worker, not the page
 }
@@ -235,7 +247,7 @@ Cross-cutting provider invariants:
 3. **Every result is bound to the immutable snapshot**: identity (host, repo id), sha, config fingerprint, analyzer id/version, schema version, checked with `checkShard`. A mismatch is `stale`, never served, never "close enough".
 4. **Selection is explicit and ordered by user policy, not by availability alone**: default A (when `AnalyzerHost` is available) then abstain; B only if the user supplied a source for that repo; C only if configured.
 5. **Demand-driven shard retrieval**: providers are asked for one shard per lookup need; background prefetch of unrelated shards is not allowed (no idle polling, B4 candidate).
-6. Providers B/C return bytes into the same `SnapshotStore`; the content script cannot tell which provider produced a shard except through `binding.provider`.
+6. Providers B/C return bytes into the same `SnapshotStore`; the content script cannot tell which provider produced a shard: `binding.provider` stays service-worker-internal (the page sees only `display`).
 
 ## 7. Explicit non-goals
 
@@ -261,7 +273,7 @@ Existing Jira keys are reused only where the summary fits; those marked NEW must
 | 3 | `HostCapabilities` probe module and typed refusals; wire `unknown` as unsupported; unit tests with injected globals | **N3 NEW** | N1 | capability module in the background/lazy contexts (not the 5 KB bootstrap) | extension engineering |
 | 4 | Firefox event-page analyzer-host spike on desktop Firefox then Android (can a Worker + engine run in a persistent `scripts` page; idle memory, reclaim, kill behavior) and early Safari packaging/probe (offscreen, Worker, WASM CSP, IndexedDB on macOS Safari and simulator) | **N2 NEW** (Firefox) and **CIB-68** (Safari) | N1 (target-aware gate) | spike results labelled DESKTOP_PROXY/SIMULATOR/REAL_DEVICE; fill `HostCapabilities` unknowns | extension engineering; founder owns Xcode install authorization |
 | 5 | Introduce `AnalyzerHost` with the existing offscreen document as the only implementation; add the network-capture lint to the host interface (not just Chromium) | **N4 NEW** | N3 | wrapper, no behavior change | extension engineering |
-| 6 | `Transport` + the V3 measurement (JSON-safe vs port vs `storage.local`); replace `unavailableClient` | **N5 NEW** (ties to ADR-0002 V3 and ADR-0007 section 5) | N3 (and N4 where the transport reaches the analyzer host) | typed transport, `stale` handling | extension engineering |
+| 6 | `Transport` + the V3 measurement (JSON-safe vs port vs `storage.local`); replace `unavailableClient` | **N5 NEW** (ties to ADR-0002 V3 and ADR-0007 section 5) | N3; additionally N4 where the transport reaches the analyzer host | typed transport, `stale` handling | extension engineering |
 | 7 | `SnapshotStore` interface over the existing store (extract the type; no behavior change); store-owner decision (SW vs analyzer host) from measurement | **N6 NEW** (type extraction only, no behaviour change) | N3 | interface + conformance tests runnable against any backend | extension engineering |
 | 8 | `InteractionSource`: extract pointer/keyboard source from `intent.ts`; add touch source behind capability detection; non-hijacking tests | **CIB-69** | N3 | seam + tap activation | UI engineering |
 | 9 | Results presentation and accessibility on `QueryOutcome` | CIB-70, CIB-71 | step 8 | bottom sheet, a11y | UI engineering |
@@ -270,7 +282,7 @@ Existing Jira keys are reused only where the summary fits; those marked NEW must
 
 | 12 | Captured real-GitHub DOM fixtures and a scheduled live-DOM canary (oss-reuse T10); needed before any mobile layout claim (C10) | **N7 NEW** | none (before step 8 claims) | fixtures + canary | extension engineering |
 
-Dependencies note: steps 2-3 are the only ones that must precede any non-Chromium artifact. Steps 5-7 (N4, N5, N6) each depend on N3 only and may proceed in parallel after N3 (disjoint files). Everything after step 4 can pause if the spike shows a platform cannot host the analyzer; the fail-closed default (no index, abstain) then ships.
+Dependencies note: steps 2-3 are the only ones that must precede any non-Chromium artifact. N4, N5 and N6 each depend on N3; N5 additionally depends on N4 where the transport reaches the analyzer host. N4 and N6 may proceed in parallel after N3 (disjoint files); N5 may start after N3 for the content-to-service-worker path and waits for N4 only for the analyzer-host path. Everything after step 4 can pause if the spike shows a platform cannot host the analyzer; the fail-closed default (no index, abstain) then ships.
 
 ### Tasks proposed for the coordinator to create
 
@@ -281,6 +293,13 @@ Dependencies note: steps 2-3 are the only ones that must precede any non-Chromiu
 - **N5**: `Transport` interface, V3 measurement and `unavailableClient` replacement.
 - **N6**: `SnapshotStore` interface extraction and store-owner decision.
 - **N7**: captured real-GitHub DOM fixtures and a scheduled live-DOM canary (oss-reuse T10), needed for any mobile layout claim (C10).
+
+### Required amendments before ACCEPTED (tracked for the #93 mapping table)
+
+1. `QueryOutcome` and `IndexProvider.shard` reasons: add `no-index` and `not-covered` (provider A on a large repository) as `unresolved` reasons visible to the UI mapping, distinct from the ADR-0004 abstain reasons (`import-unresolved`, `dynamic`, `no-symbol`, `external`).
+2. Split `unavailable` from `refused`: `unavailable` = a capability or host is missing or died (no answer is possible; retry may help); `refused` = policy, identity, integrity, bound or consent violation (a retry cannot help). Today `Transport.lookup` and `LookupReply` (`src/lazy/lookup.ts:14-16`) already separate them; `QueryOutcome` must expose the split instead of folding `unavailable` into `refused`.
+3. Fix the `PartialReason` set: the existing file-skip reasons plus `coverage.limits` bounds (section 5), explicitly excluding `PyAbstainReason`; enumerate the TypeScript equivalents when N3 lands.
+4. Record that the page-facing reply carries `display`, never `binding` (section 5 and Transport invariants), and amend `parseRequest`/the message kinds accordingly (N5).
 
 ## 9. Risks
 
