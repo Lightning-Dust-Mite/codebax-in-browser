@@ -74,6 +74,12 @@ test("classifyUrl allows only the extension, its blobs and the fixture server", 
   for (const u of refused) assert.equal(classifyUrl(u, ctx).allowed, false, u);
 });
 
+test("classifyUrl accepts chrome:// resources only on the browser's own UI targets", () => {
+  assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx, "browser_ui").allowed, true);
+  assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx, "page").allowed, false);
+  assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx).allowed, false);
+});
+
 test("isCspText recognises Chrome's CSP console wording", () => {
   assert.equal(isCspText("Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed"), true);
   assert.equal(isCspText("Loaded the extension"), false);
