@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { SCOPE_LIMITS } from "./scope.mjs";
 import { THRESHOLD_MS, TIMING_FIELD, analyzeClicks } from "./stats.mjs";
-import { TOKEN_RULE_ID, blobUrl, buildShardPayload, selectAuxTokens, selectTokens, validateTargets } from "./tokens.mjs";
+import { TOKEN_RULE_ID, blobUrl, buildShardPayload, rotateTokens, selectAuxTokens, selectTokens, validateTargets } from "./tokens.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_VERSION = "v1h-2";
@@ -265,8 +265,7 @@ try {
   async function visitPage(p, kase, repsN, visit, withAux) {
     const f = p.file; let index = 0;
     const base = { file: f, case: kase, sha: f.sha, shard_bytes: p.shard_bytes, shard_entries: p.shard_entries, visit };
-    const k = (visit - 1 + (p.rotate ?? 0)) % p.tokens.length; // rotate the starting token per visit so the cold (first) click covers every token of the file
-    const order = [...p.tokens.slice(k), ...p.tokens.slice(0, k)];
+    const order = rotateTokens(p.tokens, visit); // cold (first) click covers every token across visits
     for (let round = 1; round <= repsN; round++) for (const tok of order) record(await clickOnce(tok, { ...base, round, index: ++index }));
     if (withAux) for (const tok of p.aux) record(await clickOnce(tok, { ...base, case: tok.aux, round: 1, index: ++index })); // non-headline probes, after every headline click
   }

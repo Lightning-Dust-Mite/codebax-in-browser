@@ -151,3 +151,9 @@ export function selectAuxTokens({ lang, source, sha, path }) {
   }
   return [pick(multi, "aux_multi_candidate"), pick(imported, "aux_no_definition")].filter(Boolean);
 }
+
+// Click order for one page load: the starting token rotates with the visit so the cold (first) click of successive visits covers every token.
+export function rotateTokens(tokens, visit) {
+  const k = (visit - 1) % tokens.length;
+  return [...tokens.slice(k), ...tokens.slice(0, k)];
+}
