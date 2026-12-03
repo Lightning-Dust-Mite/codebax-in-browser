@@ -180,6 +180,7 @@ function expandInclude(segs: string[]): string[] {
  */
 export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shouldStop?: () => boolean): SnapshotVfs {
   let patternLimitHits = 0;
+  let evaluations = 0; // shared across readDirectory calls so the stop signal is polled at a steady rate
   const skipped: Partial<Record<PathSkip, number>> = {};
   const bump = (r: PathSkip): void => {
     skipped[r] = (skipped[r] ?? 0) + 1;
@@ -290,10 +291,9 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     const exc = (excludes ?? []).map((x) => collapseStars(resolveSegments(root, x)));
     const budget = { left: MATCH_STEP_BUDGET };
     const out: string[] = [];
-    let n = 0;
     let stopped = false;
     const evaluate = (p: readonly string[], segs: readonly string[], prefix: boolean): boolean => {
-      if (++n % 1024 === 0 && shouldStop?.()) stopped = true;
+      if (++evaluations % 1024 === 0 && shouldStop?.()) stopped = true;
       return !stopped && budget.left >= 0 && matchSegments(p, segs, prefix, budget);
     };
     for (const key of paths) {
