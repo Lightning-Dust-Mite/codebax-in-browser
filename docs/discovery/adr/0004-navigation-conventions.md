@@ -23,11 +23,11 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 | Path alias / baseUrl / `paths` | resolved through tsconfig of the owning package; unresolved alias = abstain (convention; the fixture has only resolving cases) | via resolved target | ts/pathalias |
 | Namespace package, src layout | resolved with the configured source roots; missing root = abstain (convention; the fixture has only resolving cases) | via resolved target | py/nspkg |
 | Overloads / multiple declarations | all signatures plus the implementation are ACCEPTED answers; an analyzer may return any non-empty subset and a single overload passes (scorer cannot test overload binding; RESULTS.md overload section: pyright and tsserver return the group) | usages of the whole group are one symbol | py/decor (conv_overload), ts/generics (over) |
-| Class constructor call `C(...)` / `new C` | UNDECIDED: ADR-0003 leans to the class, pyrefly returns `__init__`, pyright and ty return the class (RESULTS.md); no label or scorer logic exists. Default until CIB-23 evidence: the class | counted as a usage of the class | none yet (CIB-23 must add) |
+| Class constructor call `C(...)` / `new C` | DECIDED (founder 2026-12-03): the class declaration is the default Go to Definition target; hover may show the constructor signatures; a dedicated Go to Constructor action may be added later. For scoring, constructor call sites are neutral (PROTOCOL.md A10) | counted as a usage of the class | none yet (CIB-23 labels record `constructor_sites`) |
 | Method override / interface member | the declaration on the static receiver type; "find implementations" is out of scope for MVP1 | usages of that exact member only (not of overrides) | py/inherit, ts/iface |
 | Decorated function | the original function definition, not the decorator's return | normal usages | py/decor |
 | Same name in different scopes | scope-correct target; never merged by text match | separate symbols | py/shadowing, ts/shadowing |
-| Missing / unresolvable dependency | abstain, or the import binding (both accepted by the label; marked unresolved in UI) | only usages the analyzer resolved; no name-based guessing | py/missing_dep |
+| Missing / unresolvable dependency | abstain with an explicit unresolved indication in the UI (founder 2026-12-03; never a lexical name guess; the import binding is no longer a product target). The corpus label still accepts both, so abstention scores as an abstention, not as an error | only usages the analyzer resolved; no name-based guessing | py/missing_dep |
 | Dynamic access (`getattr`, `obj[name]`, `eval`) | no answer | not reported | - |
 | Non-BMP text, tabs | positions are UTF-16 code units in transport (a new decision, not in ADR-0002), code points in labels; converted exactly once at the boundary (tested for astral characters only; no fixture has tabs) | same | py/uni |
 
@@ -41,5 +41,5 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 - The scorer encodes rules 1-3 and supports `def_alternatives` for overload groups, and the committed labels cover overloads (two symbols) but no constructor case; the constructor row is an unverified convention until CIB-23 adds a fixture. Other fixtures are labelled by hand (CIB-11).
 - Find-implementations, rename, cross-repo, dependency symbols: out of scope (later versions, tracked per version plan).
 - Hover: no hover scorer, label or fixture exists; the hover rule rests on ADR-0002 decision 5 only and is untested.
-- OPEN: constructor target (class vs `__init__`) is decided by CIB-23 evidence plus CIB-31 UX testing; default = class, consistent with ADR-0003.
+- DECIDED (founder 2026-12-03): constructor target = class declaration (see the constructor row); unresolved imports abstain with an explicit unresolved indication. Find-references line context is fetched on demand from the authorized local snapshot rather than stored in every references shard (to be validated against latency, memory and privacy budgets).
 - Scorer docstring says the overload implementation signature is not a valid target while the labels accept it; the docstring needs correcting (follow-up).
