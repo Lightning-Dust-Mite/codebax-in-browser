@@ -1,0 +1,80 @@
+// The fixture repository snapshot and its expected semantic result. Literal on purpose: expectations are (file, line, token, nth
+// occurrence on that line) so a reader can check them against the text, and the harness re-verifies that each named token really
+// sits at the position it computes. Lines are 1-based and columns 0-based UTF-16, as in src/defShard.ts.
+
+export const IDENTITY = {
+  repoId: 424242,
+  owner: "fixture-owner",
+  repo: "fixture-repo",
+  sha: "1234567890abcdef1234567890abcdef12345678",
+};
+
+export const FILES = {
+  "tsconfig.json": `{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler"
+  },
+  "include": ["src"]
+}
+`,
+  "src/util.ts": `export function add(a: number, b: number): number {
+  return a + b;
+}
+export class Counter {
+  total = 0;
+  inc(n: number): void {
+    this.total = add(this.total, n);
+  }
+}
+`,
+  "src/main.ts": `import { add, Counter } from "./util";
+
+const c = new Counter();
+c.inc(add(1, 2));
+function shadow(add: number): number {
+  return add + 1;
+}
+export const result = shadow(c.total);
+`,
+};
+
+/** UTF-16 column of the nth standalone occurrence of `token` on 1-based `line` of `file`; throws when it is not there. */
+export function locate(file, line, token, nth = 0) {
+  const src = FILES[file]?.split("\n")[line - 1];
+  if (src === undefined) throw new Error(`fixture has no ${file}:${line}`);
+  const re = new RegExp(`(?<![\\w$])${token.replace(/[.*+?^${}()|[\]\\$]/g, "\\$&")}(?![\\w$])`, "gu");
+  const col = [...src.matchAll(re)].map((m) => m.index)[nth];
+  if (col === undefined) throw new Error(`fixture has no occurrence ${nth} of ${token} at ${file}:${line}`);
+  return col;
+}
+
+const at = (file, line, token, nth = 0) => ({ file, line, token, nth });
+
+/**
+ * Each reference (use site) and the definition the real TypeScript analyzer must resolve it to.
+ * `to` is the declaration identifier. The shadowed `add` inside `shadow()` must NOT resolve to util.ts.
+ */
+export const EXPECTED_DEFINITIONS = [
+  { from: at("src/main.ts", 1, "add"), to: at("src/util.ts", 1, "add") },
+  { from: at("src/main.ts", 1, "Counter"), to: at("src/util.ts", 4, "Counter") },
+  { from: at("src/main.ts", 3, "Counter"), to: at("src/util.ts", 4, "Counter") },
+  { from: at("src/main.ts", 4, "add"), to: at("src/util.ts", 1, "add") },
+  { from: at("src/main.ts", 4, "inc"), to: at("src/util.ts", 6, "inc") },
+  { from: at("src/main.ts", 6, "add"), to: at("src/main.ts", 5, "add") }, // the parameter, not util.add
+  { from: at("src/main.ts", 8, "shadow"), to: at("src/main.ts", 5, "shadow") },
+  { from: at("src/main.ts", 8, "total"), to: at("src/util.ts", 5, "total") },
+  { from: at("src/util.ts", 2, "a"), to: at("src/util.ts", 1, "a") },
+  { from: at("src/util.ts", 7, "add"), to: at("src/util.ts", 1, "add") },
+];
+
+/**
+ * References of `util.ts` `add`: every occurrence whose target is that declaration, across all shards, as an exact set
+ * (the declaration site itself is not a reference). The shadowed use is excluded by construction.
+ */
+export const EXPECTED_REFERENCES = {
+  target: at("src/util.ts", 1, "add"),
+  sites: [at("src/main.ts", 1, "add"), at("src/main.ts", 4, "add"), at("src/util.ts", 7, "add")],
+};
