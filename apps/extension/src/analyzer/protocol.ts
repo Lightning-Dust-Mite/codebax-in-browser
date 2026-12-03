@@ -1,8 +1,12 @@
 // Typed, validated service-worker <-> offscreen analyzer protocol (CIB-27, ADR-0002 decision 4). Pure: no chrome.* call, no import
 // of the analyzer, the fetcher or the snapshot loader, so both zones can share it. Every parser takes `unknown` and accepts only
 // the exact documented shape: unknown keys, wrong types, oversized payloads and prototype-pollution keys are refused.
+// KNOWN LIMITATION: the analyzer runs synchronously, so a cancel cannot interrupt a running job; only a cancel that arrives before
+// the job starts is acknowledged, and a job that never answers is bounded by the client's 30 s forceRelease. The 250 ms ack target
+// is NOT achievable mid-run until the analyzer runs in a worker (follow-up).
 // A verdict on the wire carries no snapshot identity (same as analyzerHost): the service worker pairs it with the key it asked for.
 
+import { MAX_PATH_BYTES } from "../defShard";
 import { isWellFormedKey, type SnapshotKey } from "../snapshot";
 
 export const CHANNEL = "codebax-analyzer";
@@ -12,7 +16,8 @@ export const LIMITS = {
   idPattern: /^[A-Za-z0-9_-]{8,64}$/,
   maxLanguage: 32,
   maxRef: 128,
-  maxPath: 1024,
+  maxPath: MAX_PATH_BYTES,
+  maxKeyField: 64,
   maxFiles: 20_000,
   maxTotalBytes: 64 * 1024 * 1024,
   maxReasons: 8,
@@ -72,7 +77,18 @@ function plainObject(x: unknown, keys: readonly string[]): Record<string, unknow
 const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
 const isCount = (x: unknown): x is number =>
   Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
-const isPath = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= LIMITS.maxPath;
+const utf8 = new TextEncoder();
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** The extractor's path rules: repo-relative, NFC, well-formed, within the byte cap, no traversal, backslash or control chars. */
+export function isSafePath(x: unknown): x is string {
+  if (typeof x !== "string" || x.length === 0 || x.length > LIMITS.maxPath) return false;
+  if (utf8.encode(x).length > LIMITS.maxPath) return false;
+  if (x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
+  if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x)) return false;
+  return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
 
 function parseEntries(x: unknown): FileEntry[] | null {
   if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
@@ -81,12 +97,17 @@ function parseEntries(x: unknown): FileEntry[] | null {
   let total = 0;
   for (const e of x as unknown[]) {
     const o = plainObject(e, ["path", "bytes"]);
-    if (o === null || !isPath(o["path"]) || !(o["bytes"] instanceof Uint8Array)) return null;
-    if (seen.has(o["path"])) return null;
-    seen.add(o["path"]);
-    total += o["bytes"].byteLength;
+    if (o === null) return null;
+    // Each property is read once into a local: a getter cannot return a different value to the check and to the use.
+    const path = o["path"];
+    const bytes = o["bytes"];
+    if (!isSafePath(path) || !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) return null;
+    const folded = path.toLowerCase();
+    if (seen.has(folded)) return null; // duplicate or case-insensitive collision
+    seen.add(folded);
+    total += bytes.byteLength;
     if (total > LIMITS.maxTotalBytes) return null;
-    out.push({ path: o["path"], bytes: o["bytes"] });
+    out.push({ path, bytes });
   }
   return out;
 }
@@ -96,6 +117,7 @@ function parseKey(x: unknown): SnapshotKey | null {
   if (o === null) return null;
   const a = plainObject(o["analyzer"], ["id", "version"]);
   if (a === null || typeof a["id"] !== "string" || typeof a["version"] !== "string") return null;
+  if (a["id"].length > LIMITS.maxKeyField || a["version"].length > LIMITS.maxKeyField) return null;
   if (typeof o["host"] !== "string" || typeof o["sha"] !== "string" || typeof o["configFingerprint"] !== "string")
     return null;
   if (typeof o["repoId"] !== "number" || typeof o["schemaVersion"] !== "number") return null;
@@ -192,8 +214,9 @@ function parseVerdict(x: unknown): WireVerdict | null {
     const o = plainObject(x, ["status", "shards", "coverage"]);
     const shards = o === null ? null : parseEntries(o["shards"]);
     const coverage = o === null ? null : parseCoverage(o["coverage"]);
-    // A complete verdict that skipped a file is a contradiction: reject instead of trusting it.
-    return shards !== null && coverage !== null && coverage.skipped === 0 ? { status, shards, coverage } : null;
+    // A complete verdict that skipped a file, or that indexed nothing and carries no shards, is a contradiction (an empty success
+    // could read as "no definitions"): reject instead of trusting it.
+    return shards !== null && coverage !== null && coverage.skipped === 0 && coverage.indexed > 0 && shards.length > 0 ? { status, shards, coverage } : null;
   }
   if (status === "partial") {
     const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
