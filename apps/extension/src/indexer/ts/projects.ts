@@ -106,6 +106,9 @@ function stripPackageExtends(json: RawConfig): string[] {
 /** Most `**` segments and wildcard characters one spec may keep: TypeScript compiles each spec into a backtracking regex. */
 export const MAX_DOUBLE_STAR = 3;
 export const MAX_WILDCARDS = 16;
+/** Per path segment: a segment with many stars compiles into a regex that backtracks catastrophically against a long name. */
+export const MAX_SEGMENT_WILDCARDS = 2;
+export const MAX_SEGMENT_CHARS = 128;
 const MAX_EXTENDS_DEPTH = 8;
 
 /** The spec with adjacent `**` collapsed (same meaning), or null when it is too long, too deep or too wild to hand to TypeScript. */
@@ -115,6 +118,9 @@ export function boundedSpec(spec: unknown): string | null {
   if (segs.length > MAX_PATTERN_SEGMENTS) return null;
   const collapsed = segs.filter((x, i) => !(x === "**" && segs[i - 1] === "**"));
   if (collapsed.filter((x) => x === "**").length > MAX_DOUBLE_STAR) return null;
+  const wild = (x: string): number => (x.match(/[*?]/g) ?? []).length;
+  if (collapsed.some((x) => x.length > MAX_SEGMENT_CHARS || (x !== "**" && wild(x) > MAX_SEGMENT_WILDCARDS)))
+    return null;
   const out = collapsed.join("/");
   if ((out.match(/[*?]/g) ?? []).length > MAX_WILDCARDS) return null;
   return out;
@@ -192,7 +198,8 @@ function chainRefused(
   const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
   if (list.length > MAX_EXTENDS_LIST) return "extends-refused";
   for (const e of list) {
-    if (typeof e !== "string" || !isRelative(e)) continue;
+    // TypeScript may resolve an entry the walker does not follow (package, bare dot, non-string): refuse rather than skip
+    if (typeof e !== "string" || !isRelative(e)) return "extends-refused";
     if (depth >= MAX_EXTENDS_DEPTH || ctx.shouldStop?.()) return "extends-refused";
     const base = resolveInSnapshot(dirOf(key), e);
     const file =
