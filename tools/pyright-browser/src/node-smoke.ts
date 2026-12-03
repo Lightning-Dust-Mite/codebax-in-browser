@@ -21,8 +21,8 @@ import {
   failedProbes,
   type LabelSymbol,
   type ProbeName,
-  planContainment,
   parseSmokeArgs,
+  planContainment,
   prepareOutDir,
   readJsonCapped,
 } from "./smoke-lib.ts";
