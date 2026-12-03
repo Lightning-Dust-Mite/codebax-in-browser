@@ -163,7 +163,7 @@ jobs:
           if [ -f "$OUT_DIR/report.json" ]; then
             {
               echo "### Hosted real-Chrome verification"
-              jq -r '"Verdict: **" + .verdict + "**  (" + (.assertions|length|tostring) + " assertions)"' "$OUT_DIR/report.json"
+              jq -r '"Verdict: **" + .verdict + "**  (" + (.assertions|length|tostring) + " assertions)  |  worker egress: **" + (.egress.status // "NOT_RUN") + "**" + (if (.measuredGaps // []) | length > 0 then " (measured gaps: " + (.measuredGaps | join(", ")) + ")" else "" end) + "  |  not a containment claim"' "$OUT_DIR/report.json"
               echo
               jq -r '.assertions[] | "- " + .result + " `" + .id + "`"' "$OUT_DIR/report.json"
               echo
