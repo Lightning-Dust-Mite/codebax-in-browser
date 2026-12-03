@@ -146,10 +146,6 @@ describe("fail closed", () => {
       newId: () => "same-id-0001",
     });
     const first = client.analyze(input({ key: key("a".repeat(40)) }));
-    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toEqual({
-      status: "unavailable",
-      reason: "protocol-error",
-    });
     port.deliver(result("same-id-0001", complete), FROM_OFFSCREEN);
     await first;
     await expect(client.analyze(input({ key: key("c".repeat(40)) }))).resolves.toEqual({
@@ -183,12 +179,11 @@ describe("send failures and dispose", () => {
   });
   it("dispose sends a cancel for in-flight jobs and clears every timer (nothing fires later)", async () => {
     const p = client.analyze(input({ key: key("a".repeat(40)) }));
-    const q = client.analyze(input({ key: key("b".repeat(40)) }));
-    void client.cancel(key("b".repeat(40)));
+    const c = client.cancel(key("a".repeat(40)));
     client.dispose();
     await expect(p).resolves.toEqual({ status: "unavailable", reason: "cancelled" });
-    await q;
-    expect(sentIds("cancel").sort()).toEqual(["req-00000001", "req-00000002"]);
+    await c;
+    expect(sentIds("cancel")).toEqual(["req-00000001"]);
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(200_000);
     expect(release).not.toHaveBeenCalled();
@@ -354,6 +349,8 @@ describe("de-duplication per snapshot key", () => {
       const at = SAME_FILES_COMPARE_BUDGET;
       const within = client.analyze(withBytes(big(at)));
       expect(client.analyze(withBytes(big(at)))).toBe(within); // exactly at the budget: compared, equal
+      port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+      await within;
       const keyed = (b: Uint8Array): AnalyzeInput => ({ ...withBytes(b), key: key("c".repeat(40)) });
       void client.analyze(keyed(big(at + 1)));
       await expect(client.analyze(keyed(big(at + 1)))).resolves.toEqual({
@@ -362,8 +359,25 @@ describe("de-duplication per snapshot key", () => {
       });
     });
   });
-  it("runs distinct keys concurrently", () => {
+  it("allows one analyze in flight per client: a second key is refused as busy, nothing is sent for it", async () => {
+    const a = client.analyze(input({ key: key("a".repeat(40)) }));
+    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toEqual({
+      status: "unavailable",
+      reason: "busy",
+    });
+    expect(sentIds("analyze")).toHaveLength(1);
+    expect(client.analyze(input({ key: key("a".repeat(40)) }))).toBe(a); // the same key still shares the job
+    port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+    await a;
+    void client.analyze(input({ key: key("b".repeat(40)) })); // free again once the job finished
+    expect(sentIds("analyze")).toHaveLength(2);
+  });
+  it("stays busy while a cancelled job has not released, then admits the next one", async () => {
     void client.analyze(input({ key: key("a".repeat(40)) }));
+    const c = client.cancel(key("a".repeat(40)));
+    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toMatchObject({ reason: "busy" });
+    port.deliver(msg("cancel-ack", "req-00000001"), FROM_OFFSCREEN);
+    await c;
     void client.analyze(input({ key: key("b".repeat(40)) }));
     expect(sentIds("analyze")).toHaveLength(2);
   });
@@ -435,7 +449,9 @@ describe("cancellation timing", () => {
   });
   it("a cancelled key can be analysed again with a new id; the old id stays dead", async () => {
     void client.analyze(input());
-    void client.cancel(key());
+    const cancelled = client.cancel(key());
+    port.deliver(msg("cancel-ack", "req-00000001"), FROM_OFFSCREEN);
+    await cancelled;
     const again = client.analyze(input());
     expect(sentIds("analyze")).toEqual(["req-00000001", "req-00000002"]);
     port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);

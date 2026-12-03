@@ -124,6 +124,17 @@ describe("service-worker port", () => {
     expect(rt.sent).toEqual([]);
   });
 
+  it("sends the validated copy, not the caller's object: a getter that changes after validation cannot alter the frames", async () => {
+    let reads = 0;
+    const hostile = analyzeMsg();
+    Object.defineProperty(hostile, "language", {
+      enumerable: true,
+      get: () => (++reads === 1 ? "typescript" : "x".repeat(500)),
+    });
+    await port.send(hostile);
+    expect((rt.sent[0] as { body: { language: string } }).body.language).toBe("typescript");
+  });
+
   it("sends a cancel without leasing, and a cancel stops the remaining frames of that analyze", async () => {
     const gate = rt.hold();
     const sending = port.send(analyzeMsg([{ path: "a.ts", bytes: seq(CHUNK_BYTES * 3) }]));
@@ -269,6 +280,14 @@ describe("offscreen port", () => {
   it("passes a cancel for a job it is not assembling through to the handler", () => {
     rt.deliver(wrap({ type: "cancel", id: ID }), FROM_SW);
     expect(got).toEqual([wrap({ type: "cancel", id: ID })]);
+  });
+  it("sends its validated copy of a reply, not the caller's object (getter TOCTOU)", async () => {
+    let reads = 0;
+    const hostile = { channel: CHANNEL, v: PROTOCOL_VERSION, type: "cancel-ack", id: "" };
+    Object.defineProperty(hostile, "id", { enumerable: true, get: () => (++reads === 1 ? ID : "req-00000002") });
+    await port.send(hostile);
+    expect((rt.sent[0] as { id: string }).id).toBe(ID);
+    expect((rt.sent[0] as { id: string }).id).toBe(ID); // a second read of what was sent is stable too
   });
   it("sends validated replies only, with result shards framed", async () => {
     await expect(port.send({ type: "result", id: ID })).rejects.toThrow();
