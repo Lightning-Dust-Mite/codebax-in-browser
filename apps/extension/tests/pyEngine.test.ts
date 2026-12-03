@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { OFFSCREEN_PROFILE } from "../scripts/offscreenAstLint.ts";
 import {
   checkTypeshedData,
   ENGINE_FILE,
+  ENGINE_PROFILE,
   type EngineLock,
   EVAL_STRING_DETAIL,
   HELPER_DETAIL,
@@ -174,6 +176,8 @@ describe("byte, size and multiset mutations", () => {
 // Every zero-set construct, one snippet each. The lock is the baseline lock: the engine fails because of the construct itself.
 const ZERO_SNIPPETS: Record<string, string> = {
   Worker: 'var w=new Worker("x");',
+  // The shape the OFFSCREEN profile honours (ADR-0010, Option A) is still a zero-set finding inside the engine.
+  "approved offscreen Worker shape": 'var w=new Worker("/pyWorker.js");',
   SharedWorker: 'var w=new SharedWorker("x");',
   "eval call": 'eval("1");',
   "eval via self": 'self["ev"+"al"]("1");',
@@ -201,6 +205,40 @@ const ZERO_SNIPPETS: Record<string, string> = {
   "setInterval call": "setInterval(e,0);",
   "string eval elsewhere": 'var k=self["eval"];',
 };
+
+describe("the engine profile does not carry the offscreen Worker allowance", () => {
+  const SITE = 'var w=new Worker("/pyWorker.js");';
+  it("scans with workerConstructShape off, derived from the offscreen profile", () => {
+    expect(OFFSCREEN_PROFILE.workerConstructShape).toBe(true);
+    expect(ENGINE_PROFILE.workerConstructShape).toBe(false);
+    expect(ENGINE_PROFILE).toEqual({ ...OFFSCREEN_PROFILE, workerConstructShape: false });
+  });
+  it("is the profile the scan actually passes to the classifier (behaviour is identical today by fall-through, so pin the source)", () => {
+    const src = fs.readFileSync(new URL("../scripts/pyEngine.ts", import.meta.url), "utf8");
+    expect(src).toContain('classify(node, found, markers, "", ENGINE_PROFILE);');
+    expect(src).not.toMatch(/classify\([^)]*OFFSCREEN_PROFILE\)/);
+  });
+  it("fails the approved shape inside engine bytes with a lock rebuilt for exactly those bytes", () => {
+    const engine = `${BASE_ENGINE}${SITE}\n`;
+    const { dir, lock } = fixture(engine);
+    lock.reviewedFindings = run(engine).observed.map((o) =>
+      rf(o.rule, o.detail, o.count, o.rule === "shared-memory-name" ? "reviewed-unverified" : "reviewed"),
+    );
+    expect(validateLock(lock)).toEqual([]);
+    const v = verifyPyEngine(dir, lock);
+    expect(v.ok).toBe(false);
+    expect(v.errors.join("\n")).toContain("reference to Worker");
+    expect(scanEngine(engine).violations.join("\n")).toContain("reference to Worker");
+  });
+  it("fails the approved shape in typeshed bytes (data only), lock rebuilt for those bytes", () => {
+    const typeshed = `self.codebaxTypeshedStdlib = {"VERSIONS":"a"};${SITE}\n`;
+    const v = run(BASE_ENGINE, BASE_FINDINGS, typeshed);
+    expect(v.ok).toBe(false);
+    expect(v.errors.join("\n")).toContain(`${TYPESHED_FILE}: typeshed module: 2 statements, expected exactly 1`);
+    const inValue = `self.codebaxTypeshedStdlib = {"VERSIONS":new Worker("/pyWorker.js")};\n`;
+    expect(run(BASE_ENGINE, BASE_FINDINGS, inValue).ok).toBe(false);
+  });
+});
 
 describe("hard zero set", () => {
   it("covers every name in the documented zero set", () => {
