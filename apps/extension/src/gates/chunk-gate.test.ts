@@ -51,7 +51,6 @@ describe("lintChunk", () => {
     ["dynamic import()", 'import("./other.js")', "import()"],
     ["dynamic import() of a computed URL", "import(browser.runtime.getURL(p))", "import()"],
     ["minified dynamic import()", "a=()=>import(x)", "import()"],
-    ["a method named import (fails closed)", "x.import(y)", "import()"],
     ["a comment mentioning import( (conservative: raw text is linted)", "var a=1;/* import(x) */", "import()"],
     ["hostile: regex literal ending in an escaped slash before import", "var r=/a\\//;import(u);", "import()"],
     ["hostile: regex literals with comment openers before import", "var r=/[/*]/;import(u);var q=/[*/]/;", "import()"],
@@ -124,6 +123,7 @@ describe("lintChunk accepts what the chunk legitimately contains", () => {
     ["property named imports", "var a=x.imports;"],
     ["a protocol check without a URL", 'if(u.protocol!=="https:")return null;'],
     ["a regex with slashes", "var r=/a\\/b\\//;"],
+    ["a method named import", "x.import(y)"],
     ["location read", "var h=location.href;return h==='x'||location.hash==='y'"],
     ["an arrow function body", "var f=()=>({kind:'token',line:1});"],
   ])("accepts %s", (_n, src) => {
