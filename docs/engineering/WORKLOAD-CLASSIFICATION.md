@@ -98,6 +98,10 @@ This is a proposal for the founder or the owner of the admission tool. Nothing h
 5. Prefer the CI result for anything in the CI table. Local moderate runs are for failures CI cannot explain.
 6. Re-measure when the tree, lockfile or toolchain changes materially; the rows here are for revision `017e6e8` only.
 
+## Honest limits
+- Every measured row is a light-weight command only (`git`, `gh`, `biome check`), taken after an admitted `--weight light` check.
+- No moderate or heavy class is measured. Those rows remain `NOT_RUN`: each `--weight heavy` check was refused, with the exact texts under "Refusals (exact text)" (for example `reason: hysteresis: recovering (0/3 good checks >= 30s apart)` and `reason: sustained swap I/O 45.2 MiB/s >= 16`). The moderate class is a working assumption, not a result.
+
 ## NOT_VERIFIED
 - Peak RSS and wall time of every moderate and heavy command, and of `tsc` and single-file vitest.
 - Whether the moderate class is correct: it is a working assumption.
