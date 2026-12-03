@@ -27,6 +27,7 @@ export type ClientUnavailableReason =
   | "bad-key"
   | "send-failed"
   | "offscreen-error"
+  | "conflicting-request"
   | "protocol-error";
 
 export type ClientVerdict =
@@ -65,11 +66,28 @@ type Job = {
   key: SnapshotKey;
   keyStr: string;
   inputComplete: boolean;
+  language: string;
+  files: FilesPayload;
   promise: Promise<ClientVerdict>;
   settle: (v: ClientVerdict) => void;
   timer: Timer | undefined;
 };
-type Cancelling = { finish: (o: CancelOutcome, released: boolean) => void };
+type Cancelling = { finish: (o: CancelOutcome, released: boolean) => void; clear: () => void };
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.byteLength === b.byteLength && a.every((v, i) => v === b[i]);
+}
+
+/** Same reference, or identical entries (path and content). Anything else is a different request. */
+function sameFiles(a: FilesPayload, b: FilesPayload): boolean {
+  if (a.kind === "ref" || b.kind === "ref") return a.kind === "ref" && b.kind === "ref" && a.ref === b.ref;
+  if (a.entries.length !== b.entries.length) return false;
+  const other = new Map(b.entries.map((e) => [e.path, e.bytes]));
+  return a.entries.every((e) => {
+    const o = other.get(e.path);
+    return o !== undefined && sameBytes(e.bytes, o);
+  });
+}
 
 const unavailable = (reason: ClientUnavailableReason): ClientVerdict => ({ status: "unavailable", reason });
 
@@ -96,6 +114,16 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
     if (finished.size > DEFAULTS.finishedMemory) finished.delete(finished.values().next().value as string);
   };
 
+  /** Never throws: a port that throws synchronously or rejects both count as a failed send. */
+  async function safeSend(message: unknown): Promise<boolean> {
+    try {
+      await opts.port.send(message);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function detach(job: Job): void {
     if (job.timer !== undefined) clearTimeout(job.timer);
     byId.delete(job.id);
@@ -121,11 +149,19 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
         if (!released) opts.forceRelease();
         resolve(outcome);
       };
-      cancelling.set(job.id, { finish });
+      cancelling.set(job.id, {
+        finish,
+        clear: () => {
+          for (const t of timers) clearTimeout(t);
+          resolve("ack-timeout");
+        },
+      });
       // The ack window only reports; the release window is the hard stop that forces the offscreen document down.
       timers.push(setTimeout(() => resolve("ack-timeout"), cancelAckMs));
       timers.push(setTimeout(() => finish("ack-timeout", false), releaseMs));
-      opts.port.send(wrap({ type: "cancel", id: job.id })).catch(() => finish("ack-timeout", false));
+      void safeSend(wrap({ type: "cancel", id: job.id })).then((sent) => {
+        if (!sent) finish("ack-timeout", false);
+      });
     });
   }
 
@@ -171,7 +207,15 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
       if (!isWellFormedKey(input.key)) return Promise.resolve(unavailable("bad-key"));
       const keyStr = keyString(input.key);
       const existing = byKey.get(keyStr);
-      if (existing !== undefined) return existing.promise;
+      if (existing !== undefined) {
+        // Sharing a job is safe only for the same question: a different inputComplete, language or file set must never be
+        // answered with the other request's verdict (a `complete` for incomplete input would be cached as the whole snapshot).
+        const same =
+          existing.inputComplete === input.inputComplete &&
+          existing.language === input.language &&
+          sameFiles(existing.files, input.files);
+        return same ? existing.promise : Promise.resolve(unavailable("conflicting-request"));
+      }
       const id = newId();
       // The id is ours: a malformed, reused or still-pending id would let a stale reply be taken for a fresh one.
       if (!LIMITS.idPattern.test(id) || byId.has(id) || finished.has(id) || cancelling.has(id))
@@ -185,6 +229,8 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
         key: input.key,
         keyStr,
         inputComplete: input.inputComplete,
+        language: input.language,
+        files: input.files,
         promise,
         settle: settleFn,
         timer: undefined,
@@ -200,8 +246,8 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
         files: input.files,
         inputComplete: input.inputComplete,
       });
-      opts.port.send(request).catch(() => {
-        if (byId.get(id) === job) settle(job, unavailable("send-failed"));
+      void safeSend(request).then((sent) => {
+        if (!sent && byId.get(id) === job) settle(job, unavailable("send-failed"));
       });
       return promise;
     },
@@ -212,7 +258,12 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
     },
     dispose() {
       unsubscribe();
-      for (const job of [...byId.values()]) settle(job, unavailable("cancelled"));
+      for (const c of [...cancelling.values()]) c.clear();
+      cancelling.clear();
+      for (const job of [...byId.values()]) {
+        settle(job, unavailable("cancelled"));
+        void safeSend(wrap({ type: "cancel", id: job.id })); // best effort: free the offscreen side
+      }
     },
   };
 }
