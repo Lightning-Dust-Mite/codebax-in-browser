@@ -153,3 +153,18 @@ The engine bundle grew by 33,556 bytes raw for `DefinitionProvider`, `References
 Test status of the new API, stated narrowly: the engine's navigation calls have NO behavioural test in this repository. What exists is the pure `paths.ts` module (unit and mutation tests) and source-text checks on `codebaxEngine.ts` (the calls are present, no numeric enums, `CancellationToken.None` at exactly seven sites). Behaviour through Pyright is covered by 36 cases that run only inside the contained smoke child (`OVERLAY-HOSTED-SMOKE.md`), not by this repository's unit tests.
 
 Recorded risks for the product adapter and the scorer, now resolved (decisions and evidence in `OVERLAY-HOSTED-SMOKE.md`): `includeDeclaration = false` is neutral to the scorer, and `null` (could not search) against `[]` (searched, none) differ only in `ref_missing_symbols`.
+
+## Addendum (CIB-75): `output.environment.globalThis` does not remove the `Function("return this")` probe
+
+Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workflow `pyright-overlay-build`, PR #133, head `2c8b2e4` before this addendum; ubuntu-24.04, node 24.20.0), artifacts downloaded as data into a fresh directory and hashed, never executed locally. Local rebuild NOT_RUN (heavy lane refused).
+
+| Item | Result |
+|---|---|
+| Change tried | `output: { environment: { globalThis: true } }` in `overlay/rspack.codebax.config.js` (manifest hash of that source `aca2a4b042f1...`, so the setting was applied) |
+| Engine bundle | byte-identical to before: `codebaxEngine.js` 3,278,197 B, sha256 `d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318`; `typeshed-stdlib.js` `f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8`; build a and build b identical. PASS |
+| Inspector, before and after | 0 blocking, 2 needs-replacement, 5 needs-review, 1 benign (`Function(` at offset 3071263, the rspack runtime helper `a.g=(()=>{if("object"==typeof globalThis)return globalThis;try{return this||Function("return this")()}catch(e){...}})()`). Unchanged. The goal (finding disappears) is NOT met |
+| Forbidden-pattern scan | 0 hits for all 11 patterns, as before; no new network-name finding |
+| Hosted smoke | PASS: 36/36 behaviour, ten containment probes as expected, definitions 29 correct / 1 wrong / 6 unanswered, references tp 28 / fp 0 / fn 1, pinned sha256 match true |
+| Cause | The pinned `@rspack/core` 2.2.2 emits `GlobalRuntimeModule` from a fixed template. Its `global.ejs` at tag v2.2.2 has no `supports("globalThis")` branch; the branch exists only on the rspack main branch. The setting is therefore inert here, and it was reverted so that no comment claims an effect |
+
+Remaining options, none applied: (1) a source-argued, sha-bound exemption in the inspector for exactly this runtime helper (the bundle is a Worker whose CSP forbids `unsafe-eval`; the probe is guarded by `typeof globalThis==="object"`, which is true in every browser and Node version we target, so the `Function` call is not reached, and an `EvalError` would be caught by the surrounding `try`); re-evaluate when rspack is bumped; (2) bump `@rspack/core` in the pinned Pyright checkout, which changes the pinned toolchain and needs its own decision; (3) patching the emitted bundle or upstream sources, which is not done. Runtime reachability of the probe remains NOT_VERIFIED in a real browser under CSP.
