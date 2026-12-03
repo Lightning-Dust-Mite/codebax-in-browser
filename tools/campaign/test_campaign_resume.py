@@ -1108,3 +1108,18 @@ class ReviewFixes(AdmissionBase):
         t.join(5)
         self.assertFalse(t.is_alive(), "reading a FIFO description file hung")
         self.assertEqual(rc, [2])
+
+    def test_case_variant_conditions_are_refused(self) -> None:
+        for call in (
+            lambda: enqueue_job(self.camp, "Light", "a"),
+            lambda: watch_admission(self.camp, "Light", check=Script(("ADMIT", ADMIT_LINE))),
+            lambda: admission_status(self.camp, "Heavy"),
+            lambda: dispatch_pending(self.camp, "Task-X"),
+        ):
+            with self.assertRaises(ValueError):
+                call()
+        self.assertEqual(main(["x", "admission-enqueue", str(self.camp), "Light", "a"]), 2)
+        self.assertEqual(main(["x", "admission-status", str(self.camp), "Heavy"]), 2)
+        self.assertEqual(main(["x", "admission-watch", str(self.camp), "Light"]), 2)
+        self.assertFalse((self.camp / ".claude" / "admission").exists())  # nothing was created for a refused id
+        enqueue_job(self.camp, "light", "a")  # the lower-case form still works
