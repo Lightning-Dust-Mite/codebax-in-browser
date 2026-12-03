@@ -19,6 +19,7 @@ export const PROBES = [
   },
   {
     id: "nested-worker",
+    api: "Worker",
     directive: "worker-src / same-origin worker rule",
     expected: "enforced",
     path: "/egress/nested-worker.js",
