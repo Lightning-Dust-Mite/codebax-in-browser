@@ -8,7 +8,7 @@ extend-exclude = ["tests/fixtures", "benchmarks/mvp0", "benchmarks/mvp1"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.pyright]
-include = ["tools/scorer"]
+include = ["tools/scorer", "tools/campaign"]
 exclude = ["tests/fixtures", "benchmarks"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
