@@ -56,6 +56,23 @@ export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
 /** The four `node:`-only module names the compiler lists as data (`new Set([...])`), in source order. */
 export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "node:test", "node:test/reporters"];
 
+/**
+ * A lint profile judges ONE file by its own rules (ADR-0010 decision 5). `compilerShapes` turns on the reviewed inert-data shapes of
+ * the pinned TypeScript compiler in the scan; `expected` is the profile's OWN exemption-id set with the exact count of each. A finding
+ * whose id is not in `expected` is an error in that profile, so a shape added for one profile is never honoured in another.
+ */
+export type LintProfile = {
+  readonly label: string;
+  readonly compilerShapes: boolean;
+  readonly expected: Readonly<Record<string, number>>;
+};
+/** The offscreen chunk: the bundled pinned compiler, nine reviewed exemption ids (behaviour unchanged by the profile split). */
+export const OFFSCREEN_PROFILE: LintProfile = {
+  label: "offscreen bundle",
+  compilerShapes: true,
+  expected: EXPECTED_EXEMPTIONS,
+};
+
 // A reference to these names anywhere (identifier, member name, string, folded string) is a finding.
 const BANNED: readonly string[] = [
   "eval",
@@ -252,13 +269,23 @@ function finding(detail: string, rule: string, shape?: { id: ExemptionId; instan
   return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
 
-function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], version: string): void {
+function classify(
+  node: ts.Node,
+  out: Finding[],
+  markers: Scan["markers"],
+  version: string,
+  profile: LintProfile,
+): void {
   if (ts.isIdentifier(node)) {
     if (node.text === "createLanguageService") markers.createLanguageService = true;
     if (node.text === "SyntaxKind") markers.SyntaxKind = true;
     if (BANNED.includes(node.text))
       out.push(
-        finding(`reference to ${node.text}`, "reference", node.text === "Function" ? functionShape(node) : undefined),
+        finding(
+          `reference to ${node.text}`,
+          "reference",
+          node.text === "Function" && profile.compilerShapes ? functionShape(node) : undefined,
+        ),
       );
     return;
   }
@@ -266,8 +293,9 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
     const v = node.text;
     if (v === version) markers.versionLiteral = true;
     if (BANNED.includes(v)) {
-      const shape =
-        v === "Function"
+      const shape = !profile.compilerShapes
+        ? undefined
+        : v === "Function"
           ? functionShape(node)
           : v === "eval"
             ? ((i) => (i === undefined ? undefined : { id: "escapedText-eval" as const, instance: i }))(
@@ -276,7 +304,7 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
             : undefined;
       out.push(finding(`string "${v}"`, "string", shape));
     } else if (NODE_MODULE.test(v)) {
-      const i = nodeCoreExtrasShape(node);
+      const i = profile.compilerShapes ? nodeCoreExtrasShape(node) : undefined;
       out.push(
         finding(
           `node: module name "${v}"`,
@@ -292,7 +320,7 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
     if (v !== null && !isStringish(node) && isBannedValue(v))
       out.push(finding(`constant expression building "${v}"`, "folded string"));
   }
-  classifyConstructorAccess(node, out);
+  classifyConstructorAccess(node, out, profile);
   if (ts.isTaggedTemplateExpression(node)) classifyTag(node, out);
   if (ts.isCallExpression(node) || ts.isNewExpression(node)) classifyCall(node, out);
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) classifyAssign(node, out);
@@ -317,7 +345,7 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
  * An object literal key or a string compared with `===` is not a read. The compiler's own `{constructor, superCall} = r` is one
  * exact reviewed shape.
  */
-function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
+function classifyConstructorAccess(node: ts.Node, out: Finding[], profile: LintProfile): void {
   if (ts.isPropertyAccessExpression(node) && node.name.text === "constructor")
     out.push(finding("read of a .constructor member (Function constructor access)", "constructor read"));
   else if (ts.isElementAccessExpression(node) && constString(node.argumentExpression) === "constructor")
@@ -338,7 +366,7 @@ function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
     const key = node.propertyName ?? node.name;
     const keyText = ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
     if (keyText !== "constructor") return;
-    const site = superCallSite(node.parent);
+    const site = profile.compilerShapes ? superCallSite(node.parent) : undefined;
     out.push(
       finding(
         "destructured constructor member (Function constructor access)",
@@ -567,7 +595,11 @@ function classifyAssign(node: ts.BinaryExpression, out: Finding[]): void {
 }
 
 /** Parse and classify. Iterative walk: a hostile or deeply nested chunk must not overflow the stack and silently pass. */
-export function scanOffscreenBundle(src: string, version: string = TYPESCRIPT_PIN.version): Scan {
+export function scanOffscreenBundle(
+  src: string,
+  version: string = TYPESCRIPT_PIN.version,
+  profile: LintProfile = OFFSCREEN_PROFILE,
+): Scan {
   const markers = { createLanguageService: false, SyntaxKind: false, versionLiteral: false };
   const sf = ts.createSourceFile("offscreen.js", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const diagnostics = (sf as unknown as { parseDiagnostics?: readonly unknown[] }).parseDiagnostics;
@@ -578,7 +610,7 @@ export function scanOffscreenBundle(src: string, version: string = TYPESCRIPT_PI
   const stack: ts.Node[] = [sf];
   while (stack.length > 0) {
     const node = stack.pop() as ts.Node;
-    classify(node, findings, markers, version);
+    classify(node, findings, markers, version, profile);
     ts.forEachChild(node, (c) => {
       stack.push(c);
     });
@@ -614,7 +646,12 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
     );
   const instances = new Map<ExemptionId, Set<number>>();
   for (const f of scan.findings) {
-    if (f.exemption !== undefined && f.instance !== undefined && trusted) {
+    if (
+      f.exemption !== undefined &&
+      f.instance !== undefined &&
+      trusted &&
+      Object.hasOwn(OFFSCREEN_PROFILE.expected, f.exemption)
+    ) {
       const set = instances.get(f.exemption) ?? new Set<number>();
       set.add(f.instance);
       instances.set(f.exemption, set);
