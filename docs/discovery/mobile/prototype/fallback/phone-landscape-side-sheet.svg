@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 844 390" width="844" height="390" role="img" aria-labelledby="t d">
+<title id="t">Phone landscape: side sheet</title>
+<desc id="d">Wireframe of an 844 by 390 landscape phone. The sheet becomes a side panel on the trailing edge so the code stays visible beside it. The Navigate toggle stays at the bottom leading corner.</desc>
+<style>
+:root{--bg:#f4f6f8;--surf:#fff;--tx:#1b1f24;--mu:#475462;--ac:#0b57d0;--bd:#7d8894;--soft:#e6eaee;--kw:#7a1fa2;--mk:#ffe58a}
+@media (prefers-color-scheme: dark){:root{--bg:#0e1116;--surf:#161b22;--tx:#e6edf3;--mu:#a9b4c0;--ac:#79b8ff;--bd:#7b8794;--soft:#222a33;--kw:#d2a8ff;--mk:#6b5800}}
+text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:var(--tx);font-size:12px}
+.s{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+.m{fill:var(--mu)}.b{font-weight:700}.k{fill:var(--kw)}
+</style>
+<rect width="844" height="390" fill="var(--bg)"/>
+<rect x="4" y="4" width="836" height="382" rx="24" fill="var(--surf)" stroke="var(--bd)" stroke-width="3"/>
+<text x="20" y="32" class="s b" style="font-size:14px">Mobile code navigation prototype</text>
+<text x="20" y="52" class="s m" style="font-size:11px">SYNTHETIC sample   Illustrative   Latency simulated</text>
+<text x="20" y="86" class="m"> 11</text>
+<text x="54" y="86" class="">export class Ledger {</text>
+<text x="20" y="106" class="m"> 12</text>
+<text x="54" y="106" class="">  entries: LedgerEntry[] = [];</text>
+<text x="20" y="126" class="m"> 13</text>
+<text x="54" y="126" class="">  add(entry: LedgerEntry): void {</text>
+<text x="20" y="146" class="m"> 14</text>
+<text x="54" y="146" class="">    this.entries.push(entry);</text>
+<text x="20" y="166" class="m"> 15</text>
+<text x="54" y="166" class="">  }</text>
+<text x="20" y="186" class="m"> 16</text>
+<text x="54" y="186" class="">}</text>
+<text x="20" y="206" class="m"> 17</text>
+<text x="54" y="206" class=""></text>
+<text x="20" y="226" class="m"> 18</text>
+<text x="54" y="226" class="">export function sumEntries(entries) {</text>
+<rect x="440" y="6" width="396" height="378" rx="16" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<text x="456" y="40" class="s b" style="font-size:15px">Usages of formatAmount</text>
+<rect x="744" y="14" width="84" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="769.0" y="42.0" class="s">Close</text>
+<rect x="441" y="70" width="394" height="26" fill="var(--soft)" stroke="var(--bd)"/>
+<text x="452" y="88" class="s" style="font-size:12px">✓ References found in this snapshot</text>
+<rect x="456" y="108" width="364" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="468" y="128" class="s m" style="font-size:11px">sample/audit.ts:2</text><text x="468" y="148" class="">import { formatAmount, roundTo }</text>
+<rect x="456" y="164" width="364" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="468" y="184" class="s m" style="font-size:11px">sample/audit.ts:7</text><text x="468" y="204" class="">return formatAmount(total, { digits: 2 });</text>
+<rect x="24" y="326" width="108" height="48" rx="24" fill="var(--ac)" stroke="var(--tx)" stroke-width="3"/><text x="38" y="355" class="s b" style="font-size:12px">Navigate  ON</text>
+<text x="20" y="380" class="s m" style="font-size:10px">Illustrative wireframe. SYNTHETIC. Simulated. No measurements.</text>
+</svg>
