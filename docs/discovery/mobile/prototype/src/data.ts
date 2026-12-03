@@ -88,6 +88,7 @@ const FORMAT_LINES = [
 
 const LEDGER_LINES = [
   "// SYNTHETIC SAMPLE: invented code, not from any real repository. See [[docs]].",
+  'import { formatAmount } from "./format";',
   "",
   "export type Amount = { cents: number; currency: string };",
   "",
@@ -110,6 +111,10 @@ const LEDGER_LINES = [
   "    cents += entry.amount.cents;",
   "  }",
   '  return { cents, currency: "USD" };',
+  "}",
+  "",
+  "export function describeEntry(entry: LedgerEntry): string {",
+  '  return entry.label + ": " + formatAmount(entry.amount);',
   "}",
 ];
 
