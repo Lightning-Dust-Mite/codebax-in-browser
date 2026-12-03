@@ -7,6 +7,12 @@ Status: phase 1 implemented (manifest gate plus inert offscreen document). Autho
 - `entrypoints/offscreen/` is an inert skeleton (no analyzer import, no network API, no handlers). It sits in the analyzer zone; `boundaries.ts` accepts only that one HTML document and requires `./relative` scripts, no inline script.
 - `lintOffscreenDocument` runs in `check-built.ts`: `offscreen.html` must exist and its scripts must not reference fetch, XMLHttpRequest, WebSocket, EventSource, sendBeacon, remote importScripts or remote import(). This is substring lint, not a security control.
 
+## Hardening after review (same PR)
+- Top-level manifest key allowlist; `optional_permissions` (any value), `content_security_policy`, `declarative_net_request`, `sandbox`, `side_panel`, `commands` etc. fail the build. `content_scripts[0]` keys are pinned to matches/js/css/run_at (`world`, `all_frames`, `exclude_matches`, `match_origin_as_fallback` rejected).
+- `offscreen.html` may contain only html/head/meta/body/title and exactly one local module script (no link, img, iframe, form, base, object, embed, svg, meta refresh).
+- Vite's modulepreload polyfill (injects `fetch`) is disabled so the offscreen chunk is network-API free.
+- Lint LIMIT: all bundle checks are substring/regex lint on minified output. Obfuscation is not detected: bracket or string-concatenated property names (`globalThis["fe"+"tch"]`, `navigator["send"+"Beacon"]`), aliasing via other bindings, or code assembled at runtime. This is not a security control; see NOT_VERIFIED network capture.
+
 ## Not implemented (separate tickets)
 Snapshot download, tar extraction, size limits, cancellation, SHA/identity verification, analyzer worker wiring, user-intent trigger.
 
