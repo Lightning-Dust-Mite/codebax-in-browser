@@ -4,14 +4,18 @@ import { CHANNEL, PROTOCOL_VERSION, WIRE_CHANNEL } from "./analyzer/protocol";
 
 type Listener = (m: unknown, s: unknown, send: (r?: unknown) => void) => boolean | undefined;
 
+let registered = 0;
+
 async function installed(): Promise<Listener> {
   let listener: Listener | undefined;
+  registered = 0;
   vi.stubGlobal("defineBackground", (main: () => void) => main);
   vi.stubGlobal("browser", {
     runtime: {
       id: RUNTIME_ID,
       onMessage: {
         addListener: (l: Listener): void => {
+          registered++;
           listener = l;
         },
       },
@@ -29,6 +33,12 @@ afterEach(() => {
 });
 
 describe("background control plane and analyzer traffic", () => {
+  it("starts nothing for the analyzer: one listener (the control plane), no offscreen or runtime URL access", async () => {
+    // The stubbed `browser` has no `offscreen`, no `getURL` and no `sendMessage`: an eager analyzer would throw here.
+    await installed();
+    expect(registered).toBe(1);
+  });
+
   it.each([
     [
       "a protocol message",
