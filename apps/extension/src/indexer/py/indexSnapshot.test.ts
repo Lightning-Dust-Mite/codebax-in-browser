@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeEngine } from "../../../tests/support/pyFakeEngine";
 import { decodeShard, lookup } from "../../defShard";
 import { indexPySnapshot } from "./indexSnapshot";
-import type { PyEngine, PyOccurrence } from "./port";
+import { PyCancelled, type PyEngine, type PyOccurrence } from "./port";
 
 const enc = new TextEncoder();
 const snap = (o: Record<string, string | Uint8Array>): Map<string, Uint8Array> =>
@@ -360,5 +360,19 @@ describe("fail-closed against a hostile engine", () => {
     expect(out.status).toBe("complete");
     expect(out.coverage.occurrences.abstainedByReason["path-table-full"]).toBeGreaterThan(0);
     expect(out.coverage.occurrences.answered + out.coverage.occurrences.abstained).toBe(n);
+  });
+
+  it("does not end the run as complete when an engine throws PyCancelled nobody requested", () => {
+    const rogue: PyEngine = {
+      id: "t",
+      version: "0",
+      analyzeFile: (_f, ctx) => {
+        ctx.step();
+        throw new PyCancelled();
+      },
+    };
+    const out = indexPySnapshot(snap({ "a.py": "x", "b.py": "y" }), rogue);
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files.skippedByReason["engine-error"]).toBe(2);
   });
 });
