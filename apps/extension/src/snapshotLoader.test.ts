@@ -175,6 +175,16 @@ describe("loadSnapshot (production path = verified extraction)", () => {
       });
     });
 
+    it("falls back to the default clock for a non-finite or non-positive maxMillis instead of throwing", async () => {
+      for (const maxMillis of [Number.NaN, 0, -5, Number.POSITIVE_INFINITY]) {
+        const out = await loadSnapshot(id, {
+          fetch: { fetchFn: reply(repoTarball(ROOT, { "a.py": "1" })) },
+          limits: { maxMillis },
+        });
+        expect(out.ok, String(maxMillis)).toBe(true);
+      }
+    });
+
     it("a caller abort during a stalled body is aborted, not timeout", async () => {
       const c = new AbortController();
       setTimeout(() => c.abort(), 20);
