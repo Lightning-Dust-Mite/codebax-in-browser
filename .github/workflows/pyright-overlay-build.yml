@@ -272,7 +272,10 @@ jobs:
           set -e
           test "$rc" -eq 0
           grep -F 'py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)' "$RUNNER_TEMP/engine-build.log"
-          ! grep -E 'NOT_INCLUDED|content NOT_VERIFIED|py engine: FAIL' "$RUNNER_TEMP/engine-build.log"
+          if grep -E 'NOT_INCLUDED|content NOT_VERIFIED|py engine: FAIL' "$RUNNER_TEMP/engine-build.log"; then
+            echo "::error::the engine build log holds a NOT_INCLUDED, NOT_VERIFIED or FAIL line"
+            exit 1
+          fi
           # The built output holds exactly the bytes the build job hashed.
           out=apps/extension/.output/chrome-mv3
           test "$(sha256sum "$out/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
@@ -302,7 +305,7 @@ jobs:
             new=$([ "$orig" = "20" ] && echo 21 || echo 20)
             printf "\\x$new" | dd of="$bad/$victim" bs=1 seek=100 count=1 conv=notrunc 2>/dev/null
             test "$(wc -c < "$bad/$victim" | tr -d ' ')" = "$size"
-            ! cmp -s "$bad/$victim" "$src/$victim"
+            if cmp -s "$bad/$victim" "$src/$victim"; then echo "::error::mutation of $victim changed nothing"; exit 1; fi
             log="$RUNNER_TEMP/negative-$victim.log"
             set +e
             (cd apps/extension && CODEBAX_PY_ENGINE_DIR="$bad" node scripts/copyPyEngine.ts && node scripts/check-built.ts) > "$log" 2>&1
