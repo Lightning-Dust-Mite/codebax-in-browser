@@ -27,6 +27,12 @@
       "preset": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["tools/panel-driver/**"],
+      "linter": { "rules": { "correctness": { "noUndeclaredVariables": "error" } } }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {
