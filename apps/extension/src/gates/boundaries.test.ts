@@ -13,6 +13,7 @@ import {
   resolveRelative,
   SCANNABLE,
   typescriptResidue,
+  untraceableImportProblems,
 } from "./boundaries.ts";
 
 describe("importSpecifiers", () => {
@@ -189,16 +190,31 @@ describe("reachability", () => {
   });
 });
 
-describe("always-loaded entrypoints never reach the analyzer zone", () => {
+describe("shipped code outside the analyzer zone never reaches it", () => {
   const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
   const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
-  const entries = all.filter((f) => /^entrypoints\/(background|content)(\.|\/)/.test(f));
-  it("finds the always-loaded entrypoints", () => {
-    expect(entries.length).toBeGreaterThanOrEqual(2);
+  // Every shipped file outside the zone counts as an entry: WXT builds any file under entrypoints/ and auto-imports utils/,
+  // components/, composables/, hooks/ and modules/ into entrypoints without an import statement.
+  const entries = all.filter((f) => SCANNABLE.test(f) && !inAnalyzerZone(f));
+  it("finds the entrypoints", () => {
+    expect(entries.filter((f) => f.startsWith("entrypoints/")).length).toBeGreaterThanOrEqual(2);
   });
-  it("has no path from the content script or background to src/indexer/ts or entrypoints/offscreen", () => {
+  it("has no path from any shipped file outside the zone into src/indexer/ts or entrypoints/offscreen", () => {
     const { files, unresolved } = reachableFiles(entries, read, exists);
     expect(unresolved).toEqual([]);
     expect(files.filter(inAnalyzerZone)).toEqual([]);
+  });
+  it.each(entries)("%s uses only import forms the scan can follow", (rel) => {
+    expect(untraceableImportProblems(read(rel))).toEqual([]);
+  });
+});
+
+describe("untraceableImportProblems", () => {
+  it("flags glob imports, URL-relative imports and computed dynamic imports, accepts literal ones", () => {
+    expect(untraceableImportProblems("const m = import.meta.glob('./*.ts');")).toHaveLength(1);
+    expect(untraceableImportProblems("const u = new URL('./w.js', import.meta.url);")).toHaveLength(1);
+    expect(untraceableImportProblems("await import(name);")).toHaveLength(1);
+    expect(untraceableImportProblems("await import('./a'); await import(`./b`);")).toEqual([]);
+    expect(untraceableImportProblems("// import.meta.glob('x')\nconst a = 1;")).toEqual([]);
   });
 });
