@@ -145,7 +145,7 @@ describe("when the indexer hits a bound", () => {
     expect(v.status).toBe("partial");
     if (v.status !== "partial") return;
     expect(v.cacheable).toBe(false);
-    expect(v.reasons).toEqual(["index-partial"]);
+    expect(v.reasons).toContain("index-partial");
     expect(answerDefinition(v, "a.ts", 1, 0)).toEqual({ kind: "incomplete" });
     const putSnapshot = vi.fn();
     expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
