@@ -109,7 +109,7 @@ This is a proposal for the founder or the owner of the admission tool. Nothing h
 - Anything about phones, simulators or the headed browser: not attempted.
 
 ## CIB-57 addition: Python unit tests measured, heavy classes cited, hosted-CI eligibility
-Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, PR #127 code as of `e6590ee`; its later commits only merge `main` and fix a doc typo; the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
+Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, the CIB-57 watcher code, now on `main` at `d610aef7` (measured at PR #127 commit `e6590ee`; later commits only merged `main` and fixed a doc typo); the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
 
 ### Admission check seen while writing this (exact)
 Command: `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy`, exit 77, output:
