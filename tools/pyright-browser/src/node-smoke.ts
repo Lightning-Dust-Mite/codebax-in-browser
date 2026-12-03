@@ -98,10 +98,17 @@ async function main(): Promise<number> {
       }
     };
     collect(fixture);
+    // Literal percent names (CIB-75): nothing may decode them, so definitions must resolve to the same literal keys.
+    files["100%.py"] = "class Pct100:\n    pass\n";
+    files["a%2e%2e.py"] = "def pct_dots():\n    return 1\n";
+    const pctChecks = [
+      { file: "100%.py", line: 1, col: 6 },
+      { file: "a%2e%2e.py", line: 1, col: 4 },
+    ];
     const labels = JSON.parse(fs.readFileSync(path.join(fixture, "labels.json"), "utf8")) as { symbols: LabelSymbol[] };
     const queries = buildQueries(labels.symbols, files);
     const refQueries = buildReferenceQueries(labels.symbols, files);
-    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries }));
+    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries, pctChecks }));
 
     // 3. the one place the sandbox-exec command line is built
     const home = fs.realpathSync(os.homedir());

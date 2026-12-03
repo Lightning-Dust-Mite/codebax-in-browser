@@ -22,7 +22,8 @@ if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-sm
 
 type Loc = { file: string; line: number; token: string; nth: number };
 type Query = { id: string; at: Loc; col: number };
-type Snapshot = { repo: Record<string, string>; queries: Query[]; refQueries: Query[] };
+type PctCheck = { file: string; line: number; col: number };
+type Snapshot = { repo: Record<string, string>; queries: Query[]; refQueries: Query[]; pctChecks: PctCheck[] };
 const snapshot = JSON.parse(fs.readFileSync(`${work}/snapshot.json`, "utf8")) as Snapshot;
 
 // Same-realm counters. They wrap only the listed node:fs and node:net functions in THIS realm and count only calls made after the
@@ -492,6 +493,17 @@ try {
       prev = o;
     }
   }
+  // ---- literal percent names: definitions at the declaration must come back as the same literal key (no decoding, no traversal) ----
+  const pct: Record<string, string> = {};
+  for (const k of snapshot.pctChecks) {
+    const d = JSON.parse(callAt(engine, "definitions", k.file, k.line, k.col)) as DefinitionsJson;
+    const got =
+      d.ok && d.target.kind === "definition" && d.target.at ? fmt(d.target.at) : `no definition (${JSON.stringify(d)})`;
+    pct[k.file] = got;
+    if (got !== `${k.file}:${k.line}:${k.col}`)
+      errors.push(`percent name ${k.file}: expected the literal key, got ${got}`);
+  }
+  result.percentNames = pct;
   result.occurrences = occStats;
   if (occStats.problems.length > 0) errors.push(`occurrences(): ${occStats.problems.slice(0, 5).join("; ")}`);
   result.virtualFsAccessDuringAnalysis = JSON.parse(fsReport()) as unknown;
