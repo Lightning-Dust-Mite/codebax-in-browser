@@ -2,8 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const LINTABLE = /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/;
-export const ROOTS = ["apps/", "tools/", "benchmarks/", "docs/", "tests/"];
 
+// Known model mismatch: Biome 2 applies include/negation patterns in order, while this audit treats any
+// negation as final. That errs toward loud failure (a file reported as unlinted), never a silent pass.
 // Fail closed: only the two Biome include forms this repository uses are understood.
 function compile(pattern) {
   const negated = pattern.startsWith("!");
@@ -26,7 +27,7 @@ export function matchesExclusion(file, entry) {
 }
 
 export function audit(files, includes, entries) {
-  const candidates = files.filter((f) => LINTABLE.test(f) && ROOTS.some((r) => f.startsWith(r)));
+  const candidates = files.filter((f) => LINTABLE.test(f));
   const unclassified = [];
   const linted_and_excluded = [];
   const used = new Set();
