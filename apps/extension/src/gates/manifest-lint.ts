@@ -97,50 +97,30 @@ export function contentScriptFiles(manifest: unknown, kinds: readonly ("js" | "c
 }
 
 /**
+ * Comments (and whitespace) tolerated between `import` and its `(` or its static-import operand: a block comment, or a line comment plus newline, between `import` and `(` still
+ * leaves `import(u)` to the engine. These lints work on the RAW text and never delete anything: stripping comments needs a
+ * JS tokenizer (a `//` or a block-comment opener inside a regex literal such as a slash-escaped-slash or a character class holding a slash and star would make a naive stripper swallow real code and hide it
+ * from the lint), so the only comment awareness is this tolerance. Conservative by design: text inside a comment or string that looks like
+ * `import(` is reported too; minified production output carries no such text, and a false positive fails the build, never hides code.
+ */
+const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*`;
+/** Any `import(` call, comment-tolerant. */
+const IMPORT_CALL = new RegExp(String.raw`\bimport${GAP}\(`, "g");
+/**
  * ADR-0009: the only `import()` a built content script may contain is the lazy chunk's WAR load, `import(<alias>.runtime.getURL("/lazy.js"))`
  * (the minifier renames `browser`, so any identifier path is accepted for the alias). At most one. A literal local import, a remote or
  * computed specifier, a second call and a static `import` statement are errors. Lint, not proof: obfuscated forms are not detected.
  */
-const BUNDLE_LAZY_IMPORT = /\bimport\s*\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'`])\/lazy\.js\1\s*\)\s*\)/g;
-/** A static `import` statement at a statement start (line start, `;` or `}`): `import x from`, `import {`, `import *`, `import "x"`. Not `import(` or `import.meta`. */
-const STATIC_IMPORT = /(?:^|[;}\n])\s*import\s*(?:[\w$]+\s*(?:,|from\b)|\{|\*|["'`])/;
-/**
- * `src` with block and line comments removed (each replaced by a space or kept newline), leaving strings and code intact. String-aware for ', " and ` (an escaped quote does not end a string; template `${}` nesting is not tracked). A comment
- * between `import` and `(` (a block comment, or a line comment then a newline) would otherwise hide an import() from the patterns.
- * Heuristic: a regex literal containing an unbalanced quote can confuse it and so hide code from the denylist; the lints are
- * denylist heuristics, not proofs.
- */
-export function stripJsComments(src: string): string {
-  let out = "";
-  let i = 0;
-  while (i < src.length) {
-    const c = src.charAt(i);
-    const n = src.charAt(i + 1);
-    if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < src.length && src.charAt(j) !== c) j += src.charAt(j) === "\\" ? 2 : 1;
-      out += src.slice(i, j + 1);
-      i = j + 1;
-    } else if (c === "/" && n === "*") {
-      const end = src.indexOf("*/", i + 2);
-      out += " ";
-      i = end < 0 ? src.length : end + 2;
-    } else if (c === "/" && n === "/") {
-      const end = src.indexOf("\n", i + 2);
-      i = end < 0 ? src.length : end; // the newline itself is kept
-      out += " ";
-    } else {
-      out += c;
-      i += 1;
-    }
-  }
-  return out;
-}
+const BUNDLE_LAZY_IMPORT = new RegExp(
+  String.raw`\bimport${GAP}\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'\x60])\/lazy\.js\1\s*\)\s*\)`,
+  "g",
+);
+/** A static `import` statement at a statement start (line start, `;` or `}`): `import x from`, `import {`, `import *`, `import "x"`. Not `import(` or `import.meta`. Comment-tolerant. */
+const STATIC_IMPORT = new RegExp(String.raw`(?:^|[;}\n])\s*import${GAP}(?:[\w$]+\s*(?:,|from\b)|\{|\*|["'\x60])`);
 
-export function contentImportProblems(raw: string): string[] {
-  const src = stripJsComments(raw);
+export function contentImportProblems(src: string): string[] {
   const problems: string[] = [];
-  const calls = src.match(/\bimport\s*\(/g)?.length ?? 0;
+  const calls = src.match(IMPORT_CALL)?.length ?? 0;
   const allowed = src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
   if (calls > allowed)
     problems.push("content script contains an import() other than the lazy chunk getURL import (ADR-0009)");
@@ -149,9 +129,9 @@ export function contentImportProblems(raw: string): string[] {
   return problems;
 }
 
-/** Number of lazy chunk `import(getURL("/lazy.js"))` calls in a built content script (the bootstrap must have exactly one). */
+/** Number of lazy chunk `import(getURL("/lazy.js"))` calls in a built content script (the bootstrap must have exactly one). Raw text: a commented-out copy counts too (conservative for the "at most one" rule). */
 export function lazyImportCount(src: string): number {
-  return stripJsComments(src).match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
+  return src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
 }
 
 export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
@@ -250,8 +230,8 @@ const GLOBAL_PREFIXED_ESCAPE =
  * messaging (no transport yet), no URL beyond `CHUNK_URL_ALLOWLIST`, nothing credential-shaped, and no reference to private extension
  * files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
  */
-export function lintChunk(raw: string): string[] {
-  const src = stripJsComments(raw);
+export function lintChunk(src: string): string[] {
+  const raw = src; // every denylist check runs on the raw text: no comment stripping (see GAP above)
   const errors = [...bundleResidue(raw), ...typescriptResidue(raw)];
   if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("lazy chunk must not use eval/Function");
   if (
@@ -267,7 +247,8 @@ export function lintChunk(raw: string): string[] {
   if (/\bdocument\s*\.\s*cookie\b/.test(src)) errors.push("lazy chunk must not touch document.cookie");
   if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b/.test(src))
     errors.push("lazy chunk must not use extension APIs (chrome./browser./.runtime)");
-  if (/\bimport\s*\(/.test(src)) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
+  if (new RegExp(String.raw`\bimport${GAP}\(`).test(src))
+    errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
   if (STATIC_IMPORT.test(src))
     errors.push("lazy chunk must not contain a static import statement (self-contained: ADR-0009)");
   for (const url of raw.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`)\\]*/gi) ?? [])
