@@ -234,6 +234,20 @@ describe("handleMessage", () => {
     expect(await handleMessage(d, msg(), sender())).toEqual({ ok: false, reason: "load-failed", detail: "too-large" });
   });
 
+  it("reports a rate-limited snapshot download as a failed load and leaks no wait or partial answer", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => ({
+      ok: false,
+      reason: "rate-limited",
+      retryAfterMs: 60_000,
+    }));
+    expect(await handleMessage(d, msg(), sender())).toEqual({
+      ok: false,
+      reason: "load-failed",
+      detail: "rate-limited",
+    });
+    expect(d.jobs).toEqual([]);
+  });
+
   it("never rejects: a throwing api or loader is unavailable", async () => {
     expect(await handleMessage(deps({ throws: true }), msg(), sender())).toEqual({ ok: false, reason: "unavailable" });
     const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => {
