@@ -193,7 +193,9 @@ class FailClosed(unittest.TestCase):
         self.assertFalse(flag.exists())
 
     def test_explicit_session_id_selects_resume_over_continue(self) -> None:
-        (self.root / "CAMPAIGN_STATE.json").write_text(json.dumps({"campaign_status": "active", "resume_session_id": "abc-123"}))
+        (self.root / "CAMPAIGN_STATE.json").write_text(
+            json.dumps({"campaign_status": "active", "resume_session_id": "123e4567-e89b-12d3-a456-426614174000"})
+        )
         fake = self.root / "claude"
         fake.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/argv"\n')
         fake.chmod(0o755)
@@ -202,8 +204,26 @@ class FailClosed(unittest.TestCase):
         os.environ["PATH"] = f"{self.root}:{old}"
         run(self.root, now=NOW, lsof=lambda: LSOF_HEAD)
         argv = (self.root / "argv").read_text()
-        self.assertIn("--resume abc-123", argv)
+        self.assertIn("--resume=123e4567-e89b-12d3-a456-426614174000", argv)
         self.assertNotIn("--continue", argv)
+
+    def test_a_session_id_that_looks_like_a_flag_falls_back_to_continue(self) -> None:
+        (self.root / "CAMPAIGN_STATE.json").write_text(
+            json.dumps({"campaign_status": "active", "resume_session_id": "--dangerously-skip-permissions"})
+        )
+        fake = self.root / "claude"
+        fake.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/argv"\n')
+        fake.chmod(0o755)
+        old = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+        os.environ["PATH"] = f"{self.root}:{old}"
+        run(self.root, now=NOW, lsof=lambda: LSOF_HEAD)
+        argv = (self.root / "argv").read_text()
+        self.assertIn("--continue", argv)
+        self.assertNotIn("dangerously", argv)
+
+    def test_mark_done_rejects_an_unsafe_id_cleanly(self) -> None:
+        self.assertEqual(main(["x", "mark-done", str(self.root), "../x", "0"]), 2)
 
 
 if __name__ == "__main__":
