@@ -87,7 +87,7 @@ export function prepareOutDir(out: string, repoRoot: string): string {
   return fs.realpathSync(resolved);
 }
 
-export type Containment = { mode: "sandbox" };
+export type Containment = { mode: "sandbox" } | { mode: "hosted-linux-ci" };
 
 /**
  * Fails closed: the untrusted bundle only runs under the macOS sandbox-exec profile. There is deliberately no override flag or
@@ -100,7 +100,40 @@ export function planContainment(platform: string, haveSandboxExec: boolean): Con
   );
 }
 
-const VALUE_OPTIONS = ["--bundle", "--manifest", "--fixture", "--out", "--score"] as const;
+/**
+ * CI-only containment (CIB-75): the bundle runs as an unprivileged uid inside an empty network namespace under `node --permission`, on an
+ * ephemeral GitHub-hosted runner VM. It is selected ONLY by an explicit `--containment hosted-linux-ci` AND this environment check; a
+ * developer Mac (platform darwin, no GITHUB_ACTIONS and no RUNNER_ENVIRONMENT=github-hosted) can never reach it by accident, and
+ * `planContainment` above is unchanged. The VM, not node:vm and not --permission, is the boundary: there is no second OS filesystem layer.
+ */
+export function planHostedContainment(
+  platform: string,
+  env: Readonly<Record<string, string | undefined>>,
+  haveTools: boolean,
+): Containment {
+  if (
+    platform === "linux" &&
+    env.GITHUB_ACTIONS === "true" &&
+    env.RUNNER_ENVIRONMENT === "github-hosted" &&
+    env.CI === "true" &&
+    haveTools
+  )
+    return { mode: "hosted-linux-ci" };
+  throw new Error(
+    "refusing hosted-linux-ci containment: it needs linux on a GitHub-hosted runner (GITHUB_ACTIONS, RUNNER_ENVIRONMENT=github-hosted, CI) with sudo, unshare and setpriv",
+  );
+}
+
+const VALUE_OPTIONS = [
+  "--bundle",
+  "--manifest",
+  "--fixture",
+  "--out",
+  "--score",
+  "--containment",
+  "--expect-engine-sha256",
+  "--expect-stdlib-sha256",
+] as const;
 
 /** Strict argv parsing: every token must be a known `--option` followed by a value; anything else is a usage error (exit 2 in the CLI). */
 export function parseSmokeArgs(argv: readonly string[]): Map<string, string> {
@@ -136,10 +169,43 @@ export const EXPECTED_PROBES: Record<ProbeName, { expect: string }> = {
   permissionSpawn: { expect: "code=ERR_ACCESS_DENIED" },
 };
 
+export type HostedProbeName =
+  | "tcpConnect"
+  | "tcpControl"
+  | "unixSocketConnect"
+  | "unixSocketControl"
+  | "readHomeFile"
+  | "readHomeControl"
+  | "writeOutsideTemp"
+  | "writeInsideTempControl"
+  | "permissionReadOutside"
+  | "permissionSpawn";
+
+/**
+ * Linux hosted-CI expectations. Each denial probe has a control that must succeed outside the wrapper, otherwise a denial could be a
+ * broken probe. The denied codes come from the layer that enforces them: ENETUNREACH (empty network namespace, loopback down), EACCES
+ * (unprivileged uid against owner-only files and sockets) and ERR_ACCESS_DENIED (node --permission).
+ */
+export const EXPECTED_PROBES_HOSTED: Record<HostedProbeName, { expect: string }> = {
+  tcpConnect: { expect: "code=ENETUNREACH" },
+  tcpControl: { expect: "CONNECTED" },
+  unixSocketConnect: { expect: "code=EACCES" },
+  unixSocketControl: { expect: "CONNECTED" },
+  readHomeFile: { expect: "code=EACCES" },
+  readHomeControl: { expect: "READ" },
+  writeOutsideTemp: { expect: "code=EACCES" },
+  writeInsideTempControl: { expect: "WROTE" },
+  permissionReadOutside: { expect: "code=ERR_ACCESS_DENIED" },
+  permissionSpawn: { expect: "code=ERR_ACCESS_DENIED" },
+};
+
 /** Probes that did not produce the expected output (a missing probe counts as failed). Empty means every layer bit. */
-export function failedProbes(results: Readonly<Partial<Record<ProbeName, string>>>): string[] {
+export function failedProbes(
+  results: Readonly<Partial<Record<string, string>>>,
+  expected: Readonly<Record<string, { expect: string }>> = EXPECTED_PROBES,
+): string[] {
   const failed: string[] = [];
-  for (const [name, spec] of Object.entries(EXPECTED_PROBES) as [ProbeName, (typeof EXPECTED_PROBES)[ProbeName]][]) {
+  for (const [name, spec] of Object.entries(expected)) {
     const got = results[name];
     if (got !== spec.expect)
       failed.push(`${name}: expected ${spec.expect}, got ${got === undefined ? "nothing" : JSON.stringify(got)}`);
