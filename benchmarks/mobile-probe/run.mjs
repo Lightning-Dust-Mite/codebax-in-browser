@@ -14,7 +14,13 @@ const cache = join(homedir(), ".cache", "codebax-toolchain");
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(cache, "browsers");
 const require = createRequire(import.meta.url);
 const core = require("./probe-core.js");
-const pw = createRequire(join(cache, "bench", "node_modules", "x.js"))("playwright");
+let pw;
+try {
+  pw = createRequire(join(cache, "bench", "node_modules", "x.js"))("playwright");
+} catch (e) {
+  console.error(`Playwright not found in ${join(cache, "bench", "node_modules")} (${e.code || e.message}). Nothing was downloaded; install it there or fix the path.`);
+  process.exit(2);
+}
 
 const arg = (n, d) => {
   const i = process.argv.indexOf(`--${n}`);
@@ -35,16 +41,33 @@ try {
       summary.push({ engine: name, status: "NOT_RUN", reason: "browser not installed locally (not downloaded)" });
       continue;
     }
-    const browser = await type.launch({ headless: true });
+    let browser;
+    try {
+      browser = await type.launch({ headless: true });
+    } catch (e) {
+      summary.push({ engine: name, status: "ERROR", reason: `launch failed: ${e.message.split("\n")[0]}` });
+      continue;
+    }
     try {
       const runs = [];
+      const failedVariants = [];
       for (const variant of Object.keys(CSP_VARIANTS)) {
-        const ctx = await browser.newContext();
-        const page = await ctx.newPage();
-        await page.goto(`http://127.0.0.1:${port}/probe.html?variant=${variant}`);
-        await page.waitForFunction(() => globalThis.__probeResult, null, { timeout: 15000 });
-        runs.push(await page.evaluate(() => globalThis.__probeResult));
-        await ctx.close();
+        let ctx;
+        try {
+          ctx = await browser.newContext();
+          const page = await ctx.newPage();
+          await page.goto(`http://127.0.0.1:${port}/probe.html?variant=${variant}`);
+          await page.waitForFunction(() => globalThis.__probeResult, null, { timeout: 15000 });
+          runs.push(await page.evaluate(() => globalThis.__probeResult));
+        } catch (e) {
+          failedVariants.push({ variant, status: "ERROR", reason: e.message.split("\n")[0] });
+        } finally {
+          await ctx?.close().catch(() => {});
+        }
+      }
+      if (runs.length === 0) {
+        summary.push({ engine: name, status: "ERROR", reason: "no variant produced a report", failedVariants });
+        continue;
       }
       const file = {
         schema: core.FILE_SCHEMA,
@@ -54,18 +77,19 @@ try {
         headless: true,
         date,
         note: "Desktop engine run under Playwright. This is NOT mobile evidence and NOT product support.",
+        failedVariants,
         runs,
       };
       const v = core.validateResultFile(file);
       const path = join(outDir, `${name}-${date}.json`);
       await writeFile(path, `${JSON.stringify(file, null, 2)}\n`);
-      summary.push({ engine: name, status: v.ok ? "RAN" : "INVALID", errors: v.errors, path });
+      summary.push({ engine: name, status: v.ok ? "RAN" : "INVALID", errors: v.errors, failedVariants, path });
     } finally {
-      await browser.close();
+      await browser.close().catch(() => {});
     }
   }
 } finally {
   server.close();
+  console.log(JSON.stringify(summary, null, 2));
 }
-console.log(JSON.stringify(summary, null, 2));
-if (summary.some((s) => s.status === "INVALID")) process.exitCode = 1;
+if (summary.some((s) => s.status === "INVALID" || s.status === "ERROR")) process.exitCode = 1;
