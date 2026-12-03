@@ -45,7 +45,10 @@ USE_SITE_PANEL = (
     "All symbols\n\u200eNO_INTERPRETER\u200e\n2 ReferencesSearch\n\u200eIn this file\u200e\n283\n"
     "    NO_INTERPRETER = (\n336\n        **dict.fromkeys(INTERPRETER_NAMES, NO_INTERPRETER),\nSearch for this symbol"
 )
-OUTLINE_PANEL = "Symbols\n\nFind definitions and references for functions and other symbols in this file by clicking a symbol below or in the code.\n\nfunc\ntstore"
+OUTLINE_PANEL = (
+    "Symbols\n\nFind definitions and references for functions and other symbols in this file "
+    "by clicking a symbol below or in the code.\n\nfunc\ntstore"
+)
 H = "plugins/claude-security/hooks/hooks.py"
 
 
