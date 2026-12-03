@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SnapshotFileSystem, type UriLike } from "../overlay/snapshotFileSystem.ts";
 
-const u = (p: string): UriLike & { p: string } => ({ p, getPath: () => p });
+const u = (p: string, scheme = "file"): UriLike & { p: string } => ({ p, scheme, getPath: () => p });
 const fsOf = () =>
   new SnapshotFileSystem(
     new Map([
@@ -67,7 +67,7 @@ describe("SnapshotFileSystem root confinement", () => {
     "/typeshed/stubs/requests/__init__.pyi",
     "/typeshed-fallback/stdlib/builtins.pyi",
     "/typeshed/stdlib/missing.pyi",
-    "/home/user/.pyenv/lib/site.py",
+    "/opt/py/lib/site.py",
     "repo/a.py",
     "/REPO/a.py",
     "",
@@ -76,6 +76,12 @@ describe("SnapshotFileSystem root confinement", () => {
     expect(() => fs.readFileSync(u(p), "utf8")).toThrow();
     expect(() => fs.statSync(u(p))).toThrow();
     expect(fs.readdirSync(u(p))).toEqual([]);
+  });
+  it("serves only file: URIs, so a path under another scheme does not reach the snapshot", () => {
+    expect(fs.existsSync(u("/repo/a.py", "https"))).toBe(false);
+    expect(fs.existsSync(u("/repo", "vscode-vfs"))).toBe(false);
+    expect(() => fs.readFileSync(u("/repo/a.py", "untitled"), "utf8")).toThrow(/untitled:/);
+    expect(fs.readdirSync(u("/repo", "https"))).toEqual([]);
   });
   it("does not serve keys that would climb out of the root", () => {
     const evil = new SnapshotFileSystem(
