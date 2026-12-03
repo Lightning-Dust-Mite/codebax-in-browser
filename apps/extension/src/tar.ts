@@ -51,13 +51,23 @@ export type SkipReason =
   | "long-line"
   | "filtered";
 
-export type StopReason = "max-entries" | "max-kept-bytes" | "max-stream-bytes" | "timeout" | "aborted" | "corrupt";
+export type StopReason =
+  | "max-entries"
+  | "max-kept-bytes"
+  | "max-stream-bytes"
+  | "timeout"
+  | "aborted"
+  | "corrupt"
+  | "root-mismatch";
 
 export type Skipped = { path: string; reason: SkipReason };
 
 export type TarResult = {
   files: Map<string, Uint8Array>;
+  /** The first `MAX_SKIPPED_DETAIL` skips, in archive order. Use `skippedCounts` for totals: this list is bounded on purpose. */
   skipped: Skipped[];
+  /** Every skip, by reason (unbounded count, bounded size). */
+  skippedCounts: Partial<Record<SkipReason, number>>;
   complete: boolean;
   stopReason?: StopReason;
   entries: number;
@@ -73,9 +83,24 @@ export type TarOptions = {
   /** A kept file with a NUL in its first 8 KiB or a line over this many bytes is reported (`binary`, `long-line`) and not kept. */
   maxLineBytes?: number;
   now?: () => number;
+  /**
+   * Called with the wrapper directory name of every entry that has one. Returning false stops extraction with
+   * `root-mismatch` (nothing after it is read), so an archive whose wrapper directory is not the expected one is never trusted.
+   */
+  onRoot?: (root: string) => boolean;
+  /** Cooperative cancellation, polled before every entry and every stream chunk; true stops extraction with `aborted`. */
+  cancel?: { isCancellationRequested(): boolean };
+  /** Called for EVERY skip (the result keeps only the first `MAX_SKIPPED_DETAIL`), so a caller can classify without unbounded memory. */
+  onSkip?: (skip: Skipped) => void;
+  /**
+   * After the end marker keep reading the stream to its end (still under every cap and the cancel token) and require that only
+   * zero bytes follow. This is what lets a gzip layer validate its trailer; a read error or non-zero tail stops with `corrupt`.
+   */
+  drain?: boolean;
 };
 
 const BLOCK = 512;
+export const MAX_SKIPPED_DETAIL = 200;
 
 class Stop extends Error {
   constructor(readonly reason: StopReason) {
@@ -96,10 +121,11 @@ class Source {
     private readonly deadline: number,
     private readonly signal: AbortSignal | undefined,
     private readonly timedOut: () => boolean,
+    private readonly cancel: { isCancellationRequested(): boolean } | undefined,
   ) {}
 
   private async fill(): Promise<boolean> {
-    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.signal?.aborted || this.cancel?.isCancellationRequested()) throw new Stop("aborted");
     if (this.now() > this.deadline) throw new Stop("timeout");
     let next: ReadableStreamReadResult<Uint8Array>;
     try {
@@ -107,7 +133,7 @@ class Source {
     } catch {
       throw new Stop(this.signal?.aborted ? "aborted" : this.timedOut() ? "timeout" : "corrupt");
     }
-    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.signal?.aborted || this.cancel?.isCancellationRequested()) throw new Stop("aborted");
     if (this.timedOut()) throw new Stop("timeout");
     if (next.done) return false;
     this.streamBytes += next.value.length;
@@ -131,6 +157,15 @@ class Source {
     return out;
   }
 
+  /** Read to the end of the stream; any non-zero byte is corruption (trailing data after the end marker). */
+  async drainZeros(): Promise<void> {
+    for (;;) {
+      for (let i = this.offset; i < this.chunk.length; i++) if (this.chunk[i] !== 0) throw new Stop("corrupt");
+      this.offset = this.chunk.length;
+      if (!(await this.fill())) return;
+    }
+  }
+
   /** Discard `n` bytes without buffering them. Returns false if the stream ended first. */
   async skip(n: number): Promise<boolean> {
     let left = n;
@@ -143,6 +178,12 @@ class Source {
     return true;
   }
 }
+
+// Characters that make a name display as something else and are never legitimate in a path: control characters (C0, DEL, C1)
+// and bidi overrides and isolates. Refused as `bad-path`. Invisible FORMAT characters (ZWNJ/ZWJ, BOM, soft hyphen...) occur in
+// ordinary Persian and emoji file names, so they are not refused here; the snapshot layer drops such entries instead.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -200,7 +241,10 @@ function parsePax(data: Uint8Array): Map<string, Uint8Array> {
   return out;
 }
 
-type Verdict = { ok: true; path: string } | { ok: false; reason: SkipReason; shown: string };
+/** `root` is the wrapper directory name, set whenever the path decoded cleanly and has one. */
+type Verdict =
+  | { ok: true; path: string; root: string }
+  | { ok: false; reason: SkipReason; shown: string; root?: string };
 
 /** Normalize an archive path. The first segment (`<repo>-<sha>/`) is the tarball's wrapper directory and is removed. */
 function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
@@ -211,8 +255,7 @@ function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
   } catch {
     return { ok: false, reason: "bad-encoding", shown: "(undecodable)" };
   }
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-  if (/[\u0000-\u001f\u007f]/.test(text) || text.includes("\\"))
+  if (HIDDEN_CHARS.test(text) || text.includes("\\"))
     return { ok: false, reason: "bad-path", shown: JSON.stringify(text) };
   if (text.startsWith("/")) return { ok: false, reason: "absolute-path", shown: text };
   const segments = text.split("/");
@@ -220,9 +263,9 @@ function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
   if (segments.some((s) => s === "..")) return { ok: false, reason: "path-traversal", shown: text };
   if (segments.some((s) => s === "." || s === "")) return { ok: false, reason: "bad-path", shown: text };
   const rest = segments.slice(1);
-  if (rest.length === 0) return { ok: false, reason: "bad-path", shown: text };
+  if (rest.length === 0) return { ok: false, reason: "bad-path", shown: text, root: segments[0] ?? "" };
   if (rest.length > limits.maxDepth) return { ok: false, reason: "too-deep", shown: text };
-  return { ok: true, path: rest.join("/") };
+  return { ok: true, path: rest.join("/"), root: segments[0] ?? "" };
 }
 
 /** Read a (gunzipped) tar stream. Never throws on hostile content: it returns what was safely read and why it stopped. */
@@ -252,23 +295,35 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   const result: TarResult = {
     files: new Map(),
     skipped: [],
+    skippedCounts: {},
     complete: false,
     entries: 0,
     keptBytes: 0,
     streamBytes: 0,
   };
-  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut);
+  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut, options.cancel);
   let paxPath: Uint8Array | undefined;
   let paxSize: number | undefined;
   let longName: Uint8Array | undefined;
   let metadataHeaders = 0;
+  const record = (skip: Skipped): void => {
+    result.skippedCounts[skip.reason] = (result.skippedCounts[skip.reason] ?? 0) + 1;
+    if (result.skipped.length < MAX_SKIPPED_DETAIL) result.skipped.push(skip);
+    try {
+      options.onSkip?.(skip);
+    } catch {
+      throw new Stop("corrupt"); // a throwing caller callback must not escape
+    }
+  };
   const seen = new Map<string, string>(); // lower-cased path -> kept path
   try {
     for (;;) {
+      if (options.cancel?.isCancellationRequested()) throw new Stop("aborted");
       const header = await src.take(BLOCK);
       if (header.length === 0) throw new Stop("corrupt"); // ended at an entry boundary without an end marker: truncated
       if (isZero(header)) {
-        result.complete = true; // data after the first zero block is ignored, as tar does
+        result.complete = true; // data after the first zero block is ignored, as tar does (unless `drain`)
+        if (options.drain === true) await src.drainZeros();
         break;
       }
       if (header.length < BLOCK || !checksumOk(header)) throw new Stop("corrupt");
@@ -317,8 +372,10 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       paxSize = undefined;
 
       const verdict = normalizePath(rawPath, limits);
+      if (verdict.root !== undefined && options.onRoot !== undefined && !callOnRoot(options.onRoot, verdict.root))
+        throw new Stop("root-mismatch");
       const discard = async (reason: SkipReason, shown: string): Promise<void> => {
-        result.skipped.push({ path: shown, reason });
+        record({ path: shown, reason });
         if (!(await src.skip(padded))) throw new Stop("corrupt");
       };
 
@@ -340,6 +397,10 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       }
       if (!verdict.ok) {
         await discard(verdict.reason, verdict.shown);
+        continue;
+      }
+      if (rawPath[rawPath.length - 1] === 0x2f) {
+        await discard("bad-path", JSON.stringify(verdict.path)); // a regular file named like a directory
         continue;
       }
       let wanted = true;
@@ -367,7 +428,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       const content = body.slice(0, size);
       const verdictOfContent = contentVerdict(content, options.maxLineBytes);
       if (verdictOfContent !== "ok") {
-        result.skipped.push({ path: verdict.path, reason: verdictOfContent });
+        record({ path: verdict.path, reason: verdictOfContent });
         continue;
       }
       seen.set(verdict.path.toLowerCase(), verdict.path);
@@ -377,6 +438,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     result.stopReason = error.reason;
+    result.complete = false;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     options.signal?.removeEventListener("abort", onAbort);
@@ -384,6 +446,14 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     void reader.cancel().catch(() => undefined);
   }
   return result;
+}
+
+function callOnRoot(onRoot: (root: string) => boolean, root: string): boolean {
+  try {
+    return onRoot(root);
+  } catch {
+    return false; // a throwing caller callback must fail closed, not escape
+  }
 }
 
 export type ContentVerdict = "ok" | "binary" | "long-line";
