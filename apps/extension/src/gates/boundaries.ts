@@ -153,3 +153,16 @@ export function typescriptResidue(src: string): string[] {
     problems.push("bundle contains TypeScript compiler residue");
   return problems;
 }
+
+/**
+ * Import forms the scan cannot follow: a shipped file using them could reach the analyzer zone unseen, so they are refused outright
+ * (`import.meta.glob`, `new URL(<relative>, import.meta.url)`, `import(<non-literal>)`).
+ */
+export function untraceableImportProblems(source: string): string[] {
+  const src = stripComments(source);
+  const problems: string[] = [];
+  if (/import\.meta\.glob/.test(src)) problems.push("import.meta.glob cannot be traced by the boundary scan");
+  if (/new\s+URL\s*\([^)]*import\.meta\.url/.test(src)) problems.push("new URL(..., import.meta.url) cannot be traced");
+  if (/\bimport\s*\(\s*(?!["'`])/.test(src)) problems.push("import() with a non-literal specifier cannot be traced");
+  return problems;
+}
