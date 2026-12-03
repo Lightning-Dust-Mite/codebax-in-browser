@@ -150,6 +150,8 @@ function parseFiles(x: unknown): FilesPayload | null {
 
 function envelope(x: unknown): Record<string, unknown> | null {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
+  const proto = Object.getPrototypeOf(x);
+  if (proto !== Object.prototype && proto !== null) return null; // a class instance is not a structured-clone message
   const o = x as Record<string, unknown>;
   return o["channel"] === CHANNEL && o["v"] === PROTOCOL_VERSION ? o : null;
 }
@@ -216,7 +218,9 @@ function parseVerdict(x: unknown): WireVerdict | null {
     const coverage = o === null ? null : parseCoverage(o["coverage"]);
     // A complete verdict that skipped a file, or that indexed nothing and carries no shards, is a contradiction (an empty success
     // could read as "no definitions"): reject instead of trusting it.
-    return shards !== null && coverage !== null && coverage.skipped === 0 && coverage.indexed > 0 && shards.length > 0 ? { status, shards, coverage } : null;
+    return shards !== null && coverage !== null && coverage.skipped === 0 && coverage.indexed > 0 && shards.length > 0
+      ? { status, shards, coverage }
+      : null;
   }
   if (status === "partial") {
     const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
