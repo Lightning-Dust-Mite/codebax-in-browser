@@ -25,10 +25,12 @@ import os
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -563,6 +565,10 @@ ADMISSION_REFUSE_RC = 77  # memory-admission.py REFUSE_RC
 EXIT_UNPARSEABLE = 8
 ADMISSION_WEIGHTS = ("heavy", "light")
 MAX_DESCRIPTION = 4096
+MAX_COND_LEN = 64  # marker file `admission-<cond>-<epoch>-<8 hex>.json` stays far below the 255-byte file name limit
+MAX_JOB_ID_LEN = 100  # `.<id>.<random>.tmp` temp names stay below 255 too
+LOCK_RETRIES = 5  # a status probe holds watch.lock for microseconds; a starting watcher retries instead of exiting 5 at once
+LOCK_RETRY_S = 0.1
 
 
 def default_admission_command(weight: str) -> list[str]:
@@ -595,9 +601,13 @@ def _admission_dir(campaign_dir: Path, cond: str) -> Path:
 
 
 def _check_ids(cond: str, job_id: str | None = None) -> None:
-    for name in (cond, job_id):
-        if name is not None and not SAFE_ID.fullmatch(name):
+    for name, limit in ((cond, MAX_COND_LEN), (job_id, MAX_JOB_ID_LEN)):
+        if name is None:
+            continue
+        if not SAFE_ID.fullmatch(name):
             raise ValueError(f"unsafe id {name!r}")
+        if len(name) > limit:
+            raise ValueError(f"id too long ({len(name)} > {limit}): {name[:20]!r}...")
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -617,6 +627,12 @@ def enqueue_job(
     base = _admission_dir(campaign_dir, cond)
     (base / "pending").mkdir(parents=True, exist_ok=True)
     (base / "dispatched").mkdir(exist_ok=True)
+    with (base / "dispatch.lock").open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # a dispatch moves jobs pending/ -> dispatched/: never look in between
+        return _enqueue_locked(base, cond, job_id, description, command, now)
+
+
+def _enqueue_locked(base: Path, cond: str, job_id: str, description: str, command: str, now: float | None) -> tuple[dict[str, Any], bool]:
     clash = [
         p.stem
         for sub in ("pending", "dispatched")
@@ -670,7 +686,7 @@ def dispatch_pending(campaign_dir: Path, cond: str, *, now: float | None = None)
             jobs = pending_jobs(campaign_dir, cond)
             if not jobs:
                 return None
-            batch = {"marker": f"admission-{cond}-{int(t)}", "jobs": jobs, "created_at": t}
+            batch = {"marker": f"admission-{cond}-{int(t)}-{uuid.uuid4().hex[:8]}", "jobs": jobs, "created_at": t}
             _atomic_write(batch_path, json.dumps(batch))
         marker = str(batch["marker"])
         jobs = [j for j in batch.get("jobs", []) if isinstance(j, str) and SAFE_ID.fullmatch(j)]
@@ -709,7 +725,7 @@ def watch_admission(
     campaign_dir: Path,
     cond: str,
     *,
-    weight: str = "heavy",
+    weight: str | None = None,
     interval_s: float = ADMISSION_MIN_INTERVAL_S,
     max_interval_s: float = ADMISSION_MAX_INTERVAL_S,
     window_s: float = ADMISSION_DEFAULT_WINDOW_S,
@@ -724,6 +740,11 @@ def watch_admission(
     dispatched (0), nothing is pending (0), the window ends (3), STOP or an unresumable campaign (4), another waiter exists (5),
     or the checker is unusable 3 times in a row (8). It never grants on a refusal or on an unparseable answer."""
     _check_ids(cond)
+    # The weight is bound to the condition: `light` jobs wait for a light ADMIT, `heavy` jobs for a heavy one, never the other way.
+    # A condition with another name (a task-specific id) is gated as heavy unless it says otherwise.
+    if cond in ADMISSION_WEIGHTS and weight not in (None, cond):
+        raise ValueError(f"condition {cond!r} is watched with weight {cond!r}, not {weight!r}")
+    weight = weight or (cond if cond in ADMISSION_WEIGHTS else "heavy")
     if weight not in ADMISSION_WEIGHTS:
         raise ValueError(f"weight must be one of {ADMISSION_WEIGHTS}")
     if not (math.isfinite(interval_s) and math.isfinite(max_interval_s) and math.isfinite(window_s)):
@@ -735,10 +756,14 @@ def watch_admission(
     base = _admission_dir(campaign_dir, cond)
     base.mkdir(parents=True, exist_ok=True)
     with (base / "watch.lock").open("a+", encoding="utf-8") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return EXIT_OTHER_WAITER, "another waiter holds this condition"
+        for attempt in range(LOCK_RETRIES):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if attempt == LOCK_RETRIES - 1:
+                    return EXIT_OTHER_WAITER, "another waiter holds this condition"
+                time.sleep(LOCK_RETRY_S)  # real sleep on purpose: this is about a concurrent process, not about the check cadence
         deadline = clock() + window
         started = wall()
         state: dict[str, Any] = {"pid": os.getpid(), "condition": cond, "weight": weight, "started": started, "window_s": window}
@@ -827,6 +852,14 @@ def spawn_watcher(campaign_dir: Path, cond: str, extra: Sequence[str] = ()) -> i
     return proc.pid
 
 
+def _read_description(path: Path) -> str:
+    """At most MAX_DESCRIPTION characters of a regular UTF-8 file; never reads the whole file, never follows a FIFO or device."""
+    with path.open("r", encoding="utf-8") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise ValueError("not a regular file")
+        return f.read(MAX_DESCRIPTION)
+
+
 def _admission_cli(args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="campaign_resume.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -842,7 +875,9 @@ def _admission_cli(args: list[str]) -> int:
         p.add_argument("dir")
         p.add_argument("cond")
         if name == "admission-watch":
-            p.add_argument("--weight", choices=ADMISSION_WEIGHTS, default="heavy")
+            p.add_argument(
+                "--weight", choices=ADMISSION_WEIGHTS, default=None, help="default: the condition name if it is a weight, else heavy"
+            )
             p.add_argument("--interval", type=_finite_seconds, default=ADMISSION_MIN_INTERVAL_S)
             p.add_argument("--max-interval", type=_finite_seconds, default=ADMISSION_MAX_INTERVAL_S)
             p.add_argument("--window", type=_finite_seconds, default=float(ADMISSION_DEFAULT_WINDOW_S))
@@ -850,16 +885,18 @@ def _admission_cli(args: list[str]) -> int:
             p.add_argument("--restart", action="store_true", help="start a watcher when the status is ORPHANED")
     ns = parser.parse_args(args)
     camp = Path(ns.dir)
-    if not SAFE_ID.fullmatch(ns.cond):
-        print(f"unsafe condition id {ns.cond!r}", file=sys.stderr)
+    try:
+        _check_ids(ns.cond, getattr(ns, "id", None))
+    except ValueError as e:
+        print(f"{ns.cmd}: {e}", file=sys.stderr)
         return 2
     if ns.cmd == "admission-enqueue":
         description = ""
         if ns.description_file:
             try:
-                description = Path(ns.description_file).read_text(encoding="utf-8")[:MAX_DESCRIPTION]
-            except OSError as e:
-                print(f"admission-enqueue: {e}", file=sys.stderr)
+                description = _read_description(Path(ns.description_file))
+            except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+                print(f"admission-enqueue: cannot read description file: {e}", file=sys.stderr)
                 return 2
         try:
             record, created = enqueue_job(camp, ns.cond, ns.id, description=description, command=ns.command)
