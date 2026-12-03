@@ -108,6 +108,16 @@ describe("bounds make the outcome partial, never complete", () => {
     expect(out.status).toBe("partial");
     expect(out.coverage.files.skippedByReason).toMatchObject({ "engine-error": 1, "not-utf8": 1 });
   });
+  it("skips and counts a file with a lone CR, but accepts CRLF and LF", () => {
+    const out = indexPySnapshot(
+      snap({ ...BASE, "mac.py": "a = 1\rb = 2\r", "win.py": "a = 1\r\nb = 2\r\n" }),
+      fakeEngine,
+    );
+    expect(out.status).toBe("partial");
+    expect(out.coverage.files.skippedByReason).toEqual({ "lone-cr": 1 });
+    expect(out.status !== "cancelled" && out.shards.has("mac.py")).toBe(false);
+    expect(out.status !== "cancelled" && out.shards.has("win.py")).toBe(true);
+  });
   it("refuses invalid paths but ignores non-Python files without degrading the outcome", () => {
     const ok = indexPySnapshot(snap({ ...BASE, "README.md": "x", "a.js": "x" }), fakeEngine);
     expect(ok.status).toBe("complete");
