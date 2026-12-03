@@ -13,6 +13,7 @@ ADMISSION="${ADMISSION:-$HOME/coding-agent-environment/scripts/memory-admission.
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 MARKER_ID="${MARKER_ID:-cib19-v1-headed-$STAMP}"
 OUT_DIR="${OUT_DIR:-$HERE/../v1-data/headed-$STAMP}"
+if ! [[ "$MARKER_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "MARKER_ID '$MARKER_ID' must match [A-Za-z0-9_-]+" >&2; exit 2; fi
 
 inner() {
   mkdir -p "$OUT_DIR"
@@ -21,7 +22,7 @@ inner() {
     python3 "$ADMISSION" check --weight heavy || { rc=$?; echo "admission REFUSED before variant $v (rc=$rc); stopping" >&2; return "$rc"; }
     # shellcheck disable=SC2086
     node "$HERE/run_v1_headed.mjs" --variant "$v" --headed --out "$OUT_DIR/$v-headed.json" ${EXTRA_ARGS:-} || { rc=$?; echo "variant $v ended rc=$rc" >&2; [ "$overall" -eq 0 ] && overall=$rc; }
-    sleep 30 # politeness gap between variants (each variant also spaces its own page loads)
+    [ "$v" != "C" ] && sleep 30 # politeness gap between variants (each variant also spaces its own page loads)
   done
   return "$overall"
 }
