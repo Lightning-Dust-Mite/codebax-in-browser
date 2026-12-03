@@ -340,3 +340,6 @@ None of these is a Level 2 product change that this ADR makes; they are listed b
 ## Status and review
 
 PROPOSED. Authored by the implementing agent; **not an independent review** and not self-accepted. ACCEPTED requires an independent review of: the section 3 evidence (each row checked against the cited line), the interface invariants, and that no adapter lacks an evidenced difference.
+
+## Reference: founder packet B decisions (2026-12-03)
+`../FOUNDER-DECISIONS-2026-12-03b.md` B2 approves true lazy byte delivery with conditions (relevant to adapter content delivery), B4 and B5 set the Firefox, Android, Safari and mobile scope, and B10 delegates adapter and index-provider abstraction choices to engineering with ADR records. This ADR's status and content are unchanged.
