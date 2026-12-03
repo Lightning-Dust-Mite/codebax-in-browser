@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   blobUrl,
+  checkedDelayMs,
   classifyNavigation,
   cpToUtf16,
   isSymbolsPanel,
   locateToken,
+  MAX_CONSECUTIVE_FAILURES,
   nextDelayMs,
+  nextFailureStreak,
   parseSite,
   planQueries,
   withinBudget,
@@ -84,8 +87,27 @@ test("isSymbolsPanel", () => {
 });
 test("pacing and budget", () => {
   assert.equal(nextDelayMs(3000, 0), 3000);
-  assert.ok(nextDelayMs(3000, 5) < 4000 + 3000);
+  for (let i = 0; i < 5000; i++) {
+    const d = nextDelayMs(3000, i);
+    assert.ok(d >= 3000 && d < 4000);
+  }
   assert.equal(withinBudget({ done: 1, maxQueries: 2, startedMs: 0, nowMs: 10, deadlineMs: 100 }), true);
   assert.equal(withinBudget({ done: 2, maxQueries: 2, startedMs: 0, nowMs: 10, deadlineMs: 100 }), false);
   assert.equal(withinBudget({ done: 0, maxQueries: 2, startedMs: 0, nowMs: 100, deadlineMs: 100 }), false);
+});
+
+test("checkedDelayMs enforces the 3000 ms floor", () => {
+  assert.equal(checkedDelayMs(3000), 3000);
+  assert.throws(() => checkedDelayMs(2999));
+  assert.throws(() => checkedDelayMs(0));
+  assert.throws(() => checkedDelayMs(Number.NaN));
+});
+test("nextFailureStreak counts consecutive navigation failures and resets on anything else", () => {
+  let s = 0;
+  for (const st of ["error", "not-found", "server-error", "no-document-response"]) s = nextFailureStreak(s, st);
+  assert.equal(s, 4);
+  assert.ok(s < MAX_CONSECUTIVE_FAILURES);
+  assert.equal(nextFailureStreak(s, "panel"), 0);
+  assert.equal(nextFailureStreak(s, "token-mismatch"), 0);
+  assert.equal(nextFailureStreak(4, "error"), MAX_CONSECUTIVE_FAILURES);
 });
