@@ -164,6 +164,7 @@ Recommendation and decision:
 - Whether ty_wasm's `new Function` shim executes at init or in any API call.
 - Reproducible build of either browser artefact (byte-identical rebuild, lockfile, toolchain pins); `cargo audit`/RustSec and OSV for 1.1.415 or the ruff revision.
 - Any browser-worker memory, latency, reclamation or cancellation numbers for the pinned version; any accuracy for browser builds; browser output identical to native.
+- Licence of the 1.1.415 source tag: its `LICENSE.txt` was not read (GitHub reports NOASSERTION for the repository); MIT is established only from the npm 1.1.414 `package.json` and `LICENSE.txt`. NOT_VERIFIED until the tag is checked at build time.
 - Whether typeshed per-package `stubs/` licences are compatible (only stdlib is proposed to ship).
 - 1.1.414 -> 1.1.415 behavioural delta.
 
