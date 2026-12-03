@@ -69,8 +69,7 @@ export async function loadSnapshot(
   if (result.stopReason === "timeout") return { ok: false, reason: "timeout" };
   // The download counter errors the stream past the compressed cap; the tar reader can only call that "corrupt".
   if (result.stopReason === "corrupt" && got.exceededCap()) return { ok: false, reason: "too-large" };
-  const skippedByReason: Partial<Record<SkipReason, number>> = {};
-  for (const s of result.skipped) skippedByReason[s.reason] = (skippedByReason[s.reason] ?? 0) + 1;
+  const skippedByReason = result.skippedCounts;
   const coverage: Coverage = {
     complete: result.complete,
     ...(result.stopReason === undefined ? {} : { stopReason: result.stopReason }),
@@ -78,7 +77,7 @@ export async function loadSnapshot(
     keptFiles: result.files.size,
     keptBytes: result.keptBytes,
     streamBytes: result.streamBytes,
-    skipped: result.skipped.length,
+    skipped: Object.values(skippedByReason).reduce((n, c) => n + c, 0),
     skippedByReason,
   };
   return { ok: true, files: result.files, coverage };

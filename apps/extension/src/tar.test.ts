@@ -359,3 +359,34 @@ describe("contentVerdict", () => {
     expect(contentVerdict(enc.encode(`${"x".repeat(50)}\n`.repeat(100_000)))).toBe("ok");
   });
 });
+
+describe("extractTar: onRoot and cancel", () => {
+  const archive = tar(entry("repo-abc/", "", "5"), entry("repo-abc/a.py", "1"), entry("other-def/b.py", "2"));
+  it("stops with root-mismatch at the first entry whose wrapper directory is refused, keeping nothing after it", async () => {
+    const seen: string[] = [];
+    const r = await extractTar(streamOf(archive), {
+      onRoot: (root) => {
+        seen.push(root);
+        return root === "repo-abc";
+      },
+    });
+    expect(r.stopReason).toBe("root-mismatch");
+    expect(r.complete).toBe(false);
+    expect([...r.files.keys()]).toEqual(["a.py"]);
+    expect(seen).toContain("other-def");
+  });
+  it("treats a throwing onRoot as a refusal", async () => {
+    const r = await extractTar(streamOf(archive), {
+      onRoot: () => {
+        throw new Error("boom");
+      },
+    });
+    expect(r.stopReason).toBe("root-mismatch");
+  });
+  it("stops with aborted when the cancel token turns true, polled per entry", async () => {
+    let n = 0;
+    const r = await extractTar(streamOf(archive), { cancel: { isCancellationRequested: () => ++n > 2 } });
+    expect(r.stopReason).toBe("aborted");
+    expect(r.complete).toBe(false);
+  });
+});
