@@ -20,7 +20,7 @@ export function planPackageManager(lockfiles: readonly string[], packageManager:
     return {
       manager: "pnpm",
       lockfile: "pnpm-lock.yaml",
-      install: ["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"],
+      install: ["pnpm", "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"],
       audit: ["pnpm", "audit", "--json"],
       build: ["pnpm", "run", "build:browser"],
     };
