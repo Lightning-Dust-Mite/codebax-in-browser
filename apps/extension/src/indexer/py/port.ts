@@ -22,6 +22,10 @@ export type CancellationToken = { isCancellationRequested(): boolean };
 
 export type PyLimits = {
   maxFiles: number;
+  /** Sum of the bytes of all files served; further files are skipped (`total-bytes-limit`). */
+  maxTotalBytes: number;
+  /** Occurrences one file may return; more skips the file (`occurrence-limit`) before anything is copied. */
+  maxOccurrencesPerFile: number;
   /** Largest file read, in bytes (ADR-0006: 4 MiB). Larger files are skipped and the outcome is partial. */
   maxFileBytes: number;
   /** Work steps one file may spend in `ctx.step`. */
@@ -34,6 +38,8 @@ export type PyLimits = {
 
 export const DEFAULT_PY_LIMITS: PyLimits = {
   maxFiles: 50_000,
+  maxTotalBytes: 256 * 1024 * 1024,
+  maxOccurrencesPerFile: 2_000_000,
   maxFileBytes: 4 * 1024 * 1024,
   maxStepsPerFile: 5_000_000,
   maxStepsTotal: 200_000_000,
@@ -43,13 +49,15 @@ export const DEFAULT_PY_LIMITS: PyLimits = {
 /** Position of a declaration: snapshot key, 1-based line, 0-based UTF-16 column (ADR-0004). */
 export type PyPosition = { path: string; line: number; col: number };
 
-export type PyAbstainReason =
-  | "import-unresolved"
-  | "dynamic"
-  | "no-symbol"
-  | "no-declaration"
-  | "target-outside-snapshot"
-  | "path-table-full";
+export const PY_ABSTAIN_REASONS = [
+  "import-unresolved",
+  "dynamic",
+  "no-symbol",
+  "no-declaration",
+  "target-outside-snapshot",
+  "path-table-full",
+] as const;
+export type PyAbstainReason = (typeof PY_ABSTAIN_REASONS)[number];
 
 export type PyTarget =
   | { kind: "definition"; at: PyPosition; multi?: boolean }
@@ -99,9 +107,12 @@ export class PyCancelled extends Error {
 
 export type PyFileSkip =
   | "invalid-path"
+  | "reserved-path"
   | "not-utf8"
   | "too-large"
+  | "total-bytes-limit"
   | "file-limit"
+  | "occurrence-limit"
   | "step-budget"
   | "depth-limit"
   | "engine-error"
@@ -128,7 +139,8 @@ export type PyCoverage = {
     abstainedByReason: Partial<Record<PyAbstainReason, number>>;
     multiDeclaration: number;
   };
-  limits: { filesDropped: number; totalStepsExhausted: boolean };
+  /** Bounds hit; `aborted`: an unexpected exception ended the job early (the outcome is then `partial`). */
+  limits: { filesDropped: number; totalStepsExhausted: boolean; aborted: boolean };
   cancelled: boolean;
 };
 

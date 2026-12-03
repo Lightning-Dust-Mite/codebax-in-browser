@@ -140,7 +140,7 @@ export function indexPySnapshot(
       abstainedByReason: c.abstained,
       multiDeclaration: c.multi,
     },
-    limits: { filesDropped: vfs.filesDropped, totalStepsExhausted: totalExhausted },
+    limits: { filesDropped: vfs.filesDropped, totalStepsExhausted: totalExhausted, aborted: false },
     cancelled,
   };
   if (cancelled) return { status: "cancelled", coverage };

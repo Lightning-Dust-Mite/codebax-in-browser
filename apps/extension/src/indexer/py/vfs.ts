@@ -8,18 +8,19 @@ export const PY_SOURCE = /\.pyi?$/;
 const encoder = new TextEncoder();
 const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Normalised snapshot key, or null when it cannot be a CBXS path. */
+/** First path segment reserved for engine-provided files (stubs, builtins); a repository must not shadow it. */
+export const RESERVED_PREFIX = "__codebax_";
+
+/**
+ * The snapshot key itself when `raw` is already canonical, else null. Nothing is silently rewritten: absolute paths, backslashes,
+ * drive letters, empty / `.` / `..` segments, NUL, newline, BOM, lone surrogates, non-NFC and over-long paths are refused.
+ */
 export function normalizePath(raw: string): string | null {
-  const kept: string[] = [];
-  for (const seg of raw.replaceAll("\\", "/").split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") return null;
-    kept.push(seg);
-  }
-  const path = kept.join("/");
-  if (path === "" || path.includes("\n") || path.includes("\0") || path.includes("﻿")) return null;
-  if (path !== path.toWellFormed() || path !== path.normalize("NFC")) return null;
-  return encoder.encode(path).length <= MAX_PATH_BYTES ? path : null;
+  if (raw === "" || raw.startsWith("/") || raw.includes("\\") || /^[A-Za-z]:/.test(raw)) return null;
+  if (raw.split("/").some((seg) => seg === "" || seg === "." || seg === "..")) return null;
+  if (raw.includes("\n") || raw.includes("\0") || raw.includes("\uFEFF")) return null;
+  if (raw !== raw.toWellFormed() || raw !== raw.normalize("NFC")) return null;
+  return encoder.encode(raw).length <= MAX_PATH_BYTES ? raw : null;
 }
 
 export type PyVfs = PySnapshotVfs & {
@@ -39,6 +40,7 @@ export function createPyVfs(files: ReadonlyMap<string, Uint8Array>, limits: PyLi
   const bytes = new Map<string, Uint8Array>();
   const raw = [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   let filesDropped = 0;
+  let totalBytes = 0;
   for (const name of raw) {
     if (!PY_SOURCE.test(name)) {
       ignored++;
@@ -49,13 +51,8 @@ export function createPyVfs(files: ReadonlyMap<string, Uint8Array>, limits: PyLi
       bump("invalid-path");
       continue;
     }
-    if (bytes.has(key)) {
-      bump("invalid-path"); // two raw names normalising to one key: ambiguous, refuse the later one
-      continue;
-    }
-    if (bytes.size >= limits.maxFiles) {
-      bump("file-limit");
-      filesDropped++;
+    if (key.startsWith(RESERVED_PREFIX)) {
+      bump("reserved-path");
       continue;
     }
     const data = files.get(name) as Uint8Array;
@@ -63,6 +60,16 @@ export function createPyVfs(files: ReadonlyMap<string, Uint8Array>, limits: PyLi
       bump("too-large");
       continue;
     }
+    if (totalBytes + data.length > limits.maxTotalBytes) {
+      bump("total-bytes-limit");
+      continue;
+    }
+    if (bytes.size >= limits.maxFiles) {
+      bump("file-limit");
+      filesDropped++;
+      continue;
+    }
+    totalBytes += data.length;
     bytes.set(key, data);
   }
   const paths = [...bytes.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
