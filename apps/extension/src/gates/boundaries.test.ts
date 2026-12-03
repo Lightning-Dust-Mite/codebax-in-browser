@@ -11,6 +11,8 @@ import {
   importSpecifiers,
   inAnalyzerZone,
   isShippedPath,
+  NETWORK_MODULES,
+  networkModulesReachable,
   reachableFiles,
   resolveRelative,
   SCANNABLE,
@@ -222,6 +224,43 @@ describe("shipped code outside the analyzer zone never reaches it", () => {
   });
   it.each(entries)("%s uses only import forms the scan can follow", (rel) => {
     expect(untraceableImportProblems(read(rel))).toEqual([]);
+  });
+});
+
+describe("analyzer zone never reaches network modules", () => {
+  const base: Record<string, string> = {
+    "entrypoints/offscreen/main.ts": 'import { run } from "../../src/indexer/ts/host";',
+    "src/indexer/ts/host.ts": 'import { helper } from "../../util";',
+    "src/util.ts": 'export * from "./fetcher";',
+    "src/fetcher.ts": "export const f = 1;",
+    "src/snapshotLoader.ts": "export const s = 1;",
+  };
+  const reach = (entry: string, override: Record<string, string> = {}): string[] => {
+    const files = { ...base, ...override };
+    return networkModulesReachable(
+      [entry],
+      (r) => files[r] ?? "",
+      (r) => r in files,
+    );
+  };
+  it("fails a fixture that reaches fetcher transitively from the offscreen entry", () => {
+    expect(reach("entrypoints/offscreen/main.ts")).toEqual(["src/fetcher.ts"]);
+  });
+  it("fails a fixture that imports snapshotLoader directly from an analyzer-zone module", () => {
+    expect(reach("src/indexer/ts/host.ts", { "src/indexer/ts/host.ts": 'import "../../snapshotLoader";' })).toEqual([
+      "src/snapshotLoader.ts",
+    ]);
+  });
+  it("passes a fixture with no network import", () => {
+    expect(reach("entrypoints/offscreen/main.ts", { "src/util.ts": "export const u = 1;" })).toEqual([]);
+  });
+  it("passes on the real tree", () => {
+    const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
+    const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
+    expect(NETWORK_MODULES.every(exists)).toBe(true);
+    const zone = all.filter((f) => SCANNABLE.test(f) && inAnalyzerZone(f));
+    expect(zone.length).toBeGreaterThan(0);
+    expect(networkModulesReachable(zone, read, exists)).toEqual([]);
   });
 });
 
