@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import vm from "node:vm";
+import { ESCAPE_PROBE_SOURCE, RECURSION_PROBE_SOURCE } from "./smoke-probes.ts";
 
 const work = process.argv[2];
 if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-smoke-child.ts <absolute work dir>");
@@ -49,11 +50,12 @@ for (const name of [
   };
 }
 
-// Guest-realm shim, evaluated inside the context. hostNow returns a number and hostLog takes a string; both are captured in a closure the
-// guest cannot reach. SHIM: console (captured), TextEncoder/TextDecoder (UTF-8, written here), setTimeout/clearTimeout (queued, drained by the
+// Guest-realm shim, evaluated inside the context. NO host function is ever given to the guest: a host function called from guest code can throw
+// a host-realm error at the call boundary (for example a RangeError near stack exhaustion), and `e.constructor.constructor("return process")()` then
+// reaches the host. The shim therefore buffers console lines in the guest and the host reads them back through guest functions that return strings. SHIM: console (captured), TextEncoder/TextDecoder (UTF-8, written here), setTimeout/clearTimeout (queued, drained by the
 // host, never on a real timer), queueMicrotask, performance.now, `self`; fetch, XMLHttpRequest, importScripts, Worker, WebSocket and require are
 // counting traps that throw. No URL, no process, no Buffer.
-const SHIM_SOURCE = `(function (hostNow, hostLog) {
+const SHIM_SOURCE = `(function () {
   "use strict";
   const g = globalThis;
   const def = (k, v) => Object.defineProperty(g, k, { value: v, writable: true, configurable: true });
@@ -61,8 +63,10 @@ const SHIM_SOURCE = `(function (hostNow, hostLog) {
   const timers = [];
   let nextId = 1;
   const str = (a) => { try { return String(a); } catch (e) { return "?"; } };
+  const lines = [];
+  const t0 = Date.now();
   const con = {};
-  for (const k of ["log", "info", "warn", "error", "debug"]) con[k] = (...a) => { hostLog(k + ": " + a.map(str).join(" ")); };
+  for (const k of ["log", "info", "warn", "error", "debug"]) con[k] = (...a) => { if (lines.length < 1000) lines.push((k + ": " + a.map(str).join(" ")).slice(0, 500)); };
   def("console", con);
   class TextEncoder {
     get encoding() { return "utf-8"; }
@@ -106,48 +110,47 @@ const SHIM_SOURCE = `(function (hostNow, hostLog) {
   }
   def("TextEncoder", TextEncoder);
   def("TextDecoder", TextDecoder);
-  def("setTimeout", (fn, ms, ...a) => { const id = nextId++; timers.push({ id, fn, a }); return id; });
+  def("setTimeout", (fn, ms, ...a) => { const id = nextId++; if (timers.length < 1000) timers.push({ id, fn, a }); return id; });
   def("clearTimeout", (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); });
   def("queueMicrotask", (fn) => { Promise.resolve().then(fn); });
-  def("performance", { now: () => Number(hostNow()) });
+  def("performance", { now: () => Date.now() - t0 });
   for (const name of ["fetch", "XMLHttpRequest", "importScripts", "Worker", "WebSocket", "require"]) {
     def(name, function () { trapped[name] = (trapped[name] || 0) + 1; throw new Error("smoke: " + name + " is not available"); });
   }
   def("self", g);
   return {
-    drain() { let n = 0; while (timers.length > 0 && n < 1000) { const t = timers.shift(); n++; try { t.fn(...t.a); } catch (e) { hostLog("timer error: " + str(e)); } } return n; },
-    report() { return JSON.stringify({ trapped, pendingTimers: timers.length }); },
+    reset() { timers.length = 0; lines.length = 0; for (const k of Object.keys(trapped)) delete trapped[k]; },
+    drain() { let n = 0; while (timers.length > 0 && n < 1000) { const t = timers.shift(); n++; try { t.fn(...t.a); } catch (e) { if (lines.length < 1000) lines.push("timer error: " + str(e)); } } return n; },
+    report() { return JSON.stringify({ trapped, pendingTimers: timers.length, lines: lines.slice(0, 20) }); },
   };
 })`;
 
-// Guest-side probe: from each named value, constructor.constructor must be the GUEST Function (typeof process === "undefined").
-const ESCAPE_PROBE_SOURCE = `(function (values) {
-  const out = {};
-  for (const [name, v] of values) {
-    try { out[name] = String(v.constructor.constructor("return typeof process")()); } catch (e) { out[name] = "threw: " + String(e); }
-  }
-  return JSON.stringify(out);
-})`;
-
-const consoleLines: string[] = [];
 // A null-prototype sandbox: with `{}` the guest global inherits the HOST Object.prototype, and `globalThis.constructor.constructor("return process")()`
 // is the classic vm escape (the probe below caught exactly that).
 const context = vm.createContext(Object.create(null));
 const shim = (
-  vm.runInContext(SHIM_SOURCE, context, { filename: "shim.js" }) as (
-    a: unknown,
-    b: unknown,
-  ) => { drain(): number; report(): string }
-)(
-  () => performance.now(),
-  (s: string) => consoleLines.push(String(s)),
-);
+  vm.runInContext(SHIM_SOURCE, context, { filename: "shim.js" }) as () => {
+    reset(): void;
+    drain(): number;
+    report(): string;
+  }
+)();
 const guestEval = <T>(src: string): T => vm.runInContext(src, context, { filename: "probe.js" }) as T;
+
+const recursionProbe = (names: string[]): { bad: string[]; caught: Record<string, number> } => {
+  const fns = guestEval<(names: string[]) => unknown>(
+    `((names) => names.map((n) => { const parts = n.split("."); const owner = parts.slice(0, -1).reduce((o, k) => o[k], globalThis); const fn = parts.reduce((o, k) => o[k], globalThis); return [n, (...a) => fn.apply(owner, a)]; }))`,
+  )(names);
+  return JSON.parse(guestEval<(f: unknown) => string>(RECURSION_PROBE_SOURCE)(fns)) as {
+    bad: string[];
+    caught: Record<string, number>;
+  };
+};
 
 const probeGlobals = (names: string[]): Record<string, string> => {
   const probe = guestEval<(v: unknown) => string>(ESCAPE_PROBE_SOURCE);
   const list = guestEval<(names: string[]) => unknown>(
-    `(function (names) { return names.map((n) => [n, n.split(".").reduce((o, k) => o[k], globalThis)]); })`,
+    `((names) => names.map((n) => [n, n.split(".").reduce((o, k) => o[k], globalThis)]))`,
   )(names);
   return JSON.parse(probe(list)) as Record<string, string>;
 };
@@ -190,14 +193,13 @@ const NAME = 38;
 const ALIAS = 8;
 
 const result: Record<string, unknown> = { hostAccess, hostCount };
-const t0 = performance.now();
+let t0 = performance.now();
 const ms = () => Math.round((performance.now() - t0) * 10) / 10;
 const phases: Record<string, number> = {};
 const errors: string[] = [];
 const finish = (code: number): never => {
   result.phases = phases;
   result.errors = errors;
-  result.consoleLines = consoleLines;
   result.shim = JSON.parse(shim.report());
   result.maxRssKiB = process.resourceUsage().maxRSS;
   result.rssBytesAtEnd = process.memoryUsage().rss;
@@ -229,6 +231,31 @@ const shimProbe = probeGlobals([
 result.escapeProbeBeforeBundle = shimProbe;
 if (Object.values(shimProbe).some((v) => v !== "undefined")) {
   errors.push("shim escape probe failed: a shim object reaches the host realm; the bundle was NOT evaluated");
+  finish(3);
+}
+const recursionNames = [
+  "console.log",
+  "performance.now",
+  "setTimeout",
+  "clearTimeout",
+  "queueMicrotask",
+  "fetch",
+  "XMLHttpRequest",
+  "importScripts",
+  "Worker",
+  "WebSocket",
+  "require",
+];
+const recursion = recursionProbe(recursionNames);
+result.recursionProbeBeforeBundle = recursion;
+result.probeMs = ms();
+t0 = performance.now();
+shim.reset(); // the probe called the traps and timers on purpose; start the bundle with clean counters
+const exercised = ["(plain overflow)", ...recursionNames].every((n) => (recursion.caught[n] ?? 0) > 0);
+if (recursion.bad.length > 0 || !exercised) {
+  errors.push(
+    `recursion probe failed (${recursion.bad.length} bad catches, exercised=${exercised}); the bundle was NOT evaluated`,
+  );
   finish(3);
 }
 
@@ -267,6 +294,21 @@ try {
   result.escapeProbeAfterBundle = objectProbe;
   if (Object.values(objectProbe).some((v) => v !== "undefined"))
     throw new Error("escape probe failed after the bundle was evaluated");
+
+  // Recursion probe through the engine's own (not yet instrumented) file system methods, the only functions the bundle exposes that guest code calls repeatedly.
+  const fsFns = guestEval<(f: FsLike, u: UriLike) => unknown>(
+    `(function (fsys, u) { return [["engine fs.existsSync", () => fsys.existsSync(u)], ["engine fs.readFileSync", () => fsys.readFileSync(u)]]; })`,
+  )(program.fileSystem, program.configOptions.projectRoot.resolvePaths("/srv/private/key"));
+  const fsRecursion = JSON.parse(guestEval<(f: unknown) => string>(RECURSION_PROBE_SOURCE)(fsFns)) as {
+    bad: string[];
+    caught: Record<string, number>;
+  };
+  result.recursionProbeEngineFs = fsRecursion;
+  if (
+    fsRecursion.bad.length > 0 ||
+    !["engine fs.existsSync", "engine fs.readFileSync"].every((n) => (fsRecursion.caught[n] ?? 0) > 0)
+  )
+    throw new Error("recursion probe through the engine file system failed");
 
   // Guest-side instrumentation of the engine's own file system (the object the import resolver and checker call).
   const fsys = program.fileSystem;

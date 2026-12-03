@@ -170,6 +170,7 @@ async function main(): Promise<number> {
       `--allow-fs-read=${work}`,
       `--allow-fs-write=${work}`,
       `--allow-fs-read=${child}`,
+      `--allow-fs-read=${path.join(here, "smoke-probes.ts")}`,
       child,
       work,
     ]);
