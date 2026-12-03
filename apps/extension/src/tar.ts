@@ -64,7 +64,10 @@ export type Skipped = { path: string; reason: SkipReason };
 
 export type TarResult = {
   files: Map<string, Uint8Array>;
+  /** The first `MAX_SKIPPED_DETAIL` skips, in archive order. Use `skippedCounts` for totals: this list is bounded on purpose. */
   skipped: Skipped[];
+  /** Every skip, by reason (unbounded count, bounded size). */
+  skippedCounts: Partial<Record<SkipReason, number>>;
   complete: boolean;
   stopReason?: StopReason;
   entries: number;
@@ -87,9 +90,17 @@ export type TarOptions = {
   onRoot?: (root: string) => boolean;
   /** Cooperative cancellation, polled before every entry and every stream chunk; true stops extraction with `aborted`. */
   cancel?: { isCancellationRequested(): boolean };
+  /** Called for EVERY skip (the result keeps only the first `MAX_SKIPPED_DETAIL`), so a caller can classify without unbounded memory. */
+  onSkip?: (skip: Skipped) => void;
+  /**
+   * After the end marker keep reading the stream to its end (still under every cap and the cancel token) and require that only
+   * zero bytes follow. This is what lets a gzip layer validate its trailer; a read error or non-zero tail stops with `corrupt`.
+   */
+  drain?: boolean;
 };
 
 const BLOCK = 512;
+export const MAX_SKIPPED_DETAIL = 200;
 
 class Stop extends Error {
   constructor(readonly reason: StopReason) {
@@ -146,6 +157,15 @@ class Source {
     return out;
   }
 
+  /** Read to the end of the stream; any non-zero byte is corruption (trailing data after the end marker). */
+  async drainZeros(): Promise<void> {
+    for (;;) {
+      for (let i = this.offset; i < this.chunk.length; i++) if (this.chunk[i] !== 0) throw new Stop("corrupt");
+      this.offset = this.chunk.length;
+      if (!(await this.fill())) return;
+    }
+  }
+
   /** Discard `n` bytes without buffering them. Returns false if the stream ended first. */
   async skip(n: number): Promise<boolean> {
     let left = n;
@@ -158,6 +178,11 @@ class Source {
     return true;
   }
 }
+
+// Control characters (C0, DEL, C1), bidi overrides and isolates, and zero-width or format characters: names that display as
+// something other than what they are. Refused as `bad-path`.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -229,8 +254,7 @@ function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
   } catch {
     return { ok: false, reason: "bad-encoding", shown: "(undecodable)" };
   }
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-  if (/[\u0000-\u001f\u007f]/.test(text) || text.includes("\\"))
+  if (HIDDEN_CHARS.test(text) || text.includes("\\"))
     return { ok: false, reason: "bad-path", shown: JSON.stringify(text) };
   if (text.startsWith("/")) return { ok: false, reason: "absolute-path", shown: text };
   const segments = text.split("/");
@@ -270,6 +294,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   const result: TarResult = {
     files: new Map(),
     skipped: [],
+    skippedCounts: {},
     complete: false,
     entries: 0,
     keptBytes: 0,
@@ -280,6 +305,15 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   let paxSize: number | undefined;
   let longName: Uint8Array | undefined;
   let metadataHeaders = 0;
+  const record = (skip: Skipped): void => {
+    result.skippedCounts[skip.reason] = (result.skippedCounts[skip.reason] ?? 0) + 1;
+    if (result.skipped.length < MAX_SKIPPED_DETAIL) result.skipped.push(skip);
+    try {
+      options.onSkip?.(skip);
+    } catch {
+      throw new Stop("corrupt"); // a throwing caller callback must not escape
+    }
+  };
   const seen = new Map<string, string>(); // lower-cased path -> kept path
   try {
     for (;;) {
@@ -287,7 +321,8 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       const header = await src.take(BLOCK);
       if (header.length === 0) throw new Stop("corrupt"); // ended at an entry boundary without an end marker: truncated
       if (isZero(header)) {
-        result.complete = true; // data after the first zero block is ignored, as tar does
+        result.complete = true; // data after the first zero block is ignored, as tar does (unless `drain`)
+        if (options.drain === true) await src.drainZeros();
         break;
       }
       if (header.length < BLOCK || !checksumOk(header)) throw new Stop("corrupt");
@@ -339,7 +374,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       if (verdict.root !== undefined && options.onRoot !== undefined && !callOnRoot(options.onRoot, verdict.root))
         throw new Stop("root-mismatch");
       const discard = async (reason: SkipReason, shown: string): Promise<void> => {
-        result.skipped.push({ path: shown, reason });
+        record({ path: shown, reason });
         if (!(await src.skip(padded))) throw new Stop("corrupt");
       };
 
@@ -361,6 +396,10 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       }
       if (!verdict.ok) {
         await discard(verdict.reason, verdict.shown);
+        continue;
+      }
+      if (rawPath[rawPath.length - 1] === 0x2f) {
+        await discard("bad-path", JSON.stringify(verdict.path)); // a regular file named like a directory
         continue;
       }
       let wanted = true;
@@ -388,7 +427,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       const content = body.slice(0, size);
       const verdictOfContent = contentVerdict(content, options.maxLineBytes);
       if (verdictOfContent !== "ok") {
-        result.skipped.push({ path: verdict.path, reason: verdictOfContent });
+        record({ path: verdict.path, reason: verdictOfContent });
         continue;
       }
       seen.set(verdict.path.toLowerCase(), verdict.path);
@@ -398,6 +437,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     result.stopReason = error.reason;
+    result.complete = false;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     options.signal?.removeEventListener("abort", onAbort);
