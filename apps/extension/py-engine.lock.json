@@ -80,7 +80,7 @@
       "detail": "setTimeout(<non-string expression>, 0)",
       "count": 2,
       "status": "reviewed",
-      "justification": "The `process/browser` shim (ProvidePlugin) calls `setTimeout(e,0)` twice (offsets ~30987 and ~31050, line 1) where `e` is the shim's queued drain function (a function, not a string). A string argument would be an eval-like sink, but the verifier already fails any constant-string timer; under the extension CSP a string timer throws, so the shape is inert."
+      "justification": "The `process/browser` shim (ProvidePlugin, line 1) has five call paths: two direct `setTimeout(e,0)` calls (offsets ~30987 and ~31050), and, through the alias `t=setTimeout` (offset 31039), `t(e,0)`, `t.call(null,e,0)` and `t.call(this,e,0)`. This rule counts only the two direct calls; the alias calls go through the variable `t`, which the rule does not follow. In all five paths the first argument is the shim's function parameter `e`, handed in by the nextTick drain `o(u)`, never a string, so none is an eval-like sink; under the extension CSP a string timer would throw anyway. Limits: the rule is shape-only. It accepts any non-literal first argument (it would accept `setTimeout(\"a\"+q,0)`), does not observe member-form timers such as `self.setTimeout(x,0)`, and pure constant string timers are caught separately by the scanner's `string timer` rule. The sha256 pin and this byte review are what bind the verdict."
     },
     {
       "rule": "unicode-escape",
@@ -115,7 +115,7 @@
       "detail": "SharedArrayBuffer",
       "count": 5,
       "status": "reviewed-unverified",
-      "justification": "Identifier hits: three `typeof SharedArrayBuffer` feature tests in the `buffer` polyfill, `new SharedArrayBuffer(8*(this._maxWorkers+1))` in CacheManager._getSharedUsageBuffer (guarded by `this._maxWorkers>0` and try/catch), and `new SharedArrayBuffer(4)` in SharedArraySenderStrategy.enableCancellation. Reachability from the extension host is NOT_VERIFIED: the e2e assertion that no shared-array cancellation or cache buffer is created is planned in PR-I2. (The sixth literal hit is error-message text, not an identifier.)"
+      "justification": "Identifier hits: ONE `typeof SharedArrayBuffer` feature test in the `buffer` polyfill (offset 2333) in `\"u\">typeof SharedArrayBuffer&&(...)`, inside which two isInstance checks `z(e,SharedArrayBuffer)` and `z(e.buffer,SharedArrayBuffer)` (offsets 2357 and 2391) only read the name; `new SharedArrayBuffer(8*(this._maxWorkers+1))` in CacheManager._getSharedUsageBuffer (offset 115145; guarded by `this._maxWorkers>0` and try/catch); and `new SharedArrayBuffer(4)` in SharedArraySenderStrategy.enableCancellation (offset 1697839). Reachability from the extension host is NOT_VERIFIED: the e2e assertion that no shared-array cancellation or cache buffer is created is planned in PR-I2. (The sixth literal hit is error-message text, not an identifier.)"
     },
     {
       "rule": "shared-memory-name",
