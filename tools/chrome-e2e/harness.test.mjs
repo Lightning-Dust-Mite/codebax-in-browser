@@ -1,14 +1,17 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BODY, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
+import { ALLOWLIST_PROBES, BODY, isRejectedOutcome, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
 import {
+  classifyAllowlisted,
   classifyProbe,
   classifyUrl,
   decodeShard,
   guardDecision,
   isCspText,
+  matchingCspSignals,
   occurrenceAt,
+  signalNamesDirective,
   summarizeEgress,
 } from "./lib.mjs";
 
@@ -189,4 +192,114 @@ test("parseProbeResult: missing api, timeout and garbage did not run; a blocked 
   assert.equal(r("function", "timeout").ran, false);
   assert.equal(parseProbeResult("harness error: x").ran, false);
   assert.deepEqual(r("function", "threw SecurityError: x"), { ran: true, outcome: "threw SecurityError: x" });
+});
+
+test("an expected-blocked probe that reaches the server is UNEXPECTED_REACH, whatever else was seen", () => {
+  assert.equal(classifyProbe({ expected: "blocked", hits: 1, cspSignals: 3 }), "UNEXPECTED_REACH_OF_ENFORCED_PROBE");
+  assert.equal(
+    classifyProbe({ expected: "blocked", hits: 1, cspSignals: 0, ran: false }),
+    "UNEXPECTED_REACH_OF_ENFORCED_PROBE",
+  );
+  assert.equal(summarizeEgress([{ verdict: "UNEXPECTED_REACH_OF_ENFORCED_PROBE" }]), "UNEXPECTED_REACH");
+});
+
+test("an expected-blocked probe needs a rejection and a CSP signal, except where the block is not a CSP check", () => {
+  const base = { expected: "blocked", hits: 0, ran: true };
+  assert.equal(classifyProbe({ ...base, cspSignals: 1 }), "BLOCKED_WITH_CSP_SIGNAL");
+  assert.equal(classifyProbe({ ...base, cspSignals: 0 }), "BLOCKED_NO_CSP_SIGNAL");
+  assert.equal(classifyProbe({ ...base, cspSignals: 0, requireCspSignal: false }), "BLOCKED_BY_NON_CSP_RULE");
+  assert.equal(classifyProbe({ ...base, cspSignals: 4, rejected: false }), "NOT_REJECTED_IN_WORKER");
+  assert.equal(classifyProbe({ ...base, cspSignals: 1, ran: false }), "PROBE_DID_NOT_RUN");
+});
+
+test("summarizeEgress is clean only when every probe is blocked, and still never a containment claim", () => {
+  const v = (verdict) => ({ verdict });
+  const ok = [v("BLOCKED_WITH_CSP_SIGNAL"), v("BLOCKED_BY_NON_CSP_RULE")];
+  assert.equal(summarizeEgress(ok), "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM");
+  assert.equal(summarizeEgress([...ok, v("BLOCKED_NO_CSP_SIGNAL")]), "BLOCK_NOT_EXPLAINED");
+  assert.equal(summarizeEgress([...ok, v("NOT_REJECTED_IN_WORKER")]), "BLOCK_NOT_EXPLAINED");
+  assert.equal(summarizeEgress([...ok, v("PROBE_DID_NOT_RUN")]), "PROBES_INCOMPLETE");
+  assert.equal(summarizeEgress([...ok, v("LEAK_OBSERVED_GAP")]), "MEASURED_GAP");
+  assert.doesNotMatch(summarizeEgress(ok), /^(CONTAINED|SAFE|PASS)/);
+});
+
+test("every E1 worker probe is expected blocked and names the directives its signal may carry", () => {
+  for (const p of PROBES) {
+    assert.equal(p.expected, "blocked", p.id);
+    assert.ok(Array.isArray(p.directives) && p.directives.length > 0, p.id);
+  }
+  // Only the cross-origin Worker probe is judged without a CSP signal (the same-origin rule throws first; seen on Chrome 158).
+  assert.deepEqual(
+    PROBES.filter((p) => !p.requireCspSignal).map((p) => p.id),
+    ["nested-worker"],
+  );
+  assert.deepEqual(
+    ALLOWLIST_PROBES.map((a) => new URL(a.url).host),
+    ["codeload.github.com", "api.github.com"],
+  );
+});
+
+test("signalNamesDirective counts a signal only when it names an accepted directive", () => {
+  const conn = ["connect-src", "default-src"];
+  const sig = (channel, detail) => ({ channel, phase: "p", targetId: "t", detail });
+  assert.equal(signalNamesDirective(sig("network-blocked-csp", {}), conn), true);
+  assert.equal(signalNamesDirective(sig("audits", { violatedDirective: "connect-src" }), conn), true);
+  assert.equal(signalNamesDirective(sig("audits", { violatedDirective: "script-src" }), conn), false);
+  assert.equal(signalNamesDirective(sig("audits", {}), conn), false);
+  assert.equal(
+    signalNamesDirective(
+      sig("log", {
+        text: "Refused to connect to 'http://127.0.0.1:1/x' because it violates the following Content Security Policy directive: \"default-src 'none'\".",
+      }),
+      conn,
+    ),
+    true,
+  );
+  assert.equal(signalNamesDirective(sig("log", { text: "unrelated message about connect-src" }), conn), false);
+  assert.equal(
+    signalNamesDirective(sig("dom-securitypolicyviolation", { effectiveDirective: "font-src" }), conn),
+    false,
+  );
+  assert.equal(signalNamesDirective(sig("unknown-channel", { violatedDirective: "connect-src" }), conn), false);
+});
+
+test("matchingCspSignals is scoped to one phase and one target", () => {
+  const vs = [
+    { channel: "network-blocked-csp", phase: "a", targetId: "t1", detail: {} },
+    { channel: "network-blocked-csp", phase: "b", targetId: "t1", detail: {} },
+    { channel: "network-blocked-csp", phase: "a", targetId: "t2", detail: {} },
+  ];
+  assert.equal(matchingCspSignals(vs, { phase: "a", targetId: "t1", directives: ["connect-src"] }).length, 1);
+  assert.equal(matchingCspSignals(vs, { phase: "c", targetId: "t1", directives: ["connect-src"] }).length, 0);
+});
+
+test("isRejectedOutcome treats only a success path as not rejected, and never a hang or a missing API", () => {
+  for (const o of ["resolved opaque", "loaded 200", "open", "executed", "worker message", "status 200"])
+    assert.equal(isRejectedOutcome(o), false, o);
+  for (const o of ["timeout", "api missing", "constructed, no event", "harness error: x"])
+    assert.equal(isRejectedOutcome(o), false, o);
+  for (const o of [
+    "rejected TypeError",
+    "error",
+    "closed",
+    "threw SecurityError: x",
+    "error TypeError",
+    "worker error event",
+  ])
+    assert.equal(isRejectedOutcome(o), true, o);
+});
+
+test("classifyAllowlisted: permitted means no CSP block and the resolver failure, anything else is not a pass", () => {
+  const dns = "net::ERR_NAME_NOT_RESOLVED";
+  assert.equal(
+    classifyAllowlisted({ errorText: dns, blockedReason: null, cspSignals: 0 }),
+    "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED",
+  );
+  assert.equal(classifyAllowlisted({ errorText: dns, blockedReason: "csp", cspSignals: 0 }), "UNEXPECTED_CSP_BLOCK");
+  assert.equal(classifyAllowlisted({ errorText: dns, blockedReason: null, cspSignals: 1 }), "UNEXPECTED_CSP_BLOCK");
+  assert.equal(classifyAllowlisted({ errorText: undefined, blockedReason: null, cspSignals: 0 }), "INCONCLUSIVE");
+  assert.equal(
+    classifyAllowlisted({ errorText: "net::ERR_FAILED", blockedReason: null, cspSignals: 0 }),
+    "INCONCLUSIVE",
+  );
 });
