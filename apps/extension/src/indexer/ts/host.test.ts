@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
-import { createSnapshotVfs, LIB_DIR, normalizeSnapshotPath } from "./host";
+import { createSnapshotVfs, globSegment, LIB_DIR, MAX_FILE_BYTES, normalizeSnapshotPath } from "./host";
 
 describe("normalizeSnapshotPath", () => {
   it.each([
@@ -105,5 +105,68 @@ describe("the host drives the compiler without a file system", () => {
     expect(program.getSourceFile("/b.ts")).toBeDefined();
     expect(program.getSemanticDiagnostics()).toEqual([]);
     expect(vfs.accessReport().read.every((p) => p === "/a.ts" || p === "/b.ts" || p.startsWith(LIB_DIR))).toBe(true);
+  });
+});
+
+describe("hostile patterns and inputs", () => {
+  const many = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`a/b/c/d/e/f${i}.ts`, ""]));
+  const vfs = createSnapshotVfs(snapshotOf(many), new Map());
+  const timed = (fn: () => unknown): number => {
+    const t = performance.now();
+    fn();
+    return performance.now() - t;
+  };
+
+  it("matches 12 consecutive `**` plus a literal that never matches in well under 100 ms (include)", () => {
+    const include = `${"**/".repeat(12)}nomatch.ts`;
+    let out: readonly string[] = ["x"];
+    expect(timed(() => (out = vfs.parseHost.readDirectory("/", [".ts"], undefined, [include])))).toBeLessThan(100);
+    expect(out).toEqual([]);
+  });
+  it("does the same for an exclude (prefix matching)", () => {
+    const exclude = `${"**/".repeat(12)}nomatch`;
+    let out: readonly string[] = [];
+    expect(timed(() => (out = vfs.parseHost.readDirectory("/", [".ts"], [exclude], ["**/*"])))).toBeLessThan(100);
+    expect(out).toHaveLength(300);
+  });
+  it("globs a 200-character segment with 8 stars in linear time", () => {
+    const pattern = `${"a*".repeat(8)}b`;
+    const text = "a".repeat(200);
+    expect(timed(() => expect(globSegment(pattern, text)).toBe(false))).toBeLessThan(20);
+    expect(globSegment("a*b?d", "aXXbcd")).toBe(true);
+    expect(globSegment("*.ts", "x.ts")).toBe(true);
+    expect(globSegment("*.ts", "x.tsx")).toBe(false);
+  });
+  it("refuses patterns beyond the limits (counted, nothing matched) instead of evaluating them", () => {
+    const v = createSnapshotVfs(snapshotOf({ "a.ts": "" }), new Map());
+    expect(v.parseHost.readDirectory("/", [".ts"], undefined, [`${"a/".repeat(100)}*`])).toEqual([]);
+    expect(v.parseHost.readDirectory("/", [".ts"], undefined, [`${"a".repeat(2000)}`])).toEqual([]);
+    expect(
+      v.parseHost.readDirectory(
+        "/",
+        [".ts"],
+        undefined,
+        Array.from({ length: 300 }, () => "*"),
+      ),
+    ).toEqual([]);
+    expect(v.patternLimitHits()).toBe(3);
+  });
+  it("stops enumerating when asked to", () => {
+    const v = createSnapshotVfs(
+      snapshotOf(Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`f${i}.ts`, ""]))),
+      new Map(),
+      () => true,
+    );
+    expect(v.parseHost.readDirectory("/", [".ts"], undefined, ["**/*"])).toEqual([]);
+  });
+  it("refuses a file above the size cap and reports it", () => {
+    const v = createSnapshotVfs(new Map([["big.ts", new Uint8Array(MAX_FILE_BYTES + 1)]]), new Map());
+    expect(v.compilerHost.readFile("/big.ts")).toBeUndefined();
+    expect(v.refused().tooLarge.has("big.ts")).toBe(true);
+  });
+  it("turns a parser exception into an undefined source file", () => {
+    const v = createSnapshotVfs(snapshotOf({ "deep.ts": `${"(".repeat(200000)}1${")".repeat(200000)};` }), new Map());
+    expect(v.compilerHost.getSourceFile("/deep.ts", ts.ScriptTarget.ES2022)).toBeUndefined();
+    expect(v.refused().parseError.has("deep.ts")).toBe(true);
   });
 });

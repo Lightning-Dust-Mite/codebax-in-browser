@@ -78,6 +78,6 @@ describe("parity with tests/fixtures/semantic/ts labels", () => {
   });
   it("skips no fixture file and abstains on no import in the fixtures", () => {
     expect(coverage.files.skipped).toBe(0);
-    expect(coverage.occurrences.abstainedByReason["unresolved-module"] ?? 0).toBe(0);
+    expect(coverage.occurrences.abstainedByReason["unresolved-alias"] ?? 0).toBe(0);
   });
 });

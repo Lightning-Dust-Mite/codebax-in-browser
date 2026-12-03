@@ -122,7 +122,7 @@ describe("abstention and external", () => {
     expect(r.at("a.ts", 3, "debounce")).toEqual({ kind: "abstain" });
     expect(r.at("a.ts", 2, "def")).toEqual({ kind: "abstain" });
     expect(r.at("a.ts", 4, "def")).toEqual({ kind: "abstain" });
-    expect(r.coverage.occurrences.abstainedByReason["unresolved-module"]).toBe(4);
+    expect(r.coverage.occurrences.abstainedByReason["unresolved-alias"]).toBe(4);
     expect(r.coverage.unresolvedSpecifiers).toEqual({ package: 1, relative: 1, paths: 0 });
   });
   it("never guesses by lexical name: a member of `any` named like another symbol abstains", () => {
@@ -304,5 +304,27 @@ describe("cancellation", () => {
       cancel: { isCancellationRequested: () => false },
     });
     expect(out.status).toBe("complete");
+  });
+});
+
+describe("hostile inputs do not abort the job", () => {
+  it("skips a file the parser cannot handle and indexes the rest", () => {
+    const files = { "ok.ts": "export const a = 1;\n", "deep.ts": `${"(".repeat(200000)}1${")".repeat(200000)};` };
+    const r = run(files);
+    expect([...r.shards.keys()]).toEqual(["ok.ts"]);
+    expect(r.coverage.files.skippedByReason).toEqual({ "parse-error": 1 });
+  });
+  it("skips a file above the size cap with its own reason", () => {
+    const files = snapshotOf({ "ok.ts": "export const a = 1;\n" });
+    files.set("big.ts", new Uint8Array(5 * 1024 * 1024));
+    const out = indexSnapshot(files, { libFiles, inferredLib: SMALL_LIB });
+    expect(out.coverage.files.skippedByReason).toEqual({ "too-large": 1 });
+  });
+  it("reports the limits block", () => {
+    expect(run({ "a.ts": "export {};\n" }).coverage.limits).toEqual({
+      configsDropped: 0,
+      programsDropped: 0,
+      programsFailed: 0,
+    });
   });
 });

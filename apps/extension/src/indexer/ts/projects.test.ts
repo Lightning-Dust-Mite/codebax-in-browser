@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs } from "./host";
-import { planProjects } from "./projects";
+import { MAX_CONFIGS, planProjects } from "./projects";
 
 const plan = (files: Record<string, string>) => planProjects(createSnapshotVfs(snapshotOf(files), loadLibFiles()));
 
@@ -92,5 +92,21 @@ describe("planProjects", () => {
     expect(c?.options.types).toEqual([]);
     expect(c?.options.typeRoots).toEqual([]);
     expect(c?.options.plugins).toBeUndefined();
+  });
+});
+
+describe("limits", () => {
+  it("marks a config partial with pattern-limit when its include is too long", () => {
+    const c = plan({ "tsconfig.json": JSON.stringify({ include: ["a".repeat(2000)] }), "a.ts": "" }).configs[0];
+    expect(c?.partial).toBe(true);
+    expect(c?.partialReasons).toContain("pattern-limit");
+    expect(c?.rootNames).toEqual([]);
+  });
+  it("parses at most MAX_CONFIGS configs and counts the rest", () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < MAX_CONFIGS + 5; i++) files[`p${i}/tsconfig.json`] = "{}";
+    const p = plan(files);
+    expect(p.configs).toHaveLength(MAX_CONFIGS);
+    expect(p.configsDropped).toBe(5);
   });
 });
