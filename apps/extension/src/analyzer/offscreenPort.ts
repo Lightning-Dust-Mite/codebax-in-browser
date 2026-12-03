@@ -18,7 +18,7 @@ export function createOffscreenPort(opts: { runtime: RuntimeLike }): RuntimePort
     poison: "analyze",
     validateOut: (m) => {
       const p = parseOffscreenToSw(m);
-      return p.ok ? { id: p.value.id, type: p.value.type } : null;
+      return p.ok ? wrap(p.value) : null;
     },
   });
   return {

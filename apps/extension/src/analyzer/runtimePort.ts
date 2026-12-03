@@ -4,8 +4,8 @@
 // Inbound: the sender is checked FIRST (reusing the #100 predicates), before anything is parsed or allocated; unframed protocol
 // messages go to the subscribers, wire frames go to the assembler. No timer and no work exists until something is sent or received.
 
-import { type AnalyzerPort, CHANNEL, type MessageSender } from "./protocol";
-import { createAssembler, encodeMessage, WIRE_CHANNEL } from "./wire";
+import { type AnalyzerPort, CHANNEL, type MessageSender, WIRE_CHANNEL } from "./protocol";
+import { createAssembler, encodeMessage } from "./wire";
 
 /** Paths of the two extension documents, relative to the extension root (WXT build output). */
 export const OFFSCREEN_PATH = "offscreen.html";
@@ -33,8 +33,8 @@ export type RuntimePortOptions = {
   acceptSender: (sender: MessageSender) => boolean;
   /** Protocol type the other side's parser rejects, used to fail an interrupted message closed. */
   poison: "analyze" | "result";
-  /** The id and type of a valid outgoing message, or null (it is then not sent). */
-  validateOut: (message: unknown) => { id: string; type: string } | null;
+  /** The validated COPY of an outgoing message (envelope included), or null (it is then not sent). Only the copy is encoded. */
+  validateOut: (message: unknown) => (Record<string, unknown> & { id: string }) | null;
 };
 
 export interface RuntimePort extends AnalyzerPort {
@@ -75,12 +75,12 @@ export function createRuntimePort(o: RuntimePortOptions): RuntimePort {
 
   return {
     async send(message) {
-      const v = o.validateOut(message);
+      const v = o.validateOut(message); // a getter on `message` cannot differ between this check and the encoding below
       if (v === null) throw new Error("refusing to send an invalid analyzer message");
       const state = { aborted: false };
       sending.set(v.id, state);
       try {
-        for (const frame of encodeMessage(message as Record<string, unknown>)) {
+        for (const frame of encodeMessage(v)) {
           if (state.aborted) return;
           await o.runtime.sendMessage(frame);
         }

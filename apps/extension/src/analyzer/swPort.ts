@@ -1,10 +1,13 @@
 // Service-worker side of the runtime transport (CIB-28): an AnalyzerPort for the #100 client over chrome.runtime. Requests are
 // validated by the protocol parser before anything is sent; an `analyze` first takes a lease on the offscreen document (it is
 // created if absent) and the lease is dropped when the offscreen side answers with a terminal message, when the send fails, or
-// when the lifecycle is recycled. Replies are accepted only from this extension's own offscreen document (#100 predicate).
+// when the lifecycle is recycled. WIRING REQUIREMENTS (follow-up, not wired in this PR): the SW must pass a stable payload
+// reference per snapshot (the client's duplicate check compares distinct buffers only up to SAME_FILES_COMPARE_BUDGET, 4 MiB), and
+// the client's `forceRelease` must be `() => void lifecycle.recycle()`, or a cancelled job that never releases keeps the document.
+// Replies are accepted only from this extension's own offscreen document (#100 predicate).
 
 import type { Lease, LeaseSource } from "./offscreenLifecycle";
-import { parseSwToOffscreen, peekId, senderIsOffscreen } from "./protocol";
+import { parseSwToOffscreen, peekId, senderIsOffscreen, wrap } from "./protocol";
 import { createRuntimePort, OFFSCREEN_PATH, type RuntimeLike, type RuntimePort } from "./runtimePort";
 
 export type SwPortOptions = { runtime: RuntimeLike; offscreen: LeaseSource };
@@ -24,7 +27,7 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
     poison: "result",
     validateOut: (m) => {
       const p = parseSwToOffscreen(m);
-      return p.ok ? { id: p.value.id, type: p.value.type } : null;
+      return p.ok ? wrap(p.value) : null;
     },
   });
   const release = (id: string): void => {
@@ -41,12 +44,12 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
       const { id } = p.value;
       if (p.value.type === "cancel") {
         core.abort(id);
-        return core.send(message);
+        return core.send(wrap(p.value));
       }
       release(id);
       leases.set(id, await opts.offscreen.acquire());
       try {
-        await core.send(message);
+        await core.send(wrap(p.value)); // the validated copy, never the caller's object
       } catch (e) {
         release(id);
         throw e;
