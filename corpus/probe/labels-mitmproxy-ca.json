@@ -1,0 +1,47 @@
+{
+ "format": "corpus-heldout-labels/1",
+ "language": "Python",
+ "purpose": "CIB-21 follow-up probe, 3 queries: the heldout token 'ca' (test_certs.py, no panel in run 47158233326 x4) repeated beside a longer local variable and a parameter from the same function. Not a heldout set and never scored.",
+ "labelled_by": "hand-read from the pinned source by the author agent; positions are 0-based code points",
+ "symbols": [
+  {
+   "packet_id": "q1-ca-repeat",
+   "token_class": "local variable (short name)",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "def": {
+    "file": "test/mitmproxy/test_certs.py",
+    "line": 77,
+    "col_cp": 8,
+    "token": "ca"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "q2-cert-local",
+   "token_class": "local variable",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "def": {
+    "file": "test/mitmproxy/test_certs.py",
+    "line": 70,
+    "col_cp": 8,
+    "token": "cert"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "q3-tmp_path-param",
+   "token_class": "parameter",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "def": {
+    "file": "test/mitmproxy/test_certs.py",
+    "line": 69,
+    "col_cp": 37,
+    "token": "tmp_path"
+   },
+   "labels": {}
+  }
+ ]
+}
