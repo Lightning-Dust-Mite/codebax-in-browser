@@ -1,7 +1,16 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyUrl, decodeShard, guardDecision, isCspText, occurrenceAt } from "./lib.mjs";
+import { PROBES, probeSource } from "./egress.mjs";
+import {
+  classifyProbe,
+  classifyUrl,
+  decodeShard,
+  guardDecision,
+  isCspText,
+  occurrenceAt,
+  summarizeEgress,
+} from "./lib.mjs";
 
 const ctx = { extensionId: "abcdefghijklmnopabcdefghijklmnop", fixtureOrigin: "http://127.0.0.1:4555" };
 
@@ -102,4 +111,33 @@ test("guardDecision enforces on a dispatch with base_ref and fails without one",
   );
   assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "feat", unchanged: false }).ok, false);
   assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "", unchanged: true }).ok, false);
+});
+
+test("classifyProbe judges by server hits, not by failure", () => {
+  assert.equal(classifyProbe({ expected: "gap", hits: 1, cspSignals: 0 }), "LEAK_OBSERVED_GAP");
+  assert.equal(classifyProbe({ expected: "gap", hits: 2, cspSignals: 3 }), "LEAK_OBSERVED_GAP");
+  assert.equal(classifyProbe({ expected: "enforced", hits: 1, cspSignals: 0 }), "UNEXPECTED_REACH_OF_ENFORCED_PROBE");
+  assert.equal(classifyProbe({ expected: "gap", hits: 0, cspSignals: 1 }), "NOT_REACHED_WITH_CSP_SIGNAL");
+  assert.equal(classifyProbe({ expected: "enforced", hits: 0, cspSignals: 0 }), "NOT_REACHED_NO_SIGNAL");
+});
+
+test("summarizeEgress never reports containment and ranks unexpected reach above a gap", () => {
+  const v = (verdict) => ({ verdict });
+  assert.equal(summarizeEgress([v("LEAK_OBSERVED_GAP"), v("NOT_REACHED_NO_SIGNAL")]), "MEASURED_GAP");
+  assert.equal(summarizeEgress([v("LEAK_OBSERVED_GAP"), v("UNEXPECTED_REACH_OF_ENFORCED_PROBE")]), "UNEXPECTED_REACH");
+  assert.equal(summarizeEgress([v("NOT_REACHED_WITH_CSP_SIGNAL")]), "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM");
+});
+
+test("every probe has a distinct path and builds a syntactically valid source for its URL", () => {
+  assert.equal(new Set(PROBES.map((p) => p.path)).size, PROBES.length);
+  assert.deepEqual(
+    PROBES.map((p) => p.id),
+    ["fetch", "xhr", "websocket", "eventsource", "fontface", "importscripts", "nested-worker"],
+  );
+  for (const p of PROBES) {
+    const url = `${p.ws ? "ws" : "http"}://127.0.0.1:1${p.path}`;
+    const src = probeSource(p, url);
+    assert.ok(src.includes(JSON.stringify(url)));
+    assert.doesNotThrow(() => new Function(`return ${src}`));
+  }
 });
