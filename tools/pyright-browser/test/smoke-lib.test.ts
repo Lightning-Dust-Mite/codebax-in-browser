@@ -10,6 +10,7 @@ import {
   type LabelSymbol,
   labelColumn,
   type ProbeName,
+  parseSmokeArgs,
   planContainment,
   prepareOutDir,
   readJsonCapped,
@@ -114,5 +115,42 @@ describe("readJsonCapped", () => {
     fs.writeFileSync(f, '{"a":1}');
     expect(readJsonCapped(f, 100)).toEqual({ a: 1 });
     expect(() => readJsonCapped(f, 3)).toThrow(/over the 3 byte cap/);
+  });
+});
+
+describe("parseSmokeArgs", () => {
+  it("accepts the known value options", () => {
+    expect(parseSmokeArgs(["--bundle", "b", "--out", "o"])).toEqual(
+      new Map([
+        ["--bundle", "b"],
+        ["--out", "o"],
+      ]),
+    );
+  });
+  it("rejects unknown options, stray tokens, missing and repeated values", () => {
+    expect(() => parseSmokeArgs(["--unsafe-no-net-sandbox"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["--bundle", "b", "--unsafe-no-net-sandbox"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["stray"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["--bundle"])).toThrow(/needs a value/);
+    expect(() => parseSmokeArgs(["--bundle", "--out"])).toThrow(/needs a value/);
+    expect(() => parseSmokeArgs(["--bundle", "a", "--bundle", "b"])).toThrow(/given twice/);
+  });
+});
+
+describe("fail-closed source shape (no override)", () => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const read = (f: string): string => fs.readFileSync(path.join(here, "../src", f), "utf8");
+  it("has no unsafe flag, parameter or containment mode in the harness", () => {
+    for (const f of ["node-smoke.ts", "smoke-lib.ts"]) {
+      const code = read(f)
+        .split("\n")
+        .filter((l) => !l.trim().startsWith("//") && !l.trim().startsWith("*") && !l.trim().startsWith("/**"))
+        .join("\n");
+      expect(code, f).not.toMatch(/unsafe/i);
+    }
+    expect(planContainment.length).toBe(2);
+  });
+  it("parses argv only through the strict parser", () => {
+    expect(read("node-smoke.ts")).not.toMatch(/argv\.(includes|indexOf)/);
   });
 });
