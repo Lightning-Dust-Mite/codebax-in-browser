@@ -166,6 +166,7 @@ async function main(): Promise<number> {
     // 5. run the bundle in the isolated child
     const [cmd, args] = wrap([
       node,
+      "--experimental-vm-modules", // required so the guest dynamic-import hook is honoured (the hook only rejects); see smoke-probes.ts
       "--permission",
       `--allow-fs-read=${work}`,
       `--allow-fs-write=${work}`,

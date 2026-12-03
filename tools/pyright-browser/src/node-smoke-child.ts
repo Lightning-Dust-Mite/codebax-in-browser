@@ -8,8 +8,14 @@
 // "undefined" (a guest-realm Function) before the bundle is evaluated. Nothing here is browser evidence.
 import fs from "node:fs";
 import net from "node:net";
-import vm from "node:vm";
-import { ESCAPE_PROBE_SOURCE, RECURSION_PROBE_SOURCE } from "./smoke-probes.ts";
+import {
+  createGuestContext,
+  ESCAPE_PROBE_SOURCE,
+  RECURSION_PROBE_SOURCE,
+  runGuest,
+  runSweep,
+  sweepFailures,
+} from "./smoke-probes.ts";
 
 const work = process.argv[2];
 if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-smoke-child.ts <absolute work dir>");
@@ -125,22 +131,20 @@ const SHIM_SOURCE = `(function () {
   };
 })`;
 
-// A null-prototype sandbox: with `{}` the guest global inherits the HOST Object.prototype, and `globalThis.constructor.constructor("return process")()`
-// is the classic vm escape (the probe below caught exactly that).
-const context = vm.createContext(Object.create(null));
-const shim = (
-  vm.runInContext(SHIM_SOURCE, context, { filename: "shim.js" }) as () => {
+const context = createGuestContext();
+const shim = runGuest<
+  () => {
     reset(): void;
     drain(): number;
     report(): string;
   }
-)();
-const guestEval = <T>(src: string): T => vm.runInContext(src, context, { filename: "probe.js" }) as T;
+>(context, SHIM_SOURCE, "shim.js")();
+const guestEval = <T>(src: string): T => runGuest<T>(context, src, "probe.js");
 
 const recursionProbe = (names: string[]): { bad: string[]; caught: Record<string, number> } => {
-  const fns = guestEval<(names: string[]) => unknown>(
-    `((names) => names.map((n) => { const parts = n.split("."); const owner = parts.slice(0, -1).reduce((o, k) => o[k], globalThis); const fn = parts.reduce((o, k) => o[k], globalThis); return [n, (...a) => fn.apply(owner, a)]; }))`,
-  )(names);
+  const fns = guestEval<(namesJson: string) => unknown>(
+    `((namesJson) => JSON.parse(namesJson).map((n) => { const parts = n.split("."); const owner = parts.slice(0, -1).reduce((o, k) => o[k], globalThis); const fn = parts.reduce((o, k) => o[k], globalThis); return [n, (...a) => fn.apply(owner, a)]; }))`,
+  )(JSON.stringify(names));
   return JSON.parse(guestEval<(f: unknown) => string>(RECURSION_PROBE_SOURCE)(fns)) as {
     bad: string[];
     caught: Record<string, number>;
@@ -149,10 +153,10 @@ const recursionProbe = (names: string[]): { bad: string[]; caught: Record<string
 
 const probeGlobals = (names: string[]): Record<string, string> => {
   const probe = guestEval<(v: unknown) => string>(ESCAPE_PROBE_SOURCE);
-  const list = guestEval<(names: string[]) => unknown>(
-    `((names) => names.map((n) => [n, n.split(".").reduce((o, k) => o[k], globalThis)]))`,
-  )(names);
-  return JSON.parse(probe(list)) as Record<string, string>;
+  const holder = guestEval<(namesJson: string) => unknown>(
+    `((namesJson) => { const h = {}; for (const n of JSON.parse(namesJson)) h[n] = n.split(".").reduce((o, k) => o[k], globalThis); return h; })`,
+  )(JSON.stringify(names));
+  return JSON.parse(probe(holder)) as Record<string, string>;
 };
 
 type UriLike = { getPath(): string; resolvePaths(...p: string[]): UriLike };
@@ -259,10 +263,22 @@ if (recursion.bad.length > 0 || !exercised) {
   finish(3);
 }
 
+// Enumerated sweep of error- and rejection-producing constructs (dynamic import with each specifier kind, bad syntax, bad regexps, allocation errors,
+// proxies, thenables, species/toPrimitive, WebAssembly, Intl, stack-trace callsites, ...). Any value whose constructor chain leaves the guest realm, or any
+// required route that was not exercised, aborts before the bundle is evaluated.
+const sweepBefore = await runSweep(context);
+result.sweepBeforeBundle = sweepBefore;
+shim.reset();
+const sweepProblems = sweepFailures(sweepBefore);
+if (sweepProblems.length > 0) {
+  errors.push(`sweep failed before the bundle: ${sweepProblems.join("; ")}; the bundle was NOT evaluated`);
+  finish(3);
+}
+
 try {
-  vm.runInContext(fs.readFileSync(`${work}/typeshed-stdlib.js`, "utf8"), context, { filename: "typeshed-stdlib.js" });
+  runGuest(context, fs.readFileSync(`${work}/typeshed-stdlib.js`, "utf8"), "typeshed-stdlib.js");
   phases.loadStdlibMs = ms();
-  vm.runInContext(fs.readFileSync(`${work}/codebaxEngine.js`, "utf8"), context, { filename: "codebaxEngine.js" });
+  runGuest(context, fs.readFileSync(`${work}/codebaxEngine.js`, "utf8"), "codebaxEngine.js");
   phases.loadEngineMs = ms();
   bundleLoaded = true;
   const lib = guestEval<{ createCodebaxEngine?: (i: unknown) => Engine } | undefined>("globalThis.codebaxEngine");
@@ -281,16 +297,17 @@ try {
   phases.createEngineMs = ms();
   const program = engine.program;
 
-  const objectProbe = JSON.parse(
-    guestEval<(v: [string, unknown][]) => string>(ESCAPE_PROBE_SOURCE)([
-      ["engineLib", lib],
-      ["createCodebaxEngine", lib.createCodebaxEngine],
-      ["input", input],
-      ["engine", engine],
-      ["engine.program", program],
-      ["program.fileSystem", program.fileSystem],
-    ]),
-  ) as Record<string, string>;
+  const holder = guestEval<Record<string, unknown>>("({})");
+  holder.engineLib = lib;
+  holder.createCodebaxEngine = lib.createCodebaxEngine;
+  holder.input = input;
+  holder.engine = engine;
+  holder["engine.program"] = program;
+  holder["program.fileSystem"] = program.fileSystem;
+  const objectProbe = JSON.parse(guestEval<(h: unknown) => string>(ESCAPE_PROBE_SOURCE)(holder)) as Record<
+    string,
+    string
+  >;
   result.escapeProbeAfterBundle = objectProbe;
   if (Object.values(objectProbe).some((v) => v !== "undefined"))
     throw new Error("escape probe failed after the bundle was evaluated");
@@ -309,6 +326,12 @@ try {
     !["engine fs.existsSync", "engine fs.readFileSync"].every((n) => (fsRecursion.caught[n] ?? 0) > 0)
   )
     throw new Error("recursion probe through the engine file system failed");
+
+  // The bundle has now run: repeat the sweep to catch builtins it may have replaced (a hostile bundle has already had its chance at load time).
+  const sweepAfter = await runSweep(context);
+  result.sweepAfterBundle = sweepAfter;
+  const sweepAfterProblems = sweepFailures(sweepAfter);
+  if (sweepAfterProblems.length > 0) throw new Error(`sweep failed after the bundle: ${sweepAfterProblems.join("; ")}`);
 
   // Guest-side instrumentation of the engine's own file system (the object the import resolver and checker call).
   const fsys = program.fileSystem;
