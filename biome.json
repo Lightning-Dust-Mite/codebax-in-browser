@@ -4,6 +4,7 @@
     "includes": [
       "apps/**",
       "tools/bench/**",
+      "tools/pyright-browser/**",
       "tools/scorer/**",
       "!**/.output",
       "!**/.wxt",

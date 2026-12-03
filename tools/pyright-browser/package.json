@@ -1,0 +1,17 @@
+{
+  "name": "@codebax/pyright-browser",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Scripted build of the pinned Pyright browser bundle and its CSP/network inspector. Never imported by the extension runtime.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:pyright": "node src/build.ts",
+    "inspect": "node src/inspect-cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1"
+  }
+}
