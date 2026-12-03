@@ -601,11 +601,14 @@ def _admission_dir(campaign_dir: Path, cond: str) -> Path:
 
 
 def _check_ids(cond: str, job_id: str | None = None) -> None:
-    for name, limit in ((cond, MAX_COND_LEN), (job_id, MAX_JOB_ID_LEN)):
+    for name, limit, is_cond in ((cond, MAX_COND_LEN, True), (job_id, MAX_JOB_ID_LEN, False)):
         if name is None:
             continue
         if not SAFE_ID.fullmatch(name):
             raise ValueError(f"unsafe id {name!r}")
+        if is_cond and name != name.lower():
+            # macOS file systems are case-insensitive: `Light` and `light` would share one directory and one watch.lock
+            raise ValueError(f"condition id {name!r} must be lower case")
         if len(name) > limit:
             raise ValueError(f"id too long ({len(name)} > {limit}): {name[:20]!r}...")
 
