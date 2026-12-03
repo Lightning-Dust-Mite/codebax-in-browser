@@ -1,0 +1,254 @@
+{
+ "harness": "run_v1.mjs",
+ "variant": "A",
+ "clicks": 30,
+ "idle_s": 40,
+ "throttle": 4,
+ "headed": false,
+ "url": "https://github.com/pallets-eco/blinker/blob/c3364059663df1ddce32799d6b1922af89a345f6/src/blinker/base.py",
+ "runs": [
+  {
+   "i": 1,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 342.5,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 2,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 277.5,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 3,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 199.2,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 4,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 232.6,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 5,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 214.5,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 6,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 198.1,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 7,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 32.2,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 8,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 215.3,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 9,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 213.4,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 10,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 182,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 11,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 262.8,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 12,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 214.8,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 13,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 279.9,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 14,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 201.7,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 15,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 196,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 16,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 245.8,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 17,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 199.7,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 18,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 199.9,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 19,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 182.3,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 20,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 46.3,
+   "variant": "A",
+   "sw_woke": false
+  },
+  {
+   "i": 21,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 248.4,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 22,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 183.9,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 23,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 280.9,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 24,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 231.1,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 25,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 214.9,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 26,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 215.5,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 27,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 265.7,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 28,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 225.8,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 29,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 248.2,
+   "variant": "A",
+   "sw_woke": true
+  },
+  {
+   "i": 30,
+   "word": "NamedSignal",
+   "hit": 464,
+   "ms": 221.5,
+   "variant": "A",
+   "sw_woke": true
+  }
+ ],
+ "notes": [
+  "content script ready; page title: blinker/src/blinker/base.py at c3364059663df1ddce32799d6b1922af89a345f6 · pallets-eco/blinker · GitHub"
+ ]
+}
