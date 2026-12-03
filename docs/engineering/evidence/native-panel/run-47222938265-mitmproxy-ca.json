@@ -1,0 +1,76 @@
+{
+ "format": "native-panel-evidence/1",
+ "source": "github.com blob pages, public, no login",
+ "language": "Python",
+ "startedAt": "2026-12-03T22:59:06.179Z",
+ "limits": {
+  "maxPackets": 3,
+  "maxQueries": 3,
+  "delayMs": 4000,
+  "deadlineMs": 5100000,
+  "usesPerPacket": 3
+ },
+ "planned": 3,
+ "aborted": null,
+ "chrome": {
+  "binary": "chrome",
+  "noSandbox": false,
+  "product": "Chrome/158.0.8127.107",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+ },
+ "finishedAt": "2026-12-03T22:59:43.348Z",
+ "counts": {
+  "no-panel": 1,
+  "panel": 2
+ },
+ "queries": [
+  {
+   "packet_id": "q1-ca-repeat",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "id": "q1-ca-repeat#refs",
+   "kind": "refs",
+   "file": "test/mitmproxy/test_certs.py",
+   "line": 77,
+   "col_cp": 8,
+   "token": "ca",
+   "url": "https://github.com/mitmproxy/mitmproxy/blob/046618526875cad96d23043bef78b3ffd422b033/test/mitmproxy/test_certs.py#L77",
+   "httpStatus": 200,
+   "panelText": null,
+   "status": "no-panel",
+   "ms": 9305
+  },
+  {
+   "packet_id": "q2-cert-local",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "id": "q2-cert-local#refs",
+   "kind": "refs",
+   "file": "test/mitmproxy/test_certs.py",
+   "line": 70,
+   "col_cp": 8,
+   "token": "cert",
+   "url": "https://github.com/mitmproxy/mitmproxy/blob/046618526875cad96d23043bef78b3ffd422b033/test/mitmproxy/test_certs.py#L70",
+   "httpStatus": 200,
+   "panelText": "All symbols\n‎cert‎\n16 ReferencesSearch\n‎In this file‎\n67\n        assert tstore.get_cert(None, []).cert.cn is None\n70\n        cert = Path(tdata.path(\"mitmproxy/data/confdir/mitmproxy-ca.pem\")).read_bytes()\n71\n        (tmp_path / \"mitmproxy-ca.pem\").write_bytes(cert)\n76\n        (tmp_path / \"mitmproxy-ca.pem\").write_bytes(2 * cert)\n91\n        assert x509.DNSName(\"*.baz.com\") in entry.cert.altnames\n203\n        cert = (\n217\n        return key, cert\n220\n        # RFC 5280 §4.2.1.2: a child cert's AKI keyIdentifier MUST be byte-equal\n224\n        # CA used a different method, e.g. cert-manager >=1.18 / Go >=1.25\n360\n        cert = certs.Cert.from_pem(pem)\nShow more\nSearch for this symbol",
+   "status": "panel",
+   "ms": 8803
+  },
+  {
+   "packet_id": "q3-tmp_path-param",
+   "repo": "mitmproxy/mitmproxy",
+   "sha": "046618526875cad96d23043bef78b3ffd422b033",
+   "id": "q3-tmp_path-param#refs",
+   "kind": "refs",
+   "file": "test/mitmproxy/test_certs.py",
+   "line": 69,
+   "col_cp": 37,
+   "token": "tmp_path",
+   "url": "https://github.com/mitmproxy/mitmproxy/blob/046618526875cad96d23043bef78b3ffd422b033/test/mitmproxy/test_certs.py#L69",
+   "httpStatus": 200,
+   "panelText": "All symbols\n‎tmp_path‎\n8 ReferencesSearch\n‎In this file‎\n69\n    def test_chain_file(self, tdata, tmp_path):\n71\n        (tmp_path / \"mitmproxy-ca.pem\").write_bytes(cert)\n72\n        ca = certs.CertStore.from_store(tmp_path, \"mitmproxy\", 2048)\n76\n        (tmp_path / \"mitmproxy-ca.pem\").write_bytes(2 * cert)\n77\n        ca = certs.CertStore.from_store(tmp_path, \"mitmproxy\", 2048)\n78\n        assert ca.default_chain_file == (tmp_path / \"mitmproxy-ca.pem\")\n116\n    def test_create_dhparams(self, tmp_path):\n117\n        filename = tmp_path / \"dhparam.pem\"\nSearch for this symbol",
+   "status": "panel",
+   "ms": 8737
+  }
+ ]
+}
