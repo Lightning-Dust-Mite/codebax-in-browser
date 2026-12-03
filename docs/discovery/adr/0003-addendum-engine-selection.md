@@ -21,3 +21,5 @@ Engine pin/version and build configuration are routine delegated decisions; this
 - Every NOT_RUN / NOT_VERIFIED item keeps its status.
 
 Open (DEFERRED until the scripted source build exists): vendoring, build reproducibility, browser-worker memory/latency/accuracy measurements (NOT_RUN: heavy admission refused).
+
+Pointer (CIB-29, Proposed, see `0010-python-analyzer-worker.md`): the vendoring item above stays DEFERRED and ADR-0010 proposes not to vendor. The engine is built in CI (`pyright-overlay-build`), pinned by sha256 and size in a committed lock `apps/extension/py-engine.lock.json`, and copied into the extension build only when explicitly requested and hash-checked; an engine-less build reports NOT_INCLUDED, never PASS. Nothing in ADR-0010 is implemented yet.
