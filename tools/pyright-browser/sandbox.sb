@@ -1,0 +1,22 @@
+;; macOS sandbox-exec profile for the FIRST REAL RUN of build.ts (CIB-22). Documented in docs/discovery/py-engine/BUILD-1.1.415.md.
+;; Usage (all -D values are absolute, symlink-resolved paths):
+;;   sandbox-exec -D HOME_DIR=<HOME> -D NODE_PREFIX=<node install dir> -D TOOL_DIR=<repo>/tools/pyright-browser \
+;;     -D SCRATCH=<new scratch dir> -D OUT=<repo>/tools/pyright-browser/out -f sandbox.sb node src/build.ts --run --audit ...
+;; Policy: everything allowed by default (system libraries, network for git clone and npm ci), then
+;;   - file contents and directory listings under the user's home are DENIED (stat only is allowed) except node's install dir, the tool dir (read-only) and the scratch and out dirs;
+;;   - writes anywhere are DENIED except scratch, out and the null/tty devices.
+;; Later rules win. Network is NOT restricted (limitation: cannot host-filter github.com and the npm registry with this profile).
+(version 1)
+(allow default)
+(deny file-read* (subpath (param "HOME_DIR")))
+(allow file-read* (literal (param "HOME_DIR")))
+;; stat/realpath of ancestors is needed by node (lstat on each path component); metadata only, no contents or directory listings.
+(allow file-read-metadata)
+(allow file-read* (subpath (param "NODE_PREFIX")))
+(allow file-read* (subpath (param "TOOL_DIR")))
+(allow file-read* (subpath (param "SCRATCH")))
+(allow file-read* (subpath (param "OUT")))
+(deny file-write*)
+(allow file-write* (subpath (param "SCRATCH")))
+(allow file-write* (subpath (param "OUT")))
+(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
