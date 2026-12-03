@@ -10,6 +10,7 @@ import {
   type LabelSymbol,
   labelColumn,
   type ProbeName,
+  parseSmokeArgs,
   planContainment,
   prepareOutDir,
   readJsonCapped,
@@ -73,12 +74,12 @@ describe("prepareOutDir", () => {
 
 describe("planContainment", () => {
   it("uses the sandbox on darwin when sandbox-exec exists", () => {
-    expect(planContainment("darwin", true, false)).toEqual({ mode: "sandbox" });
+    expect(planContainment("darwin", true)).toEqual({ mode: "sandbox" });
   });
-  it("fails closed without a network sandbox unless the unsafe flag is passed", () => {
-    expect(() => planContainment("linux", false, false)).toThrow(/refusing to run/);
-    expect(() => planContainment("darwin", false, false)).toThrow(/refusing to run/);
-    expect(planContainment("linux", false, true)).toEqual({ mode: "unsafe-no-net-sandbox" });
+  it("fails closed without a network sandbox and offers no override", () => {
+    expect(() => planContainment("linux", false)).toThrow(/refusing to run/);
+    expect(() => planContainment("darwin", false)).toThrow(/refusing to run/);
+    expect(() => planContainment("linux", true)).toThrow(/refusing to run/);
   });
 });
 
@@ -88,31 +89,23 @@ describe("failedProbes", () => {
     string
   >;
   it("is empty when every probe printed the expected output", () => {
-    expect(failedProbes(good, "sandbox")).toEqual([]);
+    expect(failedProbes(good)).toEqual([]);
   });
   it("reports a probe that did not bite (for example a connect that succeeded)", () => {
-    expect(failedProbes({ ...good, tcpConnect: "CONNECTED" }, "sandbox")).toEqual([
+    expect(failedProbes({ ...good, tcpConnect: "CONNECTED" })).toEqual([
       'tcpConnect: expected code=EPERM, got "CONNECTED"',
     ]);
-    expect(failedProbes({ ...good, writeOutsideTemp: "NO ERROR" }, "sandbox")).toHaveLength(1);
+    expect(failedProbes({ ...good, writeOutsideTemp: "NO ERROR" })).toHaveLength(1);
   });
   it("treats a missing probe as failed", () => {
     const { readHomeFile: _omit, ...rest } = good;
-    expect(failedProbes(rest, "sandbox")).toEqual(["readHomeFile: expected code=EPERM, got nothing"]);
+    expect(failedProbes(rest)).toEqual(["readHomeFile: expected code=EPERM, got nothing"]);
   });
-  it("skips only the sandbox probes in unsafe mode but still requires the permission probes", () => {
+  it("requires the sandbox probes as well as the permission probes (nothing is skippable)", () => {
     expect(
-      failedProbes(
-        { permissionReadOutside: good.permissionReadOutside, permissionSpawn: good.permissionSpawn },
-        "unsafe-no-net-sandbox",
-      ),
-    ).toEqual([]);
-    expect(
-      failedProbes(
-        { permissionReadOutside: "READ OK", permissionSpawn: good.permissionSpawn },
-        "unsafe-no-net-sandbox",
-      ),
-    ).toHaveLength(1);
+      failedProbes({ permissionReadOutside: good.permissionReadOutside, permissionSpawn: good.permissionSpawn }),
+    ).toHaveLength(5);
+    expect(failedProbes({ ...good, permissionReadOutside: "READ OK" })).toHaveLength(1);
   });
 });
 
@@ -122,5 +115,42 @@ describe("readJsonCapped", () => {
     fs.writeFileSync(f, '{"a":1}');
     expect(readJsonCapped(f, 100)).toEqual({ a: 1 });
     expect(() => readJsonCapped(f, 3)).toThrow(/over the 3 byte cap/);
+  });
+});
+
+describe("parseSmokeArgs", () => {
+  it("accepts the known value options", () => {
+    expect(parseSmokeArgs(["--bundle", "b", "--out", "o"])).toEqual(
+      new Map([
+        ["--bundle", "b"],
+        ["--out", "o"],
+      ]),
+    );
+  });
+  it("rejects unknown options, stray tokens, missing and repeated values", () => {
+    expect(() => parseSmokeArgs(["--unsafe-no-net-sandbox"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["--bundle", "b", "--unsafe-no-net-sandbox"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["stray"])).toThrow(/unknown argument/);
+    expect(() => parseSmokeArgs(["--bundle"])).toThrow(/needs a value/);
+    expect(() => parseSmokeArgs(["--bundle", "--out"])).toThrow(/needs a value/);
+    expect(() => parseSmokeArgs(["--bundle", "a", "--bundle", "b"])).toThrow(/given twice/);
+  });
+});
+
+describe("fail-closed source shape (no override)", () => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const read = (f: string): string => fs.readFileSync(path.join(here, "../src", f), "utf8");
+  it("has no unsafe flag, parameter or containment mode in the harness", () => {
+    for (const f of ["node-smoke.ts", "smoke-lib.ts"]) {
+      const code = read(f)
+        .split("\n")
+        .filter((l) => !l.trim().startsWith("//") && !l.trim().startsWith("*") && !l.trim().startsWith("/**"))
+        .join("\n");
+      expect(code, f).not.toMatch(/unsafe/i);
+    }
+    expect(planContainment.length).toBe(2);
+  });
+  it("parses argv only through the strict parser", () => {
+    expect(read("node-smoke.ts")).not.toMatch(/argv\.(includes|indexOf)/);
   });
 });
