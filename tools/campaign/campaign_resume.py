@@ -17,16 +17,18 @@ launcher starts nothing heavy itself. It never kills a process except its direct
 """
 
 import argparse
+import contextlib
 import fcntl
 import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -98,7 +100,8 @@ def decide(
 
 def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None) -> str:
     ids = ", ".join(markers)
-    consume_cmd = f"python3 {Path(__file__).resolve()} consume {campaign_dir if campaign_dir is not None else '.'} <marker>"
+    where = str(campaign_dir.resolve()) if campaign_dir is not None else "."
+    consume_cmd = f"python3 {shlex.quote(str(Path(__file__).resolve()))} consume {shlex.quote(where)} <marker>"
     return (
         "Resume the CIB campaign (host-local continuation, marker(s): "
         f"{ids}). Read CAMPAIGN_STATE.json, HANDOFF.md and .claude/completions/<marker>.json in the campaign directory, process "
@@ -290,8 +293,53 @@ def register_job(
         raise ValueError(f"pid {pid} out of range 1..{MAX_PID}")
     jobs = _jobs_dir(campaign_dir)
     jobs.mkdir(parents=True, exist_ok=True)
-    if job_status(campaign_dir, job_id, now) == "DONE_CONSUMED":
-        consume(campaign_dir, job_id)  # self-heal: a hand-moved marker left a stale record
+    with _registry_lock(jobs):  # heal, clash check and create are one step: no other register or heal can interleave
+        return _register_locked(campaign_dir, job_id, jobs, pid, command, owner, ticket, expected, timeout_s, now)
+
+
+@contextlib.contextmanager
+def _registry_lock(jobs: Path) -> Iterator[None]:
+    with (jobs / ".registry.lock").open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released by the kernel when the holder exits
+        yield
+
+
+def _delete_if_same(campaign_dir: Path, job_id: str, judged: dict[str, Any]) -> bool:
+    """Compare-and-delete (caller holds the registry lock): remove the record only if it is still the one that was judged.
+    Returns True when the judged record is gone, False when a different record is now in place (left untouched)."""
+    current = read_job(campaign_dir, job_id)
+    if current is None:
+        return True
+    if current.get("started") != judged.get("started") or current.get("pid") != judged.get("pid"):
+        return False
+    (_jobs_dir(campaign_dir) / f"{job_id}.json").unlink(missing_ok=True)
+    return True
+
+
+def _heal_consumed(campaign_dir: Path, job_id: str, judged: dict[str, Any], before_delete: Callable[[], None] | None = None) -> bool:
+    """Self-heal a record judged DONE_CONSUMED. `before_delete` is a test seam between the judgement and the delete."""
+    if before_delete is not None:
+        before_delete()
+    jobs = _jobs_dir(campaign_dir)
+    with _registry_lock(jobs):
+        return _delete_if_same(campaign_dir, job_id, judged)
+
+
+def _register_locked(
+    campaign_dir: Path,
+    job_id: str,
+    jobs: Path,
+    pid: int,
+    command: str,
+    owner: str,
+    ticket: str,
+    expected: str,
+    timeout_s: int,
+    now: float | None,
+) -> tuple[dict[str, Any], bool]:
+    existing = read_job(campaign_dir, job_id)
+    if existing is not None and job_status(campaign_dir, job_id, now) == "DONE_CONSUMED":
+        _delete_if_same(campaign_dir, job_id, existing)  # self-heal: a hand-moved marker left a stale record
     clash = [p.stem for p in jobs.glob("*.json") if p.stem.lower() == job_id.lower() and p.stem != job_id]
     if clash:
         raise ValueError(f"job id {job_id!r} differs only by case from registered {clash[0]!r}")
@@ -359,8 +407,8 @@ def list_jobs(campaign_dir: Path, now: float | None = None) -> list[dict[str, An
     for job_id in sorted(ids):
         job = read_job(campaign_dir, job_id) or {}
         status = job_status(campaign_dir, job_id, now)
-        if status == "DONE_CONSUMED":
-            consume(campaign_dir, job_id)  # self-heal: drop the leftover record, report it once
+        if status == "DONE_CONSUMED" and not _heal_consumed(campaign_dir, job_id, job):
+            status = job_status(campaign_dir, job_id, now)  # a fresh record replaced it meanwhile: report that one, delete nothing
         rows.append({
             "id": job_id, "status": status, "pid": job.get("pid"), "ticket": job.get("ticket", ""),
             "owner_worktree": job.get("owner_worktree", ""), "marker": _marker_path(campaign_dir, job_id).exists(),
@@ -513,7 +561,11 @@ def main(argv: Sequence[str]) -> int:
         if _marker_path(camp, rest[1]).exists():
             print(f"run-marked: job {rest[1]!r} already has a marker; not starting a duplicate", file=sys.stderr)
             return EXIT_DUPLICATE
-        _, created = register_job(camp, rest[1], pid=os.getpid(), command=" ".join(cmd))
+        try:
+            _, created = register_job(camp, rest[1], pid=os.getpid(), command=" ".join(cmd))
+        except ValueError as e:
+            print(f"run-marked: {e}", file=sys.stderr)
+            return 2
         if not created:
             print(f"run-marked: job {rest[1]!r} is already registered; not starting a duplicate (see `jobs`)", file=sys.stderr)
             return EXIT_DUPLICATE
