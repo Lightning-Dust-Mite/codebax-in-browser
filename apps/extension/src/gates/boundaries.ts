@@ -208,6 +208,7 @@ export function untraceableImportProblems(source: string): string[] {
   const problems: string[] = [];
   if (/import\.meta\.glob/.test(src)) problems.push("import.meta.glob cannot be traced by the boundary scan");
   if (/new\s+URL\s*\([^)]*import\.meta\.url/.test(src)) problems.push("new URL(..., import.meta.url) cannot be traced");
-  if (/\bimport\s*\(\s*(?!["'`])/.test(src)) problems.push("import() with a non-literal specifier cannot be traced");
+  if (/\bimport\s*\(\s*(?!["'`])|\bimport\s*\(\s*(?:"[^"]*"|'[^']*')\s*\+|\bimport\s*\(\s*`[^`]*\$\{/.test(src))
+    problems.push("import() with a non-literal specifier cannot be traced");
   return problems;
 }
