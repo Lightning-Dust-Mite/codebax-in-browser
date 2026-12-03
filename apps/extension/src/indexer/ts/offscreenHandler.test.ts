@@ -100,7 +100,7 @@ describe("request handling", () => {
     );
     flush();
     expect(last(port)).toMatchObject({ type: "result", verdict: { status: "partial", reasons: ["input-incomplete"] } });
-  });
+  }, 60_000); // loads the compiler and its lib files: slow under parallel load
   it("answers an unsupported language as unavailable, not as an empty result", () => {
     start({ analyze: () => ({ status: "unavailable", reason: "unsupported-language" }) });
     port.deliver(analyzeMsg({ language: "cobol" }), FROM_SW);
