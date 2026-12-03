@@ -50,3 +50,23 @@ describe("runPyWorkerRequest", () => {
     expect(new Set(list).size).toBe(2);
   });
 });
+
+describe("shardTransferList buffer identity", () => {
+  it("lists a buffer once when several shards are views over it, and skips shared buffers", () => {
+    const one = new Uint8Array([1, 2, 3, 4]);
+    const reply = {
+      type: "outcome" as const,
+      token: 1,
+      outcome: {
+        status: "complete" as const,
+        shards: new Map([
+          ["a.py", one.subarray(0, 2)],
+          ["b.py", one.subarray(2)],
+          ["c.py", new Uint8Array(new SharedArrayBuffer(2))],
+        ]),
+        coverage: runPyWorkerRequest(request({ "a.py": "a\n" }), () => ({ occurrences: () => [] })).outcome.coverage,
+      },
+    };
+    expect(shardTransferList(reply)).toEqual([one.buffer]);
+  });
+});
