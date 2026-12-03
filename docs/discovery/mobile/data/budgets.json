@@ -50,7 +50,7 @@
       "name": "initial_content_js_gzip",
       "candidate": { "value": 30, "unit": "KiB gzip", "comparison": "<=" },
       "relation_to_founder_decisions": "FOUNDER-DECISIONS row 4: content-script budgets unchanged (ADR-0002 decision 1: bootstrap <= 5 KB gz, lazy chunk <= 50 KB gz total). 30 KiB is a mobile candidate for the code executed on first load of a github.com page; the existing 5 KiB bootstrap gate is stricter.",
-      "definition": "Gzip level-9 bytes of every content-script js and css file declared in the built manifest (what the browser must parse and run on every github.com page before any user intent). Open question OQ-3: whether 30 KiB is meant to cover bootstrap only or bootstrap + lazy chunk.",
+      "definition": "Gzip level-9 bytes of every content-script js and css file declared in the built manifest (what the browser must parse and run on every github.com page before any user intent). Question OQ-3 resolved 2026-12-03 (founder packet B, B6): bootstrap <= 5 KiB gz, mobile total initial JS target <= 30 KiB gz, deferred code measured separately.",
       "method": "Build artifact byte count; plus on device parse/compile+execute time of the bootstrap measured as a separate cold-startup metric.",
       "not_observable": ["gzip size is transfer/packaging size, not parse or execution cost or memory", "bytes of an extension package are not network bytes on a mobile device (installed locally)"],
       "tools": {
@@ -123,7 +123,7 @@
       "candidate": { "value": 150, "unit": "ms", "comparison": "<=", "statistic": "P95 nearest rank" },
       "definition": "Time from the input event to two rAFs after the first page of find-references results is painted, inverse shard resident or lazily loaded from the persisted store (state which: lazy load of a shard is part of this metric, a cold load is not).",
       "method": "As B5, with distinct symbols spanning small and large reference counts.",
-      "not_observable": ["same as B5", "first-page size is a product decision not fixed here (OQ-6)"],
+      "not_observable": ["same as B5", "first-page size: OQ-6 resolved 2026-12-03 (founder packet B, B6) as 20 positions plus grouping metadata, line context on demand measured separately"],
       "tools": { "all_platforms": ["same as B5"] },
       "pass_rule": "as B5",
       "checkable_in_ci_today": false,
