@@ -57,7 +57,8 @@
     const first = clicksSinceNav === 0; clicksSinceNav++;
     const cur = parseLoc(); const word = cur ? wordAt(e.clientX, e.clientY) : null;
     const tIntent = performance.now();
-    const base = { variant, key: cur?.key ?? null, first_click_after_navigation_cs: first, nav_count: navCount, visibility: document.visibilityState, focused: document.hasFocus(), input_delay_ms: r1(tHandler - t0) };
+    const base = { variant, key: cur?.key ?? null, first_click_after_navigation_cs: first, nav_count: navCount, visibility: document.visibilityState, focused: document.hasFocus(), dpr: devicePixelRatio, input_delay_ms: r1(tHandler - t0) };
+    if (!cur) { root.dataset.cbxResult = JSON.stringify({ ...base, outcome: "REFUSED", refused: "no-sha-in-url", intent_ms: r1(tIntent - t0) }); return; } // branch-name or non-blob URL: never resolved to a SHA, so never answered
     if (!word) { root.dataset.cbxResult = JSON.stringify({ ...base, outcome: "MISS", miss: "no-word", intent_ms: r1(tIntent - t0) }); return; }
     const tLookupStart = performance.now();
     let payload = null;
@@ -78,7 +79,7 @@
       const tResult = performance.now();
       root.dataset.cbxResult = JSON.stringify({
         ...base, word, hit, refused, outcome: refused ? "REFUSED" : hit ? "ANSWERED" : "MISS",
-        intent_ms: r1(tIntent - t0), lookup_start_ms: r1(tLookupStart - t0), lookup_ms: r1(tLookupEnd - tLookupStart), scroll_ms: r1(tScrollEnd - tLookupEnd), ms: r1(tResult - t0),
+        intent_ms: r1(tIntent - t0), lookup_start_ms: r1(tLookupStart - t0), lookup_ms: r1(tLookupEnd - tLookupStart), scroll_ms: r1(tScrollEnd - tLookupEnd), pointerdown_to_paint_ms: r1(tResult - t0),
       });
     }));
   }, true);
