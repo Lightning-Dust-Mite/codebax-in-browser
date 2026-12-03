@@ -255,6 +255,38 @@ describe("offscreen port", () => {
     expect(got).toEqual([m]);
   });
 
+  it("drops a half-assembled message when the last subscriber unsubscribes", () => {
+    const m = analyzeMsg([{ path: "a.ts", bytes: seq(CHUNK_BYTES * 2) }]);
+    const fs = wireOf(m);
+    const rt2 = fakeRuntime();
+    const port2 = createOffscreenPort({ runtime: rt2 });
+    const off = port2.subscribe(() => undefined);
+    rt2.deliver(fs[0], FROM_SW);
+    rt2.deliver(fs[1], FROM_SW);
+    off();
+    const got2: unknown[] = [];
+    port2.subscribe((x) => void got2.push(x));
+    rt2.deliver(fs[2], FROM_SW); // the tail of the message that was in progress before the unsubscribe
+    expect(got2).toEqual([]);
+    for (const f of fs) rt2.deliver(f, FROM_SW); // a fresh full sequence still assembles
+    expect(got2).toEqual([m]);
+  });
+
+  it("keeps a half-assembled message while another subscriber remains after one unsubscribes", () => {
+    const m = analyzeMsg([{ path: "a.ts", bytes: seq(CHUNK_BYTES * 2) }]);
+    const fs = wireOf(m);
+    const rt2 = fakeRuntime();
+    const port2 = createOffscreenPort({ runtime: rt2 });
+    const got2: unknown[] = [];
+    const offA = port2.subscribe(() => undefined);
+    port2.subscribe((x) => void got2.push(x));
+    rt2.deliver(fs[0], FROM_SW);
+    rt2.deliver(fs[1], FROM_SW);
+    offA();
+    rt2.deliver(fs[2], FROM_SW);
+    expect(got2).toEqual([m]);
+  });
+
   const forged: [string, MessageSender][] = [
     ["a tab", { id: RUNTIME_ID, url: SW_URL, tab: { id: 2 } }],
     ["another extension", { id: "p".repeat(32), url: `chrome-extension://${"p".repeat(32)}/background.js` }],
