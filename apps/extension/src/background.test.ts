@@ -59,4 +59,15 @@ describe("background control plane and analyzer traffic", () => {
     expect(listener({ type: "anything" }, FROM_OFFSCREEN, send)).toBe(true);
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ ok: false, reason: "bad-request" }));
   });
+
+  it("routes a shard query to the store-only handler (sender checked, own reply shape), not to defShard", async () => {
+    const send = vi.fn();
+    const listener = await installed();
+    const href = "https://github.com/o/r/blob/main/src/x.ts";
+    expect(listener({ kind: "shard", href }, { ...FROM_OFFSCREEN, id: "other" }, send)).toBe(true);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ ok: false, reason: "forbidden" }));
+    const bad = vi.fn();
+    expect(listener({ kind: "shard" }, FROM_OFFSCREEN, bad)).toBe(true);
+    await vi.waitFor(() => expect(bad).toHaveBeenCalledWith({ ok: false, reason: "bad-href" }));
+  });
 });
