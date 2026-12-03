@@ -2,7 +2,7 @@
 // service-worker client sends an analyze request through the runtime adapters and gets a verdict from the bundled compiler path.
 import { createRequire } from "node:module";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledLibs, packLibs } from "../scripts/offscreenLibs";
 import { key, OFFSCREEN_URL, RUNTIME_ID } from "../tests/support/analyzerPort";
 import { runtimePair } from "../tests/support/fakeRuntime";
@@ -65,11 +65,93 @@ describe("offscreen entry", { timeout: 60_000 }, () => {
     expect(lookup(decoded.shard, 2, 17)).toMatchObject({ kind: "definition", path: "src/a.ts", line: 1 });
   });
 
-  it("answers an explicit unsupported-language verdict for Python", async () => {
-    const client = await boot(blob);
-    expect(await client.analyze(request("python", { "a.py": "x = 1\n" }))).toEqual({
-      status: "unavailable",
-      reason: "unsupported-language",
+  // ADR-0010 decisions 2 and 7: the entry builds the Python driver, whose runner spawns the worker lazily through the one
+  // `new Worker("/pyWorker.js")`. The fake records every construction; the service worker does not send Python yet, so these requests
+  // are driven by the test client only.
+  describe("Python worker construction", () => {
+    class FakeWorker {
+      static made: { args: unknown[]; worker: FakeWorker }[] = [];
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onmessageerror: ((e: unknown) => void) | null = null;
+      posted: unknown[] = [];
+      terminated = 0;
+      constructor(...args: unknown[]) {
+        FakeWorker.made.push({ args, worker: this });
+      }
+      postMessage(m: unknown): void {
+        this.posted.push(m);
+      }
+      terminate(): void {
+        this.terminated++;
+      }
+    }
+    beforeEach(() => {
+      FakeWorker.made = [];
+      vi.stubGlobal("Worker", FakeWorker);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("constructs no worker at boot or for a TypeScript request", async () => {
+      const client = await boot(blob);
+      expect(FakeWorker.made).toHaveLength(0);
+      const verdict = await client.analyze(request("typescript", { "src/a.ts": "export const x = 1;\n" }));
+      expect(verdict.status).toBe("complete");
+      expect(FakeWorker.made).toHaveLength(0);
+    });
+
+    it("constructs exactly one worker, from exactly the pinned URL with no options, on the first Python request", async () => {
+      const client = await boot(blob);
+      const req = request("python", { "a.py": "x = 1\n" });
+      const pending = client.analyze(req);
+      await vi.waitFor(() => expect(FakeWorker.made).toHaveLength(1));
+      expect(FakeWorker.made[0]?.args).toEqual(["/pyWorker.js"]);
+      expect(FakeWorker.made[0]?.worker.posted).toHaveLength(1);
+      expect(await client.cancel(req.key)).toBe("acked");
+      expect((await pending).status).toBe("unavailable");
+    });
+
+    it("terminates the worker on cancel, and a later Python request spawns a fresh one", async () => {
+      const client = await boot(blob);
+      const first = request("python", { "a.py": "x = 1\n" });
+      const pendingFirst = client.analyze(first);
+      await vi.waitFor(() => expect(FakeWorker.made).toHaveLength(1));
+      expect(await client.cancel(first.key)).toBe("acked");
+      await pendingFirst;
+      expect(FakeWorker.made[0]?.worker.terminated).toBe(1);
+      const second = { ...request("python", { "a.py": "y = 2\n" }), key: key("b".repeat(40)) };
+      const pendingSecond = client.analyze(second);
+      await vi.waitFor(() => expect(FakeWorker.made).toHaveLength(2));
+      expect(FakeWorker.made[1]?.args).toEqual(["/pyWorker.js"]);
+      await client.cancel(second.key);
+      await pendingSecond;
+    });
+
+    it("answers analyzer-error and terminates the worker when it fails, never a hang", async () => {
+      const client = await boot(blob);
+      const pending = client.analyze(request("python", { "a.py": "x = 1\n" }));
+      await vi.waitFor(() => expect(FakeWorker.made).toHaveLength(1));
+      FakeWorker.made[0]?.worker.onerror?.({});
+      expect(await pending).toEqual({ status: "unavailable", reason: "analyzer-error" });
+      expect(FakeWorker.made[0]?.worker.terminated).toBe(1);
+    });
+
+    it("answers analyzer-error, not a throw, when the platform cannot construct a worker", async () => {
+      vi.stubGlobal(
+        "Worker",
+        class {
+          constructor() {
+            throw new Error("blocked by CSP");
+          }
+        },
+      );
+      const client = await boot(blob);
+      expect(await client.analyze(request("python", { "a.py": "x = 1\n" }))).toEqual({
+        status: "unavailable",
+        reason: "analyzer-error",
+      });
     });
   });
 

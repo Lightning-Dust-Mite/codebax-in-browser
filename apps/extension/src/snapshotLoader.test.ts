@@ -95,6 +95,37 @@ describe("loadSnapshot (production path = verified extraction)", () => {
     expect(await loadSnapshot({ ...id, sha: "nope" })).toEqual({ ok: false, reason: "invalid-target" });
   });
 
+  const limited = (status: number, headers: Record<string, string>): typeof fetch =>
+    (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(null, { status, headers });
+      Object.defineProperty(res, "url", { value: String(input) });
+      return res;
+    }) as typeof fetch;
+  const now = () => 1_000_000;
+
+  it("carries the Retry-After wait of a 429 and no files", async () => {
+    expect(await loadSnapshot(id, { fetch: { fetchFn: limited(429, { "retry-after": "30" }), now } })).toStrictEqual({
+      ok: false,
+      reason: "rate-limited",
+      retryAfterMs: 30_000,
+    });
+  });
+
+  it("carries the reset wait of a 403 with remaining=0", async () => {
+    expect(
+      await loadSnapshot(id, {
+        fetch: { fetchFn: limited(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1060" }), now },
+      }),
+    ).toStrictEqual({ ok: false, reason: "rate-limited", retryAfterMs: 60_000 });
+  });
+
+  it("carries no wait when a 429 gives no hint", async () => {
+    expect(await loadSnapshot(id, { fetch: { fetchFn: limited(429, {}) } })).toStrictEqual({
+      ok: false,
+      reason: "rate-limited",
+    });
+  });
+
   it("reports an aborted fetch and an abort before extraction as aborted (cancellation works)", async () => {
     const controller = new AbortController();
     controller.abort();

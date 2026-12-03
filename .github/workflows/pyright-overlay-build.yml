@@ -14,6 +14,14 @@ on:
     paths:
       - "tools/pyright-browser/**"
       - ".github/workflows/pyright-overlay-build.yml"
+      - "apps/extension/py-engine.lock.json"
+      - "apps/extension/scripts/pyEngine.ts"
+      - "apps/extension/scripts/offscreenAstLint.ts"
+      - "apps/extension/scripts/copyPyEngine.ts"
+      - "apps/extension/scripts/check-built.ts"
+      - "apps/extension/scripts/pyBuildChecks.ts"
+      - "apps/extension/src/gates/py-engine-state.ts"
+      - "apps/extension/src/indexer/py/pyWorkerFiles.ts"
   workflow_dispatch:
 
 permissions:
@@ -94,6 +102,39 @@ jobs:
             echo "head=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
+      # The committed lock (apps/extension/py-engine.lock.json) is the reference, NOT the artifact: both fresh builds must hash to exactly
+      # the locked sha256 and size, the manifest must carry the locked Pyright pin, overlay source hashes and lockfile hash. A rebuild that
+      # differs fails here until a reviewer updates the lock. Needs only jq and coreutils (no repository dependencies are installed here).
+      - name: Compare fresh builds against the committed lock
+        run: |
+          set -euo pipefail
+          lock=apps/extension/py-engine.lock.json
+          fail=0
+          for d in a b; do
+            for f in codebaxEngine.js typeshed-stdlib.js; do
+              p="tools/pyright-browser/out/$d/bundle/dist/codebax/$f"
+              want_sha=$(jq -r --arg f "$f" '.files[$f].sha256' "$lock")
+              want_bytes=$(jq -r --arg f "$f" '.files[$f].bytes' "$lock")
+              got_sha=$(sha256sum "$p" | cut -d' ' -f1)
+              got_bytes=$(wc -c < "$p" | tr -d ' ')
+              if [ "$got_sha" != "$want_sha" ] || [ "$got_bytes" != "$want_bytes" ]; then
+                echo "::error::build $d $f: sha256 $got_sha ($got_bytes B) differs from the committed lock $want_sha ($want_bytes B)"
+                fail=1
+              fi
+            done
+            m="tools/pyright-browser/out/$d/manifest.json"
+            got_pin=$(jq -c '{version:.tag,commit:.commit}' "$m")
+            want_pin=$(jq -c '.pyright' "$lock")
+            [ "$got_pin" = "$want_pin" ] || { echo "::error::build $d: Pyright pin $got_pin differs from the lock $want_pin"; fail=1; }
+            got_src=$(jq -S -c '[.overlay[] | {(.path): .sha256}] | add' "$m")
+            want_src=$(jq -S -c '.overlaySources' "$lock")
+            [ "$got_src" = "$want_src" ] || { echo "::error::build $d: overlay source hashes differ from the lock"; fail=1; }
+            got_tools=$(jq -c '{pnpm:.tools.pnpm,lockfileSha256:.tools.lockfileSha256}' "$m")
+            want_tools=$(jq -c '.build' "$lock")
+            [ "$got_tools" = "$want_tools" ] || { echo "::error::build $d: pnpm version or lockfile hash $got_tools differs from the lock $want_tools"; fail=1; }
+          done
+          exit "$fail"
+
       # Hard failure = any non-zero exit: blocking finding, a non-data file the scan cannot read, a manifest sha mismatch, or a usage error.
       # --strict is NOT used: needs-replacement and needs-review findings are expected heuristics for a bundled engine and are reported in inspect.json.
       - name: Inspect output (manifest-checked, stdlib module treated as data)
@@ -127,6 +168,165 @@ jobs:
         with:
           name: pyright-overlay-build
           path: tools/pyright-browser/out
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+  # Runs the REAL verifier (apps/extension/scripts/pyEngine.ts) on the CI-built directory in a fresh VM. The downloaded artifact is
+  # untrusted DATA: it is read and parsed, never executed. The repository's own dependencies are installed with the frozen lockfile
+  # and no install scripts, in a VM that did not run the upstream build tooling.
+  verify-engine-lock:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.20.0"
+
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+        with:
+          version: 12.25.1
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pyright-overlay-build
+          path: ${{ runner.temp }}/overlay
+
+      - name: Verify the built engine and typeshed against the lock
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verify"
+          node apps/extension/scripts/pyEngine.ts "$RUNNER_TEMP/overlay/a/bundle/dist/codebax" \
+            --report "$RUNNER_TEMP/verify/py-engine-verdict.json" | tee "$RUNNER_TEMP/verify/py-engine-verdict.txt"
+
+      - name: Upload verdict
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: py-engine-verdict
+          path: ${{ runner.temp }}/verify
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+  # Runs the real extension build (wxt build, copyPyEngine.ts, check-built.ts) with the CI-built engine and typeshed (ADR-0010 decision 3):
+  # the bytes the build job produced must pass the copy and the build gate against the committed lock, with the engine required. The
+  # downloaded artifact is untrusted DATA: it is copied and hashed, never executed here. A byte-mutated copy must fail the same gate.
+  # Hosted evidence for the copy + gate path only: no browser, no worker start, no routing, no publication.
+  engine-build-gate:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.20.0"
+
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+        with:
+          version: 12.25.1
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pyright-overlay-build
+          path: ${{ runner.temp }}/overlay
+
+      - name: Build the extension with the CI-built engine (engine required)
+        env:
+          CODEBAX_REQUIRE_PY_ENGINE: "1"
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BUILD_HEAD"
+          engine_dir="$RUNNER_TEMP/overlay/a/bundle/dist/codebax"
+          test -f "$engine_dir/codebaxEngine.js" && test -f "$engine_dir/typeshed-stdlib.js"
+          pnpm --filter @codebax/extension exec wxt prepare
+          set +e
+          CODEBAX_PY_ENGINE_DIR="$engine_dir" pnpm --filter @codebax/extension build 2>&1 | tee "$RUNNER_TEMP/engine-build.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          test "$rc" -eq 0
+          grep -F 'py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)' "$RUNNER_TEMP/engine-build.log"
+          if grep -E 'NOT_INCLUDED|content NOT_VERIFIED|py engine: FAIL' "$RUNNER_TEMP/engine-build.log"; then
+            echo "::error::the engine build log holds a NOT_INCLUDED, NOT_VERIFIED or FAIL line"
+            exit 1
+          fi
+          # The built output holds exactly the bytes the build job hashed.
+          out=apps/extension/.output/chrome-mv3
+          test "$(sha256sum "$out/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
+          test "$(sha256sum "$out/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "$STDLIB_SHA256"
+          {
+            echo "### Extension build with the CI-built engine"
+            echo "- check-built: py engine INCLUDED (sha256, size and finding multiset equal the lock), exit 0"
+            echo "- engine sha256 \`$ENGINE_SHA256\`, typeshed sha256 \`$STDLIB_SHA256\`"
+            echo "- build head \`$BUILD_HEAD\`"
+            echo "- Copy + build gate only: no browser run, no worker start, no routing (NOT_VERIFIED here)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Negative controls, run through the same copy + check-built steps the build ends with (the build output from the step above is
+      # reused): a one-byte change that keeps the file size must fail the gate and must never log INCLUDED.
+      - name: Negative control, byte-mutated engine or typeshed must fail the same gate
+        env:
+          CODEBAX_REQUIRE_PY_ENGINE: "1"
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/overlay/a/bundle/dist/codebax"
+          for victim in codebaxEngine.js typeshed-stdlib.js; do
+            bad="$RUNNER_TEMP/mutated-$victim"
+            rm -rf "$bad"; mkdir -p "$bad"
+            cp "$src/codebaxEngine.js" "$src/typeshed-stdlib.js" "$bad/"
+            size=$(wc -c < "$bad/$victim" | tr -d ' ')
+            orig=$(dd if="$bad/$victim" bs=1 skip=100 count=1 2>/dev/null | od -An -tx1 | tr -d ' ')
+            new=$([ "$orig" = "20" ] && echo 21 || echo 20)
+            printf "\\x$new" | dd of="$bad/$victim" bs=1 seek=100 count=1 conv=notrunc 2>/dev/null
+            test "$(wc -c < "$bad/$victim" | tr -d ' ')" = "$size"
+            if cmp -s "$bad/$victim" "$src/$victim"; then echo "::error::mutation of $victim changed nothing"; exit 1; fi
+            log="$RUNNER_TEMP/negative-$victim.log"
+            set +e
+            (cd apps/extension && CODEBAX_PY_ENGINE_DIR="$bad" node scripts/copyPyEngine.ts && node scripts/check-built.ts) > "$log" 2>&1
+            rc=$?
+            set -e
+            cat "$log"
+            if [ "$rc" -eq 0 ]; then echo "::error::mutated $victim passed the build gate"; exit 1; fi
+            if grep -qF 'py engine: INCLUDED (sha256' "$log"; then echo "::error::mutated $victim was logged INCLUDED"; exit 1; fi
+            grep -F "py engine: $victim: sha256" "$log"
+            grep -F 'py engine: FAIL (content verification against the lock failed)' "$log"
+            echo "- negative control \`$victim\`: one byte mutated at offset 100, gate exit $rc, no INCLUDED" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload build gate logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: py-engine-build-gate
+          path: |
+            ${{ runner.temp }}/engine-build.log
+            ${{ runner.temp }}/negative-*.log
           retention-days: 7
           overwrite: true
           if-no-files-found: warn

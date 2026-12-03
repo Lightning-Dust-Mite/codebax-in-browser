@@ -14,6 +14,8 @@ import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
+import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -50,25 +52,54 @@ const installedTypescript = {
 };
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
 
+// The offscreen chunk constructs the Python worker once (ADR-0010, Option A): that one `new Worker("/pyWorker.js")` is honoured only when
+// pyWorker.js is in this build and passes its own lint profile, and the chunk must hold exactly one such site.
+const entries = listBuildEntries(outDir);
+const allFiles = entries.filter((e) => e.kind === "file").map((e) => e.path);
+const pyWorkerOk = pyWorkerVerified(allFiles, (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"));
+console.log(
+  `offscreen lint: pyWorker.js ${pyWorkerOk ? "verified (in the build, passes its own profile)" : "NOT verified"}`,
+);
+
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
 const offscreenErrors: string[] = fs.existsSync(offscreenFile)
   ? lintOffscreenDocument(
       fs.readFileSync(offscreenFile, "utf8"),
       (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
-      builtOffscreenLint(installedTypescript, (l) => console.log(l)),
+      builtOffscreenLint(installedTypescript, (l) => console.log(l), {
+        pyWorkerVerified: pyWorkerOk,
+        requireWorkerSite: true,
+      }),
     )
   : ["offscreen.html is missing from the build"];
 offscreenErrors.push(...binding.problems);
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
-const entries = listBuildEntries(outDir);
-const allFiles = entries.filter((e) => e.kind === "file").map((e) => e.path);
 offscreenErrors.push(
   ...buildEntryProblems(entries),
   ...uncoveredScriptFiles(
     manifest,
     fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
     allFiles,
+  ),
+);
+// The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
+// engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
+offscreenErrors.push(
+  ...pyBuildProblems(
+    allFiles,
+    (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
+    (l) => console.log(l),
+    {
+      // The engine and typeshed bytes in the build are verified against the lock (sha256, size, finding multiset); the lock is only read
+      // when an engine is actually present.
+      verify: () =>
+        verifyPyEngine(
+          path.join(outDir, "pyright"),
+          JSON.parse(fs.readFileSync(path.join(pkgRoot, "py-engine.lock.json"), "utf8")) as EngineLock,
+        ),
+      require: process.env["CODEBAX_REQUIRE_PY_ENGINE"] === "1",
+    },
   ),
 );
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
