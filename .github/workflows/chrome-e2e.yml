@@ -33,10 +33,12 @@ jobs:
       run:
         shell: bash
     env:
-      OUT_DIR: ${{ runner.temp }}/chrome-e2e-out
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
+      - name: Evidence directory
+        run: echo "OUT_DIR=$RUNNER_TEMP/chrome-e2e-out" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
