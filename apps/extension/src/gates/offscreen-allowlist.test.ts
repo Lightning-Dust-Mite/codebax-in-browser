@@ -16,6 +16,14 @@ import {
   observeInstalledTypescript,
   TYPESCRIPT_PIN,
 } from "../../scripts/offscreenAstLint.ts";
+import {
+  bindBundledCompiler,
+  looksLikeCompiler,
+  type SourceReport,
+  sha256Of,
+  typescriptPackagePath,
+  typescriptSourceReportPlugin,
+} from "../../scripts/typescriptSourceReport.ts";
 import { buildEntryProblems, lintOffscreenDocument, uncoveredScriptFiles } from "./manifest-lint.ts";
 
 // Fragments copied from the real minified production chunk of typescript 5.9.3 (chunks/offscreen-*.js, 3986456 B,
@@ -50,6 +58,7 @@ const PIN: CompilerIdentity = {
   librarySha256: TYPESCRIPT_PIN.librarySha256,
   lockIntegrity: TYPESCRIPT_PIN.lockIntegrity,
   consistentPath: true,
+  bundledSha256: TYPESCRIPT_PIN.librarySha256,
 };
 const compiler = (extra = "", parts: readonly string[] = [NODE_SET, EVAL_1, EVAL_2]): string =>
   [MARKERS, ...parts, IMPORT_TEMPLATE, IMPORT_TEMPLATE_2, NODE_BARE_PREFIX, FUNCTION_DATA, SUPERCALL, extra].join("\n");
@@ -298,7 +307,8 @@ describe("the pin matches the installed package", () => {
   it("observes exactly the pinned version, library sha256, lockfile integrity and one real path", () => {
     const entry = new URL("../../entrypoints/offscreen/main.ts", import.meta.url).href;
     const lock = fileURLToPath(new URL("../../../../pnpm-lock.yaml", import.meta.url));
-    expect(observeInstalledTypescript(import.meta.url, [entry], lock)).toEqual(PIN);
+    const { bundledSha256: _bound, ...observedPin } = PIN;
+    expect(observeInstalledTypescript(import.meta.url, [entry], lock)).toEqual(observedPin);
   });
 
   it("extracts the typescript@5.9.3 integrity from a lockfile and nothing for another version", () => {
@@ -774,5 +784,193 @@ describe("N4: html, svg, wasm and json files are covered or declared", () => {
   });
   it("accepts the declared offscreen.html and manifest.json", () => {
     expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], known)).toEqual([]);
+  });
+});
+
+describe("identity binding to the bundled bytes (typescriptSourceReport)", () => {
+  const good = (chunk = "chunks/o.js"): SourceReport => ({
+    schema: 1,
+    chunks: {
+      [chunk]: {
+        typescript: [{ path: "lib/typescript.js", sha256: TYPESCRIPT_PIN.librarySha256, bytes: 9 }],
+        compilerLike: ["pkg:lib/typescript.js"],
+      },
+    },
+  });
+
+  it("binds a chunk that bundled exactly the pinned compiler module", () => {
+    expect(bindBundledCompiler(good(), "chunks/o.js")).toEqual({
+      sourceSha256: TYPESCRIPT_PIN.librarySha256,
+      problems: [],
+    });
+  });
+
+  it.each([
+    ["no report", undefined],
+    ["a null report", null],
+    ["a malformed report", { schema: 2, chunks: {} }],
+    ["a report for another chunk", good("chunks/other.js")],
+    ["no typescript module", { schema: 1, chunks: { "chunks/o.js": { typescript: [], compilerLike: [] } } }],
+    [
+      "a second typescript module",
+      {
+        schema: 1,
+        chunks: {
+          "chunks/o.js": {
+            typescript: [
+              { path: "lib/typescript.js", sha256: "a", bytes: 1 },
+              { path: "lib/tsserverlibrary.js", sha256: "b", bytes: 1 },
+            ],
+            compilerLike: ["pkg:lib/typescript.js", "pkg:lib/tsserverlibrary.js"],
+          },
+        },
+      },
+    ],
+    [
+      "another typescript file",
+      {
+        schema: 1,
+        chunks: {
+          "chunks/o.js": {
+            typescript: [{ path: "lib/tsc.js", sha256: "a", bytes: 1 }],
+            compilerLike: ["pkg:lib/tsc.js"],
+          },
+        },
+      },
+    ],
+    [
+      "a second compiler copy outside the package",
+      {
+        schema: 1,
+        chunks: {
+          "chunks/o.js": {
+            typescript: [{ path: "lib/typescript.js", sha256: TYPESCRIPT_PIN.librarySha256, bytes: 1 }],
+            compilerLike: ["pkg:lib/typescript.js", "file:vendor/ts.js"],
+          },
+        },
+      },
+    ],
+    [
+      "the compiler module not recognised as a compiler",
+      {
+        schema: 1,
+        chunks: {
+          "chunks/o.js": {
+            typescript: [{ path: "lib/typescript.js", sha256: TYPESCRIPT_PIN.librarySha256, bytes: 1 }],
+            compilerLike: [],
+          },
+        },
+      },
+    ],
+  ])("refuses the binding for %s", (_n, report) => {
+    const result = bindBundledCompiler(report, "chunks/o.js");
+    expect(result.sourceSha256).toBeUndefined();
+    expect(result.problems.length).toBeGreaterThan(0);
+  });
+
+  it("recognises a module that defines the compiler entry points, not one that calls them or a marker-only object", () => {
+    expect(
+      looksLikeCompiler("function createLanguageService(h){}\nfunction createSourceFile(a){}\nvar SyntaxKind={};"),
+    ).toBe(true);
+    expect(
+      looksLikeCompiler("const s=ts.createLanguageService(host);ts.SyntaxKind.Identifier;ts.createSourceFile(a)"),
+    ).toBe(false);
+    expect(looksLikeCompiler(MARKERS)).toBe(false);
+  });
+
+  it.each([
+    ["/r/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript/lib/typescript.js", "lib/typescript.js"],
+    ["C:\\r\\node_modules\\typescript\\lib\\typescript.js?v=1", "lib/typescript.js"],
+    ["/r/node_modules/typescript/lib/tsc.js", "lib/tsc.js"],
+  ])("maps %s into the package", (id, expected) => {
+    expect(typescriptPackagePath(id)).toBe(expected);
+  });
+  it("does not treat other packages or app files as the typescript package", () => {
+    expect(typescriptPackagePath("/r/node_modules/typescript-eslint/lib/x.js")).toBeUndefined();
+    expect(typescriptPackagePath("/r/src/indexer/ts/host.ts")).toBeUndefined();
+  });
+
+  describe("the bundler plugin", () => {
+    const tsId = "/r/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript/lib/typescript.js";
+    const compilerSource = "function createLanguageService(h){}\nfunction createSourceFile(a){}\nvar SyntaxKind={};";
+    const run = (modules: [string, string][], chunkIds: string[], file = "chunks/o.js"): SourceReport => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "codebax-report-"));
+      try {
+        const plugin = typescriptSourceReportPlugin();
+        plugin.configResolved({ root });
+        for (const [id, code] of modules) plugin.transform(code, id);
+        plugin.generateBundle({}, { [file]: { type: "chunk", moduleIds: chunkIds }, "x.png": { type: "asset" } });
+        return JSON.parse(
+          fs.readFileSync(path.join(root, ".output-report", "typescript-sources.json"), "utf8"),
+        ) as SourceReport;
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    it("records the source sha256 of the typescript module the chunk bundled and binds it", () => {
+      const report = run([[tsId, compilerSource]], [tsId, "/r/src/a.ts"]);
+      expect(report.chunks["chunks/o.js"]?.typescript).toEqual([
+        { path: "lib/typescript.js", sha256: sha256Of(compilerSource), bytes: Buffer.byteLength(compilerSource) },
+      ]);
+      expect(bindBundledCompiler(report, "chunks/o.js").sourceSha256).toBe(sha256Of(compilerSource));
+    });
+    it("does not record a module the chunk did not bundle", () => {
+      const report = run([[tsId, compilerSource]], ["/r/src/a.ts"]);
+      expect(report.chunks["chunks/o.js"]).toEqual({ typescript: [], compilerLike: [] });
+      expect(bindBundledCompiler(report, "chunks/o.js").problems.length).toBeGreaterThan(0);
+    });
+    it("flags a second compiler copy outside the package, which refuses the binding", () => {
+      const vendored = "/r/vendor/ts-copy.js";
+      const report = run(
+        [
+          [tsId, compilerSource],
+          [vendored, compilerSource],
+        ],
+        [tsId, vendored],
+      );
+      expect(
+        report.chunks["chunks/o.js"]?.compilerLike.some(
+          (x) => x.startsWith("file:") && x.endsWith("vendor/ts-copy.js"),
+        ),
+      ).toBe(true);
+      expect(bindBundledCompiler(report, "chunks/o.js").problems.join("\n")).toContain("compiler-like modules");
+    });
+    it("records a changed compiler byte as a different hash that does not equal the pin", () => {
+      const report = run([[tsId, `${compilerSource}\n//x`]], [tsId]);
+      expect(bindBundledCompiler(report, "chunks/o.js").sourceSha256).not.toBe(TYPESCRIPT_PIN.librarySha256);
+    });
+  });
+
+  describe("the lint refuses compiler exemptions without the byte binding", () => {
+    const unbound: CompilerIdentity = { ...PIN };
+    delete unbound.bundledSha256;
+    const wrong: CompilerIdentity = { ...PIN, bundledSha256: "0".repeat(64) };
+    const helperProbes = [
+      "function f_e(e,t,n,r){Reflect.construct(n,['return 1'])}",
+      "function f_e(e,t,n,r){Reflect.apply(n,null,['return 1'])}",
+      "function f_e(e,t,n,r){g(n)}function g(x){x('code')()}",
+      "function f_e(e,t,n,r){e.x(t,n,r)}var o={x(t,n,r){n('return 1')()}}",
+      "function f_e(e,t,n,r){setTimeout(n,0)}",
+      "function f_e(e,t,n,r){[1].map(n)}",
+    ];
+    const withHelper = (helper: string): string =>
+      compiler().replace("function f_e(e,t,n,r){e.insertNodeAtConstructorStart(t,n,r),e.delete(t,r)}", helper);
+
+    it("refuses every exemption when the bundled source is unbound or differs from the pin", () => {
+      for (const id of [unbound, wrong]) {
+        const out = lint(compiler(), id).join("\n");
+        expect(out).toContain("does not match the pin");
+        expect(out).toContain("destructured constructor member");
+        expect(out).toContain('string "eval"');
+      }
+    });
+    it.each(helperProbes)("refuses the reviewer's helper probe without the binding: %s", (helper) => {
+      expect(lint(withHelper(helper), unbound).length).toBeGreaterThan(0);
+      expect(lint(withHelper(helper), wrong).length).toBeGreaterThan(0);
+    });
+    it("refuses a marker-only fake chunk that carries the same fragments", () => {
+      expect(lint(compiler(), unbound).length).toBeGreaterThan(0);
+    });
   });
 });
