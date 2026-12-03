@@ -53,4 +53,3 @@ Reading (limited):
 - Headed, real-browser runs with multiple files and multiple symbols, including soft navigation and a stale-SHA negative control; at least 200 headed measurements before any evidence-based distinction between P99 and max is proposed. Headed runs lost the service worker in earlier V2 attempts (unexplained): headed variant B and C do not need the worker.
 - A decomposition of the first-click cost (hit-testing, layout reads, shard lookup, scroll, paint) to see whether it is controllable.
 - NOT_VERIFIED here: everything in "Limits" above except that github.com is reachable again; one machine, one file, one token, one commit, 4x throttle emulation.
-
