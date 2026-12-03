@@ -118,6 +118,8 @@ def definition_pred(panel: Panel, file: str) -> str | list[str] | None:
     name = short_name(panel.symbol)
     cands: list[str] = []
     for entry in panel.definitions:
+        if "\n" in entry.text:  # a column would be relative to a later line, not the numbered one
+            return None
         cols = _columns(entry.text, name)
         if len(cols) != 1:
             return None
@@ -128,6 +130,8 @@ def definition_pred(panel: Panel, file: str) -> str | list[str] | None:
 def references_pred(panel: Panel, file: str) -> list[str] | None:
     """Scorer references list (name-based), or None when the panel gave no usable reference section."""
     if panel.reference_count is None or panel.reference_scope != SCOPE_THIS_FILE or panel.symbol is None:
+        return None
+    if any("\n" in e.text for e in panel.references):  # same reason as definition_pred: abstain, never mis-column
         return None
     name = short_name(panel.symbol)
     return [f"{file}:{e.line}:{c}" for e in panel.references for c in _columns(e.text, name)]
