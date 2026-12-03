@@ -2,33 +2,150 @@
   "ticket": "CIB-61",
   "retrieved": "2026-12-03",
   "feasibility_is_not_product_support": true,
-  "environment": {"macos": "15.7.9 (24G830)", "safari": "26.6.1", "xcode": "NOT_INSTALLED (active developer dir is Command Line Tools)", "simulators": "unavailable (simctl missing)", "real_device": "NOT_RUN"},
+  "environment": {
+    "macos": "15.7.9 (24G830)",
+    "safari": "26.6.1",
+    "xcode": "NOT_INSTALLED (active developer dir is Command Line Tools)",
+    "simulators": "unavailable (simctl missing)",
+    "real_device": "NOT_RUN",
+    "test_targets_when_xcode_exists": [
+      "Safari 26.6.1 (host)",
+      "Safari 27",
+      "Safari Technology Preview"
+    ]
+  },
   "experiments": {
-    "E1": {"what": "toolchain probe", "result": "xcodebuild, xcrun safari-web-extension-converter, xcrun simctl all fail: Xcode not installed", "status": "FAIL"},
-    "E2": {"what": "memory-admission heavy check", "result": "REFUSE heavy: sustained swap I/O 47.2 MiB/s >= 16", "status": "BLOCKED"},
-    "E3": {"what": "MDN browser-compat-data 8.1.11 query for webextensions api/manifest, Safari and Safari iOS", "status": "PASS"},
-    "E4": {"what": "Apple developer docs JSON (running/distributing/permissions/packaging/compat pages)", "status": "PASS"},
-    "E5": {"what": "WebKit bugzilla 321513, 290153; WebKit blog ITP and Safari 18.2", "status": "PASS"},
-    "E6": {"what": "converter run on hello-world and WXT output; unsigned simulator and macOS build; temporary install", "status": "NOT_RUN", "reason": "no Xcode (E1); no GUI automation; heavy admission refused (E2)"}
+    "E1": {
+      "what": "toolchain probe",
+      "result": "xcodebuild, xcrun safari-web-extension-converter, xcrun simctl all fail: Xcode not installed",
+      "status": "FAIL"
+    },
+    "E2": {
+      "what": "memory-admission heavy check",
+      "result": "REFUSE heavy: sustained swap I/O 47.2 MiB/s >= 16",
+      "status": "BLOCKED"
+    },
+    "E3": {
+      "what": "MDN browser-compat-data 8.1.11 query for webextensions api/manifest, Safari and Safari iOS",
+      "status": "RESEARCH_ONLY_NOT_VERIFIED"
+    },
+    "E4": {
+      "what": "Apple developer docs JSON (running/distributing/permissions/packaging/compat pages)",
+      "status": "RESEARCH_ONLY_NOT_VERIFIED"
+    },
+    "E5": {
+      "what": "WebKit bugzilla 321513, 290153; WebKit blog ITP and Safari 18.2",
+      "status": "RESEARCH_ONLY_NOT_VERIFIED"
+    },
+    "E6": {
+      "what": "converter run on hello-world and WXT output; unsigned simulator and macOS build; temporary install",
+      "status": "NOT_RUN",
+      "reason": "no Xcode (E1); no GUI automation; heavy admission refused (E2)"
+    }
   },
   "matrix": [
-    {"capability": "Content scripts on github.com", "verdict": "FEASIBLE", "env": "docs only", "exp": "E3,E4", "src": "https://developer.apple.com/documentation/safariservices/managing-safari-web-extension-permissions", "note": "supported; user must grant per-site access (badge, then per-use/day/always)"},
-    {"capability": "Host-permission prompting UX iOS/iPadOS", "verdict": "FEASIBLE", "env": "docs only", "exp": "E4", "src": "https://developer.apple.com/documentation/safariservices/managing-safari-web-extension-permissions", "note": "iOS: grant via Extensions entry in the More menu or Settings > Safari > Extensions; Ask/Allow/Deny per site; no silent grant; real first-run UX NOT_RUN"},
-    {"capability": "Background lifecycle", "verdict": "FEASIBLE", "env": "docs only", "exp": "E3,E4", "src": "https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility", "note": "MV3 background is nonpersistent on iOS; service_worker supported since 15.4; wake latency and kill timing UNKNOWN"},
-    {"capability": "offscreen API", "verdict": "UNKNOWN", "env": "docs only", "exp": "E3,E5", "src": "https://bugs.webkit.org/show_bug.cgi?id=321513", "note": "absent from BCD 8.1.11 for Safari; WebKit commit 318996@main implementing browser.offscreen landed 2026-08-11; related bug 322782 mentions a WK_WEB_EXTENSIONS_OFFSCREEN compile flag on iOS; shipping Safari release and iOS status unverified. ADR-0002 depends on offscreen: critical blocker"},
-    {"capability": "Worker / SharedWorker", "verdict": "UNKNOWN", "env": "not tested", "exp": "none", "src": "none", "note": "not tested inside Safari extension pages; iOS memory limits unknown"},
-    {"capability": "WASM and wasm CSP", "verdict": "UNKNOWN", "env": "not tested", "exp": "E5", "src": "https://bugs.webkit.org/show_bug.cgi?id=290153", "note": "wasm-unsafe-eval was rejected in a Safari extension in March 2025, bug marked fixed; fix release unverified; forums report .wasm MIME issues (apple forums 764426, 762727)"},
-    {"capability": "IndexedDB / OPFS", "verdict": "UNKNOWN", "env": "not tested", "exp": "none", "src": "none", "note": "not verified in extension context; storage.local documented 5 MB default, unlimited in Safari 16+ per Apple compat page"},
-    {"capability": "Storage eviction (ITP 7-day cap)", "verdict": "UNKNOWN", "env": "docs only", "exp": "E5", "src": "https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/", "note": "cap applies to website script-writable storage (IndexedDB, localStorage, SW caches); whether extension-origin storage is subject is not stated in sources read; design must treat the index as rebuildable"},
-    {"capability": "Messaging (runtime.sendMessage/connect, tabs.sendMessage)", "verdict": "FEASIBLE", "env": "docs only", "exp": "E3", "src": "https://github.com/mdn/browser-compat-data", "note": "Safari 14 / iOS 15"},
-    {"capability": "declarative APIs (declarativeNetRequest)", "verdict": "FEASIBLE", "env": "docs only", "exp": "E3", "src": "https://github.com/mdn/browser-compat-data", "note": "15 / iOS 15; project does not use it"},
-    {"capability": "runtime.getContexts", "verdict": "NOT_FEASIBLE", "env": "docs only", "exp": "E3", "src": "https://webkit.org/b/294456", "note": "not implemented in BCD 8.1.11"},
-    {"capability": "Manifest differences", "verdict": "FEASIBLE", "env": "docs only", "exp": "E3", "src": "https://github.com/mdn/browser-compat-data", "note": "host_permissions 15.4, optional_host_permissions 15.5, scripting 15.4, storage.session 16.4; userScripts and sidePanel unsupported"}
+    {
+      "capability": "Content scripts on github.com",
+      "verdict": "FEASIBLE_DOCS",
+      "env": "docs only",
+      "exp": "E3,E4",
+      "src": "https://developer.apple.com/documentation/safariservices/managing-safari-web-extension-permissions",
+      "note": "supported; user must grant per-site access (badge, then per-use/day/always)"
+    },
+    {
+      "capability": "Host-permission prompting UX iOS/iPadOS",
+      "verdict": "UNKNOWN",
+      "env": "docs only",
+      "exp": "E4",
+      "src": "https://developer.apple.com/documentation/safariservices/managing-safari-web-extension-permissions",
+      "note": "docs describe the flow only; real iOS UX never seen"
+    },
+    {
+      "capability": "Background lifecycle",
+      "verdict": "FEASIBLE_DOCS",
+      "env": "docs only",
+      "exp": "E3,E4",
+      "src": "https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility",
+      "note": "MV3 background is nonpersistent on iOS; service_worker supported since 15.4; wake latency and kill timing UNKNOWN"
+    },
+    {
+      "capability": "offscreen API",
+      "verdict": "UNKNOWN",
+      "env": "docs only",
+      "exp": "E3,E5",
+      "src": "https://bugs.webkit.org/show_bug.cgi?id=321513",
+      "note": "absent from BCD 8.1.11 for Safari; WebKit bug 321513 (2026-08-11) is commit 318996@main managing an offscreen web view as part of implementing browser.offscreen; completeness and WK_WEB_EXTENSIONS_OFFSCREEN default (bug 322782) UNKNOWN; shipping release UNKNOWN. ADR-0002 depends on offscreen. Test on Safari 26.6.1, 27 and Technology Preview"
+    },
+    {
+      "capability": "Worker / SharedWorker",
+      "verdict": "UNKNOWN",
+      "env": "not tested",
+      "exp": "none",
+      "src": "none",
+      "note": "not tested inside Safari extension pages; iOS memory limits unknown"
+    },
+    {
+      "capability": "WASM and wasm CSP",
+      "verdict": "UNKNOWN",
+      "env": "not tested",
+      "exp": "E5",
+      "src": "https://bugs.webkit.org/show_bug.cgi?id=290153",
+      "note": "bug 290153 (filed 2025-03-20): wasm-unsafe-eval rejected in extension iframe after Safari moved to WebKit CSP parser; fix removed the keyword restriction, 293854@main 2025-04-18; maintainer could not reproduce WASM compile failure in extension pages; shipping release unverified"
+    },
+    {
+      "capability": "IndexedDB / OPFS",
+      "verdict": "UNKNOWN",
+      "env": "not tested",
+      "exp": "none",
+      "src": "none",
+      "note": "not verified in extension context; storage.local documented 5 MB default, unlimited in Safari 16+ per Apple compat page"
+    },
+    {
+      "capability": "Storage eviction (ITP 7-day cap)",
+      "verdict": "UNKNOWN",
+      "env": "docs only",
+      "exp": "E5",
+      "src": "https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/",
+      "note": "cap applies to website script-writable storage (IndexedDB, localStorage, SW caches); whether extension-origin storage is subject is not stated in sources read; design must treat the index as rebuildable"
+    },
+    {
+      "capability": "Messaging (runtime.sendMessage/connect, tabs.sendMessage)",
+      "verdict": "FEASIBLE_DOCS",
+      "env": "docs only",
+      "exp": "E3",
+      "src": "https://github.com/mdn/browser-compat-data",
+      "note": "Safari 14 / iOS 15"
+    },
+    {
+      "capability": "declarative APIs (declarativeNetRequest)",
+      "verdict": "FEASIBLE_DOCS",
+      "env": "docs only",
+      "exp": "E3",
+      "src": "https://github.com/mdn/browser-compat-data",
+      "note": "15 / iOS 15; project does not use it"
+    },
+    {
+      "capability": "runtime.getContexts",
+      "verdict": "NOT_FEASIBLE",
+      "env": "docs only",
+      "exp": "E3",
+      "src": "https://webkit.org/b/294456",
+      "note": "not implemented in BCD 8.1.11"
+    },
+    {
+      "capability": "Manifest differences",
+      "verdict": "FEASIBLE_DOCS",
+      "env": "docs only",
+      "exp": "E3",
+      "src": "https://github.com/mdn/browser-compat-data",
+      "note": "host_permissions 15.4, optional_host_permissions 15.5, scripting 15.4, storage.session 16.4; userScripts and sidePanel unsupported"
+    }
   ],
   "money_and_authorization": [
     "Apple Developer Program membership (paid, annual; price NOT_VERIFIED this session): Apple running-extension docs say device testing requires membership; TestFlight and App Store need it",
-    "Free Apple ID Personal Team: Apple compare-memberships page says 10 App IDs and 3 devices, 7-day expiry; conflicts with running-extension docs; unresolved, NOT_RUN",
+    "Free Apple ID Personal Team: compare-memberships page says 10 App IDs and 3 devices expiring after 7 days, 3 apps per device, 7-day profiles; an extension needs app and extension targets; conflicts with running-extension docs; unresolved, NOT_RUN",
     "Accepting Apple Developer Agreement / Program License Agreement: founder action, NOT done",
-    "App Store Connect submission and privacy policy URL: NOT done"
+    "App Store Connect submission and privacy policy URL: NOT done",
+    "Installing Xcode: needs explicit owner authorization (accepts Xcode/SDK licence agreement; multi-GB download plus simulator runtimes; subject to disk and memory admission). NOT done"
   ]
 }
