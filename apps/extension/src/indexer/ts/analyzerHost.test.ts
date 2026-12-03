@@ -152,3 +152,20 @@ describe("when the indexer hits a bound", () => {
     expect(putSnapshot).not.toHaveBeenCalled();
   });
 });
+
+describe("a complete indexer outcome that skipped files", () => {
+  it("is partial with files-skipped, not cacheable, and a missing-shard miss is incomplete", async () => {
+    // A file the indexer cannot read as UTF-8 is skipped while the run itself finishes.
+    const files = snapshotOf(SRC);
+    files.set("bad.ts", new Uint8Array([0xff, 0xfe, 0xfd]));
+    const v = analyze(req({ files }));
+    expect(v.status).toBe("partial");
+    if (v.status !== "partial") return;
+    expect(v.reasons).toContain("files-skipped");
+    expect(v.cacheable).toBe(false);
+    const putSnapshot = vi.fn();
+    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
+    expect(putSnapshot).not.toHaveBeenCalled();
+    expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
+  });
+});
