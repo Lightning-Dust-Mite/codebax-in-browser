@@ -28,7 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { classify, type Finding } from "./offscreenAstLint.ts";
+import { classify, type Finding, OFFSCREEN_PROFILE } from "./offscreenAstLint.ts";
 
 export const ENGINE_FILE = "codebaxEngine.js";
 export const TYPESHED_FILE = "typeshed-stdlib.js";
@@ -202,7 +202,7 @@ export function scanEngine(src: string): EngineScan {
   while (stack.length > 0) {
     const node = stack.pop() as ts.Node;
     const found: Finding[] = [];
-    classify(node, found, markers, "");
+    classify(node, found, markers, "", OFFSCREEN_PROFILE);
     for (const f of found) classifyFinding(node, f, observed, bad, () => helperSites++);
     classifyExtras(node, observed, bad);
     ts.forEachChild(node, (c) => {
