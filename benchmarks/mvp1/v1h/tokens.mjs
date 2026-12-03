@@ -105,3 +105,49 @@ export function validateTargets(t) {
   if (!(t.stale_controls ?? []).length) errs.push("need >= 1 stale control");
   return errs;
 }
+
+// Non-headline probe tokens (case aux_*): one multi-candidate name (defined 2+ times; the shard holds unique definitions only, so the lookup has no
+// single answer) and one imported name (no definition in the file). Expected outcome for both: MISS (not ANSWERED, not wrong). Deterministic like selectTokens.
+const PY_IMPORT = /^\s*(?:from\s+[\w.]+\s+import\s+([\w\s,()*]+)|import\s+([\w.,\s]+))/;
+const TS_IMPORT = /^\s*import\s+(?:type\s+)?(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\})?/;
+export function importedNames(lang, source) {
+  const names = new Set();
+  for (const line of source.split("\n")) {
+    if (lang === "python") {
+      const m = line.match(PY_IMPORT);
+      if (m) for (const n of (m[1] ?? m[2]).split(",")) { const w = n.trim().split(/\s+as\s+/).pop().replace(/[()]/g, "").trim(); if (/^[A-Za-z_]\w*$/.test(w)) names.add(w); }
+    } else {
+      const m = line.match(TS_IMPORT);
+      if (m && /\bfrom\b/.test(line)) {
+        if (m[1]) names.add(m[1]);
+        for (const n of (m[2] ?? "").split(",")) { const w = n.trim().split(/\s+as\s+/).pop().replace(/^type\s+/, "").trim(); if (/^[A-Za-z_$][\w$]*$/.test(w)) names.add(w); }
+      }
+    }
+  }
+  return names;
+}
+
+export function selectAuxTokens({ lang, source, sha, path }) {
+  const lines = source.split("\n");
+  const all = extractDefs(lang, source);
+  const defLinesOf = new Set([...all.values()].flat());
+  const pick = (cands, tag) => {
+    const ranked = cands.map((c) => ({ ...c, rank: sha256(`${sha}:${path}:${tag}:${c.name}`) })).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0));
+    const c = ranked[0];
+    if (!c) return null;
+    const usageLine = [...c.usages].sort((x, y) => { const kx = sha256(`${sha}:${path}:${tag}:${c.name}:${x}`), ky = sha256(`${sha}:${path}:${tag}:${c.name}:${y}`); return kx < ky ? -1 : kx > ky ? 1 : 0; })[0];
+    return { word: c.name, defLine: null, usageLine, rule: TOKEN_RULE_ID, rank: c.rank, expect: "MISS", aux: tag };
+  };
+  const multi = [], imported = [];
+  for (const [name, defs] of all) {
+    if (defs.length < 2 || name.length < 4) continue;
+    const usages = usageLines(name, defs[0], lines).filter((n) => !defLinesOf.has(n));
+    if (usages.length) multi.push({ name, usages });
+  }
+  for (const name of importedNames(lang, source)) {
+    if (name.length < 4 || all.has(name)) continue;
+    const usages = usageLines(name, -100, lines).filter((n) => !PY_IMPORT.test(lines[n - 1]) && !/^\s*import\b/.test(lines[n - 1]));
+    if (usages.length) imported.push({ name, usages });
+  }
+  return [pick(multi, "aux_multi_candidate"), pick(imported, "aux_no_definition")].filter(Boolean);
+}
