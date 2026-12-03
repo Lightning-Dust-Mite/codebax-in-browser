@@ -1,6 +1,6 @@
 # ADR-0009: True lazy delivery of the lazy chunk (CIB-29 / CIB-27)
 
-Status: PROPOSED for the load mechanism (nothing here is built or run in a browser); the WAR allowlist POLICY below is ACCEPTED WITH CONDITIONS under the delegated authority, citing the founder decision of 2026-12-03 "packet B" (durable record: `FOUNDER-DECISIONS-2026-12-03b.md`, section B2; `FOUNDER-DECISIONS-2026-12-03.md` itself lists rows 1-12 only). The status moves to ACCEPTED only on an independent reviewer PASS.
+Status: follow-up A IMPLEMENTED and built in CI (CIB-29, PR #103: separate `lazy.js`, exact WAR entry, built-output gates; see "Follow-up A: implemented" below). The load mechanism is still PROPOSED as a browser behaviour (nothing has run in a browser); the WAR allowlist POLICY below is ACCEPTED WITH CONDITIONS under the delegated authority, citing the founder decision of 2026-12-03 "packet B" (durable record: `FOUNDER-DECISIONS-2026-12-03b.md`, section B2; `FOUNDER-DECISIONS-2026-12-03.md` itself lists rows 1-12 only). The status moves to ACCEPTED only on an independent reviewer PASS.
 
 Evidence labels used below: **Implemented** (in the repository at the merge of this PR), **Verified** (observed, with the command or source named), **Proposed** (design, not built), **NOT_VERIFIED** (needs a real browser or a build that was not run).
 
@@ -79,18 +79,56 @@ Today `lintManifest` rejects any `web_accessible_resources` (`manifest-lint.ts:8
 ## check-built and size changes (Proposed, not implemented here)
 When the config emits the WAR: (a) require `lazy.js` to exist and to be listed in the manifest WAR; (b) report bootstrap gz (gated at <= 5 KiB, unchanged) separately from deferred bytes (`lazy.js` gz, gated by the existing 50 KiB bootstrap + chunk budget and by the mobile <= 30 KiB initial target, which then counts only the bootstrap, so the mobile claim becomes measurable per initial JS); (c) the content script must contain no inlined chunk: its gz drops by the chunk size, and a regression test fails if `lazy.js` content reappears in `content.js`; (d) `lazy.js` must contain no `import(`/`import ` statements and passes `lintChunk`; (e) bundle inspection of the real build output replaces the current vacuity note in `size-gate.ts`. None of the existing gates is relaxed.
 
+## Follow-up A: implemented (CIB-29)
+Implemented (code in the repository, CI build and gates green on PR #103; Verified = observed in the CI log, not in a browser):
+- `wxt.config.ts` declares exactly `{resources:["lazy.js"], matches:["https://github.com/*"], use_dynamic_url:true}`. `entrypoints/content.ts` loads it with `import(/* @vite-ignore */ browser.runtime.getURL("/lazy.js"))` from `createIntentTrigger`'s `loadChunk`. `entrypoints/lazy.ts` is unchanged in behaviour (starts `bootChunk()` itself).
+- `untraceableImportProblems(source, rel)` accepts that single non-literal `import()` only in `entrypoints/content.ts`, once; `lintManifest` accepts it in a built content script only in the form `import(<alias>.runtime.getURL("/lazy.js"))`, at most once, and rejects any other `import()` and any static import there.
+- `lintChunk` (lazy.js) additionally rejects `import(`, static imports, any URL (allowlist empty), credential-shaped strings and references to private extension files or analyzer assets; `evaluateBuilt` (`src/gates/built-gate.ts`, run by `scripts/check-built.ts`) requires the exact WAR entry, `lazy.js` present and carrying the chunk code, exactly one lazy load in the bootstrap, no chunk code inlined in it, `lazy.js` not a content script, and the budgets below. `warErrors` now REQUIRES the exact entry (the flip), in the same change as these checks.
+- `isTrusted` (T-L3 hardening): `intent.ts` and `routeWatch.ts` ignore events whose `isTrusted` is not `true`.
+
+Measured sizes (Verified, CI run on PR #103, `wxt build` with `node scripts/check-built.ts`, gzip level 9):
+
+| File | Raw | Gzip | Budget |
+|---|---|---|---|
+| `content-scripts/content.js` (bootstrap, loaded on every github.com page) | 5597 B | 2151 B | 5 KiB (unchanged) |
+| `lazy.js` (deferred, requested after intent) | 3716 B | 1656 B | 4 KiB (new, about 2.5x headroom) |
+| initial JS on page load | | 2151 B | mobile target 30 KiB |
+| bootstrap + chunk | | 3807 B | 50 KiB (unchanged) |
+
+The bootstrap was about 3244 B gzip while the chunk was inlined (figure quoted by the coordinator, not re-measured here); it is now 2151 B, so about 1.1 KB gzip of bytes moved out of the page-load path. `manifest.json` is 550 B raw.
+
+```mermaid
+flowchart LR
+  subgraph Before["Before: chunk inlined"]
+    A1["content.js about 3.2 KB gz<br/>bootstrap + chunk bytes"]
+  end
+  subgraph After["After: chunk delivered lazily"]
+    A2["content.js 2151 B gz<br/>page load"] -->|"first user intent"| A3["lazy.js 1656 B gz<br/>from the extension package"]
+  end
+  Before --> After
+```
+
+Before, every github.com page parsed one script of about 3.2 KB gzip that contained the chunk. After, page load carries only the 2151 B bootstrap, and the 1656 B `lazy.js` is requested from the package after the first user intent. Sizes are CI measurements; the request timing is NOT_VERIFIED in a browser.
+
+What the WXT 0.21.5 source says (Verified by reading `node_modules/wxt/dist`, refines the plan above):
+- WXT adds a web-accessible-resource entry itself only for content-script CSS with `cssInjectionMode: "ui"` (`internal/manifest.mjs:205`); an unlisted script gets none. The WAR entry must therefore be in `wxt.config.ts`, and WXT passes a user-written MV3 entry through unchanged (it only rejects MV2 string entries, `validateMv3WebAccessibleResources`). `use_dynamic_url` is added by WXT only to its own generated entries, so it is written out explicitly.
+- Every entrypoint is built in Vite library mode as its own `iife` (`internal/builders/vite/index.mjs:160`), so `lazy.js` is self-contained with no shared chunk (Q3 partly answered: the output is a single `(function(){...})();` after `iifeAnonymous` strips the `var lazy =` prefix, which is valid as a module body as well). `check-built` still fails if a later change adds an `import(` or static import.
+- The unlisted-script wrapper (`virtual/unlisted-script-entrypoint.mjs`) runs `main()` on evaluation, which is what makes the chunk start itself.
+- CI showed the non-literal `import()` survives the production build in exactly the form the lint expects (one call, `import(<alias>.runtime.getURL("/lazy.js"))`; `evaluateBuilt` counts it and the build passed), and the build printed no warning about it.
+
 ## Implementation plan
 1. This PR: ADR plus the exact-allowlist lint and tests (Implemented). T11 in the threat model is amended to point here.
-2. Follow-up A (needs a build, admission): spike the load path in `chrome-mv3`: `wxt.config.ts` WAR entry (manifest hook, `use_dynamic_url: true` is also what WXT itself adds for generated WAR on non-Firefox/Safari), `content.ts` `import(browser.runtime.getURL("/lazy.js"))`, the lint rule for the single non-literal `import()`, check-built changes above, then flip WAR from "absent or exact" to "required and exact".
+2. Follow-up A (DONE in CIB-29, see above; the browser spike remains follow-up B): spike the load path in `chrome-mv3`: `wxt.config.ts` WAR entry (manifest hook, `use_dynamic_url: true` is also what WXT itself adds for generated WAR on non-Firefox/Safari), `content.ts` `import(browser.runtime.getURL("/lazy.js"))`, the lint rule for the single non-literal `import()`, check-built changes above, then flip WAR from "absent or exact" to "required and exact".
 3. Follow-up B: real-browser verification (headed Chromium): WAR load works from the isolated world on a real github.com file page; CSP does not block it; resource-exposure test (page `fetch` of the dynamic and the static URL, of `manifest.json`, `background.js`, `offscreen.html` all fail); `runtime.getURL` returns the dynamic URL; no request for `lazy.js` before intent; synthetic-event behaviour; network capture with zero non-allowlisted requests.
-4. Follow-up C: `isTrusted` check on intent events; credential-pattern scan of `lazy.js`.
+4. Follow-up C: `isTrusted` check on intent events and a credential-pattern scan of `lazy.js` (both DONE in CIB-29, unit-tested; forged-message tests for the future transport remain NOT_RUN, no transport exists).
 
 ## What CI can and cannot verify
 CI (`.github/workflows/ci.yml`) runs lint, `tsc`, vitest and `pnpm build` (build plus manifest lint plus size gate) with no Playwright or Chromium step (Verified: no match in `.github/`). CI can therefore verify the manifest allowlist, bundle residue lint, size gates and, after follow-up A, that `lazy.js` is a separate file listed in WAR. It cannot verify any browser behaviour.
 
 ## NOT_VERIFIED / NOT_RUN
 - Everything in a real browser: isolated-world `import()` of the WAR URL, page-CSP exemption, `use_dynamic_url` URL semantics, resource exposure, forged DOM events, headed functional run.
-- Build output: `wxt build`, bundle inspection and the 3244 B bootstrap figure were NOT_RUN in this PR (heavy admission refused: `REFUSE heavy ... swap I/O`); the config change that emits the WAR is deliberately not made.
+- Local build: `wxt build` was NOT_RUN on the author's machine for CIB-29 (heavy admission refused); the build, bundle inspection and sizes above come from CI only. The 3244 B figure for the inlined bootstrap is the coordinator's, not re-measured.
+- Built `manifest.json` and `lazy.js` contents were not downloaded or read by the author; the built gates passing on them is the evidence.
 - Firefox and Safari behaviour; mobile (<= 30 KiB) measurement; forged-message tests (no transport exists).
 - Durable record of packet B.
 
