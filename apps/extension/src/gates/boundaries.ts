@@ -170,6 +170,35 @@ export function typescriptResidue(src: string): string[] {
   return problems;
 }
 
+/** Network-capable modules (package-relative). The analyzer zone (the offscreen document included) must never reach them. */
+export const NETWORK_MODULES: readonly string[] = ["src/fetcher.ts", "src/snapshotLoader.ts"];
+
+/** Zone where network modules are banned: the analyzer zone plus the Python indexer (not in ANALYZER_ZONE: it must not gain the `typescript` allowance). */
+export const NETWORK_BAN_ZONE: readonly string[] = [...ANALYZER_ZONE, "src/indexer/py/"];
+
+/** Is this package-relative path inside the network-ban zone? */
+export function inNetworkBanZone(rel: string): boolean {
+  return NETWORK_BAN_ZONE.some((z) => rel.startsWith(z));
+}
+
+/**
+ * Violations for the network ban, from the zone `entries`: network-capable modules reachable through relative imports (compared
+ * case-insensitively, since the filesystem may be), plus every relative import that does not resolve (fails closed: `./fetcher.js`
+ * or a case-mismatched path must not hide a network module).
+ */
+export function networkModulesReachable(
+  entries: readonly string[],
+  read: (rel: string) => string,
+  exists: (rel: string) => boolean,
+): string[] {
+  const { files, unresolved } = reachableFiles(entries, read, exists);
+  const banned = NETWORK_MODULES.map((m) => m.toLowerCase());
+  return [
+    ...files.filter((f) => banned.includes(f.toLowerCase())),
+    ...unresolved.map((u) => `unresolved import (cannot rule out a network module): ${u}`),
+  ];
+}
+
 /**
  * Import forms the scan cannot follow: a shipped file using them could reach the analyzer zone unseen, so they are refused outright
  * (`import.meta.glob`, `new URL(<relative>, import.meta.url)`, `import(<non-literal>)`).
@@ -179,6 +208,7 @@ export function untraceableImportProblems(source: string): string[] {
   const problems: string[] = [];
   if (/import\.meta\.glob/.test(src)) problems.push("import.meta.glob cannot be traced by the boundary scan");
   if (/new\s+URL\s*\([^)]*import\.meta\.url/.test(src)) problems.push("new URL(..., import.meta.url) cannot be traced");
-  if (/\bimport\s*\(\s*(?!["'`])/.test(src)) problems.push("import() with a non-literal specifier cannot be traced");
+  if (/\bimport\s*\(\s*(?!["'`])|\bimport\s*\(\s*(?:"[^"]*"|'[^']*')\s*\+|\bimport\s*\(\s*`[^`]*\$\{/.test(src))
+    problems.push("import() with a non-literal specifier cannot be traced");
   return problems;
 }

@@ -10,7 +10,10 @@ import {
   htmlProblems,
   importSpecifiers,
   inAnalyzerZone,
+  inNetworkBanZone,
   isShippedPath,
+  NETWORK_MODULES,
+  networkModulesReachable,
   reachableFiles,
   resolveRelative,
   SCANNABLE,
@@ -222,6 +225,76 @@ describe("shipped code outside the analyzer zone never reaches it", () => {
   });
   it.each(entries)("%s uses only import forms the scan can follow", (rel) => {
     expect(untraceableImportProblems(read(rel))).toEqual([]);
+  });
+});
+
+describe("analyzer zone never reaches network modules", () => {
+  const base: Record<string, string> = {
+    "entrypoints/offscreen/main.ts": 'import { run } from "../../src/indexer/ts/host";',
+    "src/indexer/ts/host.ts": 'import { helper } from "../../util";',
+    "src/util.ts": 'export * from "./fetcher";',
+    "src/fetcher.ts": "export const f = 1;",
+    "src/snapshotLoader.ts": "export const s = 1;",
+  };
+  const reach = (entry: string, override: Record<string, string> = {}): string[] => {
+    const files = { ...base, ...override };
+    return networkModulesReachable(
+      [entry],
+      (r) => files[r] ?? "",
+      (r) => r in files,
+    );
+  };
+  it("fails a fixture that reaches fetcher transitively from the offscreen entry", () => {
+    expect(reach("entrypoints/offscreen/main.ts")).toEqual(["src/fetcher.ts"]);
+  });
+  it("fails a fixture that imports snapshotLoader directly from an analyzer-zone module", () => {
+    expect(reach("src/indexer/ts/host.ts", { "src/indexer/ts/host.ts": 'import "../../snapshotLoader";' })).toEqual([
+      "src/snapshotLoader.ts",
+    ]);
+  });
+  it("fails closed on a .js-suffixed or case-mismatched import it cannot resolve", () => {
+    const js = reach("entrypoints/offscreen/main.ts", { "src/util.ts": 'import "./fetcher.js";' });
+    expect(js).toEqual(["unresolved import (cannot rule out a network module): src/util.ts -> ./fetcher.js"]);
+    const cased = reach("entrypoints/offscreen/main.ts", { "src/util.ts": 'import "./Fetcher";' });
+    expect(cased.join()).toContain("unresolved import");
+  });
+  it("matches network modules case-insensitively when the filesystem resolves a mismatched path", () => {
+    const files: Record<string, string> = {
+      "entrypoints/offscreen/main.ts": 'import "../../src/Fetcher";',
+      "src/Fetcher.ts": "",
+    };
+    expect(
+      networkModulesReachable(
+        ["entrypoints/offscreen/main.ts"],
+        (r) => files[r] ?? "",
+        (r) => r in files,
+      ),
+    ).toEqual(["src/Fetcher.ts"]);
+  });
+  it("covers the python indexer without widening the analyzer zone", () => {
+    expect(inNetworkBanZone("src/indexer/py/vfs.ts")).toBe(true);
+    expect(inNetworkBanZone("entrypoints/offscreen/main.ts")).toBe(true);
+    expect(inNetworkBanZone("src/route.ts")).toBe(false);
+    expect(inAnalyzerZone("src/indexer/py/vfs.ts")).toBe(false);
+  });
+  it("flags untraceable imports in zone files (Worker URL, glob, computed import)", () => {
+    expect(untraceableImportProblems("new Worker(new URL('../../src/fetcher.ts', import.meta.url));")).toHaveLength(1);
+    expect(untraceableImportProblems("import.meta.glob('../../src/*.ts');")).toHaveLength(1);
+    expect(untraceableImportProblems("import('../../src/' + x);")).toHaveLength(1);
+    expect(untraceableImportProblems("import(`../../src/$" + "{x}`);")).toHaveLength(1);
+  });
+  it("passes a fixture with no network import", () => {
+    expect(reach("entrypoints/offscreen/main.ts", { "src/util.ts": "export const u = 1;" })).toEqual([]);
+  });
+  it("passes on the real tree", () => {
+    const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
+    const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
+    expect(NETWORK_MODULES.every(exists)).toBe(true);
+    const zone = all.filter((f) => SCANNABLE.test(f) && inNetworkBanZone(f));
+    expect(zone.length).toBeGreaterThan(0);
+    expect(zone.some((f) => f.startsWith("src/indexer/py/"))).toBe(true);
+    expect(networkModulesReachable(zone, read, exists)).toEqual([]);
+    for (const f of zone) expect(untraceableImportProblems(read(f)), f).toEqual([]);
   });
 });
 
