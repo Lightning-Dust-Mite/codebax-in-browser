@@ -74,10 +74,11 @@ export type DropReason =
   | "case-collision"
   | "binary"
   | "long-line"
-  | "non-canonical-path";
+  | "non-canonical-path"
+  | "hidden-char";
 
 /** Entries that were never source (not a loss): outside the allowlist, or a link that is not named like a source file. */
-export type IgnoreReason = "not-allowlisted" | "excluded-dir" | "symlink" | "hardlink" | "special-file";
+export type IgnoreReason = "not-allowlisted" | "excluded-dir" | "hidden-char" | "symlink" | "hardlink" | "special-file";
 
 export type Coverage = {
   /** Entries read from the archive (metadata headers excluded). */
@@ -120,6 +121,9 @@ const DROPPED = new Set<SkipReason>([
   "binary",
   "long-line",
 ]);
+// Invisible format characters (ZWSP/ZWNJ/ZWJ, LRM/RLM, word joiner, BOM, soft hyphen, Arabic letter mark, Mongolian vowel
+// separator). Legitimate in Persian and emoji names, so such an entry is dropped, never a reason to refuse the archive.
+const FORMAT_CHARS = /[\u00ad\u061c\u180e\u200b-\u200f\u2060\ufeff]/;
 const DRIVE_LETTER = /^[A-Za-z]:/;
 
 function emptyCoverage(compressedBytes: number): Coverage {
@@ -166,6 +170,8 @@ export async function extractSnapshot(
   let driveLetter = false;
   let nonCanonical = 0;
   let notAllowlisted = 0;
+  let hiddenSource = 0;
+  let hiddenOther = 0;
   let excludedDir = 0;
   const note = (path: string, reason: string): void => {
     if (coverage.skipped.length < SKIPPED_LIST_CAP) coverage.skipped.push({ path, reason });
@@ -199,6 +205,14 @@ export async function extractSnapshot(
     // Trees the indexers must never see: a config planted under .git/ or node_modules/ could otherwise steer project discovery.
     if (path.split("/").some((seg) => seg === ".git" || seg === "node_modules")) {
       excludedDir += 1;
+      return false;
+    }
+    if (FORMAT_CHARS.test(path)) {
+      // Dropped, and partial only when it would have been a source the indexers read.
+      if (isAllowlisted(path)) {
+        hiddenSource += 1;
+        note(path, "hidden-char");
+      } else hiddenOther += 1;
       return false;
     }
     if (!isAllowlisted(path)) {
@@ -244,6 +258,8 @@ export async function extractSnapshot(
   coverage.inflatedBytes = gunzip.inflatedBytes();
   if (notAllowlisted > 0) coverage.ignoredByReason["not-allowlisted"] = notAllowlisted;
   if (nonCanonical > 0) coverage.droppedByReason["non-canonical-path"] = nonCanonical;
+  if (hiddenSource > 0) coverage.droppedByReason["hidden-char"] = hiddenSource;
+  if (hiddenOther > 0) coverage.ignoredByReason["hidden-char"] = hiddenOther;
   if (excludedDir > 0) coverage.ignoredByReason["excluded-dir"] = excludedDir;
   if (driveLetter) hostile ??= "drive-letter";
   const trip = gunzip.tripped();

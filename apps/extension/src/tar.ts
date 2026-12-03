@@ -179,10 +179,11 @@ class Source {
   }
 }
 
-// Control characters (C0, DEL, C1), bidi overrides and isolates, and zero-width or format characters: names that display as
-// something other than what they are. Refused as `bad-path`.
+// Characters that make a name display as something else and are never legitimate in a path: control characters (C0, DEL, C1)
+// and bidi overrides and isolates. Refused as `bad-path`. Invisible FORMAT characters (ZWNJ/ZWJ, BOM, soft hyphen...) occur in
+// ordinary Persian and emoji file names, so they are not refused here; the snapshot layer drops such entries instead.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
