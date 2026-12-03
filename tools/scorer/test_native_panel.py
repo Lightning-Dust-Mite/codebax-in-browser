@@ -77,6 +77,15 @@ class SingularReference(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_panel(text)
 
+    def test_source_lines_mentioning_a_reference_header_do_not_start_a_section(self):
+        text = (
+            "All symbols\nconstant\n\u200eX\u200e\nDefinitionSearch\n\u200eIn this file\u200e\n3\n"
+            "    msg = '1 Reference'  # 1 ReferenceSearch\n4\n    see 1 ReferenceSearch here\nSearch for this symbol"
+        )
+        p = parse_panel(text)
+        self.assertIsNone(p.reference_count)
+        self.assertEqual([e.line for e in p.definitions], [3, 4])
+
     def test_outline_panel_is_not_a_symbols_panel(self):
         with self.assertRaises(ValueError):
             parse_panel(OUTLINE_PANEL)
