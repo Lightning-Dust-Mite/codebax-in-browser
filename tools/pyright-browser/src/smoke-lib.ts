@@ -91,6 +91,22 @@ export function planContainment(platform: string, haveSandboxExec: boolean): Con
   );
 }
 
+const VALUE_OPTIONS = ["--bundle", "--manifest", "--fixture", "--out", "--score"] as const;
+
+/** Strict argv parsing: every token must be a known `--option` followed by a value; anything else is a usage error (exit 2 in the CLI). */
+export function parseSmokeArgs(argv: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < argv.length; i += 2) {
+    const name = argv[i] as string;
+    if (!(VALUE_OPTIONS as readonly string[]).includes(name)) throw new Error(`usage error: unknown argument ${name}`);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith("--")) throw new Error(`usage error: ${name} needs a value`);
+    if (out.has(name)) throw new Error(`usage error: ${name} given twice`);
+    out.set(name, value);
+  }
+  return out;
+}
+
 export type ProbeName =
   | "tcpConnect"
   | "unixSocketConnect"

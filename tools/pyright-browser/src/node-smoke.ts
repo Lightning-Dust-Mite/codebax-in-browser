@@ -22,6 +22,7 @@ import {
   type LabelSymbol,
   type ProbeName,
   planContainment,
+  parseSmokeArgs,
   prepareOutDir,
   readJsonCapped,
 } from "./smoke-lib.ts";
@@ -34,16 +35,17 @@ const PINNED_SHA256: Record<string, string> = {
 const MAX_RESULT_BYTES = 8 * 1024 * 1024;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
-const argv = process.argv.slice(2);
-const opt = (name: string): string | undefined => {
-  const i = argv.indexOf(name);
-  const v = i === -1 ? undefined : argv[i + 1];
-  if (i !== -1 && (v === undefined || v.startsWith("--"))) throw new Error(`${name} needs a value`);
-  return v;
-};
+let parsed: Map<string, string>;
+try {
+  parsed = parseSmokeArgs(process.argv.slice(2));
+} catch (e) {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exit(2); // usage error: unknown options are never ignored
+}
+const opt = (name: string): string | undefined => parsed.get(name);
 const need = (name: string): string => {
   const v = opt(name);
-  if (v === undefined) throw new Error(`missing ${name}`);
+  if (v === undefined) throw new Error(`usage error: missing ${name}`);
   return path.resolve(v);
 };
 const sha256 = (b: Buffer): string => crypto.createHash("sha256").update(b).digest("hex");
