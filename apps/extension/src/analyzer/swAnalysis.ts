@@ -9,7 +9,7 @@ import type { SnapshotIdentity } from "../snapshot/identity";
 import type { Coverage } from "../snapshotLoader";
 import type { ShardStore } from "../store/shardStore";
 import { cacheClientVerdict } from "./analysisCache";
-import { configFingerprint, snapshotKeyFor } from "./analysisKey";
+import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor } from "./analysisKey";
 import type { AnalyzerClient, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
@@ -24,7 +24,7 @@ export type AnalysisReply =
 
 export type AnalysisJob = {
   identity: SnapshotIdentity;
-  language: "typescript" | "javascript";
+  language: AnalyzerLanguage;
   files: ReadonlyMap<string, Uint8Array>;
   coverage: Pick<Coverage, "complete">;
   /** Cancels this request's pending analysis and retry sleeps; overrides `AnalysisDeps.signal`. */
@@ -121,7 +121,7 @@ export function createAnalysis(deps: AnalysisDeps): AnalyzeSnapshot {
     try {
       const files = payloadOf(job.files);
       if (files === null) return unavailable("payload-too-large");
-      const key = snapshotKeyFor(job.identity, await configFingerprint(job.files));
+      const key = snapshotKeyFor(job.identity, await configFingerprint(job.files, job.language), job.language);
       if (!isWellFormedKey(key)) return unavailable("bad-key");
       const verdict = await run(deps, key, job, files);
       switch (verdict.status) {

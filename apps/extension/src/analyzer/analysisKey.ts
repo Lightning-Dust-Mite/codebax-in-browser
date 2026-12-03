@@ -1,10 +1,14 @@
-// Identity of one TypeScript analysis (CIB-28): the language chosen from the file path, the analyzer constants and the snapshot key the
+// Identity of one analysis (CIB-28): the language chosen from the file path, the analyzer constants and the snapshot key the
 // service worker pairs with every verdict (a verdict carries no identity of its own, see analyzerHost.ts). Pure, no TypeScript import:
 // this module ships in the service worker, which must never reach the compiler (boundaries.ts).
 
 import { VERSION as SHARD_SCHEMA_VERSION } from "../defShard";
 import type { SnapshotKey } from "../snapshot";
 import type { SnapshotIdentity } from "../snapshot/identity";
+import { PY_ENGINE_SHA256, PYRIGHT_VERSION } from "./pyEngineIdentity";
+
+/** The languages an analyzer can be chosen for. `python` is routed only while the service worker's Python switch is on (swHandler). */
+export type AnalyzerLanguage = "typescript" | "javascript" | "python";
 
 /** Analyzer id and version recorded in the key. The version is the pinned `typescript` dependency (apps/extension/package.json). */
 export const TS_ANALYZER = { id: "codebax-ts", version: "5.9.3" } as const;
@@ -12,13 +16,31 @@ export const TS_ANALYZER = { id: "codebax-ts", version: "5.9.3" } as const;
 /** Bumped when the indexer's options (inferred libs, shipped lib set) change, so shards built the old way are not reused. */
 export const TS_OPTIONS_TAG = "codebax-ts-options-1";
 
+/**
+ * Analyzer id and version recorded in the key of a Python shard (ADR-0010 decision 8). The version carries the first 12 hex of the engine
+ * sha256, so a rebuilt engine changes every key. This is the stored-shard identity, not `PY_OVERLAY_ENGINE` (see pyEngineIdentity.ts).
+ */
+export const PY_ANALYZER = {
+  id: "pyright-codebax",
+  version: `${PYRIGHT_VERSION}+${PY_ENGINE_SHA256.slice(0, 12)}`,
+} as const;
+
+/** Bumped when the Python indexer's options change. A Python snapshot has no config file in its fingerprint (see `configFingerprint`). */
+export const PY_OPTIONS_TAG = "codebax-py-options-1";
+
 const TS_FAMILY = /\.(?:tsx?|mts|cts)$/;
 const JS_FAMILY = /\.(?:jsx?|mjs|cjs)$/;
 
-/** The analyzer-host language for a file path, or null when no analyzer is shipped for it (Python, anything else). */
-export function languageOfPath(path: string): "typescript" | "javascript" | null {
+const PY_FAMILY = /\.pyi?$/;
+
+/**
+ * The analyzer language for a file path, or null when none exists. Python is reported here but only routed when the service worker's
+ * Python switch is on (swHandler `pythonEnabled`).
+ */
+export function languageOfPath(path: string): AnalyzerLanguage | null {
   if (TS_FAMILY.test(path)) return "typescript";
   if (JS_FAMILY.test(path)) return "javascript";
+  if (PY_FAMILY.test(path)) return "python";
   return null;
 }
 
@@ -44,27 +66,37 @@ function frame(parts: Uint8Array[]): Uint8Array {
 /**
  * Hex SHA-256 over the analyzer options tag and every project config in the snapshot (sorted by path, length-framed so no value can
  * forge its neighbour). Deterministic for one snapshot and different when any config or the indexer options differ.
+ * Python covers only `PY_OPTIONS_TAG`: the snapshot allowlist carries no pyproject and the engine reads no config, so no file content
+ * may influence (or fragment) a Python key.
  */
 export async function configFingerprint(
   files: ReadonlyMap<string, Uint8Array>,
+  language: AnalyzerLanguage,
   subtle: Pick<SubtleCrypto, "digest"> = crypto.subtle,
 ): Promise<string> {
-  const parts: Uint8Array[] = [enc.encode(TS_OPTIONS_TAG)];
-  for (const path of [...files.keys()].filter((p) => CONFIG.test(p)).sort()) {
-    parts.push(enc.encode(path), files.get(path) ?? new Uint8Array());
+  const parts: Uint8Array[] = [enc.encode(language === "python" ? PY_OPTIONS_TAG : TS_OPTIONS_TAG)];
+  if (language !== "python") {
+    for (const path of [...files.keys()].filter((p) => CONFIG.test(p)).sort()) {
+      parts.push(enc.encode(path), files.get(path) ?? new Uint8Array());
+    }
   }
   const digest = await subtle.digest("SHA-256", frame(parts) as BufferSource);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** The key under which this snapshot's shards are published and against which the client checks the request. */
-export function snapshotKeyFor(identity: SnapshotIdentity, fingerprint: string): SnapshotKey {
+export function snapshotKeyFor(
+  identity: SnapshotIdentity,
+  fingerprint: string,
+  language: AnalyzerLanguage,
+): SnapshotKey {
+  const analyzer = language === "python" ? PY_ANALYZER : TS_ANALYZER;
   return {
     host: identity.host,
     repoId: identity.repoId,
     sha: identity.sha,
     configFingerprint: fingerprint,
-    analyzer: { id: TS_ANALYZER.id, version: TS_ANALYZER.version },
+    analyzer: { id: analyzer.id, version: analyzer.version },
     schemaVersion: SHARD_SCHEMA_VERSION,
   };
 }
