@@ -53,6 +53,14 @@ class ToResults(unittest.TestCase):
         self.assertEqual(cov["def"], {"fetch-failed:rate-limited": 1})
         self.assertEqual(cov["refs"], {"no-panel": 1})
 
+    def test_unparseable_panel_is_counted_not_fatal(self):
+        results, cov = to_results(
+            doc(q("def", "panel", panelText="All symbols\nweird\nthree\nlines"), q("refs", "panel", panelText="All symbols\n"))
+        )
+        self.assertIsNone(results["p1"]["definitions"][f"{F}:162:13"])
+        self.assertEqual(cov["def"], {"unparseable-panel": 1})
+        self.assertEqual(cov["refs"], {"unparseable-panel": 1})
+
     def test_wrong_format_is_refused(self):
         with self.assertRaises(ValueError):
             to_results({"format": "x", "queries": []})
