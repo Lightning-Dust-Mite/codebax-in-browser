@@ -917,6 +917,7 @@ class Recovery(AdmissionBase):
         with self.assertRaises(KeyboardInterrupt):
             watch_admission(self.camp, "heavy", check=dying, sleep=self.clk.sleep, clock=self.clk.clock)
         self.assertFalse((self.camp / ".claude/admission/heavy/watcher.json").exists())  # cleaned in `finally`
+        self.assertIn("exit 4 terminated by signal", self.log())  # not misreported as an expired window
         self.assertEqual(admission_status(self.camp, "heavy")["status"], "ORPHANED")
         self.assertEqual(self.watch(Script(("ADMIT", ADMIT_LINE)))[0], 0)
         self.assertEqual(len(self.markers()), 1)
