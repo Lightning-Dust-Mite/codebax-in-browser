@@ -28,12 +28,16 @@ onmessage = async (e) => {
         const fh = await dir.getFileHandle('f', { create: true });
         if (typeof fh.createSyncAccessHandle !== 'function') return postMessage({ op: 'opfs', ok: false, unsupported: true, detail: 'createSyncAccessHandle missing' });
         const h = await fh.createSyncAccessHandle();
-        const w = h.write(new Uint8Array([1, 2, 3, 4]), { at: 0 });
-        h.flush();
+        let w, r, size;
         const out = new Uint8Array(4);
-        const r = h.read(out, { at: 0 });
-        const size = h.getSize();
-        h.close();
+        try {
+          w = h.write(new Uint8Array([1, 2, 3, 4]), { at: 0 });
+          h.flush();
+          r = h.read(out, { at: 0 });
+          size = h.getSize();
+        } finally {
+          h.close();
+        }
         postMessage({ op: 'opfs', ok: w === 4 && r === 4 && out[3] === 4 && size === 4, detail: 'wrote ' + w + ' read ' + r + ' size ' + size });
       } finally {
         await root.removeEntry(name, { recursive: true }).catch(() => {});
@@ -47,11 +51,14 @@ onmessage = async (e) => {
   const blobUrl = (src) => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
 
   /** Create a dedicated worker from WORKER_SRC, send msg, resolve first reply, always terminate. */
+  const INNER_TIMEOUT_MS = 2500;
   function workerCall(msg) {
     return new Promise((resolve, reject) => {
       const url = blobUrl(WORKER_SRC);
       let w;
+      let timer;
       const done = (fn, v) => {
+        clearTimeout(timer);
         try {
           w?.terminate();
         } catch {}
@@ -63,6 +70,7 @@ onmessage = async (e) => {
       } catch (e) {
         return done(reject, e);
       }
+      timer = setTimeout(() => done(reject, new Error(`no worker reply within ${INNER_TIMEOUT_MS} ms`)), INNER_TIMEOUT_MS);
       w.onmessage = (ev) => done(resolve, ev.data);
       w.onerror = (ev) => done(reject, new Error(`worker error: ${ev.message || "unknown"}`));
       w.postMessage(msg);
@@ -130,8 +138,10 @@ onmessage = async (e) => {
         const url = blobUrl("export const x = 1; postMessage('module-ok');");
         const before = violations.length;
         let w;
+        let timer;
         try {
           return await new Promise((resolve) => {
+            timer = setTimeout(() => resolve(R("worker.module", "ERROR", `no reply within ${INNER_TIMEOUT_MS} ms`)), INNER_TIMEOUT_MS);
             try {
               w = new Worker(url, { type: "module" });
             } catch (e) {
@@ -146,6 +156,7 @@ onmessage = async (e) => {
               );
           });
         } finally {
+          clearTimeout(timer);
           w?.terminate();
           URL.revokeObjectURL(url);
         }
@@ -157,8 +168,10 @@ onmessage = async (e) => {
         if (typeof SharedWorker === "undefined") return R("worker.shared", "UNSUPPORTED", "SharedWorker undefined");
         const url = blobUrl("onconnect = (e) => { const p = e.ports[0]; p.onmessage = () => p.postMessage('shared-ok'); };");
         let sw;
+        let timer;
         try {
           return await new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error(`no reply within ${INNER_TIMEOUT_MS} ms`)), INNER_TIMEOUT_MS);
             try {
               sw = new SharedWorker(url, { name: `cib63-${Math.random().toString(36).slice(2)}` });
             } catch (e) {
@@ -170,6 +183,7 @@ onmessage = async (e) => {
             sw.port.postMessage("ping");
           });
         } finally {
+          clearTimeout(timer);
           try {
             sw?.port.close();
           } catch {}
@@ -195,7 +209,26 @@ onmessage = async (e) => {
       },
     },
     { id: "wasm.simd", fn: validateFeature("wasm.simd", WASM_SIMD, "v128 SIMD") },
-    { id: "wasm.threads", fn: validateFeature("wasm.threads", WASM_THREADS, "shared memory + atomics") },
+    {
+      id: "wasm.threads",
+      fn: () => {
+        if (!hasWasm()) return R("wasm.threads", "UNSUPPORTED", "WebAssembly undefined");
+        const data = {
+          moduleValidates: WebAssembly.validate(WASM_THREADS),
+          sharedMemory: false,
+          sharedMemoryError: null,
+          SharedArrayBuffer: typeof SharedArrayBuffer,
+          crossOriginIsolated: globalThis.crossOriginIsolated === true,
+        };
+        try {
+          data.sharedMemory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }).buffer instanceof SharedArrayBuffer;
+        } catch (e) {
+          data.sharedMemoryError = C.errText(e);
+        }
+        const ok = data.moduleValidates && data.sharedMemory;
+        return R("wasm.threads", ok ? "SUPPORTED" : "UNSUPPORTED", `validate=${data.moduleValidates} sharedMemory=${data.sharedMemory} SharedArrayBuffer=${data.SharedArrayBuffer} crossOriginIsolated=${data.crossOriginIsolated}${data.sharedMemoryError ? ` (${data.sharedMemoryError})` : ""}`, data);
+      },
+    },
     {
       id: "wasm.exception_handling",
       fn: validateFeature("wasm.exception_handling", WASM_EH, "legacy try/catch_all exception handling (exnref form not probed)"),
@@ -209,9 +242,15 @@ onmessage = async (e) => {
           await wasmRoundTrip();
           return R("wasm.csp_effect", "SUPPORTED", "wasm compiles under this page's CSP", { violations: violations.slice(before) });
         } catch (e) {
-          const blocked = violations.length > before || /CSP|Content Security|unsafe-eval|wasm-eval/i.test(String(e && e.message));
-          return R("wasm.csp_effect", blocked ? "UNSUPPORTED" : "ERROR", `${blocked ? "blocked" : "failed"}: ${C.errText(e)}`, {
-            violations: violations.slice(before),
+          // securitypolicyviolation is dispatched asynchronously: give it a task to arrive.
+          await new Promise((res) => setTimeout(res, 50));
+          const seen = violations.slice(before);
+          // Error text differs per engine, so it is recorded as data, never parsed into a verdict.
+          // Only an observed violation event classifies the failure as CSP-caused.
+          return R("wasm.csp_effect", seen.length ? "UNSUPPORTED" : "ERROR", `${seen.length ? "blocked (violation event seen)" : "failed, no violation event seen"}: ${C.errText(e)}`, {
+            violations: seen,
+            errorName: e && e.name,
+            errorMessage: String((e && e.message) || e),
           });
         }
       },
