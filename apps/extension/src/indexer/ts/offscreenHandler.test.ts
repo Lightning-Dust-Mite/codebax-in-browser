@@ -226,6 +226,18 @@ describe("cancellation", () => {
   });
 });
 
+/** What one side sends is delivered to the other (structured-cloned, as the runtime does) with that side's identity. */
+function loopback(sw: FakePort, off: FakePort): void {
+  sw.send = (m) => {
+    queueMicrotask(() => off.deliver(structuredClone(m), FROM_SW));
+    return Promise.resolve();
+  };
+  off.send = (m) => {
+    queueMicrotask(() => sw.deliver(structuredClone(m), FROM_OFFSCREEN));
+    return Promise.resolve();
+  };
+}
+
 describe("client and handler together", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -234,8 +246,7 @@ describe("client and handler together", () => {
     const sw = fakePort();
     const off = fakePort();
     // Loopback: what one side sends is delivered to the other with that side's identity.
-    sw.send = (m) => (queueMicrotask(() => off.deliver(structuredClone(m), FROM_SW)), Promise.resolve());
-    off.send = (m) => (queueMicrotask(() => sw.deliver(structuredClone(m), FROM_OFFSCREEN)), Promise.resolve());
+    loopback(sw, off);
     port = off;
     start({ schedule: (fn) => void setTimeout(fn, 0) });
     const client = createAnalyzerClient({
@@ -252,8 +263,7 @@ describe("client and handler together", () => {
   it("a cancel round-trips to an ack well inside 250 ms", async () => {
     const sw = fakePort();
     const off = fakePort();
-    sw.send = (m) => (queueMicrotask(() => off.deliver(structuredClone(m), FROM_SW)), Promise.resolve());
-    off.send = (m) => (queueMicrotask(() => sw.deliver(structuredClone(m), FROM_OFFSCREEN)), Promise.resolve());
+    loopback(sw, off);
     port = off;
     start({ schedule: (fn) => void setTimeout(fn, 50) });
     const client = createAnalyzerClient({
