@@ -83,7 +83,7 @@ jobs:
 
       - name: Driver unit tests and scorer bridge tests (offline)
         run: |
-          node --test tools/panel-driver/lib.test.mjs
+          node --test tools/panel-driver/*.test.mjs
           cd tools/scorer && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_native_panel test_panel_evidence
 
       - name: Fetch pinned Chrome for Testing and verify its checksum
