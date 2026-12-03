@@ -70,3 +70,41 @@ export function evaluateChunkSize(
     total > budget ? [`bootstrap ${bootstrapGz} B + lazy chunk ${gz} B gzip exceed the ${budget} B budget`] : [];
   return { ok: errors.length === 0, totalGz: total, lines: [`${LAZY_CHUNK_FILE} = ${gz} B gzip`], errors };
 }
+
+// Offscreen document (CIB-28): the TypeScript compiler plus the packed lib files, loaded only inside the offscreen document, never on a
+// page. NOT the content-script or mobile budget (both above are unchanged): this one bounds what the extension package ships for the
+// analyzer. Set from the first measured CI build (PR for CIB-28, offscreen bundle = 3,986,456 B raw, 1,326,964 B gzip, minified, with
+// the 100 or so lib files packed) with about 20% headroom. Raising it needs a note in ADR-0006 (package size).
+export const OFFSCREEN_BUDGET_GZ_BYTES = 1_600_000;
+export const OFFSCREEN_BUDGET_RAW_BYTES = 4_800_000;
+
+export interface ScriptSize {
+  readonly path: string;
+  readonly raw: number;
+  readonly gz: number;
+}
+
+/** Budget check over every script the offscreen document loads. Fails closed: no script at all is an error. */
+export function evaluateOffscreenSize(
+  scripts: readonly ScriptSize[],
+  budgetGz = OFFSCREEN_BUDGET_GZ_BYTES,
+  budgetRaw = OFFSCREEN_BUDGET_RAW_BYTES,
+): SizeReport {
+  if (scripts.length === 0)
+    return {
+      ok: false,
+      totalGz: 0,
+      lines: [],
+      errors: ["the offscreen document loads no script that could be measured"],
+    };
+  const raw = scripts.reduce((n, s) => n + s.raw, 0);
+  const gz = scripts.reduce((n, s) => n + s.gz, 0);
+  const errors: string[] = [];
+  if (gz > budgetGz) errors.push(`offscreen scripts ${gz} B gzip exceed the ${budgetGz} B budget`);
+  if (raw > budgetRaw) errors.push(`offscreen scripts ${raw} B raw exceed the ${budgetRaw} B budget`);
+  const lines = [
+    ...scripts.map((s) => `${s.path} = ${s.raw} B raw, ${s.gz} B gzip`),
+    `offscreen total = ${raw} B raw (budget ${budgetRaw} B), ${gz} B gzip (budget ${budgetGz} B)`,
+  ];
+  return { ok: errors.length === 0, totalGz: gz, lines, errors };
+}
