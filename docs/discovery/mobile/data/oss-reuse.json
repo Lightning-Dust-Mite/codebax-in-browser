@@ -1,0 +1,139 @@
+{
+ "ticket": "CIB-64",
+ "date": "2026-12-03",
+ "projects": [
+  {
+   "name": "refined-github",
+   "repo": "refined-github/refined-github",
+   "licence": "MIT",
+   "commit": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "commit_date": "2026-11-30",
+   "code_copied": false
+  },
+  {
+   "name": "gitako",
+   "repo": "EnixCoda/Gitako",
+   "licence": "MIT",
+   "commit": "a4c7ac87619279d9b89f473270f73c93367296d8",
+   "commit_date": "2026-11-19",
+   "code_copied": false
+  },
+  {
+   "name": "octotree",
+   "repo": "ovity/octotree",
+   "licence": "AGPL-3.0",
+   "commit": "470747c7007c8335981ea7a10a631bbf9bbb11f7",
+   "commit_date": "2023-09-30",
+   "code_copied": false
+  },
+  {
+   "name": "sourcegraph-browser",
+   "repo": "sourcegraph/sourcegraph-public-snapshot (client/browser)",
+   "licence": "Apache-2.0 (client/browser/LICENSE); repo root enterprise",
+   "commit": "c864f15af264f0f456a6d8a83290b5c940715349",
+   "commit_date": "2024-08-22",
+   "archived": true,
+   "code_copied": false
+  }
+ ],
+ "nonexistent": [
+  "sourcegraph/browser-extension (GitHub API 404)"
+ ],
+ "bcd": {
+  "commit": "57a953838754769a780422b1374d5f018a68e94f",
+  "navigation_api": {
+   "firefox": "147",
+   "firefox_android": "mirror",
+   "chrome": "102",
+   "safari": "26.2"
+  },
+  "offscreen_api_file_in_bcd": false
+ },
+ "decisions": [
+  [
+   "T1",
+   "dual-key background",
+   "ADAPT"
+  ],
+  [
+   "T2",
+   "per-target manifest rewrite",
+   "ADAPT"
+  ],
+  [
+   "T3",
+   "gecko id/min version/data_collection/gecko_android",
+   "REUSE (platform pattern)"
+  ],
+  [
+   "T4",
+   "verify-bundle shape assertion",
+   "ADAPT"
+  ],
+  [
+   "T5",
+   "Turbo/soft-nav events",
+   "REJECT primary / ADAPT fallback"
+  ],
+  [
+   "T6",
+   "MutationObserver on pjax container",
+   "REJECT"
+  ],
+  [
+   "T7",
+   "per-feature AbortSignal",
+   "ADAPT"
+  ],
+  [
+   "T8",
+   "URL-predicate gating",
+   "REUSE idea"
+  ],
+  [
+   "T9",
+   "public broken-feature CSV",
+   "REJECT"
+  ],
+  [
+   "T10",
+   "real HTML fixtures + snapshot",
+   "ADAPT"
+  ],
+  [
+   "T11",
+   "verify on real github.com policy",
+   "REUSE idea"
+  ],
+  [
+   "T12",
+   "isMobileFirefox dependency",
+   "REJECT dep / ADAPT capability detection"
+  ],
+  [
+   "T13",
+   "optional broad host + permission toggle",
+   "REJECT"
+  ],
+  [
+   "T14",
+   "permissions.contains recheck (Safari)",
+   "ADAPT"
+  ],
+  [
+   "T15",
+   "Safari Xcode packaging",
+   "DEFER"
+  ],
+  [
+   "T16",
+   "vendoring source files",
+   "REJECT"
+  ],
+  [
+   "T17",
+   "touch interaction model",
+   "NO PRECEDENT"
+  ]
+ ]
+}
