@@ -26,7 +26,8 @@ describe("planProjects", () => {
   it("follows a relative extends and merges its options and include", () => {
     const p = plan({
       "base/tsconfig.base.json": '{"compilerOptions":{"strict":true,"target":"ES2020"}}',
-      "app/tsconfig.json": '{"extends":"../base/tsconfig.base.json","compilerOptions":{"target":"ES2022"},"include":["src"]}',
+      "app/tsconfig.json":
+        '{"extends":"../base/tsconfig.base.json","compilerOptions":{"target":"ES2022"},"include":["src"]}',
       "app/src/a.ts": "",
     });
     const c = p.configs[0];
@@ -37,7 +38,8 @@ describe("planProjects", () => {
   });
 
   it("marks a package extends partial and does not resolve it", () => {
-    const c = plan({ "tsconfig.json": '{"extends":"@tsconfig/node20/tsconfig.json","include":["."]}', "a.ts": "" }).configs[0];
+    const c = plan({ "tsconfig.json": '{"extends":"@tsconfig/node20/tsconfig.json","include":["."]}', "a.ts": "" })
+      .configs[0];
     expect(c?.partial).toBe(true);
     expect(c?.partialReasons).toEqual(["extends-not-relative:@tsconfig/node20/tsconfig.json"]);
     expect(c?.rootNames).toEqual(["/a.ts"]);
@@ -51,7 +53,8 @@ describe("planProjects", () => {
 
   it("discovers referenced configs with any name and resolves references to sources", () => {
     const p = plan({
-      "tsconfig.json": '{"files":[],"references":[{"path":"./core"},{"path":"./app/tsconfig.app.json"},{"path":"./gone"}]}',
+      "tsconfig.json":
+        '{"files":[],"references":[{"path":"./core"},{"path":"./app/tsconfig.app.json"},{"path":"./gone"}]}',
       "core/tsconfig.json": '{"compilerOptions":{"composite":true},"include":["src"]}',
       "core/src/x.ts": "export const x = 1;",
       "app/tsconfig.app.json": '{"include":["src"]}',
@@ -82,7 +85,8 @@ describe("planProjects", () => {
 
   it("overwrites types, typeRoots and plugins from the repository", () => {
     const c = plan({
-      "tsconfig.json": '{"compilerOptions":{"types":["node"],"typeRoots":["../../x","/etc"],"plugins":[{"name":"evil"}]}}',
+      "tsconfig.json":
+        '{"compilerOptions":{"types":["node"],"typeRoots":["../../x","/etc"],"plugins":[{"name":"evil"}]}}',
       "a.ts": "",
     }).configs[0];
     expect(c?.options.types).toEqual([]);
