@@ -9,11 +9,14 @@
 import fs from "node:fs";
 
 export const NOBODY = 65534;
+export const HOSTED_TIMEOUT_S = 100;
 export const HOSTED_TOOLS = {
   sudo: "/usr/bin/sudo",
   unshare: "/usr/bin/unshare",
   setpriv: "/usr/bin/setpriv",
   env: "/usr/bin/env",
+  timeout: "/usr/bin/timeout",
+  prlimit: "/usr/bin/prlimit",
 } as const;
 
 export function haveHostedTools(exists: (p: string) => boolean = fs.existsSync): boolean {
@@ -39,6 +42,16 @@ export function hostedWrap(inner: readonly string[]): [string, string[]] {
       "-i",
       "PATH=/usr/bin:/bin",
       "LANG=C",
+      // Resource bounds for the untrusted process: SIGKILL escalation after 5 s past the limit, and caps on processes (threads included),
+      // open files and file size. There is no cgroup memory cap on the runner; the VM and the job timeout bound memory.
+      HOSTED_TOOLS.timeout,
+      "-k",
+      "5",
+      String(HOSTED_TIMEOUT_S),
+      HOSTED_TOOLS.prlimit,
+      "--nproc=512",
+      "--nofile=256",
+      "--fsize=67108864",
       ...inner,
     ],
   ];

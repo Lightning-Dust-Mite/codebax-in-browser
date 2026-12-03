@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOSTED_TOOLS, haveHostedTools, hostedWrap, NOBODY } from "../src/hosted-containment.ts";
+import { HOSTED_TIMEOUT_S, HOSTED_TOOLS, haveHostedTools, hostedWrap, NOBODY } from "../src/hosted-containment.ts";
 
 describe("hostedWrap", () => {
   const [cmd, args] = hostedWrap(["/n/node", "--permission", "-e", "1"]);
@@ -22,12 +22,18 @@ describe("hostedWrap", () => {
   });
   it("runs the inner command last, with a scrubbed environment, and unchanged", () => {
     expect(args.slice(-4)).toEqual(["/n/node", "--permission", "-e", "1"]);
-    expect(args.slice(args.indexOf(HOSTED_TOOLS.env), args.indexOf("/n/node"))).toEqual([
+    expect(args.slice(args.indexOf(HOSTED_TOOLS.env), args.indexOf(HOSTED_TOOLS.timeout))).toEqual([
       HOSTED_TOOLS.env,
       "-i",
       "PATH=/usr/bin:/bin",
       "LANG=C",
     ]);
+  });
+  it("bounds the process: SIGKILL escalation after the time limit and caps on processes, files and file size", () => {
+    const t = args.indexOf(HOSTED_TOOLS.timeout);
+    expect(args.slice(t, t + 4)).toEqual([HOSTED_TOOLS.timeout, "-k", "5", String(HOSTED_TIMEOUT_S)]);
+    for (const a of ["--nproc=512", "--nofile=256", "--fsize=67108864"]) expect(args).toContain(a);
+    expect(args.indexOf(HOSTED_TOOLS.prlimit)).toBeLessThan(args.indexOf("/n/node"));
   });
   it("never passes a flag that would widen or skip the sandbox", () => {
     expect(args.join(" ")).not.toMatch(/--allow-net|--no-sandbox|unsafe|--map-root-user/);
