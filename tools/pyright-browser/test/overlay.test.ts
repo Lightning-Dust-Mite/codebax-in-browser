@@ -1,0 +1,94 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { PYRIGHT_COMMIT } from "../src/manifest.ts";
+import { applyOverlay, OVERLAY_FILES } from "../src/overlay.ts";
+
+const realOverlay = path.resolve(import.meta.dirname, "../overlay");
+
+function tmp(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "overlay-"));
+}
+
+function fakeOverlay(): string {
+  const dir = tmp();
+  for (const { from } of OVERLAY_FILES) fs.writeFileSync(path.join(dir, from), `// ${from}\n`);
+  return dir;
+}
+
+const listAll = (dir: string): string[] =>
+  fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) => fs.statSync(path.join(dir, p)).isFile());
+
+describe("applyOverlay", () => {
+  it("copies nothing and throws for any commit but the pinned one", () => {
+    const overlay = fakeOverlay();
+    const checkout = tmp();
+    try {
+      for (const bad of ["0".repeat(40), PYRIGHT_COMMIT.slice(0, 12), ""]) {
+        expect(() => applyOverlay(checkout, bad, overlay)).toThrow(/refusing/);
+      }
+      expect(fs.readdirSync(checkout)).toEqual([]);
+    } finally {
+      fs.rmSync(overlay, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+    }
+  });
+  it("copies every overlay file to its destination at the pinned commit and records source hashes", () => {
+    const overlay = fakeOverlay();
+    const checkout = tmp();
+    try {
+      const described = applyOverlay(checkout, `${PYRIGHT_COMMIT}\n`, overlay);
+      expect(listAll(checkout).sort()).toEqual(OVERLAY_FILES.map((f) => f.to).sort());
+      expect(described.map((f) => f.path)).toEqual(OVERLAY_FILES.map((f) => f.from).sort());
+      for (const f of described) {
+        const bytes = fs.readFileSync(path.join(overlay, f.path));
+        expect(f.sha256).toBe(crypto.createHash("sha256").update(bytes).digest("hex"));
+        expect(f.rawBytes).toBe(bytes.length);
+      }
+      for (const { from, to } of OVERLAY_FILES) {
+        expect(fs.readFileSync(path.join(checkout, to), "utf8")).toBe(`// ${from}\n`);
+      }
+    } finally {
+      fs.rmSync(overlay, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+    }
+  });
+  it("never replaces a file the checkout already has", () => {
+    const overlay = fakeOverlay();
+    const checkout = tmp();
+    try {
+      const first = OVERLAY_FILES[0] as { from: string; to: string };
+      fs.mkdirSync(path.dirname(path.join(checkout, first.to)), { recursive: true });
+      fs.writeFileSync(path.join(checkout, first.to), "upstream");
+      expect(() => applyOverlay(checkout, PYRIGHT_COMMIT, overlay)).toThrow(/overwrite/);
+      expect(fs.readFileSync(path.join(checkout, first.to), "utf8")).toBe("upstream");
+      expect(listAll(checkout)).toEqual([first.to]);
+    } finally {
+      fs.rmSync(overlay, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the shipped overlay directory", () => {
+  it("has exactly the files OVERLAY_FILES lists", () => {
+    expect(fs.readdirSync(realOverlay).sort()).toEqual(OVERLAY_FILES.map((f) => f.from).sort());
+  });
+  it("keeps the engine free of upstream browser plumbing (XHR file system, browser connection, worker entry)", () => {
+    const engine = fs.readFileSync(path.join(realOverlay, "codebaxEngine.ts"), "utf8");
+    const code = engine
+      .split("\n")
+      .filter((l) => !l.trimStart().startsWith("//"))
+      .join("\n");
+    expect(code).not.toMatch(/BrowserFileSystem|browserConnection|XMLHttpRequest|fetch\(|SharedArrayBuffer/);
+    expect(code).toMatch(/NoAccessHost/);
+    expect(code).toMatch(/CancellationToken\.None/);
+  });
+  it("keeps the snapshot file system free of imports from Pyright", () => {
+    const text = fs.readFileSync(path.join(realOverlay, "snapshotFileSystem.ts"), "utf8");
+    const specs = [...text.matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
+    expect(specs).toEqual(["node:fs"]);
+  });
+});
