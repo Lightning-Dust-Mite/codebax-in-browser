@@ -303,25 +303,31 @@ describe("lintManifest web_accessible_resources allowlist (ADR-0009)", () => {
     expect(lint(withWar([war]))).toEqual([]);
     expect(lint(good)).toEqual([]);
   });
+  const SHAPE = "web_accessible_resources must be absent or exactly one allowlisted entry (ADR-0009)";
+  const RES = 'web_accessible_resources resources must be exactly ["lazy.js"]';
+  const MATCH = 'web_accessible_resources matches must be exactly ["https://github.com/*"]';
+  const DYN = "web_accessible_resources use_dynamic_url must be true";
+  const KEY = (k: string) => `web_accessible_resources entry key "${k}" is not allowed`;
   it.each([
-    ["empty array", []],
-    ["extra resource", [{ ...war, resources: ["lazy.js", "background.js"] }]],
-    ["other resource", [{ ...war, resources: ["offscreen.html"] }]],
-    ["wildcard resource", [{ ...war, resources: ["*"] }]],
-    ["glob resource", [{ ...war, resources: ["*.js"] }]],
-    ["extra match origin", [{ ...war, matches: ["https://github.com/*", "https://gist.github.com/*"] }]],
-    ["wildcard subdomain match", [{ ...war, matches: ["https://*.github.com/*"] }]],
-    ["<all_urls> match", [{ ...war, matches: ["<all_urls>"] }]],
-    ["missing use_dynamic_url", [{ resources: war.resources, matches: war.matches }]],
-    ["use_dynamic_url false", [{ ...war, use_dynamic_url: false }]],
-    ["use_dynamic_url truthy string", [{ ...war, use_dynamic_url: "true" }]],
-    ["extension_ids wildcard", [{ ...war, extension_ids: ["*"] }]],
-    ["extension_ids list", [{ ...war, extension_ids: ["abcdefghijklmnopabcdefghijklmnop"] }]],
-    ["second entry", [war, { resources: ["x.js"], matches: ["https://github.com/*"], use_dynamic_url: true }]],
-    ["string (MV2) entry", ["lazy.js"]],
-    ["not an array", war],
-  ])("rejects %s", (_name, w) => {
-    expect(lint(withWar(w)).join("\n")).toContain("web_accessible_resources");
+    ["empty array", [], [SHAPE]],
+    ["null entry", [null], ["web_accessible_resources entry must be an object (ADR-0009)"]],
+    ["extra resource", [{ ...war, resources: ["lazy.js", "background.js"] }], [RES]],
+    ["other resource", [{ ...war, resources: ["offscreen.html"] }], [RES]],
+    ["wildcard resource", [{ ...war, resources: ["*"] }], [RES]],
+    ["glob resource", [{ ...war, resources: ["*.js"] }], [RES]],
+    ["extra match origin", [{ ...war, matches: ["https://github.com/*", "https://gist.github.com/*"] }], [MATCH]],
+    ["wildcard subdomain match", [{ ...war, matches: ["https://*.github.com/*"] }], [MATCH]],
+    ["<all_urls> match", [{ ...war, matches: ["<all_urls>"] }], [MATCH]],
+    ["missing use_dynamic_url", [{ resources: war.resources, matches: war.matches }], [DYN]],
+    ["use_dynamic_url false", [{ ...war, use_dynamic_url: false }], [DYN]],
+    ["use_dynamic_url truthy string", [{ ...war, use_dynamic_url: "true" }], [DYN]],
+    ["extension_ids wildcard", [{ ...war, extension_ids: ["*"] }], [KEY("extension_ids")]],
+    ["extension_ids list", [{ ...war, extension_ids: ["abcdefghijklmnopabcdefghijklmnop"] }], [KEY("extension_ids")]],
+    ["second entry", [war, { resources: ["x.js"], matches: ["https://github.com/*"], use_dynamic_url: true }], [SHAPE]],
+    ["string (MV2) entry", ["lazy.js"], ["web_accessible_resources entry must be an object (ADR-0009)"]],
+    ["not an array", war, [SHAPE]],
+  ])("rejects %s with the specific error", (_name, w, expected) => {
+    expect(lint(withWar(w))).toEqual(expected);
   });
   it("still rejects the scripting permission alongside an allowed WAR", () => {
     const errors = lint({ ...withWar([war]), permissions: ["offscreen", "scripting"] });
