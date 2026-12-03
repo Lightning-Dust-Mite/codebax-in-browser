@@ -3,7 +3,7 @@
 The panel (read from a public page with no login, see benchmarks/mvp0/github_native_probe.mjs) is plain text:
 
     All symbols / <kind> / <symbol> / DefinitionSearch / <scope> / <line> / <code> ...
-    <N> ReferencesSearch / <scope> / <line> / <code> ... / Search for this symbol
+    <N> ReferencesSearch (or "1 ReferenceSearch" for a single reference) / <scope> / <line> / <code> ... / Search for this symbol
 
 It carries line numbers and line text only, never columns or a file path outside "In this file". This module
 parses it and maps it onto the scorer's PRED shape ("file:line:col" strings, columns 0-based code points):
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 LRM = "‎"
 SCOPE_THIS_FILE = "In this file"
-_REF_HEADER = re.compile(r"^(\d+) ReferencesSearch$")
+_REF_HEADER = re.compile(r"^(\d+) References?Search$")
 _ENTRY_LINE = re.compile(r"^\d+$")
 
 

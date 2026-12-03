@@ -271,3 +271,58 @@ describe("handleMessage", () => {
     expect(made).toBe(2);
   });
 });
+
+describe("Python routing switch", () => {
+  const pyHref = (file: string) => `https://github.com/o/r/blob/main/${file}`;
+  const heads = { heads: [{ name: "main", sha: SHA_A }] };
+
+  it.each(["src/x.py", "src/x.pyi"])("with the switch explicitly off, %s stops before any download", async (file) => {
+    const d = { ...deps(heads), pythonEnabled: false };
+    expect(await handleMessage(d, msg(pyHref(file)), sender(pyHref(file)))).toEqual({
+      ok: true,
+      identity: { repoId: 42, sha: SHA_A, path: file, branch: "main" },
+      analysisStatus: "unavailable",
+      analysis: { status: "unavailable", reason: "unsupported-language" },
+    });
+    expect(d.loads).toEqual([]);
+    expect(d.jobs).toEqual([]);
+  });
+
+  it.each(["src/x.py", "src/x.pyi"])("with the switch on, %s is downloaded and dispatched as python", async (file) => {
+    const files = new Map([[file, Uint8Array.of(1)]]);
+    const d = { ...deps(heads, async () => ({ ok: true, files, coverage })), pythonEnabled: true };
+    const r = await handleMessage(d, msg(pyHref(file)), sender(pyHref(file)));
+    expect(r).toMatchObject({ ok: true, analysisStatus: "complete", coverage: replied });
+    expect(d.jobs).toHaveLength(1);
+    expect(d.jobs[0]).toMatchObject({ language: "python", identity: { repoId: 42, sha: SHA_A } });
+    expect(d.jobs[0]?.files).toBe(files);
+  });
+
+  it("with the switch on, a failed load is still a refusal and nothing is analysed", async () => {
+    const d = { ...deps(heads, async () => ({ ok: false, reason: "too-large" }) as LoadOutcome), pythonEnabled: true };
+    expect(await handleMessage(d, msg(pyHref("src/x.py")), sender(pyHref("src/x.py")))).toMatchObject({
+      ok: false,
+      reason: "load-failed",
+    });
+    expect(d.jobs).toEqual([]);
+  });
+
+  it("with the switch on, a non-Python, non-TypeScript file is still unsupported", async () => {
+    const d = { ...deps(heads), pythonEnabled: true };
+    const r = await handleMessage(d, msg(pyHref("README.md")), sender(pyHref("README.md")));
+    expect(r).toMatchObject({ ok: true, analysis: { status: "unavailable", reason: "unsupported-language" } });
+    expect(d.loads).toEqual([]);
+  });
+
+  it("routes each file of a mixed repo by its own language, with the switch on and off", async () => {
+    const on = { ...deps(heads), pythonEnabled: true };
+    for (const f of ["src/a.ts", "src/b.py", "src/c.js", "src/d.pyi"])
+      await handleMessage(on, msg(pyHref(f)), sender(pyHref(f)));
+    expect(on.jobs.map((j) => j.language)).toEqual(["typescript", "python", "javascript", "python"]);
+
+    const off = deps(heads);
+    for (const f of ["src/a.ts", "src/b.py", "src/c.js", "src/d.pyi"])
+      await handleMessage(off, msg(pyHref(f)), sender(pyHref(f)));
+    expect(off.jobs.map((j) => j.language)).toEqual(["typescript", "javascript"]);
+  });
+});

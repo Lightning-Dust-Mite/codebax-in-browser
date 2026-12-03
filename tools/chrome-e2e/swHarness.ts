@@ -74,7 +74,7 @@ const harness = {
     const language = languageOfPath("src/main.ts");
     if (language === null) throw new Error("no language");
     const reply = await analyze({ identity, language, files, coverage: { complete: true } });
-    const key = snapshotKeyFor(identity, await configFingerprint(files));
+    const key = snapshotKeyFor(identity, await configFingerprint(files, language), language);
     const store = await openShardStore();
     const shards: Record<string, string> = {};
     try {

@@ -1,0 +1,90 @@
+{
+ "format": "corpus-heldout-labels/1",
+ "language": "Python",
+ "purpose": "CIB-21 token-class probe: 6 token classes in one small public repo at a pinned SHA, 8 queries in total (docs/engineering/NATIVE-PANEL-PROBE.md). Not a heldout label set and never scored.",
+ "labelled_by": "hand-read from the pinned source by the author agent; positions are 0-based code points",
+ "symbols": [
+  {
+   "packet_id": "p1-constant",
+   "token_class": "module-level constant",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/base.py",
+    "line": 21,
+    "col_cp": 0,
+    "token": "ANY_ID"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "p2-class",
+   "token_class": "class",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/base.py",
+    "line": 464,
+    "col_cp": 6,
+    "token": "NamedSignal"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "p3-method",
+   "token_class": "method (control proven in benchmarks/mvp0)",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/base.py",
+    "line": 91,
+    "col_cp": 8,
+    "token": "connect"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "p4-function",
+   "token_class": "module-level function",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/_utilities.py",
+    "line": 42,
+    "col_cp": 4,
+    "token": "make_id"
+   },
+   "labels": {}
+  },
+  {
+   "packet_id": "p5-local",
+   "token_class": "local variable",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/base.py",
+    "line": 107,
+    "col_cp": 8,
+    "token": "receiver_id"
+   },
+   "labels": {
+    "src/blinker/base.py:117:39": "target"
+   }
+  },
+  {
+   "packet_id": "p6-param",
+   "token_class": "parameter",
+   "repo": "pallets-eco/blinker",
+   "sha": "c3364059663df1ddce32799d6b1922af89a345f6",
+   "def": {
+    "file": "src/blinker/base.py",
+    "line": 91,
+    "col_cp": 22,
+    "token": "receiver"
+   },
+   "labels": {
+    "src/blinker/base.py:107:30": "target"
+   }
+  }
+ ]
+}

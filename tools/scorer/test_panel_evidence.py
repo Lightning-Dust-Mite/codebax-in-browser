@@ -35,6 +35,16 @@ class ToResults(unittest.TestCase):
         _, cov = to_results(doc(q("def", "panel", panelText=panel("py.import_Signal"))))
         self.assertEqual(cov["def"], {"no-definition": 1})
 
+    def test_singular_reference_header_is_answered_not_a_missing_section(self):
+        text = (
+            "All symbols\nconstant\n\u200eGuard.NO_INTERPRETER\u200e\nDefinitionSearch\n\u200eIn this file\u200e\n283\n"
+            "    NO_INTERPRETER = (\n1 ReferenceSearch\n\u200eIn this file\u200e\n336\n"
+            "        **dict.fromkeys(INTERPRETER_NAMES, NO_INTERPRETER),\nSearch for this symbol"
+        )
+        results, cov = to_results(doc(q("refs", "panel", panelText=text, file="h.py", token="NO_INTERPRETER")))
+        self.assertEqual(results["p1"]["references"], ["h.py:336:43"])
+        self.assertEqual(cov["refs"], {"answered": 1})
+
     def test_other_scope_is_a_cross_file_abstention_not_a_wrong_answer(self):
         text = (
             "All symbols\nclass\n‎A‎\nDefinitionSearch\n‎In other files‎\n3\nclass A: pass\n"
