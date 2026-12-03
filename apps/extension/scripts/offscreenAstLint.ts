@@ -54,18 +54,28 @@ export type Scan = {
 
 const isStringish = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
   ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n);
-const isPureAccessChain = (n: ts.Expression): boolean =>
-  ts.isIdentifier(n) || (ts.isPropertyAccessExpression(n) && isPureAccessChain(n.expression));
+function isPureAccessChain(n: ts.Expression): boolean {
+  let cur = n;
+  while (ts.isPropertyAccessExpression(cur)) cur = cur.expression;
+  return ts.isIdentifier(cur);
+}
 
-/** Value of an expression built only from string literals and `+`, else null. */
+/** Value of an expression built only from string literals and `+`, else null. Iterative along the left spine (no stack overflow). */
 function foldString(n: ts.Node): string | null {
-  if (isStringish(n)) return n.text;
-  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const l = foldString(n.left);
-    const r = l === null ? null : foldString(n.right);
-    return l === null || r === null ? null : l + r;
+  const parts: ts.Node[] = [];
+  let cur: ts.Node = n;
+  while (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    parts.push(cur.right);
+    cur = cur.left;
   }
-  return null;
+  parts.push(cur);
+  let out = "";
+  for (const part of parts.reverse()) {
+    const v = isStringish(part) ? part.text : part !== cur && ts.isBinaryExpression(part) ? foldString(part) : null;
+    if (v === null) return null;
+    out += v;
+  }
+  return out;
 }
 
 /** `new Set([`node:sea`,`node:sqlite`,`node:test`,`node:test/reporters`])` exactly: returns the array position, else undefined. */
