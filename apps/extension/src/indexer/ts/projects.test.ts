@@ -254,3 +254,49 @@ describe("extends graph safety", () => {
     expect(plan(wide).configs[0]?.partialReasons).toContain("extends-refused");
   });
 });
+
+describe("per-segment wildcards and base extends the walker cannot follow", () => {
+  const star = "*a*a*a*a*a*a*a*a*b";
+  const long = "a".repeat(1000);
+  it("refuses many wildcards in ONE segment (catastrophic regex) in under 100 ms, in the config and in a base", () => {
+    for (const files of [
+      { "tsconfig.json": JSON.stringify({ include: [long], exclude: [star] }), "a.ts": "" },
+      {
+        "base.json": JSON.stringify({ include: [long], exclude: [star] }),
+        "tsconfig.json": '{"extends":"./base.json"}',
+        "a.ts": "",
+      },
+      {
+        "base.json": JSON.stringify({ exclude: [star] }),
+        "tsconfig.json": '{"extends":"./base.json","include":["**/*.ts"]}',
+        "a.ts": "",
+      },
+    ]) {
+      const t = performance.now();
+      const c = plan(files).configs[0];
+      expect(performance.now() - t).toBeLessThan(100);
+      expect(c?.partialReasons).toContain("pattern-limit");
+      expect(c?.rootNames).toEqual([]);
+    }
+  });
+  it("still accepts ordinary wildcards", () => {
+    const c = plan({
+      "tsconfig.json": '{"include":["src/**/*.ts","*.d.ts"],"exclude":["**/*.test.ts"]}',
+      "src/a.ts": "",
+    }).configs[0];
+    expect(c?.partialReasons).toEqual([]);
+    expect(c?.rootNames).toEqual(["/src/a.ts"]);
+  });
+  it("refuses a base whose own extends is a package, a bare dot or not a string", () => {
+    for (const ext of ['"@tsconfig/node20"', '"."', '".."', '["./ok.json", 5]']) {
+      const c = plan({
+        "ok.json": "{}",
+        "base.json": `{"extends":${ext}}`,
+        "tsconfig.json": '{"extends":"./base.json"}',
+        "a.ts": "",
+      }).configs[0];
+      expect(c?.partialReasons).toContain("extends-refused");
+      expect(c?.rootNames).toEqual([]);
+    }
+  });
+});

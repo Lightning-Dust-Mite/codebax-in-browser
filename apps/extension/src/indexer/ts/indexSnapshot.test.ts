@@ -429,3 +429,32 @@ describe("failures inside the compiler", () => {
     expect(out.coverage.limits.aborted).toBe(true);
   });
 });
+
+describe("status reflects partial configs", () => {
+  const status = (files: Record<string, string>) =>
+    indexSnapshot(snapshotOf(files), { libFiles, inferredLib: SMALL_LIB }).status;
+  it("is complete only when every config was honoured", () => {
+    expect(status({ "tsconfig.json": '{"include":["."]}', "a.ts": "export {};\n" })).toBe("complete");
+  });
+  it("is partial for a package extends, a syntax error, a missing reference or a diagnostic", () => {
+    expect(status({ "tsconfig.json": '{"extends":"@x/y"}', "a.ts": "export {};\n" })).toBe("partial");
+    expect(status({ "tsconfig.json": "{ nope", "a.ts": "export {};\n" })).toBe("partial");
+    expect(status({ "tsconfig.json": '{"references":[{"path":"./gone"}]}', "a.ts": "export {};\n" })).toBe("partial");
+    expect(status({ "tsconfig.json": '{"compilerOptions":{"target":"nope"}}', "a.ts": "export {};\n" })).toBe(
+      "partial",
+    );
+  });
+  it("finishes a catastrophic exclude quickly and reports partial", () => {
+    const t = performance.now();
+    const out = indexSnapshot(
+      snapshotOf({
+        "tsconfig.json": JSON.stringify({ include: ["a".repeat(1000)], exclude: ["*a*a*a*a*a*a*a*a*b"] }),
+        "a.ts": "export {};\n",
+      }),
+      { libFiles, inferredLib: SMALL_LIB },
+    );
+    expect(performance.now() - t).toBeLessThan(2000);
+    expect(out.status).toBe("partial");
+    expect(out.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
+  });
+});
