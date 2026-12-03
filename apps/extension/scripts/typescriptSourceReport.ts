@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export type TypescriptModule = { path: string; sha256: string; bytes: number };
-export type ChunkReport = { typescript: TypescriptModule[]; compilerLike: string[] };
+export type ChunkReport = { typescript: TypescriptModule[]; compilerLike: string[]; conflicts?: string[] };
 export type SourceReport = { schema: 1; chunks: Record<string, ChunkReport> };
 export const REPORT_FILE = "typescript-sources.json";
 export const PINNED_MODULE_PATH = "lib/typescript.js";
@@ -46,6 +46,8 @@ export function bindBundledCompiler(report: unknown, chunkFile: string): { sourc
   if (chunk === undefined || !Array.isArray(chunk.typescript) || !Array.isArray(chunk.compilerLike))
     return { problems: [`typescript source report has no entry for ${chunkFile}: compiler exemptions are refused`] };
   const problems: string[] = [];
+  if (Array.isArray(chunk.conflicts) && chunk.conflicts.length > 0)
+    problems.push(`the same module was loaded with different sources: ${JSON.stringify(chunk.conflicts)}`);
   const [only] = chunk.typescript;
   if (chunk.typescript.length !== 1 || only === undefined || only.path !== PINNED_MODULE_PATH)
     problems.push(
@@ -62,6 +64,14 @@ export function bindBundledCompiler(report: unknown, chunkFile: string): { sourc
 
 type Bundle = Record<string, { type: string; moduleIds?: string[]; modules?: Record<string, unknown> }>;
 const modules = new Map<string, { pkg?: string; sha256: string; bytes: number; compilerLike: boolean }>();
+const conflicting = new Set<string>();
+type ModuleRecord = { pkg?: string; sha256: string; bytes: number; compilerLike: boolean };
+/** The same module id loaded twice with different sources (a transform ran differently, or the file changed mid-build) is a conflict. */
+function recordModule(id: string, record: ModuleRecord): void {
+  const previous = modules.get(id);
+  if (previous !== undefined && previous.sha256 !== record.sha256) conflicting.add(id);
+  modules.set(id, record);
+}
 const chunks: Record<string, ChunkReport> = {};
 
 /** Minimal structural Vite/Rolldown plugin (vite is not a direct dependency). `pre`: it sees each module's source as loaded. */
@@ -83,7 +93,7 @@ export function typescriptSourceReportPlugin(): {
       const pkg = typescriptPackagePath(id);
       const compilerLike = looksLikeCompiler(code);
       if (pkg !== undefined || compilerLike)
-        modules.set(cleanId(id), {
+        recordModule(cleanId(id), {
           ...(pkg === undefined ? {} : { pkg }),
           sha256: sha256Of(code),
           bytes: Buffer.byteLength(code, "utf8"),
@@ -104,7 +114,8 @@ export function typescriptSourceReportPlugin(): {
           if (m.compilerLike)
             compilerLike.push(m.pkg !== undefined ? `pkg:${m.pkg}` : `file:${path.relative(root, id)}`);
         }
-        chunks[file] = { typescript, compilerLike };
+        const conflicts = ids.filter((id) => conflicting.has(id));
+        chunks[file] = { typescript, compilerLike, ...(conflicts.length > 0 ? { conflicts } : {}) };
       }
       const dir = path.join(root, ".output-report");
       fs.mkdirSync(dir, { recursive: true });
