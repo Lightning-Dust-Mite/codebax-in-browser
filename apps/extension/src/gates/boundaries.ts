@@ -5,6 +5,19 @@
 /** Bare specifiers allowed in shipped code. Runtime dependencies stay empty; WXT's own helpers are build-time only. */
 export const ALLOWED_BARE: readonly string[] = ["wxt/utils", "wxt/browser"];
 
+/**
+ * Runtime dependencies allowed ONLY inside the analyzer zone (ADR-0006, founder decision 2026-12-03): the TypeScript compiler is
+ * 1.6 MB gz and must never be reachable from the always-loaded content script or the background service worker. Path prefixes are
+ * relative to the package root; a file outside them importing the package is a boundary violation even with a type-only import.
+ */
+export const ANALYZER_ZONE: readonly string[] = ["src/indexer/ts/", "entrypoints/offscreen/"];
+export const SCOPED_BARE: Readonly<Record<string, readonly string[]>> = { typescript: ANALYZER_ZONE };
+
+/** Is this package-relative path inside the analyzer zone? */
+export function inAnalyzerZone(rel: string): boolean {
+  return ANALYZER_ZONE.some((z) => rel.startsWith(z));
+}
+
 const NODE_BUILTINS = new Set([
   "assert",
   "buffer",
@@ -58,7 +71,7 @@ export function isShippedPath(rel: string): boolean {
 }
 
 /** Problems with one import specifier found in a shipped file whose directory depth below the package root is `depth`. */
-export function boundaryProblem(specifier: string, depth: number): string | null {
+export function boundaryProblem(specifier: string, depth: number, rel?: string): string | null {
   if (specifier.startsWith("node:") || NODE_BUILTINS.has(specifier.split("/")[0] ?? ""))
     return `Node built-in "${specifier}"`;
   if (/(^|\/)(tools|benchmarks|scripts)(\/|$)/.test(specifier)) return `tooling import "${specifier}"`;
@@ -69,12 +82,18 @@ export function boundaryProblem(specifier: string, depth: number): string | null
     return ups > depth ? `import "${specifier}" escapes the extension package` : null;
   }
   if (ALLOWED_BARE.some((a) => specifier === a || specifier.startsWith(`${a}/`))) return null;
+  for (const [pkg, zones] of Object.entries(SCOPED_BARE)) {
+    if (specifier !== pkg && !specifier.startsWith(`${pkg}/`)) continue;
+    return rel !== undefined && zones.some((z) => rel.startsWith(z))
+      ? null
+      : `"${specifier}" is allowed only inside ${zones.join(", ")}`;
+  }
   return `undeclared runtime dependency "${specifier}"`;
 }
 
-export function checkSource(source: string, depth: number): string[] {
+export function checkSource(source: string, depth: number, rel?: string): string[] {
   return importSpecifiers(source)
-    .map((s) => boundaryProblem(s, depth))
+    .map((s) => boundaryProblem(s, depth, rel))
     .filter((p): p is string => p !== null);
 }
 
@@ -83,5 +102,54 @@ export function bundleResidue(src: string): string[] {
   const problems: string[] = [];
   if (/["'`]node:[\w/]+["'`]/.test(src)) problems.push("bundle references a node: module");
   if (/tools\/bench|benchmarks\/(mvp|v2)/.test(src)) problems.push("bundle references tooling paths");
+  return problems;
+}
+
+const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".mjs", ".mts", "/index.ts", "/index.js"];
+
+/** Package-relative path of a relative specifier imported from `fromRel`, resolved against the files that exist; null if none. */
+export function resolveRelative(fromRel: string, specifier: string, exists: (rel: string) => boolean): string | null {
+  const parts = fromRel.split("/").slice(0, -1);
+  for (const seg of specifier.split("/")) {
+    if (seg === "." || seg === "") continue;
+    if (seg === "..") parts.pop();
+    else parts.push(seg);
+  }
+  const base = parts.join("/");
+  for (const ext of EXTENSIONS) if (exists(base + ext) && SCANNABLE.test(base + ext)) return base + ext;
+  return null;
+}
+
+/**
+ * Every package-relative file reachable from `entries` through relative imports (static and dynamic). A relative import that does
+ * not resolve is reported, never skipped: an unresolved edge could hide the path to the analyzer.
+ */
+export function reachableFiles(
+  entries: readonly string[],
+  read: (rel: string) => string,
+  exists: (rel: string) => boolean,
+): { files: string[]; unresolved: string[] } {
+  const seen = new Set<string>();
+  const unresolved: string[] = [];
+  const stack = [...entries];
+  while (stack.length > 0) {
+    const rel = stack.pop() ?? "";
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    for (const spec of importSpecifiers(read(rel))) {
+      if (!spec.startsWith(".")) continue;
+      const next = resolveRelative(rel, spec, exists);
+      if (next === null) unresolved.push(`${rel} -> ${spec}`);
+      else stack.push(next);
+    }
+  }
+  return { files: [...seen].sort(), unresolved };
+}
+
+/** Compiler residue in a bundle that must not contain the TypeScript analyzer (content script, background). Lint, not a proof. */
+export function typescriptResidue(src: string): string[] {
+  const problems: string[] = [];
+  if (/\bSyntaxKind\b|ts\.createProgram|createLanguageService|"typescript"|'typescript'/.test(src))
+    problems.push("bundle contains TypeScript compiler residue");
   return problems;
 }

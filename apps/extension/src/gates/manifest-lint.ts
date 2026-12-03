@@ -1,4 +1,4 @@
-import { bundleResidue } from "./boundaries.ts";
+import { bundleResidue, typescriptResidue } from "./boundaries.ts";
 
 // Manifest/bundle lint (threat model T6, T11): the built extension must request exactly what ADR-0002 allows.
 // Pure functions so each rule has a unit test with a negative control. This is lint, not a security control:
@@ -83,9 +83,23 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
         `${rel}: postMessage must be opted out via noScriptStartedPostMessage and appear once, gated (T11); found ${posts}, gated=${gated}, optedOut=${optedOut}`,
       );
     errors.push(...bundleResidue(src).map((p) => `${rel}: ${p}`));
+    errors.push(...typescriptResidue(src).map((p) => `${rel}: ${p}`));
     if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${rel} must not use eval/new Function`);
     if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src))
       errors.push(`${rel} must not make network requests (dormant bootstrap)`);
+  }
+  // The background service worker is always loaded too: it must not carry the analyzer, Node modules or tooling (ADR-0006).
+  const background = manifest["background"];
+  const worker = isObj(background) ? background["service_worker"] : undefined;
+  if (typeof worker === "string") {
+    try {
+      const src = readBundle(worker);
+      errors.push(...bundleResidue(src).map((p) => `${worker}: ${p}`));
+      errors.push(...typescriptResidue(src).map((p) => `${worker}: ${p}`));
+      if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${worker} must not use eval/new Function`);
+    } catch (e) {
+      errors.push(`${worker}: cannot read declared service worker (${e instanceof Error ? e.message : String(e)})`);
+    }
   }
   return errors;
 }
