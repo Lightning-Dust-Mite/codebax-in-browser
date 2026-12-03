@@ -5,9 +5,11 @@
 
 import { type BlobRoute, parseGithubUrl } from "./route";
 
+export type NavigationEventLike = { readonly isTrusted?: boolean };
+
 export interface NavigationLike {
-  addEventListener(type: "currententrychange", listener: () => void): void;
-  removeEventListener(type: "currententrychange", listener: () => void): void;
+  addEventListener(type: "currententrychange", listener: (event: NavigationEventLike) => void): void;
+  removeEventListener(type: "currententrychange", listener: (event: NavigationEventLike) => void): void;
 }
 
 /** Same document, same file view: ignores the fragment (`#L10`) and query so scrolling to a line is not a "new route". */
@@ -31,7 +33,9 @@ export function watchRoute(
   onRoute(first);
   return nav === undefined ? () => undefined : () => nav.removeEventListener("currententrychange", listener);
 
-  function listener(): void {
+  // A page script can dispatch a synthetic `currententrychange`; only browser-produced events (isTrusted) are acted on (ADR-0009 T-L3).
+  function listener(event: NavigationEventLike): void {
+    if (event.isTrusted !== true) return;
     const route = parseGithubUrl(getHref());
     const key = routeKey(route);
     if (key === last) return;

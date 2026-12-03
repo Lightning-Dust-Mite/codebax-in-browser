@@ -5,7 +5,13 @@
 
 import type { BlobRoute } from "./route";
 
-export type IntentEvent = { readonly type: string; readonly key?: string; readonly target?: unknown };
+/** `isTrusted` is true only for events the browser itself produced; a page script's `dispatchEvent` always yields false (ADR-0009 T-L3). */
+export type IntentEvent = {
+  readonly type: string;
+  readonly key?: string;
+  readonly target?: unknown;
+  readonly isTrusted?: boolean;
+};
 
 export interface IntentTarget {
   addEventListener(type: string, listener: (event: IntentEvent) => void, capture: boolean): void;
@@ -40,10 +46,13 @@ export function createIntentTrigger(deps: IntentDeps): IntentTrigger {
       // loader threw synchronously: same outcome
     }
   };
+  // A synthetic event (isTrusted !== true) never counts as intent: the page could otherwise make the extension fetch and run its chunk.
   const onKey = (e: IntentEvent): void => {
+    if (e.isTrusted !== true) return;
     if (e.key !== undefined && MODIFIER_KEYS.has(e.key)) fire();
   };
   const onPointer = (e: IntentEvent): void => {
+    if (e.isTrusted !== true) return;
     if (deps.isCodeRegion(e.target)) fire();
   };
 

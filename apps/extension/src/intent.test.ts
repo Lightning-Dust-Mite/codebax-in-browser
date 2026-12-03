@@ -23,7 +23,7 @@ function setup(loadChunk: () => Promise<unknown> = () => Promise.resolve()) {
     loadChunk: load,
   });
   const fire = (type: string, e: Omit<IntentEvent, "type"> = {}) => {
-    for (const l of [...(listeners.get(type) ?? [])]) l({ type, ...e });
+    for (const l of [...(listeners.get(type) ?? [])]) l({ type, isTrusted: true, ...e });
   };
   const count = () => [...listeners.values()].reduce((n, s) => n + s.size, 0);
   return { trigger, load, fire, count, captures };
@@ -75,6 +75,31 @@ describe("intent trigger", () => {
     expect(load).not.toHaveBeenCalled();
     fire("pointerover", { target: INSIDE });
     expect(load).toHaveBeenCalledTimes(1);
+  });
+  describe("forged (synthetic) events never count as intent (ADR-0009 T-L3)", () => {
+    it.each([
+      ["keydown Control, isTrusted false", "keydown", { key: "Control", isTrusted: false }],
+      ["keydown Meta, isTrusted false", "keydown", { key: "Meta", isTrusted: false }],
+      ["keydown Alt, isTrusted absent", "keydown", { key: "Alt", isTrusted: undefined }],
+      ["pointerover in the code, isTrusted false", "pointerover", { target: INSIDE, isTrusted: false }],
+      ["pointerover in the code, isTrusted absent", "pointerover", { target: INSIDE, isTrusted: undefined }],
+    ])("%s does not load the chunk", (_n, type, e) => {
+      const { trigger, load, fire, count } = setup();
+      trigger.setRoute(ROUTE);
+      fire(type, e);
+      expect(load).not.toHaveBeenCalled();
+      expect(count()).toBe(2); // still armed: a forged event neither loads nor disarms
+    });
+    it("a real event after forged ones still loads the chunk, once", () => {
+      const { trigger, load, fire } = setup();
+      trigger.setRoute(ROUTE);
+      fire("keydown", { key: "Control", isTrusted: false });
+      fire("pointerover", { target: INSIDE, isTrusted: false });
+      expect(load).not.toHaveBeenCalled();
+      fire("keydown", { key: "Control", isTrusted: true });
+      fire("keydown", { key: "Control", isTrusted: true });
+      expect(load).toHaveBeenCalledTimes(1);
+    });
   });
   it("loads at most once per page lifetime, even across navigation away and back", () => {
     const { trigger, load, fire, count } = setup();
