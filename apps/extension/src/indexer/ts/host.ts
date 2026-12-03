@@ -144,7 +144,8 @@ function matchSegments(
       } else if (seg === undefined) {
         ok = false;
       } else if (WILDCARD.test(p)) {
-        ok = !(/^[*?]/.test(p) && seg.startsWith(".")) && globSegment(p, seg) && go(pi + 1, si + 1);
+        budget.left -= p.length * seg.length; // upper bound of globSegment's work, charged before it runs
+        ok = budget.left >= 0 && !(/^[*?]/.test(p) && seg.startsWith(".")) && globSegment(p, seg) && go(pi + 1, si + 1);
       } else {
         ok = p === seg && go(pi + 1, si + 1);
       }
@@ -290,14 +291,21 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     const budget = { left: MATCH_STEP_BUDGET };
     const out: string[] = [];
     let n = 0;
+    let stopped = false;
+    const evaluate = (p: readonly string[], segs: readonly string[], prefix: boolean): boolean => {
+      if (++n % 1024 === 0 && shouldStop?.()) stopped = true;
+      return !stopped && budget.left >= 0 && matchSegments(p, segs, prefix, budget);
+    };
     for (const key of paths) {
-      if (++n % 1024 === 0 && shouldStop?.()) return [];
+      if (stopped) return [];
       if (extensions.length > 0 && !extensions.some((e) => key.endsWith(e))) continue;
       const segs = key.split("/");
-      if (!inc.some((p) => matchSegments(p, segs, false, budget))) continue;
-      if (exc.some((p) => matchSegments(p, segs, true, budget))) continue;
+      if (!inc.some((p) => evaluate(p, segs, false))) continue;
+      if (exc.some((p) => evaluate(p, segs, true))) continue;
+      if (budget.left < 0) break;
       out.push(`/${key}`);
     }
+    if (stopped) return [];
     if (budget.left < 0) {
       patternLimitHits++;
       return [];
