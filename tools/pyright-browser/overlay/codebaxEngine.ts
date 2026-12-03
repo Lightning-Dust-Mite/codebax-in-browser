@@ -41,10 +41,10 @@ import {
   type NavReference,
   type NavTarget,
   repoPathOf,
-  snapshotKeyProblem,
   toNavReferences,
   toNavTarget,
   toPyrightPosition,
+  validateSnapshotKeys,
 } from "./paths";
 import { REPO_ROOT, SnapshotFileSystem, TYPESHED_ROOT } from "./snapshotFileSystem";
 
@@ -135,10 +135,9 @@ function isCallee(node: NameNode): boolean {
 }
 
 export function createCodebaxEngine(input: CodebaxEngineInput): CodebaxEngine {
-  for (const key of input.repo.keys()) {
-    const problem = snapshotKeyProblem(key);
-    if (problem !== undefined) throw new RangeError(`invalid snapshot key (${problem}): ${JSON.stringify(key)}`);
-  }
+  // Per-snapshot validation: every key valid (a superset of the extractor's isSafePath) and no two keys differing only by case.
+  const bad = validateSnapshotKeys(input.repo.keys());
+  if (bad !== undefined) throw new RangeError(`invalid snapshot (${bad.reason}): ${JSON.stringify(bad.key)}`);
   const fileSystem = new SnapshotFileSystem(input.repo, input.stdlib, (p) => Uri.file(p, caseSensitive));
   const logger = new NullConsole();
   const services = createServiceProvider(new PyrightFileSystem(fileSystem), caseSensitive, logger, new CacheManager());

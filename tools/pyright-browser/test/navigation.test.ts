@@ -33,9 +33,15 @@ describe("classifyLocation", () => {
       marker: "stdlib",
     });
   });
-  it("marks third-party stubs external without a path", () => {
-    const l = classifyLocation(raw("/typeshed/stubs/x/y.pyi"), has);
-    expect(l).toEqual({ classification: "external", marker: "third-party" });
+  it("treats third-party stubs, which the overlay does not serve, as unavailable and not as a target", () => {
+    expect(classifyLocation(raw("/typeshed/stubs/x/y.pyi"), has)).toMatchObject({
+      classification: "unavailable",
+      reason: "outside-snapshot",
+    });
+  });
+  it("an external location carries no path", () => {
+    const l = classifyLocation(raw("/typeshed/stdlib/os.pyi"), has);
+    expect(l).toEqual({ classification: "external", marker: "stdlib" });
     expect(Object.keys(l)).not.toContain("at");
   });
   it.each([
