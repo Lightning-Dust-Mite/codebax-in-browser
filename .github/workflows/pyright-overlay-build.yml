@@ -200,6 +200,7 @@ jobs:
               echo "### Hosted Node smoke (containment: ephemeral VM; empty netns, uid nobody, node --permission)"
               jq -r '"- exit \(.childExit.status), wall \(.wallMs) ms, pinned sha256 match: \(.pinnedSha256Matches)",
                      "- probes: \(.enforcementProbes | to_entries | map("\(.key)=\(.value)") | join(", "))",
+                     "- behaviour cases: \(.behaviour.total - .behaviour.failed) of \(.behaviour.total) pass; failing: \([.behaviour.verdicts[] | select(.pass | not) | .name])",
                      "- definitions: \(.child.definitionsWithTarget) of \(.child.definitionQueries) queries with a repo target; kinds \(.child.targetKinds); abstain \(.child.abstainReasons)",
                      "- score: \(.score | if type == "object" then {def_total,def_correct,def_wrong,def_unresolved,decl_echo_correct,ref_tp,ref_fp,ref_fn,ref_missing_symbols} else . end)"' "$out/summary.json"
             } >> "$GITHUB_STEP_SUMMARY"
