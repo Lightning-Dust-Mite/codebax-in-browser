@@ -9,8 +9,13 @@ export default defineConfig({
     description:
       "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
     // Founder decision 2026-12-03 (ADR-0002): exactly `offscreen` and codeload.github.com, nothing broader. The gates in
-    // src/gates/manifest-lint.ts fail the build on anything else. No web_accessible_resources, no scripting, no <all_urls>.
+    // src/gates/manifest-lint.ts fail the build on anything else. No scripting, no <all_urls>.
     permissions: ["offscreen"],
     host_permissions: ["https://codeload.github.com/*"],
+    // ADR-0009 (founder packet B2): the only web-accessible file is the lazy chunk, built from entrypoints/lazy.ts. It is loaded
+    // by the content script's import(browser.runtime.getURL("/lazy.js")) after the first user intent. Exactly this entry: WXT adds
+    // no WAR of its own for an unlisted script (only for cssInjectionMode "ui"), and it passes a user MV3 entry through unchanged.
+    // `use_dynamic_url` is spelled out because WXT sets it only on the entries it generates itself.
+    web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
   },
 });

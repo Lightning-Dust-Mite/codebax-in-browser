@@ -9,6 +9,7 @@ const good = {
   permissions: ["offscreen"],
   host_permissions: ["https://codeload.github.com/*"],
   content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+  web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
 };
 const cs = (extra: Record<string, unknown>) => ({
   ...good,
@@ -299,11 +300,16 @@ describe("lintManifest web_accessible_resources allowlist (ADR-0009)", () => {
   it("keeps the allowlisted resource in sync with the built chunk file", () => {
     expect(LAZY_CHUNK_WAR_RESOURCE).toBe(LAZY_CHUNK_FILE);
   });
-  it("accepts the exact allowed entry, and accepts WAR being absent", () => {
+  it("accepts the exact allowed entry", () => {
     expect(lint(withWar([war]))).toEqual([]);
     expect(lint(good)).toEqual([]);
   });
-  const SHAPE = "web_accessible_resources must be absent or exactly one allowlisted entry (ADR-0009)";
+  it("requires the entry: an absent WAR fails (the ADR-0009 flip)", () => {
+    expect(lint(withWar(undefined))).toEqual([
+      "web_accessible_resources is required: exactly the allowlisted lazy chunk entry (ADR-0009)",
+    ]);
+  });
+  const SHAPE = "web_accessible_resources must be exactly one allowlisted entry (ADR-0009)";
   const RES = 'web_accessible_resources resources must be exactly ["lazy.js"]';
   const MATCH = 'web_accessible_resources matches must be exactly ["https://github.com/*"]';
   const DYN = "web_accessible_resources use_dynamic_url must be true";
