@@ -94,6 +94,30 @@ export function contentScriptFiles(manifest: unknown, kinds: readonly ("js" | "c
   return files;
 }
 
+/**
+ * ADR-0009: the only `import()` a built content script may contain is the lazy chunk's WAR load, `import(<alias>.runtime.getURL("/lazy.js"))`
+ * (the minifier renames `browser`, so any identifier path is accepted for the alias). At most one. A literal local import, a remote or
+ * computed specifier, a second call and a static `import` statement are errors. Lint, not proof: obfuscated forms are not detected.
+ */
+const BUNDLE_LAZY_IMPORT = /\bimport\s*\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'`])\/lazy\.js\1\s*\)\s*\)/g;
+/** A static `import` statement at a statement start (line start, `;` or `}`): `import x from`, `import {`, `import *`, `import "x"`. Not `import(` or `import.meta`. */
+const STATIC_IMPORT = /(?:^|[;}\n])\s*import\s*(?:[\w$]+\s*(?:,|from\b)|\{|\*|["'`])/;
+export function contentImportProblems(src: string): string[] {
+  const problems: string[] = [];
+  const calls = src.match(/\bimport\s*\(/g)?.length ?? 0;
+  const allowed = src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
+  if (calls > allowed)
+    problems.push("content script contains an import() other than the lazy chunk getURL import (ADR-0009)");
+  if (allowed > 1) problems.push("content script contains more than one lazy chunk import()");
+  if (STATIC_IMPORT.test(src)) problems.push("content script contains a static import statement");
+  return problems;
+}
+
+/** Number of lazy chunk `import(getURL("/lazy.js"))` calls in a built content script (the bootstrap must have exactly one). */
+export function lazyImportCount(src: string): number {
+  return src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
+}
+
 export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
   if (!isObj(manifest)) return ["manifest is not an object"];
   const errors: string[] = [...contentScriptShapeErrors(manifest)];
@@ -145,6 +169,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
       );
     errors.push(...bundleResidue(src).map((p) => `${rel}: ${p}`));
     errors.push(...typescriptResidue(src).map((p) => `${rel}: ${p}`));
+    errors.push(...contentImportProblems(src).map((p) => `${rel}: ${p}`));
     if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${rel} must not use eval/new Function`);
     if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src))
       errors.push(`${rel} must not make network requests (dormant bootstrap)`);
@@ -165,12 +190,40 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   return errors;
 }
 
-/** Lint of the separately built lazy chunk artifact: same residue rules as the shipped bundles, and no network or page messaging yet. */
+/**
+ * URLs a lazy chunk may mention. Empty on purpose: the chunk is public by construction (ADR-0009 T-L1) and has no transport, so it
+ * names no endpoint. Adding one needs a deliberate change here and in the ADR.
+ */
+export const CHUNK_URL_ALLOWLIST: readonly string[] = [];
+
+/** Credential-shaped content: the same families the CI tracked-file scan rejects, plus auth headers and cookies. */
+const CREDENTIAL_LIKE =
+  /ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|\bBearer\s+[A-Za-z0-9._~+/-]{8,}|\bAuthorization\b|\bset-cookie\b|\bx-api-key\b/i;
+
+/** Extension files and analyzer assets the public chunk must not name or carry (offscreen document, worker, shards, TypeScript libs). */
+const CHUNK_PRIVATE_REFERENCES =
+  /offscreen\.html|offscreen\/|background\.js|chrome-extension:|moz-extension:|\.wxt\b|entrypoints\/|src\/indexer|\blib\.[\w.]*d\.ts\b|\banalyzerHost\b|\bindexSnapshot\b|\bshardStore\b|\bdefShard\b|\bsnapshotLoader\b/;
+
+/**
+ * Lint of the separately built, web-accessible lazy chunk (ADR-0009). Same residue rules as the shipped bundles, plus: no `import()`
+ * and no static `import` (it must be self-contained: Octohint's transitive chunk was denied under use_dynamic_url), no network or page
+ * messaging (no transport yet), no URL beyond `CHUNK_URL_ALLOWLIST`, nothing credential-shaped, and no reference to private extension
+ * files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
+ */
 export function lintChunk(src: string): string[] {
   const errors = [...bundleResidue(src), ...typescriptResidue(src)];
   if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push("lazy chunk must not use eval/new Function");
-  if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|postMessage/.test(src))
+  if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|\bimportScripts\b/.test(src))
     errors.push("lazy chunk must not make network requests or post messages (no transport yet)");
+  if (/\bimport\s*\(/.test(src)) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
+  if (STATIC_IMPORT.test(src))
+    errors.push("lazy chunk must not contain a static import statement (self-contained: ADR-0009)");
+  for (const url of src.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`)\\]*/gi) ?? [])
+    if (!CHUNK_URL_ALLOWLIST.includes(url)) errors.push(`lazy chunk must not contain the URL ${url}`);
+  if (CREDENTIAL_LIKE.test(src)) errors.push("lazy chunk must not contain credential-like content");
+  const priv = CHUNK_PRIVATE_REFERENCES.exec(src);
+  if (priv !== null)
+    errors.push(`lazy chunk must not reference private extension files or analyzer assets: ${priv[0]}`);
   return errors;
 }
 
