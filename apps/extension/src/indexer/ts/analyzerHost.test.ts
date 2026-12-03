@@ -16,7 +16,14 @@ const KEY: SnapshotKey = {
 };
 
 function req(over: Partial<AnalyzeRequest> = {}): AnalyzeRequest {
-  return { language: "typescript", files: snapshotOf(SRC), inputComplete: true, libFiles, ...over };
+  return {
+    language: "typescript",
+    files: snapshotOf(SRC),
+    inputComplete: true,
+    libFiles,
+    inferredLib: ["lib.es5.d.ts"],
+    ...over,
+  };
 }
 const fooCol = locate(SRC["a.ts"], 2, "foo");
 
