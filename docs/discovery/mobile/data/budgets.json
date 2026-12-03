@@ -1,0 +1,206 @@
+{
+  "ticket": "CIB-65",
+  "retrieved": "2026-12-03",
+  "status": "CANDIDATE_ENGINEERING_TARGETS_NOT_ACHIEVEMENTS",
+  "note": "Every value is a candidate target to be calibrated by evidence. No measured value exists for any budget on any mobile device. No field below is a result.",
+  "measured_values_recorded": 0,
+  "verdict_vocabulary": ["PASS", "FAIL", "NOT_VERIFIED", "NOT_RUN", "BLOCKED", "DEFERRED"],
+  "environment_labels": {
+    "REAL_DEVICE": "physical phone/tablet, release OS, unattached or minimally attached; the only label that can support a mobile verdict",
+    "SIMULATOR": "iOS Simulator; runs on host CPU/memory/OS; functional evidence only",
+    "EMULATOR": "Android emulator; same limit as SIMULATOR",
+    "DESKTOP_PROXY": "desktop browser (macOS Safari, desktop Firefox, Chromium) used as a stand-in; logic and relative evidence only",
+    "DESKTOP_THROTTLED": "desktop with CPU throttling/viewport emulation; never evidence of mobile performance",
+    "DOCS_ONLY": "documentation reading, nothing executed"
+  },
+  "statistics": {
+    "percentile": "nearest rank: value at rank ceil(p/100 * n) of the sorted sample (repo convention: benchmarks/mvp1/v1h/stats.mjs, tools/scorer/corpus_candidate_stats.py)",
+    "p99_rule": "report P99 only when n >= 200 AND samples are independent; otherwise withhold with the reason",
+    "p95_bound_rule": "with n >= 59 independent samples the maximum is a distribution-free 95% upper confidence bound on the true P95 (1 - 0.95^59 = 0.951); PASS_BOUNDED requires n >= 59 and max <= budget",
+    "p95_point_rule": "with 30 <= n < 59 a nearest-rank P95 <= budget is PASS_POINT_ESTIMATE only (reported as NOT_VERIFIED for the product criterion)",
+    "zero_event_rule": "0 events in N independent trials bounds the true per-trial rate at about 3/N with 95% confidence (rule of three); it never proves a zero rate",
+    "noise_floor_rule": "a budget is verifiable on a platform only if the measured null-workload P95 floor is <= 50% of the budget (engineering convention, labelled as such); otherwise the budget is NOT_VERIFIABLE_AT_THIS_RESOLUTION there",
+    "dependent_samples": "repeated measurements on the same page/token/session are dependent; report distinct_file_token_pairs and sessions next to n"
+  },
+  "budgets": [
+    {
+      "id": "B1",
+      "name": "idle_incremental_aggregate_extension_memory",
+      "candidate": { "value": 15, "unit": "MiB", "comparison": "<=" },
+      "relation_to_founder_decisions": "FOUNDER-DECISIONS row 4 (provisional): idle <= 30 MiB; ADR-0002 V5: <= 30 MiB aggregate incremental for one supported tab, stretch <= 15 MiB, <= 2 MiB per additional same-snapshot tab. 15 MiB is the existing stretch value, not a new founder decision.",
+      "definition": "Memory attributable to the extension, summed over every process/thread group it causes (content-script share of the page process, background/event page or service worker, offscreen/analyzer host, extension process), minus the same browser/page state with the extension disabled, measured idle (no query, no indexing, >= 60 s after last activity) on a github.com blob page with a persisted index.",
+      "method": "Paired A/B differential, interleaved ABAB: per pair, same browser build, same URL, same tab count; B = extension enabled and index persisted, A = extension disabled. Primary metric private dirty / physical footprint per process, summed; PSS secondary. Report the difference with an A/A noise estimate. Multi-tab: N = 1, 2, 4 same-snapshot tabs, report slope per additional tab.",
+      "not_observable": [
+        "JS heap (performance.memory, heap snapshots) is not footprint and is never the verdict metric",
+        "On iOS/iPadOS no public per-extension attribution of memory inside the shared WebContent process is known; only the differential is available",
+        "Shared pages cannot be attributed to the extension; PSS depends on which other processes exist"
+      ],
+      "tools": {
+        "ios_ipados_safari": ["Xcode Instruments Allocations/Activity Monitor on the extension and WebContent processes (DOC_UNVERIFIED this session)", "Safari Web Inspector Timelines Memory timeline (documented, per page only)", "performance.measureUserAgentSpecificMemory: needs secure context + cross-origin isolation per MDN; support in Safari NOT_VERIFIED"],
+        "firefox_android": ["adb shell dumpsys meminfo <package|pid> (Private Dirty, Pss Total, per process)", "adb shell dumpsys procstats --hours N (PSS/USS/RSS over time)", "about:debugging over USB for extension inspection"],
+        "macos_safari": ["Activity Monitor / vmmap / footprint (DOC_UNVERIFIED) on Safari + WebContent + extension processes"],
+        "chromium_desktop": ["process-tree private footprint (macOS footprint/vmmap, Linux smaps Pss); the repo's earlier numbers are coarse RSS (limit stated in RESULTS.md)"]
+      },
+      "pass_rule": "paired differences over interleaved pairs (>= 5 is a minimum that gives a very weak interval; calibration must raise n), interval by exact sign-test bound on the median difference or Hodges-Lehmann with bootstrap over pairs (method fixed before the first B run), reported with the A/A noise; PASS only if the upper end of the difference interval <= 15 MiB on REAL_DEVICE; otherwise FAIL if lower end > 15 MiB; else NOT_VERIFIED",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE only for a verdict; DESKTOP_PROXY gives relative evidence"
+    },
+    {
+      "id": "B2",
+      "name": "initial_content_js_gzip",
+      "candidate": { "value": 30, "unit": "KiB gzip", "comparison": "<=" },
+      "relation_to_founder_decisions": "FOUNDER-DECISIONS row 4: content-script budgets unchanged (ADR-0002 decision 1: bootstrap <= 5 KB gz, lazy chunk <= 50 KB gz total). 30 KiB is a mobile candidate for the code executed on first load of a github.com page; the existing 5 KiB bootstrap gate is stricter.",
+      "definition": "Gzip level-9 bytes of every content-script js and css file declared in the built manifest (what the browser must parse and run on every github.com page before any user intent). Open question OQ-3: whether 30 KiB is meant to cover bootstrap only or bootstrap + lazy chunk.",
+      "method": "Build artifact byte count; plus on device parse/compile+execute time of the bootstrap measured as a separate cold-startup metric.",
+      "not_observable": ["gzip size is transfer/packaging size, not parse or execution cost or memory", "bytes of an extension package are not network bytes on a mobile device (installed locally)"],
+      "tools": {
+        "all_platforms": ["apps/extension/scripts/check-built.ts gzip level 9 (CI)"],
+        "ios_ipados_safari": ["Web Inspector Timelines JavaScript & Events for execution cost"],
+        "firefox_android": ["Firefox profiler / about:debugging for execution cost (DOC_UNVERIFIED)"],
+        "chromium_desktop": ["DevTools Performance"]
+      },
+      "pass_rule": "deterministic byte comparison; no statistics",
+      "checkable_in_ci_today": "PARTIAL",
+      "ci_detail": "pnpm build runs check-built.ts in CI step 'Build and content-script size gate': bootstrap content scripts <= 5 KiB gz (stricter than 30 KiB, so B2 holds if 'initial' means the bootstrap) and bootstrap + lazy.js <= 50 KiB gz. The lazy-chunk gate is documented in size-gate.ts as vacuous until delivery is truly lazy (lazy.js is not loaded; its bytes sit inside content.js). If B2 is read as bootstrap + lazy chunk, 30 KiB is NOT enforced (the gate is 50 KiB); enforcing it is a code change outside CIB-65.",
+      "checkable_where": "CI today (bootstrap reading); device for execution cost"
+    },
+    {
+      "id": "B3",
+      "name": "idle_cpu_indistinguishable_from_baseline",
+      "candidate": { "value": "equivalence margin delta set at calibration", "unit": "CPU-seconds per 10 min", "comparison": "paired difference within +/- delta" },
+      "definition": "With the extension enabled and a persisted index, an idle foreground github.com blob page (no input, no indexing) consumes CPU time statistically equivalent to the same page with the extension disabled.",
+      "method": "Interleaved ABAB, >= 5 pairs, 10 min windows, screen on, fixed brightness, same network, device at thermal nominal. CPU time per process group over the window. delta is NOT chosen here: it is set from the A/A noise (calibration step C3) and recorded before the first B run.",
+      "not_observable": ["per-extension CPU inside a shared WebContent/content process is not separable except by the A/B differential", "wakeups caused by the OS are in both arms"],
+      "tools": {
+        "ios_ipados_safari": ["Instruments Time Profiler / Activity Monitor (DOC_UNVERIFIED)"],
+        "firefox_android": ["Perfetto CPU scheduling trace", "adb shell dumpsys cpuinfo (DOC_UNVERIFIED)", "dumpsys batterystats per UID process times (documented)"],
+        "macos_safari": ["Activity Monitor / sample / Time Profiler"],
+        "chromium_desktop": ["DevTools Performance, process CPU time"]
+      },
+      "pass_rule": "PASS only if the 95% interval of the paired difference lies inside +/- delta on REAL_DEVICE; with delta unset or A/A noise > delta/2 the result is NOT_VERIFIED",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE"
+    },
+    {
+      "id": "B4",
+      "name": "idle_network_polling",
+      "candidate": { "value": 0, "unit": "extension-originated requests per idle window", "comparison": "==" },
+      "relation_to_founder_decisions": "ADR-0007 non-negotiable: no idle polling, no telemetry; FOUNDER-DECISIONS row 2: only https://codeload.github.com/*.",
+      "definition": "Zero requests initiated by the extension (any context) during an idle window of >= 30 min with no user intent and no indexing job.",
+      "method": "Capture on the device path and compare with the extension disabled; count requests whose initiator is the extension. Rule-of-three bound over independent windows.",
+      "not_observable": ["on mobile browsers the extension shares the browser's UID, so per-UID byte counters cannot separate it; the A/B differential is the only separation", "a zero count in N windows is not proof of a zero rate", "manifest permission lint and substring lint of bundles are supporting evidence, not proof (ADR-0002 addendum states the obfuscation limit)"],
+      "tools": {
+        "ios_ipados_safari": ["Web Inspector Network (page-level)", "network capture on a controlled access point (tooling NOT_VERIFIED)"],
+        "firefox_android": ["adb shell dumpsys netstats detail (per UID, documented)", "controlled access point capture"],
+        "macos_safari": ["Web Inspector Network; proxy/pcap capture"],
+        "chromium_desktop": ["CDP Network capture (design in ADR-0002 addendum NOT_VERIFIED item)", "chrome://net-export"]
+      },
+      "pass_rule": "0 observed in all windows and a stated upper bound ~3/N; PASS_BOUNDED label; any observed request is FAIL for that window",
+      "checkable_in_ci_today": "PARTIAL",
+      "ci_detail": "Manifest lint (exact permissions/host list) and offscreen bundle substring lint run in CI; they constrain which hosts can be reached but do not measure idle traffic. Network-capture evidence is NOT_VERIFIED.",
+      "checkable_where": "REAL_DEVICE for the verdict; desktop capture for the logic"
+    },
+    {
+      "id": "B5",
+      "name": "warm_definition_query_p95",
+      "candidate": { "value": 100, "unit": "ms", "comparison": "<=", "statistic": "P95 nearest rank" },
+      "definition": "Time from the input event timeStamp of a modifier-click (or long-press equivalent) to two consecutive animation frames after the definition result is painted, index persisted and already loaded (warm). Separate from the cold click (founder decision 8: P95 AND max <= 100 ms, indexed, headed real browser, n >= 200 before any P99 vs max distinction), which this ticket does not restate or relax.",
+      "method": "In-page instrumentation recording into a buffer read after the run (no attached debugger during timing); distinct file/token pairs; null-workload floor run first.",
+      "not_observable": ["compositor/paint timestamps are approximated by two rAFs, floor ~33 ms at 60 Hz, ~17 ms at 120 Hz", "touch input latency before the event timeStamp (hardware, OS) is outside the measurement"],
+      "tools": {
+        "ios_ipados_safari": ["in-page performance.now()/event.timeStamp buffer", "Web Inspector Timelines (separate perturbed run)"],
+        "firefox_android": ["in-page buffer", "about:debugging only for a separate perturbed run"],
+        "macos_safari": ["in-page buffer"],
+        "chromium_desktop": ["benchmarks/mvp1/v1h harness (PR #85, NOT_RUN)"]
+      },
+      "pass_rule": "statistics.p95_bound_rule on REAL_DEVICE; floor rule applies",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE"
+    },
+    {
+      "id": "B6",
+      "name": "warm_references_first_page_p95",
+      "candidate": { "value": 150, "unit": "ms", "comparison": "<=", "statistic": "P95 nearest rank" },
+      "definition": "Time from the input event to two rAFs after the first page of find-references results is painted, inverse shard resident or lazily loaded from the persisted store (state which: lazy load of a shard is part of this metric, a cold load is not).",
+      "method": "As B5, with distinct symbols spanning small and large reference counts.",
+      "not_observable": ["same as B5", "first-page size is a product decision not fixed here (OQ-6)"],
+      "tools": { "all_platforms": ["same as B5"] },
+      "pass_rule": "as B5",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE"
+    },
+    {
+      "id": "B7",
+      "name": "interaction_acknowledgement",
+      "candidate": { "value": 100, "unit": "ms", "comparison": "<=", "statistic": "P95 nearest rank" },
+      "definition": "Time from a user input (tap/click/modifier) on an extension affordance or a clicked token to the first visible acknowledgement (pressed state, progress, panel, or an explicit abstain/unresolved indication). Not the final result.",
+      "method": "As B5; the acknowledgement frame is the endpoint.",
+      "not_observable": ["input-to-event latency before timeStamp", "Event Timing API availability per mobile browser NOT_VERIFIED"],
+      "tools": { "all_platforms": ["in-page buffer; PerformanceObserver event timing only if feature-detected"] },
+      "pass_rule": "as B5",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE"
+    },
+    {
+      "id": "B8",
+      "name": "indexing_induced_main_thread_long_tasks",
+      "candidate": { "value": 0, "unit": "tasks >= 50 ms during an indexing job", "comparison": "==" },
+      "relation_to_founder_decisions": "FOUNDER-DECISIONS row 9: indexing must stay responsive; cancel <= 250 ms; no numeric indexing time budget.",
+      "definition": "Number of main-thread tasks of >= 50 ms in the github.com tab attributable to the extension while a consented indexing job runs for a given LOC tier (25k/100k/500k, only where resource-safe).",
+      "method": "Long-task observation if available on that browser (MDN: experimental, limited availability; feature-detect with PerformanceObserver.supportedEntryTypes); otherwise a main-thread stall probe (timer/rAF gap) whose resolution is its own noise floor; always with extension-disabled control run of the same page activity.",
+      "not_observable": ["longtask support on Safari and Firefox mobile is NOT_VERIFIED; per-browser table was not retrievable", "long tasks in worker/offscreen threads are not observed by this budget (they are what the budget is designed to move to)", "a stall probe cannot attribute a stall to the extension"],
+      "tools": {
+        "ios_ipados_safari": ["Web Inspector Timelines CPU + JavaScript & Events (documented tabs)", "stall probe"],
+        "firefox_android": ["stall probe", "Firefox profiler (DOC_UNVERIFIED)"],
+        "macos_safari": ["Web Inspector Timelines", "stall probe"],
+        "chromium_desktop": ["PerformanceObserver longtask (MDN-documented, limited availability)"]
+      },
+      "pass_rule": "0 observed in all runs and tier, with the control-run count reported; zero_event_rule bound; unsupported API means NOT_VERIFIED, not PASS",
+      "checkable_in_ci_today": false,
+      "checkable_where": "REAL_DEVICE; DESKTOP_PROXY detects design-level violations"
+    },
+    {
+      "id": "B9",
+      "name": "duplicate_same_snapshot_indexing_jobs",
+      "candidate": { "value": 0, "unit": "jobs", "comparison": "==" },
+      "relation_to_founder_decisions": "ADR-0002 decision 4: one heavy job per machine, deduped by snapshot key across tabs; ADR-0007 snapshot-keyed immutable shards.",
+      "definition": "Count of indexing jobs started for a snapshot key (host + repo id + commit SHA + config fingerprint + analyzer id/version + schema version) while a job for that key is running or the key is already persisted.",
+      "method": "Counter of job starts per snapshot key in the extension's own log; scenarios: N tabs open the same snapshot, soft navigation back/forth, reload, background-kill and restore, service-worker/event-page restart mid-job.",
+      "not_observable": ["a job that dies silently with the OS process is only visible through the restart scenario", "Safari lacks runtime.getContexts per CIB-61 doc reading (NOT_VERIFIED)"],
+      "tools": { "all_platforms": ["extension job log read after the run"] },
+      "pass_rule": "0 in every scenario run; desktop PASS is logic evidence only, the mobile lifecycle scenarios must be run on REAL_DEVICE",
+      "checkable_in_ci_today": false,
+      "ci_detail": "No scheduler/dedupe component exists on main to test; once it exists the logic can be a deterministic unit test (not a performance budget).",
+      "checkable_where": "logic: CI/desktop once implemented; lifecycle: REAL_DEVICE"
+    },
+    {
+      "id": "B10",
+      "name": "no_persistent_heavy_background_analyzer",
+      "candidate": { "value": 0, "unit": "analyzer contexts alive outside a consented job", "comparison": "==" },
+      "relation_to_founder_decisions": "ADR-0002 decision 4: analyzer only in an offscreen document created for a consented job and closed immediately; FOUNDER-DECISIONS row 4: reclamation <= 30 s.",
+      "definition": "Outside an explicit consented job and a <= 30 s release window after it, no analyzer worker, offscreen/event-page analyzer host or analyzer WASM memory is alive, observed by process/context listing and by the B1 footprint returning to the idle baseline.",
+      "method": "Cycle: idle baseline -> job -> end -> sample at +5/+10/+30/+60 s, n >= 10 cycles and 100 navigation cycles for growth (ADR-0002 V2); no keepalive of any kind.",
+      "not_observable": ["on iOS the OS may suspend or kill the process, so 'released' and 'killed' are distinct outcomes and both are recorded", "worker.terminate() in a long-lived renderer returned about half within 30 s in earlier desktop runs; the <= 30 s objective is NOT demonstrated (ADR-0002)"],
+      "tools": {
+        "ios_ipados_safari": ["Instruments process list/Allocations (DOC_UNVERIFIED)"],
+        "firefox_android": ["adb shell dumpsys meminfo process list, adb shell ps"],
+        "macos_safari": ["Activity Monitor process list"],
+        "chromium_desktop": ["chrome.runtime.getContexts, process-tree footprint"]
+      },
+      "pass_rule": "context absent and footprint within A/A noise of baseline by +30 s in every cycle on REAL_DEVICE",
+      "checkable_in_ci_today": "PARTIAL",
+      "ci_detail": "Manifest/offscreen lint verifies the offscreen document is an inert skeleton today; it does not verify lifecycle or reclamation (ADR-0002 addendum NOT_VERIFIED).",
+      "checkable_where": "REAL_DEVICE"
+    }
+  ],
+  "ci_checkable_today_summary": {
+    "ci_step": ".github/workflows/ci.yml 'Build and content-script size gate' (pnpm build -> apps/extension/scripts/check-built.ts)",
+    "enforced": ["bootstrap content scripts <= 5 KiB gzip", "bootstrap + lazy.js <= 50 KiB gzip (vacuous until delivery is truly lazy)", "exact manifest permissions/host lint", "offscreen document inert skeleton lint (substring lint, not a security control)"],
+    "device_only": ["B1", "B3", "B5", "B6", "B7", "B8", "B10 lifecycle", "B9 lifecycle", "B4 verdict"]
+  },
+  "never_claimed": [
+    "desktop CPU throttling or viewport emulation as evidence of mobile performance",
+    "simulator or emulator results as battery, thermal or memory-pressure evidence",
+    "any number as achieved: no mobile measurement has been taken"
+  ]
+}
