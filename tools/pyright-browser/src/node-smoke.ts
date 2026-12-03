@@ -28,9 +28,9 @@ import {
   readJsonCapped,
 } from "./smoke-lib.ts";
 
-// Pinned to the overlay build recorded in docs/discovery/py-engine/BUILD-OVERLAY-1.1.415.md; update with that record, never silently.
+// Pinned to the CI-built overlay recorded in the CIB-75 addendum of docs/discovery/py-engine/BUILD-OVERLAY-1.1.415.md; update with that record, never silently.
 const PINNED_SHA256: Record<string, string> = {
-  "codebaxEngine.js": "fc947cc9156ed3fb93f279a08593c816e23b46d1ee8daa93422be0e69fdcd539",
+  "codebaxEngine.js": "ffb4c85fe5356c5b8b16657d98b8046700710a9140173a3f4af0c9413e295f60",
   "typeshed-stdlib.js": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
 };
 const MAX_RESULT_BYTES = 8 * 1024 * 1024;
