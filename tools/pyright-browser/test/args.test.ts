@@ -26,6 +26,8 @@ describe("parseBuildArgs", () => {
     [["--scratch", "--run"]],
     [["--scratch", os.homedir()]],
     [["--scratch", os.tmpdir()]],
+    [["--scratch", "/"]],
+    [["--scratch", path.resolve(import.meta.dirname, "../../..")]],
     [["--bogus"]],
   ])("rejects %j", (argv) => {
     expect(() => parseBuildArgs(["--run", ...argv], outRoot)).toThrow();
