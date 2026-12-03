@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "./args.ts";
-import { selectEmitted } from "./emitted.ts";
+import { listTree, selectEmitted } from "./emitted.ts";
 import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
 import { planPackageManager } from "./pm.ts";
 
@@ -66,20 +66,6 @@ function must(r: SpawnSyncReturns<string>, what: string): string {
     throw new Error(`${what} failed (status ${r.status}, signal ${r.signal}, ${r.error?.message ?? "no spawn error"})`);
   }
   return r.stdout.trim();
-}
-
-function listTree(dir: string): Map<string, number> {
-  const m = new Map<string, number>();
-  const walk = (d: string): void => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (e.name === "node_modules" || e.name === ".git") continue;
-      const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.isFile()) m.set(p, fs.statSync(p).mtimeMs);
-    }
-  };
-  walk(dir);
-  return m;
 }
 
 fs.mkdirSync(scratch, { recursive: true });
