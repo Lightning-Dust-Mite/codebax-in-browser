@@ -156,7 +156,7 @@ Recorded risks for the product adapter and the scorer, now resolved (decisions a
 
 ## Addendum (CIB-75): `output.environment.globalThis` does not remove the `Function("return this")` probe
 
-Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workflow `pyright-overlay-build`, PR #133, head `40bf8f6`, the config change; ubuntu-24.04, node 24.20.0), artifacts downloaded as data into a fresh directory and hashed, never executed locally. Local rebuild NOT_RUN (heavy lane refused).
+Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workflow `pyright-overlay-build`, PR #133, head `40bf8f6`, the config change, which is NOT the current head of PR #133 (that commit was later reverted by `61c8e37`); ubuntu-24.04, node 24.20.0), artifacts downloaded as data into a fresh directory and hashed, never executed locally. Local rebuild NOT_RUN (heavy lane refused).
 
 | Item | Result |
 |---|---|
@@ -168,6 +168,8 @@ Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workf
 | Cause | The pinned `@rspack/core` 2.2.2 emits `GlobalRuntimeModule` from a fixed template. Its `global.ejs` at tag v2.2.2 has no `supports("globalThis")` branch; the branch exists only on the rspack main branch. The setting is therefore inert here, and it was reverted so that no comment claims an effect |
 
 Measured on the unchanged bundle (run 47144766188, `workflow_dispatch` on head `b4500806`, smoke artifact read as data): 36 of 36 behaviour cases, pinned sha256 match true, percent round trip `100%.py:1:6` and `a%2e%2e.py:1:4` (each name comes back as the same literal key). Results are unchanged by measurement, not by argument.
+
+Not run or not verified: macOS sandbox run NOT_RUN; SharedArrayBuffer/Atomics reachability NOT_VERIFIED.
 
 Verdicts: config change FAIL (finding not removed). Cause: INFERRED from the rspack GitHub source at tag v2.2.2 versus main; the installed `@rspack/core` 2.2.2 in the pinned checkout was NOT inspected, so the cause is NOT_VERIFIED there (the byte-identical output is the direct evidence).
 
