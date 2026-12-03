@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { listTree, selectEmitted } from "../src/emitted.ts";
+import { listTree, selectEmitted, underDir } from "../src/emitted.ts";
 
 describe("selectEmitted", () => {
   it("keeps new and changed files of every extension, including .pyi and extensionless ones", () => {
@@ -45,5 +45,20 @@ describe("listTree", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("underDir", () => {
+  it("keeps only files inside the directory, not siblings that share its name prefix", () => {
+    const sep = path.sep;
+    const dir = `${sep}pkg${sep}dist${sep}codebax`;
+    const files = [
+      `${dir}${sep}a.js`,
+      `${dir}${sep}sub${sep}b.js`,
+      `${dir}-old${sep}c.js`,
+      `${sep}pkg${sep}src${sep}d.ts`,
+    ];
+    expect(underDir(files, dir)).toEqual([files[0], files[1]]);
+    expect(underDir(files, dir + sep)).toEqual([files[0], files[1]]);
   });
 });

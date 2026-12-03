@@ -22,6 +22,8 @@ export interface Manifest {
   node: string;
   tools: Record<string, string>;
   files: ManifestFile[];
+  /** CodeBax overlay sources copied into the checkout (empty for a plain upstream build). */
+  overlay: ManifestFile[];
   totals: { rawBytes: number; gzBytes: number };
 }
 
@@ -45,15 +47,17 @@ export function describeFile(root: string, rel: string): ManifestFile {
 export function buildManifest(
   root: string,
   rels: readonly string[],
-  meta: { builtAt: string; node: string; tools: Record<string, string> },
+  meta: { builtAt: string; node: string; tools: Record<string, string>; overlay?: readonly ManifestFile[] },
 ): Manifest {
+  const { overlay = [], ...rest } = meta;
   const files = [...rels].sort().map((r) => describeFile(root, r));
   return {
     repo: PYRIGHT_REPO,
     tag: PYRIGHT_TAG,
     commit: PYRIGHT_COMMIT,
-    ...meta,
+    ...rest,
     files,
+    overlay: [...overlay],
     totals: {
       rawBytes: files.reduce((n, f) => n + f.rawBytes, 0),
       gzBytes: files.reduce((n, f) => n + f.gzBytes, 0),

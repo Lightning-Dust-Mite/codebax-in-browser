@@ -1,22 +1,25 @@
 // Scripted, bounded, non-interactive build of the pinned Pyright browser bundle (CIB-22, ADR 0003 addendum).
-// Usage: node src/build.ts --run [--out <dir under out/>] [--scratch <new dir>] [--audit]
+// Usage: node src/build.ts --run [--out <dir under out/>] [--scratch <new dir>] [--audit] [--overlay]
 // HEAVY (clone, npm ci, rspack build): run only after `scripts/memory-admission.py check --weight heavy` allows;
 // without --run it only prints this usage. Never runs fixture or analysed-repo code. Install uses --ignore-scripts;
 // the only code executed from the pinned checkout is its own `build:browser` script (the build itself), under a
-// minimal environment and a timeout.
+// minimal environment and a timeout. With --overlay, `overlay/` is copied into the checkout only after the sha check, the codebax
+// rspack config runs instead of `build:browser`, and `typeshed-stdlib.js` is generated from the checkout's typeshed stdlib.
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "./args.ts";
-import { listTree, selectEmitted } from "./emitted.ts";
+import { listTree, selectEmitted, underDir } from "./emitted.ts";
 import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
+import { applyOverlay, OVERLAY_OUTPUT_DIR } from "./overlay.ts";
 import { planPackageManager } from "./pm.ts";
+import { collectStdlib, renderTypeshedModule, TYPESHED_MODULE } from "./typeshed.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE =
-  "usage: build.ts --run [--out <dir under tools/pyright-browser/out>] [--scratch <new dir>] [--audit]   (heavy; check memory admission first)";
+  "usage: build.ts --run [--out <dir under tools/pyright-browser/out>] [--scratch <new dir>] [--audit] [--overlay]   (heavy; check memory admission first)";
 let parsed: ReturnType<typeof parseBuildArgs>;
 try {
   parsed = parseBuildArgs(process.argv.slice(2), path.join(here, "..", "out"));
@@ -80,8 +83,11 @@ must(
   ),
   "git clone",
 );
-assertPinnedCommit(must(run("git", ["rev-parse", "HEAD"], src, 30_000), "git rev-parse"));
+const head = must(run("git", ["rev-parse", "HEAD"], src, 30_000), "git rev-parse");
+assertPinnedCommit(head);
 console.log(`commit verified ${PYRIGHT_COMMIT}`);
+const overlayFiles = parsed.overlay ? applyOverlay(src, head, path.join(here, "..", "overlay")) : [];
+if (parsed.overlay) console.log(`overlay applied: ${overlayFiles.map((f) => f.path).join(", ")}`);
 
 const pkgDir = path.join(src, "packages", "pyright");
 const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8")) as {
@@ -110,10 +116,12 @@ if (parsed.audit) {
 
 const before = listTree(pkgDir);
 const t0 = Date.now();
-const [buildCmd, ...buildArgs] = plan.build;
-must(run(buildCmd as string, buildArgs, pkgDir, BUILD_TIMEOUT), plan.build.join(" "));
+const buildLine = parsed.overlay ? plan.buildOverlay : plan.build;
+const [buildCmd, ...buildArgs] = buildLine;
+must(run(buildCmd as string, buildArgs, pkgDir, BUILD_TIMEOUT), buildLine.join(" "));
 const buildMs = Date.now() - t0;
-const emitted = selectEmitted(before, listTree(pkgDir));
+const allEmitted = selectEmitted(before, listTree(pkgDir));
+const emitted = parsed.overlay ? underDir(allEmitted, path.join(pkgDir, OVERLAY_OUTPUT_DIR)) : allEmitted;
 if (emitted.length === 0) throw new Error("build produced no new or changed files under packages/pyright");
 
 fs.rmSync(out, { recursive: true, force: true });
@@ -124,6 +132,13 @@ for (const p of emitted) {
   fs.copyFileSync(p, dest);
 }
 const rels = emitted.map((p) => path.relative(pkgDir, p).split(path.sep).join("/"));
+if (parsed.overlay) {
+  const stdlib = collectStdlib(path.join(src, "packages", "pyright-internal", "typeshed-fallback", "stdlib"));
+  const rel = `${OVERLAY_OUTPUT_DIR}/${TYPESHED_MODULE}`;
+  fs.writeFileSync(path.join(bundle, rel), renderTypeshedModule(stdlib));
+  rels.push(rel);
+  console.log(`typeshed stdlib module: ${stdlib.size} file(s) -> ${rel}`);
+}
 const lock = buildManifest(src, [plan.lockfile], { builtAt: "", node: "", tools: {} }).files[0];
 const tools = {
   [plan.manager]: must(run(plan.manager, ["--version"], src, 30_000), `${plan.manager} --version`),
@@ -132,7 +147,12 @@ const tools = {
   lockfileSha256: lock?.sha256 ?? "",
 };
 const manifest = {
-  ...buildManifest(bundle, rels, { builtAt: new Date().toISOString(), node: process.version, tools }),
+  ...buildManifest(bundle, rels, {
+    builtAt: new Date().toISOString(),
+    node: process.version,
+    tools,
+    overlay: overlayFiles,
+  }),
   buildMs,
 };
 fs.writeFileSync(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
