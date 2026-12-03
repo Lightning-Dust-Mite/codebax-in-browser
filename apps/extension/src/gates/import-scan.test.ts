@@ -185,7 +185,7 @@ describe("Unicode whitespace and line terminators are word boundaries around imp
   });
   it("non-ASCII letters still make a longer identifier, so they are not imports", () => {
     for (const src of ["éimport(u)", "importé(u)", "x.import(u)"])
-      expect(counts(src), src).toEqual(dynamic: 0, static: 0 );
+      expect(counts(src), src).toEqual({ dynamic: 0, static: 0 });
   });
   it.each(all.map((c) => [label(c), c] as const))(
     "export and re-export around %s is rejected in the chunk",
