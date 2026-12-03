@@ -163,3 +163,12 @@ test("isValidMeasurement rejects negative, NaN and infinite timings", () => {
   for (const v of [-1, Number.NaN, Number.POSITIVE_INFINITY, "5"]) assert.equal(isValidMeasurement({ ...base, pointerdown_to_paint_ms: v }), false);
   assert.equal(isValidMeasurement({ ...base, pointerdown_to_paint_ms: 0 }), true);
 });
+
+test("a MISS/REFUSED click without a timing never crashes the analysis; the gate is still computed and false", () => {
+  const rows = [...coldRows(40), { outcome: "MISS", miss: "no-word", case: "hard_nav", file_id: "f1", token: "t1", visibility: "visible", focused: true, first_click_after_navigation: false }, { outcome: "REFUSED", refused: "no-sha-in-url", case: "hard_nav", file_id: "f1", token: "t2", visibility: "visible", focused: true }];
+  const a = analyzeClicks(rows);
+  assert.equal(a.not_valid, 2);
+  assert.equal(a.gate.cold_first_click_after_navigation.meets_p95_and_max, false);
+  assert.equal(a.by_visibility_focus["visible/focused"].n, 40, "only timed rows are summarized");
+  assert.equal(a.all_clicks.failed, 2);
+});
