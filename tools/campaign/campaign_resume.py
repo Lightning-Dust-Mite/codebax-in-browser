@@ -19,6 +19,7 @@ launcher starts nothing heavy itself. It never kills a process except its direct
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import subprocess
@@ -95,14 +96,16 @@ def decide(
     return Decision("run", "unconsumed marker, no live session, budget available", fresh)
 
 
-def resume_prompt(markers: Sequence[str]) -> str:
+def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None) -> str:
     ids = ", ".join(markers)
+    consume_cmd = f"python3 {Path(__file__).resolve()} consume {campaign_dir if campaign_dir is not None else '.'} <marker>"
     return (
         "Resume the CIB campaign (host-local continuation, marker(s): "
         f"{ids}). Read CAMPAIGN_STATE.json, HANDOFF.md and .claude/completions/<marker>.json in the campaign directory, process "
         "the completed evidence it names, update Jira and the state file, do the required independent review and merge workflow, then "
         "continue the next actionable task. Respect resource admission, the founder-decision boundaries recorded in "
-        "CAMPAIGN_STATE.json and the STOP file. When a marker is fully processed, move it to .claude/completions/processed/. "
+        f"CAMPAIGN_STATE.json and the STOP file. When a marker is fully processed, run `{consume_cmd}` "
+        "for it (never move the file by hand: that leaves a stale job record). "
         "Do not start a second heavy job while admission refuses."
     )
 
@@ -194,7 +197,7 @@ def run(
         # in the directory, which may not be the campaign session (NOT_VERIFIED, see the continuation doc).
         pick = [f"--resume={session_id}"] if session_id else ["--continue"]
         cmd = list(command) if command is not None else [
-            "claude", "-p", resume_prompt(decision.markers), *pick, "--permission-mode", "auto",
+            "claude", "-p", resume_prompt(decision.markers, campaign_dir), *pick, "--permission-mode", "auto",
         ]  # fmt: skip
         out = claude_dir / "resume-runs"
         out.mkdir(exist_ok=True)
@@ -229,6 +232,7 @@ def write_marker(
 
 
 # --- Job registry (CIB-57): one stable id per logical job, one waiter, idempotent consume ------------------------------------------
+MAX_PID = 2**22  # Linux pid_max ceiling (macOS is lower); anything above is not a real pid
 MAX_AWAIT_S = 6 * 3600  # hard ceiling on any `await`, whatever the caller asks for
 AWAIT_POLL_S = 1.0
 EXIT_TIMEOUT, EXIT_STOP, EXIT_OTHER_WAITER, EXIT_ORPHANED, EXIT_UNKNOWN_JOB, EXIT_DUPLICATE = 3, 4, 5, 6, 7, 75
@@ -247,11 +251,11 @@ def _atomic_write(final: Path, text: str) -> None:
 
 
 def pid_alive(pid: int) -> bool:
-    if pid <= 0:
+    if pid <= 0 or pid > MAX_PID:
         return False
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError, ValueError):
         return False
     except PermissionError:
         return True  # exists, owned by someone else
@@ -282,8 +286,15 @@ def register_job(
     the record is written complete to a temp file and hard-linked into place, which fails atomically if the id already exists."""
     if not SAFE_ID.fullmatch(job_id):
         raise ValueError(f"unsafe job id {job_id!r}")
+    if not 0 < pid <= MAX_PID:
+        raise ValueError(f"pid {pid} out of range 1..{MAX_PID}")
     jobs = _jobs_dir(campaign_dir)
     jobs.mkdir(parents=True, exist_ok=True)
+    if job_status(campaign_dir, job_id, now) == "DONE_CONSUMED":
+        consume(campaign_dir, job_id)  # self-heal: a hand-moved marker left a stale record
+    clash = [p.stem for p in jobs.glob("*.json") if p.stem.lower() == job_id.lower() and p.stem != job_id]
+    if clash:
+        raise ValueError(f"job id {job_id!r} differs only by case from registered {clash[0]!r}")
     final = jobs / f"{job_id}.json"
     record: dict[str, Any] = {
         "id": job_id, "pid": pid, "command": command[:500], "owner_worktree": owner, "ticket": ticket,
@@ -310,14 +321,27 @@ def read_job(campaign_dir: Path, job_id: str) -> dict[str, Any] | None:
     return raw if isinstance(raw, dict) else None
 
 
+def _consumed_since(campaign_dir: Path, job_id: str, started: object) -> bool:
+    """True when processed/<id>.json exists and was finished at or after this job started (so an older, reused id does not count)."""
+    path = _marker_path(campaign_dir, job_id).parent / "processed" / f"{job_id}.json"
+    try:
+        finished = json.loads(path.read_text(encoding="utf-8")).get("finished_at")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(finished, (int, float)) and isinstance(started, (int, float)) and finished >= started
+
+
 def job_status(campaign_dir: Path, job_id: str, now: float | None = None) -> str:
-    """DONE (marker present), RUNNING, OVERDUE (alive past its timeout), ORPHANED_PRODUCER (pid gone, no marker), UNKNOWN (no record)."""
+    """DONE (marker present), DONE_CONSUMED (marker already in processed/, record left behind), RUNNING, OVERDUE (alive past its
+    timeout), ORPHANED_PRODUCER (pid gone, no marker), UNKNOWN (no record)."""
     t = time.time() if now is None else now
     if _marker_path(campaign_dir, job_id).exists():
         return "DONE" if read_job(campaign_dir, job_id) else "ORPHANED_MARKER"
     job = read_job(campaign_dir, job_id)
     if job is None:
         return "UNKNOWN"
+    if _consumed_since(campaign_dir, job_id, job.get("started")):
+        return "DONE_CONSUMED"
     pid = job.get("pid")
     if not isinstance(pid, int) or not pid_alive(pid):
         return "ORPHANED_PRODUCER"
@@ -334,15 +358,19 @@ def list_jobs(campaign_dir: Path, now: float | None = None) -> list[dict[str, An
     rows = []
     for job_id in sorted(ids):
         job = read_job(campaign_dir, job_id) or {}
+        status = job_status(campaign_dir, job_id, now)
+        if status == "DONE_CONSUMED":
+            consume(campaign_dir, job_id)  # self-heal: drop the leftover record, report it once
         rows.append({
-            "id": job_id, "status": job_status(campaign_dir, job_id, now), "pid": job.get("pid"), "ticket": job.get("ticket", ""),
+            "id": job_id, "status": status, "pid": job.get("pid"), "ticket": job.get("ticket", ""),
             "owner_worktree": job.get("owner_worktree", ""), "marker": _marker_path(campaign_dir, job_id).exists(),
         })  # fmt: skip
     return rows
 
 
 def consume(campaign_dir: Path, job_id: str) -> bool:
-    """Idempotent: move the marker to processed/, drop the job record and waiter lock. Returns False when there was nothing to do."""
+    """Idempotent: move the marker to processed/, drop the job record. The `.wait` lock file is left (harmless: flock dies with
+    its holder). Returns False when there was nothing to do."""
     if not SAFE_ID.fullmatch(job_id):
         raise ValueError(f"unsafe job id {job_id!r}")
     moved = False
@@ -354,7 +382,7 @@ def consume(campaign_dir: Path, job_id: str) -> bool:
         moved = True
     except FileNotFoundError:
         pass
-    for p in (_jobs_dir(campaign_dir) / f"{job_id}.json", _jobs_dir(campaign_dir) / f"{job_id}.wait"):
+    for p in (_jobs_dir(campaign_dir) / f"{job_id}.json",):
         try:
             p.unlink()
             moved = True
@@ -376,11 +404,16 @@ def await_marker(
     process, so a dead waiter's lock file never blocks). Refuses to wait on a job nobody registered or whose producer is gone."""
     if not SAFE_ID.fullmatch(job_id):
         raise ValueError(f"unsafe job id {job_id!r}")
+    if not math.isfinite(timeout_s):
+        raise ValueError(f"timeout must be finite, got {timeout_s!r}")
+    timeout_s = min(max(timeout_s, 0.0), float(MAX_AWAIT_S))
     if _marker_path(campaign_dir, job_id).exists():
         return 0
     if (campaign_dir / "STOP").exists():
         return EXIT_STOP
     status = job_status(campaign_dir, job_id)
+    if status == "DONE_CONSUMED":
+        return 0
     if status == "UNKNOWN":
         return EXIT_UNKNOWN_JOB
     if status == "ORPHANED_PRODUCER":
@@ -395,7 +428,7 @@ def await_marker(
         lock.truncate()
         lock.write(str(os.getpid()))
         lock.flush()
-        deadline = clock() + min(max(timeout_s, 0.0), MAX_AWAIT_S)
+        deadline = clock() + timeout_s
         while True:
             if _marker_path(campaign_dir, job_id).exists():
                 return 0
@@ -406,6 +439,16 @@ def await_marker(
             if clock() >= deadline:
                 return EXIT_TIMEOUT
             sleep(poll_s)
+
+
+def _finite_seconds(raw: str) -> float:
+    try:
+        value = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {raw!r}") from None
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"timeout must be finite, got {raw!r}")
+    return value
 
 
 def _job_cli(args: list[str]) -> int:
@@ -424,7 +467,7 @@ def _job_cli(args: list[str]) -> int:
     wait = sub.add_parser("await")
     wait.add_argument("dir")
     wait.add_argument("id")
-    wait.add_argument("--timeout", type=float, required=True)
+    wait.add_argument("--timeout", type=_finite_seconds, required=True)
     con = sub.add_parser("consume")
     con.add_argument("dir")
     con.add_argument("id")
@@ -438,9 +481,13 @@ def _job_cli(args: list[str]) -> int:
         print(f"unsafe job id {ns.id!r}", file=sys.stderr)
         return 2
     if ns.cmd == "register":
-        record, created = register_job(
-            camp, ns.id, pid=ns.pid, command=ns.command, owner=ns.owner, ticket=ns.ticket, expected=ns.expected, timeout_s=ns.timeout
-        )
+        try:
+            record, created = register_job(
+                camp, ns.id, pid=ns.pid, command=ns.command, owner=ns.owner, ticket=ns.ticket, expected=ns.expected, timeout_s=ns.timeout
+            )
+        except ValueError as e:
+            print(f"register: {e}", file=sys.stderr)
+            return 2
         print(json.dumps({"created": created, "record": record}))
         return 0
     if ns.cmd == "consume":
