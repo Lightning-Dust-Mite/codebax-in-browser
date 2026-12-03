@@ -62,6 +62,22 @@ export function importSpecifiers(source: string): string[] {
 
 /** File extensions the scan can read. Anything else under `entrypoints/` must fail the scan, never be skipped silently. */
 export const SCANNABLE = /\.(ts|tsx|js|jsx|mjs|mts|cts)$/;
+/**
+ * The only non-script shipped files the scan accepts: HTML documents inside the analyzer zone. Their `<script src>` targets are
+ * relative module files (scanned like any other entry) and they must carry no inline script or remote script.
+ */
+export const ALLOWED_HTML: readonly string[] = ["entrypoints/offscreen/index.html"];
+
+/** Problems with an allowed HTML document: inline scripts, remote scripts, or no script reference at all. */
+export function htmlProblems(html: string): string[] {
+  const problems: string[] = [];
+  const srcs = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] ?? "");
+  if (/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html)) problems.push("inline script");
+  for (const s of srcs) if (!s.startsWith("./")) problems.push(`script src must be a ./relative module, got "${s}"`);
+  if (srcs.length === 0) problems.push("no script reference");
+  return problems;
+}
+
 const TEST_FILE = /\.(test|spec)\.[a-z]+$/;
 
 /** Is this path (relative to the package root, `/`-separated) code that ships in the extension? Build gates and tests do not. */
