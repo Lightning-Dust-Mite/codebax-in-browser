@@ -23,7 +23,10 @@ export function normalizePath(raw: string): string | null {
   return encoder.encode(raw).length <= MAX_PATH_BYTES ? raw : null;
 }
 
-/** A CR not followed by LF (including a final CR). Byte-level: CR and LF are single ASCII bytes in UTF-8. */
+/**
+ * A CR not followed by LF (including a final CR). Byte-level: CR and LF are single ASCII bytes in UTF-8. This runs on the bytes, before any
+ * UTF-8 decoding, so a file that is both invalid UTF-8 and has a lone CR is counted as `lone-cr`, not `not-utf8` (one reason per file).
+ */
 function hasLoneCr(data: Uint8Array): boolean {
   for (let i = data.indexOf(13); i !== -1; i = data.indexOf(13, i + 1)) if (data[i + 1] !== 10) return true;
   return false;
