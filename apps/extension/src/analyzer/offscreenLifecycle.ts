@@ -40,7 +40,24 @@ export function createOffscreenLifecycle(opts: { api: OffscreenApi; url: string 
     return run;
   };
 
+  // A service worker that restarted has no client state, but the offscreen document may have survived it and may still be running an
+  // old job. The first acquire of this worker lifetime closes whatever exists (the recycle path) before creating its own document.
+  // Runs inside `serial`, so concurrent first acquires see it done once; the flag is set only after a verified close, so a failure
+  // is retried by the next acquire instead of silently adopting the orphan.
+  let orphanHandled = false;
+  async function closeOrphan(): Promise<void> {
+    if (orphanHandled) return;
+    if (await opts.api.hasDocument()) {
+      epoch++;
+      leases = 0;
+      await closeQuietly();
+      if (await opts.api.hasDocument()) throw new Error("orphan offscreen document could not be closed");
+    }
+    orphanHandled = true;
+  }
+
   async function ensureDocument(): Promise<void> {
+    await closeOrphan();
     if (await opts.api.hasDocument()) return;
     try {
       await opts.api.createDocument({

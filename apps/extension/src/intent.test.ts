@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createIntentTrigger, type IntentEvent, MODIFIER_KEYS } from "./intent";
 import type { BlobRoute } from "./route";
-import { watchRoute } from "./routeWatch";
+import { type NavigationEventLike, watchRoute } from "./routeWatch";
 
 const ROUTE: BlobRoute = { owner: "o", repo: "r", refAndPath: "main/a.py" };
 const INSIDE = { inside: true };
@@ -23,10 +23,14 @@ function setup(loadChunk: () => Promise<unknown> = () => Promise.resolve()) {
     loadChunk: load,
   });
   const fire = (type: string, e: Omit<IntentEvent, "type"> = {}) => {
+    for (const l of [...(listeners.get(type) ?? [])]) l({ type, isTrusted: true, ...e });
+  };
+  // Delivers the event exactly as given (no isTrusted default): for events that lack the property.
+  const fireRaw = (type: string, e: Omit<IntentEvent, "type">) => {
     for (const l of [...(listeners.get(type) ?? [])]) l({ type, ...e });
   };
   const count = () => [...listeners.values()].reduce((n, s) => n + s.size, 0);
-  return { trigger, load, fire, count, captures };
+  return { trigger, load, fire, fireRaw, count, captures };
 }
 
 describe("intent trigger", () => {
@@ -76,6 +80,31 @@ describe("intent trigger", () => {
     fire("pointerover", { target: INSIDE });
     expect(load).toHaveBeenCalledTimes(1);
   });
+  describe("forged (synthetic) events never count as intent (ADR-0009 T-L3)", () => {
+    it.each([
+      ["keydown Control, isTrusted false", "keydown", { key: "Control", isTrusted: false }],
+      ["keydown Meta, isTrusted false", "keydown", { key: "Meta", isTrusted: false }],
+      ["keydown Alt, isTrusted absent", "keydown", { key: "Alt" }],
+      ["pointerover in the code, isTrusted false", "pointerover", { target: INSIDE, isTrusted: false }],
+      ["pointerover in the code, isTrusted absent", "pointerover", { target: INSIDE }],
+    ])("%s does not load the chunk", (_n, type, e) => {
+      const { trigger, load, fireRaw, count } = setup();
+      trigger.setRoute(ROUTE);
+      fireRaw(type, e);
+      expect(load).not.toHaveBeenCalled();
+      expect(count()).toBe(2); // still armed: a forged event neither loads nor disarms
+    });
+    it("a real event after forged ones still loads the chunk, once", () => {
+      const { trigger, load, fire } = setup();
+      trigger.setRoute(ROUTE);
+      fire("keydown", { key: "Control", isTrusted: false });
+      fire("pointerover", { target: INSIDE, isTrusted: false });
+      expect(load).not.toHaveBeenCalled();
+      fire("keydown", { key: "Control", isTrusted: true });
+      fire("keydown", { key: "Control", isTrusted: true });
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+  });
   it("loads at most once per page lifetime, even across navigation away and back", () => {
     const { trigger, load, fire, count } = setup();
     trigger.setRoute(ROUTE);
@@ -119,10 +148,11 @@ describe("intent trigger", () => {
 describe("route watcher wiring (as in entrypoints/content.ts)", () => {
   it("watchRoute drives setRoute: listeners on a blob page, removed on leaving, intent loads once", () => {
     const { trigger, count, load, fire } = setup();
-    const navListeners = new Set<() => void>();
+    const navListeners = new Set<(event: NavigationEventLike) => void>();
     const nav = {
-      addEventListener: (_t: "currententrychange", l: () => void) => void navListeners.add(l),
-      removeEventListener: (_t: "currententrychange", l: () => void) => void navListeners.delete(l),
+      addEventListener: (_t: "currententrychange", l: (event: NavigationEventLike) => void) => void navListeners.add(l),
+      removeEventListener: (_t: "currententrychange", l: (event: NavigationEventLike) => void) =>
+        void navListeners.delete(l),
     };
     let href = "https://github.com/o/r";
     watchRoute(
@@ -132,13 +162,13 @@ describe("route watcher wiring (as in entrypoints/content.ts)", () => {
     );
     expect(count()).toBe(0);
     href = "https://github.com/o/r/blob/main/a.py";
-    for (const l of navListeners) l();
+    for (const l of navListeners) l({ isTrusted: true });
     expect(count()).toBe(2);
     href = "https://github.com/o/r/issues";
-    for (const l of navListeners) l();
+    for (const l of navListeners) l({ isTrusted: true });
     expect(count()).toBe(0);
     href = "https://github.com/o/r/blob/main/a.py";
-    for (const l of navListeners) l();
+    for (const l of navListeners) l({ isTrusted: true });
     fire("keydown", { key: "Control" });
     expect(load).toHaveBeenCalledTimes(1);
   });

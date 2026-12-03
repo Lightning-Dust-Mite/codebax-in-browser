@@ -4,8 +4,12 @@ import { watchRoute } from "../src/routeWatch";
 
 // Dormant bootstrap (ADR-0002 decision 1): on anything but a supported file view it does nothing, makes no requests and
 // loads no analyzer. On a supported blob route it listens for the first modifier key / pointer over the code lines and then
-// loads the lazy chunk once. The literal import() below is traceable by the boundary scan; WXT's IIFE content-script build
-// inlines it into this file (code runs only inside the `.then`), so the 5 KB bootstrap gate counts the chunk bytes too.
+// loads the lazy chunk once (ADR-0009). The chunk is the separate packaged file lazy.js (entrypoints/lazy.ts), web accessible
+// to github.com only, and fetched from the extension package, never the network, by import() in this isolated world. WXT builds
+// every entrypoint as its own self-starting IIFE, so lazy.js exports nothing and starts itself when evaluated; a second
+// import() of the same URL is a no-op. This is the ONE non-literal import() in shipped code: the boundary scan and the built-bundle
+// lint accept exactly `import(browser.runtime.getURL("/lazy.js"))` here and nowhere else. Whether this works in a real browser
+// (CSP, use_dynamic_url URL semantics) is NOT_VERIFIED; Firefox and Safari are not claimed.
 export default defineContentScript({
   matches: ["https://github.com/*"],
   runAt: "document_idle",
@@ -16,7 +20,8 @@ export default defineContentScript({
     const trigger = createIntentTrigger({
       target: document,
       isCodeRegion: isCodeRegionTarget,
-      loadChunk: () => import("../src/lazy/boot").then((m) => m.bootChunk()),
+      // @vite-ignore: the specifier is a runtime URL by design; the bundler must leave it alone.
+      loadChunk: () => import(/* @vite-ignore */ browser.runtime.getURL("/lazy.js")),
     });
     // Soft navigations (GitHub does not reload the page) are noticed through the Navigation API only: no polling, no timers.
     const nav = (window as unknown as { navigation?: Parameters<typeof watchRoute>[0] }).navigation;

@@ -1,8 +1,10 @@
 import { bootChunk } from "../src/lazy/boot";
 
-// Separately built artifact of the lazy chunk (lazy.js) so it has its own size gate. It is NEVER loaded at runtime: a content
-// script can fetch another extension file only through web_accessible_resources, which the manifest lint forbids, so the
-// bootstrap currently carries these same bytes inline (see content.ts). Today only execution is deferred, not bytes.
+// The lazy chunk (ADR-0009): built as its own file, lazy.js, and the only web-accessible resource. The content script loads it with
+// import(browser.runtime.getURL("/lazy.js")) after the first user intent, so its bytes are not fetched or parsed on page load.
+// WXT emits it as a self-contained IIFE with no exports, so it must start itself: bootChunk() runs when the file is evaluated.
+// It must not import() anything or share a chunk (check-built fails on that) and holds no secrets: any github.com script that
+// learns the URL can read it.
 export default defineUnlistedScript(() => {
   bootChunk();
 });

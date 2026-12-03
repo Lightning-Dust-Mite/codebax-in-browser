@@ -89,6 +89,61 @@ describe("offscreen lifecycle", () => {
     expect(api.closes).toBe(1);
   });
 
+  describe("orphan document after a service-worker restart", () => {
+    it("closes a document that exists at the first acquire, then creates a fresh one", async () => {
+      api.exists = true; // survived the worker restart, maybe running an old job
+      const lc = createOffscreenLifecycle({ api, url: URL_ });
+      const a = await lc.acquire();
+      expect(api.log).toEqual(["close", "create:start", "create:end"]);
+      expect(api.closes).toBe(1);
+      expect(api.creates).toBe(1);
+      expect(lc.active).toBe(1);
+      a.release();
+    });
+
+    it("does nothing extra when no document exists at the first acquire", async () => {
+      const lc = createOffscreenLifecycle({ api, url: URL_ });
+      await lc.acquire();
+      expect(api.log).toEqual(["create:start", "create:end"]);
+    });
+
+    it("recovers only once per lifetime: a later acquire reuses the document it created", async () => {
+      api.exists = true;
+      const lc = createOffscreenLifecycle({ api, url: URL_ });
+      await lc.acquire();
+      await lc.acquire();
+      expect(api.closes).toBe(1);
+      expect(api.creates).toBe(1);
+    });
+
+    it("concurrent first acquires close the orphan once and create one document", async () => {
+      api.exists = true;
+      api.delay = true;
+      const lc = createOffscreenLifecycle({ api, url: URL_ });
+      const all = Promise.all(Array.from({ length: 4 }, () => lc.acquire()));
+      await settle();
+      await all;
+      expect(api.closes).toBe(1);
+      expect(api.creates).toBe(1);
+      expect(lc.active).toBe(4);
+    });
+
+    it("a close that fails rejects the acquire (the orphan is not adopted) and the next acquire retries the recovery", async () => {
+      api.exists = true;
+      const lc = createOffscreenLifecycle({ api, url: URL_ });
+      const realClose = api.closeDocument;
+      api.closeDocument = async () => {
+        throw new Error("cannot close");
+      };
+      await expect(lc.acquire()).rejects.toThrow("could not be closed");
+      expect(lc.active).toBe(0);
+      api.closeDocument = realClose;
+      await expect(lc.acquire()).resolves.toBeDefined();
+      expect(api.closes).toBe(1);
+      expect(api.creates).toBe(1);
+    });
+  });
+
   it("keeps the document when a new acquire arrives while the last release is closing", async () => {
     const lc = createOffscreenLifecycle({ api, url: URL_ });
     const a = await lc.acquire();

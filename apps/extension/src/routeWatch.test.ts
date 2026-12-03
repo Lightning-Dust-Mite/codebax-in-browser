@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BlobRoute } from "./route";
-import { type NavigationLike, routeKey, watchRoute } from "./routeWatch";
+import { type NavigationEventLike, type NavigationLike, routeKey, watchRoute } from "./routeWatch";
 
 const FILE = "https://github.com/o/r/blob/main/src/a.ts";
 const OTHER = "https://github.com/o/r/blob/main/src/b.ts";
 const HOME = "https://github.com/o/r";
 
 function fakeNav() {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(event: NavigationEventLike) => void>();
   const types: string[] = [];
   const nav: NavigationLike = {
     addEventListener: (t, l) => {
@@ -19,8 +19,8 @@ function fakeNav() {
   return {
     nav,
     types,
-    fire: () => {
-      for (const l of [...listeners]) l();
+    fire: (event: NavigationEventLike = { isTrusted: true }) => {
+      for (const l of [...listeners]) l(event);
     },
     listeners,
   };
@@ -94,6 +94,24 @@ describe("watchRoute", () => {
       ),
     ).toThrow("boom");
     expect(listeners.size).toBe(1);
+  });
+
+  it("ignores a forged (isTrusted false or absent) currententrychange: no route report (ADR-0009 T-L3)", () => {
+    const { nav, fire } = fakeNav();
+    let href = HOME;
+    const seen: (BlobRoute | null)[] = [];
+    watchRoute(
+      nav,
+      () => href,
+      (r) => seen.push(r),
+    );
+    href = FILE;
+    fire({ isTrusted: false });
+    fire({});
+    expect(seen).toHaveLength(1);
+    fire({ isTrusted: true });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.refAndPath).toBe("main/src/a.ts");
   });
 
   it("stops listening when asked", () => {
