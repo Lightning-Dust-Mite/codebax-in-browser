@@ -7,7 +7,8 @@
 //  - a snapshot with no `.py`/`.pyi` file is also `files-unavailable`: the wire refuses a `complete` verdict that indexed nothing, and
 //    an empty success could read as "no definitions";
 //  - only `.py` and `.pyi` files are sent to the worker;
-//  - one job in flight (a second `analyze` is `busy`, answered before its request is validated or any of its bytes are copied); `cancel(id)` terminates the worker through the runner and the verdict is
+//  - one job in flight (a second `analyze` is `busy`, answered before any copy or key validation of its request; only the id and `timeoutMs` checks come first). The flag clears when
+//    the awaiting continuation runs, so a `cancel` or `dispose` followed by `analyze` in the same synchronous turn is still `busy`; `cancel(id)` terminates the worker through the runner and the verdict is
 //    `cancelled` (the runner settles inside `cancel`), with nothing published for that job;
 //  - a deadline (`timeoutMs`, injected timers) terminates the worker and answers `analyzer-error`, never a hang; an invalid
 //    `timeoutMs` makes every job `analyzer-error` (fail closed) instead of throwing; `analyze` never throws;
