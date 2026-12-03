@@ -8,6 +8,7 @@ import { assertPinnedCommit, describeFile, type ManifestFile } from "./manifest.
 /** Overlay source (relative to the overlay directory) and where it lands (relative to the checkout root). */
 export const OVERLAY_FILES: readonly { from: string; to: string }[] = [
   { from: "snapshotFileSystem.ts", to: "packages/pyright-internal/src/codebax/snapshotFileSystem.ts" },
+  { from: "paths.ts", to: "packages/pyright-internal/src/codebax/paths.ts" },
   { from: "codebaxEngine.ts", to: "packages/pyright-internal/src/codebax/codebaxEngine.ts" },
   { from: "rspack.codebax.config.js", to: "packages/pyright/rspack.codebax.config.js" },
   { from: "tsconfig.codebax.json", to: "packages/pyright/tsconfig.codebax.json" },
