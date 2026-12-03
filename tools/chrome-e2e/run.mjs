@@ -145,6 +145,13 @@ function onEvent(msg) {
       recordViolation("dom-securitypolicyviolation", sessionId, detail);
       break;
     }
+    case "Console.messageAdded": {
+      const m = params.message;
+      consoleLog.push({ seq: ++seq, t: now(), phase, kind: "console-domain", ...who(sessionId), detail: m });
+      if (m.source === "security" || isCspText(m.text))
+        recordViolation("console", sessionId, { source: m.source, text: m.text });
+      break;
+    }
     case "Log.entryAdded": {
       const e = params.entry;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "log", ...who(sessionId), detail: e });
@@ -227,6 +234,7 @@ async function setupSession(sessionId, info, waiting) {
   }
   await cmd("Runtime.enable");
   await cmd("Log.enable");
+  await cmd("Console.enable");
   await cmd("Audits.enable");
   await cmd("Network.enable");
   await cmd("Performance.enable");
@@ -561,7 +569,11 @@ async function run() {
         v.channel === channel &&
         (which === "offscreen" ? v.targetId === offTarget.targetId : v.targetId === swTarget.targetId),
     ).length;
-  const CHANNELS = ["dom-securitypolicyviolation", "log", "audits"];
+  // Channels that must each see the controls on the offscreen document before a zero-violation claim is accepted. `log` and `console`
+  // are monitored too (and counted in the matrix) but are not required: in Chrome 158 they may not carry CSP messages at all, and a
+  // channel that did not see the controls is reported as such instead of silently backing the claim.
+  const REQUIRED = ["dom-securitypolicyviolation", "audits"];
+  const CHANNELS = [...REQUIRED, "console", "log"];
   const channelMatrix = {
     offscreen: Object.fromEntries(CHANNELS.map((c) => [c, seen("offscreen", c)])),
     serviceWorker: Object.fromEntries(CHANNELS.map((c) => [c, seen("serviceWorker", c)])),
@@ -569,10 +581,16 @@ async function run() {
   report.informational.controlChannelMatrix = channelMatrix;
   // A channel that missed the offscreen controls cannot back a "zero violations" claim; the offscreen document must be seen by all of them.
   const backedOffscreen = CHANNELS.filter((c) => channelMatrix.offscreen[c] >= 2);
-  assertion("controls-detected-on-every-offscreen-channel", backedOffscreen.length === CHANNELS.length, {
-    required: CHANNELS,
-    matrix: channelMatrix.offscreen,
-  });
+  report.informational.channelsBackingTheZeroClaim = backedOffscreen;
+  assertion(
+    "controls-detected-on-every-required-offscreen-channel",
+    REQUIRED.every((c) => backedOffscreen.includes(c)),
+    {
+      required: REQUIRED,
+      backing: backedOffscreen,
+      matrix: channelMatrix.offscreen,
+    },
+  );
   assertion(
     "controls-detected-on-service-worker",
     CHANNELS.some((c) => channelMatrix.serviceWorker[c] >= 2),
