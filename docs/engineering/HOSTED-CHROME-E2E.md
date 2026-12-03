@@ -20,6 +20,15 @@ built-in WebSocket; no new dependency, no lockfile change).
 | `no-prohibited-network-request-on-any-target` | every request on every attached target is `chrome-extension://<id>`, a blob of it, `data:`/`about:` (not network) or the fixture server on 127.0.0.1 |
 | `offscreen-document-closed-after-job` | the lifecycle closes the document when the last lease leaves |
 
+## Worker egress probes (CIB-29, measurement only)
+
+After the network controls the harness creates a dedicated worker from `pyWorker.js` INSIDE the offscreen document (test harness only; the extension has no `new Worker` yet), attaches with wait-for-debugger, and probes from inside it: `fetch`, XHR, WebSocket, EventSource, `FontFace.load()`, a remote `importScripts` and a nested remote `Worker`. Every probe targets its own path on the REACHABLE local 127.0.0.1 server. External hosts cannot be used as evidence: `--host-resolver-rules=MAP * ~NOTFOUND` makes any external fetch fail whatever the CSP says, so "it failed" proves nothing. Each probe is judged by the server's per-path hit count plus CSP signals (`Network.loadingFailed` with `blockedReason: csp`, `Audits.issueAdded`) on the worker target.
+
+- Output: `report.egress`, `report.measuredGaps` and the artifact `egress-probe.json` (per probe: outcome in the worker, server hits, CDP-seen requests, CSP signals, verdict; plus Chrome version, manifest CSP and the policy header Chrome serves with `pyWorker.js`). The job summary prints the table.
+- On today's build the `connect-src` and `font-src` probes are EXPECTED to reach the server (the MV3 default policy constrains only `script-src` and `object-src`). That is reported as `MEASURED_GAP`, a baseline showing the probes can detect a leak. It is not a PASS and does not fail the job. `importScripts` and the nested worker are predicted to be stopped already; a hit there is reported as `UNEXPECTED_REACH` (not yet an assertion).
+- Assertions only prove the probing worked: `egress-hit-counter-selftest` and `egress-worker-probes-executed`.
+- Evidence class: OBSERVED BEHAVIOUR of one Chrome version in one run. It is not an enforced boundary, not a static heuristic and not artifact identity (`provenance.extensionTreeSha256`). A zero-hit result would be a finite negative, never complete containment. Not covered: blob or data workers, `sendBeacon`/navigation, WebTransport, WebRTC, and channels not yet imagined.
+
 ## Design limits (also written into every `report.json` as `notVerified`)
 
 - The harness runs inside the real service worker and composes the same production modules `swWiring.ts` composes, keeping the lifecycle in a variable so it can hold the offscreen document open for the controls. It does NOT exercise `background.js`'s `handleMessage`, the GitHub API or codeload fetchers, the content script or `lazy.js`: those need github.com, which this job must not contact.

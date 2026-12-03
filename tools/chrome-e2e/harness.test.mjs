@@ -1,7 +1,16 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyUrl, decodeShard, guardDecision, isCspText, occurrenceAt } from "./lib.mjs";
+import { BODY, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
+import {
+  classifyProbe,
+  classifyUrl,
+  decodeShard,
+  guardDecision,
+  isCspText,
+  occurrenceAt,
+  summarizeEgress,
+} from "./lib.mjs";
 
 const ctx = { extensionId: "abcdefghijklmnopabcdefghijklmnop", fixtureOrigin: "http://127.0.0.1:4555" };
 
@@ -102,4 +111,82 @@ test("guardDecision enforces on a dispatch with base_ref and fails without one",
   );
   assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "feat", unchanged: false }).ok, false);
   assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "", unchanged: true }).ok, false);
+});
+
+test("classifyProbe judges by server hits, not by failure", () => {
+  assert.equal(classifyProbe({ expected: "gap", hits: 1, cspSignals: 0 }), "LEAK_OBSERVED_GAP");
+  assert.equal(classifyProbe({ expected: "gap", hits: 2, cspSignals: 3 }), "LEAK_OBSERVED_GAP");
+  assert.equal(classifyProbe({ expected: "enforced", hits: 1, cspSignals: 0 }), "UNEXPECTED_REACH_OF_ENFORCED_PROBE");
+  assert.equal(classifyProbe({ expected: "gap", hits: 0, cspSignals: 1 }), "NOT_REACHED_WITH_CSP_SIGNAL");
+  assert.equal(classifyProbe({ expected: "enforced", hits: 0, cspSignals: 0 }), "NOT_REACHED_NO_SIGNAL");
+});
+
+test("summarizeEgress never reports containment and ranks unexpected reach above a gap", () => {
+  const v = (verdict) => ({ verdict });
+  assert.equal(summarizeEgress([v("LEAK_OBSERVED_GAP"), v("NOT_REACHED_NO_SIGNAL")]), "MEASURED_GAP");
+  assert.equal(summarizeEgress([v("LEAK_OBSERVED_GAP"), v("UNEXPECTED_REACH_OF_ENFORCED_PROBE")]), "UNEXPECTED_REACH");
+  assert.equal(summarizeEgress([v("NOT_REACHED_WITH_CSP_SIGNAL")]), "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM");
+});
+
+test("every probe has a distinct path and builds a syntactically valid source for its URL", () => {
+  assert.equal(new Set(PROBES.map((p) => p.path)).size, PROBES.length);
+  assert.deepEqual(
+    PROBES.map((p) => p.id),
+    ["fetch", "xhr", "websocket", "eventsource", "fontface", "importscripts", "nested-worker"],
+  );
+  for (const p of PROBES) {
+    const url = `${p.ws ? "ws" : "http"}://127.0.0.1:1${p.path}`;
+    const src = probeSource(p, url);
+    assert.ok(src.includes(JSON.stringify(url)));
+    assert.doesNotThrow(() => new Function(`return ${src}`));
+  }
+});
+
+test("classifyProbe never treats a probe that did not run as clean", () => {
+  assert.equal(classifyProbe({ expected: "gap", hits: 0, cspSignals: 0 }), "NOT_REACHED_NO_SIGNAL");
+  assert.equal(classifyProbe({ expected: "gap", hits: 0, cspSignals: 0, ran: false }), "PROBE_DID_NOT_RUN");
+  assert.equal(
+    classifyProbe({ expected: "enforced", hits: 0, cspSignals: 2, ran: true }),
+    "NOT_REACHED_WITH_CSP_SIGNAL",
+  );
+  assert.equal(classifyProbe({ expected: "gap", hits: 1, cspSignals: 0, ran: false }), "LEAK_OBSERVED_GAP");
+});
+
+test("summarizeEgress reports incomplete for no probes or a probe that did not run", () => {
+  assert.equal(summarizeEgress([]), "PROBES_INCOMPLETE");
+  assert.equal(
+    summarizeEgress([{ verdict: "NOT_REACHED_NO_SIGNAL" }, { verdict: "PROBE_DID_NOT_RUN" }]),
+    "PROBES_INCOMPLETE",
+  );
+  assert.equal(
+    summarizeEgress([{ verdict: "LEAK_OBSERVED_GAP" }, { verdict: "PROBE_DID_NOT_RUN" }]),
+    "PROBES_INCOMPLETE",
+  );
+});
+
+test("every probe id has a body that uses its own API", () => {
+  const token = {
+    fetch: "fetch(",
+    xhr: "XMLHttpRequest",
+    websocket: "WebSocket",
+    eventsource: "EventSource",
+    fontface: "FontFace",
+    importscripts: "importScripts",
+    "nested-worker": "new Worker",
+  };
+  for (const p of PROBES) {
+    assert.ok(typeof BODY[p.id] === "string" && BODY[p.id].length > 0, `no body for ${p.id}`);
+    assert.ok(BODY[p.id].includes(token[p.id]), `${p.id} body lacks ${token[p.id]}`);
+    assert.equal(typeof p.api, "string", `${p.id} has no api name`);
+    assert.ok(probeSource(p, "http://127.0.0.1:1/x").includes(JSON.stringify(p.api)));
+  }
+  assert.deepEqual(Object.keys(BODY).sort(), PROBES.map((p) => p.id).sort());
+});
+
+test("parseProbeResult: missing api, timeout and garbage did not run; a blocked call did", () => {
+  const r = (api, outcome) => parseProbeResult(JSON.stringify({ api, outcome }));
+  assert.equal(r("undefined", "api missing").ran, false);
+  assert.equal(r("function", "timeout").ran, false);
+  assert.equal(parseProbeResult("harness error: x").ran, false);
+  assert.deepEqual(r("function", "threw SecurityError: x"), { ran: true, outcome: "threw SecurityError: x" });
 });
