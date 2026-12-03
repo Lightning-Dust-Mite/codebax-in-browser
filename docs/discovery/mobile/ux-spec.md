@@ -215,7 +215,7 @@ Rotation or window resize re-evaluates layout from the visual viewport with a `r
 - **Dragging is never the only way**: header carries three buttons, "Expand", "Collapse" and "Close" (WCAG 2.5.7 dragging alternative, 2.5.1). Buttons are >= 48 px.
 - Animation: transform/opacity only, 180 ms ease-out CANDIDATE, **removed entirely under `prefers-reduced-motion: reduce`** (the sheet then jumps between detents).
 - Software keyboard: the MVP1.2 sheet has **no text input**, so it never summons the on-screen keyboard. If a later filter field is added, the sheet must resize with `visualViewport` and this section is reopened. (The page's own hidden textarea may raise the keyboard on a tap; that is GitHub's behaviour, NOT_VERIFIED, see 1.5.)
-- Pinch zoom: the sheet is sized from the visual viewport and counter-scaled by `1 / visualViewport.scale` is **not** done (it would fight the user's zoom). Instead the sheet is `fixed` to the layout viewport and may scale with the page when the user zooms; at high zoom the sheet-size rules in 2.2 use the visual viewport width. Behaviour under pinch is NOT_VERIFIED (AX-13) and has an explicit device test (D-6).
+- Pinch zoom: the sheet is `position: fixed` in the layout viewport and sized from the visual viewport at open and on resize; it is not counter-scaled against the user's zoom (that would fight the gesture). Behaviour under pinch is NOT_VERIFIED and has an explicit device test (D-6).
 
 ### 2.4 Pointer, right-click and hardware keyboard on tablets
 
@@ -384,7 +384,7 @@ Target: **WCAG 2.2 Level AA** for the extension-owned UI (toggle, chip, highligh
 
 - **AX-8 Focus on open:** when the sheet opens (any route) focus moves to the sheet title (`tabindex=-1`). Not moved earlier, not stolen on `loading -> result` transitions (updates are announced, 5.3).
 - **AX-9 Focus return:** on close, focus returns to the element focused before open if it is still connected, else to the Navigate toggle, else is left (never forced into the page's code). Route-B chip origin: return to the previously focused element or nothing.
-- **AX-10 Focus order** inside the sheet: title, state banner (not focusable), primary action, other actions, list (groups then rows), "Show 20 more", header buttons last? **No**: header buttons are first in DOM order after the title (Expand/Collapse/Close) so keyboard and switch users reach Close in <= 3 Tab presses; this is the DOM order, and visual order follows it (2.4.3).
+- **AX-10 Focus order** inside the sheet follows DOM order, and visual order matches it (2.4.3): title, then header buttons (Expand/Collapse/Close, so keyboard and switch users reach Close within 3 Tab presses), then the primary action, other actions, the list (groups then rows) and "Show 20 more".
 - **AX-11 Focus not obscured (2.4.11):** when the sheet is at `half`/`full` over the viewport and focus returns to a page control, the page control must not be hidden entirely behind the sheet: on focus of any page element the sheet, if open and non-modal, collapses to `peek` if the focused element's rect intersects it (a `focusin` listener on `document`, present only while the sheet is open). NOT_VERIFIED on real pages.
 - **AX-12 Trap rules:** modal state (`full`) traps Tab within the sheet and `Esc` always closes (2.1.2: never a trap). At `peek`/`half` there is no trap.
 - **AX-13 Pointer gestures (2.5.1, 2.5.7):** every drag has a button alternative; pointer cancellation (2.5.2): actions fire on `pointerup`/`click`, abortable by moving off the control; `down` events never trigger an action (our Route A tap activates on `pointerup` only).
@@ -447,3 +447,166 @@ GitHub's own shortcuts remain untouched: no global single-key shortcut is added 
 | 2.2.2 Pause, stop, hide | n/a | N | no moving content (AX-7) |
 
 **Automated tooling.** An axe-style engine is the natural check, but adding `axe-core` is a **new dev dependency and needs founder approval** (founder row 1 approved only `typescript`, a DOM library and `fake-indexeddb`). Until approved, the A rows are covered by repository-written structural assertions (roles, names, minimum size styles, tab order, `aria-*` presence) over the fixtures. Contrast and layout need a real rendering engine and are therefore M (or a headed-browser harness) and not claimed from happy-dom. Q-3.
+
+---
+
+## 6. Footprint design rules
+
+Principle: *IDE-grade navigation. Without the IDE footprint.* The interaction layer must cost nothing on pages where it is not used and little where it is.
+
+| ID | Rule |
+|---|---|
+| FP-1 | **Byte budget (CANDIDATE, B2): initial content JS <= 30 KiB gzip**, counted as the bytes the content script executes. Because delivery of the lazy chunk is currently inline (`entrypoints/lazy.ts` comment), the budget is designed to hold **with the lazy code inline**. Whether 30 KiB covers the bootstrap only or bootstrap + lazy is OQ-3; this spec assumes the stricter reading (both). Design allocation (not measured; no build was run for this document): bootstrap <= 5 (existing gate), hit test + lookup client (existing code) ~ 2, interaction FSM + toggle/chip ~ 5, sheet (render, detents, states, history) ~ 14, CSS ~ 3, slack 1. If the sum exceeds 30 the cut order is Peek, then tooltip, then Route B chip. |
+| FP-2 | **No framework mounted per page** (no React, Preact, Lit or similar; ADR-0002 decision 1). Plain DOM construction through one small element-builder helper. No virtual DOM, no template engine, no state library. |
+| FP-3 | **Lazy chunk rules.** Three lazily loaded units, each dynamically imported on first need: *interaction* (FSM, toggle, chip, highlight; on the first touch/pointer intent), *sheet* (on first activation), *peek/usages views* (on first use of that action). The bootstrap stays <= 5 KiB gz and contains no gesture, sheet or CSS code. A unit may not import a later unit statically. When true lazy delivery exists (needs a delivery mechanism that the manifest lint, which forbids `web_accessible_resources`, allows) the same split yields deferred bytes without re-design. |
+| FP-4 | **Nothing is mounted until needed.** No host element, no stylesheet, no listener beyond the existing intent listeners until the first touch/pointer intent in the code region of a supported route; the sheet DOM does not exist until the first activation; closing the sheet removes its DOM (keep the host and toggle). |
+| FP-5 | **CSS strategy.** One closed shadow root (`attachShadow({mode:"closed"})`; the reference is kept in module scope and exposed to tests through the factory) so GitHub's CSS cannot reach us and ours cannot reach GitHub's. One stylesheet, created as a constructed `CSSStyleSheet` and attached with `adoptedStyleSheets` when available, else one `<style>` element in the shadow root. Whether the page's CSP allows an inline `<style>` from an extension content script is **NOT_VERIFIED** on github.com and on each mobile browser (V4-type live check); the constructed sheet is preferred for that reason. Tokens (colours, sizes, radii) are CSS custom properties; no CSS-in-JS runtime. No `!important` against the page; no global selectors. No web fonts, no images other than inline SVG icons (<= 8 icons, shapes defined once). |
+| FP-6 | **No idle work.** No `setInterval`, no polling, no `MutationObserver`, no `IntersectionObserver`/`ResizeObserver` while the sheet is closed; no `requestAnimationFrame` loop. Timers exist only during an interaction: tooltip dwell (while the pointer is on a token), the in-flight request bound (3.2) and the bounded restore frames (4.3). Each is cleared on completion/cancel/route leave. Consistent with B3/B4 and the existing `routeWatch.ts` (no polling fallback). |
+| FP-7 | **Listener lifecycle.** Every `addEventListener` takes the per-route `AbortSignal`; the sheet's listeners take a child signal aborted on close. Listeners are `passive` unless they call `preventDefault`, and outside the host nothing calls `preventDefault` (IX-4). A CI scan (a new gate in the style of `src/gates/boundaries.ts`) fails the build if UI source under `src/lazy/ui/` contains `preventDefault`/`stopPropagation` outside a sheet-owned handler, a `setInterval`, a `MutationObserver`, or a network API. |
+| FP-8 | **No new permission, host or telemetry.** The UI uses only the existing message channel to the service worker. No `storage`, no `scripting`, no `web_accessible_resources` (manifest lint unchanged; founder row 2). |
+| FP-9 | **Memory.** Results and caches live in plain arrays/strings, are bounded (page cache <= 5 pages, line-text cache <= 200 rows, jump stack <= 20 entries) and dropped on sheet close / route change. Counted against B1 as part of the content-script share; the figure is not estimated here and is NOT_VERIFIED. |
+| FP-10 | **Fail closed and quiet.** Any failure in the chunk (load, parse, exception) leaves the page as GitHub rendered it; errors are never shown as page UI and nothing is reported (matches `intent.ts`). |
+
+---
+
+## 7. Acceptance criteria and verification
+
+### 7.1 Automated tests (fixtures; layout-free)
+
+Test infrastructure today: Vitest + happy-dom 21.0.4 (SRC `apps/extension/package.json`), hand-written GitHub fixtures, **no layout engine**. Therefore tests inject a fake `CaretResolver` and a fake clock/transport, and dispatch synthetic pointer events. **Whether happy-dom constructs `PointerEvent` with `pointerType`, `isPrimary` and `timeStamp` faithfully is NOT_VERIFIED**: the first test task must check it and, if not, add a thin event factory (CIB-69 task T4). Layout-dependent behaviour (detent geometry, reflow, contrast, focus obscuring, scroll restore) is **not** claimed from these tests.
+
+| ID | Testable acceptance criterion | Method | Feature |
+|---|---|---|---|
+| AC-1 | With Navigate mode off, dispatching `pointerdown/up` sequences on code never opens a sheet, never changes `defaultPrevented`, and no listener beyond the intent ones is registered | DOM test, listener spy | CIB-69 |
+| AC-2 | With mode on, a qualifying tap (<= 8 px, <= 350 ms, collapsed selection, same token, caret on an identifier) produces an acknowledgement (highlight + sheet skeleton) within the same task as `pointerup` handling; fake clock <= 100 ms (B7 candidate; the real P95 is a device metric) | DOM test + fake clock | CIB-69 |
+| AC-3 | Each disqualifier yields no sheet: movement > 8 px, press > 350 ms, `pointercancel`, second pointer, non-collapsed selection, target inside `a`/`button`/`[role=button]`, gutter point, comment token, string token (via classified reply), `unsupported-dom` fixtures (`drift-*.html`) | DOM tests on `blob-python.html` and drift fixtures | CIB-69 |
+| AC-4 | Regression: default GitHub link and selection behaviour preserved. A click on an `a` inside the region, a prepared selection plus `copy`/`paste`, `contextmenu`, `wheel`, `touchstart/move`, `scroll` all reach their default (`defaultPrevented === false`) with mode on and off. CIB-69 acceptance "regression test that default GitHub link/selection behaviour is preserved" | DOM test over the event list in IX-4 + static scan (FP-7) | CIB-69 |
+| AC-5 | Teardown: after `setRoute(null)` and after mode-off, add/remove spies balance; no timers pending (fake timers `getTimerCount() === 0`) | DOM test | CIB-69 |
+| AC-6 | Action rows follow 1.3: absent actions are omitted; Peek only for one resolved definition; Signature only if provided; Find usages is one row | DOM test on reply fixtures | CIB-69 |
+| AC-7 | Each state of 3.4 renders its own `data-state`, banner text, icon id and action set; `unresolved` renders no result list and no search affordance; `no-symbol` opens nothing | table-driven DOM test, one case per state | CIB-70 |
+| AC-8 | Stale refusal: a reply whose `snapshotId` differs from the route's renders zero rows and zero enabled row actions (assert on the DOM) | DOM test | CIB-70 |
+| AC-9 | Grouping/order/page size: given a fixed occurrence list, groups are current file first then path order, rows ascending, page 1 has exactly 20 rows, "Show 20 more" appends exactly the next 20 without reordering, no "of N" when total unknown | DOM test with fixed arrays | CIB-70 |
+| AC-10 | Line context is requested only for visible rows, at most one request in flight, rendered via `textContent` (a row containing `<img onerror>` text renders as text), cut to 160 units around the match | DOM test with a fake transport | CIB-70 |
+| AC-11 | Jump stack: record/pop, max 20, cleared on snapshot change, entry holds semantic anchors (line/col offsets) and **no DOM node references** | unit test over the stack module | CIB-70 |
+| AC-12 | Restore ordering (4.3) is exercised with a fake scroller: anchor line first, horizontal reveal of the origin column, selection restore only when the line text hash matches, skipped otherwise (assert no `setBaseAndExtent` call) | DOM test with spies | CIB-70 |
+| AC-13 | Soft navigation: fake `navigation.currententrychange` with a different `routeKey` closes the sheet, aborts the request (no late render), and a `#L` change does not; with `navigation` undefined nothing is installed | DOM test (existing `routeWatch` fakes) | CIB-70 |
+| AC-14 | Structural a11y: roles, names, `aria-*` of 5.2; focus moves to the title on open and returns per AX-9; `Esc` closes; modal trap cycles; every control has an explicit minimum size style of 48 px; no control is reachable only by drag | DOM test | CIB-71 |
+| AC-15 | Reduced motion: with `matchMedia('(prefers-reduced-motion: reduce)')` true no transition style is applied | DOM test with matchMedia stub | CIB-71 |
+| AC-16 | Footprint gates: bootstrap <= 5 KiB gz (existing); total <= 30 KiB gz once FP-1 is measured; FP-7 scan passes; manifest lint unchanged | CI (`check-built.ts` extension, new scan) | all |
+
+Latency criteria with numbers (B5/B6/B7) are **device metrics**; fixtures only prove the logic, not the milliseconds.
+
+### 7.2 Candidate numeric budgets (restated)
+
+| Budget | Candidate | Where measured |
+|---|---|---|
+| Interaction acknowledgement (B7) | P95 <= 100 ms | real device, `measurement-plan.md` rules (PASS_BOUNDED needs n >= 59 independent samples, noise floor <= 50% of budget) |
+| Warm references first page (B6) | P95 <= 150 ms, "first page" = 20 positions + group headers (3.3.3) | real device |
+| Initial content JS (B2) | <= 30 KiB gz | CI (bytes) + device (execution) |
+| Idle CPU / idle network (B3, B4) | indistinguishable / 0 | device |
+| Cold click (founder row 8) | unchanged: P95 AND max <= 100 ms, headed, n >= 200; **no mobile result exists** | not relaxed |
+
+### 7.3 Real-device validation protocol (NOT_RUN)
+
+Environment labels and record fields follow `measurement-plan.md` section 2 (REAL_DEVICE only; simulators/emulators/desktop emulation give functional evidence only). Each run records device, OS build, browser build, extension build, power/thermal state and outcome (PASS/FAIL/BLOCKED/NOT_RUN/NOT_VERIFIED). **All rows are NOT_RUN today; no device and no Xcode/Android system image exist on this machine.**
+
+| ID | Scenario | Expected (spec) |
+|---|---|---|
+| D-1 | Plain tap, long-press, drag, pinch, double-tap on code with mode off | identical to a build without the extension (compare side by side) |
+| D-2 | Mode on: tap token / tap link / tap gutter / tap on selection handle | sheet only for the token; links, gutter, handles untouched |
+| D-3 | Rotate; iPad Split View 1/3, 1/2, 2/3 and Slide Over; resize window | layouts of 2.2; no clipped controls; sheet detent preserved |
+| D-4 | Long-press a word, copy, paste elsewhere, with and without Route-B chip | native selection and callout unchanged |
+| D-5 | Route-B chip position vs OS callout/handles on every tested browser | no overlap, else Route B dropped (ship gate) |
+| D-6 | Pinch zoom with the sheet open at each detent | sheet usable, code zoom unaffected |
+| D-7 | OS text size at maximum and 200% browser zoom; 320 px-wide window | no horizontal scroll in the sheet; no clipped text; targets >= 48 |
+| D-8 | VoiceOver (iOS/iPadOS) and TalkBack (Android): reach toggle, activate a token via double-tap and via Route-B, hear announcements of 5.3, close, focus return | each step possible; announcements match |
+| D-9 | iPad hardware keyboard: Tab order, Esc, Cmd/Ctrl-click, Alt-click, the chord of 5.5, no collision with GitHub shortcuts or VoiceOver | as 5.5 |
+| D-10 | Cross-file jump, system Back, repeated; same-file jump, in-sheet Back; vertical and horizontal scroll, selection restored; long file with windowing | positions per 4.3; no wrong selection |
+| D-11 | Soft navigation between files and to another commit with the sheet open | closes or `stale`; no stale row shown |
+| D-12 | Real github.com DOM: hit test on live page, hidden-textarea target, `caretPositionFromPoint` availability, CSP vs constructed stylesheet | resolves the V4 and FP-5 NOT_VERIFIED items |
+
+---
+
+## 8. Optional features (rule: reject if it materially increases footprint or risks source-position correctness)
+
+| ID | Feature | Decision | Reasons | Reopen only if |
+|---|---|---|---|---|
+| OF-1 | **Smart line wrapping** of the source view | **REJECT** | It changes GitHub's layout, so the caret-based hit test, line/column positions and every stored scroll anchor become layout-dependent; it would need either DOM/CSS changes outside our shadow root (drift-prone, V4) or a re-render of code (footprint). Reading width on a phone is better handled by the user's browser/GitHub settings, which we neither read nor depend on. Rows in the sheet already wrap because they are our own display copy. | A real-device measurement shows the hit test and restore still resolve identical positions with wrapping on, at no more than +1 KiB gz and no page-DOM change |
+| OF-2 | **Symbol outline** (list of definitions in the current file) | **REJECT for MVP1.2** | Needs an additional entry point, a long list view and sync with scroll, and a definition list that the per-file shard may not hold for nested symbols (not verified). It adds UI surface beyond the "navigate precisely" core and the 30 KiB candidate budget already allocates all slack (FP-1). Position correctness is not at risk (it would reuse definition positions), which is why the decision is "not now" rather than "never". | The sheet list component exists, the shard is shown to hold all top-level definitions, measured delta <= 1.5 KiB gz and no new idle cost |
+| OF-3 | **Focus / reading mode** (dim chrome, hide GitHub UI) | **REJECT** | Hides or restyles GitHub's DOM outside our root: high drift risk, layout shifts that invalidate the hit test and scroll anchors, extra CSS bytes, and it risks hiding GitHub controls a user needs. "Your browser is not an IDE": the browser already offers reader and zoom features. | Never within this epic; a separate product decision |
+| OF-4 | **Peek** (for completeness) | **ACCEPT as secondary action**, first to be cut under FP-1 | 1.3 justification: the touch replacement for hover-look; reuses the line-context fetch and the sheet; no extra surface. | n/a |
+| OF-5 | Route-B selection chip | **ACCEPT, ship-gated** by D-5 | cheap, native-gesture based, but its geometry is unproven | n/a |
+
+---
+
+## 9. Non-goals, risks and dependencies
+
+### 9.1 Non-goals (MVP1.2)
+
+Find implementations, rename, cross-repo and dependency symbols (ADR-0004 out of scope); a text-search fallback or fuzzy match for unresolved names; editing; settings UI; persistence of the Navigate mode or of history across page loads; swipe-edge gestures; a custom context menu; telemetry; Chrome Android; any claim of Safari or Firefox Android support; indexing progress UI (owned by CIB-26/33); the transport, the shard format and the analyzer (owned elsewhere).
+
+### 9.2 Risks
+
+| ID | Risk | Mitigation / owner |
+|---|---|---|
+| R-1 | GitHub's real mobile DOM differs from the hand-written fixtures; the hidden textarea may receive taps; tap may trigger GitHub behaviour (keyboard, line select) | D-12 live check; coordinate-based hit test; fail closed on `unsupported-dom` (V4) |
+| R-2 | `caretPositionFromPoint` or an equivalent missing on Safari/Firefox Android | capability probe task T3; if absent the touch feature is BLOCKED there, not faked |
+| R-3 | Browsers that cannot run the analyzer (offscreen, CIB-61/62) make the sheet mostly `unavailable` | states of 3.4 are honest; product claim decision stays with the founder |
+| R-4 | Route B chip collides with the OS callout | ship gate D-5 |
+| R-5 | 30 KiB total cannot hold the sheet + CSS + FSM | cut order in FP-1; budget allocation measured early (task T1) |
+| R-6 | Screen-reader activation events differ from assumptions | dual path (5.3), D-8 |
+| R-7 | Windowed code rendering prevents restoring a line | bounded wait, honest footer (4.3), D-10 |
+| R-8 | Result for a different snapshot shown | compare-before-render (UX-S5), AC-8 |
+| R-9 | A first tap races the lazy chunk | no queued tap; toggle appears after chunk ready (1.7) |
+| R-10 | New dev dependency (axe-core) not yet approved | Q-3; structural assertions meanwhile |
+
+### 9.3 Dependencies
+
+CIB-66 and CIB-27 (named in CIB-69's Jira text; CIB-27 is the intent trigger/lazy chunk, SRC; CIB-66 not read here), CIB-30 (definition shards) and CIB-31 (reference shards) for CIB-70; CIB-69/70 for CIB-71. Contract amendment of `LookupReply` (0.4). Transport from the lazy chunk to the service worker (today `unavailableClient`).
+
+---
+
+## 10. Task breakdown (refining CIB-69, CIB-70, CIB-71)
+
+Each task is one PR-sized unit. IDs `T*` are proposals, not Jira keys; none was created.
+
+| Task | Parent | Content | Depends on | Output / acceptance |
+|---|---|---|---|---|
+| T1 | CIB-69 | Footprint spike: measure current bootstrap/lazy gz sizes on `main`, confirm the OQ-3 reading, fix the allocation of FP-1 | none | measured numbers, ADR note |
+| T2 | CIB-69 | Contract amendment: classified `LookupReply` (resolved/ambiguous/partial/stale/unresolved/external/unindexed/no-symbol), multi-candidate answer, snapshot id; string-token refusal | CIB-27, CIB-30 | types + tests, AC-3 string case |
+| T3 | CIB-69 | Capability probe for touch hit testing: `caretPositionFromPoint`/fallback, `PointerEvent` fields, `matchMedia` coarse, CSP vs constructed stylesheet; real-device only where run | none | NOT_RUN or PASS per device |
+| T4 | CIB-69 | Test harness: pointer-event factory over happy-dom (or proof it is unneeded), fake clock, listener/timer spies | none | AC-1, AC-5 can be written |
+| T5 | CIB-69 | Interaction FSM (Route A): qualifying-tap logic, highlight, toggle, teardown | T2, T4 | AC-1..AC-6 |
+| T6 | CIB-69 | Pointer/keyboard route: tooltip, Cmd/Ctrl-click, Alt-click, selection chord | T5 | D-9 items; AC-4 |
+| T7 | CIB-69 | Route B selection chip (ship-gated) | T5 | AC-3 chip cases, D-5 |
+| T8 | CIB-70 | Sheet shell: host, shadow root, constructed stylesheet, detents, layouts, drag + buttons | T1 | AC-14 (shell), AC-15 |
+| T9 | CIB-70 | Result states and stale refusal (3.4, 3.5) | T2, T8 | AC-7, AC-8 |
+| T10 | CIB-70 | Usages view: grouping, pagination, on-demand line context | CIB-31, T9 | AC-9, AC-10, B6 device run |
+| T11 | CIB-70 | Jump stack, restore and soft navigation | T5, T8 | AC-11..AC-13, D-10, D-11 |
+| T12 | CIB-70 | Peek and signature views | T9, T10 | AC-6 |
+| T13 | CIB-71 | A11y pass: roles, focus, announcements, keyboard, reduced motion, forced colours | T8..T11 | AC-14, AC-15, WCAG table A rows |
+| T14 | CIB-71 | Real-device validation record: D-1..D-12 on whichever devices exist; remaining rows NOT_RUN | T5..T13, device inventory (OQ-2) | recorded table; no row PASS without a device |
+| T15 | all | Gate: FP-7 static scan and `check-built.ts` extension | T1 | AC-16 |
+
+---
+
+## 11. Open questions for the founder
+
+| ID | Question | Recommendation |
+|---|---|---|
+| Q-1 | Define B6 "first page" as 20 positions with group headers, **excluding** on-demand line text (measured separately)? (OQ-6 in the measurement plan) | Yes; it matches founder row 3 (line context on demand) |
+| Q-2 | Show "Find References" and "Find Usages" as two rows, or one labelled "Find usages"? ADR-0004 makes them the same set | One row |
+| Q-3 | Approve `axe-core` as a dev-only dependency for the a11y gate? | Yes, dev-only, with licence and vulnerability checks (founder row 1 conditions) |
+| Q-4 | Accept the candidate keyboard/pointer gestures (Alt-click, `Cmd/Ctrl+Shift+Enter`)? Conflicts are NOT_VERIFIED | Accept as candidates, replaceable after D-9 |
+| Q-5 | Should a same-file jump also add a `#L<line>` history entry (shareable, Back-friendly) instead of scroll-in-place only (ADR-0004)? | Keep ADR-0004 (no entry); revisit after D-10 |
+| Q-6 | May the UI read GitHub's theme attribute, extending the "nothing else read" contract? | No; use `prefers-color-scheme`/`forced-colors` |
+| Q-7 | Is the first mobile claim to be "Firefox Android and desktop Safari only" or does it include iPhone-class RAM (OQ-8)? Decides which device rows can ever be run | Founder decision; the spec is browser-neutral |
+| Q-8 | Persist Navigate mode across pages? Needs the `storage` permission (not authorized) | No in MVP1.2 |
+
+## 12. NOT_VERIFIED summary
+
+Everything about real devices and browsers: gesture timings and thresholds (8 px, 350 ms, 400 ms, 180 ms, 8 s are CANDIDATES), `PointerEvent` details under happy-dom, `caretPositionFromPoint` availability, GitHub's mobile DOM and tap response, hidden-textarea targeting, selection handle and callout geometry, `aria-modal`/live-region/double-tap activation in VoiceOver and TalkBack, text-size and zoom behaviour, constructed-stylesheet vs page CSP, windowed rendering and scroll restore, the Navigation API on each browser beyond the DOC D9 version numbers, all latency budgets, and every byte figure in FP-1 (no build was run). No claim in this document is a PASS; the only machine-checkable statements are the ones tied to a numbered acceptance criterion in 7.1, and none of those tests exist yet.
+
+## 13. Sources
+
+Repository documents and files listed in section 0.3, read at `origin/main` d42bfd2 on 2026-12-03; Jira CIB-69, CIB-70, CIB-71 descriptions read 2026-12-03. WCAG 2.2 success-criterion numbers and names are cited from the author's knowledge of the W3C Recommendation and were not re-fetched in this session (NOT_VERIFIED against the live text).
