@@ -29,7 +29,7 @@ export type IndexOptions = {
 };
 
 export type FileSkip = PathSkip | "not-utf8" | "not-in-program" | "shard-invalid";
-export type AbstainReason = "unresolved-import" | "no-symbol" | "no-declaration" | "path-table-full";
+export type AbstainReason = "unresolved-module" | "no-symbol" | "no-declaration" | "path-table-full";
 
 export type IndexCoverage = {
   files: { indexed: number; skipped: number; skippedByReason: Partial<Record<FileSkip, number>>; inferred: number };
@@ -108,7 +108,7 @@ function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.Priva
   if (symbol.flags & ts.SymbolFlags.Alias) {
     const target = checker.getAliasedSymbol(symbol);
     if (target.declarations === undefined || target.declarations.length === 0)
-      return { kind: "abstain", reason: "unresolved-import" };
+      return { kind: "abstain", reason: "unresolved-module" };
     symbol = target;
   }
   const decls = symbol.declarations;
@@ -139,7 +139,10 @@ function isModuleSpecifier(node: ts.Node): node is ts.StringLiteralLike {
   if ((ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) && p.moduleSpecifier === node) return true;
   if (ts.isExternalModuleReference(p) && p.expression === node) return true;
   if (ts.isCallExpression(p) && p.arguments[0] === node) {
-    return p.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(p.expression) && p.expression.text === "require");
+    return (
+      p.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(p.expression) && p.expression.text === "require")
+    );
   }
   return false;
 }
@@ -253,7 +256,8 @@ function indexFile(
   c.answered += answered;
   c.external += external;
   c.multi += multi;
-  for (const [r, n] of Object.entries(abstained) as [AbstainReason, number][]) c.abstained[r] = (c.abstained[r] ?? 0) + n;
+  for (const [r, n] of Object.entries(abstained) as [AbstainReason, number][])
+    c.abstained[r] = (c.abstained[r] ?? 0) + n;
   c.unresolved.package += unresolved.package;
   c.unresolved.relative += unresolved.relative;
   c.unresolved.paths += unresolved.paths;

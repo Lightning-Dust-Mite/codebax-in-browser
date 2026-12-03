@@ -3,7 +3,7 @@
 // inferred project. Nothing here reads outside the snapshot, and options that could pull in outside state are overwritten.
 
 import ts from "typescript";
-import { SOURCE_EXTENSION, type SnapshotVfs } from "./host";
+import { type SnapshotVfs, SOURCE_EXTENSION } from "./host";
 
 export type ConfigProject = {
   /** Snapshot key of the config file. */
@@ -65,7 +65,8 @@ function dirOf(key: string): string {
   return i < 0 ? "" : key.slice(0, i);
 }
 
-const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..";
+const isRelative = (spec: string): boolean =>
+  spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..";
 
 type RawConfig = { extends?: unknown; [k: string]: unknown };
 
