@@ -47,11 +47,31 @@ describe("src/snapshot purity", () => {
     for (const f of snapshotSources) expect(stripComments(read(f)), f).not.toMatch(banned);
   });
 
-  it("is not reachable from the content script, the background or any other non-offscreen entrypoint", () => {
-    const entries = entrypoints.filter((f) => !f.startsWith("entrypoints/offscreen/"));
-    expect(entries.length).toBeGreaterThanOrEqual(2);
+  // DELIBERATE EXCEPTION (CIB-26 F1): the service worker (background) loads snapshots through the verified extractor, so the
+  // background bundle now contains src/snapshot/. That is allowed because the code is pure (no network, no chrome API, no
+  // indexer, no TypeScript compiler: asserted above and by the analyzer-zone gate). Every other entrypoint, above all the
+  // always-loaded content script, must still not reach it, and the background must reach exactly this set and nothing from the zone.
+  const BACKGROUND = "entrypoints/background.ts";
+
+  it("is not reachable from the content script or any non-background, non-offscreen entrypoint", () => {
+    const entries = entrypoints.filter((f) => !f.startsWith("entrypoints/offscreen/") && f !== BACKGROUND);
+    expect(entries.length).toBeGreaterThanOrEqual(1);
+    expect(entries.some((f) => f.startsWith("entrypoints/content"))).toBe(true);
     const { files, unresolved } = reachableFiles(entries, read, exists);
     expect(unresolved).toEqual([]);
     expect(files.filter((f) => f.startsWith("src/snapshot/"))).toEqual([]);
+  });
+
+  it("the background reaches the extractor only through snapshotLoader, and nothing of the analyzer zone", () => {
+    const { files, unresolved } = reachableFiles([BACKGROUND], read, exists);
+    expect(unresolved).toEqual([]);
+    expect(files).toContain("src/snapshotLoader.ts");
+    expect(files.filter((f) => f.startsWith("src/snapshot/")).sort()).toEqual([
+      "src/snapshot/allowlist.ts",
+      "src/snapshot/extract.ts",
+      "src/snapshot/gunzip.ts",
+      "src/snapshot/identity.ts",
+    ]);
+    expect(files.filter((f) => f.startsWith("src/indexer/") || f.startsWith("entrypoints/offscreen/"))).toEqual([]);
   });
 });
