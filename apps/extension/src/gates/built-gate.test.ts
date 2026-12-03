@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type BuiltFiles, evaluateBuilt, LAZY_ONLY_MARKER } from "./built-gate.ts";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import {
   BUDGET_GZ_BYTES,
   CHUNK_BUDGET_GZ_BYTES,
@@ -20,6 +21,7 @@ const manifest = (over: Record<string, unknown> = {}) => ({
   manifest_version: 3,
   permissions: ["offscreen"],
   host_permissions: ["https://codeload.github.com/*"],
+  content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
   content_scripts: [{ matches: ["https://github.com/*"], js: [CONTENT], run_at: "document_idle" }],
   web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
   ...over,

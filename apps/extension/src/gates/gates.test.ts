@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import { LAZY_CHUNK_WAR_RESOURCE, lintManifest, lintOffscreen, lintOffscreenDocument } from "./manifest-lint.ts";
 import { BUDGET_GZ_BYTES, evaluateSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
@@ -8,6 +9,7 @@ const good = {
   manifest_version: 3,
   permissions: ["offscreen"],
   host_permissions: ["https://codeload.github.com/*"],
+  content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
   content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
   web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
 };
@@ -87,11 +89,6 @@ describe("lintManifest", () => {
   it.each([
     ["optional_permissions (non-empty)", { ...good, optional_permissions: ["tabs"] }, "optional_permissions"],
     ["optional_permissions (empty)", { ...good, optional_permissions: [] }, "optional_permissions"],
-    [
-      "content_security_policy",
-      { ...good, content_security_policy: { extension_pages: "script-src *" } },
-      "content_security_policy",
-    ],
     [
       "declarative_net_request",
       { ...good, declarative_net_request: { rule_resources: [] } },

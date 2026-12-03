@@ -105,13 +105,13 @@ describe("the entrypoint source and the check-built wiring", () => {
     visit(sf);
     expect(calls).toEqual([[...PY_ENGINE_URLS]]);
   });
-  it("does not construct a Worker, load a module or touch the manifest", () => {
+  it("does not construct a Worker or load a module, and its manifest carries no Python entry", () => {
     const src = read("entrypoints/pyWorker.ts");
     expect(src).not.toMatch(/\bnew\s+Worker\b|\bimport\s*\(|\bfetch\b|\beval\b/);
     const config = read("wxt.config.ts");
     expect(config).not.toContain("pyWorker");
     expect(config).not.toContain("pyright");
-    expect(config).not.toContain("content_security_policy");
+    expect(config).toContain("content_security_policy: { extension_pages: EXTENSION_PAGES_CSP }");
     expect(config).toContain('resources: ["lazy.js"]');
   });
   it("check-built.ts delegates the Python checks to pyBuildProblems", () => {
