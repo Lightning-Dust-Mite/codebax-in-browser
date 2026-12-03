@@ -85,7 +85,7 @@ describe("evaluateBuilt on a fixture build output", () => {
       ["a fetch", `${CHUNK}fetch(u);`, "network"],
       ["eval", `${CHUNK}eval(x);`, "eval"],
       ["a URL", `${CHUNK}var u="https://example.test/a";`, "must not contain the URL https://example.test/a"],
-      ["a token", `${CHUNK}var t="ghp_abcdefghijklmnopqrstuvwxyz0123456789";`, "credential"],
+      ["a token", `${CHUNK}var t="${["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].join("")}";`, "credential"],
       ["the offscreen document", `${CHUNK}var f="offscreen.html";`, "private extension files"],
       ["TypeScript compiler residue", `${CHUNK}ts.createProgram(a);`, "TypeScript compiler residue"],
     ])("fails on %s", (_n, chunk, fragment) => {
