@@ -16,7 +16,7 @@ export type GunzipLimits = {
 
 export const DEFAULT_GUNZIP_LIMITS: GunzipLimits = {
   maxOutputBytes: 256 * 1024 * 1024,
-  maxRatio: 100,
+  maxRatio: 200,
   ratioGraceBytes: 4 * 1024 * 1024,
 };
 
@@ -58,6 +58,10 @@ export function gunzipBounded(
   let inflated = 0;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      if (trip === "ratio" || trip === "output-cap") {
+        controller.error(new Error(trip));
+        return;
+      }
       if (cancel?.isCancellationRequested()) {
         trip = "cancelled";
         void reader.cancel().catch(() => undefined);
@@ -75,13 +79,17 @@ export function gunzipBounded(
         controller.close();
         return;
       }
-      inflated += next.value.length;
-      if (inflated > cap) {
+      const room = cap - inflated;
+      if (next.value.length > room) {
+        // Deliver exactly up to the cap (so what precedes it is still usable), then fail on the next pull: erroring now would
+        // discard the queued bytes.
+        inflated = cap;
         trip = ratioIsBinding ? "ratio" : "output-cap";
         void reader.cancel().catch(() => undefined);
-        controller.error(new Error(trip));
+        controller.enqueue(next.value.subarray(0, room));
         return;
       }
+      inflated += next.value.length;
       controller.enqueue(next.value);
     },
     cancel() {
