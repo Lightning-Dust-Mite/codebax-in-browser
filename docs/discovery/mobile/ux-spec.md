@@ -289,10 +289,10 @@ State is signalled by **icon shape + label text + banner position**, never by co
 
 | UI state | ADR-0008 source | Gap / proposed ADR extension |
 |---|---|---|
-| `resolved` | `{kind:"resolved", value, binding}` | none |
-| `ambiguous` | `{kind:"ambiguous", candidates, binding}` | none |
-| `partial` | `{kind:"partial", value, missing: PartialReason[], binding}` | `PartialReason` set is defined by the implementing task; the banner copy needs reasons that map to user text (parse failure, size cap, truncated snapshot, not covered) |
-| `stale` | `{kind:"stale", wanted, have}` | none (no binding on stale, so no rows) |
+| `resolved` | `{kind:"resolved", value}` as seen by the page: a verdict plus a non-authoritative `display` field (3.5); the ADR-0008 `binding` stays inside the service worker | none |
+| `ambiguous` | `{kind:"ambiguous", candidates}` (verdict + `display`) | none |
+| `partial` | `{kind:"partial", value, missing: PartialReason[]}` (verdict + `display`) | `PartialReason` set is a pending ADR-0008 amendment (tracked under its "Required amendments before ACCEPTED"); the banner copy needs reasons that map to user text (parse failure, size cap, truncated snapshot, not covered) |
+| `stale` | `{kind:"stale"}` produced by the service worker (ADR-0008 `wanted`/`have` stay in the worker) | none (no rows) |
 | `unresolved` | `{kind:"unresolved", reason: "import-unresolved" or "dynamic"}` | none |
 | `external` | `{kind:"unresolved", reason:"external"}` | none; displayed as its own state because the copy differs (ADR-0004 rule 5) |
 | `no-symbol` (no sheet) | `{kind:"unresolved", reason:"no-symbol"}` | none |
@@ -301,6 +301,8 @@ State is signalled by **icon shape + label text + banner position**, never by co
 | `refused` | `{kind:"refused", reason: RefusalReason}` | none |
 | `unsupported-dom` | not a `QueryOutcome`: produced by the content script's own hit test (`domHit.ts`) before any lookup | stays a chunk-level outcome |
 
+
+**Pending ADR amendments.** The extensions named in the "Gap" column (`no-index`/`not-covered` reasons, the `unavailable` versus `refused` split, the `PartialReason` set) are tracked in ADR-0008 under "Required amendments before ACCEPTED"; this spec depends on them and does not define them.
 
 Rules:
 - **UX-S1 Abstention is a first-class, honest state.** `unresolved` and `external` are never rendered as a failure banner or an empty list: they say what is known. The copy never contains "no usages", because an unresolved name has *unknown* usages.
@@ -311,9 +313,9 @@ Rules:
 ### 3.5 Stale-snapshot refusal
 
 - **Who decides.** Snapshot identity is decided by the **service worker**, not the page. For a branch or tag URL the page cannot know the SHA (it must not read one from the DOM, threat model T3); the worker parses the href, resolves and verifies the commit, and builds the key itself (`messages.ts`, ADR-0002 decision 2). The page therefore never compares SHAs on its own authority.
-- **What a reply carries.** Every non-refused reply carries the full ADR-0008 `SnapshotBinding` (`key`: host, repoId, sha, configFingerprint, analyzer id/version, schemaVersion; `provider`), not a bare `snapshotId`. The sheet's snapshot chip shows the first 7 characters of `binding.key.sha`. A mismatch between the key the worker wanted and the one it has is the ADR-0008 `stale` outcome (`wanted`, `have`), produced by the worker.
-- **UX-S5 Render only what is bound.** The sheet renders rows only for `resolved`, `ambiguous` and `partial` outcomes, and only when the `binding` is present. A `stale` outcome renders the `stale` state with zero rows (the DOM test asserts no row exists and no row action is enabled). A reply with no binding is treated as `refused`.
-- **Defence in depth, page side.** When the route's URL carries a 40-hex SHA claim (`route.sha`), the sheet additionally drops a reply whose `binding.key.sha` differs from it (a branch can be named like a SHA, so this is a consistency check, not trust). For branch URLs this check is skipped and the worker's verdict stands.
+- **What a reply carries (SW is the sole authority).** ADR-0008 5.4 does not return a `SnapshotBinding` to the content script, and this spec follows it. The page receives a **verdict** (`resolved`, `ambiguous`, `partial`, `stale`, `unresolved`, `refused`/`unavailable`) plus a **non-authoritative `display` field** (short SHA of 7 characters, repo/ref label) used only for UI chips such as the snapshot chip. `display` is never used to decide what is rendered or navigated to.
+- **UX-S5 Render only on a service-worker verdict.** The sheet renders rows only for a `resolved`, `ambiguous` or `partial` verdict. A `stale` verdict renders the `stale` state with zero rows and no enabled row action. **A reply with no verdict, an unknown `kind`, or a malformed shape is `refused` (if the worker answered) or `unavailable` (closed port, timeout), never rendered as results.** The page never compares snapshot keys.
+- **Defence in depth, page side (non-authoritative).** When the route's URL carries a 40-hex SHA claim (`route.sha`), the sheet may sanity-check it against `display.sha`; a mismatch only downgrades the display to the `stale` state, a match proves nothing, and the worker's verdict stands. For branch/tag URLs no page-side check exists.
 - **Route changes.** The sheet is closed or marked `stale` when the Navigation API reports a different `routeKey` while it is open (page-observable event); a route change to a different *file in the same repo and ref* closes the sheet unless caused by our own jump (4.1). A jump keeps the originating binding; a Back to that entry re-requests rather than reusing the old answer when the worker reports a different key.
 - "Look up again" re-sends the lookup if the token is still on the page and never reuses the stale answer. If there is no index for the new SHA the outcome is `unresolved` with reason `no-index` (mapped to the `unindexed` state, 3.4).
 - A mismatch is expected when the user soft-navigates to another commit, or a branch moves, while a request is in flight (replies for an older request id are discarded anyway, 1.6); the check guards against a result for another snapshot ever being displayed (ADR-0004 rule 4; CIB-70 acceptance "wrong-snapshot results refused").
@@ -507,7 +509,7 @@ Test infrastructure today: Vitest + happy-dom 21.0.4 (SRC `apps/extension/packag
 | AC-5 | Teardown: after `setRoute(null)` and after mode-off, add/remove spies balance; no timers pending (fake timers `getTimerCount() === 0`) | DOM test | CIB-69 |
 | AC-6 | Action rows follow 1.3: absent actions are omitted; Peek only for one resolved definition; Signature only if provided. **Find usages row**: the test is parameterized by one constant `FIND_REFERENCES_ROW` that encodes the Q-2 outcome: until Q-2 is decided both rows ("Find References" and "Find usages") are shown and call the same action; if the founder picks one row, the constant is flipped and the test asserts exactly one row | DOM test on reply fixtures | CIB-69 |
 | AC-7 | Each state of 3.4 renders its own `data-state`, banner text, icon id and action set; `unresolved` renders no result list and no search affordance; `no-symbol` opens nothing | table-driven DOM test, one case per state | CIB-70 |
-| AC-8 | Stale refusal: (a) a fake transport returning the ADR-0008 `stale` outcome renders the `stale` state with zero rows and zero enabled row actions; (b) a `resolved` reply with no `binding` is treated as `refused`; (c) when the route URL claims a 40-hex SHA and `binding.key.sha` differs, no rows render; (d) for a branch URL the page performs no SHA comparison (assert none is attempted) and relies on the worker verdict. Positive control: a `resolved` reply with a matching binding renders rows | DOM test | CIB-70 |
+| AC-8 | Stale refusal with the service worker as sole authority: (a) a fake transport returning the `stale` verdict renders the `stale` state with zero rows and zero enabled row actions; (b) a reply with no verdict, an unknown `kind` or a malformed shape renders `refused` (worker answered) or `unavailable` (port closed/timeout) and zero rows; (c) the page performs **no** snapshot-key comparison for branch URLs (assert none attempted), and for a 40-hex URL a `display.sha` mismatch can only downgrade to `stale`, never upgrade a `stale`/`refused` verdict; (d) a `display` field is never used to build a navigation target. Positive control: a `resolved` verdict with matching `display` renders rows | DOM test | CIB-70 |
 | AC-9 | Grouping/order/page size: given a fixed occurrence list, groups are current file first then path order, rows ascending, page 1 has exactly 20 rows, "Show 20 more" appends exactly the next 20 without reordering, no "of N" when total unknown | DOM test with fixed arrays | CIB-70 |
 | AC-10 | Line context is requested only for visible rows, at most one request in flight, rendered via `textContent` (a row containing `<img onerror>` text renders as text), cut to 160 units around the match | DOM test with a fake transport | CIB-70 |
 | AC-11 | Jump stack: record/pop, max 20, cleared on snapshot change, entry holds semantic anchors (line/col offsets) and **no DOM node references** | unit test over the stack module | CIB-70 |
@@ -579,7 +581,7 @@ Find implementations, rename, cross-repo and dependency symbols (ADR-0004 out of
 | R-5 | **The 5 KiB content gate cannot hold the sheet + CSS + FSM while lazy bytes are inline (FP-1)** | Q-9 lazy-delivery authorization is a precondition of T5-T15; T1 measures headroom; otherwise BLOCKED |
 | R-6 | Screen-reader activation events differ from assumptions | dual path (5.3), D-8 |
 | R-7 | Windowed code rendering prevents restoring a line | bounded wait, honest footer (4.3), D-10 |
-| R-8 | Result for a different snapshot shown | compare-before-render (UX-S5), AC-8 |
+| R-8 | Result for a different snapshot shown | service-worker verdict is the only authority (UX-S5), AC-8 |
 | R-9 | A first tap races the lazy chunk | no queued tap; toggle appears after chunk ready (1.7) |
 | R-11 | GitHub's own symbol/code-navigation panel may respond to the same tap, producing two overlapping surfaces or conflicting navigation | D-12; the sheet never calls `preventDefault` on that tap, so the remedy if it conflicts is a different activation (Route B), not suppression |
 | R-10 | New dev dependency (axe-core) not yet approved | Q-3; structural assertions meanwhile |
