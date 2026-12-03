@@ -41,13 +41,17 @@ export function evaluateSize(
   return { ok: errors.length === 0, totalGz: total, lines, errors };
 }
 
-// NOTE: this chunk gate is vacuous until delivery is truly lazy: lazy.js is never loaded, the shipped bytes are inside content.js
-// (already gated at 5 KiB). It only keeps the separately built artifact present and small.
+// Delivery is truly lazy since ADR-0009 (CIB-29): lazy.js is a separate web-accessible file loaded after user intent, so the bootstrap
+// budget above counts only the bytes shipped on page load, and the chunk is gated here, separately.
 export const LAZY_CHUNK_FILE = "lazy.js";
 export const CHUNK_BUDGET_GZ_BYTES = 50 * 1024;
+/** Chunk-only budget, set from the measured CI build with headroom (see ADR-0009 "Measured sizes"). */
+export const LAZY_CHUNK_BUDGET_GZ_BYTES = 8 * 1024;
+/** Mobile initial-JS target (ADR-0002/0009): the bytes delivered on page load, i.e. the bootstrap. Gated here because the 5 KiB bootstrap gate already implies it. */
+export const MOBILE_INITIAL_TARGET_GZ_BYTES = 30 * 1024;
 
 /**
- * The separately built lazy chunk artifact (`entrypoints/lazy.ts` -> `lazy.js`, not declared in the manifest). Required: a missing
+ * The separately built lazy chunk artifact (`entrypoints/lazy.ts` -> `lazy.js`, web accessible, not a content script). Required: a missing
  * file fails the gate. `bootstrapGz` is the bootstrap's gzip size from `evaluateSize`.
  */
 export function evaluateChunkSize(
