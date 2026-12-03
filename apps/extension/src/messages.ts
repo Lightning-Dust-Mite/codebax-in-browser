@@ -52,6 +52,9 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 /** Largest shard the query will send (2 MiB). A bigger one is `too-large`: it is never truncated. */
 export const MAX_SHARD_BYTES = 2 * 1024 * 1024;
 
+/** Longest `data` a reply may carry: the base64 length of MAX_SHARD_BYTES (checked before any decoding). */
+const MAX_SHARD_DATA_CHARS = 4 * Math.ceil(MAX_SHARD_BYTES / 3);
+
 export type ShardRequest = { kind: "shard"; href: string };
 export type ParsedShardRequest = { request: ShardRequest; route: BlobRoute };
 
@@ -108,7 +111,8 @@ export function parseShardReply(x: unknown): ShardReply | null {
     Number.isSafeInteger(o.size) &&
     o.size >= 0 &&
     o.size <= MAX_SHARD_BYTES &&
-    typeof o.data === "string"
+    typeof o.data === "string" &&
+    o.data.length <= MAX_SHARD_DATA_CHARS
   )
     return { ok: true, status: "indexed", path: o.path, size: o.size, data: o.data };
   return null;
