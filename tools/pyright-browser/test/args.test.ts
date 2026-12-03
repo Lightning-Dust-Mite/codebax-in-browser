@@ -34,6 +34,17 @@ describe("parseBuildArgs", () => {
   });
 });
 
+describe("parseBuildArgs --scratch against a real out root", () => {
+  // outRoot above lives under tmp, where the tmp clause would accept it; an out root outside tmp isolates the out-root clause.
+  const realOut = path.resolve(import.meta.dirname, "../out");
+  it("refuses the out root itself but accepts a new directory under it", () => {
+    expect(() => parseBuildArgs(["--run", "--scratch", realOut], realOut)).toThrow();
+    expect(parseBuildArgs(["--run", "--scratch", path.join(realOut, "pb-s-new")], realOut).scratch).toBe(
+      path.join(realOut, "pb-s-new"),
+    );
+  });
+});
+
 describe("build.ts CLI argument validation (never reaches the build)", () => {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "build.ts");
   const run = (...a: string[]) => spawnSync(process.execPath, [script, ...a], { encoding: "utf8", timeout: 20_000 });
