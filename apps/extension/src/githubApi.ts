@@ -2,9 +2,10 @@
 // Unauthenticated, credential-free, referrer-free reads of api.github.com only; every failure is a typed result that carries no
 // URL, and a rejection never escapes (the resolver tolerates one but treats it as an adapter bug).
 //
-// NOT_VERIFIED against the real API from an extension service worker: whether `host_permissions` for api.github.com are
-// required and whether the unauthenticated CORS/rate-limit behaviour matches these assumptions is the CIB-26 manifest and
-// real-network smoke work. The unit tests use a fake `fetch`.
+// Verified in a real-network smoke from a Chromium extension service worker (benchmarks/mvp1/SW-SMOKE-RESULTS.md): api.github.com
+// answers readable JSON without any host permission, so only codeload.github.com is in `host_permissions` (ADR-0002).
+// NOT_VERIFIED there: behaviour once the 60 requests/hour unauthenticated limit is exhausted, and the `retry-after` and
+// `x-ratelimit-reset` headers. The unit tests use a fake `fetch`.
 
 import { codeloadUrl, isAllowedUrl } from "./fetcher";
 import type { ApiFailure, ApiResult, GithubApi, Head } from "./refResolver";
