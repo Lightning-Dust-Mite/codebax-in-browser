@@ -17,8 +17,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Cdp } from "./cdp.mjs";
+import { PROBES, probeSource, WORKER_SELF_SOURCE } from "./egress.mjs";
 import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
-import { PROBES, WORKER_SELF_SOURCE, probeSource } from "./egress.mjs";
 import { classifyProbe, classifyUrl, decodeShard, isCspText, occurrenceAt, summarizeEgress, tableOf } from "./lib.mjs";
 
 const need = (k) => {
@@ -699,7 +699,8 @@ async function run() {
   try {
     workerSession = await waitFor(
       "probe worker session",
-      () => sessionOf((x) => x.type === "worker" && x.url === `chrome-extension://${extensionId}/pyWorker.js` && x.ready),
+      () =>
+        sessionOf((x) => x.type === "worker" && x.url === `chrome-extension://${extensionId}/pyWorker.js` && x.ready),
       20_000,
     );
   } catch {
@@ -708,7 +709,9 @@ async function run() {
   let workerSelf = null;
   if (workerSession !== undefined) {
     const wt = sess(workerSession).targetId;
-    workerSelf = await evalIn(workerSession, WORKER_SELF_SOURCE, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
+    workerSelf = await evalIn(workerSession, WORKER_SELF_SOURCE, { awaitPromise: true }).catch(
+      (e) => `harness error: ${e.message}`,
+    );
     egress.workerSelf = workerSelf;
     egress.observedWorkerScriptCsp = await evalIn(
       offSession,

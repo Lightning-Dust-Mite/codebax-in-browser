@@ -11,7 +11,12 @@ export const PROBES = [
   { id: "eventsource", directive: "connect-src", expected: "gap", path: "/egress/eventsource" },
   { id: "fontface", directive: "font-src", expected: "gap", path: "/egress/fontface" },
   { id: "importscripts", directive: "script-src", expected: "enforced", path: "/egress/importscripts.js" },
-  { id: "nested-worker", directive: "worker-src / same-origin worker rule", expected: "enforced", path: "/egress/nested-worker.js" },
+  {
+    id: "nested-worker",
+    directive: "worker-src / same-origin worker rule",
+    expected: "enforced",
+    path: "/egress/nested-worker.js",
+  },
 ];
 
 const BODY = {
