@@ -71,11 +71,11 @@ Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox
 
 ## Owner steps to run on a device (NOT_RUN)
 
-1. On a Mac with this checkout: `node benchmarks/mobile-probe/serve.mjs --host 0.0.0.0 --port 8765`.
+1. On a Mac with this checkout: `node benchmarks/mobile-probe/serve.mjs --port 8765` (binds 127.0.0.1 only).
 2. Secure context matters. IndexedDB, Workers and WebAssembly work in insecure contexts; what is lost is `navigator.storage` (`estimate`, `persist`, `getDirectory`, so OPFS), the async clipboard, and `crossOriginIsolated`. Opening the page over plain `http://<lan-ip>` would therefore report storage and OPFS rows as UNSUPPORTED for that reason, a false negative; the report's `secureContext` field shows it. Prefer:
    - Android (Firefox or Chrome over USB): serve on loopback only, `node benchmarks/mobile-probe/serve.mjs` (default host 127.0.0.1), then `adb reverse tcp:8765 tcp:8765` and open `http://localhost:8765/probe.html` on the phone. Do not bind 0.0.0.0.
    - iOS Simulator (Mac host): `http://localhost:8765/probe.html` works as a secure context, with the default 127.0.0.1 server.
-   - Physical iPhone/iPad: needs trusted HTTPS (a tunnel or a locally trusted certificate; tool choice is the owner's, none is provided here), which then needs the server bound beyond loopback or a tunnel to it.
+   - Physical iPhone/iPad: needs trusted HTTPS (a tunnel or a locally trusted certificate; tool choice is the owner's, none is provided here), reached through a tunnel to the loopback server, or an explicit owner decision to bind beyond loopback.
 3. Open `/probe.html`, `/probe.html?variant=ext-like` and `/probe.html?variant=no-wasm-keyword` and `/probe.html?variant=isolated`. Each runs automatically within about 3 s.
 4. Tap "Copy JSON" or "Download JSON" for each. Record device model, OS version, browser version, battery saver on/off and whether a private tab was used.
 5. Save as `benchmarks/mobile-probe/results/<engine>-<device>-<date>.json`, set `environment` to `real-device` (or `simulator` / `emulator`), and wrap the runs as `{schema: "cib63-probe-results/1", environment, engine, date, note, runs: [...]}`; the validator in `probe-core.js` checks the shape.
