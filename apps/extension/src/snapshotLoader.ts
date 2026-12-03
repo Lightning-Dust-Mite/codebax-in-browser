@@ -43,30 +43,65 @@ export type LoadOptions = {
   signal?: AbortSignal;
 };
 
-async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+/**
+ * The body as one buffer. With a trusted-size hint the buffer is allocated once and filled in place (peak is the body size, not
+ * twice it); a body longer than the hint, or no hint, falls back to chunks plus one final copy. `signal` abort cancels a pending
+ * read (a stalled download), which ends the stream early: the caller must check the signal afterwards.
+ */
+async function readAll(
+  stream: ReadableStream<Uint8Array>,
+  hint: number | undefined,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
   const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const next = await reader.read();
-    if (next.done) break;
-    chunks.push(next.value);
-    total += next.value.length;
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  if (signal.aborted) onAbort();
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    let buf: Uint8Array = new Uint8Array(hint ?? 0);
+    let filled = 0;
+    let chunks: Uint8Array[] | undefined;
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      if (chunks === undefined && filled + next.value.length <= buf.length) {
+        buf.set(next.value, filled);
+        filled += next.value.length;
+        continue;
+      }
+      chunks ??= filled > 0 ? [buf.subarray(0, filled)] : [];
+      chunks.push(next.value);
+      filled += next.value.length;
+    }
+    if (chunks === undefined) return filled === buf.length ? buf : buf.subarray(0, filled);
+    buf = new Uint8Array(filled);
+    let at = 0;
+    for (const c of chunks) {
+      buf.set(c, at);
+      at += c.length;
+    }
+    return buf;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
   }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
-  }
-  return out;
 }
 
+/** Download-phase default cap on compressed bytes: bigger bodies would exceed the 256 MiB inflate cap anyway (`too-large`). */
+const DEFAULT_MAX_COMPRESSED = 64_000_000;
+const DEFAULT_DOWNLOAD_MILLIS = 120_000;
+
 export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOptions = {}): Promise<LoadOutcome> {
-  const signalPart = options.signal === undefined ? {} : { signal: options.signal };
+  // The download is time-capped like the extraction: a stalled body must not hold the service worker forever.
+  const timeout = AbortSignal.timeout(options.limits?.maxMillis ?? DEFAULT_DOWNLOAD_MILLIS);
+  const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
+  const stopped = (): LoadFailure | null =>
+    options.signal?.aborted === true ? "aborted" : timeout.aborted ? "timeout" : null;
   const got = await fetchSnapshotTar(identity.owner, identity.repo, identity.sha, {
+    maxCompressedBytes: DEFAULT_MAX_COMPRESSED,
     ...options.fetch,
-    ...signalPart,
+    signal,
     compressed: true,
   });
   switch (got.kind) {
@@ -79,18 +114,20 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
     case "http-error":
       return { ok: false, reason: "http-error", status: got.status };
     case "network-error":
-      return { ok: false, reason: got.aborted ? "aborted" : "network-error" };
+      return { ok: false, reason: (got.aborted ? stopped() : null) ?? "network-error" };
     default:
       return { ok: false, reason: got.kind };
   }
   let gz: Uint8Array;
   try {
-    gz = await readAll(got.tar);
+    gz = await readAll(got.tar, got.compressedBytes, signal);
   } catch {
     // The download counter errors the stream past the compressed cap; anything else is a cut connection or a cancel.
     if (got.exceededCap()) return { ok: false, reason: "too-large" };
-    return { ok: false, reason: options.signal?.aborted === true ? "aborted" : "network-error" };
+    return { ok: false, reason: stopped() ?? "network-error" };
   }
+  const halted = stopped();
+  if (halted !== null) return { ok: false, reason: halted };
   const cancel = { isCancellationRequested: (): boolean => options.signal?.aborted === true };
   const out = await extractSnapshot(gz, identity, {
     cancel,
