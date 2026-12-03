@@ -28,7 +28,7 @@ both the build manifest and a pinned value in the script, then writes the same b
 between check and use). It builds a JSON snapshot of the fixture there and starts `src/node-smoke-child.ts` with `cwd` set to that directory, an absolute path
 to the child, and an environment of `PATH` and `LANG` only. The temp directories are removed in a `finally`, including when the run fails or `--out` is rejected.
 
-Real containment is two layers around the child process. Before the bundle is spawned the parent runs one probe per denial and ABORTS the whole run if any
+Two layers surround the child process (only the first is an OS-level boundary; see the threat model below). Before the bundle is spawned the parent runs one probe per denial and ABORTS the whole run if any
 probe does not print the expected result (the probe table is `EXPECTED_PROBES` in `src/smoke-lib.ts` and is unit-tested with fake probe output):
 
 | Layer | What it is meant to deny | Probe, and the result in the hardened run |
@@ -36,14 +36,40 @@ probe does not print the expected result (the probe table is `EXPECTED_PROBES` i
 | `sandbox-exec` with `tools/pyright-browser/sandbox-smoke.sb` (macOS) | all network (TCP and unix-domain connect); reads under the home directory except node's install dir, the tool source dir and the temp dir; writes except the temp dir | TCP connect to 127.0.0.1: `EPERM`. Connect to a unix socket the parent had just created: `EPERM`. Reading a file in the home directory: `EPERM`. Writing into a second temp directory outside the work dir (never into the repository): `EPERM`. Control: writing into the work dir succeeded (`WROTE`), so the write probe can pass |
 | `node --permission` | reads other than the temp dir and the child script; writes other than the temp dir; child processes; workers | reading `/etc/hosts`: `ERR_ACCESS_DENIED`; spawning a process: `ERR_ACCESS_DENIED` |
 
-Residuals, stated plainly. The profile is `(allow default)` plus denials: reads outside the home directory stay open under the sandbox (`/etc`, `/Library`,
-`/usr`, other temp directories, anything world-readable), and process execution and mach services are not blocked by the profile. `node --permission`
-narrows reads and blocks child processes and workers for the node process, but it is a node-level control, not an OS one. The profile exists only on macOS.
-Without `sandbox-exec` on darwin the script REFUSES to run the bundle; the operator can pass `--unsafe-no-net-sandbox` to run with `--permission` only, and the
-flag is recorded as `unsafeNoNetSandbox` in `summary.json`. This run did not use it.
+### Threat model
 
-Plainly: a `node:vm` context is NOT a security boundary, and nothing here makes it one. Containment of the untrusted bundle rests on `--permission` plus
-`sandbox-exec` (the denial probes above); the guest-realm work below is defence in depth. Three separate routes from the guest to the host `process` were found
+Label: Implemented (the controls exist in `src/node-smoke.ts`, `src/smoke-lib.ts`, `src/smoke-probes.ts`, `sandbox-smoke.sb`) and Verified only for the runs named in the "Verified evidence" column. Proposed rows are NOT implemented and no claim is made for them. The probe corpus and the sweep are ENUMERATED lists: they do not establish containment and must not be read as an exhaustive-containment claim. The `--unsafe-no-net-sandbox` option was REMOVED (decision below); the harness has no override and refuses to run the bundle without `sandbox-exec`.
+
+```mermaid
+flowchart LR
+  P["Parent: node-smoke.ts<br/>(hash check, probes, scoring)"] -->|"sandbox-exec profile (ACTUAL boundary, macOS only)"| C["Child: node --permission<br/>(defense in depth)"]
+  C --> V["node:vm guest realm + shim<br/>(defense in depth, not a boundary)"]
+  V --> B["Untrusted overlay bundle"]
+  X["Network, home dir, writes outside temp dir"] -. "denied by the profile" .- C
+```
+
+Text description: the parent verifies the bundle hashes and runs denial probes; it then starts the child inside a `sandbox-exec` profile (the only OS-level mechanism here), the child runs under `node --permission`, and the bundle is evaluated in a `node:vm` context with a guest-realm shim.
+
+| Layer or topic | Class | What it denies or does | Known gaps and limits | Verified evidence (what was actually run) |
+|---|---|---|---|---|
+| `sandbox-exec` with `sandbox-smoke.sb` | ACTUAL boundary (OS-level, macOS only) | all network (TCP, unix-domain connect); file reads under the home directory except node's install dir, the tool source dir and the temp dir; writes except the temp dir | `(allow default)` plus denials: reads OUTSIDE the home directory stay open (`/etc`, `/Library`, `/usr`, other temp directories, world-readable files); process execution and mach services are not restricted by the profile; `sandbox-exec` is deprecated by Apple and may change or vanish; Linux and CI have no equivalent in this harness, so the harness refuses to run there | One run of the current revision on one macOS machine: TCP connect `EPERM`, unix-socket connect `EPERM`, home read `EPERM`, out-of-temp write `EPERM`, in-temp write control `WROTE`. Not run on any other host |
+| `node --permission` | DEFENSE-IN-DEPTH (node-level, not OS-level) | fs reads limited to the temp dir and the child script, writes limited to the temp dir, no child processes, no workers | Node's own security model does not treat the permission model as a complete boundary against malicious code | `/etc/hosts` read `ERR_ACCESS_DENIED` and process spawn `ERR_ACCESS_DENIED` in the same run |
+| `node:vm` guest realm and shim | DEFENSE-IN-DEPTH (explicitly NOT a security boundary) | the guest sees only a null-prototype global with a guest-realm shim; no host function is handed to it | Three real escape routes to the host `process` were found in review and fixed (history below); further routes are not excluded | Enumerated probes and sweep (58 constructs, 62 checked values, all `"undefined"`): an enumerated list, not a proof |
+| Probe corpus and sweep | DEFENSE-IN-DEPTH (detection of known routes) | abort the run before the bundle executes when a known leak or an unexercised probe is found | Cannot find routes nobody enumerated; says nothing about native-level or V8-level bugs | As above; mutant tests turn the sweep red when the import hook or flag is removed |
+| Inherited environment | Control | the child gets only `PATH=/usr/bin:/bin` and `LANG=C`; no `HOME`, no tokens | Not separately probed | Implemented in the `env` constant in `node-smoke.ts` |
+| Credentials | Control | none are passed in the environment or arguments; home reads are denied by the profile | Credential files outside the home directory that the user can read stay readable (see the read gap above) | Home-read denial probe passed (one run) |
+| Network | Control (ACTUAL boundary via the profile) | denied by the profile for TCP and unix-domain connect | Other mach or XPC services are not restricted by the profile | TCP and unix-socket probes passed (one run) |
+| Process isolation | Mixed | `node --permission` denies child processes and workers; the profile does not deny exec | The process runs as the invoking user, in the same session, on the same kernel | Spawn probe `ERR_ACCESS_DENIED` (one run); nothing shows OS-level exec denial |
+| Resource caps | Control (availability, not confidentiality) | parent timeout 120 s, parent `maxBuffer` 4 MiB, child result file cap 8 MiB, guest console keeps the first 1,000 lines, guest timer queue at most 1,000 entries | No OS-level CPU or memory limit; a V8 heap out-of-memory aborts the process | Caps exist in code and unit tests; exhaustion of the 120 s timeout was not exercised (NOT_RUN) |
+| Dedicated unprivileged macOS user account | PROPOSED, not implemented | would separate filesystem permissions and credentials from the founder's user | Cost: account setup and file handoff on a shared host. Benefit: closes the "other readable files" gap for the founder's data. Exec and kernel stay shared | none |
+| Virtual machine | PROPOSED, not implemented | separate kernel, disposable disk, no host mounts | Cost: VM tooling, image and memory use on a resource-constrained Intel Mac, host admission needed. Benefit: the strongest local separation | none |
+| Container or Linux CI runner | PROPOSED, not implemented | namespaces, seccomp and no network on a throwaway runner (free CI only) | Cost: workflow design and independent review, pinned actions, no secrets. Benefit: reproducible and off the founder's host. A shared-kernel container is weaker than a VM | none |
+
+Residual risks, stated plainly: (1) a bundle that exploits a macOS or node vulnerability, or a route through the `(allow default)` surface (reads outside the home directory, process execution, mach services), is not stopped by anything above; (2) the probe corpus is enumerated, so the absence of a detected escape is not evidence of containment; (3) the results come from one machine and one run of the current revision; (4) `sandbox-exec` is deprecated. Do not run malicious or unreviewed bundles on an ordinary host with this harness alone; prefer a Proposed isolation above and the existing isolated test infrastructure.
+
+Decision on `--unsafe-no-net-sandbox` (REMOVED): the flag let an operator run the untrusted bundle with `node --permission` only, which is not an adequate boundary. No concrete diagnostic need for it is recorded (every recorded run used the sandbox), and an authorization gate such as an environment variable plus CI and campaign marker checks would be a bypass an automated campaign could satisfy by accident or by copying a command. The option, the `unsafe-no-net-sandbox` containment mode and the `unsafeNoNetSandbox` summary field are gone; `planContainment` throws without `sandbox-exec` and a passing probe set is mandatory. If a diagnostic need appears, it needs a recorded founder authorization first and should run on isolated infrastructure rather than a weaker mode of this script.
+
+Plainly: a `node:vm` context is NOT a security boundary, and nothing here makes it one. The only OS-level mechanism is the `sandbox-exec` profile (with the gaps listed in the threat model); `--permission` and the guest-realm work below are defence in depth. Three separate routes from the guest to the host `process` were found
 and fixed across independent reviews, each one invisible to the probes that existed at the time, so "the guest realm is free of host objects" is stated ONLY
 as "for the enumerated probes below", never in general. The history is part of the result:
 
@@ -204,7 +230,7 @@ node tools/pyright-browser/src/node-smoke.ts \
   --fixture tests/fixtures/semantic_sdk --out <NEW_EMPTY_DIR_OUTSIDE_THE_REPO> --score tools/scorer/score.py
 ```
 
-The child is started with `--experimental-vm-modules` (needed for the guest dynamic-import hook; the hook only rejects). On a machine without `sandbox-exec` the command refuses to run; `--unsafe-no-net-sandbox` runs with `node --permission` only and is recorded in the output.
+The child is started with `--experimental-vm-modules` (needed for the guest dynamic-import hook; the hook only rejects). On a machine without `sandbox-exec` the command refuses to run and there is no override flag. Untrusted bundles must only be executed under this fail-closed isolation.
 
 It writes `summary.json` (everything above) and `results.json` (scorer format) to the output directory, removes its temp directories, and exits non-zero when a probe does not bite,
 the child fails or the hashes differ. `<HOME>` stands for the user's home directory throughout; no absolute home path is recorded in this repository.
