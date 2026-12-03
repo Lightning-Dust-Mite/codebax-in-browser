@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   analyzeOffscreenBundle,
   type CompilerIdentity,
   EXPECTED_EXEMPTIONS,
+  builtOffscreenLint,
   lintOffscreenBundle,
+  lockIntegrityOf,
   observeInstalledTypescript,
   TYPESCRIPT_PIN,
 } from "../../scripts/offscreenAstLint.ts";
-import { lintOffscreenDocument } from "./manifest-lint.ts";
+import { lintOffscreenDocument, uncoveredScriptFiles } from "./manifest-lint.ts";
 
 // Fragments copied from the real minified production chunk of typescript 5.9.3 (chunks/offscreen-*.js, 3986456 B,
 // sha256 10c63fba...cb3); only the surrounding code is shortened.
@@ -22,10 +25,22 @@ const IMPORT_TEMPLATE = "function She(e,t){let n=SH(t);return`import(${n}${e}${n
 const IMPORT_TEMPLATE_2 = 'x=(a,i)=>`import("${i}").${a}`;';
 const EVAL_1 = "function Yt(e){return Y(e)&&(e.escapedText===`eval`||e.escapedText===`arguments`)}";
 const EVAL_2 = "function f(e){return(f2(e.right)||Y(e.right)&&e.right.escapedText===`eval`)}";
-const FUNCTION_DATA =
-  "e[e.Function=16]=`Function`;wr=Gy(`Function`,0,!0);t.createIdentifier(`Function`);let s=Function.prototype.toString.call(e);switch(k){case`Function`:return 1}";
+// The compiler's own uses of the name `Function` (minified shapes from the real chunk): 4 member-name constants, 3 enum reverse
+// literals, 4 name arguments, 1 case label, 1 Function.prototype.toString.call.
+const FN_ENUM = "e[e.Function=16]=`Function`,e[e.Function=1]=`Function`,e[e.Function=3]=`Function`;";
+const FN_MEMBER = "e.Function=`__function`;";
+const FN_ARGS =
+  "wr=Gy(`Function`,0,!0);t.createIdentifier(`Function`);t.createIdentifier(`Function`);t.createIdentifier(`Function`);";
+const FN_CASE = "switch(k){case`Function`:return 1}";
+const FN_PROTO = "let s=Function.prototype.toString.call(e);";
+const FUNCTION_DATA = [FN_ENUM, FN_MEMBER, FN_ARGS, FN_CASE, FN_PROTO].join("");
 const MARKERS = `var a={createLanguageService:1,SyntaxKind:2};var v=\`${TYPESCRIPT_PIN.version}\`;`;
-const PIN: CompilerIdentity = { version: TYPESCRIPT_PIN.version, librarySha256: TYPESCRIPT_PIN.librarySha256 };
+const PIN: CompilerIdentity = {
+  version: TYPESCRIPT_PIN.version,
+  librarySha256: TYPESCRIPT_PIN.librarySha256,
+  lockIntegrity: TYPESCRIPT_PIN.lockIntegrity,
+  consistentPath: true,
+};
 const compiler = (extra = "", parts: readonly string[] = [NODE_SET, EVAL_1, EVAL_2]): string =>
   [MARKERS, ...parts, IMPORT_TEMPLATE, IMPORT_TEMPLATE_2, NODE_BARE_PREFIX, FUNCTION_DATA, extra].join("\n");
 const lint = (src: string, id: CompilerIdentity | undefined = PIN): string[] => lintOffscreenBundle(src, id);
@@ -42,6 +57,11 @@ describe("positive: the reviewed compiler fragments", () => {
     expect(analyzeOffscreenBundle(compiler(), PIN).evidence).toEqual([
       'exempt inert shape "node-core-extras": 1 (expected 1)',
       'exempt inert shape "escapedText-eval": 2 (expected 2)',
+      'exempt inert shape "function-enum-member-name": 4 (expected 4)',
+      'exempt inert shape "function-enum-reverse-literal": 3 (expected 3)',
+      'exempt inert shape "function-name-argument": 4 (expected 4)',
+      'exempt inert shape "function-case-label": 1 (expected 1)',
+      'exempt inert shape "function-prototype-toString": 1 (expected 1)',
     ]);
   });
 
@@ -49,8 +69,8 @@ describe("positive: the reviewed compiler fragments", () => {
     expect(lintOffscreenBundle([IMPORT_TEMPLATE, IMPORT_TEMPLATE_2].join("\n"))).toEqual([]);
   });
 
-  it("does not flag `Function` as an enum member, a name literal or Function.prototype", () => {
-    expect(lintOffscreenBundle(FUNCTION_DATA)).toEqual([]);
+  it("flags every use of the name `Function` outside the pinned compiler, whatever its shape", () => {
+    expect(lintOffscreenBundle(FUNCTION_DATA).length).toBe(13);
   });
 
   it("does not treat the bare prefix `node:` as a module name", () => {
@@ -191,7 +211,15 @@ describe("mutation: any change to an exempted fragment fails", () => {
   });
 
   it("keeps a tripwire on the expected counts", () => {
-    expect(EXPECTED_EXEMPTIONS).toEqual({ "node-core-extras": 1, "escapedText-eval": 2 });
+    expect(EXPECTED_EXEMPTIONS).toEqual({
+      "node-core-extras": 1,
+      "escapedText-eval": 2,
+      "function-enum-member-name": 4,
+      "function-enum-reverse-literal": 3,
+      "function-name-argument": 4,
+      "function-case-label": 1,
+      "function-prototype-toString": 1,
+    });
   });
 });
 
@@ -253,8 +281,17 @@ describe("integration with the offscreen document lint", () => {
 });
 
 describe("the pin matches the installed package", () => {
-  it("observes exactly the pinned version and library sha256", () => {
-    expect(observeInstalledTypescript(import.meta.url)).toEqual(PIN);
+  it("observes exactly the pinned version, library sha256, lockfile integrity and one real path", () => {
+    const entry = new URL("../../entrypoints/offscreen/main.ts", import.meta.url).href;
+    const lock = fileURLToPath(new URL("../../../../pnpm-lock.yaml", import.meta.url));
+    expect(observeInstalledTypescript(import.meta.url, [entry], lock)).toEqual(PIN);
+  });
+
+  it("extracts the typescript@5.9.3 integrity from a lockfile and nothing for another version", () => {
+    const lock =
+      "packages:\n\n  typescript@5.9.3:\n    resolution: {integrity: sha512-abc==}\n    engines: {node: '>=14'}\n";
+    expect(lockIntegrityOf(lock, "5.9.3")).toBe("sha512-abc==");
+    expect(lockIntegrityOf(lock, "5.9.4")).toBeUndefined();
   });
 
   it("is the version declared in package.json", () => {
@@ -271,5 +308,219 @@ describe("the pin matches the installed package", () => {
         .update(new Uint8Array(fs.readFileSync(lib)))
         .digest("hex"),
     ).toBe(TYPESCRIPT_PIN.librarySha256);
+  });
+});
+
+describe("B1: the offscreen chunk is self-contained and every script file is covered", () => {
+  const importing: [string, string][] = [
+    ["static import of a relative file", 'import "./shared.js";'],
+    ["static import of a relative file with bindings", 'import{a}from"./shared.js";a();'],
+    ["static import escaping the directory", 'import{a}from"../content-scripts/content.js";'],
+    ["static import of ../content.js", 'import"../content.js";'],
+    ["static import of a file that does not exist", 'import"./missing.js";'],
+    ["export-from a relative file", 'export*from"./shared.js";'],
+    ["export-from escaping the directory", 'export{a}from"../background.js";'],
+    ["dynamic import of a relative file", 'import("./shared.js")'],
+    ["dynamic import escaping the directory", 'import("../content-scripts/content.js")'],
+    ["dynamic import of a missing file", 'import("./missing.js")'],
+    ["dynamic import of an absolute path", 'import("/chunks/shared.js")'],
+    ["import = require", 'import x = require("./a.js");'],
+  ];
+  it.each(importing)("fails %s in a plain chunk", (_n, code) => {
+    fails(code);
+  });
+  it.each(importing)("fails %s next to the real-compiler fragments", (_n, code) => {
+    fails(compiler(code), PIN);
+  });
+  it("fails the offscreen document lint when the script it loads imports another file (the file is never read)", () => {
+    const html = '<html><head><script type="module" src="/chunks/o.js"></script></head><body></body></html>';
+    const reads: string[] = [];
+    const errors = lintOffscreenDocument(
+      html,
+      (rel) => {
+        reads.push(rel);
+        return 'import"./shared.js";var a=1;';
+      },
+      (s) => lintOffscreenBundle(s, PIN),
+    );
+    expect(errors.join("\n")).toContain("must be self-contained");
+    expect(reads).toEqual(["chunks/o.js"]);
+  });
+
+  const manifest = {
+    background: { service_worker: "background.js" },
+    content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+  };
+  const known = [
+    "manifest.json",
+    "offscreen.html",
+    "background.js",
+    "content-scripts/content.js",
+    "lazy.js",
+    "chunks/o.js",
+  ];
+  it("accepts a build whose scripts are all declared", () => {
+    expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], known)).toEqual([]);
+  });
+  it.each([
+    ["a shared chunk", "chunks/shared-abc.js"],
+    ["a module file", "chunks/x.mjs"],
+    ["a stray script", "extra.js"],
+    ["an uppercase extension", "chunks/X.JS"],
+    ["a second offscreen script", "chunks/o2.js"],
+  ])("fails %s that no lint covers", (_n, file) => {
+    expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], [...known, file]).join("\n")).toContain(file);
+  });
+  it("does not count the offscreen script when the document does not load it", () => {
+    expect(uncoveredScriptFiles(manifest, [], known).join("\n")).toContain("chunks/o.js");
+  });
+  it("ignores non-script files", () => {
+    expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], [...known, "icon.png", "style.css"])).toEqual([]);
+  });
+});
+
+describe("B2: executable Function and Worker primitives", () => {
+  const primitives: [string, string][] = [
+    ["Function.prototype.constructor", 'Function.prototype.constructor("return 1")()'],
+    ["(0,self.Function)", '(0,self.Function)("x")()'],
+    ["alias of globalThis.Function", 'const F=globalThis.Function;F("x")'],
+    ["Reflect.construct(self.Function)", 'Reflect.construct(self.Function,["x"])'],
+    ["Reflect.get(self,'Function')", 'Reflect.get(self,"Function")("x")'],
+    ["Reflect.get(self,`Function`)", "Reflect.get(self,`Function`)(`x`)"],
+    ["new (Reflect.get(self,'Worker'))()", 'new (Reflect.get(self,"Worker"))()'],
+    ["alias of self.Worker", "const W=self.Worker;new W()"],
+    ["arrow .constructor", '(()=>{}).constructor("x")()'],
+    ["async function prototype .constructor", 'Object.getPrototypeOf(async function(){}).constructor("x")'],
+    ["new .constructor", 'new (function(){}).constructor("x")'],
+    ["bracket constructor", 'x["constructor"]("y")'],
+    ["concatenated constructor", 'x["con"+"structor"]("y")'],
+    ["bare Function string as an argument", 'g("Function")'],
+    ["bare eval string as an argument", 'g("eval")'],
+    ["bare fetch string as an argument", 'g("fetch")'],
+    ["template-folded eval", "self[`ev${`al`}`]"],
+    ["fromCharCode-built eval", "self[String.fromCharCode(101,118,97,108)]"],
+    ["join-built fetch", 'self[["fe","tch"].join("")]'],
+    ["join-built Function", 'self[["Func","tion"].join("")]'],
+    ["string setTimeout", 'setTimeout("x")'],
+    ["string setInterval template", "setInterval(`x`,1)"],
+    ["member string setTimeout", 'self.setTimeout("x",1)'],
+    ["document.write", 'document.write("<script>")'],
+    ["document.createElement script", 'document.createElement("script")'],
+    ["document.createElement non-constant", "document.createElement(t)"],
+    ["document.createElement iframe", 'document.createElement("IFRAME")'],
+    ["window.open", "window.open(u)"],
+    ["bare open", "open(u)"],
+    ["location assignment", 'location="https://x.example/"'],
+    ["location.href assignment", 'location.href="https://x.example/"'],
+    ["window.location assignment", 'window.location="https://x.example/"'],
+    ["Image beacon", "new Image().src=u"],
+    ["WebTransport", "new WebTransport(u)"],
+    ["RTCPeerConnection", "new RTCPeerConnection()"],
+    ["BroadcastChannel", 'new BroadcastChannel("c")'],
+    ["navigator.serviceWorker", "navigator.serviceWorker.register(u)"],
+  ];
+  it.each(primitives)("fails %s in a plain chunk", (_n, code) => {
+    fails(code);
+  });
+  it.each(primitives)("fails %s next to the real-compiler fragments with the pin matching", (_n, code) => {
+    fails(compiler(code), PIN);
+  });
+
+  it("does not flag the harmless look-alikes the compiler itself uses", () => {
+    const benign =
+      "setTimeout(f,0);x.open(1);t.join(``);String.fromCharCode(...a);e.write(s);var o={constructor:1,location:i};";
+    expect(lintOffscreenBundle(benign)).toEqual([]);
+  });
+
+  // Replace one exempt shape by a mutated one so the counts of the other shapes stay the same: only its context can fail it.
+  const replace = (from: string, to: string): string => compiler().replace(from, to);
+  const mutants: [string, string, string][] = [
+    ["enum member name assigned a call", FN_MEMBER, "e.Function=g();"],
+    ["enum member name assigned an identifier", FN_MEMBER, "e.Function=x;"],
+    ["enum member name read, not assigned", FN_MEMBER, "g(e.Function);"],
+    ["enum member name called", FN_MEMBER, "e.Function(1);"],
+    ["enum member name on a call chain", FN_MEMBER, "f().Function=`__function`;"],
+    [
+      "reverse literal not under an assignment index",
+      FN_ENUM,
+      "e[k]=`Function`,e[e.Function=1]=`Function`,e[e.Function=3]=`Function`;",
+    ],
+    [
+      "reverse literal used as a key",
+      FN_ENUM,
+      "e[e.Function=16]=`Function`,e[e.Function=1]=`Function`,e[`Function`]=3;",
+    ],
+    ["name argument with a non-constant argument", FN_ARGS, FN_ARGS.replace("0,!0", "x,!0")],
+    ["name argument as the second argument", FN_ARGS, FN_ARGS.replace("Gy(`Function`,0,!0)", "Gy(0,`Function`,!0)")],
+    ["name argument to Reflect.get", FN_ARGS, FN_ARGS.replace("Gy(`Function`,0,!0)", "Reflect.get(self,`Function`)")],
+    ["name argument to another member", FN_ARGS, FN_ARGS.replace("Gy(`Function`,0,!0)", "a.b(`Function`)")],
+    [
+      "name argument to a member create call",
+      FN_ARGS,
+      FN_ARGS.replace("t.createIdentifier(`Function`);", "t.createThing(`Function`);"),
+    ],
+    ["case label turned into an index", FN_CASE, "y[`Function`];"],
+    ["case label turned into a default", FN_CASE, "switch(k){default:z=`Function`}"],
+    ["prototype constructor", FN_PROTO, "let s=Function.prototype.constructor(e);"],
+    ["prototype without .call", FN_PROTO, "let s=Function.prototype.toString;"],
+    ["prototype other member", FN_PROTO, "let s=Function.prototype.call.call(e);"],
+    ["prototype toString.apply", FN_PROTO, "let s=Function.prototype.toString.apply(e);"],
+    ["Function.bind", FN_PROTO, "let s=Function.bind(e);"],
+    ["Function.prototype.toString.call not called", FN_PROTO, "let s=Function.prototype.toString.call;"],
+  ];
+  it.each(mutants)("rejects a replaced shape: %s", (_n, from, to) => {
+    const out = lint(replace(from, to)).join("\n");
+    expect(out).toMatch(/Function|found \d+, expected/);
+    expect(lint(replace(from, to)).length).toBeGreaterThan(0);
+  });
+  it.each(mutants)("also rejects it without the pin: %s", (_n, from, to) => {
+    expect(lint(replace(from, to), undefined).length).toBeGreaterThan(0);
+  });
+
+  it("rejects an extra instance of each Function shape (count + 1)", () => {
+    for (const extra of [
+      "e.Function=2;",
+      "e[e.Function=4]=`Function`;",
+      "Gz(`Function`,1,!1);",
+      "t.createIdentifier(`Function`);",
+      "switch(k){case`Function`:return 2}",
+      "Function.prototype.toString.call(e);",
+    ])
+      expect(lint(compiler(extra)).join("\n")).toMatch(/found \d+, expected \d+/);
+  });
+
+  it.each([
+    ["lockfile integrity differs", { ...PIN, lockIntegrity: "sha512-other" }],
+    ["lockfile integrity unknown", { version: PIN.version, librarySha256: PIN.librarySha256, consistentPath: true }],
+    ["typescript resolves to different real paths", { ...PIN, consistentPath: false }],
+    ["typescript path consistency unknown", { ...PIN, consistentPath: undefined }],
+  ])("applies no exemption when %s", (_n, id) => {
+    const out = lint(compiler(), id as CompilerIdentity).join("\n");
+    expect(out).toContain("does not match the pin");
+    expect(out).toContain("Function");
+  });
+});
+
+describe("the check-built wiring", () => {
+  it("builtOffscreenLint logs the chunk size, sha256 and exemption counts, and returns the errors", () => {
+    const lines: string[] = [];
+    const src = compiler();
+    const run = builtOffscreenLint(PIN, (l) => lines.push(l));
+    expect(run(src)).toEqual([]);
+    expect(lines[0]).toBe(
+      `offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`,
+    );
+    expect(lines.slice(1).every((l) => l.startsWith("offscreen lint: exempt inert shape"))).toBe(true);
+    expect(lines).toHaveLength(8);
+    expect(builtOffscreenLint(PIN, () => {})(compiler("eval(1);")).length).toBeGreaterThan(0);
+    expect(builtOffscreenLint({ ...PIN, librarySha256: "0" }, () => {})(src).length).toBeGreaterThan(0);
+  });
+
+  it("check-built.ts uses that closure, the multi-resolution identity and the coverage gate", () => {
+    const text = fs.readFileSync(new URL("../../scripts/check-built.ts", import.meta.url), "utf8");
+    expect(text).toContain("builtOffscreenLint(installedTypescript");
+    expect(text).toContain("entrypoints/offscreen/main.ts");
+    expect(text).toContain("pnpm-lock.yaml");
+    expect(text).toContain("uncoveredScriptFiles(");
   });
 });
