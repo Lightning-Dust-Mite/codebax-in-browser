@@ -199,13 +199,25 @@ export function networkModulesReachable(
   ];
 }
 
+/** The one file allowed a non-literal `import()` (ADR-0009): the bootstrap, loading the packaged lazy chunk through its WAR entry. */
+export const LAZY_IMPORT_FILE = "entrypoints/content.ts";
+/** The only non-literal import expression allowed in `LAZY_IMPORT_FILE`, once: `import(browser.runtime.getURL("/lazy.js"))`. */
+const LAZY_IMPORT_CALL = /\bimport\s*\(\s*browser\.runtime\.getURL\(\s*(["'`])\/lazy\.js\1\s*\)\s*\)/g;
+
 /**
  * Import forms the scan cannot follow: a shipped file using them could reach the analyzer zone unseen, so they are refused outright
- * (`import.meta.glob`, `new URL(<relative>, import.meta.url)`, `import(<non-literal>)`).
+ * (`import.meta.glob`, `new URL(<relative>, import.meta.url)`, `import(<non-literal>)`). Single exception (ADR-0009): when `rel` is
+ * `LAZY_IMPORT_FILE`, exactly one `import(browser.runtime.getURL("/lazy.js"))` is accepted. The chunk it loads is `entrypoints/lazy.ts`,
+ * which is itself scanned, so the edge it hides leads to a file the scan already covers. A second occurrence, another file or any
+ * other argument stays an error.
  */
-export function untraceableImportProblems(source: string): string[] {
-  const src = stripComments(source);
+export function untraceableImportProblems(source: string, rel?: string): string[] {
+  let src = stripComments(source);
   const problems: string[] = [];
+  if (rel === LAZY_IMPORT_FILE) {
+    let seen = 0;
+    src = src.replace(LAZY_IMPORT_CALL, (m) => (++seen === 1 ? " " : m));
+  }
   if (/import\.meta\.glob/.test(src)) problems.push("import.meta.glob cannot be traced by the boundary scan");
   if (/new\s+URL\s*\([^)]*import\.meta\.url/.test(src)) problems.push("new URL(..., import.meta.url) cannot be traced");
   if (/\bimport\s*\(\s*(?!["'`])|\bimport\s*\(\s*(?:"[^"]*"|'[^']*')\s*\+|\bimport\s*\(\s*`[^`]*\$\{/.test(src))
