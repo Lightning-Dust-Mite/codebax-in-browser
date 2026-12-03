@@ -1,0 +1,113 @@
+# Reproducible build and inspection of the CodeBax Pyright overlay bundle (CIB-22).
+# Security properties and honest limits: docs/engineering/PYRIGHT-OVERLAY-CI.md.
+#
+# The build clones upstream Pyright (pinned to a commit, checked by tools/pyright-browser) and runs its dependency
+# tree's build tooling, so it is UNTRUSTED code. Containment is the ephemeral GitHub-hosted runner VM: no secrets,
+# read-only token, no persisted credentials, bounded time. The Node bundle smoke (macOS sandbox-exec only) is NOT run here.
+# Hosted CI evidence does NOT replace the required real-browser or real-device measurements.
+name: pyright-overlay-build
+
+on:
+  pull_request:
+    paths:
+      - "tools/pyright-browser/**"
+      - ".github/workflows/pyright-overlay-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # Pinned image (not the floating ubuntu-latest): the same-image reproducibility claim rests on it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.20.0"
+
+      # pnpm comes from the pinned upstream tag's `packageManager` field through corepack; build.ts refuses a non-exact pin.
+      - name: Enable corepack and check toolchain
+        run: |
+          test "$(node --version)" = "v24.20.0"
+          corepack enable
+          corepack --version
+
+      - name: Build overlay twice into separate directories
+        working-directory: tools/pyright-browser
+        run: |
+          for d in a b; do
+            node src/build.ts --run --overlay --scratch "$(mktemp -d)" --out "out/$d" </dev/null
+          done
+
+      - name: Compare per-file hashes of both builds
+        run: |
+          set -euo pipefail
+          root=tools/pyright-browser/out
+          for d in a b; do
+            test -s "$root/$d/bundle/dist/codebax/codebaxEngine.js"
+            test -s "$root/$d/bundle/dist/codebax/typeshed-stdlib.js"
+            (cd "$root/$d/bundle" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > "$RUNNER_TEMP/$d.sha256"
+            test -s "$RUNNER_TEMP/$d.sha256"
+          done
+          diff -u "$RUNNER_TEMP/a.sha256" "$RUNNER_TEMP/b.sha256"
+          # builtAt and buildMs legitimately differ; everything else in the manifest must match.
+          jq -S 'del(.builtAt, .buildMs)' "$root/a/manifest.json" > "$RUNNER_TEMP/a.manifest"
+          jq -S 'del(.builtAt, .buildMs)' "$root/b/manifest.json" > "$RUNNER_TEMP/b.manifest"
+          diff -u "$RUNNER_TEMP/a.manifest" "$RUNNER_TEMP/b.manifest"
+          {
+            echo "### Overlay bundle sha256 (two builds identical on this runner image)"
+            echo '```'
+            cat "$RUNNER_TEMP/a.sha256"
+            echo '```'
+            echo "Manifest: pinned Pyright commit, overlay source hashes, lockfile hash and tool versions are in the uploaded artifact."
+            echo "Same-image reproducibility only; cross-host and cross-image reproducibility stay NOT_VERIFIED."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Hard failure = any non-zero exit: blocking finding, a non-data file the scan cannot read, a manifest sha mismatch, or a usage error.
+      # --strict is NOT used: needs-replacement and needs-review findings are expected heuristics for a bundled engine and are reported in inspect.json.
+      - name: Inspect output (manifest-checked, stdlib module treated as data)
+        run: |
+          node tools/pyright-browser/src/inspect-cli.ts tools/pyright-browser/out/a/bundle \
+            --json tools/pyright-browser/out/a/inspect.json \
+            --manifest tools/pyright-browser/out/a/manifest.json
+
+      # Substring counts only: they cannot see computed or aliased access (self["fetch"], string concatenation, ...).
+      - name: Forbidden-pattern scan of the engine bundle
+        run: |
+          set -euo pipefail
+          f=tools/pyright-browser/out/a/bundle/dist/codebax/codebaxEngine.js
+          test -s "$f"
+          fail=0
+          {
+            echo "### Engine bundle forbidden-pattern counts (substring, static only)"
+            echo "| pattern | hits |"
+            echo "| --- | ---: |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for p in 'importScripts' 'XMLHttpRequest' 'fetch(' 'WebSocket' 'EventSource' 'sendBeacon' 'eval(' 'new Function' 'import(' 'WebAssembly' 'blob:'; do
+            n=$( { grep -aoF -e "$p" -- "$f" || [ $? -eq 1 ]; } | wc -l | tr -d ' ' )
+            echo "| \`$p\` | $n |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$n" -ne 0 ]; then echo "::error::forbidden pattern '$p' found $n time(s) in the engine bundle"; fail=1; fi
+          done
+          exit "$fail"
+
+      - name: Upload bundles, manifests and inspector report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pyright-overlay-build
+          path: tools/pyright-browser/out
+          retention-days: 7
+          if-no-files-found: warn
