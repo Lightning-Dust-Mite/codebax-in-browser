@@ -66,7 +66,7 @@ export type IndexCoverage = {
 export type IndexOutcome =
   | { status: "complete"; shards: Map<string, Uint8Array>; coverage: IndexCoverage }
   | { status: "cancelled"; coverage: IndexCoverage }
-  /** An unexpected exception ended the job early: `shards` holds what was built, `coverage.limits.aborted` is true. Never publish as complete. */
+  /** The job hit a bound or an unexpected exception (`coverage.limits`, a `pattern-limit` config): `shards` holds what was built. Never publish as complete. */
   | { status: "partial"; shards: Map<string, Uint8Array>; coverage: IndexCoverage };
 
 type Target =
@@ -312,7 +312,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
   };
 
   try {
-    plan = planProjects(vfs, options.inferredLib);
+    plan = planProjects(vfs, options.inferredLib, cancel);
     for (const [file, cfg] of [...plan.owner].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       const list = ownedBy.get(cfg);
       if (list === undefined) ownedBy.set(cfg, [file]);
@@ -403,5 +403,8 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     cancelled,
   };
   if (cancelled) return { status: "cancelled", coverage };
-  return { status: aborted ? "partial" : "complete", shards, coverage };
+  const l = coverage.limits;
+  const refused = coverage.configs.some((x) => x.partialReasons.includes("pattern-limit"));
+  const incomplete = aborted || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
+  return { status: incomplete ? "partial" : "complete", shards, coverage };
 }
