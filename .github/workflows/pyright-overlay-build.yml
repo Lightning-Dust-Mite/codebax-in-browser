@@ -195,16 +195,22 @@ jobs:
               engineSha256:$engine, stdlibSha256:$stdlib, manifestSha256:$manifest, smokeToolsSha256:$tools, smokeExit:$rc,
               note:"githubSha is the merge commit on pull_request events; pullRequestHead is the PR head. Same-image, one-run evidence."}' \
             > "$out/provenance.json"
+          # Everything below that comes from the smoke result is child-derived (the bundle's own output): printable ASCII only, length-capped.
           if [ -s "$out/summary.json" ]; then
             {
               echo "### Hosted Node smoke (containment: ephemeral VM; empty netns, uid nobody, node --permission)"
-              jq -r '"- exit \(.childExit.status), wall \(.wallMs) ms, pinned sha256 match: \(.pinnedSha256Matches)",
-                     "- probes: \(.enforcementProbes | to_entries | map("\(.key)=\(.value)") | join(", "))",
-                     "- behaviour cases: \(.behaviour.total - .behaviour.failed) of \(.behaviour.total) pass; failing: \([.behaviour.verdicts[] | select(.pass | not) | .name])",
-                     "- definitions: \(.child.definitionsWithTarget) of \(.child.definitionQueries) queries with a repo target; kinds \(.child.targetKinds); abstain \(.child.abstainReasons)",
-                     "- score: \(.score | if type == "object" then {def_total,def_correct,def_wrong,def_unresolved,decl_echo_correct,ref_tp,ref_fp,ref_fn,ref_missing_symbols} else . end)"' "$out/summary.json"
+              jq -r 'def s: tojson | gsub("[^ -~]"; "?") | .[0:400];
+                     "- exit \(.childExit.status | s), wall \(.wallMs | s) ms, pinned sha256 match: \(.pinnedSha256Matches | s)",
+                     "- child result rejected: \(.childResultRejected | s)",
+                     "- probes: \(.enforcementProbes | s)",
+                     "- observed (not gating): \(.observedProbes | s)",
+                     "- behaviour cases: \((.behaviour.total - .behaviour.failed) | s) of \(.behaviour.total | s) pass; failing: \([.behaviour.verdicts[] | select(.pass | not) | .name] | s)",
+                     "- definitions: \(.child.definitionsWithTarget | s) of \(.child.definitionQueries | s) queries with a repo target; kinds \(.child.targetKinds | s); abstain \(.child.abstainReasons | s)",
+                     "- score: \(.score | if type == "object" then {def_total,def_correct,def_wrong,def_unresolved,decl_echo_correct,ref_tp,ref_fp,ref_fn,ref_missing_symbols} else . end | s)"' "$out/summary.json"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          # The smoke job must test the very tree the build job built.
+          test "$BUILD_HEAD" = "$(git rev-parse HEAD)"
 
       - name: Upload smoke result
         if: ${{ !cancelled() }}
@@ -213,7 +219,10 @@ jobs:
           name: pyright-overlay-smoke
           path: ${{ runner.temp }}/smoke-out
           retention-days: 7
+          overwrite: true
           if-no-files-found: warn
 
       - name: Fail on containment, hash or smoke failure
-        run: test "${{ steps.smoke.outputs.rc }}" = "0"
+        env:
+          SMOKE_RC: ${{ steps.smoke.outputs.rc }}
+        run: test "$SMOKE_RC" = "0"
