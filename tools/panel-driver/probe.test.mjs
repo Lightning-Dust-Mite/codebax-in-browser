@@ -36,3 +36,14 @@ test("probe positions are the coordinates hand-verified against the pinned sourc
     ],
   );
 });
+
+test("mitmproxy follow-up probe plans 3 refs queries, all in the file of the failed heldout packet", () => {
+  const follow = JSON.parse(
+    fs.readFileSync(new URL("../../corpus/probe/labels-mitmproxy-ca.json", import.meta.url), "utf8"),
+  );
+  const plan = planQueries(follow, { limit: 3, usesPerPacket: 3 });
+  assert.deepEqual(
+    plan.map((q) => `${q.kind}:${q.token}@${q.line}:${q.col_cp}`),
+    ["refs:ca@77:8", "refs:cert@70:8", "refs:tmp_path@69:37"],
+  );
+});
