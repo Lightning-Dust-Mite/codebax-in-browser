@@ -9,7 +9,7 @@ import { pyEngineState } from "./py-engine-state.ts";
 
 const read = (rel: string): string => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
-describe("coverage: pyWorker.js only; the engine files stay uncovered until their content is verified", () => {
+describe("coverage: pyWorker.js and the two engine files (content is verified by pyBuildProblems)", () => {
   const manifest = {
     background: { service_worker: "background.js" },
     content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
@@ -32,8 +32,8 @@ describe("coverage: pyWorker.js only; the engine files stay uncovered until thei
   it("covers pyWorker.js", () => {
     expect(covered([...base, PY_WORKER_FILE])).toEqual([]);
   });
-  it.each(PY_ENGINE_FILES)("does not cover %s by name (arbitrary JS at that path must fail)", (file) => {
-    expect(covered([...base, PY_WORKER_FILE, file]).join("\n")).toContain(file);
+  it.each(PY_ENGINE_FILES)("covers %s by name (its content is checked against the lock separately)", (file) => {
+    expect(covered([...base, PY_WORKER_FILE, file])).toEqual([]);
   });
   it.each([
     ["an undeclared extra script", "extra-worker.js"],
@@ -152,10 +152,8 @@ describe("check-built level Python problems on fixture builds (behavioural)", ()
         }).join("\n"),
       ).toContain("refusing INCLUDED");
   });
-  it("fails the same build at the coverage gate too", () => {
+  it("covers the engine files at the coverage gate, so the content check is the only judge of them", () => {
     const manifest = { background: { service_worker: "background.js" } };
-    expect(uncoveredScriptFiles(manifest, [], ["background.js", PY_WORKER_FILE, ...PY_ENGINE_FILES]).length).toBe(
-      PY_ENGINE_FILES.length,
-    );
+    expect(uncoveredScriptFiles(manifest, [], ["background.js", PY_WORKER_FILE, ...PY_ENGINE_FILES])).toEqual([]);
   });
 });

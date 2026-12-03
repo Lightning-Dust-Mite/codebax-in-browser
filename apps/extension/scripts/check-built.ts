@@ -15,6 +15,7 @@ import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { pyBuildProblems } from "./pyBuildChecks.ts";
+import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -79,6 +80,16 @@ offscreenErrors.push(
     allFiles,
     (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
     (l) => console.log(l),
+    {
+      // The engine and typeshed bytes in the build are verified against the lock (sha256, size, finding multiset); the lock is only read
+      // when an engine is actually present.
+      verify: () =>
+        verifyPyEngine(
+          path.join(outDir, "pyright"),
+          JSON.parse(fs.readFileSync(path.join(pkgRoot, "py-engine.lock.json"), "utf8")) as EngineLock,
+        ),
+      require: process.env["CODEBAX_REQUIRE_PY_ENGINE"] === "1",
+    },
   ),
 );
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
