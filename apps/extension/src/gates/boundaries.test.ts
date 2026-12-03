@@ -230,11 +230,12 @@ describe("shipped code outside the analyzer zone never reaches it", () => {
 });
 
 describe("the offscreen entry does not reach the Python worker side", () => {
-  // The Python analyzer is injected into the offscreen handler; the handler may import only wirePyVerdict.ts. The scan follows
-  // type-only imports too, so this holds by the import graph, not by tree-shaking.
+  // The Python analyzer is injected into the offscreen handler, which may import only wirePyVerdict.ts (it never reaches the driver or
+  // the runner). ADR-0010 decision 2: entrypoints/offscreen/main.ts is the one place that builds the driver (`createPyAnalyzer`), so the
+  // entry MAY reach driver.ts and workerRunner.ts, but never the worker side (the engine glue, navigation adapter, snapshot indexer, VFS).
+  // The scan follows type-only imports too, so this holds by the import graph, not by tree-shaking.
+  const NOT_HANDLER = ["src/indexer/py/driver.ts", "src/indexer/py/workerRunner.ts"];
   const NOT_OFFSCREEN = [
-    "src/indexer/py/driver.ts",
-    "src/indexer/py/workerRunner.ts",
     "src/indexer/py/workerSide.ts",
     "src/indexer/py/workerEntry.ts",
     "src/indexer/py/navAdapter.ts",
@@ -242,12 +243,12 @@ describe("the offscreen entry does not reach the Python worker side", () => {
     "src/indexer/py/vfs.ts",
   ];
   // src/defShard.ts is deliberately not listed: the TS indexer (indexer/ts) already ships it in the offscreen chunk.
-  const reached = (entry: string, files: Record<string, string>): string[] =>
+  const reached = (entry: string, files: Record<string, string>, among: readonly string[]): string[] =>
     reachableFiles(
       [entry],
       (r) => files[r] ?? "",
       (r) => r in files,
-    ).files.filter((f) => NOT_OFFSCREEN.includes(f));
+    ).files.filter((f) => among.includes(f));
   it("flags a fixture whose handler imports the driver, even type-only", () => {
     const files = {
       "entrypoints/offscreen/main.ts": 'import "../../src/indexer/ts/offscreenHandler";',
@@ -255,28 +256,38 @@ describe("the offscreen entry does not reach the Python worker side", () => {
       "src/indexer/py/driver.ts": 'import "./workerRunner";',
       "src/indexer/py/workerRunner.ts": "",
     };
-    expect(reached("entrypoints/offscreen/main.ts", files)).toEqual([
+    expect(reached("src/indexer/ts/offscreenHandler.ts", files, NOT_HANDLER)).toEqual([
       "src/indexer/py/driver.ts",
       "src/indexer/py/workerRunner.ts",
     ]);
   });
   it("passes a fixture whose handler imports only the wire module", () => {
     const files = {
-      "entrypoints/offscreen/main.ts": 'import "../../src/indexer/ts/offscreenHandler";',
       "src/indexer/ts/offscreenHandler.ts": 'import { toWirePyVerdict } from "../py/wirePyVerdict";',
       "src/indexer/py/wirePyVerdict.ts": 'import type { PyCoverage } from "./port";',
       "src/indexer/py/port.ts": "",
     };
-    expect(reached("entrypoints/offscreen/main.ts", files)).toEqual([]);
+    expect(reached("src/indexer/ts/offscreenHandler.ts", files, NOT_HANDLER)).toEqual([]);
+  });
+  it("flags a fixture whose offscreen entry reaches the worker side through the driver", () => {
+    const files = {
+      "entrypoints/offscreen/main.ts": 'import "../../src/indexer/py/driver";',
+      "src/indexer/py/driver.ts": 'import "./workerSide";',
+      "src/indexer/py/workerSide.ts": "",
+    };
+    expect(reached("entrypoints/offscreen/main.ts", files, NOT_OFFSCREEN)).toEqual(["src/indexer/py/workerSide.ts"]);
   });
   it("holds on the real tree", () => {
     const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
     const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
-    const { files, unresolved } = reachableFiles(["entrypoints/offscreen/main.ts"], read, exists);
-    expect(unresolved).toEqual([]);
-    expect(files).toContain("src/indexer/ts/offscreenHandler.ts");
-    expect(files).toContain("src/indexer/py/wirePyVerdict.ts");
-    expect(files.filter((f) => NOT_OFFSCREEN.includes(f))).toEqual([]);
+    const entry = reachableFiles(["entrypoints/offscreen/main.ts"], read, exists);
+    expect(entry.unresolved).toEqual([]);
+    expect(entry.files).toContain("src/indexer/ts/offscreenHandler.ts");
+    expect(entry.files).toContain("src/indexer/py/wirePyVerdict.ts");
+    expect(entry.files.filter((f) => NOT_OFFSCREEN.includes(f))).toEqual([]);
+    const handler = reachableFiles(["src/indexer/ts/offscreenHandler.ts"], read, exists);
+    expect(handler.unresolved).toEqual([]);
+    expect(handler.files.filter((f) => NOT_HANDLER.includes(f) || NOT_OFFSCREEN.includes(f))).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@
 // build output; `read` reads one as text. Returns the errors; evidence goes to `log`.
 import { type PyEngineVerdict, pyEngineState } from "../src/gates/py-engine-state.ts";
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
-import { builtPyWorkerLint } from "./offscreenAstLint.ts";
+import { analyzePyWorkerBundle, builtPyWorkerLint } from "./offscreenAstLint.ts";
 
 /**
  * `verify` judges the engine and typeshed files of the build against the lock (verifyPyEngine on the built `pyright/` directory); it
@@ -29,4 +29,18 @@ export function pyBuildProblems(
   for (const l of engine.lines) log(l);
   errors.push(...engine.errors);
   return errors;
+}
+
+/**
+ * Is `pyWorker.js` in the build and does it pass its own lint profile? The offscreen lint honours its one `new Worker("/pyWorker.js")`
+ * only then (ADR-0010 decision 5), so this is judged before the offscreen chunk and is false on any doubt: an absent file or a read
+ * failure. The same file is reported with its errors by `pyBuildProblems`; this only decides the offscreen allowance.
+ */
+export function pyWorkerVerified(files: readonly string[], read: (rel: string) => string): boolean {
+  if (!files.includes(PY_WORKER_FILE)) return false;
+  try {
+    return analyzePyWorkerBundle(read(PY_WORKER_FILE)).errors.length === 0;
+  } catch {
+    return false;
+  }
 }

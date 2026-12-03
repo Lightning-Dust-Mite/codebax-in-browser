@@ -8,6 +8,7 @@ import {
   EXPECTED_EXEMPTIONS,
   lintOffscreenBundle,
   lintPyWorkerBundle,
+  OFFSCREEN_EXPECTED_EXEMPTIONS,
   OFFSCREEN_PROFILE,
   PY_WORKER_EXPECTED_EXEMPTIONS,
   PY_WORKER_PROFILE,
@@ -178,7 +179,9 @@ describe("per-profile exemption sets never leak across profiles", () => {
     expect(Object.keys(EXPECTED_EXEMPTIONS)).toHaveLength(9);
     expect(PY_WORKER_EXPECTED_EXEMPTIONS).toEqual({ "pyworker-import-scripts": 1 });
     expect(Object.keys(PY_WORKER_EXPECTED_EXEMPTIONS).filter((id) => id in EXPECTED_EXEMPTIONS)).toEqual([]);
-    expect(OFFSCREEN_PROFILE.expected).toBe(EXPECTED_EXEMPTIONS);
+    expect(OFFSCREEN_PROFILE.expected).toBe(OFFSCREEN_EXPECTED_EXEMPTIONS);
+    expect(OFFSCREEN_EXPECTED_EXEMPTIONS).toEqual({ ...EXPECTED_EXEMPTIONS, "offscreen-py-worker-construct": 1 });
+    expect(Object.keys(PY_WORKER_EXPECTED_EXEMPTIONS).filter((id) => id in OFFSCREEN_EXPECTED_EXEMPTIONS)).toEqual([]);
     expect(PY_WORKER_PROFILE.expected).toBe(PY_WORKER_EXPECTED_EXEMPTIONS);
   });
 

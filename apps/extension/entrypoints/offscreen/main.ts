@@ -2,6 +2,9 @@ import { browser } from "wxt/browser";
 import { gatePort } from "../../src/analyzer/gatedPort";
 import { createOffscreenPort, swUrlOf } from "../../src/analyzer/offscreenPort";
 import type { RuntimeLike } from "../../src/analyzer/runtimePort";
+import { createPyAnalyzer } from "../../src/indexer/py/driver";
+import { PY_JOB_TIMEOUT_MS } from "../../src/indexer/py/pyWorkerFiles";
+import type { WorkerLike } from "../../src/indexer/py/workerRunner";
 import type { LibFiles } from "../../src/indexer/ts/host";
 import { LIB_BLOB } from "../../src/indexer/ts/libBlob";
 import { decodeLibs } from "../../src/indexer/ts/libCodec";
@@ -19,7 +22,21 @@ const ready = decodeLibs(LIB_BLOB).then((decoded) => {
   libs = decoded;
 });
 
+// Python (ADR-0010 decisions 2 and 7, CIB-29): the driver and its worker runner are built here and injected into the handler. No worker
+// exists until the first `python` request reaches the runner (lazy spawn); `cancel` and the job deadline terminate it, and closing this
+// document reclaims it (no idle timers). Nothing in the service worker sends `language: "python"` yet (routing is a separate change), so
+// no Python request arrives and no worker is created today; real-browser behaviour is NOT_VERIFIED until the hosted Chrome run.
+// THE ONE `Worker` CONSTRUCTION SITE of the extension (founder decision 2026-12-04, ADR-0010 Option A): the literal
+// `new Worker("/pyWorker.js")`, written exactly so, one argument, no options. The offscreen lint (scripts/offscreenAstLint.ts) accepts
+// this identity-bound shape once, only when the built pyWorker.js passes its own profile; any other spelling fails the build.
+const python = createPyAnalyzer({
+  // `postMessage` is overloaded on the DOM `Worker`; the runner uses only the (message, transfer) form that `WorkerLike` names.
+  createWorker: () => new Worker("/pyWorker.js") as WorkerLike,
+  timeoutMs: PY_JOB_TIMEOUT_MS,
+});
+
 startOffscreenHandler({
+  python,
   port: gatePort(createOffscreenPort({ runtime }), ready),
   runtimeId: runtime.id,
   swUrl: swUrlOf(runtime),

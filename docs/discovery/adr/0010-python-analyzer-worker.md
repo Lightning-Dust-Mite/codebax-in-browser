@@ -1,10 +1,23 @@
 # ADR-0010: Python analyzer worker: delivery, lint profiles, offscreen wiring (CIB-29)
 
-Status: PROPOSED. Nothing in this ADR is implemented by the PR that adds it (documentation only). The status does NOT move to ACCEPTED on an independent reviewer PASS: decision 5 contains an open Level 2 question (see "Decision delegation") that needs a founder packet or a cited durable authorisation first. The parts that only add strict checks may proceed independently. IMPLEMENTED requires the PRs in "PR sequence" to be merged; VERIFIED only after the hosted real-Chrome run (PR I1/I2) passes on the exact head. Until that run passes, every browser behaviour below is NOT_VERIFIED.
+Status: ACCEPTED for exactly one point, the offscreen `new Worker("/pyWorker.js")` allowance of decisions 5 and 10 (Option A), by the founder decision recorded 2026-12-04 in `../FOUNDER-DECISIONS-2026-12-04.md` row D1 (see "Founder decision 2026-12-04" below). Every other decision stays PROPOSED until the PR that implements it merges. IMPLEMENTED for the PR G scope (offscreen wiring, the offscreen allowance, `check-built` identity) means "merged", and VERIFIED only after the hosted real-Chrome run (PR I1/I2) passes on the exact head. Until that run passes, every browser behaviour below is NOT_VERIFIED, and this ADR does NOT claim that Python analysis works: nothing sends a Python request yet (PR H owns the routing).
 
 Evidence labels (per `../DOC-CONVENTIONS.md`): **Implemented** (in the repository at `origin/main` `8c61c0f` (includes PR #135), read in this PR), **Verified** (observed, with the source named), **Proposed** (design, not built), **NOT_VERIFIED** (needs a build or browser run that has not happened), **NOT_RUN** (a measurement nobody has attempted). These sit alongside the result vocabulary PASS / FAIL / BLOCKED / NOT_RUN / DEFERRED / WAIVED / NOT_VERIFIED and never replace it.
 
-Authority: ADR-0002 decision 4 (analysis in an offscreen document, reason `WORKERS`, hosting a bounded worker), ADR-0003 and its engine-selection addendum (Pyright 1.1.415 built from source), founder packet B row B1 (`../FOUNDER-DECISIONS-2026-12-03b.md`) and packet C rows C1 and C4 (`../FOUNDER-DECISIONS-2026-12-03c.md`; C4 lists "real-browser Worker integration", "MV3 CSP" and "analyzer network isolation" as continued scope). Decision level: mixed. The delivery model, strict lint profiles and handler wiring are routine architecture (Level 1). The offscreen `new Worker` allowance is NOT routine: it is an OPEN Level 2 question ("Decision delegation").
+Authority: ADR-0002 decision 4 (analysis in an offscreen document, reason `WORKERS`, hosting a bounded worker), ADR-0003 and its engine-selection addendum (Pyright 1.1.415 built from source), founder packet B row B1 (`../FOUNDER-DECISIONS-2026-12-03b.md`) and packet C rows C1 and C4 (`../FOUNDER-DECISIONS-2026-12-03c.md`; C4 lists "real-browser Worker integration", "MV3 CSP" and "analyzer network isolation" as continued scope). Decision level: mixed. The delivery model, strict lint profiles and handler wiring are routine architecture (Level 1). The offscreen `new Worker` allowance was NOT routine: it was a Level 2 question, decided by the founder on 2026-12-04 (Option A, "Decision delegation").
+
+## Founder decision 2026-12-04 (Option A, recorded)
+
+The founder approved ADR-0010 Option A: authorise exactly ONE identity-bound Python dedicated-worker construction site in the existing offscreen document, `new Worker("/pyWorker.js")` (decisions 5 and 10). It is not a general weakening. It keeps: the exact construction-site and argument validation; exactly one approved shape; separate offscreen, worker, engine and typeshed lint profiles; artifact hash identity; strict reachability boundaries; no arbitrary Worker URLs; no remote code; no additional construction sites; no network; no new manifest permissions; the existing CSP; and the negative-control and mutation tests. Python routing stays OFF until the real-browser verification (PR I2) passes.
+
+Source: `../FOUNDER-DECISIONS-2026-12-04.md` row D1, the durable repository record of this decision (a faithful summary relayed by the campaign coordinator; no founder message is stored in the repository).
+
+What this PR (PR G, CIB-29) implements, and what is still NOT_VERIFIED:
+- Implemented in PR G: `entrypoints/offscreen/main.ts` builds `createPyAnalyzer` with `createWorker: () => new Worker("/pyWorker.js")` and `timeoutMs: PY_JOB_TIMEOUT_MS` (100 000 ms, `pyWorkerFiles.ts`) and injects it into the handler; the offscreen lint profile recognises that exact shape (`offscreen-py-worker-construct`, expected count 1) and honours it only against a verified `pyWorker.js`; `check-built` verifies `pyWorker.js` first, then lints the offscreen chunk and requires exactly one site; the reachability test is split (see decision 5).
+- The worker is created lazily by the runner on the first `python` request that reaches the offscreen handler (the runner calls `createWorker` only inside `run`), is terminated by `cancel` and by the job deadline, and is reclaimed when the document closes (no idle timer, decision 7). The service worker sends no Python request (no routing, no `PY_ANALYZER`: PR H), so in the shipped build no worker is created today. This is "off" by absence of routing, not by a dead branch: a constant-guarded factory would be tree-shaken and the built chunk would hold zero sites.
+- NOT_VERIFIED (no browser run; PR I2): that the default MV3 CSP lets the worker script load from `chrome-extension://<id>/pyWorker.js`; that `importScripts` of the two packaged files works; that the minified production chunk keeps the exact shape (CI `check-built` is the evidence of record, read from its log, not a local build); cancel latency; engine reload cost; `crossOriginIsolated` / `SharedArrayBuffer` in the worker.
+- No network containment is claimed. The default extension CSP does not restrict the worker's network access (no `connect-src`, and `lintManifest` bans a `content_security_policy` key). "No network from the worker" rests on the lint profiles and, later, e2e observation (PR I2, NOT_RUN). The offscreen allowance narrows a ban on a live capability; it does not make the capability contained.
+- The hosted `chrome-e2e` minimal observation ("the worker constructs and loads with zero CSP violations") is NOT part of this PR: triggering a Python job needs harness and routing changes that PR H and PR I2 own. NOT_RUN.
 
 ## Context
 
@@ -26,7 +39,7 @@ Differences between the approved design and the repository (corrections the auth
 6. Founder packet B row B1 names Pyright 1.1.414; the engine actually built is 1.1.415, chosen by the ADR-0003 addendum "Decision (2026-12-03): Option A" (1.1.414 has no browser build). ADR-0010 cites that addendum, not B1, for the version.
 7. The "global rule against committing build output" is an engineering rule of the author's standing contract, not a sentence in a file of this repository that was found; the repository's own record is ADR-0003 addendum "Open (DEFERRED ...): vendoring". It is used below as a reason, labelled accordingly.
 
-## Decision (Proposed; each point NOT_VERIFIED in a browser)
+## Decision (Proposed, except the one allowance accepted on 2026-12-04; each point NOT_VERIFIED in a browser)
 
 ### 1. The Python worker is a classic dedicated worker built from a WXT unlisted script
 `entrypoints/pyWorker.ts` builds to `pyWorker.js` (an unlisted script, the same mechanism as `lazy.ts`, ADR-0009). It runs `importScripts("/pyright/codebaxEngine.js", "/pyright/typeshed-stdlib.js")` exactly once, with literal string arguments, and then calls `startPyWorker`, which wires `runPyWorkerRequest` to `onmessage`. `importScripts` of packaged same-origin files is the only way the engine (an IIFE self-library, see rejected alternatives) enters the worker; it is not network access, and the pyWorker lint profile (decision 5) allows exactly that one call.
@@ -50,12 +63,12 @@ No `content_security_policy` key (the top-level allowlist in `lintManifest` stil
 
 | Profile | File | Rules (all Proposed) |
 |---|---|---|
-| offscreen (OPEN Level 2, see decision 10) | offscreen chunk | Existing compiler exemption ids, plus `offscreen-py-worker-construct`, count exactly 1: a `NewExpression` whose callee is the bare identifier `Worker`, with exactly one argument, the string literal or substitution-free template `"/pyWorker.js"`; no declaration binding named `Worker`. Every other `Worker` identifier, string or member stays an error, including `globalThis.Worker`, `typeof Worker`, aliases, options objects and `new URL` forms. Honoured only when `check-built` confirms `pyWorker.js` exists, is covered, and passes its own profile. |
+| offscreen (Option A approved 2026-12-04, Implemented in PR G; decision 10) | offscreen chunk | Existing compiler exemption ids, plus `offscreen-py-worker-construct`, count exactly 1: a `NewExpression` whose callee is the bare identifier `Worker`, with exactly one argument, the string literal or substitution-free template `"/pyWorker.js"`; no declaration binding named `Worker`. Every other `Worker` identifier, string or member stays an error, including `globalThis.Worker`, `typeof Worker`, aliases, options objects and `new URL` forms. Honoured only when `check-built` confirms `pyWorker.js` exists, is covered, and passes its own profile. As implemented (PR G): the shape is derived from `PY_WORKER_FILE`; every other `Worker` identifier is its own unexempted finding, which also covers a shadowing declaration; a `with` statement is a finding in this profile (it could redirect the name; the pinned compiler has none); the build requires the count to be exactly 1 whether or not `pyWorker.js` verifies. "Located in the expected module" is pinned by a source test (`py-worker-site.test.ts`: the only `Worker` reference in `entrypoints/` and `src/` is the construction in `entrypoints/offscreen/main.ts`); a minified chunk carries no module identity, so the built check is by profile, shape and count. |
 | pyWorker | `pyWorker.js` | Full ban list, plus exactly one `importScripts` whose arguments are the two pinned literals in order; no static `import`, no `import()`, no compiler exemption markers. |
 | engine | `pyright/codebaxEngine.js` | sha256 and size equal the lock; the existing AST scan; two sets. HARD ZERO SET: `Worker`, `SharedWorker`, `eval`, any `Function` construction other than the one enumerated rspack global helper below, `WebAssembly`, any static or dynamic `import`, and the network names `fetch`, `XMLHttpRequest`, `WebSocket`, `WebTransport`, `EventSource`, `sendBeacon`, `RTCPeerConnection`, `BroadcastChannel`, `importScripts`, `Image`, `serviceWorker`. `reviewedFindings` can NEVER relax the zero set: a lock entry naming a zero-set finding is itself a FAIL. ENUMERATED SHA-BOUND EXCEPTIONS, the only findings `reviewedFindings` may list: (1) the rspack `Function("return this")` global helper, 1 occurrence; (2) the 5 `unicode-escape` findings; (3) the 2 `timer-variable` findings (the `process/browser` shim `setTimeout(fn, 0)`). The finding multiset must equal the enumerated entries exactly, each with a justification, bound to the engine sha256. |
 | typeshed | `pyright/typeshed-stdlib.js` | Treated as data: sha256 equals the lock; parses to exactly one statement `self.codebaxTypeshedStdlib = {string: string, ...}`. |
 
-`uncoveredScriptFiles` covers exactly `pyWorker.js`, `pyright/codebaxEngine.js` and `pyright/typeshed-stdlib.js` as the new script files; anything else still fails. Boundaries: `NETWORK_BAN_ZONE` adds `entrypoints/pyWorker.ts` (it is not added to `ANALYZER_ZONE`, so it gains no `typescript` allowance). A reachability test asserts the offscreen entry cannot reach `workerSide`, `navAdapter`, `indexSnapshot`, `vfs` or `workerEntry`.
+`uncoveredScriptFiles` covers exactly `pyWorker.js`, `pyright/codebaxEngine.js` and `pyright/typeshed-stdlib.js` as the new script files; anything else still fails. Boundaries: `NETWORK_BAN_ZONE` adds `entrypoints/pyWorker.ts` (it is not added to `ANALYZER_ZONE`, so it gains no `typescript` allowance). A reachability test asserts the offscreen entry cannot reach `workerSide`, `navAdapter`, `indexSnapshot`, `vfs` or `workerEntry` (PR G split it: the offscreen entry may now reach `driver.ts` and `workerRunner.ts`, because it builds the driver; the offscreen handler still may reach neither).
 
 Each profile has its own `ExemptionId` set with exact counts; ids are not shared across profiles. Required mutants: an `importScripts` placed in the offscreen chunk must fail, and a `new Worker` placed in `pyWorker.js` must fail. Required mutants for the `Worker` shape: a shadowed or redeclared `Worker`, a folded-string `new Worker(x)`, `globalThis.Worker`, a second construction of the same shape (count 2), and each of the other forms in the offscreen row.
 
@@ -71,7 +84,7 @@ What this is and is not: the offscreen allowance narrows the ADR-0002 `Worker` b
 ### 7. Handler, cancellation, timeouts, network
 - The offscreen handler has (Implemented in PR F, #135) an async Python branch injected as `python?: Pick<PyAnalyzer, "analyze" | "cancel">`; absent, a Python job is answered `unsupported-language` (fail closed).
 - `cancel` is `worker.terminate()` through the runner (already how `driver.ts` works). No cooperative cancellation protocol and no SharedArrayBuffer cancellation. The founder budget is cancel acknowledged within 250 ms (packet A row 9); the device measurement is NOT_RUN.
-- `PY_JOB_TIMEOUT_MS = 100_000` (Proposed; chosen to sit inside the existing driver deadline mechanism and to stay below the service-worker request timeout; PR G (which supplies the timeout) must verify against the actual client timeout and record it).
+- `PY_JOB_TIMEOUT_MS = 100_000` (Proposed; chosen to sit inside the existing driver deadline mechanism and to stay below the service-worker request timeout; PR G supplies the timeout, `PY_JOB_TIMEOUT_MS` in `pyWorkerFiles.ts`. Checked by reading: the client default is `DEFAULTS.timeoutMs` = 120 000 ms (`analyzer/client.ts`) and production does not override it (`swWiring.ts` takes `clientOptions` "for tests"), so 100 000 < 120 000 and the driver deadline fires first. NOT_VERIFIED on a device).
 - The worker spawns lazily on the first Python job and dies when the offscreen document closes. No idle timers and no runner `release()` (rejected below).
 - No `fetch` in the offscreen document or the worker. The snapshot comes from the service worker over the existing port, the same as for TypeScript.
 
@@ -94,19 +107,21 @@ What this is and is not: the offscreen allowance narrows the ADR-0002 `Worker` b
 | Worker created from the service worker | MV3 service workers cannot create a `Worker`; a sandbox page needs a manifest `sandbox` key, which the manifest lint bans. |
 | Idle timers or a runner `release()` | More lifecycle state in an already fragile lifecycle (ADR-0002 V2); document close already reclaims. Revisit only on measured evidence. |
 
-### 10. Decision delegation (OPEN, Level 2 question)
+### 10. Decision delegation (RESOLVED 2026-12-04: Option A approved)
+The text below is the question as put to the founder, kept as the record; the outcome is "Founder decision 2026-12-04" above.
+
 The worker capability itself is already authorised: ADR-0002 decision 4 (reason `WORKERS`) and founder decisions B1 and C4 ("real-browser Worker integration"). What is not authorised is the lint change. The `offscreen-py-worker-construct` allowance narrows the ADR-0002 `Worker` ban by one identity-bound shape and permits a LIVE capability (existing exemptions are inert-data shapes of the pinned compiler). Founder decisions C1 and C4 reserve changes to gate and security criteria to the founder. Whether this narrowing is such a change is therefore an OPEN Level 2 question, not a Level 1 routine decision, and this ADR does not claim it is "not a criteria change".
 
-Consequences:
-- ADR-0010 does not become ACCEPTED on an independent reviewer PASS; it needs a founder packet (one options packet) or a cited durable authorisation first.
-- PR E's offscreen-profile part, PR G, and the PRs that depend on them (H, I2) WAIT on that packet or authorisation.
+Consequences (as they stood before the decision; PR E's offscreen part and PR G are now released and implemented in PR G):
+- ADR-0010 did not become ACCEPTED on an independent reviewer PASS; it needed a founder packet (one options packet) or a cited durable authorisation first. Option A is now accepted for this one point only.
+- PR E's offscreen-profile part, PR G, and the PRs that depend on them (H, I2) waited on that packet or authorisation.
 - Separable work that only adds STRICT checks does not wait: the pyWorker profile, the engine profile with its hard zero set, the typeshed profile, the lock (PR D) and the build hook with `check-built` reporting, and PRs B, C, F, I1.
 - C1 conditions still apply to every implementing PR: mutants, negative controls, independent exact-head review, actual build inspection and browser CSP verification before merge.
 
 Alternatives for the founder:
 | Option | Description | Cost and consequence |
 |---|---|---|
-| A (current design) | One identity-bound `new Worker("/pyWorker.js")` shape in the existing offscreen chunk. | Smallest change; narrows the `Worker` ban in the TypeScript chunk's profile. Needs the packet above. |
+| A (current design) APPROVED 2026-12-04 | One identity-bound `new Worker("/pyWorker.js")` shape in the existing offscreen chunk. | Smallest change; narrows the `Worker` ban in the TypeScript chunk's profile. |
 | B | A separate Python host offscreen document and entrypoint with its own lint profile; the TypeScript offscreen chunk keeps the unmodified `Worker` ban. | Larger change. `chrome.offscreen` allows ONE document at a time, so the lifecycle must serialize the TypeScript and Python documents (close one before creating the other, with a lease or queue across the service worker). Reclamation and orphan handling in `offscreenLifecycle.ts` would need extension; NOT_VERIFIED. |
 | C | Defer in-browser Python execution. | No lint change, no Python analysis in the product until decided; the verification items stay NOT_RUN. |
 
@@ -162,7 +177,7 @@ flowchart TD
   H["H: SW routing + analyzer key"]
   I1["I1: chrome-e2e py-engine job"]
   I2["I2: chrome-e2e Python fixture"]
-  FP{{"founder packet (open)"}}
+  FP{{"founder decision 2026-12-04: Option A"}}
   A --> B
   A --> C
   B --> D
@@ -172,14 +187,14 @@ flowchart TD
   E --> G
   F --> G
   E --> I1
-  FP -.->|"waits"| G
+  FP -.->|"released"| G
   G --> H
   G --> I2
   H --> I2
   I1 --> I2
 ```
 
-Text description: A precedes everything; B and C are independent of each other; D needs B's result; E needs C and D; F follows E; G needs E and F and WAITS on the open founder packet (decision 10), as do H and I2 through G. I1 depends only on E. I2 depends on G, H and I1. The strict-only work (pyWorker, engine and typeshed profiles, lock, build hook) does not wait. The edges are the intended merge order, not a claim that each is technically blocking.
+Text description: A precedes everything; B and C are independent of each other; D needs B's result; E needs C and D; F follows E; G needs E and F and was released by the founder decision of 2026-12-04 (decision 10); H and I2 follow G. I1 depends only on E. I2 depends on G, H and I1. The strict-only work (pyWorker, engine and typeshed profiles, lock, build hook) does not wait. The edges are the intended merge order, not a claim that each is technically blocking.
 
 ## PR sequence
 
@@ -189,9 +204,9 @@ Text description: A precedes everything; B and C are independent of each other; 
 | B | Overlay build: record the PR #133 result (`globalThis: true` did not remove the helper) and any rebuild and new hashes | A | Proposed |
 | C | `workerEntry` / `startPyWorker` (worker-side wiring, unit tested) | A | Implemented (merged as #134); browser behaviour NOT_VERIFIED |
 | D | `py-engine.lock.json`, engine and typeshed scan, `reviewedFindings` | B | Proposed |
-| E | `entrypoints/pyWorker.ts`, per-file lint profiles, build copy hook, `check-built` INCLUDED / NOT_INCLUDED / FAIL. The offscreen-profile part (the allowance) WAITS on the founder packet; the pyWorker, engine and typeshed profiles and the hook do not | C, D (offscreen part: founder packet) | Proposed |
+| E | `entrypoints/pyWorker.ts`, per-file lint profiles, build copy hook, `check-built` INCLUDED / NOT_INCLUDED / FAIL. The offscreen-profile part (the allowance) was released by the founder decision of 2026-12-04 and is implemented in PR G; the pyWorker, engine and typeshed profiles and the hook did not wait | C, D | Implemented except the offscreen allowance (PR G) |
 | F | Offscreen handler Python branch (`python?: Pick<PyAnalyzer, "analyze" \| "cancel">`) | E | Implemented (merged as #135); browser behaviour NOT_VERIFIED |
-| G | `main.ts` wiring (`createPyAnalyzer`, `new Worker("/pyWorker.js")`), `offscreen-py-worker-construct` allowance, reachability tests | E, F, founder packet (WAITS) | Proposed |
+| G | `main.ts` wiring (`createPyAnalyzer`, `new Worker("/pyWorker.js")`), `offscreen-py-worker-construct` allowance, reachability tests | E, F, founder decision 2026-12-04 | This PR (CIB-29 PR G), Implemented at merge; browser behaviour NOT_VERIFIED |
 | H | Service worker routing, `PY_ANALYZER` (hash-bearing version; `PY_OVERLAY_ENGINE` in `workerSide.ts` is the bare `1.1.415`, reconcile here), `PY_OPTIONS_TAG`, a Python config set for `configFingerprint` and `snapshotKeyFor` (both TypeScript-specific today), shard-key tests | G (merge after G; WAITS transitively) | Proposed |
 | I1 | `chrome-e2e`: py-engine build job, `CODEBAX_REQUIRE_PY_ENGINE=1` build | E | Proposed |
 | I2 | `chrome-e2e`: Python fixture and the assertions in decision 11 | G, H, I1 (WAITS transitively) | Proposed |
@@ -205,7 +220,7 @@ Text description: A precedes everything; B and C are independent of each other; 
 | The rspack `Function("return this")` helper is inert (setting `globalThis: true` did not remove it, PR #133) | Enumerated sha-bound exception, NOT_VERIFIED until e2e |
 | `SharedArrayBuffer` / `Atomics` code is unreachable in a non-isolated worker | NOT_VERIFIED (evidence from e2e, not proof) |
 | The 5 `unicode-escape` findings are inert | Proposed; recorded per item in PR D, NOT_VERIFIED until then |
-| The `offscreen-py-worker-construct` allowance cannot be satisfied by any other shape (mutants and negative controls) | Proposed, required by C1 in PR E/G |
+| The `offscreen-py-worker-construct` allowance cannot be satisfied by any other shape (mutants and negative controls) | Implemented in PR G (shape and honouring tests with mutants, non-vacuity controls); not a security boundary |
 | The lint is heuristic (computed names, aliasing); it is defence in depth, not a boundary | Verified limit (ADR-0002 addendum) |
 | The CSP gives NO network containment: no `connect-src` is set, the default MV3 CSP includes `'wasm-unsafe-eval'`, and `lintManifest` bans a `content_security_policy` key so a `connect-src` could not be added. "No network from the worker" rests on lint and e2e observation only | Verified from manifest policy (ADR-0002 addendum); the observation is NOT_RUN until I2 |
 | `NOT_INCLUDED` is never PASS, but nothing enforces it: `main` has no branch protection and the engine gates run only in `chrome-e2e` (path-filtered, not required) | Verified process gap; a required check is a follow-up |
@@ -220,7 +235,8 @@ Text description: A precedes everything; B and C are independent of each other; 
 | Memory budgets (30 MiB idle, 512 MiB build tier, 30 s reclamation) | NOT_RUN |
 | Native versus browser parity and Gate B accuracy | NOT_RUN |
 | Licence of bundled dependencies in the engine and typeshed | NOT_RUN, blocks release |
-| The lint allowance changes a gate criterion | OPEN Level 2 question (decision 10): needs a founder packet or cited authorisation before ACCEPTED, E (offscreen part), G, H, I2 |
+| The lint allowance changes a gate criterion | Resolved by the founder decision of 2026-12-04 (Option A, one shape); recorded in `../FOUNDER-DECISIONS-2026-12-04.md` row D1 |
+| The minified production chunk keeps the exact `new Worker("/pyWorker.js")` shape | NOT_VERIFIED locally (no local build was run); `check-built` in hosted CI is the evidence, and a different shape fails the build |
 
 ## Not changed by this ADR
-No code, manifest, workflow or lint change. ADR-0002 decision 4 and ADR-0003's PROVISIONAL engine status are unchanged; the pointers added to their addenda only reference this ADR.
+The PR that added this ADR changed no code, manifest, workflow or lint. PR G (this update) changes the offscreen entry, the offscreen lint profile, `check-built` and tests only: no manifest, permission, CSP, `web_accessible_resources`, workflow, service-worker or analysis-key change. ADR-0002 decision 4 and ADR-0003's PROVISIONAL engine status are unchanged; the pointers added to their addenda only reference this ADR.

@@ -28,7 +28,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { classify, type Finding, OFFSCREEN_PROFILE } from "./offscreenAstLint.ts";
+import { classify, type Finding, type LintProfile, OFFSCREEN_PROFILE } from "./offscreenAstLint.ts";
+
+/**
+ * The engine is scanned with the offscreen classifier's compiler shapes but WITHOUT the offscreen document's one `new Worker("/pyWorker.js")`
+ * allowance (ADR-0010 decision 5: `Worker` is in the engine's hard zero set, whatever its shape). Stated explicitly so the zero set does
+ * not depend on `classifyFinding` falling through for an exempted finding.
+ */
+export const ENGINE_PROFILE: LintProfile = { ...OFFSCREEN_PROFILE, workerConstructShape: false };
 
 export const ENGINE_FILE = "codebaxEngine.js";
 export const TYPESHED_FILE = "typeshed-stdlib.js";
@@ -202,7 +209,7 @@ export function scanEngine(src: string): EngineScan {
   while (stack.length > 0) {
     const node = stack.pop() as ts.Node;
     const found: Finding[] = [];
-    classify(node, found, markers, "", OFFSCREEN_PROFILE);
+    classify(node, found, markers, "", ENGINE_PROFILE);
     for (const f of found) classifyFinding(node, f, observed, bad, () => helperSites++);
     classifyExtras(node, observed, bad);
     ts.forEachChild(node, (c) => {
