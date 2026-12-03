@@ -3,8 +3,9 @@
 ;;   sandbox-exec -D HOME_DIR=<HOME> -D NODE_PREFIX=<node install dir> -D TOOL_DIR=<repo>/tools/pyright-browser \
 ;;     -D SCRATCH=<new scratch dir> -D OUT=<repo>/tools/pyright-browser/out -f sandbox.sb node src/build.ts --run --audit ...
 ;; Policy: everything allowed by default (system libraries, network for git clone and npm ci), then
-;;   - file contents and directory listings under the user's home are DENIED (stat only is allowed) except node's install dir, the tool dir (read-only) and the scratch and out dirs;
+;;   - file contents and directory listings under the user's home are DENIED (metadata, that is names via stat, is readable everywhere; the top level of the home directory is also listable) except node's install dir, the tool dir (read-only) and the scratch and out dirs;
 ;;   - writes anywhere are DENIED except scratch, out and the null/tty devices.
+;; (allow default) also leaves unix-domain sockets, process and mach services open (residual: a local socket service is reachable).
 ;; Later rules win. Network is NOT restricted (limitation: cannot host-filter github.com and the npm registry with this profile).
 (version 1)
 (allow default)
