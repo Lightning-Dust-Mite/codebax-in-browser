@@ -13,6 +13,8 @@ export interface ImportSites {
   readonly dynamic: readonly { readonly at: number; readonly paren: number }[];
   /** Index of each `import` at a statement start followed (after trivia) by an identifier, `{`, `*` or a quote: a static import. */
   readonly static: readonly number[];
+  /** Index of each `export` at a statement start followed (after trivia) by `{`, `*` or an identifier: an export or re-export statement. */
+  readonly exports: readonly number[];
 }
 
 // ECMAScript WhiteSpace and LineTerminator code points.
@@ -29,13 +31,17 @@ const isWhitespace = (c: number): boolean =>
   c === 0x205f ||
   c === 0x3000 ||
   c === 0xfeff;
+// Identifier characters: ASCII word characters and `$`, and any non-ASCII code point that is NOT ECMAScript WhiteSpace or a
+// LineTerminator. Conservative on purpose (not the full ID_Start/ID_Continue tables), but it must use the SAME whitespace
+// definition as the trivia skipping: treating NBSP, U+FEFF, U+3000, U+2028 and friends as identifier characters would make
+// `import` + NBSP + `(u)` or U+2028 + `import(u)` look like a longer word and hide a real import.
 const isIdentChar = (c: number): boolean =>
   (c >= 0x30 && c <= 0x39) ||
   (c >= 0x41 && c <= 0x5a) ||
   (c >= 0x61 && c <= 0x7a) ||
   c === 0x5f ||
   c === 0x24 ||
-  c > 0x7f;
+  (c > 0x7f && !isWhitespace(c) && !isLineTerminator(c));
 
 /** Smallest element of the sorted array that is >= `from`, or -1. */
 function nextAtOrAfter(sorted: readonly number[], from: number): number {
@@ -109,24 +115,31 @@ export function scanImports(src: string): ImportSites {
 
   const dynamic: { at: number; paren: number }[] = [];
   const staticImports: number[] = [];
-  let pos = 0;
-  for (;;) {
-    const at = src.indexOf("import", pos);
-    if (at < 0) break;
-    pos = at + 6;
-    if (at > 0 && (isIdentChar(src.charCodeAt(at - 1)) || src.charCodeAt(at - 1) === 0x2e)) continue; // `reimport`, `x.import`
-    if (isIdentChar(src.charCodeAt(at + 6))) continue; // `imports`, `importScripts`
-    const j = skipTrivia(at + 6);
-    if (j >= n) continue;
+  const exportStatements: number[] = [];
+  /** Visits each standalone occurrence of `word` (not `x.word`, not part of a longer identifier) with the first non-trivia index after it. */
+  const eachWord = (word: string, visit: (at: number, next: number) => void): void => {
+    let pos = 0;
+    for (;;) {
+      const at = src.indexOf(word, pos);
+      if (at < 0) return;
+      pos = at + word.length;
+      if (at > 0 && (isIdentChar(src.charCodeAt(at - 1)) || src.charCodeAt(at - 1) === 0x2e)) continue; // `reimport`, `x.import`
+      if (isIdentChar(src.charCodeAt(at + word.length))) continue; // `imports`, `importScripts`
+      const j = skipTrivia(at + word.length);
+      if (j < n) visit(at, j);
+    }
+  };
+  const startsOperand = (c: number): boolean => isIdentChar(c) || c === 0x7b || c === 0x2a;
+  eachWord("import", (at, j) => {
     const c = src.charCodeAt(j);
     if (c === 0x28) dynamic.push({ at, paren: j });
     else if (c === 0x2e)
-      continue; // import.meta
-    else if (
-      (isIdentChar(c) || c === 0x7b || c === 0x2a || c === 0x22 || c === 0x27 || c === 0x60) &&
-      atStatementStart(at)
-    )
+      return; // import.meta
+    else if ((startsOperand(c) || c === 0x22 || c === 0x27 || c === 0x60) && atStatementStart(at))
       staticImports.push(at);
-  }
-  return { dynamic, static: staticImports };
+  });
+  eachWord("export", (at, j) => {
+    if (startsOperand(src.charCodeAt(j)) && atStatementStart(at)) exportStatements.push(at);
+  });
+  return { dynamic, static: staticImports, exports: exportStatements };
 }

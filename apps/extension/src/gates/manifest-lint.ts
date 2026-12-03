@@ -271,6 +271,8 @@ export function lintChunk(src: string): string[] {
   if (imports.dynamic.length > 0) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
   if (imports.static.length > 0)
     errors.push("lazy chunk must not contain a static import statement (self-contained: ADR-0009)");
+  if (imports.exports.length > 0)
+    errors.push("lazy chunk must not contain an export or re-export statement (self-contained: ADR-0009)");
   for (const url of urlsIn(raw))
     if (!CHUNK_URL_ALLOWLIST.includes(url)) errors.push(`lazy chunk must not contain the URL ${url}`);
   if (CREDENTIAL_LIKE.test(raw)) errors.push("lazy chunk must not contain credential-like content");
