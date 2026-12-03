@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gzip } from "../../tests/support/tarWriter";
+import { codeloadUrl } from "../fetcher";
 import { isAllowlisted } from "./allowlist";
 import { gunzipBounded } from "./gunzip";
 import { identityMatchesKey, isValidIdentity, makeSnapshotIdentity, rootMatchesSha } from "./identity";
@@ -75,6 +76,17 @@ describe("identity", () => {
       { repoId: 1, sha: SHA, owner: "o", repo: ".." },
     ])
       expect(makeSnapshotIdentity(bad)).toBeNull();
+  });
+  it("agrees with the fetcher's codeloadUrl on what a valid owner, repo and SHA are (the regexes are restated, not imported)", () => {
+    const owners = ["o", "octo-cat", "-x", "x-", "a".repeat(40), "o/../x", "", "o_o"];
+    const repos = ["r", "r.js", ".", "..", "a b", "r".repeat(101), "", "r_x-y.z"];
+    const shas = [SHA, SHA.toUpperCase(), SHA.slice(1), `${SHA}0`, ""];
+    for (const owner of owners)
+      for (const repo of repos)
+        for (const sha of shas)
+          expect(makeSnapshotIdentity({ repoId: 1, sha, owner, repo }) !== null).toBe(
+            codeloadUrl(owner, repo, sha) !== null,
+          );
   });
   it("re-validates a hand-built identity and matches only the same host, repo id and commit", () => {
     const id = makeSnapshotIdentity({ repoId: 1, sha: SHA, owner: "o", repo: "r" });
