@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AnalysisJob, AnalysisReply } from "./analyzer/swAnalysis";
 import type { ApiResult, GithubApi, Head } from "./refResolver";
 import type { Coverage, LoadOutcome } from "./snapshotLoader";
 import { handleMessage, type SwDeps } from "./swHandler";
@@ -6,7 +7,7 @@ import { handleMessage, type SwDeps } from "./swHandler";
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const ID = "ext-id";
-const PAGE = "https://github.com/o/r/blob/main/src/x.py";
+const PAGE = "https://github.com/o/r/blob/main/src/x.ts";
 const sender = (url = PAGE) => ({ id: ID, url, frameId: 0, tab: {} });
 const msg = (href = PAGE) => ({ kind: "defShard", href });
 const coverage: Coverage = {
@@ -40,9 +41,21 @@ function api(f: Fake = {}): GithubApi {
   };
 }
 
-function deps(f: Fake = {}, load?: SwDeps["load"]): SwDeps & { loads: string[] } {
+const analysed: AnalysisReply = { status: "complete", indexed: 2, skipped: 0, cached: true };
+
+function deps(
+  f: Fake = {},
+  load?: SwDeps["load"],
+  reply: AnalysisReply = analysed,
+): SwDeps & { loads: string[]; jobs: AnalysisJob[] } {
   const loads: string[] = [];
+  const jobs: AnalysisJob[] = [];
   return {
+    jobs,
+    analyze: async (job) => {
+      jobs.push(job);
+      return reply;
+    },
     createApi: () => api(f),
     load:
       load ??
@@ -61,18 +74,70 @@ describe("handleMessage", () => {
     const r = await handleMessage(d, msg(), sender());
     expect(r).toEqual({
       ok: true,
-      identity: { repoId: 42, sha: SHA_A, path: "src/x.py", branch: "main" },
+      identity: { repoId: 42, sha: SHA_A, path: "src/x.ts", branch: "main" },
       coverage: replied,
+      analysis: analysed,
     });
     expect(d.loads).toEqual([`o/r@${SHA_A}#42`]);
   });
 
+  it("hands the analyzer the verified identity, the language and the loader's files and coverage", async () => {
+    const files = new Map([["src/x.ts", Uint8Array.of(1)]]);
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => ({ ok: true, files, coverage }));
+    await handleMessage(d, msg(), sender());
+    expect(d.jobs).toHaveLength(1);
+    expect(d.jobs[0]).toMatchObject({
+      identity: { repoId: 42, sha: SHA_A, owner: "o", repo: "r" },
+      language: "typescript",
+    });
+    expect(d.jobs[0]?.files).toBe(files);
+    expect(d.jobs[0]?.coverage).toBe(coverage);
+  });
+
+  it("chooses javascript for a .js file", async () => {
+    const href = "https://github.com/o/r/blob/main/src/x.mjs";
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    await handleMessage(d, msg(href), sender(href));
+    expect(d.jobs[0]?.language).toBe("javascript");
+  });
+
+  it.each(["src/x.py", "src/x.pyi", "README.md"])(
+    "answers unavailable/unsupported-language for %s without downloading or analyzing",
+    async (file) => {
+      const href = `https://github.com/o/r/blob/main/${file}`;
+      const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
+      expect(await handleMessage(d, msg(href), sender(href))).toEqual({
+        ok: true,
+        identity: { repoId: 42, sha: SHA_A, path: file, branch: "main" },
+        analysis: { status: "unavailable", reason: "unsupported-language" },
+      });
+      expect(d.loads).toEqual([]);
+      expect(d.jobs).toEqual([]);
+    },
+  );
+
+  it("passes an unavailable or partial analysis through next to the coverage, never as a success", async () => {
+    for (const reply of [
+      { status: "unavailable", reason: "busy" },
+      { status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0 },
+    ] as AnalysisReply[]) {
+      const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, undefined, reply);
+      expect(await handleMessage(d, msg(), sender())).toMatchObject({ ok: true, analysis: reply, coverage: replied });
+    }
+  });
+
+  it("does not analyze after a failed load", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async () => ({ ok: false, reason: "too-large" }));
+    await handleMessage(d, msg(), sender());
+    expect(d.jobs).toEqual([]);
+  });
+
   it("accepts a URL-claimed sha only when the repository says it is a commit", async () => {
-    const href = `https://github.com/o/r/blob/${SHA_B}/a.py`;
+    const href = `https://github.com/o/r/blob/${SHA_B}/a.ts`;
     const ok = deps({ commit: true });
     expect(await handleMessage(ok, msg(href), sender(href))).toMatchObject({
       ok: true,
-      identity: { sha: SHA_B, path: "a.py" },
+      identity: { sha: SHA_B, path: "a.ts" },
     });
     const no = deps({ commit: false });
     expect(await handleMessage(no, msg(href), sender(href))).toEqual({ ok: false, reason: "missing" });
@@ -80,12 +145,12 @@ describe("handleMessage", () => {
   });
 
   it("refuses a URL-claimed sha that is really a branch name, and a branch whose name does not fit the URL", async () => {
-    const href = `https://github.com/o/r/blob/${SHA_B}/a.py`;
+    const href = `https://github.com/o/r/blob/${SHA_B}/a.ts`;
     const named = deps({ commit: false, heads: [{ name: SHA_B, sha: SHA_A }] });
     expect(await handleMessage(named, msg(href), sender(href))).toEqual({ ok: false, reason: "ambiguous-ref" });
     expect(named.loads).toEqual([]);
     const other = deps({ commit: true, heads: [] });
-    const claimed = `https://github.com/o/r/blob/${SHA_A}/a.py`;
+    const claimed = `https://github.com/o/r/blob/${SHA_A}/a.ts`;
     expect(await handleMessage(other, msg(claimed), sender(claimed))).toMatchObject({
       ok: true,
       identity: { sha: SHA_A },
@@ -105,7 +170,7 @@ describe("handleMessage", () => {
 
   it("refuses a sender whose page is not on github.com even when href matches it", async () => {
     const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
-    const evil = "https://evil.example/o/r/blob/main/src/x.py";
+    const evil = "https://evil.example/o/r/blob/main/src/x.ts";
     expect(await handleMessage(d, msg(evil), sender(evil))).toEqual({ ok: false, reason: "bad-request" });
     expect(d.loads).toEqual([]);
   });
@@ -118,7 +183,7 @@ describe("handleMessage", () => {
       { kind: "defShard" },
       { ...msg(), sha: SHA_B },
       { kind: "other", href: PAGE },
-      msg("https://evil.example/o/r/blob/main/a.py"),
+      msg("https://evil.example/o/r/blob/main/a.ts"),
     ]) {
       expect(await handleMessage(d, bad, sender())).toEqual({ ok: false, reason: "bad-request" });
     }
@@ -131,7 +196,7 @@ describe("handleMessage", () => {
       { ...sender(), id: "other" },
       { ...sender(), frameId: 3 },
       { id: ID, url: PAGE, frameId: 0 },
-      sender("https://github.com/o/other/blob/main/src/x.py"),
+      sender("https://github.com/o/other/blob/main/src/x.ts"),
     ];
     for (const s of cases) expect(await handleMessage(d, msg(), s)).toEqual({ ok: false, reason: "forbidden" });
     expect(d.loads).toEqual([]);
