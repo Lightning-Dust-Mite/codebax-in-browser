@@ -11,8 +11,10 @@
 //  - target positions are range-checked and checked to lie in a snapshot file only: that the position exists in the target file's
 //    text is ENGINE-TRUSTED and NOT_VERIFIED (a wrong position can only mis-navigate inside the same snapshot).
 //  - lines are split on `\n` only (a lone `\r` is part of the line); this must match the DOM line model, NOT_VERIFIED against GitHub.
-//    A file containing a lone `\r` (a `\r` not followed by `\n`) is SKIPPED and counted (`lone-cr`): Pyright's tokenizer ends a line there,
-//    so its line numbers would disagree with this model and every later occurrence would be attributed to the wrong line.
+//    A file containing a lone `\r` (a `\r` not followed by `\n`) is NOT SERVED: the VFS counts it as skipped (`lone-cr`) and `has()` is false for
+//    it, so no engine sees it and no target position can point into it. Pyright's tokenizer ends a line at a lone `\r`
+//    (pinned checkout 1.1.415 sha 1205312, packages/pyright-internal/src/parser/tokenizer.ts:964-969), so its line numbers would
+//    disagree with this model, in that file and in any file that resolves a name into it.
 
 /** Read-only view of the repository snapshot an engine may consult. Nothing else exists for it: no disk, no network. */
 export type PySnapshotVfs = {

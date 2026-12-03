@@ -37,7 +37,6 @@ import { createPyVfs } from "./vfs";
 export type PyIndexOptions = { cancel?: CancellationToken; limits?: Partial<PyLimits> };
 
 const encoder = new TextEncoder();
-const LONE_CR = /\r(?!\n)/;
 
 type Counters = {
   indexed: number;
@@ -130,10 +129,6 @@ export function indexPySnapshot(
       const text = vfs.readText(path);
       if (text === undefined) {
         skip("not-utf8");
-        continue;
-      }
-      if (LONE_CR.test(text)) {
-        skip("lone-cr"); // engine line breaks would disagree with the `\n`-only line model (port.ts)
         continue;
       }
       let fileSteps = 0;
