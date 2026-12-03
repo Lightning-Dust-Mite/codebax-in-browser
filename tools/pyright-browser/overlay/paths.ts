@@ -4,12 +4,18 @@
 //
 // PER-PATH vs PER-SNAPSHOT. `classifyPath` and `snapshotKeyProblem` judge ONE string and know nothing about the other files. The extractor
 // (apps/extension/src/analyzer/protocol.ts `parseEntries`) also rejects a snapshot in which two paths differ only by case; that is a property of
-// the whole key set, checked by `validateSnapshotKeys`/`snapshotCollisions`, which the engine runs at creation.
+// the whole key set, checked by `validateSnapshotKeys`/`snapshotCollisions`. Nothing calls them yet: the engine PR (the next in this stack) runs
+// `validateSnapshotKeys` at engine creation.
 //
-// REPOSITORY KEYS: `snapshotKeyProblem` is a SUPERSET of the extractor's `isSafePath` (protocol.ts): everything isSafePath refuses is refused
-// here (NFC, well-formed UTF-16, no control, C1, format or bidi characters, no drive letter, no leading, empty, `.` or `..` segment, no
-// backslash, length caps in UTF-16 units and UTF-8 bytes), plus `%` (a percent form). A parity test runs a corpus through both and fails if
-// this module is ever looser. Strings isSafePath accepts and this module rejects (only `%`) are a documented functional gap.
+// REPOSITORY KEYS: `snapshotKeyProblem` accepts exactly what the extractor's `isSafePath` (protocol.ts) accepts (NFC, well-formed UTF-16, no
+// control, C1, format or bidi characters, no drive letter, no leading, empty, `.` or `..` segment, no backslash, length caps in UTF-16 units and
+// UTF-8 bytes). There is no stricter rule left; a parity test asserts equivalence over a corpus and fails if this module is ever looser OR stricter.
+//
+// PERCENT: a literal `%` is an ordinary character (`100%.py`, `a%20b.py`, `%2e%2e/x.py` are legitimate file names). Nothing decodes percent
+// sequences on the path the overlay uses: `Uri.file(path)` at the pinned Pyright commit (common/uri/uri.ts, lines ~111-125) builds the URI with
+// `URI.file(normalizeSlashes(path))`, which stores the path verbatim, and only a string that starts with `file:` goes through `URI.parse`; our
+// paths start with `/repo/`. This is verified by READING the source, not by running it; the engine PR adds a round-trip case to the isolated
+// smoke (NOT_RUN until it runs). Rejecting `%` would make one legitimate file fail analysis of the whole repository.
 //
 // PATHS: a path is accepted only if it is ALREADY normalised: `.`/`..` segments, empty segments (doubled or trailing separators) and the
 // rules above are rejected instead of normalised into something acceptable. Matching is case exact and by whole segments, never by string
@@ -32,7 +38,6 @@ export const INVALID_REASONS = [
   "too-long",
   "control-character",
   "backslash",
-  "percent",
   "lone-surrogate",
   "not-nfc",
   "format-character",
@@ -61,7 +66,6 @@ export interface Rules {
   dotSegments: boolean;
   emptySegments: boolean;
   backslash: boolean;
-  percent: boolean;
   /** C0 controls, NUL and DEL. */
   control: boolean;
   /** C1 controls U+0080 to U+009F. */
@@ -88,7 +92,6 @@ export const FULL_RULES: Readonly<Rules> = {
   dotSegments: true,
   emptySegments: true,
   backslash: true,
-  percent: true,
   control: true,
   c1Control: true,
   wellFormed: true,
@@ -144,7 +147,6 @@ export function makeClassifier(overrides: Partial<Rules> = {}): Classifier {
     if (r.control && C0.test(s)) return "control-character";
     if (r.c1Control && C1.test(s)) return "control-character";
     if (r.backslash && s.includes("\\")) return "backslash";
-    if (r.percent && s.includes("%")) return "percent";
     if (r.wellFormed && LONE_SURROGATE.test(s)) return "lone-surrogate";
     if (r.nfc && s !== s.normalize("NFC")) return "not-nfc";
     if (r.formatChars && FORMAT_CHARS.test(s)) return "format-character";
