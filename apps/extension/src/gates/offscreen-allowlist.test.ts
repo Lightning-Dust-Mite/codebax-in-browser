@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   analyzeOffscreenBundle,
+  builtOffscreenLint,
   type CompilerIdentity,
   EXPECTED_EXEMPTIONS,
-  builtOffscreenLint,
   lintOffscreenBundle,
   lockIntegrityOf,
   observeInstalledTypescript,
@@ -397,6 +397,7 @@ describe("B2: executable Function and Worker primitives", () => {
     ["bare Function string as an argument", 'g("Function")'],
     ["bare eval string as an argument", 'g("eval")'],
     ["bare fetch string as an argument", 'g("fetch")'],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture is source text containing a template substitution
     ["template-folded eval", "self[`ev${`al`}`]"],
     ["fromCharCode-built eval", "self[String.fromCharCode(101,118,97,108)]"],
     ["join-built fetch", 'self[["fe","tch"].join("")]'],
