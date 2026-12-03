@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+import { FROM_OFFSCREEN, FROM_SW, key, OFFSCREEN_URL, RUNTIME_ID, SW_URL } from "../../tests/support/analyzerPort";
+import {
+  CHANNEL,
+  LIMITS,
+  type OffscreenToSw,
+  PROTOCOL_VERSION,
+  parseOffscreenToSw,
+  parseSwToOffscreen,
+  peekId,
+  senderIsOffscreen,
+  senderIsServiceWorker,
+  wrap,
+} from "./protocol";
+
+const ID = "req-0001-abcdef";
+const bytes = (n = 3): Uint8Array => new Uint8Array(n);
+const analyze = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  channel: CHANNEL,
+  v: PROTOCOL_VERSION,
+  type: "analyze",
+  id: ID,
+  key: key(),
+  language: "typescript",
+  files: { kind: "bytes", entries: [{ path: "a.ts", bytes: bytes() }] },
+  inputComplete: true,
+  ...over,
+});
+const reply = (type: string, rest: Record<string, unknown> = {}): Record<string, unknown> => ({
+  channel: CHANNEL,
+  v: PROTOCOL_VERSION,
+  type,
+  id: ID,
+  ...rest,
+});
+const complete = {
+  status: "complete",
+  shards: [{ path: "a.ts", bytes: bytes() }],
+  coverage: { indexed: 1, skipped: 0 },
+};
+
+describe("parseSwToOffscreen accepts", () => {
+  it("a valid analyze request with bytes", () => {
+    expect(parseSwToOffscreen(analyze()).ok).toBe(true);
+  });
+  it("a valid analyze request with a reference", () => {
+    expect(parseSwToOffscreen(analyze({ files: { kind: "ref", ref: "blob-1" } })).ok).toBe(true);
+  });
+  it("a cancel", () => {
+    expect(parseSwToOffscreen(reply("cancel")).ok).toBe(true);
+  });
+  it("what wrap() produces", () => {
+    const m = wrap({ type: "cancel", id: ID });
+    expect(parseSwToOffscreen(m)).toEqual({ ok: true, value: { type: "cancel", id: ID } });
+  });
+});
+
+describe("parseSwToOffscreen negative corpus", () => {
+  const huge = new Uint8Array(LIMITS.maxTotalBytes + 1);
+  const cases: [string, unknown][] = [
+    ["null", null],
+    ["a string", "analyze"],
+    ["an array", []],
+    ["no envelope", { type: "cancel", id: ID }],
+    ["wrong channel", analyze({ channel: "other" })],
+    ["wrong version", analyze({ v: 2 })],
+    ["unknown type", reply("shutdown")],
+    ["a reply type sent the wrong way", reply("result", { verdict: complete })],
+    ["extra key on analyze", analyze({ extra: 1 })],
+    [
+      "missing inputComplete",
+      (() => {
+        const m = analyze();
+        delete m["inputComplete"];
+        return m;
+      })(),
+    ],
+    ["inputComplete as string", analyze({ inputComplete: "true" })],
+    ["inputComplete as 1", analyze({ inputComplete: 1 })],
+    ["id too short", analyze({ id: "abc" })],
+    ["id with slash", analyze({ id: "../../etc/passwd" })],
+    ["id number", analyze({ id: 12345678 })],
+    ["id too long", analyze({ id: "a".repeat(65) })],
+    ["empty language", analyze({ language: "" })],
+    ["huge language", analyze({ language: "x".repeat(LIMITS.maxLanguage + 1) })],
+    ["numeric language", analyze({ language: 7 })],
+    ["key with short sha", analyze({ key: key("abc") })],
+    ["key with extra field", analyze({ key: { ...key(), extra: 1 } })],
+    ["key host other", analyze({ key: { ...key(), host: "evil.example" } })],
+    ["key repoId NaN", analyze({ key: { ...key(), repoId: Number.NaN } })],
+    ["key as string", analyze({ key: "k" })],
+    ["files unknown kind", analyze({ files: { kind: "url", url: "https://x" } })],
+    ["files ref empty", analyze({ files: { kind: "ref", ref: "" } })],
+    ["files ref huge", analyze({ files: { kind: "ref", ref: "r".repeat(LIMITS.maxRef + 1) } })],
+    ["files bytes as plain array", analyze({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: [1, 2] }] } })],
+    [
+      "files duplicate path",
+      analyze({
+        files: {
+          kind: "bytes",
+          entries: [
+            { path: "a", bytes: bytes() },
+            { path: "a", bytes: bytes() },
+          ],
+        },
+      }),
+    ],
+    ["files empty path", analyze({ files: { kind: "bytes", entries: [{ path: "", bytes: bytes() }] } })],
+    [
+      "files path too long",
+      analyze({ files: { kind: "bytes", entries: [{ path: "p".repeat(LIMITS.maxPath + 1), bytes: bytes() }] } }),
+    ],
+    ["files over total byte cap", analyze({ files: { kind: "bytes", entries: [{ path: "a", bytes: huge }] } })],
+    [
+      "files over count cap",
+      analyze({
+        files: {
+          kind: "bytes",
+          entries: Array.from({ length: LIMITS.maxFiles + 1 }, (_, i) => ({ path: `f${i}`, bytes: bytes(0) })),
+        },
+      }),
+    ],
+    ["entry with extra key", analyze({ files: { kind: "bytes", entries: [{ path: "a", bytes: bytes(), mode: 1 }] } })],
+    [
+      "__proto__ own key on envelope",
+      JSON.parse(`{"channel":"${CHANNEL}","v":1,"type":"cancel","id":"${ID}","__proto__":{"admin":true}}`),
+    ],
+    ["__proto__ own key in key", analyze({ key: JSON.parse(`{"__proto__":{"x":1},"host":"github.com"}`) })],
+    [
+      "constructor key in files",
+      analyze({ files: JSON.parse(`{"kind":"ref","ref":"r","constructor":{"prototype":{}}}`) }),
+    ],
+    ["class instance instead of plain object", analyze({ key: new (class K {})() })],
+    ["cancel with extra key", reply("cancel", { reason: "x" })],
+  ];
+  it.each(cases)("rejects %s", (_name, msg) => {
+    expect(parseSwToOffscreen(msg).ok).toBe(false);
+  });
+  it("does not pollute Object.prototype", () => {
+    parseSwToOffscreen(
+      JSON.parse(`{"channel":"${CHANNEL}","v":1,"type":"cancel","id":"${ID}","__proto__":{"polluted":1}}`),
+    );
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+  });
+});
+
+describe("parseOffscreenToSw", () => {
+  it.each([
+    ["progress", reply("progress", { phase: "indexing" })],
+    ["cancel-ack", reply("cancel-ack")],
+    ["error", reply("error", { code: "internal" })],
+    ["complete result", reply("result", { verdict: complete })],
+    ["partial result", reply("result", { verdict: { ...complete, status: "partial", reasons: ["index-partial"] } })],
+    ["unavailable result", reply("result", { verdict: { status: "unavailable", reason: "analyzer-error" } })],
+  ])("accepts %s", (_n, msg) => {
+    const r = parseOffscreenToSw(msg);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((r.value as OffscreenToSw).id).toBe(ID);
+  });
+
+  const withVerdict = (verdict: unknown): Record<string, unknown> => reply("result", { verdict });
+  const cases: [string, unknown][] = [
+    ["no envelope", { type: "cancel-ack", id: ID }],
+    ["unknown type", reply("pong")],
+    ["request type sent the wrong way", reply("analyze")],
+    ["progress bad phase", reply("progress", { phase: "done" })],
+    ["error bad code", reply("error", { code: "oops" })],
+    ["result with no verdict", reply("result")],
+    ["verdict unknown status", withVerdict({ status: "cancelled" })],
+    ["empty success (no shards key)", withVerdict({ status: "complete", coverage: { indexed: 0, skipped: 0 } })],
+    ["complete that skipped files", withVerdict({ ...complete, coverage: { indexed: 1, skipped: 1 } })],
+    ["complete with extra cacheable key", withVerdict({ ...complete, cacheable: true })],
+    ["partial with no reasons", withVerdict({ ...complete, status: "partial", reasons: [] })],
+    ["partial with unknown reason", withVerdict({ ...complete, status: "partial", reasons: ["fine"] })],
+    [
+      "partial with duplicate reasons",
+      withVerdict({ ...complete, status: "partial", reasons: ["index-partial", "index-partial"] }),
+    ],
+    ["unavailable with unknown reason", withVerdict({ status: "unavailable", reason: "because" })],
+    ["negative coverage", withVerdict({ ...complete, coverage: { indexed: -1, skipped: 0 } })],
+    ["fractional coverage", withVerdict({ ...complete, coverage: { indexed: 1.5, skipped: 0 } })],
+    ["shards not an array", withVerdict({ ...complete, shards: new Map() })],
+    ["shard bytes as string", withVerdict({ ...complete, shards: [{ path: "a", bytes: "xx" }] })],
+    [
+      "oversized shards",
+      withVerdict({ ...complete, shards: [{ path: "a", bytes: new Uint8Array(LIMITS.maxTotalBytes + 1) }] }),
+    ],
+    [
+      "__proto__ in verdict",
+      withVerdict(JSON.parse(`{"status":"unavailable","reason":"analyzer-error","__proto__":{"x":1}}`)),
+    ],
+  ];
+  it.each(cases)("rejects %s", (_name, msg) => {
+    expect(parseOffscreenToSw(msg).ok).toBe(false);
+  });
+});
+
+describe("peekId", () => {
+  it("returns the id of an enveloped message and null otherwise", () => {
+    expect(peekId(reply("anything"))).toBe(ID);
+    expect(peekId({ id: ID })).toBeNull();
+    expect(peekId(reply("x", { id: "bad id" }))).toBeNull();
+    expect(peekId(null)).toBeNull();
+  });
+});
+
+describe("sender checks", () => {
+  it("accepts only the offscreen document of this extension", () => {
+    expect(senderIsOffscreen(FROM_OFFSCREEN, RUNTIME_ID, OFFSCREEN_URL)).toBe(true);
+    expect(senderIsOffscreen({ ...FROM_OFFSCREEN, id: "other" }, RUNTIME_ID, OFFSCREEN_URL)).toBe(false);
+    expect(senderIsOffscreen({ id: RUNTIME_ID }, RUNTIME_ID, OFFSCREEN_URL)).toBe(false);
+    expect(senderIsOffscreen(FROM_SW, RUNTIME_ID, OFFSCREEN_URL)).toBe(false);
+    expect(senderIsOffscreen({ ...FROM_OFFSCREEN, tab: { id: 1 } }, RUNTIME_ID, OFFSCREEN_URL)).toBe(false);
+    expect(senderIsOffscreen({ url: OFFSCREEN_URL }, RUNTIME_ID, OFFSCREEN_URL)).toBe(false);
+    expect(senderIsOffscreen(FROM_OFFSCREEN, "", OFFSCREEN_URL)).toBe(false);
+  });
+  it("accepts only the service worker of this extension, never a page or content script", () => {
+    expect(senderIsServiceWorker(FROM_SW, RUNTIME_ID, SW_URL)).toBe(true);
+    const page = { id: RUNTIME_ID, url: "https://github.com/o/r/blob/x/a.ts", tab: { id: 3 }, frameId: 0 };
+    expect(senderIsServiceWorker(page, RUNTIME_ID, SW_URL)).toBe(false);
+    expect(senderIsServiceWorker({ url: "https://evil.example/" }, RUNTIME_ID, SW_URL)).toBe(false);
+    expect(senderIsServiceWorker({ ...FROM_SW, id: "other-extension" }, RUNTIME_ID, SW_URL)).toBe(false);
+    expect(senderIsServiceWorker(FROM_OFFSCREEN, RUNTIME_ID, SW_URL)).toBe(false);
+    expect(senderIsServiceWorker({ id: RUNTIME_ID, url: `${SW_URL}?x=1` }, RUNTIME_ID, SW_URL)).toBe(false);
+  });
+});
