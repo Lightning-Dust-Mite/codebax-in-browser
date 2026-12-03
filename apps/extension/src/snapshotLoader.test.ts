@@ -135,4 +135,78 @@ describe("loadSnapshot (production path = verified extraction)", () => {
     }) as unknown as typeof fetch;
     expect(await loadSnapshot(id, { fetch: { fetchFn: down } })).toEqual({ ok: false, reason: "network-error" });
   });
+
+  describe("download phase", () => {
+    const stalled = (headers: Record<string, string> = {}): typeof fetch =>
+      (async (input: Parameters<typeof fetch>[0]) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(new Uint8Array([0x1f, 0x8b])); // a gzip header, then silence
+          },
+        });
+        const res = new Response(body, { status: 200, headers });
+        Object.defineProperty(res, "url", { value: String(input) });
+        return res;
+      }) as typeof fetch;
+
+    it("maps a stalled body to timeout (the download has its own clock)", async () => {
+      const t0 = Date.now();
+      const out = await loadSnapshot(id, { fetch: { fetchFn: stalled() }, limits: { maxMillis: 80 } });
+      expect(out).toEqual({ ok: false, reason: "timeout" });
+      expect(Date.now() - t0).toBeLessThan(5000);
+    });
+
+    it("maps a fetch that never answers to timeout, and tells a caller abort apart from the timer", async () => {
+      const hang = ((_url: unknown, init?: RequestInit) =>
+        new Promise((_res, rej) => {
+          init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")));
+        })) as unknown as typeof fetch;
+      expect(await loadSnapshot(id, { fetch: { fetchFn: hang }, limits: { maxMillis: 50 } })).toEqual({
+        ok: false,
+        reason: "timeout",
+      });
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 20);
+      expect(
+        await loadSnapshot(id, { fetch: { fetchFn: hang }, limits: { maxMillis: 5000 }, signal: c.signal }),
+      ).toEqual({
+        ok: false,
+        reason: "aborted",
+      });
+    });
+
+    it("a caller abort during a stalled body is aborted, not timeout", async () => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 20);
+      expect(await loadSnapshot(id, { fetch: { fetchFn: stalled() }, signal: c.signal })).toEqual({
+        ok: false,
+        reason: "aborted",
+      });
+    });
+
+    it("reads a body whose Content-Length is exact, too small (fallback) or too large (fallback)", async () => {
+      const gz = repoTarball(ROOT, { "a.py": "1" });
+      for (const declared of [gz.length, gz.length - 10, gz.length + 10]) {
+        const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
+          const res = new Response(gz as BlobPart, { status: 200, headers: { "content-length": String(declared) } });
+          Object.defineProperty(res, "url", { value: String(input) });
+          return res;
+        }) as typeof fetch;
+        const out = await loadSnapshot(id, { fetch: { fetchFn } });
+        expect(out.ok, `declared ${declared}`).toBe(true);
+      }
+    });
+
+    it("refuses a declared body over the 64 MB default as too-large without reading it", async () => {
+      const big = (async (input: Parameters<typeof fetch>[0]) => {
+        const res = new Response(new Blob([new Uint8Array(4)]), {
+          status: 200,
+          headers: { "content-length": "100000000" },
+        });
+        Object.defineProperty(res, "url", { value: String(input) });
+        return res;
+      }) as typeof fetch;
+      expect(await loadSnapshot(id, { fetch: { fetchFn: big } })).toEqual({ ok: false, reason: "too-large" });
+    });
+  });
 });

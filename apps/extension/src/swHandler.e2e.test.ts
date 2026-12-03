@@ -1,7 +1,7 @@
 // End to end through the production wiring (background.ts): handleMessage + the REAL loadSnapshot + the verified extractor,
 // with only the network faked (a codeload response carrying a crafted tarball).
 import { describe, expect, it } from "vitest";
-import { repoTarball } from "../tests/support/tarWriter";
+import { entry, gzip, repoTarball, tarball } from "../tests/support/tarWriter";
 import type { GithubApi } from "./refResolver";
 import { loadSnapshot } from "./snapshotLoader";
 import { handleMessage, type SwDeps } from "./swHandler";
@@ -56,5 +56,21 @@ describe("service worker, production path", () => {
       sender,
     );
     expect(answer).toEqual({ ok: false, reason: "load-failed", detail: "wrong-commit" });
+  });
+
+  it("reports a partial archive (source-named symlink) as coverage.complete === false and never echoes archive paths", async () => {
+    const gz = gzip(
+      tarball([
+        entry({ name: `r-${SHA}/`, type: "5" }),
+        entry({ name: `r-${SHA}/EVIL-<img onerror=x>.py`, type: "2", linkname: "/etc/passwd" }),
+        entry({ name: `r-${SHA}/src/x.py`, body: "x = 1\n" }),
+      ]),
+    );
+    const answer = await handleMessage(deps(gz, []), { kind: "defShard", href: PAGE }, sender);
+    expect(answer).toMatchObject({ ok: true, coverage: { complete: false, droppedByReason: { symlink: 1 } } });
+    if (!answer.ok) return;
+    expect("skipped" in answer.coverage).toBe(false);
+    expect("skippedTruncated" in answer.coverage).toBe(false);
+    expect(JSON.stringify(answer)).not.toContain("EVIL");
   });
 });
