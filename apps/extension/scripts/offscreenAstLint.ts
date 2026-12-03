@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
+import { PY_ENGINE_URLS } from "../src/indexer/py/pyWorkerFiles.ts";
 
 /** The one compiler build the exemptions were reviewed against. A different version or file content fails closed. */
 export const TYPESCRIPT_PIN = {
@@ -41,6 +42,12 @@ export type ExemptionId =
   | "function-prototype-toString"
   | "superCall-destructure-direct"
   | "superCall-destructure-parent";
+/** The one shape the pyWorker profile honours: the worker's single `importScripts(<the two pinned literals>)` call. */
+export type PyWorkerExemptionId = "pyworker-import-scripts";
+/** Exact exemption set of the pyWorker profile. Disjoint from `EXPECTED_EXEMPTIONS`: ids are never shared across profiles. */
+export const PY_WORKER_EXPECTED_EXEMPTIONS: Readonly<Record<PyWorkerExemptionId, number>> = {
+  "pyworker-import-scripts": 1,
+};
 /** Exact number of times each reviewed shape occurs in the minified compiler. A different count means the compiler changed. */
 export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "node-core-extras": 1,
@@ -64,13 +71,27 @@ export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "
 export type LintProfile = {
   readonly label: string;
   readonly compilerShapes: boolean;
+  /** Recognise the pyWorker's identity-bound `importScripts` call shape. Off everywhere else: an `importScripts` is then an error. */
+  readonly importScriptsShape: boolean;
+  /** A classic (non-module) script: `import.meta` is a finding. */
+  readonly classicScript: boolean;
   readonly expected: Readonly<Record<string, number>>;
 };
 /** The offscreen chunk: the bundled pinned compiler, nine reviewed exemption ids (behaviour unchanged by the profile split). */
 export const OFFSCREEN_PROFILE: LintProfile = {
   label: "offscreen bundle",
   compilerShapes: true,
+  importScriptsShape: false,
+  classicScript: false,
   expected: EXPECTED_EXEMPTIONS,
+};
+/** `pyWorker.js`: the full ban list, no compiler shapes, and exactly one identity-bound `importScripts` call. */
+export const PY_WORKER_PROFILE: LintProfile = {
+  label: "pyWorker bundle",
+  compilerShapes: false,
+  importScriptsShape: true,
+  classicScript: true,
+  expected: PY_WORKER_EXPECTED_EXEMPTIONS,
 };
 
 // A reference to these names anywhere (identifier, member name, string, folded string) is a finding.
@@ -96,7 +117,12 @@ const NODE_MODULE = /^node:[\w/]+$/;
 const BAD_ELEMENTS = ["script", "iframe", "link", "object", "embed", "img", "form", "base", "meta"];
 const isBannedValue = (v: string): boolean => BANNED.includes(v) || NODE_MODULE.test(v);
 
-export type Finding = { rule: string; detail: string; exemption?: ExemptionId; instance?: number };
+export type Finding = {
+  rule: string;
+  detail: string;
+  exemption?: ExemptionId | PyWorkerExemptionId;
+  instance?: number;
+};
 export type Scan = {
   findings: Finding[];
   markers: { createLanguageService: boolean; SyntaxKind: boolean; versionLiteral: boolean };
@@ -265,7 +291,26 @@ function functionShape(node: ts.Node): { id: ExemptionId; instance: number } | u
   return undefined;
 }
 
-function finding(detail: string, rule: string, shape?: { id: ExemptionId; instance: number }): Finding {
+/**
+ * `importScripts("/pyright/codebaxEngine.js", "/pyright/typeshed-stdlib.js")` exactly: the identifier is the BARE callee of a plain
+ * call (not parenthesized, optional-chained, a member, `new`, spread or aliased) with exactly the two pinned literals in order. The
+ * minifier may emit a literal as a template without substitutions, which is the same value. A shadowing declaration of the name is
+ * itself a finding (a declaration name is never this shape), so a local `importScripts` cannot borrow the exemption.
+ */
+function importScriptsShape(node: ts.Identifier): { id: PyWorkerExemptionId; instance: number } | undefined {
+  const call = node.parent;
+  if (!call || !ts.isCallExpression(call) || call.expression !== node || call.questionDotToken !== undefined)
+    return undefined;
+  if (call.arguments.length !== PY_ENGINE_URLS.length) return undefined;
+  const pinned = call.arguments.every((a, i) => isStringish(a) && a.text === PY_ENGINE_URLS[i]);
+  return pinned ? { id: "pyworker-import-scripts", instance: node.getStart() } : undefined;
+}
+
+function finding(
+  detail: string,
+  rule: string,
+  shape?: { id: ExemptionId | PyWorkerExemptionId; instance: number },
+): Finding {
   return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
 
@@ -284,7 +329,11 @@ function classify(
         finding(
           `reference to ${node.text}`,
           "reference",
-          node.text === "Function" && profile.compilerShapes ? functionShape(node) : undefined,
+          node.text === "Function" && profile.compilerShapes
+            ? functionShape(node)
+            : node.text === "importScripts" && profile.importScriptsShape
+              ? importScriptsShape(node)
+              : undefined,
         ),
       );
     return;
@@ -324,6 +373,15 @@ function classify(
   if (ts.isTaggedTemplateExpression(node)) classifyTag(node, out);
   if (ts.isCallExpression(node) || ts.isNewExpression(node)) classifyCall(node, out);
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) classifyAssign(node, out);
+  if (profile.classicScript && ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword)
+    out.push(finding("import.meta is not allowed: the file must be a classic script", "import meta"));
+  if (
+    profile.classicScript &&
+    (ts.isExportAssignment(node) ||
+      (ts.isExportDeclaration(node) && !node.moduleSpecifier) ||
+      (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)))
+  )
+    out.push(finding("export is not allowed: the file must be a classic script", "export"));
   if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
     out.push(finding("import() is not allowed: the offscreen chunk must be self-contained", "dynamic import"));
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -628,6 +686,42 @@ const identityMatches = (o: CompilerIdentity | undefined): boolean =>
   o.consistentPath === true &&
   o.bundledSha256 === TYPESCRIPT_PIN.librarySha256;
 
+/**
+ * Honour the exemption candidates of one profile and count them. Only ids in the profile's OWN `expected` set are honoured, and only
+ * when `honour` (the profile's trust requirement) holds; every other finding is an error. Counts are exact per id.
+ */
+function applyProfileExemptions(
+  findings: readonly Finding[],
+  profile: LintProfile,
+  honour: boolean,
+  errors: string[],
+  evidence: string[],
+  words: {
+    evidence: (id: string, found: number, expected: number) => string;
+    error: (id: string, found: number, expected: number) => string;
+  },
+): void {
+  const instances = new Map<string, Set<number>>();
+  for (const f of findings) {
+    if (
+      f.exemption !== undefined &&
+      f.instance !== undefined &&
+      honour &&
+      Object.hasOwn(profile.expected, f.exemption)
+    ) {
+      const set = instances.get(f.exemption) ?? new Set<number>();
+      set.add(f.instance);
+      instances.set(f.exemption, set);
+    } else errors.push(`${profile.label}: ${f.detail}`);
+  }
+  if (honour)
+    for (const [id, expected] of Object.entries(profile.expected)) {
+      const found = instances.get(id)?.size ?? 0;
+      evidence.push(words.evidence(id, found, expected));
+      if (found !== expected) errors.push(words.error(id, found, expected));
+    }
+}
+
 /** Lint one offscreen chunk. `observed` is the identity of the typescript package actually installed (see observeInstalledTypescript). */
 export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity): OffscreenAnalysis {
   const errors: string[] = [];
@@ -644,31 +738,37 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
         `(version ${observed?.version ?? "unknown"}, sha256 ${observed?.librarySha256 ?? "unknown"}, lock integrity ${observed?.lockIntegrity ?? "unknown"}, ` +
         `consistent path ${observed?.consistentPath ?? "unknown"}, bundled source sha256 ${observed?.bundledSha256 ?? "unbound"}): re-review the lint exemptions`,
     );
-  const instances = new Map<ExemptionId, Set<number>>();
-  for (const f of scan.findings) {
-    if (
-      f.exemption !== undefined &&
-      f.instance !== undefined &&
-      trusted &&
-      Object.hasOwn(OFFSCREEN_PROFILE.expected, f.exemption)
-    ) {
-      const set = instances.get(f.exemption) ?? new Set<number>();
-      set.add(f.instance);
-      instances.set(f.exemption, set);
-    } else errors.push(`offscreen bundle: ${f.detail}`);
-  }
-  if (trusted)
-    for (const id of Object.keys(EXPECTED_EXEMPTIONS) as ExemptionId[]) {
-      const found = instances.get(id)?.size ?? 0;
-      const expected = EXPECTED_EXEMPTIONS[id];
-      evidence.push(`exempt inert shape "${id}": ${found} (expected ${expected})`);
-      if (found !== expected)
-        errors.push(
-          `typescript exemption "${id}": found ${found}, expected ${expected}: re-review the compiler and these lint exemptions`,
-        );
-    }
+  applyProfileExemptions(scan.findings, OFFSCREEN_PROFILE, trusted, errors, evidence, {
+    evidence: (id, found, expected) => `exempt inert shape "${id}": ${found} (expected ${expected})`,
+    error: (id, found, expected) =>
+      `typescript exemption "${id}": found ${found}, expected ${expected}: re-review the compiler and these lint exemptions`,
+  });
   return { errors, evidence };
 }
+
+/**
+ * Lint `pyWorker.js` with its own profile (ADR-0010 decision 5): the full ban list, no compiler (any compiler marker is an error), no
+ * import/export/import()/import.meta, and exactly one `importScripts` call with the two pinned literals. No trust input is needed:
+ * the only honoured id is `pyworker-import-scripts`, exactly once.
+ */
+export function analyzePyWorkerBundle(src: string): OffscreenAnalysis {
+  const errors: string[] = [];
+  const evidence: string[] = [];
+  const scan = scanOffscreenBundle(src, TYPESCRIPT_PIN.version, PY_WORKER_PROFILE);
+  if (scan.parseProblem !== undefined)
+    return { errors: [`pyWorker bundle cannot be verified: ${scan.parseProblem}`], evidence };
+  if (/tools\/bench|benchmarks\/(mvp|v2)/.test(src)) errors.push("pyWorker bundle references tooling paths");
+  for (const [marker, present] of Object.entries(scan.markers))
+    if (present)
+      errors.push(`pyWorker bundle carries a TypeScript compiler marker (${marker}): no compiler may be bundled`);
+  applyProfileExemptions(scan.findings, PY_WORKER_PROFILE, true, errors, evidence, {
+    evidence: (id, found, expected) => `exempt shape "${id}": ${found} (expected ${expected})`,
+    error: (id, found, expected) => `pyWorker exemption "${id}": found ${found}, expected ${expected}`,
+  });
+  return { errors, evidence };
+}
+
+export const lintPyWorkerBundle = (src: string): string[] => analyzePyWorkerBundle(src).errors;
 
 export const lintOffscreenBundle = (src: string, observed?: CompilerIdentity): string[] =>
   analyzeOffscreenBundle(src, observed).errors;
@@ -685,6 +785,16 @@ export function builtOffscreenLint(
     const analysis = analyzeOffscreenBundle(src, installed);
     log(`offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`);
     for (const l of analysis.evidence) log(`offscreen lint: ${l}`);
+    return analysis.errors;
+  };
+}
+
+/** The pyWorker lint as `check-built.ts` wires it: analysis plus the CI evidence lines (file size, sha256, exemption counts). */
+export function builtPyWorkerLint(log: (line: string) => void): (src: string) => string[] {
+  return (src) => {
+    const analysis = analyzePyWorkerBundle(src);
+    log(`pyWorker lint: file ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`);
+    for (const l of analysis.evidence) log(`pyWorker lint: ${l}`);
     return analysis.errors;
   };
 }
