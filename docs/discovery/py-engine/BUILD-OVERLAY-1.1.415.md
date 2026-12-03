@@ -134,18 +134,18 @@ Runtime smoke of the bundle, third-party licence review, a cross-host rebuild, a
 
 ## Addendum (CIB-75): definitions, references and path classification, CI-built
 
-Date: 2026-12-03. Label: Implemented evidence from the hosted `pyright-overlay-build` workflow (ubuntu-24.04, node 24.20.0, run 47119446583 on the head recorded in the pull request), NOT from the local Mac build, which stayed NOT_RUN for this change (the heavy lane was refused for 20 minutes). The overlay now has five sources (`paths.ts` added) and `codebaxEngine.ts` exports `definitions`, `references` and `occurrences`.
+Date: 2026-12-03. Label: Implemented evidence from the hosted `pyright-overlay-build` workflow (ubuntu-24.04, node 24.20.0, run 47120996549 on the head recorded in the pull request), NOT from the local Mac build, which stayed NOT_RUN for this change (the heavy lane was refused for 20 minutes). The overlay now has five sources (`paths.ts` added) and `codebaxEngine.ts` exports `definitions`, `references` and `occurrences`.
 
 | Item | Result |
 |---|---|
 | Overlay compiles against Pyright 1.1.415 (ts-loader inside rspack) | PASS: the hosted build job passed |
 | Two builds in one job, per-file sha256 | identical (both files, manifest overlay hashes) on the same runner image; cross-host stays NOT_VERIFIED |
-| `codebaxEngine.js` | 3,278,245 B, sha256 `ffb4c85fe5356c5b8b16657d98b8046700710a9140173a3f4af0c9413e295f60` (was `fc947cc9...`, 3,244,641 B) |
+| `codebaxEngine.js` | 3,278,197 B, sha256 `d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318` (was `fc947cc9...`, 3,244,641 B) |
 | `typeshed-stdlib.js` | 3,016,626 B, sha256 `f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8` (unchanged) |
-| Overlay sources | `codebaxEngine.ts` `716709669c7ff1a80859a656aeb3f639245237cb75d350bf343733932043bd37`, `paths.ts` `a55df41f839e1588bf88bb2dd67ec6962026f669fb9c115c2ae5eef95d38216a`, `rspack.codebax.config.js` and `snapshotFileSystem.ts` and `tsconfig.codebax.json` unchanged |
+| Overlay sources | `codebaxEngine.ts` `716709669c7ff1a80859a656aeb3f639245237cb75d350bf343733932043bd37`, `paths.ts` `3a8e89b0348db58d48d9f3c54f202542a9676a372f604b7bacef6dc484f72721`, `rspack.codebax.config.js` and `snapshotFileSystem.ts` and `tsconfig.codebax.json` unchanged |
 | Inspector with `--manifest` (stdlib module as data) | 0 blocking, 2 needs-replacement (`timer-variable`), 5 needs-review (`unicode-escape`), 1 benign (`Function("return this")`); all in `codebaxEngine.js` |
 | Forbidden-pattern scan, 11 patterns, engine bundle | 0 hits each (`importScripts`, `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon`, `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:`) |
 | `SharedArrayBuffer`, `Atomics` in the engine bundle | 6 and 2, the same as before the language-service providers were added |
 | Node smoke against this bundle | NOT_RUN (needs the macOS sandbox profile; `PINNED_SHA256` in `node-smoke.ts` now names these hashes) |
 
-The engine bundle grew by 33,604 bytes raw for `DefinitionProvider`, `ReferencesProvider` and the path module. No local Mac build was compared, so whether it is byte-identical to the CI build is NOT_VERIFIED.
+The engine bundle grew by 33,556 bytes raw for `DefinitionProvider`, `ReferencesProvider` and the path module. No local Mac build was compared, so whether it is byte-identical to the CI build is NOT_VERIFIED.
