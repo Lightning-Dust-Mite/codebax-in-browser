@@ -97,9 +97,7 @@ def parse_panel(text: str) -> Panel:
             i += 1
         panel.references, i = _read_entries(lines, i)
         if len(panel.references) != panel.reference_count:
-            raise ValueError(
-                f"panel declares {panel.reference_count} references but {len(panel.references)} entries parsed"
-            )
+            raise ValueError(f"panel declares {panel.reference_count} references but {len(panel.references)} entries parsed")
     return panel
 
 
