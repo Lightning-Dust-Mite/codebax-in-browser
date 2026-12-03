@@ -100,3 +100,28 @@ describe("createPyVfs", () => {
     expect(v.filesDropped).toBe(0);
   });
 });
+
+describe("createPyVfs lone CR", () => {
+  it("does not serve a file with a lone CR, but serves LF and CRLF files", () => {
+    const v = createPyVfs(
+      new Map([
+        ["mac.py", b("a = 1\rb = 2\n")],
+        ["tail.py", b("a = 1\r")],
+        ["crcr.py", b("a = 1\r\r\n")],
+        ["win.py", b("a = 1\r\nb = 2\r\n")],
+        ["unix.py", b("a = 1\n")],
+      ]),
+      DEFAULT_PY_LIMITS,
+    );
+    expect(v.paths).toEqual(["unix.py", "win.py"]);
+    expect(v.has("mac.py")).toBe(false);
+    expect(v.readText("mac.py")).toBeUndefined();
+    expect(v.skipped).toEqual({ "lone-cr": 3 });
+  });
+
+  it("counts a file that is both invalid UTF-8 and has a lone CR once, as lone-cr", () => {
+    const v = createPyVfs(new Map([["bad.py", new Uint8Array([0xff, 0x0d, 0x41])]]), DEFAULT_PY_LIMITS);
+    expect(v.skipped).toEqual({ "lone-cr": 1 });
+    expect(v.paths).toEqual([]);
+  });
+});

@@ -5,7 +5,7 @@
 //
 // What the overlay does NOT give us, handled explicitly and never silently:
 //  - occurrences are identifier (`Name`) nodes only: string-literal and other non-Name positions are never listed, so a file's shard
-//    has no entry for them. This is a coverage gap of the engine, listed in `PY_OVERLAY_GAPS`, not a per-file count.
+//    has no entry for them. This is a coverage gap of the engine, not a per-file count.
 //  - a constructor target carries the class only: `PyTarget.constructor.init` stays absent (it is informational in the product).
 //  - an `external` target has an extra `marker: "stdlib"` field. It is dropped here: the product external target carries no path or
 //    label, and the marker must never become a navigable position.
@@ -31,14 +31,6 @@ export type NavOccurrenceLike = { line: number; start: number; end: number; targ
 
 /** The one overlay method the product engine needs. */
 export type CodebaxOccurrencesSource = { occurrences(path: string): readonly NavOccurrenceLike[] };
-
-/** Known engine-side gaps (see the header), exported so docs and consumers cannot mistake the shards for exhaustive. */
-export const PY_OVERLAY_GAPS = [
-  "occurrences-name-nodes-only",
-  "constructor-init-position-missing",
-  "external-marker-dropped",
-  "per-file-throw-skips-file",
-] as const;
 
 const ABSTAIN: ReadonlySet<string> = new Set<PyAbstainReason>([
   "import-unresolved",
