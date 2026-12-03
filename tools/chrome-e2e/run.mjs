@@ -713,6 +713,38 @@ async function run() {
   CONTROL_URLS.add(bad);
   for (const a of ALLOWLIST_PROBES) CONTROL_URLS.add(a.url);
   const CONNECT = ["connect-src", "default-src"];
+  const allowlisted = [];
+  // The residual allowlist, recorded and not hidden: a fetch to a host the policy PERMITS must not be CSP-blocked, from the service
+  // worker, the offscreen document and the Python worker. It fails in this job only because of the resolver rule
+  // (net::ERR_NAME_NOT_RESOLVED), and that failure is also the positive control that the Network channel sees each target: Chrome 158
+  // does NOT report a connect-src-blocked request on the Network domain at all (no requestWillBeSent, no loadingFailed; the signals are
+  // the Log and Audits channels), so a blocked request cannot show that the channel works.
+  const allowProbe = async (context, session, target, a, expr) => {
+    phase = `allowlist-${context}-${a.id}`;
+    const outcome = await evalIn(session, expr, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
+    await sleep(900);
+    const req = network.find((n) => n.phase === phase && n.targetId === target.targetId && n.url === a.url);
+    const fail = req
+      ? failures.find((f) => f.requestId === req.requestId && f.targetId === target.targetId)
+      : undefined;
+    const anySignals = violations.filter((v) => v.phase === phase && v.targetId === target.targetId);
+    const r = {
+      context,
+      host: new URL(a.url).host,
+      url: a.url,
+      outcome: typeof outcome === "string" ? outcome : JSON.stringify(outcome),
+      networkRequestSeen: req !== undefined,
+      loadingFailedErrorText: fail?.errorText ?? null,
+      loadingFailedBlockedReason: fail?.blockedReason ?? null,
+      cspSignalCount: anySignals.length,
+      verdict: classifyAllowlisted({
+        errorText: fail?.errorText,
+        blockedReason: fail?.blockedReason,
+        cspSignals: anySignals.length,
+      }),
+    };
+    allowlisted.push(r);
+  };
   const ctxResults = [];
   const blockedControl = async ({ id, context, session, target, url, expr }) => {
     phase = `net-control-${id}`;
@@ -776,17 +808,28 @@ async function run() {
     url: bad,
     expr: `globalThis.__cbx.probeFetch(${JSON.stringify(bad)})`,
   });
-  const blockedOk = (r) =>
-    r.serverHits === 0 &&
-    r.rejected &&
-    r.cspSignalCount >= 1 &&
-    (r.networkChannelSawRequest || r.networkChannelSawFailure);
-  assertion("network-channel-sees-service-worker", blockedOk(swCtl), swCtl);
-  assertion("network-channel-sees-offscreen", blockedOk(offCtl), offCtl);
+  // Visibility positive controls: an ALLOWLISTED fetch from each target appears on that target's Network channel with its DNS failure.
+  for (const a of ALLOWLIST_PROBES) {
+    await allowProbe("service-worker", swSession, swTarget, a, `globalThis.__cbx.probeFetch(${JSON.stringify(a.url)})`);
+    await allowProbe("offscreen", offSession, offTarget, a, fetchExpr(a.url));
+  }
+  const blockedOk = (r) => r.serverHits === 0 && r.rejected && r.cspSignalCount >= 1;
+  const channelSees = (context) =>
+    allowlisted
+      .filter((x) => x.context === context)
+      .every((x) => x.networkRequestSeen && x.loadingFailedErrorText !== null);
+  assertion("network-channel-sees-service-worker", blockedOk(swCtl) && channelSees("service-worker"), {
+    blockedFetchOf127: swCtl,
+    channelVisibleViaAllowlistedFetch: allowlisted.filter((x) => x.context === "service-worker"),
+  });
+  assertion("network-channel-sees-offscreen", blockedOk(offCtl) && channelSees("offscreen"), {
+    blockedFetchOf127: offCtl,
+    channelVisibleViaAllowlistedFetch: allowlisted.filter((x) => x.context === "offscreen"),
+  });
   assertion(
     "network-channel-detects-prohibited-host",
     classifyUrl(bad, { extensionId, fixtureOrigin }).allowed === false && blockedOk(badCtl),
-    badCtl,
+    { note: "a host outside the allowlist is stopped by the CSP before it reaches the network layer", badCtl },
   );
 
   // Positive control: Chrome in THIS run reaches the fixture server when the extension policy does not apply (a top-level page).
@@ -845,7 +888,6 @@ async function run() {
   } catch {
     // reported through the assertion below
   }
-  const allowlisted = [];
   if (workerSession !== undefined) {
     const wt = sess(workerSession).targetId;
     const workerTarget = { targetId: wt };
@@ -895,44 +937,9 @@ async function run() {
         }),
       });
     }
-    // The residual allowlist, recorded and not hidden: a fetch to a host the policy PERMITS must not be CSP-blocked, from the service
-    // worker and from the Python worker. It fails in this job only because of the resolver rule (net::ERR_NAME_NOT_RESOLVED).
-    const allowProbe = async (context, session, target, a, expr) => {
-      phase = `allowlist-${context}-${a.id}`;
-      const outcome = await evalIn(session, expr, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
-      await sleep(900);
-      const req = network.find((n) => n.phase === phase && n.targetId === target.targetId && n.url === a.url);
-      const fail = req
-        ? failures.find((f) => f.requestId === req.requestId && f.targetId === target.targetId)
-        : undefined;
-      const anySignals = violations.filter((v) => v.phase === phase && v.targetId === target.targetId);
-      const r = {
-        context,
-        host: new URL(a.url).host,
-        url: a.url,
-        outcome: typeof outcome === "string" ? outcome : JSON.stringify(outcome),
-        networkRequestSeen: req !== undefined,
-        loadingFailedErrorText: fail?.errorText ?? null,
-        loadingFailedBlockedReason: fail?.blockedReason ?? null,
-        cspSignalCount: anySignals.length,
-        verdict: classifyAllowlisted({
-          errorText: fail?.errorText,
-          blockedReason: fail?.blockedReason,
-          cspSignals: anySignals.length,
-        }),
-      };
-      allowlisted.push(r);
-    };
-    for (const a of ALLOWLIST_PROBES) {
-      await allowProbe(
-        "service-worker",
-        swSession,
-        swTarget,
-        a,
-        `globalThis.__cbx.probeFetch(${JSON.stringify(a.url)})`,
-      );
+    // The residual allowlist (allowProbe, defined in step 6), now from the Python worker too.
+    for (const a of ALLOWLIST_PROBES)
       await allowProbe("python-worker", workerSession, workerTarget, a, probeSource(PROBES[0], a.url));
-    }
     phase = "egress-done";
     egress.status = summarizeEgress(egress.probes);
     await evalIn(offSession, "globalThis.__cbxProbeWorker?.terminate()").catch(() => {});
@@ -996,7 +1003,7 @@ async function run() {
   );
   assertion(
     "csp-allowlist-github-hosts-not-csp-blocked",
-    allowlisted.length === ALLOWLIST_PROBES.length * 2 &&
+    allowlisted.length === ALLOWLIST_PROBES.length * 3 &&
       allowlisted.every((x) => x.verdict === "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"),
     allowlisted,
   );
