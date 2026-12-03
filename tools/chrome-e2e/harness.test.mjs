@@ -1,7 +1,7 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyUrl, decodeShard, isCspText, occurrenceAt } from "./lib.mjs";
+import { classifyUrl, decodeShard, guardDecision, isCspText, occurrenceAt } from "./lib.mjs";
 
 const ctx = { extensionId: "abcdefghijklmnopabcdefghijklmnop", fixtureOrigin: "http://127.0.0.1:4555" };
 
@@ -83,4 +83,23 @@ test("classifyUrl accepts chrome:// resources only on the browser's own UI targe
 test("isCspText recognises Chrome's CSP console wording", () => {
   assert.equal(isCspText("Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed"), true);
   assert.equal(isCspText("Loaded the extension"), false);
+});
+
+test("guardDecision records on a pull_request and never fails it", () => {
+  for (const unchanged of [true, false]) {
+    const d = guardDecision({ event: "pull_request", baseRef: "", unchanged });
+    assert.deepEqual([d.guard, d.ok], ["recorded", true]);
+  }
+});
+
+test("guardDecision enforces on a dispatch with base_ref and fails without one", () => {
+  assert.deepEqual(
+    [
+      guardDecision({ event: "workflow_dispatch", baseRef: "feat", unchanged: true }).guard,
+      guardDecision({ event: "workflow_dispatch", baseRef: "feat", unchanged: true }).ok,
+    ],
+    ["enforced", true],
+  );
+  assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "feat", unchanged: false }).ok, false);
+  assert.equal(guardDecision({ event: "workflow_dispatch", baseRef: "", unchanged: true }).ok, false);
 });
