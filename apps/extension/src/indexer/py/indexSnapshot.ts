@@ -159,7 +159,11 @@ export function indexPySnapshot(
       try {
         found = engine.analyzeFile({ path, text }, ctx);
       } catch (e) {
-        if (e instanceof PyCancelled) break;
+        if (e instanceof PyCancelled) {
+          if (isCancelled() || aborted) break;
+          skip("engine-error"); // a PyCancelled nobody requested must not end the run as complete
+          continue;
+        }
         skip(trip.reason === null ? "engine-error" : trip.reason === "total-step-budget" ? "step-budget" : trip.reason);
         if (trip.reason === "total-step-budget") totalExhausted = true;
         continue;
