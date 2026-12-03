@@ -201,7 +201,7 @@ describe("extends graph safety", () => {
       expect(c?.rootNames).toEqual([]);
     }
   });
-  it("walks a layered graph once per file (3^7 paths without the memo)", () => {
+  it("refuses a base graph reachable by more than one path (diamond) instead of walking 3^7 paths", () => {
     const sides = ["a", "b", "c"];
     const files: Record<string, string> = {
       "tsconfig.json": JSON.stringify({ extends: sides.map((x) => `./l0${x}`) }),
@@ -213,7 +213,30 @@ describe("extends graph safety", () => {
     const t = performance.now();
     const c = plan(files).configs[0];
     expect(performance.now() - t).toBeLessThan(500);
-    expect(c?.partialReasons).toEqual([]);
+    expect(c?.partialReasons).toContain("extends-refused");
+    expect(c?.rootNames).toEqual([]);
+  });
+  it("refuses an extends cycle that includes the config itself", () => {
+    const c = plan({ "tsconfig.json": '{"extends":"./b.json"}', "b.json": '{"extends":"./tsconfig.json"}', "a.ts": "" })
+      .configs[0];
+    expect(c?.partialReasons).toContain("extends-refused");
+  });
+  it("accepts a plain chain and shares one parse of a base between configs", () => {
+    const p = plan({
+      "base.json": '{"compilerOptions":{"strict":true}}',
+      "a/tsconfig.json": '{"extends":"../base.json"}',
+      "b/tsconfig.json": '{"extends":"../base.json"}',
+    });
+    expect(p.configs.map((c) => c.partialReasons)).toEqual([[], []]);
+    expect(p.configs.every((c) => c.options.strict === true)).toBe(true);
+  });
+  it("treats a bare . or .. extends like a package specifier (stripped, partial), not as a path", () => {
+    for (const spec of [".", ".."]) {
+      const c = plan({ "d/tsconfig.json": JSON.stringify({ extends: spec }), "tsconfig.json": "{}" }).configs.find(
+        (x) => x.path === "d/tsconfig.json",
+      );
+      expect(c?.partialReasons).toEqual([`extends-not-relative:${spec}`]);
+    }
   });
   it("refuses a too-long extends list and a graph with more than the node cap", () => {
     const list = Array.from({ length: 9 }, (_, i) => `./b${i}.json`);
