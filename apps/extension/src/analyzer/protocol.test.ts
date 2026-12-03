@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FROM_OFFSCREEN, FROM_SW, key, OFFSCREEN_URL, RUNTIME_ID, SW_URL } from "../../tests/support/analyzerPort";
 import {
@@ -243,6 +245,12 @@ describe("path grammar (extractor rules) for request files and returned shards",
     ["DEL", ["a\u007f.ts"]],
     ["backslash", ["a\\b.ts"]],
     ["NFD (not NFC)", ["cafe\u0301.ts"]],
+    ["C1 control", ["a\u0085.ts"]],
+    ["bidi override", ["a\u202e.ts"]],
+    ["bidi isolate", ["a\u2066.ts"]],
+    ["BOM", ["\ufeffa.ts"]],
+    ["zero-width space", ["a\u200b.ts"]],
+    ["drive letter", ["C:/x.ts"]],
     ["lone surrogate", ["a\ud800.ts"]],
     ["over the UTF-8 byte cap", ["\u00e9".repeat(600)]],
     ["case-insensitive collision", ["A.ts", "a.ts"]],
@@ -303,5 +311,36 @@ describe("byte arrays, getters and key bounds", () => {
     }
     expect(parseOffscreenToSw(new Ack()).ok).toBe(false);
     expect(peekId(new Msg())).toBeNull();
+  });
+});
+
+describe("hardening pins", () => {
+  it("mirrors the extractor's hidden-character and drive-letter rules", () => {
+    const src = fs.readFileSync(path.join(import.meta.dirname, "../snapshot/extract.ts"), "utf8");
+    const own = fs.readFileSync(path.join(import.meta.dirname, "protocol.ts"), "utf8");
+    const fmt = /const FORMAT_CHARS = \/\[([^\]]*)\]\//.exec(src)?.[1] ?? "";
+    expect(fmt).not.toBe("");
+    // Every extractor hidden-character range is also refused here (this file only adds the bidi embedding/isolate controls).
+    for (const range of fmt.match(/\\u[0-9a-f]{4}(?:-\\u[0-9a-f]{4})?/g) ?? []) expect(own).toContain(range);
+    expect(/const DRIVE_LETTER = (\/.*\/);/.exec(src)?.[1]).toBe(/const DRIVE_LETTER = (\/.*\/);/.exec(own)?.[1]);
+  });
+  it("rejects a nested class instance that has exactly the right own keys", () => {
+    class Entry {
+      path = "a.ts";
+      bytes = new Uint8Array(1);
+    }
+    expect(parseSwToOffscreen(analyze({ files: { kind: "bytes", entries: [new Entry()] } })).ok).toBe(false);
+    class Cov {
+      indexed = 1;
+      skipped = 0;
+    }
+    expect(parseOffscreenToSw(reply("result", { verdict: { ...complete, coverage: new Cov() } })).ok).toBe(false);
+  });
+  it("rejects a complete verdict that indexed files but carries no shards", () => {
+    const v = { status: "complete", shards: [], coverage: { indexed: 3, skipped: 0 } };
+    expect(parseOffscreenToSw(reply("result", { verdict: v })).ok).toBe(false);
+  });
+  it("rejects a service-worker sender with the right id and url but a tab", () => {
+    expect(senderIsServiceWorker({ id: RUNTIME_ID, url: SW_URL, tab: { id: 1 } }, RUNTIME_ID, SW_URL)).toBe(false);
   });
 });
