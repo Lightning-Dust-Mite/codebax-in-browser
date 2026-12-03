@@ -71,10 +71,16 @@ export const EXPECTED_DEFINITIONS = [
 ];
 
 /**
- * References of `util.ts` `add`: every occurrence whose target is that declaration, across all shards, as an exact set
- * (the declaration site itself is not a reference). The shadowed use is excluded by construction.
+ * Occurrences resolving to `util.ts` `add`, as an exact set across all shards: the three use sites and the declaration identifier itself
+ * (the indexer lists a declaration as an occurrence of itself, observed in the first hosted run). The shadowed `add` in `shadow()`
+ * must be absent: it resolves to its own parameter, not to this declaration.
  */
 export const EXPECTED_REFERENCES = {
   target: at("src/util.ts", 1, "add"),
-  sites: [at("src/main.ts", 1, "add"), at("src/main.ts", 4, "add"), at("src/util.ts", 7, "add")],
+  sites: [
+    at("src/util.ts", 1, "add"),
+    at("src/main.ts", 1, "add"),
+    at("src/main.ts", 4, "add"),
+    at("src/util.ts", 7, "add"),
+  ],
 };
