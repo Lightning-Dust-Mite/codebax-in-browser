@@ -38,6 +38,11 @@ function rig(poison: "analyze" | "result" = "analyze") {
 const poisonOf = (type: string, id = ID): unknown => ({ channel: CHANNEL, v: PROTOCOL_VERSION, type, id });
 
 describe("wire framing", () => {
+  it("pins the chunk size at 768 KiB, a multiple of 3 so no chunk but the last carries base64 padding", () => {
+    expect(CHUNK_BYTES).toBe(768 * 1024);
+    expect(CHUNK_BYTES % 3).toBe(0);
+  });
+
   it("sends a message without bytes as one unframed element", () => {
     const m = wrap({ type: "cancel", id: ID });
     expect([...encodeMessage(m)]).toEqual([m]);
