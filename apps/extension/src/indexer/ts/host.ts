@@ -61,21 +61,48 @@ export type SnapshotVfs = {
   readText(key: string): string | undefined;
   /** Lib files the compiler asked for that the caller did not supply. */
   missingLibs(): string[];
+  /** Number of include/exclude evaluations refused for exceeding the pattern limits (the config is then partial). */
+  patternLimitHits(): number;
+  has(key: string): boolean;
+  /** Source files whose text was refused (too large) or whose parse threw, by key. */
+  refused(): { tooLarge: ReadonlySet<string>; parseError: ReadonlySet<string> };
   accessReport(): AccessReport;
 };
 
 const WILDCARD = /[*?]/;
-const REGEX_SPECIAL = /[.+^${}()|[\]\\]/g;
-const segmentCache = new Map<string, RegExp>();
 
-function segmentMatcher(pattern: string): RegExp {
-  let re = segmentCache.get(pattern);
-  if (re === undefined) {
-    const src = [...pattern].map((c) => (c === "*" ? "[^/]*" : c === "?" ? "[^/]" : c.replace(REGEX_SPECIAL, "\\$&")));
-    re = new RegExp(`^${src.join("")}$`, "u");
-    segmentCache.set(pattern, re);
+/** Limits on repository-controlled include/exclude patterns: beyond them the config is partial, nothing is guessed. */
+export const MAX_PATTERNS = 256;
+export const MAX_PATTERN_SEGMENTS = 64;
+export const MAX_PATTERN_CHARS = 1024;
+/** Total (pattern segment x path segment) cells one readDirectory call may evaluate. */
+export const MATCH_STEP_BUDGET = 20_000_000;
+/** Largest file the host serves as text (ADR-0006 section 3: 4 MiB per file, abstain above). */
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+
+/** Linear-time glob of one path segment (`*` any run, `?` one char): two pointers, no backtracking beyond the last star. */
+export function globSegment(pattern: string, text: string): boolean {
+  let p = 0;
+  let t = 0;
+  let star = -1;
+  let mark = 0;
+  while (t < text.length) {
+    const c = pattern[p];
+    if (c === "*") {
+      star = p++;
+      mark = t;
+    } else if (c !== undefined && (c === "?" || c === text[t])) {
+      p++;
+      t++;
+    } else if (star >= 0) {
+      p = star + 1;
+      t = ++mark;
+    } else {
+      return false;
+    }
   }
-  return re;
+  while (pattern[p] === "*") p++;
+  return p === pattern.length;
 }
 
 /** `**` never crosses dependency or hidden directories, as in TypeScript's own include matching. */
@@ -83,29 +110,49 @@ function traversable(seg: string): boolean {
   return !seg.startsWith(".") && seg !== "node_modules" && seg !== "bower_components" && seg !== "jspm_packages";
 }
 
+/** Adjacent `**` segments mean the same as one. */
+function collapseStars(segs: readonly string[]): string[] {
+  return segs.filter((s, i) => !(s === "**" && segs[i - 1] === "**"));
+}
+
+/**
+ * Does the pattern match the path (or, with `prefix`, any leading part of it)? Memoised on (pattern index, path index): at most
+ * P x S cells, so the cost is polynomial however many `**` the repository wrote. `budget.left` is decremented per call.
+ */
 function matchSegments(
   pat: readonly string[],
-  pi: number,
   path: readonly string[],
-  si: number,
   prefix: boolean,
+  budget: { left: number },
 ): boolean {
-  if (pi === pat.length) return prefix || si === path.length;
-  const p = pat[pi] as string;
-  if (p === "**") {
-    if (matchSegments(pat, pi + 1, path, si, prefix)) return true;
-    const seg = path[si];
-    return seg !== undefined && traversable(seg) && matchSegments(pat, pi, path, si + 1, prefix);
-  }
-  const seg = path[si];
-  if (seg === undefined) return false;
-  if (WILDCARD.test(p)) {
-    if (/^[*?]/.test(p) && seg.startsWith(".")) return false;
-    if (!segmentMatcher(p).test(seg)) return false;
-  } else if (p !== seg) {
-    return false;
-  }
-  return matchSegments(pat, pi + 1, path, si + 1, prefix);
+  const width = path.length + 1;
+  budget.left -= (pat.length + 1) * width;
+  if (budget.left < 0) return false;
+  const memo = new Uint8Array((pat.length + 1) * width); // 0 unknown, 1 false, 2 true
+  const go = (pi: number, si: number): boolean => {
+    const at = pi * width + si;
+    const known = memo[at];
+    if (known !== 0) return known === 2;
+    let ok: boolean;
+    if (pi === pat.length) {
+      ok = prefix || si === path.length;
+    } else {
+      const p = pat[pi] as string;
+      const seg = path[si];
+      if (p === "**") {
+        ok = go(pi + 1, si) || (seg !== undefined && traversable(seg) && go(pi, si + 1));
+      } else if (seg === undefined) {
+        ok = false;
+      } else if (WILDCARD.test(p)) {
+        ok = !(/^[*?]/.test(p) && seg.startsWith(".")) && globSegment(p, seg) && go(pi + 1, si + 1);
+      } else {
+        ok = p === seg && go(pi + 1, si + 1);
+      }
+    }
+    memo[at] = ok ? 2 : 1;
+    return ok;
+  };
+  return go(0, 0);
 }
 
 /** Resolve `spec` against `base` segments inside the virtual root: `..` stops at the root, an absolute spec restarts there. */
@@ -130,7 +177,8 @@ function expandInclude(segs: string[]): string[] {
  * Build the read-only world. `files` keys are normalised; keys that cannot be normalised or sit under the reserved lib directory
  * are dropped and counted (never silently). Two keys that normalise to the same path keep the lexicographically first.
  */
-export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): SnapshotVfs {
+export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shouldStop?: () => boolean): SnapshotVfs {
+  let patternLimitHits = 0;
   const skipped: Partial<Record<PathSkip, number>> = {};
   const bump = (r: PathSkip): void => {
     skipped[r] = (skipped[r] ?? 0) + 1;
@@ -155,6 +203,8 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): Sna
   const read = new Set<string>();
   const missed = new Set<string>();
   const missingLibNames = new Set<string>();
+  const tooLarge = new Set<string>();
+  const parseError = new Set<string>();
 
   /** Virtual absolute path (`/a/b.ts`) -> snapshot key, lib base name, or null for anything else. */
   const classify = (p: string): { key: string } | { lib: string } | null => {
@@ -171,7 +221,9 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): Sna
     if (texts.has(key)) return texts.get(key);
     const bytes = entries.get(key);
     let text: string | undefined;
-    if (bytes !== undefined) {
+    if (bytes !== undefined && bytes.length > MAX_FILE_BYTES) {
+      tooLarge.add(key);
+    } else if (bytes !== undefined) {
       try {
         text = strictDecoder.decode(bytes);
       } catch {
@@ -222,16 +274,33 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): Sna
     excludes: readonly string[] | undefined,
     includes: readonly string[],
   ): string[] => {
+    const specs = [...includes, ...(excludes ?? [])];
+    if (
+      specs.length > MAX_PATTERNS ||
+      specs.some((x) => x.length > MAX_PATTERN_CHARS || x.split("/").length > MAX_PATTERN_SEGMENTS)
+    ) {
+      patternLimitHits++;
+      return [];
+    }
     const root = resolveSegments([], rootDir);
-    const inc = (includes.length > 0 ? includes : ["**/*"]).map((s) => expandInclude(resolveSegments(root, s)));
-    const exc = (excludes ?? []).map((s) => resolveSegments(root, s));
+    const inc = (includes.length > 0 ? includes : ["**/*"]).map((x) =>
+      collapseStars(expandInclude(resolveSegments(root, x))),
+    );
+    const exc = (excludes ?? []).map((x) => collapseStars(resolveSegments(root, x)));
+    const budget = { left: MATCH_STEP_BUDGET };
     const out: string[] = [];
+    let n = 0;
     for (const key of paths) {
+      if (++n % 1024 === 0 && shouldStop?.()) return [];
       if (extensions.length > 0 && !extensions.some((e) => key.endsWith(e))) continue;
       const segs = key.split("/");
-      if (!inc.some((p) => matchSegments(p, 0, segs, 0, false))) continue;
-      if (exc.some((p) => matchSegments(p, 0, segs, 0, true))) continue;
+      if (!inc.some((p) => matchSegments(p, segs, false, budget))) continue;
+      if (exc.some((p) => matchSegments(p, segs, true, budget))) continue;
       out.push(`/${key}`);
+    }
+    if (budget.left < 0) {
+      patternLimitHits++;
+      return [];
     }
     return out;
   };
@@ -239,7 +308,14 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): Sna
   const compilerHost: ts.CompilerHost = {
     getSourceFile: (fileName, languageVersionOrOptions) => {
       const text = readFile(fileName);
-      return text === undefined ? undefined : ts.createSourceFile(fileName, text, languageVersionOrOptions, true);
+      if (text === undefined) return undefined;
+      try {
+        return ts.createSourceFile(fileName, text, languageVersionOrOptions, true);
+      } catch {
+        // e.g. RangeError on deeply nested input: the file is skipped and reported, the job goes on
+        parseError.add(fileName.replace(/^\/+/, ""));
+        return undefined;
+      }
     },
     getDefaultLibFileName: (options) => `${LIB_DIR}/${ts.getDefaultLibFileName(options)}`,
     getDefaultLibLocation: () => LIB_DIR,
@@ -274,6 +350,9 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles): Sna
     parseHost,
     readText,
     missingLibs: () => [...missingLibNames].sort(),
+    patternLimitHits: () => patternLimitHits,
+    has: (key) => entries.has(key),
+    refused: () => ({ tooLarge, parseError }),
     accessReport: () => ({ read: [...read].sort(), missed: [...missed].sort() }),
   };
 }
