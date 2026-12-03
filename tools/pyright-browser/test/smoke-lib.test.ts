@@ -7,12 +7,14 @@ import {
   buildQueries,
   buildReferenceQueries,
   EXPECTED_PROBES,
+  EXPECTED_PROBES_HOSTED,
   failedProbes,
   type LabelSymbol,
   labelColumn,
   type ProbeName,
   parseSmokeArgs,
   planContainment,
+  planHostedContainment,
   prepareOutDir,
   readJsonCapped,
 } from "../src/smoke-lib.ts";
@@ -168,5 +170,61 @@ describe("fail-closed source shape (no override)", () => {
   });
   it("parses argv only through the strict parser", () => {
     expect(read("node-smoke.ts")).not.toMatch(/argv\.(includes|indexOf)/);
+  });
+});
+
+describe("planHostedContainment (CI-only mode)", () => {
+  const ci = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", CI: "true" };
+  it("is selected on linux on a GitHub-hosted runner with the tools present", () => {
+    expect(planHostedContainment("linux", ci, true)).toEqual({ mode: "hosted-linux-ci" });
+  });
+  it("can never be selected on a developer Mac, even with CI variables forged", () => {
+    expect(() => planHostedContainment("darwin", {}, true)).toThrow(/refusing hosted-linux-ci/);
+    expect(() => planHostedContainment("darwin", ci, true)).toThrow(/refusing hosted-linux-ci/);
+    expect(() => planHostedContainment("win32", ci, true)).toThrow(/refusing hosted-linux-ci/);
+  });
+  it("refuses linux outside a hosted runner, on a self-hosted runner, and without the tools", () => {
+    expect(() => planHostedContainment("linux", {}, true)).toThrow(/refusing hosted-linux-ci/);
+    expect(() => planHostedContainment("linux", { ...ci, RUNNER_ENVIRONMENT: "self-hosted" }, true)).toThrow(
+      /refusing/,
+    );
+    expect(() => planHostedContainment("linux", { ...ci, GITHUB_ACTIONS: "false" }, true)).toThrow(/refusing/);
+    expect(() => planHostedContainment("linux", { ...ci, CI: undefined }, true)).toThrow(/refusing/);
+    expect(() => planHostedContainment("linux", ci, false)).toThrow(/refusing/);
+  });
+  it("leaves the fail-closed default untouched: planContainment still refuses linux", () => {
+    expect(() => planContainment("linux", true)).toThrow(/refusing to run/);
+  });
+});
+
+describe("hosted probe expectations", () => {
+  const good = Object.fromEntries(Object.entries(EXPECTED_PROBES_HOSTED).map(([k, v]) => [k, v.expect]));
+  it("passes when every denial and every control printed the expected output", () => {
+    expect(failedProbes(good, EXPECTED_PROBES_HOSTED)).toEqual([]);
+  });
+  it("fails a connect that succeeded, a control that was denied, and a missing probe", () => {
+    expect(failedProbes({ ...good, tcpConnect: "CONNECTED" }, EXPECTED_PROBES_HOSTED)).toHaveLength(1);
+    expect(failedProbes({ ...good, tcpControl: "code=ENETUNREACH" }, EXPECTED_PROBES_HOSTED)).toHaveLength(1);
+    const { unixSocketConnect: _omit, ...rest } = good;
+    expect(failedProbes(rest, EXPECTED_PROBES_HOSTED)).toHaveLength(1);
+  });
+  it("has a control for every network and home-read denial", () => {
+    for (const k of ["tcp", "unixSocket", "readHome"])
+      expect(Object.keys(EXPECTED_PROBES_HOSTED)).toContain(`${k}Control`);
+  });
+});
+
+describe("hosted options", () => {
+  it("accepts the containment and expected-hash options and nothing else new", () => {
+    const m = parseSmokeArgs([
+      "--containment",
+      "hosted-linux-ci",
+      "--expect-engine-sha256",
+      "a",
+      "--expect-stdlib-sha256",
+      "b",
+    ]);
+    expect(m.get("--containment")).toBe("hosted-linux-ci");
+    expect(() => parseSmokeArgs(["--allow-net"])).toThrow(/unknown argument/);
   });
 });
