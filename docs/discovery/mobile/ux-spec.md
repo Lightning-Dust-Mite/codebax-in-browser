@@ -184,3 +184,169 @@ Equivalent transition table (for tests):
 ### 1.7 First-touch race
 
 The intent trigger fires on the first touch `pointerover` and starts loading the chunk, so on a cold chunk the first tap can arrive before the chunk exists. SPEC: the first tap in that situation is **not queued or replayed**. The toggle appears when the chunk is ready (Route A needs the toggle first anyway), so a user cannot have a Navigate-mode tap before the chunk is loaded. A Route-B chip likewise cannot appear before the chunk exists. This keeps the dormant bootstrap free of gesture logic. Cold-chunk load time on a phone is **NOT_VERIFIED** and is measured as part of the cold-start metric (`measurement-plan.md` section 3).
+
+---
+
+## 2. Bottom-sheet presentation (CIB-70)
+
+### 2.1 Surface and containment
+
+- **SH-1** One extension-owned host element (a closed shadow root, section 6) holds the toggle, the highlight, the chip and the sheet. The sheet is a sibling of the page content, `position: fixed`, `z-index` at the top of the page's stacking order. No GitHub node is moved, wrapped, styled or annotated.
+- **SH-2** The sheet is **non-modal at the `peek` and `half` detents** (code behind stays scrollable and tappable; tapping another token in Navigate mode replaces the sheet content) and **modal at `full`** (focus trapped, `aria-modal="true"`; nothing is set `inert` on the page, because that would mutate GitHub's DOM. Screen-reader treatment of `aria-modal` is NOT_VERIFIED, AX-14).
+- **SH-3** There is no scrim over the code at `peek`/`half`; at `full` a scrim is allowed only inside the host.
+
+### 2.2 Responsive layouts (CSS px, CANDIDATE breakpoints; all device behaviour NOT_VERIFIED)
+
+Measured against the **visual viewport** of the browser window (not the screen), so iPad Split View, Slide Over, Stage Manager-style windows and desktop-class narrow windows adapt without special cases. Layout is chosen by `width` and `height` of the window; no user-agent sniffing.
+
+| Window | Layout | Detents |
+|---|---|---|
+| Portrait phone (`width < 600`) | Bottom sheet, full width, rounded top corners, grab handle | `peek` 30% of height (min 160), `half` 55%, `full` 92% (leaves the status area; respects `env(safe-area-inset-*)`) |
+| Landscape phone (`height < 500`) | **Side sheet** on the trailing edge, `width: min(46%, 420px)`, full height minus safe areas, so the code stays visible beside it | `peek` is a 56 px tall header-only bar docked bottom-trailing; `half`/`full` = the side panel (one detent) |
+| Tablet (`600 <= width < 1024`) | Bottom sheet, `width: min(100%, 560px)` centered or trailing | as portrait phone |
+| Wide (`width >= 1024`, iPad landscape, split view wide pane) | Floating card, trailing-bottom, `width: 420px`, `max-height: 70%` | `half` and `full` only; drag is optional because pointer/keyboard users have the buttons |
+
+Rotation or window resize re-evaluates layout from the visual viewport with a `resize` listener on `visualViewport` that exists **only while the sheet is open** (IX-9). The sheet keeps its logical detent and the scroll position of its list across relayout.
+
+### 2.3 Detents and drag
+
+- Handle: a 48 x 24 CSS px hit area (visually thinner) at the top, the only element with `touch-action: none` (IX-8). Pointer events with `setPointerCapture`; velocity from the last two `pointermove` samples; release snaps to the nearest detent, or to the next one in the fling direction when speed exceeds 0.5 px/ms (CANDIDATE). Drag below `peek` closes.
+- Content: `overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y`. When the content is scrolled to top, a downward drag **on the content** does not move the sheet (it only scrolls); only the handle and header move the sheet. This avoids the nested-scroll fight and keeps native scrolling.
+- **Dragging is never the only way**: header carries three buttons, "Expand", "Collapse" and "Close" (WCAG 2.5.7 dragging alternative, 2.5.1). Buttons are >= 48 px.
+- Animation: transform/opacity only, 180 ms ease-out CANDIDATE, **removed entirely under `prefers-reduced-motion: reduce`** (the sheet then jumps between detents).
+- Software keyboard: the MVP1.2 sheet has **no text input**, so it never summons the on-screen keyboard. If a later filter field is added, the sheet must resize with `visualViewport` and this section is reopened. (The page's own hidden textarea may raise the keyboard on a tap; that is GitHub's behaviour, NOT_VERIFIED, see 1.5.)
+- Pinch zoom: the sheet is sized from the visual viewport and counter-scaled by `1 / visualViewport.scale` is **not** done (it would fight the user's zoom). Instead the sheet is `fixed` to the layout viewport and may scale with the page when the user zooms; at high zoom the sheet-size rules in 2.2 use the visual viewport width. Behaviour under pinch is NOT_VERIFIED (AX-13) and has an explicit device test (D-6).
+
+### 2.4 Pointer, right-click and hardware keyboard on tablets
+
+| Input | Behaviour |
+|---|---|
+| Hover (mouse/trackpad) | Signature tooltip after 400 ms dwell (1.2). WCAG 1.4.13: dismissible with Esc, hoverable (pointer can move onto it), persistent until dismissed or pointer leaves both. |
+| Cmd/Ctrl-click | Go to Definition directly (no sheet; ambiguous results open the picker). |
+| Alt-click | Opens the action sheet (right-click equivalent). `contextmenu` itself is untouched. |
+| Right-click | Native context menu only (IX-5). |
+| Trackpad two-finger scroll, pinch | Native. |
+| `Esc` | Closes the tooltip first, then the sheet; focus returns per 5.2. |
+
+---
+
+## 3. Results content (CIB-70)
+
+### 3.1 Sheet anatomy (top to bottom)
+
+1. Grab handle (drag area) and header row: back chip (only when the history stack has an entry, 4.2), title (token text and kind), snapshot chip (short SHA, 7 characters, from the reply), Expand/Collapse, Close.
+2. State banner (3.4), a single line with an icon, a short label and detail.
+3. Action list (1.3) or the active view (picker, usages, peek, signature).
+4. Footer status line (an `aria-live="polite"` region, 5.3).
+
+### 3.2 Loading
+
+The skeleton is shown in the acknowledgement frame (1.4). If a reply has not arrived after 400 ms (CANDIDATE) the banner shows "Looking up..." with no animated spinner under reduced motion (a static label). **No loading state ever lasts longer than 8 seconds** (CANDIDATE): then the state becomes `unavailable` (3.4) and the request is cancelled. Both bounds are decided by comparing timestamps when the reply or the next user event arrives, and by a single timer armed only while a request is in flight and cleared on reply, cancel or close.
+
+### 3.3 Usages view (Find usages)
+
+**3.3.1 Data model of a page.** The transport returns, for a symbol and snapshot id, an ordered list of occurrences `{path, line, start, end}` (UTF-16 columns, ADR-0004), already excluding the declaration site, plus the total count if the index knows it, plus a cursor for the next page. No source text is in the page; text is fetched per row (3.3.4).
+
+**3.3.2 Grouping and order (deterministic, so tests can fix expected output).**
+- Primary key: **file path** (one group per file). Group header: the path (directory prefix de-emphasised, file name emphasised) and the occurrence count in that file.
+- Group order: the **current file first**, then the remaining files by path, UTF-16 code unit order.
+- Row order within a group: ascending `line`, then `start`.
+- No second grouping level in MVP1.2. Grouping by usage kind (call, read, write, import) is **not offered**: the index does not store kinds (ADR-0006/0007 store positions), and inventing them would be a guess. Import/export specifier tokens are included as usages as ADR-0004 requires; they are shown in the same list.
+
+**3.3.3 Pagination and "first page".**
+- **Page size 20 occurrences** (CANDIDATE), in order, never splitting an occurrence, so a page may end mid-group; the next page continues the same group.
+- **"First page" for the B6 budget (answers OQ-6 as a proposal, needs founder confirmation, Q-1):** the first 20 occurrences in the order of 3.3.2 plus the group headers and counts for the files they belong to, delivered as positions only. **Line context is not part of the first-page clock**, because the founder's decision makes it an on-demand fetch (3.3.4). B6 (warm, P95 <= 150 ms) therefore measures `tap on "Find usages"` to `first 20 rows painted with positions (path:line)`, and the line-text fetch is measured separately as B6b (informational, no budget proposed here). Proposing a budget for B6b without a measurement would invent a number.
+- Next pages: an explicit **"Show 20 more"** button (>= 48 px, count remaining if known). **No infinite scroll and no scroll-triggered fetching**, so there is no observer to leave running and no unexpected page load for a screen-reader user.
+- Total unknown: the header says "20 shown" rather than a count. Never "of N" unless N is exact.
+- Large results: after 5 pages (100 rows, CANDIDATE) the button text becomes "Show 20 more (list is long)" with no cap; the memory cost per page is bounded because rows are plain strings.
+
+**3.3.4 On-demand line context.** For each **visible** row the sheet requests the line text (and, for a window, the match offsets) from the local snapshot via the service worker; rows not yet visible are fetched when they scroll into the visible part of the sheet list (a `scroll` listener on the sheet list, active only while the list is shown, evaluated with row offsets; no `IntersectionObserver` is created). Requests are batched per visible set (at most one in flight); results are cached in memory for the life of the sheet. Rendering uses `textContent` only, never `innerHTML`; text is cut to a window of 160 UTF-16 units around the match with ellipses, the match is marked with an element (`<mark>`-equivalent with an accessible text alternative, not colour alone). A row whose context is not yet available shows `path:line` and a placeholder; it is still tappable and correct, because the target is the position, not the text. If the snapshot can no longer supply the line (snapshot gone or text mismatch with the stored hash), the row shows `path:line` and "line text unavailable" and a one-time footer note; positions are **not** displayed as verified. Privacy: the text comes from the local snapshot, no new host is contacted (founder row 2).
+
+**3.3.5 Row activation.** Tap on a row navigates to `path#L<line>` of the **same snapshot SHA** (ADR-0004) and records a history entry (4.1). The tap target is the whole row (>= 48 px high, full width). Rows are separate from group header toggles: a group header is a disclosure button (`aria-expanded`), expanded by default for the first group, collapsed for the rest when there are more than 5 groups (CANDIDATE) so a long list is skimmable.
+
+### 3.4 Result states (distinct copy, icon shape and treatment)
+
+State is signalled by **icon shape + label text + banner position**, never by colour alone (WCAG 1.4.1). Colours below are only an additional cue. All copy is a CANDIDATE and must be reviewed for plain language.
+
+| State | When | Banner copy | Icon / treatment | Content shown | Actions |
+|---|---|---|---|---|---|
+| `resolved` | Classified reply with exactly one definition (or the usages list is complete as far as the index knows) in the page's snapshot | "Definition" / "Usages in this snapshot" | filled circle with check, neutral/positive | target path:line, signature if known | all actions of 1.3 that apply |
+| `ambiguous` | Several declarations are all correct answers (overloads, multiple declarations; ADR-0004 rule 1) | "2 declarations. Pick one." (N from the reply) | stacked-squares icon, neutral | a picker: one row per candidate: path:line + signature, **in the index order, not ranked as best** | Go to (per row), Peek (per row) |
+| `partial` | The answer is correct as far as it goes but the index states a limit: some files were not analysed (parse failure, size cap, snapshot truncated), or the page budget stopped the listing | "Partial: usages from 41 of 44 indexed files." (numbers only if the reply carries them, else "Partial results.") | half-filled circle, caution | the results that exist, plus a "What's missing" disclosure that lists skipped file paths if provided | usual actions; never says "no more" |
+| `stale` | The reply's snapshot id differs from the id of the page's route, or the page's route changed under an open sheet | "These results are for another version (abc1234). This page is def5678." | clock/refresh icon, caution | **nothing from the stale result is shown** (3.5) | "Look up again", "Close" |
+| `unresolved` | The analyzer abstained: unresolved import, missing dependency, dynamic access, alias that does not resolve (ADR-0004 abstain rows; founder row 3) | "Can't resolve this name. It is not defined inside this repository snapshot." | slashed-circle icon, neutral (this is a correct abstention, not an error) | the token and the **reason class** if the reply gives one ("import not found in snapshot", "dynamic access") | "Copy name", "Close". **No search, no lexical match list, no "did you mean"** (IX-3, ADR-0004) |
+| `external` | Symbol is outside the snapshot (stdlib, `node_modules`, typeshed; ADR-0004 rule 5) | "External symbol. Not part of this repository." | box-with-arrow-out icon, neutral | signature only if the index already holds it | "Signature" if present, "Close" |
+| `unindexed` | No index for this SHA | "This version isn't indexed yet." | empty-database icon, neutral | explanation | A single **"Index this version"** button that starts the *consented* indexing flow defined elsewhere (CIB-26/33). **No unsolicited indexing** (founder row 9). Flow UI (progress, cancel <= 250 ms) is out of scope here. |
+| `unavailable` | Transport failed, service worker or offscreen unavailable, load bound exceeded, analyzer unsupported on this browser | "Navigation isn't available right now." | plug-with-slash icon, caution | nothing | "Try again", "Close" |
+| `refused` | The service worker refused the request (permission / validation, existing `refused` outcome) | "This page can't be looked up." | lock icon, neutral | nothing | "Close" |
+| `unsupported-dom` | Hit test returned `unsupported-dom` (GitHub changed markup) | "This page's layout isn't recognised." | question-in-square icon, caution | nothing | "Close". Drift is expected (V4), so the copy is honest and brief. |
+| `no-symbol` | The classified reply says the token is a keyword, string, number or comment | **no sheet is opened** | n/a | n/a | n/a |
+
+Rules:
+- **UX-S1 Abstention is a first-class, honest state.** `unresolved` and `external` are never rendered as a failure banner or an empty list: they say what is known. The copy never contains "no usages", because an unresolved name has *unknown* usages.
+- **UX-S2** "No results" for a *resolved* symbol with zero usages says "No usages found in this snapshot" (not "none exist", because recall is a target, not a guarantee).
+- **UX-S3** `partial` is never collapsed into `resolved`: if the transport cannot say whether the list is complete, it is `partial`-unknown and the banner reads "Results may be incomplete".
+- **UX-S4** Every state has a distinct `data-state` attribute inside the shadow tree (for tests, 7.1) and a distinct accessible announcement (5.3).
+
+### 3.5 Stale-snapshot refusal
+
+- Every reply carries the `snapshotId` it was computed from; the sheet holds the **route's** snapshot identity (the SHA parsed from the URL path by `route.ts`, verified by the service worker; a branch URL resolves in the worker and the worker returns the resolved SHA).
+- **UX-S5 Compare before render.** If the ids differ at render time, the content is dropped before any row is created (the DOM test asserts no row exists), and the `stale` state is shown. The stale result is also never used for a jump: a row cannot be activated.
+- The sheet also becomes `stale` if the page's route changes to another snapshot while the sheet is open (Navigation API event). A route change to a different *file in the same snapshot* closes the sheet (unless caused by our own jump, which keeps the results view in history, 4.1).
+- "Look up again" re-sends the lookup for the token if it is still on the page; it never reuses the stale answer. If the page has no index for the new SHA the result is `unindexed`.
+- Background: a mismatch is expected when the user soft-navigates to another commit or force-pushed branch while a request is in flight (replies for an older request id are discarded anyway, 1.6); the check exists as a defence against a result for another snapshot ever being displayed (ADR-0004 rule 4, CIB-70 acceptance "wrong-snapshot results refused").
+
+---
+
+## 4. Navigation history, restore and soft navigation (CIB-70)
+
+### 4.1 The jump stack (separate from the browser history)
+
+- **NV-1** The extension keeps an in-memory **jump stack** per tab: a list of entries, maximum 20 (CANDIDATE), cleared when the repository or snapshot changes. It is not persisted (no `storage` permission; also avoids storing code locations).
+- An entry is recorded **at the moment a jump leaves the current position** (Go to Definition, usage row, peek-to-open) and contains:
+
+| Field | Meaning |
+|---|---|
+| `snapshotId`, `path` | where we were |
+| `origin` | `{line, start, end}` of the token that was tapped (UTF-16 columns, from the hit test) |
+| `selection` | the user's selection at the time, **as line/column offsets** `{startLine,startCol,endLine,endCol}` (never as DOM nodes, which GitHub re-renders); null if collapsed |
+| `scroll.vertical` | `{anchorLine, anchorOffsetPx}`: the first fully visible line number and how many px it is scrolled past, plus raw `scrollY` as fallback |
+| `scroll.horizontal` | `scrollLeft` of the nearest horizontally scrollable ancestor of the code region (found by walking ancestors with `scrollWidth > clientWidth` and an `overflow-x` of auto/scroll at record time) and the raw window `scrollX`; plus the **column of the origin token** as the semantic anchor |
+| `sheet` | which view was open (actions / usages), detent, page count, list scroll, the symbol id; so Back returns to the usages list, not to nothing |
+| `navKey` | the Navigation API `currentEntry.key` of the page at record time (Navigation API only; the whole feature is dormant without it, `routeWatch.ts`) |
+
+### 4.2 Back semantics
+
+Three different "back"s exist and are kept separate so nothing is hijacked:
+
+1. **Browser/OS Back** (swipe, Android back, toolbar): **never intercepted**; no `pushState`/`replaceState` is added to fake history entries; no `popstate` is cancelled. A cross-file jump is a normal GitHub navigation to `...#L<line>`, so system Back is a normal Back to the origin file. When the page returns to an entry whose `navKey` matches a jump-stack entry, the extension *restores* (4.3). If the sheet is open when the user presses system Back, the sheet closes because the route changed; the system Back is **not** consumed to close the sheet (an open sheet is closable with its Close button, `Esc`, swipe).
+2. **Sheet "Back to <origin>" chip** (header, shown when the stack is non-empty): pops the stack and returns to the previous position: same-file: scroll in place; cross-file: navigate to that entry's URL. It restores the sheet view (e.g. the usages list) when the entry had one open.
+3. **Same-file jumps** scroll in place and push **no browser history entry** (ADR-0004: "same-file targets scroll in place"); the chip in (2) is the way back. Whether a `#L<line>` entry should also be added for shareability is open question Q-5.
+
+### 4.3 Restore rules (position correctness first)
+
+**NV-2** Restore is ordered by semantic anchors, then pixels:
+1. Wait for the code view to be ready: `#read-only-cursor-text-area` and `.react-code-lines` present and the origin line (`[data-line-number=N]`) rendered. GitHub's react view may render only part of a long file (windowing, **NOT_VERIFIED**), in which case the target line is requested by scrolling toward `anchorLine`, and restore completes once the line element exists. No polling: the wait uses the existing route/Navigation events plus one `requestAnimationFrame` chain **bounded to 10 frames** (CANDIDATE), then gives up silently (page left as GitHub rendered it; a one-line footer note "Couldn't restore your position" in the sheet if it is open).
+2. Vertical: scroll so `anchorLine` is at the recorded offset; else raw `scrollY`.
+3. Horizontal: set `scrollLeft` on the same ancestor found by the **same rule** (the element identity is not stored; the rule is re-run), else window `scrollX`. Then **verify**: the origin token's column must be inside the visible horizontal range; if not, scroll horizontally just enough to reveal it (`inline: "nearest"` semantics). Pixel `scrollLeft` is best-effort because font size, zoom or wrapping settings may have changed since; the column anchor is authoritative.
+4. Selection: re-create the user's selection from `{line,col}` offsets **only if the lines still exist and `data-code-text` (when present) still matches the recorded line text hash**; otherwise skip it and do not guess. Restoring a selection never shows the OS callout or steals focus; it uses `Selection.setBaseAndExtent` on the resolved text nodes. If this cannot be done safely it is skipped (selection restore is "relevant selection" in CIB-70; acceptance is "restores when the lines match, never wrong").
+5. Highlight: the origin token is briefly outlined (extension host highlight, 600 ms, none under reduced motion; shown without animation) so the reader sees where they were.
+
+**NV-3 Landing on a target** (definition or usage): scroll the target line to about one third from the top of the visible area (CANDIDATE), horizontally reveal the target column, highlight it in the host. Nothing in GitHub's DOM is touched. If the line is not rendered (windowed) the same bounded wait as above applies, then falls back to the URL's own `#L<line>` behaviour of GitHub (not ours).
+
+### 4.4 Soft navigation (Turbo / React)
+
+- **NV-4** Route changes are observed only through the Navigation API (`window.navigation`, `currententrychange`) via the existing `watchRoute` (ADR-0002, `routeWatch.ts`, oss-reuse T5). **Turbo/`soft-nav:*` events are not used** in this spec; supporting browsers without the Navigation API (Firefox < 147; DOC D9) means the feature is **dormant and silent** there. A fallback on Turbo events needs a spike and an ADR amendment first (oss-reuse T5) and is out of scope.
+- `routeKey` ignores the fragment, so `#L10` changes are not new routes (existing). The jump stack therefore treats a `#L` update as the same page (no teardown), and a different `routeKey` as a new page.
+- On a new route: the per-route `AbortController` is aborted (listeners, in-flight request, host highlight removed), the sheet closes unless the navigation was caused by a jump of ours, in which case the results view is kept in the stack and shown again by Back (4.2).
+- GitHub re-renders the code view after a soft navigation, so every node reference is discarded and rediscovered by selector; no node is cached across routes (a DOM test asserts the chunk holds no reference to a removed line element).
+- Soft navigation to a **different snapshot** (SHA change) clears the stack (4.1) and marks any open sheet `stale` (3.5).
+
+### 4.5 Failure modes
+
+| Case | Behaviour |
+|---|---|
+| Entry's snapshot is no longer the page's | Stack entry dropped; chip hidden. |
+| Restore finds the origin line missing (file changed, e.g. branch URL) | Land on the nearest line number, footer note, no selection restore. |
+| Navigation API absent | No stack, no sheet; dormant. |
+| Chunk reloaded (extension update) during use | Stack lost; the page is unaffected. |
