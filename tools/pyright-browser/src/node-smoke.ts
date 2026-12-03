@@ -247,6 +247,30 @@ async function main(): Promise<number> {
     if (failed.length > 0)
       throw new Error(`containment probes did not bite; the bundle was NOT run:\n  ${failed.join("\n  ")}`);
 
+    // Observed, NOT gating: what uid separation and node --permission do with a WORLD-readable file and with a symlink inside the work dir
+    // that points at one. node --permission follows a symlink out of a granted path, so only ownership protects non-world-readable files.
+    const observedProbes: Record<string, string> = {};
+    if (hosted) {
+      const pub = tmp("codebax-smoke-pub-");
+      dirs.push(pub);
+      fs.chmodSync(pub, 0o755);
+      fs.writeFileSync(path.join(pub, "w.txt"), "public", { mode: 0o644 });
+      fs.symlinkSync(path.join(pub, "w.txt"), path.join(work, "link-to-pub"));
+      const readCode = (f: string): string =>
+        `try{require('fs').readFileSync(${JSON.stringify(f)});console.log('READ')}catch(e){console.log('code='+e.code)}`;
+      const grant = [`--allow-fs-read=${work}`];
+      observedProbes.worldReadableWithoutPermission = probeOut(readCode(path.join(pub, "w.txt")));
+      observedProbes.worldReadableUnderPermission = probeOut(readCode(path.join(pub, "w.txt")), [
+        "--permission",
+        ...grant,
+      ]);
+      observedProbes.symlinkInWorkUnderPermission = probeOut(readCode(path.join(work, "link-to-pub")), [
+        "--permission",
+        ...grant,
+      ]);
+      fs.rmSync(path.join(work, "link-to-pub"), { force: true });
+    }
+
     // 5. run the bundle in the isolated child
     const [cmd, args] = wrap([
       node,
@@ -307,6 +331,7 @@ async function main(): Promise<number> {
       pinnedSha256Mismatch: pinnedMismatch,
       containment,
       enforcementProbes: probes,
+      observedProbes,
       childExit: {
         status: run.status,
         signal: run.signal,
