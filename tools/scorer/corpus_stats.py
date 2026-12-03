@@ -481,7 +481,8 @@ def evaluate(
         # nominal ICC is the only guard against clustered errors (independent review of A11), and it has no empirical basis.
         lower = min(_bound(p, a), _bound(p, a, p.deff_stress))
         passed = not p.blockers and lower >= p.target
-        simultaneous = _bound(p, alpha / len(prepared))
+        bonferroni = alpha / len(prepared)
+        simultaneous = min(_bound(p, bonferroni), _bound(p, bonferroni, p.deff_stress))
         if not p.clustered and p.den > 0:
             method = require_honest_label(METHOD_EXACT, clustered=False)
         else:
