@@ -163,10 +163,15 @@ describe("parseShardReply and decodeShardData", () => {
       { ...indexed, size: 1.5 },
       { ...indexed, size: MAX_SHARD_BYTES + 1 },
       { ...indexed, data: [1, 2, 3] },
+      { ...indexed, data: "A".repeat(2_796_204 + 1) },
       { ok: "yes", status: "unindexed" },
     ]) {
       expect(parseShardReply(bad)).toBeNull();
     }
+  });
+
+  it("accepts data up to the base64 length of the size cap and no further", () => {
+    expect(parseShardReply({ ...indexed, data: "A".repeat(2_796_204) })).not.toBeNull();
   });
 
   it("decodes the base64 data to exactly size bytes and refuses a length mismatch or invalid base64", () => {
