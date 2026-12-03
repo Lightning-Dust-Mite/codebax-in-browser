@@ -113,7 +113,7 @@ These are prototype choices to be reviewed; none is a product decision.
 
 ## 8. Open UX questions found while building
 
-None of these is resolved here. Each needs UX testing or a founder/engineering decision, and each is recorded so it is not lost.
+The visual QA behind this prototype is `DESKTOP_PROXY` evidence only (desktop Chromium with viewport emulation, mouse input, no touch, no real mobile browser or device); it is not mobile verification. None of these is resolved here. Each needs UX testing or a founder/engineering decision, and each is recorded so it is not lost.
 
 | ID | Question |
 |---|---|
