@@ -23,6 +23,7 @@ export type SwDeps = {
   /** Turns a loaded snapshot into a verdict summary. Never rejects. Called only for a supported language and a successful load. */
   analyze: AnalyzeSnapshot;
   runtimeId: string;
+  /** Cancels the load and the analysis (and its retry sleeps). Not wired in production, see `background.ts`. */
   signal?: AbortSignal;
 };
 
@@ -50,6 +51,11 @@ export type SwAnswer =
       identity: { repoId: number; sha: string; path: string; branch?: string };
       /** Absent when nothing was downloaded (unsupported language). */
       coverage?: ReplyCoverage;
+      /**
+       * `ok: true` only means the snapshot identity was verified, NOT that the snapshot was analysed. Consumers must key on
+       * `analysisStatus` (equal to `analysis.status`) and treat anything but "complete" as no answer.
+       */
+      analysisStatus: AnalysisReply["status"];
       analysis: AnalysisReply;
     }
   | { ok: false; reason: Refused; detail?: string };
@@ -89,11 +95,28 @@ export async function handleMessage(deps: SwDeps, message: unknown, sender: Send
     };
     const language = languageOfPath(identity.path);
     if (language === null)
-      return { ok: true, identity: replyIdentity, analysis: { status: "unavailable", reason: "unsupported-language" } };
+      return {
+        ok: true,
+        identity: replyIdentity,
+        analysisStatus: "unavailable",
+        analysis: { status: "unavailable", reason: "unsupported-language" },
+      };
     const loaded = await deps.load(bound, deps.signal === undefined ? {} : { signal: deps.signal });
     if (!loaded.ok) return refuse("load-failed", loaded.reason);
-    const analysis = await deps.analyze({ identity: bound, language, files: loaded.files, coverage: loaded.coverage });
-    return { ok: true, identity: replyIdentity, coverage: replyCoverage(loaded.coverage), analysis };
+    const analysis = await deps.analyze({
+      identity: bound,
+      language,
+      files: loaded.files,
+      coverage: loaded.coverage,
+      ...(deps.signal === undefined ? {} : { signal: deps.signal }),
+    });
+    return {
+      ok: true,
+      identity: replyIdentity,
+      coverage: replyCoverage(loaded.coverage),
+      analysisStatus: analysis.status,
+      analysis,
+    };
   } catch {
     return refuse("unavailable");
   }
