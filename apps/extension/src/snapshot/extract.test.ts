@@ -541,18 +541,58 @@ describe("extractSnapshot: gzip integrity and hygiene", () => {
   }, 60_000);
 
   it.each([
-    ["bidi override", "a\u202Eb.py"],
+    ["bidi override (RLO)", "a\u202Eb.py"],
+    ["bidi embedding (LRE)", "a\u202Ab.py"],
     ["bidi isolate", "a\u2066b.py"],
+    ["bidi isolate pop", "a\u2069b.py"],
     ["C1 control", "a\u0085b.py"],
-    ["zero-width space", "a\u200Bb.py"],
-    ["word joiner", "a\u2060b.py"],
-    ["BOM", "a\uFEFFb.py"],
   ])("refuses a %s in a name, whatever the extension", async (_n, name) => {
-    for (const n of [name, name.replace(".py", ".md")])
+    for (const n of [name, name.replace(".py", ".md"), `dir/${name}`])
       expect(await extractSnapshot(archive(dir(), file(n), file("ok.py")), id)).toMatchObject({
         status: "refused",
         reason: "bad-path",
       });
+  });
+
+  it("an RLO anywhere refuses, even in a directory name above a non-allowlisted file", async () => {
+    const out = await extractSnapshot(archive(dir(), file("d\u202Ex/readme.md"), file("ok.py")), id);
+    expect(out).toMatchObject({ status: "refused", reason: "bad-path" });
+  });
+
+  it("keeps ordinary non-source names with format characters: Persian ZWNJ doc, emoji ZWJ asset, BOM README stay complete", async () => {
+    const out = await extractSnapshot(
+      archive(
+        dir(),
+        file("docs/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.md"),
+        file("docs/\u{1F468}\u200D\u{1F469}.png"),
+        file("\uFEFFREADME.md"),
+        file("ok.py"),
+      ),
+      id,
+    );
+    expect(out.status).toBe("complete");
+    if (out.status !== "complete") return;
+    expect([...out.files.keys()]).toEqual(["ok.py"]);
+    expect(out.coverage.ignoredByReason).toEqual({ "hidden-char": 3 });
+    expect(out.coverage.droppedByReason).toEqual({});
+  });
+
+  it.each([
+    ["ZWNJ", "a\u200Cb.py"],
+    ["ZWJ", "a\u200Db.ts"],
+    ["zero-width space", "a\u200Bb.js"],
+    ["word joiner", "a\u2060b.py"],
+    ["BOM", "a\uFEFFb.py"],
+    ["soft hyphen", "a\u00adb.py"],
+    ["Arabic letter mark", "a\u061cb.py"],
+    ["Mongolian vowel separator", "a\u180eb.py"],
+    ["LRM", "a\u200eb.py"],
+  ])("drops a source file with %s and reports partial", async (_n, name) => {
+    const out = await extractSnapshot(archive(dir(), file(name), file("ok.py")), id);
+    expect(out.status).toBe("partial");
+    if (out.status !== "partial") return;
+    expect([...out.files.keys()]).toEqual(["ok.py"]);
+    expect(out.coverage.droppedByReason).toEqual({ "hidden-char": 1 });
   });
 
   it("refuses a regular file whose name ends in a slash", async () => {
