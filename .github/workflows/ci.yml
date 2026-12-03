@@ -53,12 +53,17 @@ jobs:
           cd tools/scorer
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_score test_stats test_corpus_split test_corpus_query test_corpus_eligibility test_corpus_admit test_corpus_fetch test_corpus_py_facts test_corpus_classify test_corpus_candidates test_corpus_candidate_stats test_corpus_sample test_corpus_independence test_corpus_pipeline test_corpus_labels test_corpus_heldout_labels test_corpus_scorer_labels test_corpus_ts_run test_corpus_stats
 
+      - name: Campaign continuation tests (Python)
+        run: |
+          cd tools/campaign
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_campaign_resume
+
       - name: Python lint and types (ruff, pyright; pinned versions)
         run: |
           python3 -m venv "$RUNNER_TEMP/pyvenv"
           "$RUNNER_TEMP/pyvenv/bin/pip" install --quiet ruff==0.14.10 pyright==1.1.414
           "$RUNNER_TEMP/pyvenv/bin/ruff" check .
-          "$RUNNER_TEMP/pyvenv/bin/ruff" format --check tools/scorer
+          "$RUNNER_TEMP/pyvenv/bin/ruff" format --check tools/scorer tools/campaign
           "$RUNNER_TEMP/pyvenv/bin/pyright"
 
       - name: Set up pnpm (pinned action and version)
