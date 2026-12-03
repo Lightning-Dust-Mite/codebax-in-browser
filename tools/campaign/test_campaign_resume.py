@@ -1,6 +1,7 @@
 import fcntl
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 import threading
@@ -19,6 +20,7 @@ from campaign_resume import (
     MAX_PER_DAY,
     MIN_GAP_S,
     Ledger,
+    _heal_consumed,
     await_marker,
     consume,
     decide,
@@ -93,6 +95,18 @@ class SessionDetection(unittest.TestCase):
             self.assertFalse(session_alive_in(root, lambda: text))
 
 
+class PromptQuoting(unittest.TestCase):
+    def test_consume_command_survives_spaces_and_quotes_in_the_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            weird = Path(tmp) / "it's a dir"
+            weird.mkdir()
+            text = resume_prompt(["a"], weird)
+            command = text.split("run `")[1].split("`")[0]
+            argv = shlex.split(command)
+            self.assertEqual((argv[0], argv[2], argv[3], argv[4]), ("python3", "consume", str(weird.resolve()), "<marker>"))
+            self.assertTrue(argv[1].endswith("campaign_resume.py"))
+
+
 class Marker(unittest.TestCase):
     def test_atomic_write_and_unsafe_ids(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,6 +154,9 @@ class JobRegistry(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
 
+    def job_files(self) -> list[str]:  # the persistent .registry.lock / *.wait lock files are harmless and ignored
+        return sorted(p.name for p in (self.root / ".claude" / "jobs").iterdir() if p.suffix == ".json" or p.name.endswith(".tmp"))
+
     def statuses(self) -> dict[str, str]:
         return {r["id"]: r["status"] for r in list_jobs(self.root)}
 
@@ -149,7 +166,7 @@ class JobRegistry(unittest.TestCase):
         self.assertEqual((created1, created2), (True, False))
         self.assertEqual(second, first)
         self.assertEqual(read_job(self.root, "bench-1"), first)
-        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "jobs").iterdir()), ["bench-1.json"])  # no temp left
+        self.assertEqual(self.job_files(), ["bench-1.json"])  # no temp left
 
     def test_unsafe_id_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -172,7 +189,7 @@ class JobRegistry(unittest.TestCase):
         self.assertEqual(len(results), 16)
         job = read_job(self.root, "race")
         assert job is not None
-        self.assertEqual(sum(1 for _ in (self.root / ".claude" / "jobs").iterdir()), 1)
+        self.assertEqual(len(self.job_files()), 1)
 
     def test_orphan_detection_in_both_directions(self) -> None:
         register_job(self.root, "live", pid=os.getpid())
@@ -195,7 +212,7 @@ class JobRegistry(unittest.TestCase):
         self.assertFalse(consume(self.root, "j"))
         self.assertTrue((self.root / ".claude" / "completions" / "processed" / "j.json").exists())
         self.assertEqual(list_jobs(self.root), [])
-        self.assertEqual(list((self.root / ".claude" / "jobs").iterdir()), [])
+        self.assertEqual(self.job_files(), [])
 
     def test_run_marked_registers_and_refuses_a_duplicate(self) -> None:
         self.assertEqual(main(["x", "run-marked", str(self.root), "dup", "--", "true"]), 0)
@@ -258,7 +275,36 @@ class JobRegistry(unittest.TestCase):
             register_job(self.root, "job", pid=os.getpid())
         _, created = register_job(self.root, "Job", pid=os.getpid())
         self.assertFalse(created)
-        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "jobs").iterdir()), ["Job.json"])
+        self.assertEqual(self.job_files(), ["Job.json"])
+
+    def test_heal_race_never_deletes_a_fresh_record(self) -> None:
+        register_job(self.root, "j", pid=dead_pid(), now=1.0)
+        write_marker(self.root, "j", 0, now=2.0)
+        consume(self.root, "j")
+        register_job(self.root, "j", pid=dead_pid(), now=1.0)
+        stale = read_job(self.root, "j")  # the stale record that was judged DONE_CONSUMED
+        assert stale is not None
+        fresh: dict[str, object] = {}
+
+        def concurrent_register() -> None:
+            (self.root / ".claude" / "jobs" / "j.json").unlink()  # what a concurrent healer + registrant did
+            fresh.update(register_job(self.root, "j", pid=os.getpid(), now=5.0)[0])
+
+        self.assertFalse(_heal_consumed(self.root, "j", stale, before_delete=concurrent_register))
+        self.assertEqual(read_job(self.root, "j"), fresh)
+        self.assertEqual(job_status(self.root, "j", now=6.0), "RUNNING")
+
+    def test_heal_deletes_the_judged_record_when_unchanged(self) -> None:
+        register_job(self.root, "j", pid=dead_pid(), now=1.0)
+        record = read_job(self.root, "j")
+        assert record is not None
+        self.assertTrue(_heal_consumed(self.root, "j", record))
+        self.assertIsNone(read_job(self.root, "j"))
+
+    def test_run_marked_case_clash_exits_2_without_traceback(self) -> None:
+        register_job(self.root, "Job", pid=os.getpid())
+        self.assertEqual(main(["x", "run-marked", str(self.root), "job", "--", "true"]), 2)
+        self.assertFalse((self.root / ".claude" / "completions" / "job.json").exists())
 
     def wait_code(self, job: str) -> int:
         return await_marker(self.root, job, 1.0, sleep=lambda _s: None)
