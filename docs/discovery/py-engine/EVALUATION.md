@@ -11,7 +11,7 @@ fallback = ty_wasm). Status words follow the standing contract: PASS, FAIL, BLOC
    with the browser sources is `1.1.415` (commit date 2026-11-18); `1.1.415` is a git tag only: it has no GitHub Release
    and no npm publication (npm `latest` is `1.1.414`). The earlier browser measurements in `RESULTS.md` were taken on the
    untagged commit `b9eda95` (2026-12-01), not on any release. Consequence: "browser build of 1.1.414" cannot be obtained
-   from npm or from the tag; every route changes either the pin or adds our own backport (section 6).
+   from npm or from the tag; every route changes either the pin or adds our own backport; decided: pin tag 1.1.415 (section 6).
 2. **No `pyright` devDependency is added by this PR.** It could only supply the Node CLI, which the extension cannot run.
 3. **ty_wasm has no official npm artefact.** Astral's `ty_wasm` crate is `publish = false`; official `ty` releases
    (latest `1.0.0`, 2026-12-01; `0.0.115` is the version used for native runs) ship native binaries and `source.tar.gz`, no wasm.
@@ -142,14 +142,21 @@ precision 1.00, reference precision 1.00; blinker agreement study) concern the n
 | Memory / reclamation | +92 MB peak, +51 MB residual after terminate (b9eda95, page-level RSS); unmeasured for pin | n/a | +132..189 MB, page thread only; worker config NOT_RUN | NOT_RUN |
 | Accuracy on ground truth | native 1.1.414 only; browser identical-output test pending | native only | dev ref recall gap unexplained | NOT_RUN |
 
-Recommendation (engineering, subject to the founder packet below):
+Recommendation and decision:
 - Keep Pyright (browser build) as primary and ty_wasm as fallback; the evidence does not justify a custom engine.
-- The literal approval (browser build of 1.1.414) is not satisfiable. Present ONE packet to the founder with options:
-  (A) **move the pin to tag 1.1.415** and build `build:browser` from source (recommended: nearest official tag with browser
-  sources; the 1.1.414 -> 1.1.415 delta is unmeasured, and the native comparator must be rebuilt from the same tag, because
-  1.1.415 is not on npm); (B) backport the browser files onto 1.1.414 as our own patch (maintenance burden, unreviewed by
-  upstream); (C) switch primary to ty_wasm built from a pinned Astral source revision (8.8 MB gz, no network-free loader proven,
-  API v0.0.0). Until decided, vendoring and the adapter are DEFERRED; no engine dependency is added.
+- **DECIDED under delegation (2026-12-03; engine pin/version and build config are routine delegated decisions, this is a patch bump of
+  the approved engine, not a new engine): Option A.** Pyright primary is pinned to git tag `1.1.415`
+  (annotated tag object `97f7372c9d3a55000501de11deff7e3b6beef4d0`, commit `1205312ab1ac970ac49b5e0f0cb1967a3e720e5e`, verified with
+  `git ls-remote https://github.com/microsoft/pyright refs/tags/1.1.415 'refs/tags/1.1.415^{}'`), built from source with
+  `build:browser`; the native comparator is rebuilt from the same tag (1.1.415 is not on npm). Reason: 1.1.414 has no browser build
+  (evidence in section 1 and 3); options B (backport onto 1.1.414) and C (ty_wasm primary) were not chosen.
+- Binding conditions: licence MIT; `npm audit`/OSV for 1.1.415 NOT_RUN until built; CSP scan of ALL emitted chunks; no analyzer-worker
+  network, including replacing the synchronous `XMLHttpRequest` file system and cancellation code; no execution of repository code;
+  reproducible build with lockfile and integrity hashes; existing memory/latency/accuracy/reclamation budgets.
+- Fallback trigger: switch to ty_wasm, built from a pinned Astral source revision, only if the 1.1.415 browser build fails the CSP,
+  network, memory or accuracy gates on measurement. The third-party npm `ty_wasm@0.0.0` stays rejected.
+- Unchanged: everything marked NOT_RUN or NOT_VERIFIED in this document and in section 7 keeps that status. Vendoring and the
+  adapter remain DEFERRED until the scripted source build exists; no engine dependency is added by this PR.
 
 ## 7. Not determined (NOT_VERIFIED / NOT_RUN)
 
@@ -162,7 +169,7 @@ Recommendation (engineering, subject to the founder packet below):
 
 ## 8. Next implementation slice
 
-After the founder decision: (1) a pinned, scripted source build of the browser worker in a scratch/CI job with recorded commit,
+With the pin decided (1) a pinned, scripted source build of the browser worker from tag 1.1.415 in a scratch/CI job with recorded commit,
 toolchain, lockfile hashes and output sha256 (no runtime bundle change yet); (2) a CSP and network audit of every emitted chunk;
 (3) our `FileSystem` replacement serving a `PySnapshotVfs` and stdlib stubs from bytes, with a negative test that the worker
 cannot reach XHR/fetch; (4) browser-vs-native identical-output test on 5-8 pinned repos; (5) heavy measurements in an offscreen
