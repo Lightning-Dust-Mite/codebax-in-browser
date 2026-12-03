@@ -15,9 +15,9 @@ fallback = ty_wasm). Status words follow the standing contract: PASS, FAIL, BLOC
 2. **No `pyright` devDependency is added by this PR.** It could only supply the Node CLI, which the extension cannot run.
 3. **ty_wasm has no official npm artefact.** Astral's `ty_wasm` crate is `publish = false`; official `ty` releases
    (latest `1.0.0`, 2026-12-01; `0.0.115` is the version used for native runs) ship native binaries and `source.tar.gz`, no wasm.
-   An npm package named `ty_wasm@0.0.0` exists but is published by a third party (maintainer `iklabib`, 2026-05-26): it is
-   rejected as a pin (unknown build, unknown provenance).
-4. **The wasm glue of that third-party build contains a `new Function(...)` shim** whose wasm import is present
+   An npm package named `ty_wasm@0.0.0` exists with provenance unverified: its packument lists an Astral maintainer (Charlie Marsh) as
+   collaborator and points at `astral-sh/ruff`, but it was published by `iklabib` (2026-05-26) and the build revision is unknown. Rejection as a pin stays.
+4. **The wasm glue of that npm build (provenance unverified) contains a `new Function(...)` shim** whose wasm import is present
    (section 4). Whether it executes is NOT_VERIFIED; under `script-src 'self' 'wasm-unsafe-eval'` an executed `new Function` throws.
 5. **No decision to write a custom Python semantic engine is made or supported by this evidence.**
 
@@ -102,7 +102,7 @@ Commands: `npm view ty_wasm`, `npm pack ty_wasm@0.0.0`, `gh api repos/astral-sh/
 | Fact | Value |
 |---|---|
 | Official artefact | none. `crates/ty_wasm/Cargo.toml`: `publish = false`, version `0.0.0`. ty repo licence MIT (GitHub SPDX). Must be built from a pinned `astral-sh/ruff` source revision (or a ty release `source.tar.gz` if it contains the crate: NOT_VERIFIED); RESULTS.md built `bb023e03` (22,016,856 B raw, 8,758,581 B gz, rust 1.100.0, wasm-pack 0.15.1) |
-| npm `ty_wasm@0.0.0` | third-party publish (maintainer `iklabib`, 2026-05-26), MIT declared, integrity `sha512-K7edXK59...`; wasm 14,726,462 B raw / 5,956,349 B gz; glue JS 86,710 B (10,500 B gz); build revision unknown. Rejected as a pin |
+| npm `ty_wasm@0.0.0` | provenance unverified: the packument lists an Astral author (Charlie Marsh) as collaborator and points at `astral-sh/ruff`, but it was published by maintainer `iklabib` (2026-05-26) and the build revision is unknown; MIT declared, integrity `sha512-K7edXK59...`; wasm 14,726,462 B raw / 5,956,349 B gz; glue JS 86,710 B (10,500 B gz); build revision unknown. Rejected as a pin |
 | API surface (`ty_wasm.d.ts`, ruff source) | `Workspace.openFile/updateFile/closeFile`, `gotoDefinition`, `gotoDeclaration`, `gotoTypeDefinition`, `gotoReferences`, `hover`, `documentHighlights`, `rename`, `completions`, `signatureHelp`, `semanticTokens`, `checkFile` |
 | Worker/no-network | default loader does `fetch(new URL('ty_wasm_bg.wasm', import.meta.url))`; product must pass module bytes to `initSync`. Wasm imports: 74, all from module `wbg` |
 | Dynamic code | glue line 2603: `new Function(getStringFromWasm0(...))` in `__wbg_new_no_args_ee98eee5275000a4`; the wasm imports that function. Typical wasm-bindgen global lookup. Whether it runs, and whether it is caught, is NOT_VERIFIED |
