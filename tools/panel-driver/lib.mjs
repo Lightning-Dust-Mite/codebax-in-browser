@@ -89,6 +89,7 @@ export function locateToken(rowText, colCp, token) {
 
 /** Whether a navigation says GitHub is refusing us. Any hit stops the whole run: no retry loop against a rate limit. */
 export function classifyNavigation(httpStatus, bodyText) {
+  if (!httpStatus) return "no-document-response";
   if (httpStatus === 429) return "rate-limited";
   if (httpStatus === 403 || httpStatus === 401) return "blocked";
   if (httpStatus === 404) return "not-found";
