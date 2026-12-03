@@ -1,0 +1,410 @@
+// Whole-snapshot definition indexer (CIB-28, ADR-0006 section 3): every identifier occurrence in a project file is mapped, with the
+// TypeScript checker, to the declaration it denotes, and written as a CBXS definition shard (src/defShard.ts). Rules, from the
+// founder decisions of 2026-12-03 and ADR-0004 / PROTOCOL A9:
+//  - alias tokens (`import { x as y }`, `export { x as y } from`) resolve THROUGH every alias to the original declaration;
+//  - a constructor call `new C()` maps to the class declaration (the symbol the checker returns for `C` is the class);
+//  - a symbol declared only in a lib file is FLAG_EXTERNAL (the UI may label it, never navigates);
+//  - anything the checker cannot resolve (unresolved import, property of an `any`, ...) is FLAG_ABSTAIN and counted by reason:
+//    there is no lexical-name fallback, ever;
+//  - overloads and merged declarations map to the FIRST declaration. CBXS v1 has one target per occurrence, so the other
+//    declarations are not recorded in the shard; occurrences with several declarations are only counted (`multiDeclaration`).
+//
+// Cancellation is cooperative at file granularity: the token is checked before each project and between files. The checker call
+// itself is synchronous and cannot be interrupted here; the hard-terminate mechanism of ADR-0006 section 4 (terminate the worker)
+// belongs to the offscreen worker of a later phase.
+
+import ts from "typescript";
+import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
+import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
+import { type ProjectPlan, planProjects } from "./projects";
+
+/** Most programs (one per config with owned files, plus the inferred one) one snapshot may build. */
+export const MAX_PROGRAMS = 200;
+
+export type CancellationToken = { isCancellationRequested(): boolean };
+
+export type IndexOptions = {
+  /** Lib .d.ts texts by base name. Missing libs make dependent symbols abstain (listed in `coverage.missingLibs`). */
+  libFiles: LibFiles;
+  cancel?: CancellationToken;
+  /** Lib files for files no config owns; defaults to ES2022 + DOM. */
+  inferredLib?: readonly string[];
+};
+
+export type FileSkip =
+  | PathSkip
+  | "not-utf8"
+  | "not-in-program"
+  | "shard-invalid"
+  | "too-large"
+  | "parse-error"
+  | "checker-error"
+  | "program-error"
+  | "program-limit";
+export type AbstainReason = "unresolved-alias" | "no-symbol" | "no-declaration" | "path-table-full";
+
+export type IndexCoverage = {
+  files: { indexed: number; skipped: number; skippedByReason: Partial<Record<FileSkip, number>>; inferred: number };
+  occurrences: {
+    total: number;
+    answered: number;
+    external: number;
+    abstained: number;
+    abstainedByReason: Partial<Record<AbstainReason, number>>;
+    /** Occurrences whose symbol has several declarations (overloads, merges): the shard holds only the first. */
+    multiDeclaration: number;
+  };
+  /** Module specifiers (import/export/require/dynamic import) the compiler could not resolve, by kind. */
+  unresolvedSpecifiers: { package: number; relative: number; paths: number };
+  configs: { path: string; kind: "tsconfig" | "jsconfig"; partial: boolean; partialReasons: string[]; files: number }[];
+  /** Bounds that were hit: configs not parsed, programs not built (limit) or that threw (failed). */
+  limits: { configsDropped: number; programsDropped: number; programsFailed: number; aborted: boolean };
+  missingLibs: string[];
+  cancelled: boolean;
+};
+
+export type IndexOutcome =
+  | { status: "complete"; shards: Map<string, Uint8Array>; coverage: IndexCoverage }
+  | { status: "cancelled"; coverage: IndexCoverage }
+  /** The job hit a bound or an unexpected exception (`coverage.limits`, a `pattern-limit` config): `shards` holds what was built. Never publish as complete. */
+  | { status: "partial"; shards: Map<string, Uint8Array>; coverage: IndexCoverage };
+
+type Target =
+  | { kind: "definition"; file: string; line: number; col: number; multi: boolean }
+  | { kind: "external" }
+  | { kind: "abstain"; reason: AbstainReason };
+
+const lineStartsCache = new WeakMap<ts.SourceFile, number[]>();
+
+/** Line starts split on `\n` only (a `\r\n` pair ends at its `\n`): the same convention as the scorer and the page DOM. */
+function lineStarts(sf: ts.SourceFile): number[] {
+  let starts = lineStartsCache.get(sf);
+  if (starts === undefined) {
+    starts = [0];
+    const t = sf.text;
+    for (let i = t.indexOf("\n"); i >= 0; i = t.indexOf("\n", i + 1)) starts.push(i + 1);
+    lineStartsCache.set(sf, starts);
+  }
+  return starts;
+}
+
+/** 1-based line and 0-based UTF-16 column of a position. */
+function lineCol(sf: ts.SourceFile, pos: number): { line: number; col: number } {
+  const starts = lineStarts(sf);
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if ((starts[mid] as number) <= pos) lo = mid;
+    else hi = mid - 1;
+  }
+  return { line: lo + 1, col: pos - (starts[lo] as number) };
+}
+
+function isLibFile(sf: ts.SourceFile): boolean {
+  return sf.fileName.startsWith(`${LIB_DIR}/`);
+}
+
+/** Declaration to report: the class itself for a class symbol, otherwise the first declaration. */
+function pickDeclaration(symbol: ts.Symbol, decls: readonly ts.Declaration[]): ts.Declaration {
+  if (symbol.flags & ts.SymbolFlags.Class) {
+    const cls = decls.find((d) => ts.isClassLike(d));
+    if (cls !== undefined) return cls;
+  }
+  return decls[0] as ts.Declaration;
+}
+
+function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.PrivateIdentifier): Target {
+  let symbol: ts.Symbol | undefined;
+  const parent = id.parent;
+  if (parent !== undefined && ts.isShorthandPropertyAssignment(parent) && parent.name === id)
+    symbol = checker.getShorthandAssignmentValueSymbol(parent);
+  symbol ??= checker.getSymbolAtLocation(id);
+  if (symbol === undefined) return { kind: "abstain", reason: "no-symbol" };
+  if (symbol.flags & ts.SymbolFlags.Alias) {
+    const target = checker.getAliasedSymbol(symbol);
+    if (target.declarations === undefined || target.declarations.length === 0)
+      return { kind: "abstain", reason: "unresolved-alias" };
+    symbol = target;
+  }
+  const decls = symbol.declarations;
+  if (decls === undefined || decls.length === 0) return { kind: "abstain", reason: "no-declaration" };
+  const decl = pickDeclaration(symbol, decls);
+  const sf = decl.getSourceFile();
+  if (isLibFile(sf)) return { kind: "external" };
+  const name = ts.getNameOfDeclaration(decl) ?? decl;
+  const { line, col } = lineCol(sf, name.getStart(sf));
+  return { kind: "definition", file: sf.fileName.slice(1), line, col, multi: decls.length > 1 };
+}
+
+function specifierKind(spec: string, options: ts.CompilerOptions): "package" | "relative" | "paths" {
+  if (spec.startsWith(".")) return "relative";
+  for (const pattern of Object.keys(options.paths ?? {})) {
+    const star = pattern.indexOf("*");
+    if (star < 0 ? pattern === spec : spec.startsWith(pattern.slice(0, star)) && spec.endsWith(pattern.slice(star + 1)))
+      return "paths";
+  }
+  return "package";
+}
+
+/** The module specifier string literal if `node` is one (import/export declaration, `import x = require()`, `import()`/`require()`). */
+function isModuleSpecifier(node: ts.Node): node is ts.StringLiteralLike {
+  if (!ts.isStringLiteralLike(node)) return false;
+  const p = node.parent;
+  if (p === undefined) return false;
+  if ((ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) && p.moduleSpecifier === node) return true;
+  if (ts.isExternalModuleReference(p) && p.expression === node) return true;
+  if (ts.isCallExpression(p) && p.arguments[0] === node) {
+    return (
+      p.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(p.expression) && p.expression.text === "require")
+    );
+  }
+  return false;
+}
+
+const encoder = new TextEncoder();
+
+type Counters = {
+  indexed: number;
+  skipped: Partial<Record<FileSkip, number>>;
+  total: number;
+  answered: number;
+  external: number;
+  abstained: Partial<Record<AbstainReason, number>>;
+  multi: number;
+  unresolved: { package: number; relative: number; paths: number };
+};
+
+function indexFile(
+  checker: ts.TypeChecker,
+  sf: ts.SourceFile,
+  key: string,
+  options: ts.CompilerOptions,
+  c: Counters,
+): Uint8Array | null {
+  const paths: string[] = [key];
+  const pathIndex = new Map<string, number>([[key, 0]]);
+  let pathBytes = encoder.encode(key).length;
+  const occ: number[] = [];
+  const targets: number[] = [];
+  const flags: number[] = [];
+  let prevLine = 0;
+  let prevEnd = 0;
+  let total = 0;
+  let answered = 0;
+  let external = 0;
+  let multi = 0;
+  const abstained: Partial<Record<AbstainReason, number>> = {};
+  const unresolved = { package: 0, relative: 0, paths: 0 };
+
+  const tableIndex = (file: string): number | null => {
+    const known = pathIndex.get(file);
+    if (known !== undefined) return known;
+    const bytes = pathBytes + 1 + encoder.encode(file).length;
+    if (paths.length >= MAX_PATHS || bytes > MAX_PATH_TABLE_BYTES) return null;
+    pathIndex.set(file, paths.length);
+    paths.push(file);
+    pathBytes = bytes;
+    return paths.length - 1;
+  };
+
+  const stack: ts.Node[] = [sf];
+  while (stack.length > 0) {
+    const node = stack.pop() as ts.Node;
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+      const start = node.getStart(sf);
+      const { line, col } = lineCol(sf, start);
+      const end = col + (node.end - start);
+      if (line > prevLine || col >= prevEnd) {
+        let target = resolveIdentifier(checker, node);
+        let index = 0;
+        if (target.kind === "definition") {
+          const idx = tableIndex(target.file);
+          if (idx === null) target = { kind: "abstain", reason: "path-table-full" };
+          else index = idx;
+        }
+        total++;
+        occ.push(line, col, end);
+        if (target.kind === "definition") {
+          answered++;
+          if (target.multi) multi++;
+          targets.push(index, target.line, target.col);
+          flags.push(0);
+        } else {
+          targets.push(0, 0, 0);
+          if (target.kind === "external") {
+            external++;
+            flags.push(FLAG_EXTERNAL);
+          } else {
+            abstained[target.reason] = (abstained[target.reason] ?? 0) + 1;
+            flags.push(FLAG_ABSTAIN);
+          }
+        }
+        prevLine = line;
+        prevEnd = end;
+      }
+      continue;
+    }
+    if (isModuleSpecifier(node) && checker.getSymbolAtLocation(node) === undefined)
+      unresolved[specifierKind(node.text, options)]++;
+    const kids: ts.Node[] = [];
+    ts.forEachChild(node, (child) => {
+      kids.push(child);
+    });
+    for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i] as ts.Node);
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = encodeShard({
+      paths,
+      occ: Uint32Array.from(occ),
+      targets: Uint32Array.from(targets),
+      flags: Uint8Array.from(flags),
+    });
+  } catch {
+    c.skipped["shard-invalid"] = (c.skipped["shard-invalid"] ?? 0) + 1;
+    return null;
+  }
+  c.indexed++;
+  c.total += total;
+  c.answered += answered;
+  c.external += external;
+  c.multi += multi;
+  for (const [r, n] of Object.entries(abstained) as [AbstainReason, number][])
+    c.abstained[r] = (c.abstained[r] ?? 0) + n;
+  c.unresolved.package += unresolved.package;
+  c.unresolved.relative += unresolved.relative;
+  c.unresolved.paths += unresolved.paths;
+  return bytes;
+}
+
+/**
+ * Index every TypeScript and JavaScript file of the snapshot. Deterministic: configs and files are processed in sorted order and
+ * the same snapshot and libs give byte-identical shards. Synchronous: cancellation is cooperative at file granularity.
+ */
+export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): IndexOutcome {
+  let cancelled = false;
+  const cancel = (): boolean => {
+    if (options.cancel?.isCancellationRequested()) cancelled = true;
+    return cancelled;
+  };
+  const vfs = createSnapshotVfs(files, options.libFiles, cancel);
+  let plan: ProjectPlan = { configs: [], owner: new Map(), inferred: [], inferredOptions: {}, configsDropped: 0 };
+  let aborted = false;
+  const c: Counters = {
+    indexed: 0,
+    skipped: { ...vfs.skipped },
+    total: 0,
+    answered: 0,
+    external: 0,
+    abstained: {},
+    multi: 0,
+    unresolved: { package: 0, relative: 0, paths: 0 },
+  };
+  const shards = new Map<string, Uint8Array>();
+  const ownedBy = new Map<string, string[]>();
+  let programsDropped = 0;
+  let programsFailed = 0;
+  const skip = (r: FileSkip, n = 1): void => {
+    c.skipped[r] = (c.skipped[r] ?? 0) + n;
+  };
+
+  try {
+    plan = planProjects(vfs, options.inferredLib, cancel);
+    for (const [file, cfg] of [...plan.owner].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      const list = ownedBy.get(cfg);
+      if (list === undefined) ownedBy.set(cfg, [file]);
+      else list.push(file);
+    }
+    const groups: { rootNames: string[]; options: ts.CompilerOptions; owned: string[] }[] = [];
+    for (const cfg of plan.configs) {
+      const owned = ownedBy.get(cfg.path) ?? [];
+      if (owned.length > 0) groups.push({ rootNames: cfg.rootNames, options: cfg.options, owned });
+    }
+    if (plan.inferred.length > 0)
+      groups.push({
+        rootNames: plan.inferred.map((f) => `/${f}`),
+        options: plan.inferredOptions,
+        owned: plan.inferred,
+      });
+
+    outer: for (const [gi, g] of groups.entries()) {
+      if (cancel()) break;
+      if (gi >= MAX_PROGRAMS) {
+        programsDropped++;
+        skip("program-limit", g.owned.length);
+        continue;
+      }
+      let program: ts.Program;
+      let checker: ts.TypeChecker;
+      try {
+        program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
+        checker = program.getTypeChecker();
+      } catch {
+        programsFailed++;
+        skip("program-error", g.owned.length);
+        continue;
+      }
+      const refused = vfs.refused();
+      for (const key of g.owned) {
+        if (cancel()) break outer;
+        const sf = program.getSourceFile(`/${key}`);
+        if (sf === undefined) {
+          skip(
+            refused.tooLarge.has(key)
+              ? "too-large"
+              : refused.parseError.has(key)
+                ? "parse-error"
+                : vfs.readText(key) === undefined
+                  ? "not-utf8"
+                  : "not-in-program",
+          );
+          continue;
+        }
+        let bytes: Uint8Array | null;
+        try {
+          bytes = indexFile(checker, sf, key, g.options, c);
+        } catch {
+          skip("checker-error");
+          continue;
+        }
+        if (bytes !== null) shards.set(key, bytes);
+      }
+    }
+  } catch {
+    // Anything unexpected (a compiler bug, a stack overflow outside the guarded calls): keep what was built, flag it
+    aborted = true;
+  }
+
+  const skippedCount = Object.values(c.skipped).reduce((a, b) => a + b, 0);
+  const abstainedCount = Object.values(c.abstained).reduce((a, b) => a + b, 0);
+  const coverage: IndexCoverage = {
+    files: { indexed: c.indexed, skipped: skippedCount, skippedByReason: c.skipped, inferred: plan.inferred.length },
+    occurrences: {
+      total: c.total,
+      answered: c.answered,
+      external: c.external,
+      abstained: abstainedCount,
+      abstainedByReason: c.abstained,
+      multiDeclaration: c.multi,
+    },
+    unresolvedSpecifiers: c.unresolved,
+    configs: plan.configs.map((p) => ({
+      path: p.path,
+      kind: p.kind,
+      partial: p.partial,
+      partialReasons: p.partialReasons,
+      files: ownedBy.get(p.path)?.length ?? 0,
+    })),
+    limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed, aborted },
+    missingLibs: vfs.missingLibs(),
+    cancelled,
+  };
+  if (cancelled) return { status: "cancelled", coverage };
+  const l = coverage.limits;
+  const refused = coverage.configs.some((x) => x.partial); // any partial config: a publisher must not treat the index as complete
+  const incomplete = aborted || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
+  return { status: incomplete ? "partial" : "complete", shards, coverage };
+}
