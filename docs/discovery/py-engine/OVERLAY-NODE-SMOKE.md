@@ -76,7 +76,7 @@ inside the child from just before the stdlib module is evaluated, and exclude no
 | First definition result, cumulative ("time to first result") | 678 to 865 ms |
 | All 46 definition queries done, cumulative | 682 to 869 ms |
 | Whole child process wall time, including node startup and permission setup | 0.90 to 1.14 s |
-| Peak resident set (`resourceUsage().maxRSS`) | 148 to 152 MB |
+| Peak resident set (`resourceUsage().maxRSS`) | 148 to 154 MB |
 
 `analyze()` is one synchronous call of roughly 0.5 to 0.65 s for this tiny fixture, and the overlay documents it as not interruptible. Whether a 250 ms
 cancel by terminating the worker is achievable in a browser is NOT_VERIFIED; this number only says the call does not return in under 250 ms even for 7 files.
@@ -95,12 +95,13 @@ The overlay entry exports `createCodebaxEngine` with `analyze()` (diagnostic cou
 because the language-service classes are not part of the bundle. For this smoke the harness therefore walks the parse tree of each file through the exposed
 `Program`, takes the `Name` node containing each queried position, asks the evaluator for its declarations, resolves an alias declaration through to the final
 one, and keeps the targets that lie under `/repo`. This uses Pyright internals directly and two numeric constants of release 1.1.415 (`Name` node type 38,
-`Alias` declaration type 8). It is a harness adapter, not the product adapter, and its behaviour on other releases is unknown.
+`Alias` declaration type 8) and walks private fields of the parse tree (`n.d` and `parent`). It is a harness adapter, not the product adapter, and its behaviour on other releases is unknown.
 
 The queries are the labelled occurrences in `tests/fixtures/semantic_sdk/labels.json` (definition site, references and alias references of the 10 labelled
 symbols: 46 distinct positions). The harness writes `results.json` in `score.py` format and runs the existing `tools/scorer/score.py` over it. Result for the
 36 scored usage occurrences: 29 correct, 1 wrong, 6 unanswered; precision over answered occurrences 29 of 30 (0.967), coverage 30 of 36 (0.833); 9 of 10
-declaration sites echoed correctly. The 46 queries gave 39 positions with at least one target in the snapshot and 0 targets outside it.
+declaration sites echoed correctly; the one that did not is `py.sdk.httpx_Response`, whose declaration site is the `from httpx import Response` import of the
+uninstalled package, where abstention is the labelled behaviour. The 46 queries gave 39 positions with at least one target in the snapshot and 0 targets outside it.
 
 The unanswered and wrong cases, all explained:
 
@@ -133,6 +134,17 @@ consumer that only looks up snapshot keys ignores it), but a consumer that treat
 PR: the bundle would have to be rebuilt to verify it (a new hash and new build record), which is a separate change. The harness reports the entry under
 `entriesNotInSnapshot`.
 
+Consequence for the product adapter: it must not consume `analyze()` output unfiltered. The mangled key is a path with the first six characters of a typeshed
+path removed, so a snapshot that really contains a directory named `hed/stdlib/...` would collide with it. Until the overlay filters to `/repo/`, an adapter has to
+keep only paths that are keys of the snapshot it supplied.
+
+## Follow-ups
+
+- FOLLOW-UP (CIB-29, to be filed as its own ticket, owner: Python engine track): filter `analyze()` in `overlay/codebaxEngine.ts` to files under `/repo/`, add a
+  test that asserts every returned path is a snapshot key, rebuild the overlay and update `BUILD-OVERLAY-1.1.415.md`. Trigger: before any adapter consumes `analyze()`.
+- FOLLOW-UP: decide whether the overlay should export a definition and references API instead of the product adapter walking `Program` internals (node type
+  constants and private fields, as this harness does).
+
 ## Reproducing
 
 From a worktree of this repository, with the overlay build output of `BUILD-OVERLAY-1.1.415.md` present (the build output is not committed):
@@ -143,8 +155,10 @@ node tools/pyright-browser/src/node-smoke.ts \
   --fixture tests/fixtures/semantic_sdk --out <NEW_EMPTY_DIR_OUTSIDE_THE_REPO> --score tools/scorer/score.py
 ```
 
-It writes `summary.json` (everything above) and `results.json` (scorer format) to the output directory, removes its temp directory, and exits non-zero when the
-child fails or the hashes differ. `<HOME>` stands for the user's home directory throughout; no absolute home path is recorded in this repository.
+On a machine without `sandbox-exec` the command refuses to run; `--unsafe-no-net-sandbox` runs with `node --permission` only and is recorded in the output.
+
+It writes `summary.json` (everything above) and `results.json` (scorer format) to the output directory, removes its temp directories, and exits non-zero when a probe does not bite,
+the child fails or the hashes differ. `<HOME>` stands for the user's home directory throughout; no absolute home path is recorded in this repository.
 
 ## What this does not show
 
