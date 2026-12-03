@@ -103,3 +103,12 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   }
   return errors;
 }
+
+/** Lint of the separately built lazy chunk artifact: same residue rules as the shipped bundles, and no network or page messaging yet. */
+export function lintChunk(src: string): string[] {
+  const errors = [...bundleResidue(src), ...typescriptResidue(src)];
+  if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push("lazy chunk must not use eval/new Function");
+  if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|postMessage/.test(src))
+    errors.push("lazy chunk must not make network requests or post messages (no transport yet)");
+  return errors;
+}
