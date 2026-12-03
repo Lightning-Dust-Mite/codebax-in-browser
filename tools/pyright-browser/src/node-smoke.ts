@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import {
   assembleResults,
   buildQueries,
+  buildReferenceQueries,
   type Containment,
   failedProbes,
   type LabelSymbol,
@@ -27,9 +28,9 @@ import {
   readJsonCapped,
 } from "./smoke-lib.ts";
 
-// Pinned to the overlay build recorded in docs/discovery/py-engine/BUILD-OVERLAY-1.1.415.md; update with that record, never silently.
+// Pinned to the CI-built overlay recorded in the CIB-75 addendum of docs/discovery/py-engine/BUILD-OVERLAY-1.1.415.md; update with that record, never silently.
 const PINNED_SHA256: Record<string, string> = {
-  "codebaxEngine.js": "fc947cc9156ed3fb93f279a08593c816e23b46d1ee8daa93422be0e69fdcd539",
+  "codebaxEngine.js": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
   "typeshed-stdlib.js": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
 };
 const MAX_RESULT_BYTES = 8 * 1024 * 1024;
@@ -97,9 +98,17 @@ async function main(): Promise<number> {
       }
     };
     collect(fixture);
+    // Literal percent names (CIB-75): nothing may decode them, so definitions must resolve to the same literal keys.
+    files["100%.py"] = "class Pct100:\n    pass\n";
+    files["a%2e%2e.py"] = "def pct_dots():\n    return 1\n";
+    const pctChecks = [
+      { file: "100%.py", line: 1, col: 6 },
+      { file: "a%2e%2e.py", line: 1, col: 4 },
+    ];
     const labels = JSON.parse(fs.readFileSync(path.join(fixture, "labels.json"), "utf8")) as { symbols: LabelSymbol[] };
     const queries = buildQueries(labels.symbols, files);
-    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries }));
+    const refQueries = buildReferenceQueries(labels.symbols, files);
+    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries, pctChecks }));
 
     // 3. the one place the sandbox-exec command line is built
     const home = fs.realpathSync(os.homedir());
@@ -187,9 +196,10 @@ async function main(): Promise<number> {
       ? (readJsonCapped(resultFile, MAX_RESULT_BYTES) as Record<string, unknown>)
       : null;
     const answers = (childResult?.answers ?? {}) as Record<string, unknown>;
+    const referenceAnswers = (childResult?.referenceAnswers ?? {}) as Record<string, string[] | null>;
     fs.writeFileSync(
       path.join(outReal, "results.json"),
-      `${JSON.stringify(assembleResults(labels.symbols, files, answers), null, 1)}\n`,
+      `${JSON.stringify(assembleResults(labels.symbols, files, answers, referenceAnswers), null, 1)}\n`,
     );
     let score: unknown = "NOT_RUN (no --score)";
     if (scorePy) {
@@ -218,7 +228,12 @@ async function main(): Promise<number> {
     fs.writeFileSync(path.join(outReal, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
     console.log(
       JSON.stringify(
-        { ...summary, child: childResult ? { ...childResult, answers: undefined, analyze: undefined } : null },
+        {
+          ...summary,
+          child: childResult
+            ? { ...childResult, answers: undefined, referenceAnswers: undefined, analyze: undefined }
+            : null,
+        },
         null,
         2,
       ),

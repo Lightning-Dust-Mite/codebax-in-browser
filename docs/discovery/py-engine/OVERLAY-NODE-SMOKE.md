@@ -215,10 +215,9 @@ keep only paths that are keys of the snapshot it supplied.
 
 ## Follow-ups
 
-- FOLLOW-UP (CIB-29, to be filed as its own ticket, owner: Python engine track): filter `analyze()` in `overlay/codebaxEngine.ts` to files under `/repo/`, add a
-  test that asserts every returned path is a snapshot key, rebuild the overlay and update `BUILD-OVERLAY-1.1.415.md`. Trigger: before any adapter consumes `analyze()`.
-- FOLLOW-UP: decide whether the overlay should export a definition and references API instead of the product adapter walking `Program` internals (node type
-  constants and private fields, as this harness does).
+- DONE (CIB-75): `analyze()` lists only snapshot files, path classification is the pure `overlay/paths.ts` with a rejection table, mutation tests and a parity test against the extension's `isSafePath`. Not yet shown against a built bundle in this smoke: the harness now asserts it, and the smoke is NOT_RUN for the CI-built bundle.
+- DONE (CIB-75): the overlay exports `definitions`, `references` and `occurrences`; the harness calls them instead of walking `Program` with release-specific constants. The 29/1/6 figure above is the OLD harness adapter and is not comparable until the smoke is re-run.
+- FOLLOW-UP: re-run this smoke under sandbox-exec and `--permission` once the heavy lane admits, and compare definitions parity with 29/1/6 and the new references result.
 
 ## Reproducing
 
