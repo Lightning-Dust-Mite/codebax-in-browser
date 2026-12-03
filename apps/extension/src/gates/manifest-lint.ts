@@ -341,13 +341,62 @@ export function offscreenHtmlProblems(html: string): string[] {
   return errors;
 }
 
-/** Lint the built offscreen document: its structure, then each local script it references. */
-export function lintOffscreenDocument(html: string, readBundle: (rel: string) => string): string[] {
+/**
+ * Every executable file of the build must be covered by exactly one lint: the offscreen document's scripts (AST lint), the declared
+ * service worker, the declared content scripts, or the lazy chunk. A `.js/.mjs/.cjs` nothing declares (a shared chunk the offscreen
+ * entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere. Other
+ * file types that can carry or load code are rejected unless declared: `.html/.htm/.xhtml` and `.svg` other than `offscreen.html`,
+ * any `.wasm`, and any `.json` other than `manifest.json` (rules files, locale or data files with an executable purpose). Plain
+ * assets (images, fonts, css) are not covered by this gate.
+ */
+export function uncoveredScriptFiles(
+  manifest: unknown,
+  offscreenScripts: readonly string[],
+  allFiles: readonly string[],
+): string[] {
+  const m = isObj(manifest) ? manifest : {};
+  const background = m["background"];
+  const worker = isObj(background) ? background["service_worker"] : undefined;
+  const covered = new Set<string>([
+    ...offscreenScripts.map((s) => s.replace(/^\//, "")),
+    ...(typeof worker === "string" ? [worker] : []),
+    ...contentScriptFiles(manifest, ["js"]),
+    LAZY_CHUNK_WAR_RESOURCE,
+    "offscreen.html",
+    "manifest.json",
+  ]);
+  return allFiles
+    .filter((f) => /\.(?:m?js|cjs|html?|xhtml|svg|wasm|json)$/i.test(f) && !covered.has(f))
+    .map(
+      (f) => `build file ${f} is not covered by any bundle lint and is not declared (scripts, html, svg, wasm, json)`,
+    );
+}
+
+/** One entry of the build output as listed WITHOUT following links (see scripts/buildEntries.ts). */
+export type BuildEntry = { path: string; kind: "file" | "dir" | "symlink" | "other" };
+
+/** The build output must hold only regular files and directories: a link (file or directory) or a special file is an error. */
+export function buildEntryProblems(entries: readonly BuildEntry[]): string[] {
+  return entries
+    .filter((e) => e.kind === "symlink" || e.kind === "other")
+    .map((e) => `the build output must not contain a ${e.kind === "symlink" ? "symlink" : "special file"}: ${e.path}`);
+}
+
+/**
+ * Lint the built offscreen document: its structure, then each local script it references. `lintBundle` replaces the regex bundle lint
+ * (the default, `lintOffscreen`); the build passes the syntax-aware lint from scripts/offscreenAstLint.ts, which cannot be imported here
+ * because `typescript` may not be reachable from shipped sources.
+ */
+export function lintOffscreenDocument(
+  html: string,
+  readBundle: (rel: string) => string,
+  lintBundle: (src: string) => string[] = lintOffscreen,
+): string[] {
   const errors = offscreenHtmlProblems(html);
   for (const src of offscreenScriptSrcs(html)) {
     if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) continue;
     try {
-      errors.push(...lintOffscreen(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
+      errors.push(...lintBundle(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
     } catch (e) {
       errors.push(`${src}: cannot read offscreen script (${e instanceof Error ? e.message : String(e)})`);
     }
