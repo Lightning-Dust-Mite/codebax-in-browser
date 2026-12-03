@@ -3,8 +3,10 @@
 #
 # The build clones upstream Pyright (pinned to a commit, checked by tools/pyright-browser) and runs its dependency
 # tree's build tooling, so it is UNTRUSTED code. Containment is the ephemeral GitHub-hosted runner VM: no secrets,
-# read-only token, no persisted credentials, bounded time. The Node bundle smoke (macOS sandbox-exec only) is NOT run here.
-# Hosted CI evidence does NOT replace the required real-browser or real-device measurements.
+# read-only token, no persisted credentials, bounded time. The macOS Node bundle smoke (sandbox-exec) is NOT run here.
+# The `smoke` job runs the CI-built bundle in a SEPARATE fresh VM (the build's tooling cannot touch it) under the Linux hosted-CI
+# containment of tools/pyright-browser/src/hosted-containment.ts: the ephemeral VM is the boundary, with an empty network namespace, an
+# unprivileged uid and `node --permission` on top. Hosted CI evidence does NOT replace the required real-browser or real-device measurements.
 name: pyright-overlay-build
 
 on:
@@ -26,6 +28,10 @@ jobs:
     # Pinned image (not the floating ubuntu-latest): the same-image reproducibility claim rests on it.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      engine_sha256: ${{ steps.hashes.outputs.engine }}
+      stdlib_sha256: ${{ steps.hashes.outputs.stdlib }}
+      build_head: ${{ steps.hashes.outputs.head }}
     defaults:
       run:
         shell: bash
@@ -76,6 +82,18 @@ jobs:
             echo "Same-image reproducibility only; cross-host and cross-image reproducibility stay NOT_VERIFIED."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The two files the smoke job must run, hashed from the verified-identical build (both builds were compared above).
+      - name: Record bundle hashes for the smoke job
+        id: hashes
+        run: |
+          set -euo pipefail
+          d=tools/pyright-browser/out/a/bundle/dist/codebax
+          {
+            echo "engine=$(sha256sum "$d/codebaxEngine.js" | cut -d' ' -f1)"
+            echo "stdlib=$(sha256sum "$d/typeshed-stdlib.js" | cut -d' ' -f1)"
+            echo "head=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
       # Hard failure = any non-zero exit: blocking finding, a non-data file the scan cannot read, a manifest sha mismatch, or a usage error.
       # --strict is NOT used: needs-replacement and needs-review findings are expected heuristics for a bundled engine and are reported in inspect.json.
       - name: Inspect output (manifest-checked, stdlib module treated as data)
@@ -111,3 +129,90 @@ jobs:
           path: tools/pyright-browser/out
           retention-days: 7
           if-no-files-found: warn
+
+  # Runs the CI-built bundle in a fresh VM. The downloaded artifact is untrusted data: its two JS files are checked against the hashes the
+  # build job computed (job outputs) AND the manifest AND the value pinned in node-smoke.ts before anything executes.
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.20.0"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pyright-overlay-build
+          path: ${{ runner.temp }}/overlay
+
+      - name: Run the bundle smoke under the Linux hosted-CI containment
+        id: smoke
+        env:
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+        run: |
+          set +e
+          test "$(node --version)" = "v24.20.0" || exit 1
+          o="$RUNNER_TEMP/overlay/a"
+          node tools/pyright-browser/src/node-smoke.ts \
+            --containment hosted-linux-ci \
+            --bundle "$o/bundle/dist/codebax" --manifest "$o/manifest.json" \
+            --expect-engine-sha256 "$ENGINE_SHA256" --expect-stdlib-sha256 "$STDLIB_SHA256" \
+            --fixture tests/fixtures/semantic_sdk --score tools/scorer/score.py \
+            --out "$RUNNER_TEMP/smoke-out" </dev/null
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Provenance and summary
+        if: ${{ !cancelled() }}
+        env:
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SMOKE_RC: ${{ steps.smoke.outputs.rc }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/smoke-out"
+          mkdir -p "$out"
+          jq -n \
+            --arg sha "$GITHUB_SHA" --arg prHead "$PR_HEAD" --arg buildHead "$BUILD_HEAD" --arg checkoutHead "$(git rev-parse HEAD)" \
+            --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg image "${ImageOS:-}/${ImageVersion:-}" --arg runnerEnv "$RUNNER_ENVIRONMENT" --arg node "$(node --version)" \
+            --arg kernel "$(uname -r)" --arg engine "$ENGINE_SHA256" --arg stdlib "$STDLIB_SHA256" --arg rc "$SMOKE_RC" \
+            --arg manifest "$(sha256sum "$RUNNER_TEMP/overlay/a/manifest.json" | cut -d' ' -f1)" \
+            --arg tools "$(cd tools/pyright-browser/src && sha256sum node-smoke.ts node-smoke-child.ts smoke-probes.ts smoke-lib.ts hosted-containment.ts | sha256sum | cut -d' ' -f1)" \
+            '{githubSha:$sha, pullRequestHead:$prHead, buildJobHead:$buildHead, smokeJobCheckoutHead:$checkoutHead, event:$event, ref:$ref,
+              runId:$run, runAttempt:$attempt, runnerImage:$image, runnerEnvironment:$runnerEnv, node:$node, kernel:$kernel,
+              engineSha256:$engine, stdlibSha256:$stdlib, manifestSha256:$manifest, smokeToolsSha256:$tools, smokeExit:$rc,
+              note:"githubSha is the merge commit on pull_request events; pullRequestHead is the PR head. Same-image, one-run evidence."}' \
+            > "$out/provenance.json"
+          if [ -s "$out/summary.json" ]; then
+            {
+              echo "### Hosted Node smoke (containment: ephemeral VM; empty netns, uid nobody, node --permission)"
+              jq -r '"- exit \(.childExit.status), wall \(.wallMs) ms, pinned sha256 match: \(.pinnedSha256Matches)",
+                     "- probes: \(.enforcementProbes | to_entries | map("\(.key)=\(.value)") | join(", "))",
+                     "- definitions: \(.child.definitionsWithTarget) of \(.child.definitionQueries) queries with a repo target; kinds \(.child.targetKinds); abstain \(.child.abstainReasons)",
+                     "- score: \(.score | if type == "object" then {def_total,def_correct,def_wrong,def_unresolved,decl_echo_correct,ref_tp,ref_fp,ref_fn,ref_missing_symbols} else . end)"' "$out/summary.json"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload smoke result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pyright-overlay-smoke
+          path: ${{ runner.temp }}/smoke-out
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Fail on containment, hash or smoke failure
+        run: test "${{ steps.smoke.outputs.rc }}" = "0"
