@@ -6,6 +6,12 @@ export function selectEmitted(before: ReadonlyMap<string, number>, after: Readon
   return [...after].filter(([p, mtime]) => before.get(p) !== mtime).map(([p]) => p);
 }
 
+/** Keeps only the files under `dir` (the overlay build's own output; the rest of the checkout tree is not part of the bundle). */
+export function underDir(files: readonly string[], dir: string): string[] {
+  const prefix = dir.endsWith(path.sep) ? dir : dir + path.sep;
+  return files.filter((p) => p.startsWith(prefix));
+}
+
 /** `path -> mtimeMs` of regular files under `dir`; symlinks (files or directories), `node_modules` and `.git` are skipped. */
 export function listTree(dir: string): Map<string, number> {
   const m = new Map<string, number>();
