@@ -8,20 +8,26 @@ import { listTree } from "./emitted.ts";
 export const TYPESHED_MODULE = "typeshed-stdlib.js";
 export const TYPESHED_GLOBAL = "codebaxTypeshedStdlib";
 
-/** `.pyi` files and `VERSIONS` under `stdlibDir`, keyed by `/`-separated path relative to it. Throws if either is missing. */
-export function collectStdlib(stdlibDir: string): Map<string, string> {
+/** The pinned stdlib has 753 stubs; far fewer means a truncated or wrong directory. */
+export const MIN_STDLIB_STUBS = 700;
+
+/** `.pyi` files and `VERSIONS` under `stdlibDir`, keyed by `/`-separated path relative to it. Throws without VERSIONS or with fewer than `minStubs` stubs. */
+export function collectStdlib(stdlibDir: string, minStubs = MIN_STDLIB_STUBS): Map<string, string> {
   const files = new Map<string, string>();
   for (const p of listTree(stdlibDir).keys()) {
     const rel = path.relative(stdlibDir, p).split(path.sep).join("/");
     if (rel.endsWith(".pyi") || rel === "VERSIONS") files.set(rel, fs.readFileSync(p, "utf8"));
   }
-  if (!files.has("VERSIONS") || ![...files.keys()].some((k) => k.endsWith(".pyi")))
-    throw new Error(`refusing: ${stdlibDir} has no VERSIONS file or no .pyi stubs`);
+  const stubs = [...files.keys()].filter((k) => k.endsWith(".pyi")).length;
+  if (!files.has("VERSIONS") || stubs < minStubs)
+    throw new Error(
+      `refusing: ${stdlibDir} has ${files.has("VERSIONS") ? "a" : "no"} VERSIONS file and ${stubs} stubs (need >= ${minStubs})`,
+    );
   return files;
 }
 
-/** Deterministic: keys are sorted, so the same stubs always give the same bytes. */
+/** Deterministic: keys are sorted, so the same stubs always give the same bytes. `<` is escaped so the text can never close an inline `<script>`. */
 export function renderTypeshedModule(files: ReadonlyMap<string, string>): string {
   const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `self.${TYPESHED_GLOBAL} = ${JSON.stringify(Object.fromEntries(sorted))};\n`;
+  return `self.${TYPESHED_GLOBAL} = ${JSON.stringify(Object.fromEntries(sorted)).replaceAll("<", "\\u003c")};\n`;
 }
