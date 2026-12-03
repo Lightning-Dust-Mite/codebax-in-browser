@@ -63,6 +63,8 @@ export type SnapshotVfs = {
   missingLibs(): string[];
   /** Number of include/exclude evaluations refused for exceeding the pattern limits (the config is then partial). */
   patternLimitHits(): number;
+  /** Visible files with one of `extensions` that match ANY spec as a path or path prefix (exclude semantics: `src/*` covers `src/a/b.ts`). */
+  matchPrefix(rootDir: string, extensions: readonly string[], specs: readonly string[]): string[];
   has(key: string): boolean;
   /** Source files whose text was refused (too large) or whose parse threw, by key. */
   refused(): { tooLarge: ReadonlySet<string>; parseError: ReadonlySet<string> };
@@ -313,6 +315,32 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     return out;
   };
 
+  const matchPrefix = (rootDir: string, extensions: readonly string[], specs: readonly string[]): string[] => {
+    if (
+      specs.length > MAX_PATTERNS ||
+      specs.some((x) => x.length > MAX_PATTERN_CHARS || x.split("/").length > MAX_PATTERN_SEGMENTS)
+    ) {
+      patternLimitHits++;
+      return [];
+    }
+    const root = resolveSegments([], rootDir);
+    const pats = specs.map((x) => collapseStars(resolveSegments(root, x)));
+    const budget = { left: MATCH_STEP_BUDGET };
+    const out: string[] = [];
+    for (const key of paths) {
+      if (++evaluations % 1024 === 0 && shouldStop?.()) return [];
+      if (extensions.length > 0 && !extensions.some((e) => key.endsWith(e))) continue;
+      const segs = key.split("/");
+      if (pats.some((p) => budget.left >= 0 && matchSegments(p, segs, true, budget))) out.push(`/${key}`);
+      if (budget.left < 0) break;
+    }
+    if (budget.left < 0) {
+      patternLimitHits++;
+      return [];
+    }
+    return out;
+  };
+
   const compilerHost: ts.CompilerHost = {
     getSourceFile: (fileName, languageVersionOrOptions) => {
       const text = readFile(fileName);
@@ -359,6 +387,7 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     readText,
     missingLibs: () => [...missingLibNames].sort(),
     patternLimitHits: () => patternLimitHits,
+    matchPrefix,
     has: (key) => entries.has(key),
     refused: () => ({ tooLarge, parseError }),
     accessReport: () => ({ read: [...read].sort(), missed: [...missed].sort() }),
