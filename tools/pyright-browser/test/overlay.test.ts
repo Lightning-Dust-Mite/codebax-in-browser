@@ -72,6 +72,41 @@ describe("applyOverlay", () => {
   });
 });
 
+describe("applyOverlay conflicts", () => {
+  it("writes nothing when a LATER overlay file already exists in the checkout", () => {
+    const overlay = fakeOverlay();
+    const checkout = tmp();
+    try {
+      const last = OVERLAY_FILES[OVERLAY_FILES.length - 1] as { from: string; to: string };
+      fs.mkdirSync(path.dirname(path.join(checkout, last.to)), { recursive: true });
+      fs.writeFileSync(path.join(checkout, last.to), "upstream");
+      expect(() => applyOverlay(checkout, PYRIGHT_COMMIT, overlay)).toThrow(/overwrite/);
+      expect(listAll(checkout)).toEqual([last.to]);
+      expect(fs.readFileSync(path.join(checkout, last.to), "utf8")).toBe("upstream");
+    } finally {
+      fs.rmSync(overlay, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+    }
+  });
+  it("does not write through a dangling symlink at a destination", () => {
+    const overlay = fakeOverlay();
+    const checkout = tmp();
+    const outside = tmp();
+    try {
+      const first = OVERLAY_FILES[0] as { from: string; to: string };
+      const target = path.join(outside, "victim.txt");
+      fs.mkdirSync(path.dirname(path.join(checkout, first.to)), { recursive: true });
+      fs.symlinkSync(target, path.join(checkout, first.to));
+      expect(() => applyOverlay(checkout, PYRIGHT_COMMIT, overlay)).toThrow(/overwrite/);
+      expect(fs.existsSync(target)).toBe(false);
+    } finally {
+      fs.rmSync(overlay, { recursive: true, force: true });
+      fs.rmSync(checkout, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the shipped overlay directory", () => {
   it("has exactly the files OVERLAY_FILES lists", () => {
     expect(fs.readdirSync(realOverlay).sort()).toEqual(OVERLAY_FILES.map((f) => f.from).sort());
