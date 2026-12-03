@@ -36,7 +36,8 @@ export type ExemptionId =
   | "function-enum-reverse-literal"
   | "function-name-argument"
   | "function-case-label"
-  | "function-prototype-toString";
+  | "function-prototype-toString"
+  | "superCall-destructure";
 /** Exact number of times each reviewed shape occurs in the minified compiler. A different count means the compiler changed. */
 export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "node-core-extras": 1,
@@ -46,6 +47,7 @@ export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "function-name-argument": 4,
   "function-case-label": 1,
   "function-prototype-toString": 1,
+  "superCall-destructure": 2,
 };
 /** The four `node:`-only module names the compiler lists as data (`new Set([...])`), in source order. */
 export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "node:test", "node:test/reporters"];
@@ -286,6 +288,8 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
     if (v !== null && !isStringish(node) && isBannedValue(v))
       out.push(finding(`constant expression building "${v}"`, "folded string"));
   }
+  classifyConstructorAccess(node, out);
+  if (ts.isTaggedTemplateExpression(node)) classifyTag(node, out);
   if (ts.isCallExpression(node) || ts.isNewExpression(node)) classifyCall(node, out);
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) classifyAssign(node, out);
   if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
@@ -303,6 +307,54 @@ function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], versi
   if (ts.isImportEqualsDeclaration(node)) out.push(finding("import = require() is not allowed", "static import"));
 }
 
+/**
+ * Any READ of a `constructor` member is a finding, whatever happens to it afterwards (called, tagged, constructed, aliased, passed to
+ * `call`/`apply`/`Reflect.apply`): `x.constructor`, `x["constructor"]`, a folded string key, and a destructured `{constructor: C}`.
+ * An object literal key or a string compared with `===` is not a read. The compiler's own `{constructor, superCall} = r` is one
+ * exact reviewed shape.
+ */
+function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
+  if (ts.isPropertyAccessExpression(node) && node.name.text === "constructor")
+    out.push(finding("read of a .constructor member (Function constructor access)", "constructor read"));
+  else if (ts.isElementAccessExpression(node) && constString(node.argumentExpression) === "constructor")
+    out.push(finding('read of ["constructor"] (Function constructor access)', "constructor read"));
+  else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    const key = node.propertyName ?? node.name;
+    const keyText = ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
+    if (keyText !== "constructor") return;
+    const names = node.parent.elements.map((e) => {
+      const k = e.propertyName ?? e.name;
+      return ts.isIdentifier(k) ? k.text : "";
+    });
+    const shaped =
+      node.parent.elements.length === 2 &&
+      names[0] === "constructor" &&
+      names[1] === "superCall" &&
+      node.parent.elements.every((e) => ts.isIdentifier(e.name) && !e.initializer && !e.dotDotDotToken) &&
+      ts.isVariableDeclaration(node.parent.parent) &&
+      node.parent.parent.initializer !== undefined &&
+      ts.isIdentifier(node.parent.parent.initializer);
+    out.push(
+      finding(
+        "destructured constructor member (Function constructor access)",
+        "constructor read",
+        shaped ? { id: "superCall-destructure", instance: node.parent.getStart() } : undefined,
+      ),
+    );
+  }
+}
+
+/** A tagged template calls its tag: ``eval`..` ``, ``x.constructor`..` ``, ``setTimeout`..` `` get the same treatment as a call. */
+function classifyTag(node: ts.TaggedTemplateExpression, out: Finding[]): void {
+  const tag = unparen(node.tag);
+  const name = ts.isPropertyAccessExpression(tag) ? tag.name.text : ts.isIdentifier(tag) ? tag.text : null;
+  if (name === "setTimeout" || name === "setInterval")
+    out.push(finding(`${name} used as a template tag`, "string timer"));
+  const folded = ts.isElementAccessExpression(tag) ? constString(tag.argumentExpression) : null;
+  if (folded !== null && isBannedValue(folded))
+    out.push(finding(`template tag built from "${folded}"`, "template tag"));
+}
+
 function classifyCall(node: ts.CallExpression | ts.NewExpression, out: Finding[]): void {
   const callee = unparen(node.expression);
   const memberName = ts.isPropertyAccessExpression(callee)
@@ -314,8 +366,6 @@ function classifyCall(node: ts.CallExpression | ts.NewExpression, out: Finding[]
         : null;
   const object = ts.isPropertyAccessExpression(callee) ? unparen(callee.expression) : undefined;
   const objectName = object !== undefined && ts.isIdentifier(object) ? object.text : undefined;
-  if (memberName === "constructor" && (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)))
-    out.push(finding("call of a .constructor member (Function constructor access)", "constructor call"));
   if ((memberName === "setTimeout" || memberName === "setInterval") && node.arguments?.[0] !== undefined) {
     const first = unparen(node.arguments[0]);
     if (constString(first) !== null || ts.isStringLiteralLike(first) || ts.isTemplateExpression(first))
