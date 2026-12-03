@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIB-63 capability probe</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  textarea { width: 100%; height: 55vh; font: 12px ui-monospace, monospace; }
+  button { font-size: 16px; padding: 8px 12px; margin-right: 8px; }
+</style>
+</head>
+<body>
+<h1>CIB-63 capability probe</h1>
+<p>Feature detection only; reads nothing from the network, leaves no storage behind. Not product support.</p>
+<p id="status">running...</p>
+<p><button id="copy" type="button">Copy JSON</button><button id="dl" type="button">Download JSON</button></p>
+<textarea id="out" readonly></textarea>
+<script src="probe-core.js"></script>
+<script src="probe.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
