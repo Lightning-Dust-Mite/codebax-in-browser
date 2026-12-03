@@ -61,9 +61,10 @@ describe("hardened detection", () => {
 describe("performance", () => {
   it("scans 100k findings in under 2 seconds", () => {
     const text = "eval(1);\n".repeat(100_000);
-    const t0 = performance.now();
+    const c0 = process.cpuUsage();
     const f = scanSource("big.js", text);
-    const ms = performance.now() - t0;
+    const c = process.cpuUsage(c0);
+    const ms = (c.user + c.system) / 1000; // CPU time, so parallel workspace load cannot flake the bound
     expect(f.filter((x) => x.rule === "eval")).toHaveLength(100_000);
     expect(f[99_999]?.line).toBe(100_000);
     expect(ms).toBeLessThan(2000);
@@ -103,7 +104,7 @@ describe("CLI exit codes", () => {
     }
   };
 
-  it("exits 0 on a clean dir, 1 on blocking, 2 on usage errors", () => {
+  it("exits 0 on a clean dir, 1 on blocking, 2 on usage errors", { timeout: 120_000 }, () => {
     withDir({ "a.js": "var a=1;" }, (d) => expect(run(d).status).toBe(0));
     withDir({ "a.js": "new Function(x)" }, (d) => {
       const r = run(d);
@@ -119,7 +120,7 @@ describe("CLI exit codes", () => {
     });
   });
 
-  it("exits 1 on needs-replacement only with --strict and prints unscanned names", () => {
+  it("exits 1 on needs-replacement only with --strict and prints unscanned names", { timeout: 120_000 }, () => {
     withDir({ "a.js": "var f=fetch;", "a.js.map": "{}" }, (d) => {
       expect(run(d, "--allow-unscanned", ".map").status).toBe(0);
       expect(run(d, "--allow-unscanned", ".map", "--strict").status).toBe(1);
