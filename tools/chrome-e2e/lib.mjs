@@ -137,14 +137,16 @@ export function guardDecision({ event, baseRef, unchanged }) {
  * `MAP * ~NOTFOUND` makes every external fetch fail whatever the CSP says, so probes target the reachable server instead.
  * `expected` is what the CURRENT build is predicted to do: "gap" (no directive covers it) or "enforced" (a directive should block it).
  */
-export function classifyProbe({ expected, hits, cspSignals }) {
+export function classifyProbe({ expected, hits, cspSignals, ran = true }) {
   if (hits >= 1) return expected === "gap" ? "LEAK_OBSERVED_GAP" : "UNEXPECTED_REACH_OF_ENFORCED_PROBE";
+  if (!ran) return "PROBE_DID_NOT_RUN"; // zero hits from a probe that never ran proves nothing
   return cspSignals >= 1 ? "NOT_REACHED_WITH_CSP_SIGNAL" : "NOT_REACHED_NO_SIGNAL";
 }
 
 /** Overall status of an egress run. It is a measurement of these probes in one run; it is never a containment claim. */
 export function summarizeEgress(probes) {
   if (probes.some((p) => p.verdict === "UNEXPECTED_REACH_OF_ENFORCED_PROBE")) return "UNEXPECTED_REACH";
+  if (probes.length === 0 || probes.some((p) => p.verdict === "PROBE_DID_NOT_RUN")) return "PROBES_INCOMPLETE";
   if (probes.some((p) => p.verdict === "LEAK_OBSERVED_GAP")) return "MEASURED_GAP";
   return "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
 }

@@ -270,7 +270,12 @@ async function waitFor(what, fn, ms = 30_000) {
 // Per-path request counter (pathname only, query dropped): the ground truth for "did the worker's probe reach the server".
 const fixtureHits = new Map();
 const countHit = (url) => {
-  const p = new URL(url ?? "/", "http://fixture.invalid").pathname;
+  let p = "<unparseable>";
+  try {
+    p = new URL(url ?? "/", "http://fixture.invalid").pathname;
+  } catch {
+    // a malformed request target is still counted, under one bucket
+  }
   fixtureHits.set(p, (fixtureHits.get(p) ?? 0) + 1);
 };
 const server = http.createServer((req, res) => {
@@ -722,9 +727,11 @@ async function run() {
       const probeUrl = `${pr.ws ? "ws" : "http"}://127.0.0.1:${port}${pr.path}`;
       const before = fixtureHits.get(pr.path) ?? 0;
       phase = `egress-${pr.id}`;
-      const outcome = await evalIn(workerSession, probeSource(pr, probeUrl), { awaitPromise: true }).catch(
+      const raw = await evalIn(workerSession, probeSource(pr, probeUrl), { awaitPromise: true }).catch(
         (e) => `harness error: ${e.message}`,
       );
+      const parsed = parseProbeResult(raw);
+      const outcome = parsed.outcome;
       await sleep(700); // let the server and every CDP channel deliver
       const hits = (fixtureHits.get(pr.path) ?? 0) - before;
       const cspSignals = violations.filter((v) => v.phase === phase && v.targetId === wt);
@@ -740,7 +747,8 @@ async function run() {
         ).length,
         cspSignalCount: cspSignals.length,
         cspSignalChannels: [...new Set(cspSignals.map((v) => v.channel))],
-        verdict: classifyProbe({ expected: pr.expected, hits, cspSignals: cspSignals.length }),
+        ran: parsed.ran,
+        verdict: classifyProbe({ expected: pr.expected, hits, cspSignals: cspSignals.length, ran: parsed.ran }),
       });
     }
     phase = "egress-done";
@@ -756,7 +764,7 @@ async function run() {
         ? "UNEXPECTED: a probe predicted to be enforced reached the server. Investigate; no containment is claimed."
         : egress.status === "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM"
           ? "No probe reached the server in this run. That is a finite negative result, NOT evidence of containment: other channels and other conditions were not tested."
-          : "The worker probes did not run, so nothing was measured about worker egress.";
+          : "One or more worker probes did not run (or none did), so zero hits from them prove nothing; no containment is claimed.";
   report.measuredGaps = egress.probes.filter((x) => x.verdict === "LEAK_OBSERVED_GAP").map((x) => x.id);
   fs.writeFileSync(path.join(OUT_DIR, "egress-probe.json"), `${JSON.stringify(egress, null, 2)}\n`);
   console.log(`EGRESS ${egress.status}: ${egress.probes.map((x) => `${x.id}=${x.serverHits}`).join(" ")}`);
@@ -764,11 +772,12 @@ async function run() {
     "egress-worker-probes-executed",
     workerSession !== undefined &&
       egress.probes.length === PROBES.length &&
-      egress.probes.every((x) => !String(x.outcomeInWorker).startsWith("harness error")),
+      egress.probes.every((x) => !String(x.outcomeInWorker).startsWith("harness error")) &&
+      egress.probes.filter((x) => x.expected === "gap").every((x) => x.ran),
     {
       workerSpawn: spawnResult,
       workerAttached: workerSession !== undefined,
-      outcomes: egress.probes.map((x) => ({ id: x.id, outcome: x.outcomeInWorker, hits: x.serverHits })),
+      outcomes: egress.probes.map((x) => ({ id: x.id, ran: x.ran, outcome: x.outcomeInWorker, hits: x.serverHits })),
     },
   );
   phase = "post-net-control";
