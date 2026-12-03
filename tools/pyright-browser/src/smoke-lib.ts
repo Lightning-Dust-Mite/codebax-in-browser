@@ -50,20 +50,29 @@ export function buildQueries(symbols: readonly LabelSymbol[], files: Readonly<Re
   return out;
 }
 
-/** score.py `results.json` shape: definitions keyed by occurrence; references are not produced by this smoke (null). */
+/** One query per labelled symbol, at its definition site: the position a find-usages request starts from. */
+export function buildReferenceQueries(
+  symbols: readonly LabelSymbol[],
+  files: Readonly<Record<string, string>>,
+): Query[] {
+  return symbols.map((s) => ({ id: s.id, at: s.def, col: labelColumn(files, s.def) }));
+}
+
+/** score.py `results.json` shape: definitions keyed by occurrence; references per symbol id, or null when none were produced. */
 export function assembleResults(
   symbols: readonly LabelSymbol[],
   files: Readonly<Record<string, string>>,
   answers: Readonly<Record<string, unknown>>,
-): Record<string, { definitions: Record<string, unknown>; references: null }> {
-  const results: Record<string, { definitions: Record<string, unknown>; references: null }> = {};
+  referenceAnswers: Readonly<Record<string, readonly string[] | null>> = {},
+): Record<string, { definitions: Record<string, unknown>; references: readonly string[] | null }> {
+  const results: Record<string, { definitions: Record<string, unknown>; references: readonly string[] | null }> = {};
   for (const s of symbols) {
     const definitions: Record<string, unknown> = {};
     for (const at of sites(s)) {
       const key = `${at.file}:${at.line}:${labelColumn(files, at)}`;
       definitions[key] = answers[key] ?? null;
     }
-    results[s.id] = { definitions, references: null };
+    results[s.id] = { definitions, references: referenceAnswers[s.id] ?? null };
   }
   return results;
 }
