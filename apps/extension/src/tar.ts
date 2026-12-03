@@ -51,7 +51,14 @@ export type SkipReason =
   | "long-line"
   | "filtered";
 
-export type StopReason = "max-entries" | "max-kept-bytes" | "max-stream-bytes" | "timeout" | "aborted" | "corrupt";
+export type StopReason =
+  | "max-entries"
+  | "max-kept-bytes"
+  | "max-stream-bytes"
+  | "timeout"
+  | "aborted"
+  | "corrupt"
+  | "root-mismatch";
 
 export type Skipped = { path: string; reason: SkipReason };
 
@@ -73,6 +80,13 @@ export type TarOptions = {
   /** A kept file with a NUL in its first 8 KiB or a line over this many bytes is reported (`binary`, `long-line`) and not kept. */
   maxLineBytes?: number;
   now?: () => number;
+  /**
+   * Called with the wrapper directory name of every entry that has one. Returning false stops extraction with
+   * `root-mismatch` (nothing after it is read), so an archive whose wrapper directory is not the expected one is never trusted.
+   */
+  onRoot?: (root: string) => boolean;
+  /** Cooperative cancellation, polled before every entry and every stream chunk; true stops extraction with `aborted`. */
+  cancel?: { isCancellationRequested(): boolean };
 };
 
 const BLOCK = 512;
@@ -96,10 +110,11 @@ class Source {
     private readonly deadline: number,
     private readonly signal: AbortSignal | undefined,
     private readonly timedOut: () => boolean,
+    private readonly cancel: { isCancellationRequested(): boolean } | undefined,
   ) {}
 
   private async fill(): Promise<boolean> {
-    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.signal?.aborted || this.cancel?.isCancellationRequested()) throw new Stop("aborted");
     if (this.now() > this.deadline) throw new Stop("timeout");
     let next: ReadableStreamReadResult<Uint8Array>;
     try {
@@ -107,7 +122,7 @@ class Source {
     } catch {
       throw new Stop(this.signal?.aborted ? "aborted" : this.timedOut() ? "timeout" : "corrupt");
     }
-    if (this.signal?.aborted) throw new Stop("aborted");
+    if (this.signal?.aborted || this.cancel?.isCancellationRequested()) throw new Stop("aborted");
     if (this.timedOut()) throw new Stop("timeout");
     if (next.done) return false;
     this.streamBytes += next.value.length;
@@ -200,7 +215,10 @@ function parsePax(data: Uint8Array): Map<string, Uint8Array> {
   return out;
 }
 
-type Verdict = { ok: true; path: string } | { ok: false; reason: SkipReason; shown: string };
+/** `root` is the wrapper directory name, set whenever the path decoded cleanly and has one. */
+type Verdict =
+  | { ok: true; path: string; root: string }
+  | { ok: false; reason: SkipReason; shown: string; root?: string };
 
 /** Normalize an archive path. The first segment (`<repo>-<sha>/`) is the tarball's wrapper directory and is removed. */
 function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
@@ -220,9 +238,9 @@ function normalizePath(raw: Uint8Array, limits: TarLimits): Verdict {
   if (segments.some((s) => s === "..")) return { ok: false, reason: "path-traversal", shown: text };
   if (segments.some((s) => s === "." || s === "")) return { ok: false, reason: "bad-path", shown: text };
   const rest = segments.slice(1);
-  if (rest.length === 0) return { ok: false, reason: "bad-path", shown: text };
+  if (rest.length === 0) return { ok: false, reason: "bad-path", shown: text, root: segments[0] ?? "" };
   if (rest.length > limits.maxDepth) return { ok: false, reason: "too-deep", shown: text };
-  return { ok: true, path: rest.join("/") };
+  return { ok: true, path: rest.join("/"), root: segments[0] ?? "" };
 }
 
 /** Read a (gunzipped) tar stream. Never throws on hostile content: it returns what was safely read and why it stopped. */
@@ -257,7 +275,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     keptBytes: 0,
     streamBytes: 0,
   };
-  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut);
+  const src = new Source(reader, limits, now, now() + limits.maxMillis, options.signal, () => timedOut, options.cancel);
   let paxPath: Uint8Array | undefined;
   let paxSize: number | undefined;
   let longName: Uint8Array | undefined;
@@ -265,6 +283,7 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   const seen = new Map<string, string>(); // lower-cased path -> kept path
   try {
     for (;;) {
+      if (options.cancel?.isCancellationRequested()) throw new Stop("aborted");
       const header = await src.take(BLOCK);
       if (header.length === 0) throw new Stop("corrupt"); // ended at an entry boundary without an end marker: truncated
       if (isZero(header)) {
@@ -317,6 +336,8 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       paxSize = undefined;
 
       const verdict = normalizePath(rawPath, limits);
+      if (verdict.root !== undefined && options.onRoot !== undefined && !callOnRoot(options.onRoot, verdict.root))
+        throw new Stop("root-mismatch");
       const discard = async (reason: SkipReason, shown: string): Promise<void> => {
         result.skipped.push({ path: shown, reason });
         if (!(await src.skip(padded))) throw new Stop("corrupt");
@@ -384,6 +405,14 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
     void reader.cancel().catch(() => undefined);
   }
   return result;
+}
+
+function callOnRoot(onRoot: (root: string) => boolean, root: string): boolean {
+  try {
+    return onRoot(root);
+  } catch {
+    return false; // a throwing caller callback must fail closed, not escape
+  }
 }
 
 export type ContentVerdict = "ok" | "binary" | "long-line";
