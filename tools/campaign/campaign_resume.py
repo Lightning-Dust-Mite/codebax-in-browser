@@ -783,6 +783,9 @@ def watch_admission(
                 if clock() + delay >= deadline:
                     break
                 sleep(delay)
+        except (SystemExit, KeyboardInterrupt):
+            outcome = (EXIT_STOP, "terminated by signal")  # logged below; the jobs stay pending for the next watcher
+            raise
         finally:
             (base / "watcher.json").unlink(missing_ok=True)
             _log(campaign_dir, f"admission[{cond}]: exit {outcome[0]} {outcome[1]}")
