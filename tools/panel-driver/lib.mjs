@@ -118,3 +118,21 @@ export function nextDelayMs(baseMs, index) {
 export function withinBudget({ done, maxQueries, startedMs, nowMs, deadlineMs }) {
   return done < maxQueries && nowMs - startedMs < deadlineMs;
 }
+
+/** Politeness floor enforced by the driver itself, not only by the workflow inputs. */
+export const MIN_DELAY_MS = 3000;
+
+export function checkedDelayMs(baseMs) {
+  if (!Number.isInteger(baseMs) || baseMs < MIN_DELAY_MS)
+    throw new Error(`DELAY_MS must be an integer >= ${MIN_DELAY_MS}, got ${baseMs}`);
+  return baseMs;
+}
+
+/** Statuses that count as a failed navigation toward the consecutive-failure abort. */
+export const NAV_FAILURES = new Set(["no-document-response", "server-error", "error", "not-found"]);
+export const MAX_CONSECUTIVE_FAILURES = 5;
+
+/** Next consecutive-failure count after a query with this status: a failure adds one, anything else resets to zero. */
+export function nextFailureStreak(streak, status) {
+  return NAV_FAILURES.has(status) ? streak + 1 : 0;
+}

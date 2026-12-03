@@ -38,7 +38,7 @@ const OUT_DIR = path.resolve(need("OUT_DIR"));
 const labels = JSON.parse(fs.readFileSync(need("LABELS"), "utf8"));
 const maxPackets = num("MAX_PACKETS", 3);
 const maxQueries = num("MAX_QUERIES", 20);
-const delayMs = num("DELAY_MS", 4000);
+const delayMs = checkedDelayMs(num("DELAY_MS", 4000));
 const deadlineMs = num("DEADLINE_MS", 600_000);
 const usesPerPacket = num("USES_PER_PACKET", 3);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -120,6 +120,7 @@ try {
   };
 
   const startedMs = Date.now();
+  let failureStreak = 0;
   for (const q of plan) {
     if (!withinBudget({ done: queries.length, maxQueries, startedMs, nowMs: Date.now(), deadlineMs })) {
       meta.aborted = meta.aborted ?? "budget-exhausted";
@@ -180,6 +181,9 @@ try {
     rec.ms = Date.now() - t0;
     queries.push(rec);
     console.log(rec.id, rec.status);
+    failureStreak = nextFailureStreak(failureStreak, rec.status);
+    if (failureStreak >= MAX_CONSECUTIVE_FAILURES)
+      meta.aborted = meta.aborted ?? `${failureStreak} consecutive navigation failures at query ${rec.id}`;
     if (meta.aborted) break;
   }
   if (meta.aborted === null && queries.length < plan.length) meta.aborted = "budget-exhausted";
