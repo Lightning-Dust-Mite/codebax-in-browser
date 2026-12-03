@@ -341,13 +341,21 @@ export function offscreenHtmlProblems(html: string): string[] {
   return errors;
 }
 
-/** Lint the built offscreen document: its structure, then each local script it references. */
-export function lintOffscreenDocument(html: string, readBundle: (rel: string) => string): string[] {
+/**
+ * Lint the built offscreen document: its structure, then each local script it references. `lintBundle` replaces the regex bundle lint
+ * (the default, `lintOffscreen`); the build passes the syntax-aware lint from scripts/offscreenAstLint.ts, which cannot be imported here
+ * because `typescript` may not be reachable from shipped sources.
+ */
+export function lintOffscreenDocument(
+  html: string,
+  readBundle: (rel: string) => string,
+  lintBundle: (src: string) => string[] = lintOffscreen,
+): string[] {
   const errors = offscreenHtmlProblems(html);
   for (const src of offscreenScriptSrcs(html)) {
     if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) continue;
     try {
-      errors.push(...lintOffscreen(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
+      errors.push(...lintBundle(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
     } catch (e) {
       errors.push(`${src}: cannot read offscreen script (${e instanceof Error ? e.message : String(e)})`);
     }

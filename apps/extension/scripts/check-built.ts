@@ -1,4 +1,5 @@
 // Runs the manifest lint and the size gate against the built extension (.output/chrome-mv3). Executed by `pnpm build`.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,15 +8,25 @@ import { evaluateBuilt } from "../src/gates/built-gate.ts";
 import { lintOffscreenDocument, offscreenScriptSrcs } from "../src/gates/manifest-lint.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
+import { analyzeOffscreenBundle, observeInstalledTypescript } from "./offscreenAstLint.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
+const installedTypescript = observeInstalledTypescript(import.meta.url);
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
 const offscreenErrors = fs.existsSync(offscreenFile)
-  ? lintOffscreenDocument(fs.readFileSync(offscreenFile, "utf8"), (rel) =>
-      fs.readFileSync(path.join(outDir, rel), "utf8"),
+  ? lintOffscreenDocument(
+      fs.readFileSync(offscreenFile, "utf8"),
+      (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
+      (src) => {
+        const analysis = analyzeOffscreenBundle(src, installedTypescript);
+        const sha = createHash("sha256").update(src).digest("hex");
+        console.log(`offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${sha}`);
+        for (const l of analysis.evidence) console.log(`offscreen lint: ${l}`);
+        return analysis.errors;
+      },
     )
   : ["offscreen.html is missing from the build"];
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
