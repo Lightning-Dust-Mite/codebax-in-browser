@@ -984,6 +984,12 @@ class ReviewFixes(AdmissionBase):
         self.assertEqual((chk.calls, self.markers()), (0, []))
         self.assertEqual(main(["x", "admission-watch", str(self.camp), "heavy", "--weight", "light"]), 2)
         self.assertEqual(main(["x", "admission-watch", str(self.camp), "light", "--weight", "heavy"]), 2)
+        # task-specific condition ids are heavy-only too: they can never be loosened to a light ADMIT
+        enqueue_job(self.camp, "engine-behavioural-tests", "j1")
+        with self.assertRaises(ValueError):
+            self.watch(chk, "engine-behavioural-tests", weight="light")
+        self.assertEqual(main(["x", "admission-watch", str(self.camp), "engine-behavioural-tests", "--weight", "light"]), 2)
+        self.assertEqual((chk.calls, self.markers()), (0, []))
         self.assertEqual(self.markers(), [])
 
     def test_the_checker_command_uses_the_conditions_weight(self) -> None:
@@ -1091,3 +1097,14 @@ class ReviewFixes(AdmissionBase):
         self.assertFalse((self.camp / ".claude/admission/heavy/watcher.json").exists())
         self.assertEqual(admission_status(self.camp, "heavy")["status"], "ORPHANED")
         self.assertIn("exit 4 terminated by signal", self.log())
+
+    def test_a_fifo_description_file_is_refused_without_hanging(self) -> None:
+        fifo = self.camp / "fifo.txt"
+        os.mkfifo(fifo)
+        rc: list[int] = []
+        argv = ["x", "admission-enqueue", str(self.camp), "heavy", "a", "--description-file", str(fifo)]
+        t = threading.Thread(target=lambda: rc.append(main(argv)), daemon=True)
+        t.start()
+        t.join(5)
+        self.assertFalse(t.is_alive(), "reading a FIFO description file hung")
+        self.assertEqual(rc, [2])
