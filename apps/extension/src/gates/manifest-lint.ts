@@ -19,11 +19,39 @@ export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "content_scripts",
   "permissions",
   "host_permissions",
+  "web_accessible_resources",
 ];
 /** Fields a content_scripts entry may carry; `exclude_matches`, `world`, `all_frames`, `match_origin_as_fallback`, globs etc. are rejected. */
 const ALLOWED_CONTENT_SCRIPT_KEYS = ["matches", "js", "css", "run_at"];
 
 const ALLOWED_MATCHES = ["https://github.com/*"];
+/** ADR-0009: the only file the page may be able to request. Must equal `LAZY_CHUNK_FILE` in size-gate.ts (asserted by a test). */
+export const LAZY_CHUNK_WAR_RESOURCE = "lazy.js";
+const ALLOWED_WAR_ENTRY_KEYS = ["resources", "matches", "use_dynamic_url"];
+
+/**
+ * ADR-0009 web_accessible_resources allowlist: absent, or exactly one entry `{resources: ["lazy.js"], matches: ["https://github.com/*"],
+ * use_dynamic_url: true}`. Absent stays legal until the build emits the entry (follow-up). Anything else fails closed: other or
+ * wildcard resources, more origins, `extension_ids`, a missing or non-true `use_dynamic_url`, extra entries, string (MV2) entries.
+ */
+export function warErrors(manifest: Json): string[] {
+  const war = manifest["web_accessible_resources"];
+  if (war === undefined) return [];
+  if (!Array.isArray(war) || war.length !== 1)
+    return ["web_accessible_resources must be absent or exactly one allowlisted entry (ADR-0009)"];
+  const entry: unknown = war[0];
+  if (!isObj(entry)) return ["web_accessible_resources entry must be an object (ADR-0009)"];
+  const errors: string[] = [];
+  for (const key of Object.keys(entry))
+    if (!ALLOWED_WAR_ENTRY_KEYS.includes(key))
+      errors.push(`web_accessible_resources entry key "${key}" is not allowed`);
+  if (!sameJson(entry["resources"], [LAZY_CHUNK_WAR_RESOURCE]))
+    errors.push(`web_accessible_resources resources must be exactly ${JSON.stringify([LAZY_CHUNK_WAR_RESOURCE])}`);
+  if (!sameJson(entry["matches"], ALLOWED_MATCHES))
+    errors.push(`web_accessible_resources matches must be exactly ${JSON.stringify(ALLOWED_MATCHES)}`);
+  if (entry["use_dynamic_url"] !== true) errors.push("web_accessible_resources use_dynamic_url must be true");
+  return errors;
+}
 // Founder decision 2026-12-03 (ADR-0002): exactly these, nothing broader. Exact-list comparison, so any extra entry fails closed.
 export const ALLOWED_PERMISSIONS: readonly string[] = ["offscreen"];
 export const ALLOWED_HOST_PERMISSIONS: readonly string[] = ["https://codeload.github.com/*"];
@@ -84,7 +112,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
     if (!ALLOWED_TOP_LEVEL_KEYS.includes(key)) errors.push(`manifest key "${key}" is not on the allowlist`);
   if (manifest["content_security_policy"] !== undefined)
     errors.push("content_security_policy must be absent (the default MV3 policy applies)");
-  if (manifest["web_accessible_resources"] !== undefined) errors.push("web_accessible_resources not allowed yet");
+  errors.push(...warErrors(manifest));
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
   const cs: unknown[] = Array.isArray(manifest["content_scripts"]) ? (manifest["content_scripts"] as unknown[]) : [];
   const first = cs[0];
