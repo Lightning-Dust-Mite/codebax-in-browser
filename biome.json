@@ -5,6 +5,7 @@
       "apps/**",
       "tools/bench/**",
       "tools/chrome-e2e/**",
+      "tools/panel-driver/**",
       "tools/pyright-browser/**",
       "tools/scorer/**",
       "!**/.output",
