@@ -79,7 +79,18 @@ type SnapshotBinding = {
 };
 ```
 
-`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `PartialReason`/`RefusalReason` are closed string unions defined with the implementing task (they extend the existing `PyAbstainReason`, `PyFileSkip`, `Refused`, `UnsupportedReason` sets, which stay authoritative).
+`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `RefusalReason` is a closed string union defined with the implementing task; it extends the existing `Refused` (`src/swHandler.ts:22`) and `UnsupportedReason` (`src/lazy/domHit.ts:7`) sets, which stay authoritative. `PartialReason` is the set of **coverage gaps**: the existing file-skip reasons (`PyFileSkip`, `src/indexer/py/port.ts:111-124`, and the TypeScript equivalents) plus the bounds hit in `coverage.limits` (for example `filesDropped`, `totalStepsExhausted`, `configsDropped`, `programsDropped`). `PyAbstainReason` is NOT a partial reason: an abstained occurrence is a per-token `unresolved`, not a coverage gap.
+
+**Build outcomes are a different vocabulary from query outcomes.** An analyzer job returns the EXISTING `IndexOutcome` (TypeScript: `src/indexer/ts/indexSnapshot.ts:66-70`) or `PyIndexOutcome` (`src/indexer/py/port.ts:150-154`), unchanged:
+
+```ts
+type BuildOutcome = IndexOutcome | PyIndexOutcome;
+// { status: "complete"; shards: Map<string, Uint8Array>; coverage }
+// { status: "partial";  shards: Map<string, Uint8Array>; coverage }  // never published as complete
+// { status: "cancelled"; coverage }
+```
+
+`QueryOutcome` applies only to answering a lookup from shards (the Transport and IndexProvider seams). A `partial` build is stored and served as `partial` queries only if the shard store marks it so; today the store has no partial flag, so a partial build is NOT published (existing rule "never publish as complete"); adding a flag is a store change outside this ADR.
 
 ### 5.1 HostCapabilities
 
@@ -115,7 +126,7 @@ interface AnalyzerHost {
 
 interface AnalyzerSession {
   /** Snapshot files are handed in; the host never fetches. */
-  run(files: SnapshotFiles): Promise<QueryOutcome<IndexBuildReport>>;
+  run(files: SnapshotFiles): Promise<BuildOutcome>; // the existing IndexOutcome / PyIndexOutcome, see section 5
   cancel(): Promise<void>;    // acknowledgement <= 250 ms (founder row 4); hard termination is permitted
   close(): Promise<void>;     // release: nothing resident outside a consented job (candidate B10)
 }
@@ -134,20 +145,24 @@ Invariants:
 ### 5.3 SnapshotStore
 
 ```ts
+// Mirrors the REAL ShardStore (src/store/shardStore.ts:65-91). This is a type extraction, not a new design.
 interface SnapshotStore {
-  /** Existing semantics of src/store/shardStore.ts: whole-snapshot units, complete-last marker, LRU, quota path, user delete. */
-  put(key: SnapshotKeyLike, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult>;
-  get(wanted: SnapshotKeyLike, shardName: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: "missing" | "refused" | "bad-key" }>;
-  has(wanted: SnapshotKeyLike): Promise<boolean>;
-  deleteSnapshot(key: SnapshotKeyLike): Promise<void>;
-  deleteRepository(repoId: number): Promise<void>;
+  putSnapshot(key: SnapshotKey, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult>;
+  getShard(key: SnapshotKey, name: string): Promise<GetResult>; // { ok: true; bytes } | { ok: false; reason: "missing" | "refused" | "bad-key" }
+  list(): Promise<StoreEntry[]>;
+  totalBytes(): Promise<number>;
+  evictTo(budgetBytes?: number): Promise<string[]>;
+  markInUse(key: SnapshotKey): () => void;
+  deleteSnapshot(key: SnapshotKey): Promise<void>;
+  deleteRepository(repoId: number): Promise<number>;
   deleteAll(): Promise<void>;
-  /** Storage may vanish at any time (eviction, private mode): a missing snapshot is a miss, never an error. */
-  readonly volatility: "best-effort" | "persistent";
+  close(): void;
 }
 ```
 
-Invariants: shards are immutable and keyed by the full snapshot key; `get` serves only a shard whose stored key equals the wanted key (`checkShard`, `src/snapshot.ts:83`); a half-written snapshot is invisible; quota failure degrades by serving from the network or abstaining; a schema bump deletes rather than misreads. The default implementation IS the existing IndexedDB store (no rewrite: `options.factory` is already the seam, `src/store/shardStore.ts:137`); an OPFS-backed implementation is justified only by a recorded IndexedDB failure on a target (Safari is the only candidate today, UNKNOWN).
+Additions beyond the real store: **none in the interface**. A `has()` convenience and a `volatility` flag were considered and dropped: `has` is `getShard` plus `list`, and volatility is an environment fact belonging to `HostCapabilities.storage.persist`, not to the store. Whether the store may report `partial` snapshots (section 5) is a separate store change, not part of N6.
+
+Invariants: shards are immutable and keyed by the full snapshot key; `getShard` serves only a shard whose stored key equals the wanted key (`checkShard`, `src/snapshot.ts:83`); a half-written snapshot is invisible; quota failure degrades by serving from the network or abstaining; a schema bump deletes rather than misreads. The default implementation IS the existing IndexedDB store (no rewrite: `options.factory` is already the seam, `src/store/shardStore.ts:137`); an OPFS-backed implementation is justified only by a recorded IndexedDB failure on a target (Safari is the only candidate today, UNKNOWN).
 
 ### 5.4 Transport
 
