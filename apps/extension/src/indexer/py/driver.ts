@@ -25,35 +25,15 @@
 // This module never creates a worker (`createWorker` is injected) and uses no eval, WebAssembly or network identifier, and it does not
 // import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
-import {
-  isSafePath,
-  LIMITS,
-  type PartialReason,
-  type UnavailableReason,
-  type WireVerdict,
-} from "../../analyzer/protocol";
+import { isSafePath, LIMITS, type PartialReason } from "../../analyzer/protocol";
 import { decodeShard } from "../../defShard";
 import type { PyCoverage } from "./port";
+import { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, toWirePyVerdict } from "./wirePyVerdict";
 import { createPyWorkerRunner, type PyWorkerRunner, type WorkerLike } from "./workerRunner";
 
-export type PyAnalyzeRequest = {
-  files: ReadonlyMap<string, Uint8Array>;
-  /** The loader's `coverage.complete`. */
-  inputComplete: boolean;
-};
-
-export type PyAnalyzeVerdict =
-  /** `busy` is local (one job at a time) and has no wire code; see `toWirePyVerdict`. */
-  | { status: "unavailable"; reason: UnavailableReason | "busy" }
-  | { status: "cancelled" }
-  | { status: "complete"; cacheable: true; shards: Map<string, Uint8Array>; coverage: PyCoverage }
-  | {
-      status: "partial";
-      cacheable: false;
-      reasons: PartialReason[];
-      shards: Map<string, Uint8Array>;
-      coverage: PyCoverage;
-    };
+// The verdict, request and analyzer types and `toWirePyVerdict` live in wirePyVerdict.ts so the offscreen handler can import them
+// without reaching this module (and with it the worker runner and the shard codec); re-exported here for existing callers.
+export { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, toWirePyVerdict };
 
 export type PyTimers = { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
 
@@ -62,14 +42,6 @@ export type PyAnalyzerOptions = {
   /** Wall-clock budget of one job. Required: the caller owns the number (the client's own release timer is the outer bound). */
   timeoutMs: number;
   timers?: PyTimers;
-};
-
-export type PyAnalyzer = {
-  /** Never throws. `id` must match `LIMITS.idPattern` (the protocol id) or the job is refused as `files-unavailable`. */
-  analyze(id: string, request: PyAnalyzeRequest, signal?: AbortSignal): Promise<PyAnalyzeVerdict>;
-  /** Terminate the job in flight; false when `id` is not that job. The verdict is settled as `cancelled` before this returns. */
-  cancel(id: string): boolean;
-  dispose(): void;
 };
 
 const PY_SOURCE = /\.pyi?$/;
@@ -190,15 +162,4 @@ export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
   }
 
   return { analyze, cancel: (id) => runner.cancel(id), dispose: () => runner.dispose() };
-}
-
-/** The wire form of a non-cancelled verdict; `busy` has no wire code and is reported as `analyzer-error`. */
-export function toWirePyVerdict(v: Exclude<PyAnalyzeVerdict, { status: "cancelled" }>): WireVerdict {
-  if (v.status === "unavailable")
-    return { status: "unavailable", reason: v.reason === "busy" ? "analyzer-error" : v.reason };
-  const shards = [...v.shards].map(([path, bytes]) => ({ path, bytes }));
-  const coverage = { indexed: v.coverage.files.indexed, skipped: v.coverage.files.skipped };
-  return v.status === "complete"
-    ? { status: "complete", shards, coverage }
-    : { status: "partial", reasons: v.reasons, shards, coverage };
 }

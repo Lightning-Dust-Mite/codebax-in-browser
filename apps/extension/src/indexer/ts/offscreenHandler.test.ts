@@ -12,6 +12,7 @@ import {
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createAnalyzerClient } from "../../analyzer/client";
 import { CHANNEL, type FilesPayload, PROTOCOL_VERSION } from "../../analyzer/protocol";
+import type { PyAnalyzeRequest, PyAnalyzeVerdict } from "../py/wirePyVerdict";
 import { type AnalyzeRequest, type AnalyzeVerdict, analyze as realAnalyze } from "./analyzerHost";
 import { startOffscreenHandler } from "./offscreenHandler";
 
@@ -240,6 +241,232 @@ describe("cancellation", () => {
     flush();
     expect(types(port).filter((t) => t === "result")).toEqual([]);
     expect(last(port)).toMatchObject({ type: "cancel-ack" });
+  });
+});
+
+describe("python branch", () => {
+  const PID = "req-00000002";
+  const pyFiles = (): FilesPayload => ({
+    kind: "bytes",
+    entries: [{ path: "a.py", bytes: new TextEncoder().encode("def f(): pass\n") }],
+  });
+  const pyMsg = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+    analyzeMsg({ language: "python", files: pyFiles(), ...over });
+  const pyComplete: PyAnalyzeVerdict = {
+    status: "complete",
+    cacheable: true,
+    shards: new Map([["a.py", new Uint8Array(1)]]),
+    coverage: { files: { indexed: 1, skipped: 0 } } as unknown as Extract<
+      PyAnalyzeVerdict,
+      { status: "complete" }
+    >["coverage"],
+  };
+  const settleAll = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  type Fake = {
+    analyze: ReturnType<typeof vi.fn<(id: string, r: PyAnalyzeRequest) => Promise<PyAnalyzeVerdict>>>;
+    cancel: ReturnType<typeof vi.fn<(id: string) => boolean>>;
+    resolve: (v: PyAnalyzeVerdict) => void;
+    reject: (e: unknown) => void;
+  };
+  /** A fake whose `analyze` stays pending until resolved; like the real runner, `cancel` settles the job as cancelled at once. */
+  function fakePy(): Fake {
+    let resolve: (v: PyAnalyzeVerdict) => void = () => undefined;
+    let reject: (e: unknown) => void = () => undefined;
+    const analyze = vi.fn<(id: string, r: PyAnalyzeRequest) => Promise<PyAnalyzeVerdict>>(
+      () =>
+        new Promise((res, rej) => {
+          resolve = res;
+          reject = rej;
+        }),
+    );
+    const cancel = vi.fn<(id: string) => boolean>(() => {
+      resolve({ status: "cancelled" });
+      return true;
+    });
+    return { analyze, cancel, resolve: (v) => resolve(v), reject: (e) => reject(e) };
+  }
+  const terminal = (): string[] => types(port).filter((t) => t === "result" || t === "cancel-ack" || t === "error");
+
+  it("runs a python job even when the TS libs are null, passing files and inputComplete", async () => {
+    const py = fakePy();
+    start({ python: py, getLibFiles: () => null });
+    port.deliver(pyMsg({ inputComplete: false }), FROM_SW);
+    flush();
+    expect(types(port)).toEqual(["progress", "progress"]);
+    expect(py.analyze).toHaveBeenCalledTimes(1);
+    const [id, req] = py.analyze.mock.calls[0] as [string, PyAnalyzeRequest];
+    expect(id).toBe(ID);
+    expect(req.inputComplete).toBe(false);
+    expect([...req.files.keys()]).toEqual(["a.py"]);
+    py.resolve(pyComplete);
+    await settleAll();
+    expect(last(port)).toMatchObject({ type: "result", id: ID, verdict: { status: "complete" } });
+    expect(analyzeSpy).not.toHaveBeenCalled();
+  });
+  it("sends queued then indexing progress before the single result", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    py.resolve(pyComplete);
+    await settleAll();
+    expect(
+      port.sent.map((m) => [(m as Record<string, string>)["type"], (m as Record<string, string>)["phase"]]),
+    ).toEqual([
+      ["progress", "queued"],
+      ["progress", "indexing"],
+      ["result", undefined],
+    ]);
+  });
+  it("maps a busy verdict to analyzer-error", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    py.resolve({ status: "unavailable", reason: "busy" });
+    await settleAll();
+    expect(last(port)).toMatchObject({ type: "result", verdict: { status: "unavailable", reason: "analyzer-error" } });
+  });
+  it("answers an internal error, once, when the analyzer rejects", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    py.reject(new Error("boom"));
+    await settleAll();
+    expect(last(port)).toEqual({ channel: CHANNEL, v: 1, type: "error", id: ID, code: "internal" });
+    expect(terminal()).toEqual(["error"]);
+  });
+  it("answers an internal error when the analyzer throws synchronously", () => {
+    start({
+      python: {
+        analyze: () => {
+          throw new Error("sync");
+        },
+        cancel: () => false,
+      },
+    });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    expect(terminal()).toEqual(["error"]);
+  });
+  it("answers unsupported-language for python when no python analyzer is injected", () => {
+    start({ analyze: realAnalyze });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    expect(last(port)).toMatchObject({ verdict: { status: "unavailable", reason: "unsupported-language" } });
+  });
+  it("does not use the python analyzer for a typescript job", () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(analyzeMsg(), FROM_SW);
+    flush();
+    expect(py.analyze).not.toHaveBeenCalled();
+    expect(analyzeSpy).toHaveBeenCalledTimes(1);
+    expect(last(port)).toMatchObject({ type: "result" });
+  });
+  it("answers files-unavailable before the python branch, without calling the analyzer", () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg({ files: { kind: "ref", ref: "nope" } }), FROM_SW);
+    flush();
+    expect(py.analyze).not.toHaveBeenCalled();
+    expect(last(port)).toMatchObject({ verdict: { status: "unavailable", reason: "files-unavailable" } });
+  });
+  it("acknowledges a cancel that lands before the scheduled run and never starts the analyzer", () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    port.deliver(cancelMsg(), FROM_SW);
+    flush();
+    expect(py.analyze).not.toHaveBeenCalled();
+    expect(py.cancel).not.toHaveBeenCalled();
+    expect(types(port)).toEqual(["progress", "cancel-ack"]);
+  });
+  it("a cancel during analysis terminates the job and yields exactly one cancel-ack", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    port.deliver(cancelMsg(), FROM_SW);
+    expect(py.cancel).toHaveBeenCalledWith(ID);
+    expect(terminal()).toEqual([]); // the ack goes out a microtask later
+    await settleAll();
+    expect(terminal()).toEqual(["cancel-ack"]);
+  });
+  it("a python.cancel that throws does not escape the listener, and the job still ends with one cancel-ack", async () => {
+    const py = fakePy();
+    py.cancel.mockImplementation(() => {
+      throw new Error("cancel boom");
+    });
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    expect(() => port.deliver(cancelMsg(), FROM_SW)).not.toThrow();
+    py.resolve({ status: "cancelled" });
+    await settleAll();
+    expect(terminal()).toEqual(["cancel-ack"]);
+  });
+  it("prefers the ack over a result that settles after the cancel arrived", async () => {
+    const py = fakePy();
+    py.cancel.mockImplementation(() => true); // cancel does not settle: the analyzer still reports a result
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    port.deliver(cancelMsg(), FROM_SW);
+    py.resolve(pyComplete);
+    await settleAll();
+    expect(terminal()).toEqual(["cancel-ack"]);
+  });
+  it("a cancel after the result is ignored and sends no second terminal message", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    py.resolve(pyComplete);
+    await settleAll();
+    port.deliver(cancelMsg(), FROM_SW);
+    await settleAll();
+    expect(py.cancel).not.toHaveBeenCalled();
+    expect(terminal()).toEqual(["result"]);
+    expect(rejected).toEqual(["cancel-unknown"]);
+  });
+  it("keeps the id active until the analyzer settles, so a duplicate id is dropped meanwhile and after", async () => {
+    const py = fakePy();
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    port.deliver(pyMsg(), FROM_SW);
+    py.resolve(pyComplete);
+    await settleAll();
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    expect(py.analyze).toHaveBeenCalledTimes(1);
+    expect(rejected).toEqual(["id-reuse", "id-reuse"]);
+  });
+  it("hands a second concurrent job to the analyzer, whose busy verdict is answered as analyzer-error", async () => {
+    const calls: string[] = [];
+    start({
+      python: {
+        analyze: (id) => {
+          calls.push(id);
+          return Promise.resolve(
+            calls.length === 1 ? pyComplete : ({ status: "unavailable", reason: "busy" } as PyAnalyzeVerdict),
+          );
+        },
+        cancel: () => false,
+      },
+    });
+    port.deliver(pyMsg(), FROM_SW);
+    port.deliver(pyMsg({ id: PID }), FROM_SW);
+    flush();
+    await settleAll();
+    expect(calls).toEqual([ID, PID]);
+    expect(port.sent.filter((m) => (m as Record<string, string>)["type"] === "result")).toMatchObject([
+      { id: ID, verdict: { status: "complete" } },
+      { id: PID, verdict: { status: "unavailable", reason: "analyzer-error" } },
+    ]);
   });
 });
 
