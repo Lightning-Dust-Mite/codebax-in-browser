@@ -109,7 +109,7 @@ This is a proposal for the founder or the owner of the admission tool. Nothing h
 - Anything about phones, simulators or the headed browser: not attempted.
 
 ## CIB-57 addition: Python unit tests measured, heavy classes cited, hosted-CI eligibility
-Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, head `e6590ee` of PR #127; the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
+Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, PR #127 code as of `e6590ee`; its later commits only merge `main` and fix a doc typo; the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
 
 ### Admission check seen while writing this (exact)
 Command: `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy`, exit 77, output:
@@ -139,7 +139,7 @@ Only the two suites above are shown light: the 100-test campaign suite (10-12 s 
 | moderate build | `wxt build` + `check-built.ts`, `pnpm install --frozen-lockfile` | CI: build and size gate 2 s, install 2 s on a runner. Local RSS NOT_RUN | `heavy` until measured |
 | OS-isolated untrusted build | Pyright overlay build under `sandbox-exec` (`tools/pyright-browser`) | [BUILD-OVERLAY-1.1.415.md](../discovery/py-engine/BUILD-OVERLAY-1.1.415.md): 120.94 s and 127.21 s wall, peak RSS of the largest process 955 MiB and 828 MiB on this host | `heavy`, one lane |
 | large indexing | TS analyzer index of refined-github (341 files) | [RESULTS.md](../discovery/RESULTS.md) line 121: createProgram 0.8 s + walk 0.6 s, RSS 332 MB, heap 147 MB (build-time, node) | `heavy` |
-| heavy browser | headed or headless Chromium harnesses (V1 cold click, V2 memory, offscreen-document RSS) | RESULTS.md CIB-14/16 sections: whole-tree RSS 341-615 MB across the offscreen run (Chrome for Testing 143 `headless=new` with helper processes; the no headed-run number is cited); the headed runs need the window system | `heavy`, one lane |
+| heavy browser | headed or headless Chromium harnesses (V1 cold click, V2 memory, offscreen-document RSS) | RESULTS.md CIB-14/16 sections: whole-tree RSS 341-615 MB across the offscreen run (Chrome for Testing 143 `headless=new` with helper processes; no headed-run number is cited); the headed runs need the window system | `heavy`, one lane |
 | hardware benchmarks | V1/V2 on the target Intel Mac, mobile/real-device probes | cannot be produced by a hosted runner ([QUALITY-GATES.md](QUALITY-GATES.md), "Why tier 2 is not hosted CI") | `heavy`; results stay `NOT_VERIFIED` until measured on the target |
 
 No heavy row was reclassified as light, and the admission refusals were not overridden. The "heavy until measured" rows will be replaced by numbers the first time an admitted run exists; the CI wall times above are runner times and are not evidence about this host.
