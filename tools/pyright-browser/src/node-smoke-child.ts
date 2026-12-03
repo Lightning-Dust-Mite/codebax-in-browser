@@ -23,7 +23,15 @@ if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-sm
 type Loc = { file: string; line: number; token: string; nth: number };
 type Query = { id: string; at: Loc; col: number };
 type PctCheck = { file: string; line: number; col: number };
-type Snapshot = { repo: Record<string, string>; queries: Query[]; refQueries: Query[]; pctChecks: PctCheck[] };
+type BehaviourOp = { name: string; method: string; path?: unknown; pos?: unknown };
+type Snapshot = {
+  repo: Record<string, string>;
+  queries: Query[];
+  refQueries: Query[];
+  pctChecks: PctCheck[];
+  behaviourRepo: Record<string, string>;
+  behaviourOps: BehaviourOp[];
+};
 const snapshot = JSON.parse(fs.readFileSync(`${work}/snapshot.json`, "utf8")) as Snapshot;
 
 // Same-realm counters. They wrap only the listed node:fs and node:net functions in THIS realm and count only calls made after the
@@ -507,6 +515,21 @@ try {
   result.occurrences = occStats;
   if (occStats.problems.length > 0) errors.push(`occurrences(): ${occStats.problems.slice(0, 5).join("; ")}`);
   result.virtualFsAccessDuringAnalysis = JSON.parse(fsReport()) as unknown;
+
+  // ---- behavioural cases (behaviour.ts): a second engine over a small snapshot; the raw JSON answers are judged by the parent ----
+  const behaviourEngine = lib.createCodebaxEngine(makeInput(JSON.stringify(snapshot.behaviourRepo)));
+  const callOp = guestEval<(e: unknown, json: string) => string | undefined>(
+    "(function (e, json) { const o = JSON.parse(json); const a = o.method === 'analyze' ? [] : o.method === 'occurrences' ? [o.path] : [o.path, o.pos]; return JSON.stringify(e[o.method](...a)); })",
+  );
+  const behaviourOutputs: Record<string, { json?: string | undefined; threw?: string }> = {};
+  for (const op of snapshot.behaviourOps) {
+    try {
+      behaviourOutputs[op.name] = { json: callOp(behaviourEngine, JSON.stringify(op)) };
+    } catch (e) {
+      behaviourOutputs[op.name] = { threw: String((e as Error).message).slice(0, 300) };
+    }
+  }
+  result.behaviourOutputs = behaviourOutputs;
 
   // ---- negative tests through the bundled engine's own file system ----
   const root = program.configOptions.projectRoot;

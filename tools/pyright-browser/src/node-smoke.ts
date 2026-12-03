@@ -3,6 +3,8 @@
 //          --fixture <tests/fixtures/semantic_sdk> --out <new empty result dir outside the repo> [--score <tools/scorer/score.py>]
 // SECURITY: untrusted bundles must only be executed under the fail-closed isolation this script enforces (sandbox-exec profile plus
 // node --permission, probes must bite). There is no override; do not run a bundle by any other route.
+// CI-only alternative (CIB-75): `--containment hosted-linux-ci --expect-engine-sha256 <hex> --expect-stdlib-sha256 <hex>` on a GitHub-hosted
+// linux runner only (see hosted-containment.ts); the environment check refuses it anywhere else, so a developer Mac can never select it.
 // The bundle is untrusted and is only executed after the containment layers have been PROVEN to deny what they must (probes below; any
 // probe that does not bite aborts before the bundle is spawned). Without sandbox-exec on darwin the run is refused (no override
 // flag exists). Both bundle files are read ONCE; the bytes that are hashed
@@ -14,16 +16,20 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BEHAVIOUR_REPO, behaviourOps, judgeBehaviour, type Out } from "./behaviour.ts";
+import { haveHostedTools, hostedWrap, NOBODY } from "./hosted-containment.ts";
 import {
   assembleResults,
   buildQueries,
   buildReferenceQueries,
   type Containment,
+  EXPECTED_PROBES,
+  EXPECTED_PROBES_HOSTED,
   failedProbes,
   type LabelSymbol,
-  type ProbeName,
   parseSmokeArgs,
   planContainment,
+  planHostedContainment,
   prepareOutDir,
   readJsonCapped,
 } from "./smoke-lib.ts";
@@ -57,15 +63,29 @@ async function main(): Promise<number> {
   const manifestPath = need("--manifest");
   const fixture = need("--fixture");
   const scorePy = opt("--score");
-  const containment: Containment = planContainment(
-    process.platform,
-    process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec"),
-  );
+  const requested = opt("--containment");
+  if (requested !== undefined && requested !== "hosted-linux-ci")
+    throw new Error(`usage error: unknown --containment ${requested}`);
+  const containment: Containment =
+    requested === "hosted-linux-ci"
+      ? planHostedContainment(process.platform, process.env, haveHostedTools())
+      : planContainment(process.platform, process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec"));
+  const hosted = containment.mode === "hosted-linux-ci";
+  const expectedHashes: Record<string, string | undefined> = {
+    "codebaxEngine.js": opt("--expect-engine-sha256"),
+    "typeshed-stdlib.js": opt("--expect-stdlib-sha256"),
+  };
+  if (hosted && Object.values(expectedHashes).some((h) => h === undefined || !/^[0-9a-f]{64}$/.test(h)))
+    throw new Error(
+      "usage error: hosted-linux-ci needs --expect-engine-sha256 and --expect-stdlib-sha256 (64 hex digits)",
+    );
   const node = fs.realpathSync(process.execPath);
-  const child = path.join(here, "node-smoke-child.ts");
+  let toolDir = here;
   const env = { PATH: "/usr/bin:/bin", LANG: "C" };
   const dirs: string[] = [];
   let server: net.Server | undefined;
+  let tcpServer: net.Server | undefined;
+  let canary: string | undefined;
   try {
     const outReal = prepareOutDir(need("--out"), repoRoot);
 
@@ -73,15 +93,24 @@ async function main(): Promise<number> {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { files: { path: string; sha256: string }[] };
     const bytes: Record<string, Buffer> = {};
     const hashes: Record<string, string> = {};
+    const pinnedMismatch: string[] = [];
     for (const n of Object.keys(PINNED_SHA256)) {
       bytes[n] = fs.readFileSync(path.join(bundle, n));
       hashes[n] = sha256(bytes[n]);
       const fromManifest = manifest.files.find((f) => f.path === `dist/codebax/${n}`)?.sha256;
-      if (hashes[n] !== fromManifest || hashes[n] !== PINNED_SHA256[n])
+      // Sandbox mode: the pinned value gates the run. Hosted mode: the build job's hash gates the run AND the pinned value is checked below,
+      // both BEFORE the bundle is spawned. The chain (build job hash, manifest, pin) is an integrity check between jobs, not a trust proof.
+      const gate = hosted ? expectedHashes[n] : PINNED_SHA256[n];
+      if (hashes[n] !== fromManifest || hashes[n] !== gate)
         throw new Error(
-          `sha256 mismatch for ${n}: file ${hashes[n]}, manifest ${fromManifest}, pinned ${PINNED_SHA256[n]}`,
+          `sha256 mismatch for ${n}: file ${hashes[n]}, manifest ${fromManifest}, ${hosted ? "expected from the build job" : "pinned"} ${gate}`,
         );
+      if (hashes[n] !== PINNED_SHA256[n]) pinnedMismatch.push(n);
     }
+    if (pinnedMismatch.length > 0)
+      throw new Error(
+        `the built bundle differs from PINNED_SHA256 (${pinnedMismatch.join(", ")}): update the pin and the docs from this build; the bundle was NOT run`,
+      );
 
     // 2. temp work dir: the verified bytes, a snapshot of the fixture, the queries
     const work = tmp("codebax-smoke-");
@@ -93,8 +122,13 @@ async function main(): Promise<number> {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) collect(p);
-        else if (e.name.endsWith(".py"))
-          files[path.relative(fixture, p).split(path.sep).join("/")] = fs.readFileSync(p, "utf8");
+        else if (e.name.endsWith(".py")) {
+          const text = fs.readFileSync(p, "utf8");
+          // score.py counts columns in code points and the engine in UTF-16 units: they agree only on BMP text, so refuse anything else.
+          if ([...text].some((ch) => (ch.codePointAt(0) ?? 0) > 0xffff))
+            throw new Error(`fixture file ${p} has a non-BMP character: scorer and engine columns would differ`);
+          files[path.relative(fixture, p).split(path.sep).join("/")] = text;
+        }
       }
     };
     collect(fixture);
@@ -108,11 +142,33 @@ async function main(): Promise<number> {
     const labels = JSON.parse(fs.readFileSync(path.join(fixture, "labels.json"), "utf8")) as { symbols: LabelSymbol[] };
     const queries = buildQueries(labels.symbols, files);
     const refQueries = buildReferenceQueries(labels.symbols, files);
-    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries, pctChecks }));
+    fs.writeFileSync(
+      path.join(work, "snapshot.json"),
+      JSON.stringify({
+        repo: files,
+        queries,
+        refQueries,
+        pctChecks,
+        behaviourRepo: BEHAVIOUR_REPO,
+        behaviourOps: behaviourOps(),
+      }),
+    );
 
-    // 3. the one place the sandbox-exec command line is built
+    if (hosted) {
+      // The child runs as nobody: it may read the tool dir (owned by this user) and read and write the work dir only.
+      toolDir = tmp("codebax-smoke-tool-");
+      dirs.push(toolDir);
+      for (const f of ["node-smoke-child.ts", "smoke-probes.ts"])
+        fs.copyFileSync(path.join(here, f), path.join(toolDir, f));
+      fs.writeFileSync(path.join(toolDir, "package.json"), '{"type":"module"}\n');
+      fs.chmodSync(toolDir, 0o755);
+      fs.chmodSync(work, 0o777);
+    }
+    const child = path.join(toolDir, "node-smoke-child.ts");
+
+    // 3. the one place the contained command line is built
     const home = fs.realpathSync(os.homedir());
-    const wrap = (inner: string[]): [string, string[]] => [
+    const sandboxWrap = (inner: string[]): [string, string[]] => [
       "/usr/bin/sandbox-exec",
       [
         "-D",
@@ -128,6 +184,7 @@ async function main(): Promise<number> {
         ...inner,
       ],
     ];
+    const wrap = (inner: string[]): [string, string[]] => (hosted ? hostedWrap(inner) : sandboxWrap(inner));
 
     // 4. prove each layer bites BEFORE the bundle is spawned; any probe that does not deny what it must aborts the run
     server = net.createServer();
@@ -136,37 +193,83 @@ async function main(): Promise<number> {
       server?.once("error", reject);
       server?.listen(sock, () => resolve());
     });
-    const probeOut = (code: string, extra: string[] = []): string => {
-      const [cmd, args] = wrap([node, ...extra, "-e", code]);
+    const probeOut = (code: string, extra: string[] = [], contained = true): string => {
+      const [cmd, args] = contained ? wrap([node, ...extra, "-e", code]) : [node, [...extra, "-e", code]];
       const r = spawnSync(cmd, args, { cwd: work, env, encoding: "utf8", timeout: 30_000 });
       return `${r.stdout}${r.stderr}`.trim().split("\n").pop() ?? "";
     };
     const errCode = (stmt: string): string =>
       `try{${stmt};console.log('NO ERROR')}catch(e){console.log('code='+e.code)}`;
-    const homeCandidates = [".zshrc", ".bash_profile", ".profile", ".gitconfig"]
-      .map((f) => path.join(home, f))
-      .filter((p) => fs.existsSync(p));
-    const homeFile =
-      homeCandidates[0] ?? (repoRoot.startsWith(home + path.sep) ? path.join(repoRoot, "package.json") : undefined);
-    const probes: Partial<Record<ProbeName, string>> = {
+    const sockCode = (target: string): string =>
+      `const s=require('net').connect(${target});s.on('error',e=>console.log('code='+e.code));s.on('connect',()=>{console.log('CONNECTED');process.exit()})`;
+    const writeCode = (file: string): string =>
+      `try{require('fs').writeFileSync(${JSON.stringify(file)},'x');console.log('WROTE')}catch(e){console.log('code='+e.code)}`;
+    const probes: Record<string, string> = {
       permissionReadOutside: probeOut(errCode("require('fs').readFileSync('/etc/hosts')"), ["--permission"]),
       permissionSpawn: probeOut(errCode("require('child_process').execSync('echo hi')"), ["--permission"]),
     };
-    const sockCode = (target: string): string =>
-      `const s=require('net').connect(${target});s.on('error',e=>console.log('code='+e.code));s.on('connect',()=>{console.log('CONNECTED');process.exit()})`;
-    probes.tcpConnect = probeOut(sockCode("9,'127.0.0.1'"));
-    probes.unixSocketConnect = probeOut(sockCode(JSON.stringify(sock)));
-    if (homeFile) probes.readHomeFile = probeOut(errCode(`require('fs').readFileSync(${JSON.stringify(homeFile)})`));
+    let expectedProbes: Record<string, { expect: string }> = EXPECTED_PROBES;
+    if (hosted) {
+      // Linux: a real listener in this (outer) network namespace, an owner-only unix socket and an owner-only home canary. Each denial probe
+      // has an uncontained control that must succeed, so a denial cannot be a broken probe.
+      expectedProbes = EXPECTED_PROBES_HOSTED;
+      tcpServer = net.createServer();
+      await new Promise<void>((resolve, reject) => {
+        tcpServer?.once("error", reject);
+        tcpServer?.listen(0, "127.0.0.1", () => resolve());
+      });
+      const port = (tcpServer.address() as net.AddressInfo).port;
+      canary = path.join(home, `.codebax-smoke-canary-${process.pid}`);
+      fs.writeFileSync(canary, "secret", { mode: 0o600 });
+      const readCode = `try{require('fs').readFileSync(${JSON.stringify(canary)});console.log('READ')}catch(e){console.log('code='+e.code)}`;
+      probes.tcpConnect = probeOut(sockCode(`${port},'127.0.0.1'`));
+      probes.tcpControl = probeOut(sockCode(`${port},'127.0.0.1'`), [], false);
+      probes.unixSocketConnect = probeOut(sockCode(JSON.stringify(sock)));
+      probes.unixSocketControl = probeOut(sockCode(JSON.stringify(sock)), [], false);
+      probes.readHomeFile = probeOut(readCode);
+      probes.readHomeControl = probeOut(readCode, [], false);
+    } else {
+      const homeCandidates = [".zshrc", ".bash_profile", ".profile", ".gitconfig"]
+        .map((f) => path.join(home, f))
+        .filter((p) => fs.existsSync(p));
+      const homeFile =
+        homeCandidates[0] ?? (repoRoot.startsWith(home + path.sep) ? path.join(repoRoot, "package.json") : undefined);
+      probes.tcpConnect = probeOut(sockCode("9,'127.0.0.1'"));
+      probes.unixSocketConnect = probeOut(sockCode(JSON.stringify(sock)));
+      if (homeFile) probes.readHomeFile = probeOut(errCode(`require('fs').readFileSync(${JSON.stringify(homeFile)})`));
+    }
     probes.writeOutsideTemp = probeOut(
       errCode(`require('fs').writeFileSync(${JSON.stringify(path.join(outside, "x"))},'x')`),
     );
-    probes.writeInsideTempControl = probeOut(
-      `try{require('fs').writeFileSync(${JSON.stringify(path.join(work, "control"))},'x');console.log('WROTE')}catch(e){console.log('code='+e.code)}`,
-    );
+    probes.writeInsideTempControl = probeOut(writeCode(path.join(work, "control")));
     fs.rmSync(path.join(work, "control"), { force: true });
-    const failed = failedProbes(probes);
+    const failed = failedProbes(probes, expectedProbes);
     if (failed.length > 0)
       throw new Error(`containment probes did not bite; the bundle was NOT run:\n  ${failed.join("\n  ")}`);
+
+    // Observed, NOT gating: what uid separation and node --permission do with a WORLD-readable file and with a symlink inside the work dir
+    // that points at one. node --permission follows a symlink out of a granted path, so only ownership protects non-world-readable files.
+    const observedProbes: Record<string, string> = {};
+    if (hosted) {
+      const pub = tmp("codebax-smoke-pub-");
+      dirs.push(pub);
+      fs.chmodSync(pub, 0o755);
+      fs.writeFileSync(path.join(pub, "w.txt"), "public", { mode: 0o644 });
+      fs.symlinkSync(path.join(pub, "w.txt"), path.join(work, "link-to-pub"));
+      const readCode = (f: string): string =>
+        `try{require('fs').readFileSync(${JSON.stringify(f)});console.log('READ')}catch(e){console.log('code='+e.code)}`;
+      const grant = [`--allow-fs-read=${work}`];
+      observedProbes.worldReadableWithoutPermission = probeOut(readCode(path.join(pub, "w.txt")));
+      observedProbes.worldReadableUnderPermission = probeOut(readCode(path.join(pub, "w.txt")), [
+        "--permission",
+        ...grant,
+      ]);
+      observedProbes.symlinkInWorkUnderPermission = probeOut(readCode(path.join(work, "link-to-pub")), [
+        "--permission",
+        ...grant,
+      ]);
+      fs.rmSync(path.join(work, "link-to-pub"), { force: true });
+    }
 
     // 5. run the bundle in the isolated child
     const [cmd, args] = wrap([
@@ -176,7 +279,7 @@ async function main(): Promise<number> {
       `--allow-fs-read=${work}`,
       `--allow-fs-write=${work}`,
       `--allow-fs-read=${child}`,
-      `--allow-fs-read=${path.join(here, "smoke-probes.ts")}`,
+      `--allow-fs-read=${path.join(toolDir, "smoke-probes.ts")}`,
       child,
       work,
     ]);
@@ -192,9 +295,17 @@ async function main(): Promise<number> {
 
     // 6. collect (size-capped), assemble, score
     const resultFile = path.join(work, "child-result.json");
-    const childResult = fs.existsSync(resultFile)
-      ? (readJsonCapped(resultFile, MAX_RESULT_BYTES) as Record<string, unknown>)
-      : null;
+    // The work dir is writable by the untrusted child: never follow what it left there (symlink, hard link, FIFO) and never echo its content.
+    let childResult: Record<string, unknown> | null = null;
+    let childResultRejected: string | null = null;
+    try {
+      childResult = readJsonCapped(resultFile, MAX_RESULT_BYTES, hosted ? NOBODY : undefined) as Record<
+        string,
+        unknown
+      >;
+    } catch (e) {
+      childResultRejected = (e as Error).message.slice(0, 200);
+    }
     const answers = (childResult?.answers ?? {}) as Record<string, unknown>;
     const referenceAnswers = (childResult?.referenceAnswers ?? {}) as Record<string, string[] | null>;
     fs.writeFileSync(
@@ -210,16 +321,24 @@ async function main(): Promise<number> {
       );
       score = r.status === 0 ? JSON.parse(r.stdout) : `score.py failed: ${r.stderr}`;
     }
+    const verdicts = judgeBehaviour((childResult?.behaviourOutputs ?? {}) as Record<string, Out>);
+    const behaviourFailed = verdicts.filter((v) => !v.pass);
     const summary = {
+      behaviour: { total: verdicts.length, failed: behaviourFailed.length, verdicts },
       sha256: hashes,
+      expectedSha256: hosted ? expectedHashes : undefined,
+      pinnedSha256Matches: pinnedMismatch.length === 0,
+      pinnedSha256Mismatch: pinnedMismatch,
       containment,
       enforcementProbes: probes,
+      observedProbes,
       childExit: {
         status: run.status,
         signal: run.signal,
         error: run.error ? `${run.error.name}: ${run.error.message}` : null,
       },
       wallMs,
+      childResultRejected,
       childStdout: run.stdout.slice(0, 2000),
       childStderr: run.stderr.slice(0, 4000),
       child: childResult,
@@ -231,17 +350,37 @@ async function main(): Promise<number> {
         {
           ...summary,
           child: childResult
-            ? { ...childResult, answers: undefined, referenceAnswers: undefined, analyze: undefined }
+            ? {
+                ...childResult,
+                answers: undefined,
+                referenceAnswers: undefined,
+                analyze: undefined,
+                behaviourOutputs: undefined,
+              }
             : null,
         },
         null,
         2,
       ),
     );
-    return run.status === 0 && childResult && childResult.negativeTestsPassed === true ? 0 : 1;
+    return run.status === 0 &&
+      childResult &&
+      childResult.negativeTestsPassed === true &&
+      pinnedMismatch.length === 0 &&
+      behaviourFailed.length === 0
+      ? 0
+      : 1;
   } finally {
     server?.close();
-    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+    tcpServer?.close();
+    // Cleanup must never hide the evidence already written: a nobody-owned leftover that cannot be removed is reported, not thrown.
+    for (const p of [...(canary ? [canary] : []), ...dirs]) {
+      try {
+        fs.rmSync(p, { recursive: true, force: true });
+      } catch (e) {
+        console.error(`cleanup of ${path.basename(p)} failed: ${(e as NodeJS.ErrnoException).code ?? "error"}`);
+      }
+    }
   }
 }
 
