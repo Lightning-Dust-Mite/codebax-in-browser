@@ -9,7 +9,8 @@ that says WHY native did not answer, so a low recall is never mistaken for a wro
   prediction abstains (see native_panel.py). Cross-file coverage is therefore measured as an abstention rate, and following the
   panel's cross-file link to its search page is DEFERRED (code search needs a login on github.com, which this job must not use).
 - `no-definition`, `ambiguous-line`: the panel showed no definition, or the definition line did not carry the name exactly once.
-- `no-panel`, `fetch-failed`: the click produced no symbols panel, or the page never loaded (status carried through).
+- `no-panel`, `fetch-failed`, `unparseable-panel`: the click produced no symbols panel, the page never loaded (status carried
+  through), or the panel text did not parse (the raw text stays in the evidence).
 """
 
 import json
@@ -58,7 +59,13 @@ def to_results(evidence: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], 
             if kind == "def":
                 entry["definitions"][q["site"]] = None
             continue
-        panel = parse_panel(q["panelText"])
+        try:
+            panel = parse_panel(q["panelText"])
+        except ValueError:
+            cov[kind]["unparseable-panel"] += 1
+            if kind == "def":
+                entry["definitions"][q["site"]] = None
+            continue
         if kind == "def":
             pred = definition_pred(panel, q["file"])
             entry["definitions"][q["site"]] = pred
