@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parseRequest, validateSender } from "./messages";
+import {
+  decodeShardData,
+  isShardQuery,
+  MAX_SHARD_BYTES,
+  parseRequest,
+  parseShardReply,
+  parseShardRequest,
+  validateSender,
+} from "./messages";
 
 const HREF = "https://github.com/o/r/blob/main/src/a.ts";
 const ID = "extension-id";
@@ -80,5 +88,92 @@ describe("validateSender", () => {
     ).toBe(false);
     expect(validateSender({ ...sender, url: undefined }, ID, HREF)).toBe(false);
     expect(validateSender({ ...sender, url: "not a url" }, ID, HREF)).toBe(false);
+  });
+});
+
+describe("parseShardRequest", () => {
+  it("accepts exactly {kind: shard, href} and returns the route; the defShard parser refuses it and vice versa", () => {
+    const parsed = parseShardRequest({ kind: "shard", href: HREF });
+    expect(parsed?.request).toEqual({ kind: "shard", href: HREF });
+    expect(parsed?.route.owner).toBe("o");
+    expect(parseRequest({ kind: "shard", href: HREF })).toBeNull();
+    expect(parseShardRequest({ kind: "defShard", href: HREF })).toBeNull();
+  });
+
+  it("rejects extra fields, wrong types, foreign or non-blob URLs and oversized hrefs", () => {
+    for (const extra of ["sha", "key", "path", "analyzer", "__proto__"]) {
+      expect(parseShardRequest(JSON.parse(`{"kind":"shard","href":"${HREF}","${extra}":"x"}`))).toBeNull();
+    }
+    for (const bad of [
+      null,
+      undefined,
+      1,
+      "x",
+      [],
+      [HREF],
+      { kind: "shard" },
+      { href: HREF },
+      { kind: "shard", href: 3 },
+    ]) {
+      expect(parseShardRequest(bad)).toBeNull();
+    }
+    expect(parseShardRequest({ kind: "shard", href: "https://evil.example/o/r/blob/main/a.ts" })).toBeNull();
+    expect(parseShardRequest({ kind: "shard", href: "https://github.com/o/r/tree/main" })).toBeNull();
+    expect(parseShardRequest({ kind: "shard", href: `${HREF}?${"a".repeat(3000)}` })).toBeNull();
+  });
+
+  it("isShardQuery routes by kind alone, so a malformed shard request is still answered by the shard handler", () => {
+    expect(isShardQuery({ kind: "shard" })).toBe(true);
+    expect(isShardQuery({ kind: "shard", href: HREF })).toBe(true);
+    for (const other of [null, undefined, "shard", [], { kind: "defShard", href: HREF }, {}]) {
+      expect(isShardQuery(other)).toBe(false);
+    }
+  });
+});
+
+describe("parseShardReply and decodeShardData", () => {
+  const data = btoa("abc");
+  const indexed = { ok: true, status: "indexed", path: "src/a.ts", size: 3, data };
+
+  it("accepts exactly the three documented reply shapes", () => {
+    expect(parseShardReply(indexed)).toEqual(indexed);
+    expect(parseShardReply({ ok: true, status: "unindexed" })).toEqual({ ok: true, status: "unindexed" });
+    const reasons = ["bad-href", "forbidden", "unsupported-language", "too-large", "rate-limited", "unavailable"];
+    for (const reason of reasons) {
+      expect(parseShardReply({ ok: false, reason })).toEqual({ ok: false, reason });
+    }
+  });
+
+  it("rejects extra fields, unknown reasons and statuses, and malformed indexed replies", () => {
+    for (const bad of [
+      null,
+      "x",
+      [],
+      {},
+      { ok: true },
+      { ok: true, status: "other" },
+      { ok: true, status: "unindexed", path: "a.ts" },
+      { ok: false },
+      { ok: false, reason: "nope" },
+      { ok: false, reason: "unavailable", detail: "https://github.com/o/r" },
+      { ...indexed, extra: 1 },
+      { ...indexed, path: "" },
+      { ...indexed, path: 1 },
+      { ...indexed, size: -1 },
+      { ...indexed, size: 1.5 },
+      { ...indexed, size: MAX_SHARD_BYTES + 1 },
+      { ...indexed, data: [1, 2, 3] },
+      { ok: "yes", status: "unindexed" },
+    ]) {
+      expect(parseShardReply(bad)).toBeNull();
+    }
+  });
+
+  it("decodes the base64 data to exactly size bytes and refuses a length mismatch or invalid base64", () => {
+    const reply = parseShardReply(indexed);
+    if (reply === null || !reply.ok || reply.status !== "indexed") throw new Error("setup");
+    expect(Array.from(decodeShardData(reply) ?? [])).toEqual([97, 98, 99]);
+    expect(decodeShardData({ ...reply, size: 4 })).toBeNull();
+    expect(decodeShardData({ ...reply, data: "***" })).toBeNull();
   });
 });
