@@ -8,7 +8,7 @@ import {
   OFFSCREEN_URL,
   RUNTIME_ID,
 } from "../../tests/support/analyzerPort";
-import { type AnalyzeInput, type AnalyzerClient, createAnalyzerClient } from "./client";
+import { type AnalyzeInput, type AnalyzerClient, createAnalyzerClient, SAME_FILES_COMPARE_BUDGET } from "./client";
 import { CHANNEL, PROTOCOL_VERSION } from "./protocol";
 
 const bytes = new Uint8Array(2);
@@ -146,10 +146,6 @@ describe("fail closed", () => {
       newId: () => "same-id-0001",
     });
     const first = client.analyze(input({ key: key("a".repeat(40)) }));
-    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toEqual({
-      status: "unavailable",
-      reason: "protocol-error",
-    });
     port.deliver(result("same-id-0001", complete), FROM_OFFSCREEN);
     await first;
     await expect(client.analyze(input({ key: key("c".repeat(40)) }))).resolves.toEqual({
@@ -183,12 +179,11 @@ describe("send failures and dispose", () => {
   });
   it("dispose sends a cancel for in-flight jobs and clears every timer (nothing fires later)", async () => {
     const p = client.analyze(input({ key: key("a".repeat(40)) }));
-    const q = client.analyze(input({ key: key("b".repeat(40)) }));
-    void client.cancel(key("b".repeat(40)));
+    const c = client.cancel(key("a".repeat(40)));
     client.dispose();
     await expect(p).resolves.toEqual({ status: "unavailable", reason: "cancelled" });
-    await q;
-    expect(sentIds("cancel").sort()).toEqual(["req-00000001", "req-00000002"]);
+    await c;
+    expect(sentIds("cancel")).toEqual(["req-00000001"]);
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(200_000);
     expect(release).not.toHaveBeenCalled();
@@ -332,8 +327,57 @@ describe("de-duplication per snapshot key", () => {
     void client.analyze(mk(1));
     await expect(client.analyze(mk(2))).resolves.toEqual({ status: "unavailable", reason: "conflicting-request" });
   });
-  it("runs distinct keys concurrently", () => {
+  describe("duplicate detection stays cheap", () => {
+    const withBytes = (b: Uint8Array): AnalyzeInput =>
+      input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: b }] } });
+    const big = (n: number): Uint8Array => new Uint8Array(n);
+    it("shares a job for the same payload object or the same buffer even far above the compare budget", () => {
+      const buf = big(SAME_FILES_COMPARE_BUDGET * 4);
+      const first = withBytes(buf);
+      const a = client.analyze(first);
+      expect(client.analyze(first)).toBe(a); // same payload reference
+      expect(client.analyze(withBytes(buf))).toBe(a); // same buffer, new wrapper: no content read
+    });
+    it("decides a length mismatch without reading content", async () => {
+      void client.analyze(withBytes(big(SAME_FILES_COMPARE_BUDGET * 4)));
+      await expect(client.analyze(withBytes(big(SAME_FILES_COMPARE_BUDGET * 4 + 1)))).resolves.toEqual({
+        status: "unavailable",
+        reason: "conflicting-request",
+      });
+    });
+    it("compares distinct equal-length buffers byte for byte only within the budget, and fails closed above it", async () => {
+      const at = SAME_FILES_COMPARE_BUDGET;
+      const within = client.analyze(withBytes(big(at)));
+      expect(client.analyze(withBytes(big(at)))).toBe(within); // exactly at the budget: compared, equal
+      port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+      await within;
+      const keyed = (b: Uint8Array): AnalyzeInput => ({ ...withBytes(b), key: key("c".repeat(40)) });
+      void client.analyze(keyed(big(at + 1)));
+      await expect(client.analyze(keyed(big(at + 1)))).resolves.toEqual({
+        status: "unavailable",
+        reason: "conflicting-request",
+      });
+    });
+  });
+  it("allows one analyze in flight per client: a second key is refused as busy, nothing is sent for it", async () => {
+    const a = client.analyze(input({ key: key("a".repeat(40)) }));
+    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toEqual({
+      status: "unavailable",
+      reason: "busy",
+    });
+    expect(sentIds("analyze")).toHaveLength(1);
+    expect(client.analyze(input({ key: key("a".repeat(40)) }))).toBe(a); // the same key still shares the job
+    port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+    await a;
+    void client.analyze(input({ key: key("b".repeat(40)) })); // free again once the job finished
+    expect(sentIds("analyze")).toHaveLength(2);
+  });
+  it("stays busy while a cancelled job has not released, then admits the next one", async () => {
     void client.analyze(input({ key: key("a".repeat(40)) }));
+    const c = client.cancel(key("a".repeat(40)));
+    await expect(client.analyze(input({ key: key("b".repeat(40)) }))).resolves.toMatchObject({ reason: "busy" });
+    port.deliver(msg("cancel-ack", "req-00000001"), FROM_OFFSCREEN);
+    await c;
     void client.analyze(input({ key: key("b".repeat(40)) }));
     expect(sentIds("analyze")).toHaveLength(2);
   });
@@ -405,7 +449,9 @@ describe("cancellation timing", () => {
   });
   it("a cancelled key can be analysed again with a new id; the old id stays dead", async () => {
     void client.analyze(input());
-    void client.cancel(key());
+    const cancelled = client.cancel(key());
+    port.deliver(msg("cancel-ack", "req-00000001"), FROM_OFFSCREEN);
+    await cancelled;
     const again = client.analyze(input());
     expect(sentIds("analyze")).toEqual(["req-00000001", "req-00000002"]);
     port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);

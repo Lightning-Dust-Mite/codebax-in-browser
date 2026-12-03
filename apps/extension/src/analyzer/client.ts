@@ -28,6 +28,7 @@ export type ClientUnavailableReason =
   | "send-failed"
   | "offscreen-error"
   | "conflicting-request"
+  | "busy"
   | "protocol-error";
 
 export type ClientVerdict =
@@ -50,6 +51,9 @@ export type ClientOptions = {
   newId?: () => string;
   onProgress?: (key: SnapshotKey, phase: ProgressPhase) => void;
 };
+
+/** Concurrent analyze jobs per client (active-peak footprint: one request and one reply, each at most LIMITS.maxTotalBytes). */
+export const MAX_IN_FLIGHT = 1;
 
 export const DEFAULTS = { timeoutMs: 120_000, cancelAckMs: 250, releaseMs: 30_000, finishedMemory: 1024 } as const;
 
@@ -74,19 +78,30 @@ type Job = {
 };
 type Cancelling = { finish: (o: CancelOutcome, released: boolean) => void; clear: () => void };
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.byteLength === b.byteLength && a.every((v, i) => v === b[i]);
-}
+/** Upper bound on the bytes compared byte-for-byte when deciding that two requests are the same; beyond it they conflict. */
+export const SAME_FILES_COMPARE_BUDGET = 4 * 1024 * 1024;
 
-/** Same reference, or identical entries (path and content). Anything else is a different request. */
+/**
+ * Same payload, or identical entries (path and content). Anything else is a different request. Cost is bounded: the same
+ * reference (payload or buffer) and any length mismatch decide without reading content; distinct buffers of equal length are
+ * compared only while the running total stays within SAME_FILES_COMPARE_BUDGET, and a request over it is refused as conflicting
+ * (fail closed) instead of costing O(total bytes) on every duplicate call.
+ */
 function sameFiles(a: FilesPayload, b: FilesPayload): boolean {
+  if (a === b) return true;
   if (a.kind === "ref" || b.kind === "ref") return a.kind === "ref" && b.kind === "ref" && a.ref === b.ref;
   if (a.entries.length !== b.entries.length) return false;
   const other = new Map(b.entries.map((e) => [e.path, e.bytes]));
-  return a.entries.every((e) => {
+  let budget = SAME_FILES_COMPARE_BUDGET;
+  for (const e of a.entries) {
     const o = other.get(e.path);
-    return o !== undefined && sameBytes(e.bytes, o);
-  });
+    if (o === undefined || o.byteLength !== e.bytes.byteLength) return false;
+    if (o === e.bytes) continue;
+    budget -= e.bytes.byteLength;
+    if (budget < 0) return false;
+    for (let i = 0; i < o.byteLength; i++) if (o[i] !== e.bytes[i]) return false;
+  }
+  return true;
 }
 
 const unavailable = (reason: ClientUnavailableReason): ClientVerdict => ({ status: "unavailable", reason });
@@ -216,6 +231,9 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
           sameFiles(existing.files, input.files);
         return same ? existing.promise : Promise.resolve(unavailable("conflicting-request"));
       }
+      // One analyze in flight (or still being cancelled) per client: each can hold up to 64 MiB in both contexts, so a second
+      // key is refused with `busy` rather than queued (the caller retries). The same key still shares the first job above.
+      if (byId.size + cancelling.size >= MAX_IN_FLIGHT) return Promise.resolve(unavailable("busy"));
       const id = newId();
       // The id is ours: a malformed, reused or still-pending id would let a stale reply be taken for a fresh one.
       if (!LIMITS.idPattern.test(id) || byId.has(id) || finished.has(id) || cancelling.has(id))
