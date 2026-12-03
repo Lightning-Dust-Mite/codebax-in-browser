@@ -5,7 +5,6 @@ import {
   createPyAnalyzer,
   firstInvalidSnapshotKey,
   type PyAnalyzeVerdict,
-  type PyTimers,
   toWirePyVerdict,
 } from "./driver";
 import type { PyCoverage, PyIndexOutcome } from "./port";
