@@ -19,22 +19,36 @@ export const CSP_VARIANTS = {
   "ext-like": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
   // Same without wasm-unsafe-eval: shows what the keyword changes.
   "no-wasm-keyword": "script-src 'self'; object-src 'self'",
+  // Cross-origin isolation (COOP/COEP) headers are set below; no CSP.
+  isolated: null,
+};
+const ISOLATION_HEADERS = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
 };
 
 export function startServer({ host = "127.0.0.1", port = 0 } = {}) {
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url, "http://x");
-    const path = url.pathname === "/" ? "/probe.html" : url.pathname;
-    const type = FILES[path];
-    if (!type) {
-      res.writeHead(404).end("not found");
-      return;
-    }
     try {
+      let url;
+      try {
+        url = new URL(req.url, "http://x");
+      } catch {
+        res.writeHead(400).end("bad request");
+        return;
+      }
+      const path = url.pathname === "/" ? "/probe.html" : url.pathname;
+      const type = FILES[path];
+      if (!type) {
+        res.writeHead(404).end("not found");
+        return;
+      }
       const body = await readFile(join(here, path.slice(1)));
       const headers = { "content-type": type, "cache-control": "no-store" };
-      const csp = CSP_VARIANTS[url.searchParams.get("variant") || "default"];
+      const variant = url.searchParams.get("variant") || "default";
+      const csp = Object.hasOwn(CSP_VARIANTS, variant) ? CSP_VARIANTS[variant] : null;
       if (csp) headers["content-security-policy"] = csp;
+      if (variant === "isolated") Object.assign(headers, ISOLATION_HEADERS);
       res.writeHead(200, headers).end(body);
     } catch {
       res.writeHead(500).end("error");
