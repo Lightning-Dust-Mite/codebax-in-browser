@@ -30,7 +30,7 @@ import {
 
 // Pinned to the CI-built overlay recorded in the CIB-75 addendum of docs/discovery/py-engine/BUILD-OVERLAY-1.1.415.md; update with that record, never silently.
 const PINNED_SHA256: Record<string, string> = {
-  "codebaxEngine.js": "ffb4c85fe5356c5b8b16657d98b8046700710a9140173a3f4af0c9413e295f60",
+  "codebaxEngine.js": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
   "typeshed-stdlib.js": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
 };
 const MAX_RESULT_BYTES = 8 * 1024 * 1024;
