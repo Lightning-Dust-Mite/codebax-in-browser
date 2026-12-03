@@ -458,3 +458,85 @@ describe("status reflects partial configs", () => {
     expect(out.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
   });
 });
+
+describe("TypeScript never compiles a repository glob", () => {
+  const run1 = (files: Record<string, string>) => {
+    const t = performance.now();
+    const out = indexSnapshot(snapshotOf(files), { libFiles, inferredLib: SMALL_LIB });
+    return { out, ms: performance.now() - t };
+  };
+  const jsonFiles = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`d/${"a".repeat(993)}${i}.json`, "{}"]));
+  const jsonInclude = [...Array.from({ length: 20 }, () => "**/*a*b.json"), "**/*.json"];
+
+  it("(a) json-only includes with resolveJsonModule finish fast and still index the real sources", () => {
+    const { out, ms } = run1({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { resolveJsonModule: true, lib: ["es5"] },
+        include: [...jsonInclude, "*.ts"],
+      }),
+      "a.ts": "export const a = 1;\n",
+      ...jsonFiles,
+    });
+    expect(ms).toBeLessThan(1500);
+    expect(out.status).toBe("complete");
+    expect(out.coverage.files.indexed).toBe(1);
+  });
+  it("(a) the same specs inherited from a base config", () => {
+    const { out, ms } = run1({
+      "base.json": JSON.stringify({
+        compilerOptions: { resolveJsonModule: true, lib: ["es5"] },
+        include: [...jsonInclude, "*.ts"],
+      }),
+      "tsconfig.json": '{"extends":"./base.json"}',
+      "a.ts": "export const a = 1;\n",
+      ...jsonFiles,
+    });
+    expect(ms).toBeLessThan(1500);
+    expect(out.coverage.files.indexed).toBe(1);
+  });
+  it("(b) the many-star exclude is refused quickly, whether in the config or a base", () => {
+    for (const files of [
+      { "tsconfig.json": JSON.stringify({ include: ["a".repeat(1000)], exclude: ["*a*a*a*a*a*a*a*a*b"] }) },
+      {
+        "base.json": JSON.stringify({ exclude: ["*a*a*a*a*a*a*a*a*b"] }),
+        "tsconfig.json": '{"extends":"./base.json"}',
+      },
+    ]) {
+      const { out, ms } = run1({ ...files, "a.ts": "export {};\n", [`${"a".repeat(1000)}`]: "" });
+      expect(ms).toBeLessThan(1500);
+      expect(out.status).toBe("partial");
+      expect(out.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
+    }
+  });
+  it("(c) 20000 long `files` entries with 256 excludes are bounded", () => {
+    const files = Array.from({ length: 20000 }, (_, i) => `${"f".repeat(900)}${i}.ts`);
+    const exclude = Array.from({ length: 256 }, (_, i) => `dist${i}/**/*.test.ts`);
+    const { out, ms } = run1({
+      "tsconfig.json": JSON.stringify({ files, exclude, compilerOptions: { lib: ["es5"] } }),
+      "a.ts": "export {};\n",
+    });
+    expect(ms).toBeLessThan(2500);
+    expect(out.coverage.configs[0]?.files).toBe(0);
+  });
+  it("refuses a `files` list above the cap", () => {
+    const files = Array.from({ length: 50_001 }, (_, i) => `f${i}.ts`);
+    const { out } = run1({ "tsconfig.json": JSON.stringify({ files }), "a.ts": "export {};\n" });
+    expect(out.status).toBe("partial");
+    expect(out.coverage.configs[0]?.partialReasons).toContain("files-limit");
+  });
+  it("keeps the TypeScript semantics for files, include, exclude, outDir and inheritance", () => {
+    const { out } = run1({
+      "base.json": '{"include":["src"],"exclude":["src/skip"],"compilerOptions":{"outDir":"out","lib":["es5"]}}',
+      "pkg/tsconfig.json": '{"extends":"../base.json","files":["only.ts"]}',
+      "pkg/only.ts": "export {};\n",
+      "pkg/src/a.ts": "export {};\n",
+      "src/a.ts": "export {};\n",
+      "src/skip/b.ts": "export {};\n",
+      "src/c.js": "",
+    });
+    // pkg: own `files` wins, include/exclude come from base relative to the BASE dir (src/), outDir is not excluded since exclude is set
+    const cfg = out.coverage.configs.find((c) => c.path === "pkg/tsconfig.json");
+    expect(cfg?.files).toBe(2); // only.ts plus src/a.ts from the base's include (relative to base.json's dir)
+    expect(out.status).toBe("complete");
+  });
+});
