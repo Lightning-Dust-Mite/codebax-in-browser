@@ -24,10 +24,13 @@ import math
 import os
 import re
 import shlex
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -546,6 +549,394 @@ def _job_cli(args: list[str]) -> int:
     return code
 
 
+# --- Admission-recovery watcher (CIB-57): one bounded waiter per admission condition, dispatch through the existing marker path ---------
+# The watcher only asks the real checker (`memory-admission.py check --weight W`) whether it admits; the checker owns the thresholds
+# (16 MiB/s swap I/O) and the 3-good-checks-30-s-apart hysteresis, which are NOT reimplemented here. It runs no heavy work, holds no
+# reservation and calls no LLM: when the checker admits, it writes ONE completion marker for the pending jobs, and the existing
+# LaunchAgent / resume launcher (STOP, breaker, 6-per-day, 15-minute gap, live-session checks) decides whether a session starts.
+ADMISSION_MIN_INTERVAL_S = 60.0  # the checker asks for >= 30 s between checks; stay well above it
+ADMISSION_MAX_INTERVAL_S = 300.0
+ADMISSION_DEFAULT_WINDOW_S = 6 * 3600
+ADMISSION_MAX_WINDOW_S = 24 * 3600  # hard ceiling, whatever the caller asks for
+ADMISSION_CHECK_TIMEOUT_S = 60.0
+ADMISSION_MAX_UNPARSEABLE = 3  # consecutive unusable checker answers before the watcher gives up (never grants on them)
+ADMISSION_HEARTBEAT_S = 3600.0  # at most one "still refused" log line per hour when nothing changed
+ADMISSION_REFUSE_RC = 77  # memory-admission.py REFUSE_RC
+EXIT_UNPARSEABLE = 8
+ADMISSION_WEIGHTS = ("heavy", "light")
+MAX_DESCRIPTION = 4096
+MAX_COND_LEN = 64  # marker file `admission-<cond>-<epoch>-<8 hex>.json` stays far below the 255-byte file name limit
+MAX_JOB_ID_LEN = 100  # `.<id>.<random>.tmp` temp names stay below 255 too
+LOCK_RETRIES = 5  # a status probe holds watch.lock for microseconds; a starting watcher retries instead of exiting 5 at once
+LOCK_RETRY_S = 0.1
+
+
+def default_admission_command(weight: str) -> list[str]:
+    checker = Path.home() / "coding-agent-environment" / "scripts" / "memory-admission.py"
+    return ["python3", str(checker), "check", "--weight", weight]
+
+
+def parse_check(rc: int, stdout: str) -> tuple[str, str]:
+    """Classify one checker answer as ("ADMIT"|"REFUSE"|"UNPARSEABLE", first line). Strict on purpose: only exit 0 with an `ADMIT`
+    head, or exit 77 with a `REFUSE` head, count; an exit code and a head that disagree, or anything else, is UNPARSEABLE."""
+    lines = stdout.strip().splitlines()
+    head = lines[0].strip() if lines else ""
+    if rc == 0 and re.match(r"ADMIT\b", head):
+        return "ADMIT", head
+    if rc == ADMISSION_REFUSE_RC and re.match(r"REFUSE\b", head):
+        return "REFUSE", " ".join(ln.strip() for ln in lines)[:300]
+    return "UNPARSEABLE", f"rc={rc} head={head[:120]!r}"
+
+
+def _run_check(command: Sequence[str], timeout_s: float = ADMISSION_CHECK_TIMEOUT_S) -> tuple[str, str]:
+    try:
+        proc = subprocess.run(list(command), capture_output=True, text=True, timeout=timeout_s, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        return "UNPARSEABLE", f"checker failed: {type(e).__name__}"
+    return parse_check(proc.returncode, proc.stdout)
+
+
+def _admission_dir(campaign_dir: Path, cond: str) -> Path:
+    return campaign_dir / ".claude" / "admission" / cond
+
+
+def _check_ids(cond: str, job_id: str | None = None) -> None:
+    for name, limit in ((cond, MAX_COND_LEN), (job_id, MAX_JOB_ID_LEN)):
+        if name is None:
+            continue
+        if not SAFE_ID.fullmatch(name):
+            raise ValueError(f"unsafe id {name!r}")
+        if len(name) > limit:
+            raise ValueError(f"id too long ({len(name)} > {limit}): {name[:20]!r}...")
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def enqueue_job(
+    campaign_dir: Path, cond: str, job_id: str, *, description: str = "", command: str = "", now: float | None = None
+) -> tuple[dict[str, Any], bool]:
+    """Register a pending job under an admission condition. Atomic create (hard link): a second enqueue of the same id returns the
+    first record unchanged; an id that was already dispatched is a duplicate too (use a fresh id per attempt)."""
+    _check_ids(cond, job_id)
+    base = _admission_dir(campaign_dir, cond)
+    (base / "pending").mkdir(parents=True, exist_ok=True)
+    (base / "dispatched").mkdir(exist_ok=True)
+    with (base / "dispatch.lock").open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # a dispatch moves jobs pending/ -> dispatched/: never look in between
+        return _enqueue_locked(base, cond, job_id, description, command, now)
+
+
+def _enqueue_locked(base: Path, cond: str, job_id: str, description: str, command: str, now: float | None) -> tuple[dict[str, Any], bool]:
+    clash = [
+        p.stem
+        for sub in ("pending", "dispatched")
+        for p in (base / sub).glob("*.json")
+        if p.stem.lower() == job_id.lower() and p.stem != job_id
+    ]
+    if clash:
+        raise ValueError(f"job id {job_id!r} differs only by case from {clash[0]!r}")
+    for sub in ("dispatched", "pending"):
+        existing = _read_json(base / sub / f"{job_id}.json")
+        if existing is not None:
+            return existing, False
+    record: dict[str, Any] = {
+        "id": job_id, "condition": cond, "command": command[:500], "description": description[:MAX_DESCRIPTION],
+        "enqueued_at": time.time() if now is None else now,
+    }  # fmt: skip
+    final = base / "pending" / f"{job_id}.json"
+    fd, tmp = tempfile.mkstemp(dir=base / "pending", prefix=f".{job_id}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(record))
+        try:
+            os.link(tmp, final)
+        except FileExistsError:
+            return _read_json(final) or record, False
+        return record, True
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def pending_jobs(campaign_dir: Path, cond: str) -> list[str]:
+    return sorted(p.stem for p in (_admission_dir(campaign_dir, cond) / "pending").glob("*.json") if SAFE_ID.fullmatch(p.stem))
+
+
+def dispatch_pending(campaign_dir: Path, cond: str, *, now: float | None = None) -> str | None:
+    """Exactly-once hand-off of the pending jobs to the existing resume mechanism; returns the marker id (None: nothing to do).
+
+    Under an exclusive lock: (1) a batch record is created atomically (the jobs and the marker id), (2) the jobs are moved from
+    pending/ to dispatched/, (3) the completion marker is written unless that marker id already exists or was already consumed,
+    (4) the batch record is removed. A crash anywhere leaves the batch record, and the next call finishes the same batch with the
+    same marker id instead of starting another one; jobs enqueued meanwhile stay pending for the next grant."""
+    _check_ids(cond)
+    base = _admission_dir(campaign_dir, cond)
+    base.mkdir(parents=True, exist_ok=True)
+    t = time.time() if now is None else now
+    with (base / "dispatch.lock").open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        batch_path = base / "batch.json"
+        batch = _read_json(batch_path)
+        if batch is None:
+            jobs = pending_jobs(campaign_dir, cond)
+            if not jobs:
+                return None
+            batch = {"marker": f"admission-{cond}-{int(t)}-{uuid.uuid4().hex[:8]}", "jobs": jobs, "created_at": t}
+            _atomic_write(batch_path, json.dumps(batch))
+        marker = str(batch["marker"])
+        jobs = [j for j in batch.get("jobs", []) if isinstance(j, str) and SAFE_ID.fullmatch(j)]
+        (base / "dispatched").mkdir(exist_ok=True)
+        notes: list[str] = []
+        results: list[str] = []
+        for job in jobs:
+            src, dst = base / "pending" / f"{job}.json", base / "dispatched" / f"{job}.json"
+            if src.exists():
+                os.replace(src, dst)  # idempotent: a replay finds the source gone and the destination in place
+            rec = _read_json(dst) or {}
+            results.append(str(dst))
+            notes.append(f"{job}: {str(rec.get('description', ''))[:200]}")
+        comp = campaign_dir / ".claude" / "completions"
+        if not (comp / f"{marker}.json").exists() and not (comp / "processed" / f"{marker}.json").exists():
+            write_marker(campaign_dir, marker, 0, results, note=f"admission '{cond}' granted; run these jobs: " + " | ".join(notes), now=t)
+        batch_path.unlink(missing_ok=True)
+        return marker
+
+
+def _write_watcher_state(base: Path, state: dict[str, Any]) -> None:
+    _atomic_write(base / "watcher.json", json.dumps(state))
+
+
+def _stop_or_unresumable(campaign_dir: Path) -> str | None:
+    if (campaign_dir / "STOP").exists():
+        return "STOP file present"
+    try:
+        status = json.loads((campaign_dir / "CAMPAIGN_STATE.json").read_text(encoding="utf-8")).get("campaign_status")
+    except (OSError, ValueError, AttributeError):
+        return None  # no state file: the launcher decides; a missing file is not a stop
+    return None if status in RESUMABLE else f"campaign_status={status!r} is not resumable"
+
+
+def watch_admission(
+    campaign_dir: Path,
+    cond: str,
+    *,
+    weight: str | None = None,
+    interval_s: float = ADMISSION_MIN_INTERVAL_S,
+    max_interval_s: float = ADMISSION_MAX_INTERVAL_S,
+    window_s: float = ADMISSION_DEFAULT_WINDOW_S,
+    command: Sequence[str] | None = None,
+    check: Callable[[], tuple[str, str]] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    wall: Callable[[], float] = time.time,
+) -> tuple[int, str]:
+    """The single bounded waiter of one admission condition. Returns (exit code, outcome). One waiter per condition (flock, dropped
+    by the kernel with the process, so a stale lock or a stale watcher.json never blocks or lies). Exits when: the jobs were
+    dispatched (0), nothing is pending (0), the window ends (3), STOP or an unresumable campaign (4), another waiter exists (5),
+    or the checker is unusable 3 times in a row (8). It never grants on a refusal or on an unparseable answer."""
+    _check_ids(cond)
+    # The weight is bound to the condition: only a condition literally named `light` may be watched with the light weight; every
+    # other condition id (`heavy` or a task-specific id) is gated as heavy and refuses any other --weight.
+    required = "light" if cond == "light" else "heavy"
+    if weight not in (None, required):
+        raise ValueError(f"condition {cond!r} is watched with weight {required!r}, not {weight!r}")
+    weight = required
+    if weight not in ADMISSION_WEIGHTS:
+        raise ValueError(f"weight must be one of {ADMISSION_WEIGHTS}")
+    if not (math.isfinite(interval_s) and math.isfinite(max_interval_s) and math.isfinite(window_s)):
+        raise ValueError("interval, max interval and window must be finite")
+    interval = max(interval_s, ADMISSION_MIN_INTERVAL_S)
+    ceiling = max(max_interval_s, interval)
+    window = min(max(window_s, 0.0), float(ADMISSION_MAX_WINDOW_S))
+    asker = check if check is not None else (lambda: _run_check(command if command is not None else default_admission_command(weight)))
+    base = _admission_dir(campaign_dir, cond)
+    base.mkdir(parents=True, exist_ok=True)
+    with (base / "watch.lock").open("a+", encoding="utf-8") as lock:
+        for attempt in range(LOCK_RETRIES):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if attempt == LOCK_RETRIES - 1:
+                    return EXIT_OTHER_WAITER, "another waiter holds this condition"
+                time.sleep(LOCK_RETRY_S)  # real sleep on purpose: this is about a concurrent process, not about the check cadence
+        deadline = clock() + window
+        started = wall()
+        state: dict[str, Any] = {"pid": os.getpid(), "condition": cond, "weight": weight, "started": started, "window_s": window}
+        _log(campaign_dir, f"admission[{cond}]: watching weight={weight} window={int(window)}s interval={int(interval)}-{int(ceiling)}s")
+        wait, unusable, last_sig, last_log = interval, 0, "", clock()
+        outcome = (EXIT_TIMEOUT, "window ended without a grant")
+        try:
+            while True:
+                if not pending_jobs(campaign_dir, cond) and not (base / "batch.json").exists():
+                    outcome = (0, "nothing pending")
+                    break
+                stop = _stop_or_unresumable(campaign_dir)
+                if stop is not None:
+                    outcome = (EXIT_STOP, stop)
+                    break
+                verdict, text = asker()
+                _write_watcher_state(base, {**state, "last_check": wall(), "last_verdict": verdict})
+                if verdict == "ADMIT":
+                    stop = _stop_or_unresumable(campaign_dir)  # a STOP created while the checker ran still wins
+                    if stop is not None:
+                        outcome = (EXIT_STOP, stop)
+                        break
+                    marker = dispatch_pending(campaign_dir, cond)
+                    _log(campaign_dir, f"admission[{cond}]: ADMIT; dispatched marker={marker}")
+                    if not pending_jobs(campaign_dir, cond):
+                        outcome = (0, f"dispatched marker={marker}")
+                        break
+                    wait, unusable = interval, 0  # jobs enqueued during the dispatch: ask again, never re-dispatch without a fresh ADMIT
+                else:
+                    unusable = unusable + 1 if verdict == "UNPARSEABLE" else 0
+                    sig = re.sub(r"[\d.]+", "#", f"{verdict} {text}")
+                    if sig != last_sig or clock() - last_log >= ADMISSION_HEARTBEAT_S:
+                        _log(campaign_dir, f"admission[{cond}]: {verdict} {text[:200]}")
+                        last_sig, last_log = sig, clock()
+                    if unusable >= ADMISSION_MAX_UNPARSEABLE:
+                        outcome = (EXIT_UNPARSEABLE, f"checker unusable {unusable} times in a row; failed closed")
+                        break
+                # The checker's own hysteresis needs several good checks; do not stretch the gap while it is making progress.
+                recovering = verdict == "REFUSE" and "hysteresis: recovering" in text
+                delay = interval if recovering else wait
+                wait = interval if recovering else min(wait * 2, ceiling)
+                if clock() + delay >= deadline:
+                    break
+                sleep(delay)
+        except (SystemExit, KeyboardInterrupt):
+            outcome = (EXIT_STOP, "terminated by signal")  # logged below; the jobs stay pending for the next watcher
+            raise
+        finally:
+            (base / "watcher.json").unlink(missing_ok=True)
+            _log(campaign_dir, f"admission[{cond}]: exit {outcome[0]} {outcome[1]}")
+    return outcome
+
+
+def admission_status(campaign_dir: Path, cond: str) -> dict[str, Any]:
+    """WATCHING (the lock is held), DISPATCH_INCOMPLETE (a batch record from a crash: the next watcher or dispatch finishes it),
+    ORPHANED (jobs pending, nobody watching), IDLE (nothing pending). The lock, not watcher.json, is the truth."""
+    _check_ids(cond)
+    base = _admission_dir(campaign_dir, cond)
+    pend = pending_jobs(campaign_dir, cond)
+    held = False
+    if (base / "watch.lock").exists():
+        with (base / "watch.lock").open("a+", encoding="utf-8") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                held = True
+    info = _read_json(base / "watcher.json") if held else None
+    if held:
+        status = "WATCHING"
+    elif (base / "batch.json").exists():
+        status = "DISPATCH_INCOMPLETE"
+    elif pend:
+        status = "ORPHANED"
+    else:
+        status = "IDLE"
+    return {"condition": cond, "status": status, "pending": pend, "watcher": info}
+
+
+def spawn_watcher(campaign_dir: Path, cond: str, extra: Sequence[str] = ()) -> int:
+    """Start a detached watcher (own session: it survives the agent session that enqueued the job, not a reboot). It refuses by
+    itself (exit 5) when one is already running, so a spawn can never create a second waiter."""
+    proc = subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), "admission-watch", str(campaign_dir), cond, *extra],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )  # fmt: skip
+    return proc.pid
+
+
+def _read_description(path: Path) -> str:
+    """At most MAX_DESCRIPTION characters of a regular UTF-8 file; never reads the whole file, never follows a FIFO or device."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)  # O_NONBLOCK: opening a FIFO with no writer must not hang
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a regular file")
+    except BaseException:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, "r", encoding="utf-8") as f:
+        return f.read(MAX_DESCRIPTION)
+
+
+def _admission_cli(args: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="campaign_resume.py")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    enq = sub.add_parser("admission-enqueue")
+    enq.add_argument("dir")
+    enq.add_argument("cond")
+    enq.add_argument("id")
+    enq.add_argument("--description-file")
+    enq.add_argument("--command", default="", help="informational note stored in the job record; the watcher never runs it")
+    enq.add_argument("--start", action="store_true", help="also start a detached watcher if none is running")
+    for name in ("admission-watch", "admission-status"):
+        p = sub.add_parser(name)
+        p.add_argument("dir")
+        p.add_argument("cond")
+        if name == "admission-watch":
+            p.add_argument(
+                "--weight",
+                choices=ADMISSION_WEIGHTS,
+                default=None,
+                help="default and only allowed value: heavy, except for the condition named light",
+            )
+            p.add_argument("--interval", type=_finite_seconds, default=ADMISSION_MIN_INTERVAL_S)
+            p.add_argument("--max-interval", type=_finite_seconds, default=ADMISSION_MAX_INTERVAL_S)
+            p.add_argument("--window", type=_finite_seconds, default=float(ADMISSION_DEFAULT_WINDOW_S))
+        else:
+            p.add_argument("--restart", action="store_true", help="start a watcher when the status is ORPHANED")
+    ns = parser.parse_args(args)
+    camp = Path(ns.dir)
+    try:
+        _check_ids(ns.cond, getattr(ns, "id", None))
+    except ValueError as e:
+        print(f"{ns.cmd}: {e}", file=sys.stderr)
+        return 2
+    if ns.cmd == "admission-enqueue":
+        description = ""
+        if ns.description_file:
+            try:
+                description = _read_description(Path(ns.description_file))
+            except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+                print(f"admission-enqueue: cannot read description file: {e}", file=sys.stderr)
+                return 2
+        try:
+            record, created = enqueue_job(camp, ns.cond, ns.id, description=description, command=ns.command)
+        except ValueError as e:
+            print(f"admission-enqueue: {e}", file=sys.stderr)
+            return 2
+        spawned = spawn_watcher(camp, ns.cond) if ns.start and created else None
+        print(json.dumps({"created": created, "record": record, "watcher_pid": spawned}))
+        return 0 if created else EXIT_DUPLICATE
+    if ns.cmd == "admission-status":
+        info = admission_status(camp, ns.cond)
+        if ns.restart and info["status"] in ("ORPHANED", "DISPATCH_INCOMPLETE"):
+            info["watcher_pid"] = spawn_watcher(camp, ns.cond)
+        print(json.dumps(info))
+        return 1 if info["status"] in ("ORPHANED", "DISPATCH_INCOMPLETE") and not ns.restart else 0
+
+    def _terminate(_sig: int, _frame: object) -> None:
+        raise SystemExit(EXIT_STOP)  # the `finally` in watch_admission removes watcher.json; the kernel drops the lock
+
+    signal.signal(signal.SIGTERM, _terminate)
+    try:
+        code, why = watch_admission(
+            camp, ns.cond, weight=ns.weight, interval_s=ns.interval, max_interval_s=ns.max_interval, window_s=ns.window
+        )
+    except ValueError as e:
+        print(f"admission-watch: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps({"condition": ns.cond, "exit": code, "outcome": why}))
+    return code
+
+
 def main(argv: Sequence[str]) -> int:
     args = list(argv[1:])
     if args[:1] == ["run-marked"]:
@@ -591,6 +982,8 @@ def main(argv: Sequence[str]) -> int:
         return 0
     if args[:1] in (["jobs"], ["await"], ["consume"], ["register"]):
         return _job_cli(args)
+    if args[:1] in (["admission-enqueue"], ["admission-watch"], ["admission-status"]):
+        return _admission_cli(args)
     dry = "--dry-run" in args
     dirs = [a for a in args if not a.startswith("--")]
     if len(dirs) != 1:
