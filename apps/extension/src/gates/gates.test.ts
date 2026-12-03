@@ -87,6 +87,23 @@ describe("lintManifest", () => {
     expect(lint(good, `${GOOD_BUNDLE}import x from "node:fs"`).join()).toContain("node: module");
     expect(lint(good, `${GOOD_BUNDLE}var p="tools/bench/x"`).join()).toContain("tooling paths");
   });
+  it("rejects TypeScript compiler residue in the content script bundle (ADR-0006)", () => {
+    expect(lint(good, `${GOOD_BUNDLE}var k=ts.SyntaxKind;`).join()).toContain("TypeScript compiler residue");
+  });
+  it("lints the background service worker bundle too", () => {
+    const withWorker = { ...good, background: { service_worker: "background.js" } };
+    const lintWorker = (src: string) =>
+      lintManifest(withWorker, (rel) => (rel === "background.js" ? src : GOOD_BUNDLE));
+    expect(lintWorker("fetch('x');var a=1;")).toEqual([]);
+    expect(lintWorker('import ts from "typescript";').join()).toContain("background.js: bundle contains TypeScript");
+    expect(lintWorker('import x from "node:fs"').join()).toContain("background.js: bundle references a node: module");
+    expect(lintWorker("eval('1')").join()).toContain("background.js must not use eval");
+    const unreadable = lintManifest(withWorker, (rel) => {
+      if (rel === "background.js") throw new Error("ENOENT");
+      return GOOD_BUNDLE;
+    });
+    expect(unreadable.join()).toContain("cannot read declared service worker");
+  });
   it("reports an unreadable declared bundle instead of passing", () => {
     const errs = lintManifest(good, () => {
       throw new Error("ENOENT");
