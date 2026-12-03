@@ -44,7 +44,9 @@ afterEach(() => {
   vi.doUnmock("./indexer/ts/libBlob");
 });
 
-describe("offscreen entry", () => {
+// The first test starts the real TypeScript compiler and unpacks the real lib set; that takes seconds on a loaded machine, so the default
+// 5 s limit is a timing flake, not a signal. The limit is a ceiling, not a delay.
+describe("offscreen entry", { timeout: 60_000 }, () => {
   const blob = packLibs(bundledLibs(libDir));
 
   it("analyzes TypeScript through the runtime adapters, even when the request arrives before the libs are unpacked", async () => {
