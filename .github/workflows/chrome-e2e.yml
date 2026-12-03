@@ -15,8 +15,20 @@ on:
       - "tools/chrome-e2e/**"
       - "apps/extension/**"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
       - ".github/workflows/chrome-e2e.yml"
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Branch whose extension this run must equal byte for byte (the same-tree guard base), e.g. the PR branch under review"
+        required: true
+        type: string
+      allow_no_sandbox:
+        description: "Allow Chrome without its sandbox when the userns restriction cannot be lifted (otherwise that fails the run)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -35,6 +47,8 @@ jobs:
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      BASE_REF: ${{ inputs.base_ref }}
+      CHROME_ALLOW_NO_SANDBOX: ${{ inputs.allow_no_sandbox && '1' || '0' }}
     steps:
       - name: Evidence directory
         run: echo "OUT_DIR=$RUNNER_TEMP/chrome-e2e-out" >> "$GITHUB_ENV"
@@ -52,6 +66,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA" || { echo "::error::checked-out HEAD is not the PR head"; exit 1; }
           ext_tree="$(git rev-parse HEAD:apps/extension)"
           base_ext_tree=""
+          # The guard is mandatory: a pull_request names its base; a manual dispatch must name one (input base_ref).
+          if [ -z "$BASE_SHA" ] && [ -n "$BASE_REF" ]; then
+            BASE_SHA="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
+          fi
+          [ -n "$BASE_SHA" ] || { echo "::error::no base to guard against (set the base_ref input)"; exit 1; }
           if [ -n "$BASE_SHA" ]; then
             git cat-file -e "$BASE_SHA^{commit}"
             # Stacked on the PR under review: this branch must leave the extension, the lockfile and the workspace untouched, so the
@@ -123,7 +142,7 @@ jobs:
           if sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; then
             echo "sandbox: on (AppArmor userns restriction lifted for this ephemeral VM)"
           else
-            echo "::warning::could not lift the userns restriction; running Chrome with --no-sandbox (recorded in the report)"
+            echo "::warning::could not lift the userns restriction; Chrome would run with --no-sandbox, which fails the run unless allow_no_sandbox is set"
             echo "CHROME_NO_SANDBOX=1" >> "$GITHUB_ENV"
           fi
 
