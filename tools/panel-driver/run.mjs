@@ -14,11 +14,14 @@ import { Cdp } from "../chrome-e2e/cdp.mjs";
 import {
   ABORTING,
   blobUrl,
+  checkedDelayMs,
   classifyNavigation,
   EVIDENCE_FORMAT,
   isSymbolsPanel,
   locateToken,
+  MAX_CONSECUTIVE_FAILURES,
   nextDelayMs,
+  nextFailureStreak,
   planQueries,
   withinBudget,
 } from "./lib.mjs";
