@@ -156,7 +156,7 @@ Recorded risks for the product adapter and the scorer, now resolved (decisions a
 
 ## Addendum (CIB-75): `output.environment.globalThis` does not remove the `Function("return this")` probe
 
-Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workflow `pyright-overlay-build`, PR #133, head `2c8b2e4` before this addendum; ubuntu-24.04, node 24.20.0), artifacts downloaded as data into a fresh directory and hashed, never executed locally. Local rebuild NOT_RUN (heavy lane refused).
+Date: 2026-12-03. Label: Implemented evidence from hosted run 47143706787 (workflow `pyright-overlay-build`, PR #133, head `40bf8f6`, the config change; ubuntu-24.04, node 24.20.0), artifacts downloaded as data into a fresh directory and hashed, never executed locally. Local rebuild NOT_RUN (heavy lane refused).
 
 | Item | Result |
 |---|---|
