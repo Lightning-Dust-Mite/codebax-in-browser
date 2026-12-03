@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { AnalysisJob, AnalysisReply } from "./analyzer/swAnalysis";
 import type { ApiResult, GithubApi, Head } from "./refResolver";
 import type { Coverage, LoadOutcome } from "./snapshotLoader";
-import type { AnalysisJob, AnalysisReply } from "./analyzer/swAnalysis";
 import { handleMessage, type SwDeps } from "./swHandler";
 
 const SHA_A = "a".repeat(40);
