@@ -94,9 +94,9 @@ describe("options page over the real shard store", () => {
     const root = mount();
     const c = renderOptions(root, deps());
     await c.idle();
-    const [first] = [...root.querySelectorAll("h2")];
-    expect(first?.textContent).toBe("Repository 100");
-    press(root, "Clear this repository");
+    const target = root.querySelector('button[aria-label="Clear Repository 100"]');
+    expect(target?.textContent).toBe("Clear this repository");
+    (target as HTMLButtonElement).click();
     await c.idle();
     expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Repository 7"]);
     const check = await openShardStore({ factory, budgetBytes: BUDGET });
