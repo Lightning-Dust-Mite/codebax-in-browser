@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "../snapshot/identity";
+import { PY_ANALYZER, TS_ANALYZER } from "./analysisKey";
 import type { AnalyzeInput, AnalyzerClient, ClientVerdict } from "./client";
 import { LIMITS } from "./protocol";
 import { type AnalysisDeps, type AnalysisJob, createAnalysis, payloadOf, SW_MAX_PAYLOAD_BYTES } from "./swAnalysis";
@@ -233,5 +234,41 @@ describe("payloadOf", () => {
   it("refuses rather than truncates beyond the total byte limit", () => {
     const big = { byteLength: LIMITS.maxTotalBytes + 1 } as unknown as Uint8Array;
     expect(payloadOf(new Map([["a.ts", big]]))).toBeNull();
+  });
+});
+
+describe("createAnalysis chooses the analyzer by the job's language", () => {
+  const pyFiles = (extra: Record<string, number> = {}) =>
+    new Map<string, Uint8Array>([
+      ["src/a.py", bytes(4)],
+      ...Object.entries(extra).map(([k, n]): [string, Uint8Array] => [k, bytes(n)]),
+    ]);
+
+  it("keys a Python job with PY_ANALYZER and sends language python to the client and the store", async () => {
+    const h = harness([complete]);
+    expect(await h.run(job({ language: "python", files: pyFiles() }))).toMatchObject({
+      status: "complete",
+      cached: true,
+    });
+    expect(h.calls[0]).toMatchObject({ language: "python" });
+    expect(h.calls[0]?.key.analyzer).toEqual(PY_ANALYZER);
+    expect(h.put.mock.calls[0]?.[0]).toEqual(h.calls[0]?.key);
+  });
+
+  it("keys a TypeScript job with TS_ANALYZER, different from the Python key for the same snapshot", async () => {
+    const ts = harness([complete]);
+    const py = harness([complete]);
+    await ts.run(job({ files: pyFiles() }));
+    await py.run(job({ language: "python", files: pyFiles() }));
+    expect(ts.calls[0]?.key.analyzer).toEqual(TS_ANALYZER);
+    expect(ts.calls[0]?.key).not.toEqual(py.calls[0]?.key);
+  });
+
+  it("does not let a TypeScript config file change a Python key", async () => {
+    const a = harness([complete]);
+    const b = harness([complete]);
+    await a.run(job({ language: "python", files: pyFiles() }));
+    await b.run(job({ language: "python", files: pyFiles({ "tsconfig.json": 3, "pyproject.toml": 5 }) }));
+    expect(a.calls[0]?.key).toEqual(b.calls[0]?.key);
   });
 });
