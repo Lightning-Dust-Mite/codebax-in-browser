@@ -182,6 +182,23 @@ describe("rejection", () => {
     expect(port.sent).toHaveLength(0);
     expect(rejected).toEqual(["cancel-unknown"]);
   });
+  it("ignores a request from the right id and url when it carries a tab", () => {
+    start();
+    port.deliver(analyzeMsg(), { id: RUNTIME_ID, url: SW_URL, tab: { id: 1 } });
+    flush();
+    expect(port.sent).toHaveLength(0);
+    expect(rejected).toEqual(["sender"]);
+  });
+  it("survives a port whose send throws synchronously", () => {
+    start();
+    port.send = () => {
+      throw new Error("sync boom");
+    };
+    expect(() => {
+      port.deliver(analyzeMsg(), FROM_SW);
+      flush();
+    }).not.toThrow();
+  });
   it("stops listening once the returned unsubscribe is called", () => {
     const stop = start();
     stop();
