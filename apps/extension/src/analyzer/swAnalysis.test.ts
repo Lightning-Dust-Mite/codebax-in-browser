@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "../snapshot/identity";
 import type { AnalyzeInput, AnalyzerClient, ClientVerdict } from "./client";
 import { LIMITS } from "./protocol";
-import { type AnalysisDeps, type AnalysisJob, createAnalysis, payloadOf } from "./swAnalysis";
+import { type AnalysisDeps, type AnalysisJob, createAnalysis, payloadOf, SW_MAX_PAYLOAD_BYTES } from "./swAnalysis";
 
 const identity = makeSnapshotIdentity({ repoId: 5, sha: "d".repeat(40), owner: "o", repo: "r" }) as SnapshotIdentity;
 const bytes = (n: number): Uint8Array => new Uint8Array(n).fill(7);
@@ -128,6 +128,21 @@ describe("createAnalysis", () => {
     expect(h.clientFactory).not.toHaveBeenCalled();
   });
 
+  it("caps the SW payload below the protocol limit: exactly the cap is accepted, one byte more is refused without a client", async () => {
+    expect(SW_MAX_PAYLOAD_BYTES).toBeLessThan(LIMITS.maxTotalBytes);
+    const sized = (n: number): Map<string, Uint8Array> =>
+      new Map([["src/a.ts", { byteLength: n } as unknown as Uint8Array]]);
+    expect(payloadOf(sized(SW_MAX_PAYLOAD_BYTES))).not.toBeNull();
+    expect(payloadOf(sized(SW_MAX_PAYLOAD_BYTES + 1))).toBeNull();
+    const h = harness([complete]);
+    expect(await h.run(job({ files: sized(SW_MAX_PAYLOAD_BYTES + 1) }))).toEqual({
+      status: "unavailable",
+      reason: "payload-too-large",
+    });
+    expect(h.clientFactory).not.toHaveBeenCalled();
+    expect(h.calls).toHaveLength(0);
+  });
+
   it("stops retrying when the request is aborted between attempts", async () => {
     const ac = new AbortController();
     const h = harness([busy], { signal: ac.signal, sleep: async () => ac.abort() });
@@ -172,7 +187,24 @@ describe("createAnalysis", () => {
         throw new Error("boom");
       },
     });
+    expect(await h.run(job())).toEqual({ status: "unavailable", reason: "internal-error" });
+  });
+
+  it("a client verdict of protocol-error keeps its own label (only a module failure is internal-error)", async () => {
+    const h = harness([{ status: "unavailable", reason: "protocol-error" }]);
     expect(await h.run(job())).toEqual({ status: "unavailable", reason: "protocol-error" });
+  });
+
+  it("uses the per-request signal of the job: abort ends the retry sleep and cancels", async () => {
+    const ac = new AbortController();
+    const h = harness([busy], { sleep: async () => ac.abort() });
+    expect(await h.run(job({ signal: ac.signal }))).toEqual({ status: "unavailable", reason: "cancelled" });
+    expect(h.calls).toHaveLength(1);
+    const pre = new AbortController();
+    pre.abort();
+    const g = harness([complete]);
+    expect(await g.run(job({ signal: pre.signal }))).toEqual({ status: "unavailable", reason: "cancelled" });
+    expect(g.calls).toHaveLength(0);
   });
 
   it("does not poll: the default sleep arms one timer per pending retry and none otherwise", async () => {

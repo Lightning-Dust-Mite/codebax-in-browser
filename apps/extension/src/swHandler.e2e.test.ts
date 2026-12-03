@@ -59,7 +59,11 @@ describe("service worker, production path", () => {
       { ...sender, url: href },
     );
     expect(urls).toEqual([]);
-    expect(answer).toMatchObject({ ok: true, analysis: { status: "unavailable", reason: "unsupported-language" } });
+    expect(answer).toMatchObject({
+      ok: true,
+      analysisStatus: "unavailable",
+      analysis: { status: "unavailable", reason: "unsupported-language" },
+    });
   });
 
   it("refuses with load-failed/wrong-commit when the archive belongs to another commit", async () => {
