@@ -76,6 +76,7 @@ describe("handleMessage", () => {
       ok: true,
       identity: { repoId: 42, sha: SHA_A, path: "src/x.ts", branch: "main" },
       coverage: replied,
+      analysisStatus: "complete",
       analysis: analysed,
     });
     expect(d.loads).toEqual([`o/r@${SHA_A}#42`]);
@@ -109,6 +110,7 @@ describe("handleMessage", () => {
       expect(await handleMessage(d, msg(href), sender(href))).toEqual({
         ok: true,
         identity: { repoId: 42, sha: SHA_A, path: file, branch: "main" },
+        analysisStatus: "unavailable",
         analysis: { status: "unavailable", reason: "unsupported-language" },
       });
       expect(d.loads).toEqual([]);
@@ -122,8 +124,23 @@ describe("handleMessage", () => {
       { status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0 },
     ] as AnalysisReply[]) {
       const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, undefined, reply);
-      expect(await handleMessage(d, msg(), sender())).toMatchObject({ ok: true, analysis: reply, coverage: replied });
+      expect(await handleMessage(d, msg(), sender())).toMatchObject({
+        ok: true,
+        analysisStatus: reply.status,
+        analysis: reply,
+        coverage: replied,
+      });
     }
+  });
+
+  it("passes the request signal to the analysis so a cancelled request cancels it", async () => {
+    const ac = new AbortController();
+    const d = { ...deps({ heads: [{ name: "main", sha: SHA_A }] }), signal: ac.signal };
+    await handleMessage(d, msg(), sender());
+    expect(d.jobs[0]?.signal).toBe(ac.signal);
+    const none = deps({ heads: [{ name: "main", sha: SHA_A }] });
+    await handleMessage(none, msg(), sender());
+    expect("signal" in (none.jobs[0] ?? {})).toBe(false);
   });
 
   it("does not analyze after a failed load", async () => {

@@ -31,6 +31,10 @@ export default defineBackground(() => {
       message,
       sender,
     ).then(sendResponse, () => undefined);
+    // Cancellation limit: `runtime.onMessage` gives a one-shot sendMessage request no disconnect or navigation event, so no
+    // AbortSignal is derived here (`SwDeps.signal` stays unset); a closed content script still leaves the job to finish or hit the 120 s
+    // client timeout. Cancelling on page close needs a Port channel (`runtime.onConnect`), which does not exist yet and is not invented
+    // here. The signal plumbing (handleMessage -> analyze -> client.cancel and retry sleeps) is in place and tested. NOT_VERIFIED in a browser.
     // Asynchronous answer. If the worker is killed mid-download no answer is sent: the content script (CIB-27) must treat a closed
     // port as `unavailable`.
     return true;
