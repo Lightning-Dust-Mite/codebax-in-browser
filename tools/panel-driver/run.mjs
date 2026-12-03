@@ -98,8 +98,7 @@ try {
   const version = await cdp.send("Browser.getVersion");
   meta.chrome.product = version.product;
   meta.chrome.userAgent = version.userAgent;
-  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  let sessionId = null;
   const call = (m, p, t) => cdp.send(m, p, sessionId, t);
   const evaluate = async (expression) => {
     const r = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
@@ -111,8 +110,14 @@ try {
     if (msg.sessionId === sessionId && msg.method === "Network.responseReceived" && msg.params.type === "Document")
       docStatus = msg.params.response.status;
   };
-  await call("Page.enable");
-  await call("Network.enable");
+  // A fresh tab per query: no panel, scroll or fragment state survives from the previous query, and every load yields a Document response.
+  const openTab = async () => {
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    ({ sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true }));
+    await call("Page.enable");
+    await call("Network.enable");
+    return targetId;
+  };
 
   const startedMs = Date.now();
   for (const q of plan) {
@@ -123,7 +128,9 @@ try {
     if (queries.length > 0) await sleep(nextDelayMs(delayMs, queries.length));
     const rec = { ...q, url: blobUrl(q.repo, q.sha, q.file, q.line) };
     const t0 = Date.now();
+    let targetId = null;
     try {
+      targetId = await openTab();
       docStatus = 0;
       await call("Page.navigate", { url: rec.url });
       for (let i = 0; i < 60; i++) {
@@ -139,7 +146,7 @@ try {
         if (ABORTING.has(nav)) meta.aborted = `${nav} at query ${rec.id} (http ${docStatus})`;
       } else {
         const rowText = await evaluate(
-          `(() => { const r = document.querySelector("#LC${q.line}"); return r ? r.textContent : null; })()`,
+          `(() => { const r = document.querySelector("#LC${q.line}") ?? document.querySelector('[data-line-number="${q.line}"]'); return r ? r.textContent : null; })()`,
         );
         if (rowText === null) rec.status = "row-not-found";
         else {
@@ -147,7 +154,7 @@ try {
           if (loc.error) rec.status = loc.error;
           else {
             const pos = await evaluate(`(() => {
-              const row = document.querySelector("#LC${q.line}"); const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+              const row = document.querySelector("#LC${q.line}") ?? document.querySelector('[data-line-number="${q.line}"]'); const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
               let left = ${loc.offset + 1}, n;
               while ((n = w.nextNode())) { if (left <= n.textContent.length) { const r = document.createRange(); r.setStart(n, left - 1); r.setEnd(n, left);
                 const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } left -= n.textContent.length; }
@@ -169,6 +176,7 @@ try {
       rec.status = "error";
       rec.error = String(e.message ?? e);
     }
+    if (targetId !== null) await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
     rec.ms = Date.now() - t0;
     queries.push(rec);
     console.log(rec.id, rec.status);
