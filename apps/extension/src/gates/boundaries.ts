@@ -170,6 +170,18 @@ export function typescriptResidue(src: string): string[] {
   return problems;
 }
 
+/** Network-capable modules (package-relative). The analyzer zone (the offscreen document included) must never reach them. */
+export const NETWORK_MODULES: readonly string[] = ["src/fetcher.ts", "src/snapshotLoader.ts"];
+
+/** Network-capable modules reachable from the analyzer-zone `entries` through relative imports, by path. */
+export function networkModulesReachable(
+  entries: readonly string[],
+  read: (rel: string) => string,
+  exists: (rel: string) => boolean,
+): string[] {
+  return reachableFiles(entries, read, exists).files.filter((f) => NETWORK_MODULES.includes(f));
+}
+
 /**
  * Import forms the scan cannot follow: a shipped file using them could reach the analyzer zone unseen, so they are refused outright
  * (`import.meta.glob`, `new URL(<relative>, import.meta.url)`, `import(<non-literal>)`).
