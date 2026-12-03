@@ -1,0 +1,104 @@
+// Pure helpers of the hosted real-Chrome verification: the independent shard decoder and the network and CSP classifiers.
+// No I/O here, so node:test covers them without a browser (harness.test.mjs).
+
+const MAGIC = [0x43, 0x42, 0x58, 0x53]; // "CBXS", the layout documented in apps/extension/src/defShard.ts
+const FLAG_ABSTAIN = 1;
+const FLAG_EXTERNAL = 2;
+
+/**
+ * Decode a definition shard written by the extension. Written from the documented layout, NOT imported from the extension, so a
+ * writer/reader that agree on a wrong layout would still be noticed. Throws on a malformed shard.
+ */
+export function decodeShard(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 14 || MAGIC.some((b, i) => bytes[i] !== b)) throw new Error("bad shard magic or length");
+  if (bytes[4] !== 1 || bytes[5] !== 0) throw new Error("unsupported shard version");
+  const pathCount = v.getUint16(6, true);
+  const n = v.getUint32(8, true);
+  const pathLen = v.getUint16(12, true);
+  if (bytes.length !== 14 + pathLen + n * 25) throw new Error("shard length disagrees with its header");
+  const paths = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(14, 14 + pathLen)).split("\n");
+  if (paths.length !== pathCount) throw new Error("shard path count disagrees with its path table");
+  const occurrences = [];
+  let at = 14 + pathLen;
+  for (let i = 0; i < n; i++, at += 25) {
+    const flags = bytes[at + 24];
+    const kind = flags & FLAG_ABSTAIN ? "abstain" : flags & FLAG_EXTERNAL ? "external" : "definition";
+    occurrences.push({
+      line: v.getUint32(at, true),
+      start: v.getUint32(at + 4, true),
+      end: v.getUint32(at + 8, true),
+      kind,
+      target:
+        kind === "definition"
+          ? {
+              path: paths[v.getUint32(at + 12, true)],
+              line: v.getUint32(at + 16, true),
+              start: v.getUint32(at + 20, true),
+            }
+          : null,
+    });
+  }
+  return { file: paths[0], paths, occurrences };
+}
+
+/** The occurrence covering UTF-16 column `col` of `line`, or undefined. */
+export function occurrenceAt(shard, line, col) {
+  return shard.occurrences.find((o) => o.line === line && col >= o.start && col < o.end);
+}
+
+/**
+ * Is a request URL allowed? Only the extension's own origin, blob URLs of it, and the local fixture server. `data:` and `about:` are
+ * not network requests and are accepted but reported as their own category so they stay visible.
+ */
+export function classifyUrl(url, { extensionId, fixtureOrigin }) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return { allowed: false, category: "unparseable" };
+  }
+  if (u.protocol === "chrome-extension:")
+    return u.host === extensionId
+      ? { allowed: true, category: "extension" }
+      : { allowed: false, category: "other-extension" };
+  if (u.protocol === "blob:") {
+    // `URL.origin` of a blob URL is only defined for web schemes, so the inner URL is parsed on its own.
+    let inner = null;
+    try {
+      inner = new URL(u.pathname);
+    } catch {
+      // not a blob of a parseable URL: refused below
+    }
+    return inner?.protocol === "chrome-extension:" && inner.host === extensionId
+      ? { allowed: true, category: "extension-blob" }
+      : { allowed: false, category: "foreign-blob" };
+  }
+  if (u.protocol === "data:" || u.protocol === "about:") return { allowed: true, category: "non-network" };
+  if ((u.protocol === "http:" || u.protocol === "ws:") && u.origin.replace(/^ws:/, "http:") === fixtureOrigin)
+    return { allowed: true, category: "fixture-server" };
+  return { allowed: false, category: "prohibited-host" };
+}
+
+/** A CSP violation seen on any channel, from the raw event shapes the harness collects. */
+export function isCspText(text) {
+  return /content security policy|refused to (?:evaluate|execute|load|connect|apply|create)|unsafe-eval|csp/i.test(
+    String(text),
+  );
+}
+
+/** Convert a decoded shard set into "from -> to" lines for the report. */
+export function tableOf(shards) {
+  const rows = [];
+  for (const s of shards)
+    for (const o of s.occurrences)
+      rows.push({
+        file: s.file,
+        line: o.line,
+        start: o.start,
+        end: o.end,
+        kind: o.kind,
+        target: o.target === null ? null : `${o.target.path}:${o.target.line}:${o.target.start}`,
+      });
+  return rows;
+}
