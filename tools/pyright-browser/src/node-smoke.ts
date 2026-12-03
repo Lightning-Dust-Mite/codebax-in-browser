@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import {
   assembleResults,
   buildQueries,
+  buildReferenceQueries,
   type Containment,
   failedProbes,
   type LabelSymbol,
@@ -99,7 +100,8 @@ async function main(): Promise<number> {
     collect(fixture);
     const labels = JSON.parse(fs.readFileSync(path.join(fixture, "labels.json"), "utf8")) as { symbols: LabelSymbol[] };
     const queries = buildQueries(labels.symbols, files);
-    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries }));
+    const refQueries = buildReferenceQueries(labels.symbols, files);
+    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries }));
 
     // 3. the one place the sandbox-exec command line is built
     const home = fs.realpathSync(os.homedir());
@@ -187,9 +189,10 @@ async function main(): Promise<number> {
       ? (readJsonCapped(resultFile, MAX_RESULT_BYTES) as Record<string, unknown>)
       : null;
     const answers = (childResult?.answers ?? {}) as Record<string, unknown>;
+    const referenceAnswers = (childResult?.referenceAnswers ?? {}) as Record<string, string[] | null>;
     fs.writeFileSync(
       path.join(outReal, "results.json"),
-      `${JSON.stringify(assembleResults(labels.symbols, files, answers), null, 1)}\n`,
+      `${JSON.stringify(assembleResults(labels.symbols, files, answers, referenceAnswers), null, 1)}\n`,
     );
     let score: unknown = "NOT_RUN (no --score)";
     if (scorePy) {
@@ -218,7 +221,12 @@ async function main(): Promise<number> {
     fs.writeFileSync(path.join(outReal, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
     console.log(
       JSON.stringify(
-        { ...summary, child: childResult ? { ...childResult, answers: undefined, analyze: undefined } : null },
+        {
+          ...summary,
+          child: childResult
+            ? { ...childResult, answers: undefined, referenceAnswers: undefined, analyze: undefined }
+            : null,
+        },
         null,
         2,
       ),

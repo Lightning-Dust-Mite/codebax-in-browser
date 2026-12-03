@@ -21,7 +21,8 @@ const work = process.argv[2];
 if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-smoke-child.ts <absolute work dir>");
 
 type Loc = { file: string; line: number; token: string; nth: number };
-type Snapshot = { repo: Record<string, string>; queries: { id: string; at: Loc; col: number }[] };
+type Query = { id: string; at: Loc; col: number };
+type Snapshot = { repo: Record<string, string>; queries: Query[]; refQueries: Query[] };
 const snapshot = JSON.parse(fs.readFileSync(`${work}/snapshot.json`, "utf8")) as Snapshot;
 
 // Same-realm counters. They wrap only the listed node:fs and node:net functions in THIS realm and count only calls made after the
@@ -160,12 +161,6 @@ const probeGlobals = (names: string[]): Record<string, string> => {
 };
 
 type UriLike = { getPath(): string; resolvePaths(...p: string[]): UriLike };
-type Node = { nodeType: number; start: number; length: number; parent?: Node; d: Record<string, unknown> };
-type Decl = { type: number; uri: UriLike; range: { start: { line: number; character: number } } };
-type Evaluator = {
-  getDeclInfoForNameNode(n: Node): { decls: Decl[] } | undefined;
-  resolveAliasDeclaration(d: Decl, resolveLocalNames: boolean): Decl | undefined;
-};
 type FsLike = {
   existsSync(u: UriLike): boolean;
   readFileSync(u: UriLike, enc?: string): unknown;
@@ -179,22 +174,39 @@ type FsLike = {
   chdir(u: UriLike): unknown;
 };
 type Program = {
-  evaluator: Evaluator | undefined;
   fileSystem: FsLike;
   configOptions: { projectRoot: UriLike };
-  getSourceFileInfoList(): { uri: UriLike }[];
-  getParseResults(u: UriLike): { parserOutput: { parseTree: Node } } | undefined;
   getDiagnostics(
     c: unknown,
     deltasOnly: boolean,
   ): { fileUri: UriLike; diagnostics: { category: number; message: string }[] }[];
 };
-type Engine = { program: Program; analyze(): { path: string; diagnosticCount: number }[] };
-
-// These two numbers are pyright 1.1.415 enum values (ParseNodeType.Name, DeclarationType.Alias); the harness also walks private
-// fields of the parse tree (`n.d`, `parent`). It is a harness adapter for this release only, not the product adapter.
-const NAME = 38;
-const ALIAS = 8;
+// The product API of the overlay engine (CIB-75). Results cross the realm boundary only as JSON text produced by guest functions.
+type Engine = { program: Program };
+type NavLoc = {
+  classification: "repo" | "external" | "unavailable";
+  at?: { path: string; line: number; col: number };
+  marker?: string;
+  reason?: string;
+};
+type NavTarget = {
+  kind: "definition" | "constructor" | "external" | "abstain";
+  at?: { path: string; line: number; col: number };
+  cls?: { path: string; line: number; col: number };
+  multi?: boolean;
+  marker?: string;
+  reason?: string;
+};
+type DefinitionsJson = { ok: true; locations: NavLoc[]; target: NavTarget } | { ok: false; reason: string };
+type ReferencesJson =
+  | {
+      ok: true;
+      references: { path: string; line: number; start: number; end: number }[];
+      dropped: number;
+      found: boolean;
+    }
+  | { ok: false; reason: string };
+type OccurrenceJson = { line: number; start: number; end: number; target: NavTarget };
 
 const result: Record<string, unknown> = { hostAccess, hostCount };
 let t0 = performance.now();
@@ -351,14 +363,25 @@ try {
     return () => JSON.stringify({ inside, outside });
   })`)(fsys);
 
-  const results = engine.analyze();
+  const callEngine = guestEval<(e: unknown, method: string) => string>(
+    "(function (e, m) { return JSON.stringify(e[m]()); })",
+  );
+  const callPath = guestEval<(e: unknown, method: string, path: string) => string>(
+    "(function (e, m, p) { return JSON.stringify(e[m](p)); })",
+  );
+  const callAt = guestEval<(e: unknown, method: string, path: string, line: number, col: number) => string>(
+    "(function (e, m, p, l, c) { return JSON.stringify(e[m](p, { line: l, col: c })); })",
+  );
+
+  const results = JSON.parse(callEngine(engine, "analyze")) as { path: string; diagnosticCount: number }[];
   phases.analyzeDoneMs = ms();
   shim.drain();
+  const entriesNotInSnapshot = results.filter((r) => !Object.hasOwn(snapshot.repo, r.path)).map((r) => r.path);
   result.analyze = {
     files: results.length,
     repoFiles: results.filter((r) => Object.hasOwn(snapshot.repo, r.path)).length,
-    // analyze() returns a path for every file with diagnostics, including non-snapshot (typeshed) files, sliced as if under /repo/.
-    entriesNotInSnapshot: results.filter((r) => !Object.hasOwn(snapshot.repo, r.path)).map((r) => r.path),
+    // analyze() must list snapshot files only (CIB-75); any other entry is a hard failure below.
+    entriesNotInSnapshot,
     diagnostics: results,
     messages: program
       .getDiagnostics(program.configOptions, false)
@@ -368,81 +391,109 @@ try {
         diagnostics: d.diagnostics.slice(0, 5).map((x) => `${x.category}: ${x.message}`),
       })),
   };
+  if (entriesNotInSnapshot.length > 0)
+    errors.push(`analyze() returned entries that are not snapshot files: ${entriesNotInSnapshot.join(", ")}`);
 
-  const ev = program.evaluator;
-  if (!ev) throw new Error("program.evaluator is undefined");
-  const infos = new Map(program.getSourceFileInfoList().map((i) => [i.uri.getPath(), i.uri]));
-  const names = new Map<string, Node[]>();
-  const nameNodes = (key: string): Node[] => {
-    const cached = names.get(key);
-    if (cached) return cached;
-    const uri = infos.get(`/repo/${key}`);
-    const tree = uri ? program.getParseResults(uri)?.parserOutput.parseTree : undefined;
-    const out: Node[] = [];
-    const walk = (n: Node): void => {
-      if (n.nodeType === NAME) out.push(n);
-      for (const v of Object.values(n.d)) {
-        for (const c of Array.isArray(v) ? v : [v]) {
-          if (c && typeof c === "object" && typeof (c as Node).nodeType === "number" && (c as Node).parent === n)
-            walk(c as Node);
-        }
-      }
-    };
-    if (tree) walk(tree);
-    names.set(key, out);
-    return out;
-  };
-  const lineStarts = new Map<string, number[]>();
-  const offsetOf = (key: string, line: number, col: number): number => {
-    let starts = lineStarts.get(key);
-    if (!starts) {
-      starts = [0];
-      const text = snapshot.repo[key] ?? "";
-      for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
-      lineStarts.set(key, starts);
-    }
-    return (starts[line - 1] ?? 0) + col;
-  };
-
+  // ---- definitions through the product API (engine.definitions); answers are keyed file:line:col like labels.json ----
   const answers: Record<string, unknown> = {};
+  const fmt = (a: { path: string; line: number; col: number }): string => `${a.path}:${a.line}:${a.col}`;
+  const targetKinds: Record<string, number> = {};
+  const abstainReasons: Record<string, number> = {};
   let firstResultMs: number | null = null;
   let withTarget = 0;
-  let outsideSnapshot = 0;
+  let externalLocations = 0;
+  let unavailableLocations = 0;
+  let repoPathsOutsideSnapshot = 0;
   const failures: string[] = [];
   for (const q of snapshot.queries) {
-    const off = offsetOf(q.at.file, q.at.line, q.col);
-    const node = nameNodes(q.at.file).find((n) => n.start <= off && off < n.start + n.length);
     const key = `${q.at.file}:${q.at.line}:${q.col}`;
-    if (!node) {
-      answers[key] = null;
-      failures.push(`${key}: no name node`);
-      continue;
-    }
-    const targets: string[] = [];
     try {
-      for (const decl of ev.getDeclInfoForNameNode(node)?.decls ?? []) {
-        const final = decl.type === ALIAS ? ev.resolveAliasDeclaration(decl, true) : decl;
-        if (!final) continue;
-        const p = final.uri.getPath();
-        if (p.startsWith("/repo/"))
-          targets.push(`${p.slice("/repo/".length)}:${final.range.start.line + 1}:${final.range.start.character}`);
-        else outsideSnapshot++;
+      const d = JSON.parse(callAt(engine, "definitions", q.at.file, q.at.line, q.col)) as DefinitionsJson;
+      if (!d.ok) {
+        answers[key] = null;
+        failures.push(`${key}: ${d.reason}`);
+        continue;
       }
+      targetKinds[d.target.kind] = (targetKinds[d.target.kind] ?? 0) + 1;
+      if (d.target.kind === "abstain")
+        abstainReasons[d.target.reason ?? "?"] = (abstainReasons[d.target.reason ?? "?"] ?? 0) + 1;
+      externalLocations += d.locations.filter((l) => l.classification === "external").length;
+      unavailableLocations += d.locations.filter((l) => l.classification === "unavailable").length;
+      const repo = d.locations.flatMap((l) => (l.classification === "repo" && l.at ? [l.at] : []));
+      repoPathsOutsideSnapshot += repo.filter((a) => !Object.hasOwn(snapshot.repo, a.path)).length;
+      let uniq: string[] = [];
+      if (d.target.kind === "constructor" && d.target.cls) uniq = [fmt(d.target.cls)];
+      else if (d.target.kind === "definition") uniq = [...new Set(repo.map(fmt))];
+      answers[key] = uniq.length === 0 ? null : uniq.length === 1 ? uniq[0] : uniq;
+      if (uniq.length > 0) withTarget++;
     } catch (e) {
+      answers[key] = null;
       failures.push(`${key}: ${(e as Error).message}`);
     }
-    const uniq = [...new Set(targets)];
-    answers[key] = uniq.length === 0 ? null : uniq.length === 1 ? uniq[0] : uniq;
-    if (uniq.length > 0) withTarget++;
     if (firstResultMs === null) firstResultMs = ms();
   }
   phases.firstDefinitionMs = firstResultMs ?? -1;
   phases.allDefinitionsMs = ms();
   result.definitionQueries = snapshot.queries.length;
   result.definitionsWithTarget = withTarget;
-  result.targetsOutsideSnapshot = outsideSnapshot;
+  result.targetKinds = targetKinds;
+  result.abstainReasons = abstainReasons;
+  result.externalLocations = externalLocations;
+  result.unavailableLocations = unavailableLocations;
   result.definitionFailures = failures;
   result.answers = answers;
+  if (repoPathsOutsideSnapshot > 0)
+    errors.push(`${repoPathsOutsideSnapshot} repository targets are not snapshot files`);
+
+  // ---- references through the product API, one query per labelled symbol (its definition site), scorer format ----
+  const refAnswers: Record<string, string[] | null> = {};
+  const refFailures: string[] = [];
+  let refDropped = 0;
+  for (const q of snapshot.refQueries) {
+    try {
+      const r = JSON.parse(callAt(engine, "references", q.at.file, q.at.line, q.col)) as ReferencesJson;
+      if (!r.ok) {
+        refAnswers[q.id] = null;
+        refFailures.push(`${q.id}: ${r.reason}`);
+        continue;
+      }
+      refDropped += r.dropped;
+      refAnswers[q.id] = r.found ? r.references.map((x) => `${x.path}:${x.line}:${x.start}`) : null;
+    } catch (e) {
+      refAnswers[q.id] = null;
+      refFailures.push(`${q.id}: ${(e as Error).message}`);
+    }
+  }
+  phases.allReferencesMs = ms();
+  result.referenceAnswers = refAnswers;
+  result.referenceFailures = refFailures;
+  result.referencesDroppedAsNotSnapshot = refDropped;
+
+  // ---- per-occurrence indexing (engine.occurrences): the input of PyEngine.analyzeFile; occurrences must be sorted and not overlap ----
+  const occStats = {
+    files: 0,
+    occurrences: 0,
+    definition: 0,
+    constructor: 0,
+    external: 0,
+    abstain: 0,
+    problems: [] as string[],
+  };
+  for (const key of Object.keys(snapshot.repo)) {
+    const occ = JSON.parse(callPath(engine, "occurrences", key)) as OccurrenceJson[];
+    occStats.files++;
+    let prev: OccurrenceJson | undefined;
+    for (const o of occ) {
+      occStats.occurrences++;
+      occStats[o.target.kind]++;
+      if (prev && (o.line < prev.line || (o.line === prev.line && o.start < prev.end)))
+        occStats.problems.push(`${key}:${o.line}:${o.start} overlaps or is out of order`);
+      if (o.end <= o.start) occStats.problems.push(`${key}:${o.line}:${o.start} empty range`);
+      prev = o;
+    }
+  }
+  result.occurrences = occStats;
+  if (occStats.problems.length > 0) errors.push(`occurrences(): ${occStats.problems.slice(0, 5).join("; ")}`);
   result.virtualFsAccessDuringAnalysis = JSON.parse(fsReport()) as unknown;
 
   // ---- negative tests through the bundled engine's own file system ----
