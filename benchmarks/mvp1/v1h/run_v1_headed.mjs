@@ -13,11 +13,12 @@
 //   --nav-delay-s <n>      minimum pause between page loads, default 20 (politeness)
 //   --min-valid <n>        valid headline measurements required for exit 0, default 200
 //   --min-cold <n>         cold (first click after navigation) samples required to gate meets_p95_and_max, default 40
+//   --min-distinct-cold <n> distinct (file,token) pairs among cold samples required to gate, default 30
 //   --max-consecutive-errors <n>  abort after this many consecutive failed clicks (e.g. no-row), default 5
 //   --cache-dir <dir>      source cache for pinned file contents (default <tmp>/cbx-v1h-src-cache); each file is fetched once with `gh api`
 //   --port <n>             local server port for the probe (default 47835); --cdp-port <n> default 0 = Chromium picks a free port (read from DevToolsActivePort)
 // Exit: 0 ok; 1 error; 2 fewer valid measurements than --min-valid; 3 a negative control FAILED (answered, or not refused for the expected reason);
-//   4 github.com unavailable (BLOCKED); 5 some headline click was not valid; 6 fewer cold samples than --min-cold; 7 negative controls NOT_RUN; 130/143 interrupted.
+//   4 github.com unavailable (BLOCKED); 5 some headline click was not valid; 6 fewer cold samples than --min-cold; 7 negative controls NOT_RUN; 8 gate undecidable (hidden/unfocused page, thin or lost cold samples); 130/143 interrupted.
 // This harness does NOT decide the product requirement: it records observations; the JSON states conditions, n and scope_limits.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -37,7 +38,7 @@ const { values: a } = parseArgs({
   options: {
     variant: { type: "string" }, out: { type: "string" }, headed: { type: "boolean", default: false }, headless: { type: "boolean", default: false },
     ext: { type: "string", default: path.join(HERE, "probe") }, targets: { type: "string", default: path.join(HERE, "targets.json") },
-    "tokens-per-file": { type: "string", default: "5" }, reps: { type: "string", default: "2" }, visits: { type: "string", default: "5" }, "min-cold": { type: "string", default: "40" }, "max-consecutive-errors": { type: "string", default: "5" }, "soft-reps": { type: "string", default: "2" },
+    "tokens-per-file": { type: "string", default: "5" }, reps: { type: "string", default: "2" }, visits: { type: "string", default: "5" }, "min-cold": { type: "string", default: "40" }, "min-distinct-cold": { type: "string", default: "30" }, "max-consecutive-errors": { type: "string", default: "5" }, "soft-reps": { type: "string", default: "2" },
     "idle-s": { type: "string" }, "cpu-throttle": { type: "string", default: "1" }, "nav-delay-s": { type: "string", default: "20" },
     "min-valid": { type: "string", default: "200" }, "cache-dir": { type: "string", default: path.join(os.tmpdir(), "cbx-v1h-src-cache") },
     "cdp-port": { type: "string", default: "0" }, port: { type: "string", default: "47835" },
@@ -49,7 +50,7 @@ if (!a.out) die("--out required");
 if (a.headed === a.headless) die("pass exactly one of --headed or --headless (explicit; the founder requirement is headed)");
 const variant = a.variant, headed = a.headed;
 const N = (k) => { const v = Number(a[k]); if (!Number.isFinite(v) || v < 0) die(`bad --${k}`); return v; };
-const tokensPerFile = N("tokens-per-file"), reps = N("reps"), softReps = N("soft-reps"), navDelayS = N("nav-delay-s"), minValid = N("min-valid"), visits = N("visits"), minCold = N("min-cold"), maxConsecutiveErrors = N("max-consecutive-errors");
+const tokensPerFile = N("tokens-per-file"), reps = N("reps"), softReps = N("soft-reps"), navDelayS = N("nav-delay-s"), minValid = N("min-valid"), visits = N("visits"), minCold = N("min-cold"), minDistinctCold = N("min-distinct-cold"), maxConsecutiveErrors = N("max-consecutive-errors");
 const idleS = a["idle-s"] !== undefined ? N("idle-s") : variant === "A" ? 40 : 3;
 const throttle = N("cpu-throttle") || 1;
 const PORT = N("port"), CDP_REQ = N("cdp-port");
@@ -145,8 +146,9 @@ const out = {
 };
 try { out.conditions.harness_git_head = execFileSync("git", ["-C", HERE, "rev-parse", "HEAD"]).toString().trim(); } catch { out.conditions.harness_git_head = null; }
 
+const plannedCold = visits * plan.length + visits * (targets.soft_nav_pairs ?? []).length; // one cold first click per planned navigation
 function summarizeRun() {
-  const stats = analyzeClicks(out.clicks, { minCold });
+  const stats = analyzeClicks(out.clicks, { minCold, minDistinctPairs: minDistinctCold, plannedCold });
   const ctl = out.negative_controls.map((n) => n.status);
   const controlsStatus = !ctl.length ? "NOT_RUN" : ctl.some((s) => s.startsWith("FAIL")) ? "FAIL" : ctl.includes("NOT_RUN") || ctl.length < controls.length ? "NOT_RUN" : "PASS";
   const cold = stats.gate.cold_first_click_after_navigation;
@@ -155,7 +157,7 @@ function summarizeRun() {
     stats.a_sw_cold_fraction = Math.round(frac * 1000) / 1000;
     if (frac < 0.5 && !out.warnings.some((w) => w.startsWith("variant A"))) out.warnings.push(`variant A: only ${(frac * 100).toFixed(0)}% of valid clicks woke the service worker; most clicks were NOT SW-cold, so A here does not measure a cold worker`);
   }
-  return { stats, summary: { valid_headline_measurements: stats.valid, not_valid_headline_clicks: stats.not_valid, min_valid: minValid, cold_n: cold.n, cold_distinct_file_token_pairs: cold.distinct_file_token_pairs, min_cold: minCold, negative_controls_status: controlsStatus, meets_p95_and_max_cold_gated: cold.meets_p95_and_max } };
+  return { stats, summary: { valid_headline_measurements: stats.valid, not_valid_headline_clicks: stats.not_valid, min_valid: minValid, cold_planned: plannedCold, cold_attempted: stats.gate.cold_attempted, cold_n: cold.n, cold_distinct_file_token_pairs: cold.distinct_file_token_pairs, min_cold: minCold, min_distinct_cold: minDistinctCold, negative_controls_status: controlsStatus, meets_p95_and_max_cold_gated: cold.meets_p95_and_max } };
 }
 function write(status) {
   out.status = status;
@@ -258,21 +260,25 @@ try {
     if (consecutiveClickErrors >= maxConsecutiveErrors) throw new Error(`${consecutiveClickErrors} consecutive click errors (last: ${c.error}); aborting`);
   };
 
+  // A skipped navigation is a lost cold sample: record it as a failed first click so the gate cannot stay decidable by silently dropping samples.
+  const lostCold = (f, kase, why) => ({ case: kase, file_id: f.id, lang: f.lang, token: null, first_click_after_navigation: true, error: why });
   async function visitPage(p, kase, repsN, visit, withAux) {
     const f = p.file; let index = 0;
     const base = { file: f, case: kase, sha: f.sha, shard_bytes: p.shard_bytes, shard_entries: p.shard_entries, visit };
-    for (let round = 1; round <= repsN; round++) for (const tok of p.tokens) record(await clickOnce(tok, { ...base, round, index: ++index }));
+    const k = (visit - 1 + (p.rotate ?? 0)) % p.tokens.length; // rotate the starting token per visit so the cold (first) click covers every token of the file
+    const order = [...p.tokens.slice(k), ...p.tokens.slice(0, k)];
+    for (let round = 1; round <= repsN; round++) for (const tok of order) record(await clickOnce(tok, { ...base, round, index: ++index }));
     if (withAux) for (const tok of p.aux) record(await clickOnce(tok, { ...base, case: tok.aux, round: 1, index: ++index })); // non-headline probes, after every headline click
   }
 
   // Phase 1: `visits` rounds over all files, one page load per file per round (each load gives one cold first click). Soft navigation follows
   // the page of every pair's "from" file in every round. Aux probes (multi-candidate, no-definition) run on the first visit only.
   for (let visit = 1; visit <= visits; visit++) for (const p of plan) {
-    if (!(await hardNav(p.file))) { out.notes.push(`${p.file.id} visit ${visit}: navigation failed, skipped`); continue; }
+    if (!(await hardNav(p.file))) { out.notes.push(`${p.file.id} visit ${visit}: navigation failed, skipped`); record(lostCold(p.file, "hard_nav", "navigation failed")); continue; }
     await visitPage(p, "hard_nav", reps, visit, visit === 1);
     for (const pair of (targets.soft_nav_pairs ?? []).filter((x) => x.from === p.file.id)) {
       const to = planOf(pair.to);
-      if (!(await softNav(p.file, to.file))) { out.notes.push(`soft nav ${pair.from}->${pair.to} failed`); continue; }
+      if (!(await softNav(p.file, to.file))) { out.notes.push(`soft nav ${pair.from}->${pair.to} failed`); record(lostCold(to.file, "soft_nav", "navigation failed")); continue; }
       const nav = out.navigations.at(-1);
       // If the document was reloaded the case is not a soft navigation; label honestly and keep it out of the soft_nav group.
       await visitPage(to, nav.soft_effective ? "soft_nav" : "soft_nav_attempt_reloaded", softReps, visit, false);
@@ -297,7 +303,7 @@ try {
   }
 
   const { stats, summary } = summarizeRun();
-  const code = summary.negative_controls_status === "FAIL" ? 3 : summary.negative_controls_status === "NOT_RUN" ? 7 : stats.not_valid > 0 ? 5 : stats.valid < minValid ? 2 : summary.cold_n < minCold ? 6 : 0;
+  const code = summary.negative_controls_status === "FAIL" ? 3 : summary.negative_controls_status === "NOT_RUN" ? 7 : stats.not_valid > 0 ? 5 : stats.valid < minValid ? 2 : summary.cold_n < minCold ? 6 : summary.meets_p95_and_max_cold_gated === null ? 8 : 0;
   finish(code);
 } catch (e) {
   out.notes.push(`ERROR ${e.message}`); finish(e.rc ?? 1);
