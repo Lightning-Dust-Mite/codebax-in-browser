@@ -65,7 +65,7 @@ class SessionDetection(unittest.TestCase):
             root = Path(tmp).resolve()
             self.assertTrue(session_alive_in(root, lambda: lsof(str(root))))
             self.assertTrue(session_alive_in(root, lambda: lsof(str(root / "sub"))))
-            self.assertFalse(session_alive_in(root, lambda: lsof("/Users/someone", str(root) + "-other")))
+            self.assertFalse(session_alive_in(root, lambda: lsof("/srv/someone", str(root) + "-other")))
             self.assertFalse(session_alive_in(root, lambda: LSOF_HEAD))
 
     def test_other_commands_do_not_count(self) -> None:
