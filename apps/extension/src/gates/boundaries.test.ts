@@ -7,8 +7,12 @@ import {
   bundleResidue,
   checkSource,
   importSpecifiers,
+  inAnalyzerZone,
   isShippedPath,
+  reachableFiles,
+  resolveRelative,
   SCANNABLE,
+  typescriptResidue,
 } from "./boundaries.ts";
 
 describe("importSpecifiers", () => {
@@ -115,6 +119,86 @@ describe("shipped extension sources", () => {
   });
   it.each(all.filter((f) => SCANNABLE.test(f)))("%s respects the runtime boundaries", (rel) => {
     const depth = rel.split("/").length - 1;
-    expect(checkSource(fs.readFileSync(path.join(pkg, rel), "utf8"), depth)).toEqual([]);
+    expect(checkSource(fs.readFileSync(path.join(pkg, rel), "utf8"), depth, rel)).toEqual([]);
+  });
+});
+
+describe("analyzer zone (ADR-0006)", () => {
+  it("allows typescript only inside the zone, subpaths included, and rejects it everywhere else", () => {
+    expect(boundaryProblem("typescript", 3, "src/indexer/ts/host.ts")).toBeNull();
+    expect(boundaryProblem("typescript/lib/typescript.js", 1, "entrypoints/offscreen/main.ts")).toBeNull();
+    for (const rel of [
+      "src/route.ts",
+      "entrypoints/background.ts",
+      "entrypoints/content.ts",
+      "src/indexer/py/x.ts",
+      undefined,
+    ]) {
+      expect(boundaryProblem("typescript", 1, rel)).toContain("allowed only inside");
+    }
+    expect(boundaryProblem("typescript-eslint", 1, "src/indexer/ts/x.ts")).toContain("undeclared");
+  });
+  it("still rejects Node built-ins and tooling inside the zone", () => {
+    expect(boundaryProblem("node:fs", 3, "src/indexer/ts/host.ts")).toContain("Node built-in");
+    expect(boundaryProblem("../../../../tools/bench/x", 3, "src/indexer/ts/host.ts")).toContain("tooling import");
+  });
+  it("recognises zone paths by prefix only", () => {
+    expect(inAnalyzerZone("src/indexer/ts/a.ts")).toBe(true);
+    expect(inAnalyzerZone("src/indexer/tsx/a.ts")).toBe(false);
+    expect(inAnalyzerZone("src/indexer/py/a.ts")).toBe(false);
+  });
+  it("detects compiler residue in a bundle", () => {
+    expect(typescriptResidue("var k=ts.SyntaxKind;")).toHaveLength(1);
+    expect(typescriptResidue('import ts from "typescript"')).toHaveLength(1);
+    expect(typescriptResidue("var a=1;")).toEqual([]);
+  });
+});
+
+describe("reachability", () => {
+  const files: Record<string, string> = {
+    "entrypoints/background.ts": 'import { a } from "../src/a";',
+    "src/a.ts": 'export * from "./b"; const x = import("./lazy/c");',
+    "src/b.ts": "export const b = 1;",
+    "src/lazy/c.ts": 'import "../indexer/ts/host";',
+    "src/indexer/ts/host.ts": 'import ts from "typescript";',
+  };
+  const read = (rel: string): string => files[rel] ?? "";
+  const exists = (rel: string): boolean => rel in files;
+  it("follows static and dynamic relative imports transitively", () => {
+    expect(reachableFiles(["entrypoints/background.ts"], read, exists).files).toEqual([
+      "entrypoints/background.ts",
+      "src/a.ts",
+      "src/b.ts",
+      "src/indexer/ts/host.ts",
+      "src/lazy/c.ts",
+    ]);
+  });
+  it("reports an unresolved relative import instead of skipping it", () => {
+    const r = reachableFiles(
+      ["x.ts"],
+      () => 'import "./missing";',
+      () => false,
+    );
+    expect(r.unresolved).toEqual(["x.ts -> ./missing"]);
+  });
+  it("resolves extensions, index files and parent segments", () => {
+    const ex = (rel: string): boolean => ["src/d/index.ts", "src/e.ts"].includes(rel);
+    expect(resolveRelative("src/a/b.ts", "../d", ex)).toBe("src/d/index.ts");
+    expect(resolveRelative("src/a/b.ts", "../e", ex)).toBe("src/e.ts");
+    expect(resolveRelative("src/a/b.ts", "./nope", ex)).toBeNull();
+  });
+});
+
+describe("always-loaded entrypoints never reach the analyzer zone", () => {
+  const exists = (rel: string): boolean => fs.existsSync(path.join(pkg, rel));
+  const read = (rel: string): string => fs.readFileSync(path.join(pkg, rel), "utf8");
+  const entries = all.filter((f) => /^entrypoints\/(background|content)(\.|\/)/.test(f));
+  it("finds the always-loaded entrypoints", () => {
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+  });
+  it("has no path from the content script or background to src/indexer/ts or entrypoints/offscreen", () => {
+    const { files, unresolved } = reachableFiles(entries, read, exists);
+    expect(unresolved).toEqual([]);
+    expect(files.filter(inAnalyzerZone)).toEqual([]);
   });
 });
