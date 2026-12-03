@@ -101,6 +101,21 @@ describe("extractSnapshot: identity", () => {
     expect(out).toMatchObject({ status: "refused", reason: "wrong-commit" });
   });
 
+  it("refuses a second top-level directory even when it also carries the requested SHA (one wrapper only)", async () => {
+    const out = await extractSnapshot(archive(dir(), file("a.ts"), file("b.ts", "1", `evil-${SHA}`)), id);
+    expect(out).toMatchObject({ status: "refused", reason: "wrong-commit" });
+    expect("files" in out).toBe(false);
+  });
+
+  it("refuses a drive-letter path whatever its extension", async () => {
+    for (const name of [`${ROOT}/C:/x.md`, `${ROOT}/c:evil.png`]) {
+      expect(await extractSnapshot(archive(dir(), entry({ name, body: "1" }), file("ok.py")), id)).toMatchObject({
+        status: "refused",
+        reason: "drive-letter",
+      });
+    }
+  });
+
   it("refuses a wrong-commit archive even when it holds no source file (only the wrapper directory)", async () => {
     expect(await extractSnapshot(archive(dir(`repo-${OTHER}`)), id)).toMatchObject({ reason: "wrong-commit" });
   });
