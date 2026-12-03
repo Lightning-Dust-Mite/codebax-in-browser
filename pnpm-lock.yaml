@@ -220,6 +220,12 @@ importers:
         specifier: 24.10.1
         version: 24.10.1
 
+  tools/pyright-browser:
+    devDependencies:
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+
   tools/scorer:
     devDependencies:
       '@types/node':

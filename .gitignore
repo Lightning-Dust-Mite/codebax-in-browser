@@ -11,3 +11,6 @@ dist/
 
 # raw headed V1 run output (CIB-19); review and commit deliberately, never by accident
 benchmarks/mvp1/v1-data/headed-*/
+
+# scripted Pyright browser build output (CIB-22); regenerate, never commit
+tools/pyright-browser/out/

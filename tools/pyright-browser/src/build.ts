@@ -1,0 +1,149 @@
+// Scripted, bounded, non-interactive build of the pinned Pyright browser bundle (CIB-22, ADR 0003 addendum).
+// Usage: node src/build.ts --run [--out <dir under out/>] [--scratch <new dir>] [--audit]
+// HEAVY (clone, npm ci, rspack build): run only after `scripts/memory-admission.py check --weight heavy` allows;
+// without --run it only prints this usage. Never runs fixture or analysed-repo code. Install uses --ignore-scripts;
+// the only code executed from the pinned checkout is its own `build:browser` script (the build itself), under a
+// minimal environment and a timeout.
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseBuildArgs } from "./args.ts";
+import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const USAGE =
+  "usage: build.ts --run [--out <dir under tools/pyright-browser/out>] [--scratch <new dir>] [--audit]   (heavy; check memory admission first)";
+let parsed: ReturnType<typeof parseBuildArgs>;
+try {
+  parsed = parseBuildArgs(process.argv.slice(2), path.join(here, "..", "out"));
+} catch (e) {
+  console.error(`${(e as Error).message}\n${USAGE}`);
+  process.exit(2);
+}
+if (!parsed.run) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
+const MIN = 60_000;
+const CLONE_TIMEOUT = 5 * MIN;
+const INSTALL_TIMEOUT = 15 * MIN;
+const BUILD_TIMEOUT = 15 * MIN;
+const AUDIT_TIMEOUT = 5 * MIN;
+const EMITTED_EXT = new Set([".js", ".mjs", ".cjs", ".wasm", ".map", ".json", ".html", ".css"]);
+
+const out = parsed.out;
+const scratch = parsed.scratch ?? fs.mkdtempSync(path.join(os.tmpdir(), "pyright-browser-"));
+const src = path.join(scratch, "pyright");
+
+function run(cmd: string, args: string[], cwd: string, timeout: number): SpawnSyncReturns<string> {
+  console.log(`$ ${cmd} ${args.join(" ")}   (cwd ${cwd}, timeout ${timeout / 1000}s)`);
+  return spawnSync(cmd, args, {
+    cwd,
+    timeout,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      PATH: process.env.PATH ?? "",
+      HOME: scratch,
+      CI: "1",
+      GIT_TERMINAL_PROMPT: "0",
+      npm_config_audit: "false",
+      npm_config_fund: "false",
+      npm_config_update_notifier: "false",
+    },
+  });
+}
+
+function must(r: SpawnSyncReturns<string>, what: string): string {
+  if (r.error || r.status !== 0) {
+    process.stderr.write(`${r.stdout ?? ""}${r.stderr ?? ""}`);
+    throw new Error(`${what} failed (status ${r.status}, signal ${r.signal}, ${r.error?.message ?? "no spawn error"})`);
+  }
+  return r.stdout.trim();
+}
+
+function listTree(dir: string): Map<string, number> {
+  const m = new Map<string, number>();
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".git") continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) m.set(p, fs.statSync(p).mtimeMs);
+    }
+  };
+  walk(dir);
+  return m;
+}
+
+fs.mkdirSync(scratch, { recursive: true });
+console.log(`scratch ${scratch}\nout ${out}`);
+
+must(
+  run(
+    "git",
+    ["clone", "--depth", "1", "--branch", PYRIGHT_TAG, "--single-branch", PYRIGHT_REPO, src],
+    scratch,
+    CLONE_TIMEOUT,
+  ),
+  "git clone",
+);
+assertPinnedCommit(must(run("git", ["rev-parse", "HEAD"], src, 30_000), "git rev-parse"));
+console.log(`commit verified ${PYRIGHT_COMMIT}`);
+
+const pkgDir = path.join(src, "packages", "pyright");
+const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8")) as {
+  scripts?: Record<string, string>;
+};
+if (!pkg.scripts?.["build:browser"])
+  throw new Error("refusing: packages/pyright has no build:browser script at the pinned commit");
+if (!fs.existsSync(path.join(src, "package-lock.json"))) throw new Error("refusing: no package-lock.json for npm ci");
+
+must(run("npm", ["ci", "--ignore-scripts"], src, INSTALL_TIMEOUT), "npm ci");
+let audit: unknown = "NOT_RUN (pass --audit)";
+if (parsed.audit) {
+  const a = run("npm", ["audit", "--json"], src, AUDIT_TIMEOUT); // exits 1 when vulnerabilities exist; keep the JSON
+  try {
+    audit = JSON.parse(a.stdout);
+  } catch {
+    audit = `FAILED: ${a.error?.message ?? a.stderr.slice(0, 500)}`;
+  }
+}
+
+const before = listTree(pkgDir);
+const t0 = Date.now();
+must(run("npm", ["run", "build:browser"], pkgDir, BUILD_TIMEOUT), "npm run build:browser");
+const buildMs = Date.now() - t0;
+const emitted = [...listTree(pkgDir)]
+  .filter(([p, mtime]) => before.get(p) !== mtime && EMITTED_EXT.has(path.extname(p)))
+  .map(([p]) => p);
+if (emitted.length === 0) throw new Error("build produced no new or changed files under packages/pyright");
+
+fs.rmSync(out, { recursive: true, force: true });
+const bundle = path.join(out, "bundle");
+for (const p of emitted) {
+  const dest = path.join(bundle, path.relative(pkgDir, p));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(p, dest);
+}
+const rels = emitted.map((p) => path.relative(pkgDir, p).split(path.sep).join("/"));
+const lock = buildManifest(src, ["package-lock.json"], { builtAt: "", node: "", tools: {} }).files[0];
+const tools = {
+  npm: must(run("npm", ["--version"], src, 30_000), "npm --version"),
+  git: must(run("git", ["--version"], src, 30_000), "git --version"),
+  lockfileSha256: lock?.sha256 ?? "",
+};
+const manifest = {
+  ...buildManifest(bundle, rels, { builtAt: new Date().toISOString(), node: process.version, tools }),
+  buildMs,
+};
+fs.writeFileSync(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+fs.writeFileSync(path.join(out, "npm-audit.json"), `${JSON.stringify(audit, null, 2)}\n`);
+console.log(
+  `wrote ${rels.length} file(s), raw ${manifest.totals.rawBytes} B, gz ${manifest.totals.gzBytes} B -> ${out}`,
+);
+console.log(`next: node src/inspect-cli.ts ${bundle} --json ${path.join(out, "inspect.json")}`);
