@@ -27,6 +27,7 @@ from math import exp, lgamma, log, log1p
 METRICS: tuple[str, ...] = ("definition_precision", "reference_precision", "reference_recall")
 DEFAULT_TARGETS: Mapping[str, float] = {"definition_precision": 0.99, "reference_precision": 0.99, "reference_recall": 0.95}
 
+STRESS_ICC = 0.3  # sensitivity ICC a PASS must also survive
 METHOD_EXACT = "exact CP, independent"
 METHOD_CP_EFFECTIVE = "CP on effective n, approximate"
 METHOD_BOOTSTRAP = "cluster bootstrap, approximate"
@@ -345,6 +346,7 @@ class _Prepared:
     n_symbols: int
     n_repos: int
     deff: float
+    deff_stress: float
     clustered: bool
     sym_reps: list[float]
     repo_reps: list[float]
@@ -376,18 +378,22 @@ def _prepare(
     num = sum(u for u, _ in sym_units)
     den = sum(d for _, d in sym_units)
     live_symbols = [d for _, d in sym_units if d > 0]
-    mean_size = den / len(live_symbols) if live_symbols else 1.0
-    deff = max(linearised_deff(sym_units), linearised_deff(repo_units), kish_deff(max(mean_size, 1.0), icc_symbol))
+    # Size-weighted mean cluster size (sum m^2 / sum m): the Kish factor for unequal clusters; the plain mean understates it.
+    size_weighted = sum(d * d for d in live_symbols) / den if den else 1.0
+    measured = max(linearised_deff(sym_units), linearised_deff(repo_units))
+    deff = max(measured, kish_deff(max(size_weighted, 1.0), icc_symbol))
+    deff_stress = max(measured, kish_deff(max(size_weighted, 1.0), max(icc_symbol, STRESS_ICC)))
     clustered = any(d > 1 for _, d in sym_units) or any(d > 1 for _, d in repo_units)
     if not clustered:
-        deff = 1.0
+        deff = deff_stress = 1.0
     blockers: list[str] = []
     if unassessable is not None:
         blockers.append(unassessable)
-    if len(outcomes) < min_symbols:
-        blockers.append(f"fewer than {min_symbols} main-sample symbols ({len(outcomes)}): indicative only")
-    if len(repo_totals) < min_repos:
-        blockers.append(f"fewer than {min_repos} repositories ({len(repo_totals)}): indicative only")
+    live_repos = sum(1 for _, d in repo_units if d > 0)
+    if len(live_symbols) < min_symbols:
+        blockers.append(f"fewer than {min_symbols} main-sample symbols with trials ({len(live_symbols)}): indicative only")
+    if live_repos < min_repos:
+        blockers.append(f"fewer than {min_repos} repositories with trials ({live_repos}): indicative only")
     if den == 0:
         blockers.append("no trials for this metric")
     caveats: list[str] = []
@@ -403,7 +409,7 @@ def _prepare(
         sym_reps, repo_reps = [], []
     coverage, abstention = _coverage(outcomes, metric)
     return _Prepared(
-        key, target, num, den, len(outcomes), len(repo_totals), deff, clustered, sym_reps, repo_reps, coverage, abstention,
+        key, target, num, den, len(live_symbols), live_repos, deff, deff_stress, clustered, sym_reps, repo_reps, coverage, abstention,
         tuple(blockers), tuple(caveats),
     )  # fmt: skip
 
@@ -419,12 +425,12 @@ def _pvalue(p: _Prepared) -> float:
     return max(cp_pvalue(s_eff, n_eff, p.target), bootstrap_pvalue(p.sym_reps, p.target), bootstrap_pvalue(p.repo_reps, p.target))
 
 
-def _bound(p: _Prepared, alpha: float) -> float:
+def _bound(p: _Prepared, alpha: float, deff: float | None = None) -> float:
     if p.den == 0:
         return 0.0
     if not p.clustered:
         return cp_lower(p.num, p.den, alpha)
-    s_eff, n_eff = effective_counts(p.num, p.den, p.deff)
+    s_eff, n_eff = effective_counts(p.num, p.den, p.deff if deff is None else deff)
     cp = cp_lower(s_eff, n_eff, alpha) if n_eff > 0 else 0.0
     if not p.sym_reps:
         return cp
@@ -471,17 +477,27 @@ def evaluate(
     alphas = holm_step_alphas(pvalues, alpha)
     results: dict[str, MetricResult] = {}
     for p, pv, a in zip(prepared, pvalues, alphas, strict=True):
-        lower = _bound(p, a)
+        # The PASS must also hold with the structural intra-symbol correlation raised to STRESS_ICC: at zero or few errors the
+        # nominal ICC is the only guard against clustered errors (independent review of A11), and it has no empirical basis.
+        lower = min(_bound(p, a), _bound(p, a, p.deff_stress))
         passed = not p.blockers and lower >= p.target
+        simultaneous = _bound(p, alpha / len(prepared))
         if not p.clustered and p.den > 0:
             method = require_honest_label(METHOD_EXACT, clustered=False)
         else:
             method = require_honest_label(METHOD_COMBINED if p.sym_reps else METHOD_CP_EFFECTIVE, clustered=True)
         point = p.num / p.den if p.den else 0.0
+        metric_name = p.key.split(":")[1]
+        among = " among answered queries" if metric_name != "reference_recall" else ""
+        basis = (
+            "exact for independent data" if method == METHOD_EXACT
+            else f"approximate, site-weighted, conditional on the structural ICC and on these repositories (also holds at ICC {STRESS_ICC})"
+        )  # fmt: skip
         claim = (
-            f"{p.key.split(':')[1]} >= {p.target:.4g} at Holm-adjusted FWER {alpha}"
+            f"{metric_name} >= {p.target:.4g}{among} at Holm-adjusted FWER {alpha} ({basis})"
             if passed
-            else f"{p.key.split(':')[1]} >= {lower:.4f} at Holm-step alpha {a:.4g} (target {p.target:.4g} NOT_VERIFIED)"
+            else f"{metric_name} >= {lower:.4f}{among} at Holm-step alpha {a:.4g}, "
+            f"{simultaneous:.4f} at Bonferroni alpha {alpha / len(prepared):.4g} ({basis}); target {p.target:.4g} NOT_VERIFIED"
         )
         results[p.key] = MetricResult(
             key=p.key, point=point, lower_bound=lower, target=p.target, alpha_used=a, method=method,
