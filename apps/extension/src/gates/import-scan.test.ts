@@ -138,6 +138,79 @@ describe("linear time on hostile input (a quadratic or exponential scan would ta
   });
 });
 
+describe("Unicode whitespace and line terminators are word boundaries around import and export", () => {
+  // ECMAScript WhiteSpace (TAB VT FF SP NBSP ZWNBSP + every Zs) and LineTerminator code points.
+  const zs = [0x00a0, 0x1680, ...Array.from({ length: 11 }, (_v, i) => 0x2000 + i), 0x202f, 0x205f, 0x3000];
+  const spaces = [0x09, 0x0b, 0x0c, 0x20, ...zs, 0xfeff].map((c) => String.fromCodePoint(c));
+  const terminators = [0x0a, 0x0d, 0x2028, 0x2029].map((c) => String.fromCodePoint(c));
+  const label = (ch: string) => `U+${ch.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}`;
+  const all = [...spaces, ...terminators];
+
+  it.each(all.map((c) => [label(c), c] as const))("dynamic import() around %s is flagged everywhere", (_n, ch) => {
+    for (const src of [
+      `import${ch}(u)`,
+      `${ch}import(u)`,
+      `x${ch}import(u)`,
+      `;${ch}import(u)`,
+      `x${ch}import${ch}(u)`,
+    ]) {
+      expect(counts(src).dynamic, JSON.stringify(src)).toBe(1);
+      expect(contentImportProblems(src).join(), JSON.stringify(src)).toContain(
+        "other than the lazy chunk getURL import",
+      );
+      expect(lintChunk(src).join(), JSON.stringify(src)).toContain("must not contain import()");
+    }
+  });
+  it.each(all.map((c) => [label(c), c] as const))("the legit lazy load around %s still counts once", (_n, ch) => {
+    const src = `x=${ch}import${ch}(Ne.runtime.getURL("/lazy.js"))${ch}`;
+    expect(lazyImportCount(src)).toBe(1);
+    expect(contentImportProblems(src)).toEqual([]);
+  });
+  it.each(all.map((c) => [label(c), c] as const))("static import around %s is flagged", (_n, ch) => {
+    for (const src of [
+      `import${ch}x from'./a'`,
+      `;${ch}import x from'./a'`,
+      `import${ch}{a}from'./a'`,
+      `import${ch}*as a from'./a'`,
+    ]) {
+      expect(counts(src).static, JSON.stringify(src)).toBe(1);
+      expect(contentImportProblems(src).join(), JSON.stringify(src)).toContain("static import");
+      expect(lintChunk(src).join(), JSON.stringify(src)).toContain("static import");
+    }
+  });
+  it.each(terminators.map((c) => [label(c), c] as const))("a line terminator %s starts a statement", (_n, lt) => {
+    const src = `x=1${lt}import x from'./a'`;
+    expect(counts(src).static).toBe(1);
+    expect(lintChunk(src).join()).toContain("static import");
+  });
+  it("non-ASCII letters still make a longer identifier, so they are not imports", () => {
+    for (const src of ["éimport(u)", "importé(u)", "x.import(u)"])
+      expect(counts(src), src).toEqual(dynamic: 0, static: 0 );
+  });
+  it.each(all.map((c) => [label(c), c] as const))(
+    "export and re-export around %s is rejected in the chunk",
+    (_n, ch) => {
+      for (const src of [
+        `export${ch}*from'./a'`,
+        `export${ch}{a}from'./a'`,
+        `;${ch}export${ch}*as x from'./a'`,
+        `export${ch}const a=1`,
+      ]) {
+        expect(scanImports(src).exports.length, JSON.stringify(src)).toBe(1);
+        expect(lintChunk(src).join(), JSON.stringify(src)).toContain("export or re-export");
+      }
+    },
+  );
+  it("export is ignored as a property, a longer word or prose", () => {
+    for (const src of ["x.export(1)", "module.exports=1", "var m='please export a file'", "exported=1", "export"])
+      expect(scanImports(src).exports, src).toEqual([]);
+  });
+  it("re-exports with comments between the words are rejected", () => {
+    for (const src of ["export/*c*/*from'./a'", "a;export//c\n{a}from'./a'", "export<!--c\n*from'./a'"])
+      expect(lintChunk(src).join(), src).toContain("export or re-export");
+  });
+});
+
 describe("urlsIn", () => {
   it("finds URLs, with a bounded scheme walk", () => {
     expect(urlsIn("a=\"https://x.test/p?q=1\";b='wss://y.test'")).toEqual(["https://x.test/p?q=1", "wss://y.test"]);
