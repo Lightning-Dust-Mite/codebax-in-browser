@@ -18,6 +18,9 @@ import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PAT
 import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
 import { planProjects } from "./projects";
 
+/** Most programs (one per config with owned files, plus the inferred one) one snapshot may build. */
+export const MAX_PROGRAMS = 200;
+
 export type CancellationToken = { isCancellationRequested(): boolean };
 
 export type IndexOptions = {
@@ -28,8 +31,17 @@ export type IndexOptions = {
   inferredLib?: readonly string[];
 };
 
-export type FileSkip = PathSkip | "not-utf8" | "not-in-program" | "shard-invalid";
-export type AbstainReason = "unresolved-module" | "no-symbol" | "no-declaration" | "path-table-full";
+export type FileSkip =
+  | PathSkip
+  | "not-utf8"
+  | "not-in-program"
+  | "shard-invalid"
+  | "too-large"
+  | "parse-error"
+  | "checker-error"
+  | "program-error"
+  | "program-limit";
+export type AbstainReason = "unresolved-alias" | "no-symbol" | "no-declaration" | "path-table-full";
 
 export type IndexCoverage = {
   files: { indexed: number; skipped: number; skippedByReason: Partial<Record<FileSkip, number>>; inferred: number };
@@ -45,6 +57,8 @@ export type IndexCoverage = {
   /** Module specifiers (import/export/require/dynamic import) the compiler could not resolve, by kind. */
   unresolvedSpecifiers: { package: number; relative: number; paths: number };
   configs: { path: string; kind: "tsconfig" | "jsconfig"; partial: boolean; partialReasons: string[]; files: number }[];
+  /** Bounds that were hit: configs not parsed, programs not built (limit) or that threw (failed). */
+  limits: { configsDropped: number; programsDropped: number; programsFailed: number };
   missingLibs: string[];
   cancelled: boolean;
 };
@@ -108,7 +122,7 @@ function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.Priva
   if (symbol.flags & ts.SymbolFlags.Alias) {
     const target = checker.getAliasedSymbol(symbol);
     if (target.declarations === undefined || target.declarations.length === 0)
-      return { kind: "abstain", reason: "unresolved-module" };
+      return { kind: "abstain", reason: "unresolved-alias" };
     symbol = target;
   }
   const decls = symbol.declarations;
@@ -269,7 +283,12 @@ function indexFile(
  * the same snapshot and libs give byte-identical shards. Synchronous: cancellation is cooperative at file granularity.
  */
 export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): IndexOutcome {
-  const vfs = createSnapshotVfs(files, options.libFiles);
+  let cancelled = false;
+  const cancel = (): boolean => {
+    if (options.cancel?.isCancellationRequested()) cancelled = true;
+    return cancelled;
+  };
+  const vfs = createSnapshotVfs(files, options.libFiles, cancel);
   const plan = planProjects(vfs, options.inferredLib);
   const c: Counters = {
     indexed: 0,
@@ -288,10 +307,10 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     else list.push(file);
   }
   const shards = new Map<string, Uint8Array>();
-  let cancelled = false;
-  const cancel = (): boolean => {
-    if (options.cancel?.isCancellationRequested()) cancelled = true;
-    return cancelled;
+  let programsDropped = 0;
+  let programsFailed = 0;
+  const skip = (r: FileSkip, n = 1): void => {
+    c.skipped[r] = (c.skipped[r] ?? 0) + n;
   };
 
   const groups: { rootNames: string[]; options: ts.CompilerOptions; owned: string[] }[] = [];
@@ -306,19 +325,45 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       owned: plan.inferred,
     });
 
-  outer: for (const g of groups) {
+  outer: for (const [gi, g] of groups.entries()) {
     if (cancel()) break;
-    const program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
+    if (gi >= MAX_PROGRAMS) {
+      programsDropped++;
+      skip("program-limit", g.owned.length);
+      continue;
+    }
+    let program: ts.Program;
+    try {
+      program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
+    } catch {
+      programsFailed++;
+      skip("program-error", g.owned.length);
+      continue;
+    }
     const checker = program.getTypeChecker();
+    const refused = vfs.refused();
     for (const key of g.owned) {
       if (cancel()) break outer;
       const sf = program.getSourceFile(`/${key}`);
       if (sf === undefined) {
-        const reason: FileSkip = vfs.readText(key) === undefined ? "not-utf8" : "not-in-program";
-        c.skipped[reason] = (c.skipped[reason] ?? 0) + 1;
+        skip(
+          refused.tooLarge.has(key)
+            ? "too-large"
+            : refused.parseError.has(key)
+              ? "parse-error"
+              : vfs.readText(key) === undefined
+                ? "not-utf8"
+                : "not-in-program",
+        );
         continue;
       }
-      const bytes = indexFile(checker, sf, key, g.options, c);
+      let bytes: Uint8Array | null;
+      try {
+        bytes = indexFile(checker, sf, key, g.options, c);
+      } catch {
+        skip("checker-error");
+        continue;
+      }
       if (bytes !== null) shards.set(key, bytes);
     }
   }
@@ -343,6 +388,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       partialReasons: p.partialReasons,
       files: ownedBy.get(p.path)?.length ?? 0,
     })),
+    limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed },
     missingLibs: vfs.missingLibs(),
     cancelled,
   };
