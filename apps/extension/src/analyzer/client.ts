@@ -28,6 +28,7 @@ export type ClientUnavailableReason =
   | "send-failed"
   | "offscreen-error"
   | "conflicting-request"
+  | "busy"
   | "protocol-error";
 
 export type ClientVerdict =
@@ -50,6 +51,9 @@ export type ClientOptions = {
   newId?: () => string;
   onProgress?: (key: SnapshotKey, phase: ProgressPhase) => void;
 };
+
+/** Concurrent analyze jobs per client (active-peak footprint: one request and one reply, each at most LIMITS.maxTotalBytes). */
+export const MAX_IN_FLIGHT = 1;
 
 export const DEFAULTS = { timeoutMs: 120_000, cancelAckMs: 250, releaseMs: 30_000, finishedMemory: 1024 } as const;
 
@@ -227,6 +231,9 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
           sameFiles(existing.files, input.files);
         return same ? existing.promise : Promise.resolve(unavailable("conflicting-request"));
       }
+      // One analyze in flight (or still being cancelled) per client: each can hold up to 64 MiB in both contexts, so a second
+      // key is refused with `busy` rather than queued (the caller retries). The same key still shares the first job above.
+      if (byId.size + cancelling.size >= MAX_IN_FLIGHT) return Promise.resolve(unavailable("busy"));
       const id = newId();
       // The id is ours: a malformed, reused or still-pending id would let a stale reply be taken for a fresh one.
       if (!LIMITS.idPattern.test(id) || byId.has(id) || finished.has(id) || cancelling.has(id))
