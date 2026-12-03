@@ -146,10 +146,10 @@ Date: 2026-12-03. Label: Implemented evidence from the hosted `pyright-overlay-b
 | Inspector with `--manifest` (stdlib module as data) | 0 blocking, 2 needs-replacement (`timer-variable`), 5 needs-review (`unicode-escape`), 1 benign (`Function("return this")`); all in `codebaxEngine.js` |
 | Forbidden-pattern scan, 11 patterns, engine bundle | 0 hits each (`importScripts`, `XMLHttpRequest`, `fetch(`, `WebSocket`, `EventSource`, `sendBeacon`, `eval(`, `new Function`, `import(`, `WebAssembly`, `blob:`) |
 | `SharedArrayBuffer`, `Atomics` in the engine bundle | 6 and 2, the same as before the language-service providers were added |
-| Node smoke against this bundle | NOT_RUN (needs the macOS sandbox profile; `PINNED_SHA256` in `node-smoke.ts` now names these hashes) |
+| Node smoke against this bundle | PASS in hosted CI under the Linux hosted-CI containment, same hashes (see `OVERLAY-HOSTED-SMOKE.md`, run 47131192522); macOS sandbox-exec run NOT_RUN |
 
 The engine bundle grew by 33,556 bytes raw for `DefinitionProvider`, `ReferencesProvider` and the path module. No local Mac build was compared, so whether it is byte-identical to the CI build is NOT_VERIFIED.
 
-Test status of the new API, stated narrowly: the engine's navigation calls have NO behavioural test in this repository. What exists is the pure `paths.ts` module (unit and mutation tests) and source-text checks on `codebaxEngine.ts` (the calls are present, no numeric enums, `CancellationToken.None` at exactly seven sites). Behaviour through Pyright is NOT_RUN until the isolated smoke runs.
+Test status of the new API, stated narrowly: the engine's navigation calls have NO behavioural test in this repository. What exists is the pure `paths.ts` module (unit and mutation tests) and source-text checks on `codebaxEngine.ts` (the calls are present, no numeric enums, `CancellationToken.None` at exactly seven sites). Behaviour through Pyright is covered by 36 cases that run only inside the contained smoke child (`OVERLAY-HOSTED-SMOKE.md`), not by this repository's unit tests.
 
-Recorded risks for the product adapter and the scorer, both unverified: `references()` asks Pyright with `includeDeclaration = false` (the declaration site is excluded; the scorer's expectation for the definition site is NOT_VERIFIED), and the smoke maps a position Pyright cannot search (`found: false`) to `null` while a found symbol with zero usages is `[]`; how `score.py` treats `null` against `[]` is NOT_VERIFIED.
+Recorded risks for the product adapter and the scorer, now resolved (decisions and evidence in `OVERLAY-HOSTED-SMOKE.md`): `includeDeclaration = false` is neutral to the scorer, and `null` (could not search) against `[]` (searched, none) differ only in `ref_missing_symbols`.

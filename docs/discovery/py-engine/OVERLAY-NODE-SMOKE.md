@@ -217,7 +217,8 @@ keep only paths that are keys of the snapshot it supplied.
 
 - DONE (CIB-75): `analyze()` lists only snapshot files, path classification is the pure `overlay/paths.ts` with a rejection table, mutation tests and a parity test against the extension's `isSafePath`. Not yet shown against a built bundle in this smoke: the harness now asserts it, and the smoke is NOT_RUN for the CI-built bundle.
 - DONE (CIB-75): the overlay exports `definitions`, `references` and `occurrences`; the harness calls them instead of walking `Program` with release-specific constants. The 29/1/6 figure above is the OLD harness adapter and is not comparable until the smoke is re-run.
-- FOLLOW-UP: re-run this smoke under sandbox-exec and `--permission` once the heavy lane admits, and compare definitions parity with 29/1/6 and the new references result.
+- DONE in hosted CI (CIB-75, `OVERLAY-HOSTED-SMOKE.md`): the smoke re-ran on the CI-built bundle under Linux hosted containment: definitions 29/1/6 (same numbers, not strictly comparable), references tp 28 fp 0 fn 1.
+- FOLLOW-UP: re-run this smoke under macOS sandbox-exec and `--permission` once the heavy lane admits; the child and parent changed since the last Mac run (NOT_RUN).
 
 ## Reproducing
 

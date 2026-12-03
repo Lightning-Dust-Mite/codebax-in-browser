@@ -31,3 +31,7 @@ Workflow: `.github/workflows/pyright-overlay-build.yml`. Triggers: pull requests
 - Reproducibility is same runner image, same day, two builds. Cross-host and cross-image reproducibility is NOT_VERIFIED. The pnpm binary fetched through corepack is not hash-verified (the tag's `packageManager` has no integrity suffix).
 - Forbidden-pattern counts are substring counts on minified code and cannot see computed or aliased access. The inspector is heuristic, not a security proof. Neither replaces a runtime negative test.
 - Hosted CI evidence does NOT replace the required real-browser or real-device measurements.
+
+## Smoke job (CIB-75)
+
+The `smoke` job runs after `build` in a fresh VM: it downloads the `pyright-overlay-build` artifact (untrusted data), checks the two bundle files against the hashes the build job computed, the manifest and `PINNED_SHA256`, then runs `tools/pyright-browser/src/node-smoke.ts --containment hosted-linux-ci`. Permissions are `contents: read`; no secrets; actions pinned by SHA; 15 minutes. The Linux containment (empty network namespace, uid 65534, `node --permission`, probes with controls) and its limits are in `docs/discovery/py-engine/OVERLAY-HOSTED-SMOKE.md`; the VM remains the boundary. The check is path-filtered like the rest of the workflow and is not a required check (main has no branch protection); if it ever becomes required it needs a no-op companion for unfiltered PRs. The result artifact `pyright-overlay-smoke` is kept 7 days.
