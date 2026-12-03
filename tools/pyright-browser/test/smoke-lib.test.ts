@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   assembleResults,
   buildQueries,
+  buildReferenceQueries,
   EXPECTED_PROBES,
   failedProbes,
   type LabelSymbol,
@@ -51,6 +52,21 @@ describe("buildQueries and assembleResults", () => {
   it("assembles score.py results with null for unanswered positions and no references", () => {
     const r = assembleResults([sym()], files, { "py/a.py:1:0": "py/a.py:1:0" });
     expect(r).toEqual({ s: { definitions: { "py/a.py:1:0": "py/a.py:1:0", "py/a.py:1:17": null }, references: null } });
+  });
+});
+
+describe("references in the scorer results", () => {
+  it("starts one find-usages query per symbol at its definition site", () => {
+    const q = buildReferenceQueries(
+      [sym(), sym({ id: "t", def: { file: "py/a.py", line: 2, token: "Api", nth: 0 } })],
+      files,
+    );
+    expect(q.map((x) => `${x.id}:${x.at.file}:${x.at.line}:${x.col}`)).toEqual(["s:py/a.py:1:0", "t:py/a.py:2:14"]);
+  });
+  it("passes a symbol's references through, null for a symbol without an answer", () => {
+    const r = assembleResults([sym(), sym({ id: "t" })], files, {}, { s: ["py/a.py:1:17"] });
+    expect(r.s?.references).toEqual(["py/a.py:1:17"]);
+    expect(r.t?.references).toBeNull();
   });
 });
 

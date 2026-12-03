@@ -936,6 +936,24 @@ describe("identity binding to the bundled bytes (typescriptSourceReport)", () =>
       ).toBe(true);
       expect(bindBundledCompiler(report, "chunks/o.js").problems.join("\n")).toContain("compiler-like modules");
     });
+    it("refuses the binding when the same module id was loaded with two different sources", () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "codebax-report-"));
+      try {
+        const id = "/r/node_modules/typescript/lib/typescript.js";
+        const plugin = typescriptSourceReportPlugin();
+        plugin.configResolved({ root });
+        plugin.transform(compilerSource, id);
+        plugin.transform(`${compilerSource}\n//other`, id);
+        plugin.generateBundle({}, { "chunks/c.js": { type: "chunk", moduleIds: [id] } });
+        const report = JSON.parse(
+          fs.readFileSync(path.join(root, ".output-report", "typescript-sources.json"), "utf8"),
+        ) as SourceReport;
+        expect(report.chunks["chunks/c.js"]?.conflicts).toEqual([id]);
+        expect(bindBundledCompiler(report, "chunks/c.js").problems.join("\n")).toContain("different sources");
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
     it("records a changed compiler byte as a different hash that does not equal the pin", () => {
       const report = run([[tsId, `${compilerSource}\n//x`]], [tsId]);
       expect(bindBundledCompiler(report, "chunks/o.js").sourceSha256).not.toBe(TYPESCRIPT_PIN.librarySha256);
