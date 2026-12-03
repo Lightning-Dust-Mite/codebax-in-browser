@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { SCOPE_LIMITS } from "./scope.mjs";
-import { buildShardPayload, extractDefs, importedNames, selectAuxTokens, selectTokens, sha256, uniqueDefs, usageLines, validateTargets } from "./tokens.mjs";
+import { buildShardPayload, extractDefs, importedNames, rotateTokens, selectAuxTokens, selectTokens, sha256, uniqueDefs, usageLines, validateTargets } from "./tokens.mjs";
 
 const PY = [
   "import os",
@@ -145,4 +145,13 @@ test("selectAuxTokens picks a multi-candidate and a no-definition name, expectin
 test("scope_limits name the known threats to validity", () => {
   const text = SCOPE_LIMITS.join(" ");
   for (const needle of [/regex-built shard/, /circular/, /single-candidate/, /One machine/, /programmatic click/, /pointerdown/, /dependent/, /branch-name URLs/]) assert.match(text, needle);
+});
+
+test("rotateTokens makes the first (cold) token of successive visits cover every token exactly once per cycle", () => {
+  const toks = ["a", "b", "c", "d", "e"];
+  const firsts = [1, 2, 3, 4, 5].map((v) => rotateTokens(toks, v)[0]);
+  assert.deepEqual(firsts, toks);
+  assert.equal(rotateTokens(toks, 6)[0], "a");
+  assert.deepEqual(rotateTokens(toks, 3), ["c", "d", "e", "a", "b"]);
+  assert.deepEqual(toks, ["a", "b", "c", "d", "e"], "input not mutated");
 });

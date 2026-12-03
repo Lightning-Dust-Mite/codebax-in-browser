@@ -84,8 +84,9 @@ test("summarizeAllClicks counts failures as over the threshold, never survivorsh
   assert.equal(s.over_threshold_including_failed, 1);
   assert.equal(s.max, "FAILED");
   assert.equal(s.p95, 32, "nearest-rank P95 of 20 is the 19th value");
-  assert.equal(s.meets_p95_and_max, false);
-  assert.equal(summarizeAllClicks(Array(5).fill(0).map(() => mk())).meets_p95_and_max, true);
+  assert.equal(s.observation_only_all_within_threshold, false);
+  assert.equal(summarizeAllClicks(Array(5).fill(0).map(() => mk())).observation_only_all_within_threshold, true);
+  assert.equal("meets_p95_and_max" in s, false, "all_clicks is observation only, never a pass flag");
 });
 
 test("gate: any invalid headline click makes meets false even if valid clicks are fast", () => {
@@ -93,14 +94,14 @@ test("gate: any invalid headline click makes meets false even if valid clicks ar
   assert.equal(a.not_valid, 1);
   assert.equal(a.gate.cold_first_click_after_navigation.meets_p95_and_max, false);
   assert.match(a.gate.blockers[0], /1 headline click/);
-  assert.equal(a.all_clicks.meets_p95_and_max, false);
+  assert.equal(a.all_clicks.observation_only_all_within_threshold, false);
 });
 
 test("gate: cold n below the minimum is not decidable (null), at the minimum it decides", () => {
   assert.equal(analyzeClicks(coldRows(39)).gate.cold_first_click_after_navigation.meets_p95_and_max, null);
   assert.equal(analyzeClicks(coldRows(40)).gate.cold_first_click_after_navigation.meets_p95_and_max, true);
   assert.equal(analyzeClicks(coldRows(40, 101)).gate.cold_first_click_after_navigation.meets_p95_and_max, false);
-  assert.equal(analyzeClicks(coldRows(5), { minCold: 5 }).gate.cold_first_click_after_navigation.meets_p95_and_max, true);
+  assert.equal(analyzeClicks(coldRows(5), { minCold: 5, minDistinctPairs: 5 }).gate.cold_first_click_after_navigation.meets_p95_and_max, true);
 });
 
 test("gate: a warm repeat does not count as cold, and a slow warm click does not decide the cold gate", () => {
@@ -129,8 +130,36 @@ test("aux probe clicks stay out of the headline and out of not_valid", () => {
 });
 
 test("variant A cold-after-idle group is gated on clicks where the service worker woke", () => {
-  const a = analyzeClicks([...coldRows(40), ...Array.from({ length: 40 }, () => mk({ sw_woke: true, pointerdown_to_paint_ms: 250 }))]);
+  const a = analyzeClicks([...coldRows(40), ...Array.from({ length: 40 }, (_, i) => mk({ sw_woke: true, file_id: `f${i % 8}`, token: `t${i % 5}`, pointerdown_to_paint_ms: 250 }))]);
   assert.equal(a.gate.cold_after_sw_idle_variant_A.n, 40);
   assert.equal(a.gate.cold_after_sw_idle_variant_A.meets_p95_and_max, false);
   assert.equal(analyzeClicks(coldRows(40)).gate.cold_after_sw_idle_variant_A, null);
+});
+
+test("gate: cold samples on too few distinct (file,token) pairs are undecidable even at n=50", () => {
+  const same = Array.from({ length: 50 }, (_, i) => mk({ first_click_after_navigation: true, file_id: `f${i % 8}`, token: "t0" }));
+  const g = analyzeClicks(same).gate.cold_first_click_after_navigation;
+  assert.equal(g.n, 50);
+  assert.equal(g.distinct_file_token_pairs, 8);
+  assert.equal(g.meets_p95_and_max, null);
+  assert.ok(g.gate_blockers.some((b) => /distinct \(file,token\) pairs/.test(b)));
+  const spread = Array.from({ length: 50 }, (_, i) => mk({ first_click_after_navigation: true, file_id: `f${i % 10}`, token: `t${Math.floor(i / 10)}` }));
+  assert.equal(analyzeClicks(spread).gate.cold_first_click_after_navigation.meets_p95_and_max, true);
+});
+
+test("gate: fewer valid cold samples than planned is undecidable; lost navigations are failed samples", () => {
+  const rows = coldRows(40);
+  const g = analyzeClicks(rows, { plannedCold: 50 });
+  assert.equal(g.gate.cold_planned, 50);
+  assert.equal(g.gate.cold_first_click_after_navigation.meets_p95_and_max, null);
+  assert.ok(g.gate.blockers.length === 0 && g.gate.cold_first_click_after_navigation.gate_blockers.some((b) => /40 valid of 50 planned/.test(b)));
+  const lost = analyzeClicks([...rows, { case: "hard_nav", file_id: "f1", token: null, first_click_after_navigation: true, error: "navigation failed" }], { plannedCold: 41 });
+  assert.equal(lost.gate.cold_attempted, 41);
+  assert.equal(lost.gate.cold_first_click_after_navigation.meets_p95_and_max, false);
+});
+
+test("isValidMeasurement rejects negative, NaN and infinite timings", () => {
+  const base = { outcome: "ANSWERED", correct: true };
+  for (const v of [-1, Number.NaN, Number.POSITIVE_INFINITY, "5"]) assert.equal(isValidMeasurement({ ...base, pointerdown_to_paint_ms: v }), false);
+  assert.equal(isValidMeasurement({ ...base, pointerdown_to_paint_ms: 0 }), true);
 });
