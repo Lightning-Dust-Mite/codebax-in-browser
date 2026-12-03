@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildShardPayload, extractDefs, selectTokens, sha256, uniqueDefs, usageLines, validateTargets } from "./tokens.mjs";
+import { SCOPE_LIMITS } from "./scope.mjs";
+import { buildShardPayload, extractDefs, importedNames, selectAuxTokens, selectTokens, sha256, uniqueDefs, usageLines, validateTargets } from "./tokens.mjs";
 
 const PY = [
   "import os",
@@ -100,4 +101,48 @@ test("validateTargets rejects branch refs, short shas, cross-repo soft pairs and
   assert.match(errs, /soft pair blinker-base->ufo-url must share repo and sha/);
   assert.match(errs, /expect must be REFUSED/);
   assert.match(errs, /stale_sha must be a different/);
+});
+
+const AUX_PY = [
+  "import weakref",
+  "from collections import OrderedDict, deque as dq",
+  "class A:",
+  "    def process(self):",
+  "        return 1",
+  "class B:",
+  "    def process(self):",
+  "        return 2",
+  "",
+  "",
+  "",
+  "",
+  "def runner(x):",
+  "    return x.process() + weakref.ref(x)",
+  "def other(y):",
+  "    return OrderedDict()",
+].join("\n");
+
+test("importedNames parses python and typescript imports", () => {
+  assert.deepEqual([...importedNames("python", AUX_PY)].sort(), ["OrderedDict", "dq", "weakref"]);
+  const ts = 'import type { A, B as C } from "x";\nimport def, { d } from "y";\nconst z = 1;';
+  assert.deepEqual([...importedNames("typescript", ts)].sort(), ["A", "C", "d", "def"]);
+});
+
+test("selectAuxTokens picks a multi-candidate and a no-definition name, expecting MISS, deterministically", () => {
+  const args = { lang: "python", source: AUX_PY, sha: "e".repeat(40), path: "m.py" };
+  const a = selectAuxTokens(args);
+  assert.deepEqual(a, selectAuxTokens(args));
+  const multi = a.find((t) => t.aux === "aux_multi_candidate"), none = a.find((t) => t.aux === "aux_no_definition");
+  assert.equal(multi.word, "process");
+  assert.equal(multi.defLine, null);
+  assert.equal(multi.expect, "MISS");
+  assert.equal(multi.usageLine, 14);
+  assert.ok(["OrderedDict", "weakref"].includes(none.word));
+  assert.ok(AUX_PY.split("\n")[none.usageLine - 1].includes(none.word));
+  assert.ok(!AUX_PY.split("\n")[none.usageLine - 1].startsWith("import"));
+});
+
+test("scope_limits name the known threats to validity", () => {
+  const text = SCOPE_LIMITS.join(" ");
+  for (const needle of [/regex-built shard/, /circular/, /single-candidate/, /One machine/, /programmatic click/, /pointerdown/, /dependent/, /branch-name URLs/]) assert.match(text, needle);
 });
