@@ -16,8 +16,13 @@
 //   4. `typeshed-stdlib.js` is DATA: it must parse to exactly one statement `self.codebaxTypeshedStdlib = {"<path>": "<text>", ...}`
 //      with every value a string literal.
 //
-// LIMITS: a static check of one pinned artifact, not a sandbox or a proof. Aliasing through computed names or data flow is not
-// detected; the sha256 pin is what binds the verdict to these exact bytes.
+// LIMITS: a static check of one pinned artifact, not a sandbox or a proof. The scan folds only literal-built names (string and
+// template literals, `+`, String.fromCharCode, array join). It cannot see `"Wor".concat("ker")`, split/reverse/join, atob,
+// non-constant template substitutions, aliasing or any runtime-built name. The timer rule is shape-only (a non-literal first
+// argument is accepted as a function; member-form timers such as `self.setTimeout(x,0)` are not observed; pure constant string
+// timers are caught by `classify`). The unicode-escape rule inspects regex literals and string or no-substitution template
+// literals only, not template head/middle/tail parts (the bundle has two harmless escaped-backslash cases there). The sha256 pin is
+// the real control: any future lock update needs an actual byte review of the new artifact, not just a green scan.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
