@@ -1,0 +1,143 @@
+// Offscreen side of the analyzer protocol (CIB-27). Analyzer zone: it may use the analyzer but never the network layer, so snapshot
+// bytes arrive by message (or by a `resolveRef` port) and the compiler's lib files come from `getLibFiles`. Not wired into
+// entrypoints/offscreen/main.ts yet: bundling the compiler waits for the lazy lib-delivery decision (ADR-0009). Requests are
+// accepted only from the extension's own service worker, validated strictly, and each id is used at most once.
+
+import {
+  type AnalyzeRequestMsg,
+  type AnalyzerPort,
+  type FileEntry,
+  type MessageSender,
+  parseSwToOffscreen,
+  peekId,
+  senderIsServiceWorker,
+  type WireVerdict,
+  wrap,
+} from "../../analyzer/protocol";
+import { type AnalyzeRequest, type AnalyzeVerdict, analyze as analyzeSnapshot } from "./analyzerHost";
+import type { LibFiles, SnapshotBytes } from "./host";
+
+export type HandlerOptions = {
+  port: AnalyzerPort;
+  runtimeId: string;
+  /** URL of the service worker script: the only accepted sender. */
+  swUrl: string;
+  /** Compiler lib files, or null while they are not available (answered `libs-unavailable`, never an empty result). */
+  getLibFiles: () => LibFiles | null;
+  /** Resolve a `ref` file payload to bytes; null when the reference is unknown. */
+  resolveRef: (ref: string) => SnapshotBytes | null;
+  analyze?: (request: AnalyzeRequest) => AnalyzeVerdict;
+  /** Run the job off the message turn so a cancel that is already queued is seen first. Default: macrotask. */
+  schedule?: (run: () => void) => void;
+  onReject?: (reason: string) => void;
+};
+
+export const SEEN_MEMORY = 1024;
+
+export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }>): WireVerdict {
+  if (v.status === "unavailable") return { status: "unavailable", reason: v.reason };
+  const shards: FileEntry[] = [...v.shards].map(([path, bytes]) => ({ path, bytes }));
+  const coverage = { indexed: v.coverage.files.indexed, skipped: v.coverage.files.skipped };
+  return v.status === "complete"
+    ? { status: "complete", shards, coverage }
+    : { status: "partial", reasons: v.reasons, shards, coverage };
+}
+
+export function startOffscreenHandler(opts: HandlerOptions): () => void {
+  const run = opts.analyze ?? analyzeSnapshot;
+  const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
+  const active = new Map<string, { cancelled: boolean }>();
+  const seen = new Set<string>();
+  const send = (m: Parameters<typeof wrap>[0]): void => {
+    try {
+      opts.port.send(wrap(m)).catch(() => undefined);
+    } catch {
+      // A port that throws synchronously must not crash the handler; the client's timeout / forceRelease covers the lost reply.
+    }
+  };
+
+  function remember(id: string): void {
+    seen.add(id);
+    if (seen.size > SEEN_MEMORY) seen.delete(seen.values().next().value as string);
+  }
+
+  function execute(req: AnalyzeRequestMsg, state: { cancelled: boolean }): void {
+    const finish = (m: Parameters<typeof wrap>[0]): void => {
+      active.delete(req.id);
+      send(m);
+    };
+    if (state.cancelled) {
+      finish({ type: "cancel-ack", id: req.id });
+      return;
+    }
+    const files =
+      req.files.kind === "bytes"
+        ? new Map(req.files.entries.map((e) => [e.path, e.bytes]))
+        : opts.resolveRef(req.files.ref);
+    if (files === null) {
+      finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "files-unavailable" } });
+      return;
+    }
+    const libFiles = opts.getLibFiles();
+    if (libFiles === null) {
+      finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "libs-unavailable" } });
+      return;
+    }
+    send({ type: "progress", id: req.id, phase: "indexing" });
+    try {
+      const verdict = run({
+        language: req.language,
+        files,
+        inputComplete: req.inputComplete,
+        libFiles,
+        cancel: { isCancellationRequested: () => state.cancelled },
+      });
+      if (verdict.status === "cancelled" || state.cancelled) {
+        finish({ type: "cancel-ack", id: req.id });
+        return;
+      }
+      finish({ type: "result", id: req.id, verdict: toWireVerdict(verdict) });
+    } catch {
+      finish({ type: "error", id: req.id, code: "internal" });
+    }
+  }
+
+  function onMessage(message: unknown, sender: MessageSender): void {
+    if (!senderIsServiceWorker(sender, opts.runtimeId, opts.swUrl)) {
+      opts.onReject?.("sender");
+      return;
+    }
+    const parsed = parseSwToOffscreen(message);
+    if (!parsed.ok) {
+      const id = peekId(message);
+      // Answer a malformed request only when its id is unused: an error for a live id would kill the legitimate job.
+      if (id !== null && !active.has(id) && !seen.has(id)) {
+        remember(id);
+        send({ type: "error", id, code: "bad-request" });
+      }
+      opts.onReject?.(parsed.reason);
+      return;
+    }
+    const msg = parsed.value;
+    if (msg.type === "cancel") {
+      const state = active.get(msg.id);
+      if (state === undefined) {
+        opts.onReject?.("cancel-unknown");
+        return;
+      }
+      state.cancelled = true;
+      return;
+    }
+    if (active.has(msg.id) || seen.has(msg.id)) {
+      opts.onReject?.("id-reuse");
+      return;
+    }
+    remember(msg.id);
+    const state = { cancelled: false };
+    active.set(msg.id, state);
+    send({ type: "progress", id: msg.id, phase: "queued" });
+    schedule(() => execute(msg, state));
+  }
+
+  return opts.port.subscribe(onMessage);
+}
