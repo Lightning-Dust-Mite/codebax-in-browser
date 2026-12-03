@@ -56,6 +56,9 @@ jobs:
       - name: Native panel driver unit tests (offline, recorded text)
         run: node --test tools/panel-driver/*.test.mjs
 
+      - name: Lint exclusion manifest covers every unlinted JS/TS file
+        run: node --test tools/quality-gates/*.test.mjs
+
       - name: Campaign continuation tests (Python)
         run: |
           cd tools/campaign
