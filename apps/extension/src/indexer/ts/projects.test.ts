@@ -155,3 +155,79 @@ describe("spec bounds before TypeScript compiles them", () => {
     expect(p.configs).toEqual([]);
   });
 });
+
+describe("extends graph safety", () => {
+  const spaced = (n: number) => `${Array.from({ length: n }, (_, i) => `d${i}`).join("/**/")}/**/x.ts`;
+  it("checks base specs in RAW form: 5 adjacent ** in a base are refused even though the child form would collapse", () => {
+    const p = plan({
+      "base.json": JSON.stringify({ include: ["**/**/**/**/**/x.ts"] }),
+      "tsconfig.json": '{"extends":"./base.json"}',
+      "a.ts": "",
+    });
+    expect(p.configs[0]?.partialReasons).toContain("pattern-limit");
+    expect(p.inferred).toEqual(["a.ts"]);
+    expect(
+      plan({ "base.json": JSON.stringify({ exclude: [spaced(5)] }), "tsconfig.json": '{"extends":"./base.json"}' })
+        .configs[0]?.partialReasons,
+    ).toContain("pattern-limit");
+  });
+  it("accepts a base with bounded raw specs", () => {
+    const c = plan({
+      "base.json": '{"include":["**/*.ts"]}',
+      "tsconfig.json": '{"extends":"./base.json"}',
+      "a.ts": "",
+    }).configs[0];
+    expect(c?.partialReasons).toEqual([]);
+    expect(c?.rootNames).toEqual(["/a.ts"]);
+  });
+  it("resolves .. like a path normaliser and accepts a base found through it", () => {
+    const c = plan({
+      "base.json": '{"compilerOptions":{"strict":true}}',
+      "x/y/tsconfig.json": '{"extends":"../../base"}',
+      "x/y/a.ts": "",
+    }).configs[0];
+    expect(c?.partialReasons).toEqual([]);
+    expect(c?.options.strict).toBe(true);
+  });
+  it("refuses an extends that cannot be resolved inside the snapshot, climbs above the root, or is unparseable", () => {
+    for (const files of [
+      { "tsconfig.json": '{"extends":"./nope"}' },
+      { "tsconfig.json": '{"extends":"../../etc/x.json"}' },
+      { "d/tsconfig.json": '{"extends":"../../x.json"}', "x.json": "{}" },
+      { "base.json": "{ not json", "tsconfig.json": '{"extends":"./base.json"}' },
+    ]) {
+      const c = plan({ ...files, "a.ts": "" }).configs.at(-1);
+      expect(c?.partialReasons).toContain("extends-refused");
+      expect(c?.rootNames).toEqual([]);
+    }
+  });
+  it("walks a layered graph once per file (3^7 paths without the memo)", () => {
+    const sides = ["a", "b", "c"];
+    const files: Record<string, string> = {
+      "tsconfig.json": JSON.stringify({ extends: sides.map((x) => `./l0${x}`) }),
+      "a.ts": "",
+    };
+    for (let i = 0; i < 7; i++)
+      for (const side of sides)
+        files[`l${i}${side}.json`] = JSON.stringify(i === 6 ? {} : { extends: sides.map((x) => `./l${i + 1}${x}`) });
+    const t = performance.now();
+    const c = plan(files).configs[0];
+    expect(performance.now() - t).toBeLessThan(500);
+    expect(c?.partialReasons).toEqual([]);
+  });
+  it("refuses a too-long extends list and a graph with more than the node cap", () => {
+    const list = Array.from({ length: 9 }, (_, i) => `./b${i}.json`);
+    const files: Record<string, string> = { "tsconfig.json": JSON.stringify({ extends: list }), "a.ts": "" };
+    for (let i = 0; i < 9; i++) files[`b${i}.json`] = "{}";
+    expect(plan(files).configs[0]?.partialReasons).toContain("extends-refused");
+    const wide: Record<string, string> = {
+      "tsconfig.json": JSON.stringify({ extends: Array.from({ length: 8 }, (_, i) => `./m${i}.json`) }),
+      "a.ts": "",
+    };
+    for (let i = 0; i < 8; i++) {
+      wide[`m${i}.json`] = JSON.stringify({ extends: Array.from({ length: 8 }, (_, j) => `./m${i}_${j}.json`) });
+      for (let j = 0; j < 8; j++) wide[`m${i}_${j}.json`] = "{}";
+    }
+    expect(plan(wide).configs[0]?.partialReasons).toContain("extends-refused");
+  });
+});

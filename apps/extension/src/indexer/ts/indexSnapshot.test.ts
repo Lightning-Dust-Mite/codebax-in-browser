@@ -32,7 +32,7 @@ const SMALL_LIB = ["lib.es5.d.ts"] as const;
 
 function run(files: Record<string, string>, extra: Partial<IndexOptions> = {}) {
   const out = indexSnapshot(snapshotOf(files), { libFiles, inferredLib: SMALL_LIB, ...extra });
-  if (out.status !== "complete") throw new Error("cancelled");
+  if (out.status === "cancelled") throw new Error("cancelled");
   return {
     shards: out.shards,
     coverage: out.coverage,
@@ -260,7 +260,8 @@ describe("hostile configuration", () => {
     expect(cfg?.options.types).toEqual([]);
     expect(cfg?.options.typeRoots).toEqual([]);
     expect(cfg?.options.plugins).toBeUndefined();
-    expect(cfg?.rootNames).toEqual(["/src/a.ts"]);
+    expect(cfg?.partialReasons).toContain("extends-refused"); // the unresolvable extends refuses the config
+    expect(cfg?.rootNames).toEqual([]);
     expect(vfs.compilerHost.readFile("/etc/passwd")).toBeUndefined();
     expect(vfs.compilerHost.readFile("/etc/evil.json")).toBeUndefined();
     const report = vfs.accessReport();
