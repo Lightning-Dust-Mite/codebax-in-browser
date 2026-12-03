@@ -247,5 +247,31 @@ class Evaluate(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+class IndependentReviewFixes(unittest.TestCase):
+    def test_floors_count_only_units_with_trials(self) -> None:
+        live = _clean_sample(107, 1)
+        idle = [_outcome(f"q{i}", da=1) for i in range(7)]  # abstain-only repositories contribute no trials
+        r = cs.evaluate({"Python": live + idle}, resamples=200)["Python:definition_precision"]
+        self.assertEqual((r.n_symbols, r.n_repos), (107, 1))
+        self.assertEqual(r.verdict, cs.NOT_VERIFIED)
+        self.assertTrue(any("repositories with trials (1)" in c for c in r.caveats))
+
+    def test_unequal_clusters_use_the_size_weighted_kish_factor(self) -> None:
+        sample = [_outcome(f"r{i % 8}", tp=1, dc=1) for i in range(140)] + [_outcome(f"r{i % 8}", tp=40, dc=1) for i in range(10)]
+        r = cs.evaluate({"Python": sample}, resamples=200)["Python:reference_recall"]
+        self.assertGreater(r.deff, 1 + (29.0 - 1) * 0.1 - 1e-9)  # size-weighted mean 29.9, not the plain mean 3.6
+
+    def test_claim_names_its_approximate_basis_and_the_stress_bound(self) -> None:
+        r = cs.evaluate({"Python": _clean_sample(300, 8)}, resamples=200)["Python:definition_precision"]
+        for part in ("approximate", "site-weighted", "among answered", f"ICC {cs.STRESS_ICC}"):
+            self.assertIn(part, r.strongest_claim)
+
+    def test_a_pass_must_survive_the_stress_icc(self) -> None:
+        sample = _clean_sample(300, 8)
+        nominal = cs.evaluate({"Python": sample}, resamples=200, icc_symbol=0.1)["Python:reference_precision"]
+        stressed = cs.evaluate({"Python": sample}, resamples=200, icc_symbol=0.5)["Python:reference_precision"]
+        self.assertLessEqual(stressed.lower_bound, nominal.lower_bound)
+
+
 if __name__ == "__main__":
     unittest.main()
