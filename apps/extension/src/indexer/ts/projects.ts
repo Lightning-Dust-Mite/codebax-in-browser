@@ -149,12 +149,38 @@ export const MAX_EXTENDS_LIST = 8;
 export const MAX_CHAIN_NODES = 64;
 
 /** Shared across one planProjects run: the stop signal and the cache that makes TypeScript parse each base config once. */
-type Refusal = "pattern-limit" | "extends-refused";
+type Refusal = "pattern-limit" | "extends-refused" | "files-limit" | "config-bytes-limit";
+
+/** Total config text one plan may parse (root configs and bases): TypeScript's JSON parser runs at a few MB/s. */
+export const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
 type ChainContext = {
   vfs: SnapshotVfs;
   extendedConfigCache: Map<string, ts.ExtendedConfigCacheEntry>;
   shouldStop: (() => boolean) | undefined;
+  /** Parsed base configs by snapshot key, shared by the safety walk and the field inheritance; never mutated. */
+  parsed: Map<string, RawConfig | null>;
+  bytes: { parsed: number };
 };
+
+function overBytes(ctx: ChainContext): boolean {
+  return ctx.bytes.parsed > MAX_CONFIG_BYTES;
+}
+
+/** A base config as JSON, parsed once per plan: null if unreadable, malformed or the byte budget is spent. */
+function loadBase(ctx: ChainContext, file: string): RawConfig | null {
+  const known = ctx.parsed.get(file);
+  if (known !== undefined) return known;
+  const text = overBytes(ctx) ? undefined : ctx.vfs.readText(file);
+  let cfg: RawConfig | null = null;
+  if (text !== undefined) {
+    ctx.bytes.parsed += text.length;
+    const read = ts.parseConfigFileTextToJson(`/${file}`, text);
+    if (read.error === undefined && typeof read.config === "object" && read.config !== null)
+      cfg = read.config as RawConfig;
+  }
+  ctx.parsed.set(file, cfg);
+  return cfg;
+}
 
 /** Snapshot key of `spec` resolved against `dir` the way a path normaliser does (`..` pops); null if it climbs above the root. */
 function resolveInSnapshot(dir: string, spec: string): string | null {
@@ -213,13 +239,12 @@ function chainRefused(
     if (budget.seen.has(file)) return "extends-refused";
     budget.seen.add(file);
     if (++budget.nodes > MAX_CHAIN_NODES) return "extends-refused";
-    const text = ctx.vfs.readText(file);
-    const read = text === undefined ? undefined : ts.parseConfigFileTextToJson(`/${file}`, text);
-    const cfg: unknown = read === undefined || read.error !== undefined ? undefined : read.config;
+    const cfg = loadBase(ctx, file);
     let refused: Refusal | null = null;
-    if (typeof cfg !== "object" || cfg === null) refused = "extends-refused";
-    else if (!rawSpecsOk(cfg as RawConfig)) refused = "pattern-limit";
-    else refused = chainRefused(ctx, file, cfg as RawConfig, depth + 1, budget);
+    if (cfg === null) refused = overBytes(ctx) ? "config-bytes-limit" : "extends-refused";
+    else if (Array.isArray(cfg.files) && cfg.files.length > MAX_FILES_LIST) refused = "files-limit";
+    else if (!rawSpecsOk(cfg)) refused = "pattern-limit";
+    else refused = chainRefused(ctx, file, cfg, depth + 1, budget);
     if (refused !== null) return refused;
   }
   return null;
@@ -231,7 +256,29 @@ export const MAX_FILES_LIST = 50_000;
 /** Where TypeScript looks for sources: `.ts`-like always, JavaScript only with allowJs. JSON is never a root: it is not indexed. */
 const TS_EXTENSIONS = [".ts", ".tsx", ".d.ts", ".mts", ".cts", ".d.mts", ".d.cts"];
 const JS_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs"];
+/** Priority order inside each module-kind family: the earlier extension shadows the later ones of the same stem. */
+const EXTENSION_FAMILIES: readonly (readonly string[])[] = [
+  [".ts", ".tsx", ".d.ts", ".js", ".jsx"],
+  [".mts", ".d.mts", ".mjs"],
+  [".cts", ".d.cts", ".cjs"],
+];
 const DEFAULT_EXCLUDE = ["node_modules", "bower_components", "jspm_packages"];
+
+/** Like TypeScript, `f.ts` beats `f.d.ts`, and with allowJs `f.ts` beats `f.js`: a wildcard match is dropped if a higher-priority sibling exists. */
+function shadowed(vfs: SnapshotVfs, abs: string, exts: readonly string[]): boolean {
+  for (const family of EXTENSION_FAMILIES) {
+    const order = family.filter((e) => exts.includes(e));
+    const own = order.filter((e) => abs.endsWith(e)).sort((x, y) => y.length - x.length)[0];
+    if (own === undefined) continue;
+    const stem = abs.slice(1, abs.length - own.length);
+    for (const e of order) {
+      if (e === own) break;
+      if (vfs.has(`${stem}${e}`)) return true;
+    }
+    return false;
+  }
+  return false;
+}
 
 /** One inherited field (`files`, `include` or `exclude`) with the directory its specs are relative to (the config that defined it). */
 type Field = { specs: string[]; dir: string };
@@ -241,8 +288,8 @@ const stringsOf = (v: unknown): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
 
 /**
- * The files/include/exclude a config ends up with after `extends`, computed here so TypeScript never compiles a glob: the first
- * definition wins (own, then each extends entry in order), as in TypeScript's merge, and relative to the file that defined it.
+ * The files/include/exclude a config ends up with after `extends`, computed here so TypeScript never compiles a glob: the own
+ * definition wins, then the last extends entry that defines it, as in TypeScript's merge, and relative to the file that defined it.
  * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8).
  */
 function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number): Effective {
@@ -253,14 +300,13 @@ function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth:
   }
   const ext = json.extends;
   const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
-  for (const e of list) {
-    if (typeof e !== "string" || !isRelative(e) || depth >= MAX_EXTENDS_DEPTH) continue;
+  // TypeScript lets the LAST entry of an extends array win, so look from the end
+  for (const e of [...list].reverse()) {
+    if (typeof e !== "string" || !isRelative(e) || depth >= MAX_EXTENDS_DEPTH || ctx.shouldStop?.()) continue;
     const file = resolveExtends(ctx, key, e);
-    const text = file === undefined ? undefined : ctx.vfs.readText(file);
-    if (file === undefined || text === undefined) continue;
-    const read = ts.parseConfigFileTextToJson(`/${file}`, text);
-    if (read.error !== undefined || typeof read.config !== "object" || read.config === null) continue;
-    const eff = effectiveFields(ctx, file, read.config as RawConfig, depth + 1);
+    const base = file === undefined ? null : loadBase(ctx, file);
+    if (file === undefined || base === null) continue;
+    const eff = effectiveFields(ctx, file, base, depth + 1);
     for (const f of ["files", "include", "exclude"] as const) {
       const inherited = eff[f];
       if (out[f] === undefined && inherited !== undefined) out[f] = inherited;
@@ -299,12 +345,10 @@ function selectFiles(
   const include = eff.include ?? (eff.files === undefined ? { specs: ["**/*"], dir: dirOf(key) } : undefined);
   if (include !== undefined && include.specs.length > 0) {
     const exclude = eff.exclude ?? { specs: DEFAULT_EXCLUDE, dir: dirOf(key) };
-    const excluded = new Set(
-      exclude.specs.length > 0 ? vfs.parseHost.readDirectory(root(exclude.dir), exts, undefined, exclude.specs) : [],
-    );
+    const excluded = new Set(exclude.specs.length > 0 ? vfs.matchPrefix(root(exclude.dir), exts, exclude.specs) : []);
     for (const f of vfs.parseHost.readDirectory(root(include.dir), exts, undefined, include.specs)) {
       const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
-      if (!excluded.has(f) && !underOut) add(f);
+      if (!excluded.has(f) && !underOut && !shadowed(vfs, f, exts)) add(f);
     }
   }
   return names;
@@ -320,11 +364,12 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     project: { path: key, kind, options: sanitizeOptions({}), rootNames: [], partial: true, partialReasons: reasons },
     references: [],
   };
-  const text = vfs.readText(key);
+  const text = overBytes(ctx) ? undefined : vfs.readText(key);
   if (text === undefined) {
-    reasons.push("config-unreadable");
+    reasons.push(overBytes(ctx) ? "config-bytes-limit" : "config-unreadable");
     return empty;
   }
+  ctx.bytes.parsed += text.length;
   const abs = `/${key}`;
   const read = ts.parseConfigFileTextToJson(abs, text);
   if (read.error !== undefined || typeof read.config !== "object" || read.config === null) {
@@ -334,7 +379,7 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
   const json = read.config as RawConfig;
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
   const tooManyFiles = Array.isArray(json.files) && json.files.length > MAX_FILES_LIST;
-  const refusal: Refusal | "files-limit" | null = tooManyFiles
+  const refusal: Refusal | null = tooManyFiles
     ? "files-limit"
     : boundSpecs(json)
       ? chainRefused(ctx, key, json, 0, { nodes: 0, seen: new Set([key]) })
@@ -415,7 +460,13 @@ export function planProjects(
   const seen = new Set<string>();
   const projects = new Map<string, ConfigProject>();
   let configsDropped = 0;
-  const ctx: ChainContext = { vfs, extendedConfigCache: new Map(), shouldStop };
+  const ctx: ChainContext = {
+    vfs,
+    extendedConfigCache: new Map(),
+    shouldStop,
+    parsed: new Map(),
+    bytes: { parsed: 0 },
+  };
   for (let qi = 0; qi < queue.length; qi++) {
     const key = queue[qi] as string;
     if (seen.has(key)) continue;
