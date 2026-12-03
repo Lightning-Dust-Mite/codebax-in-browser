@@ -33,6 +33,7 @@
     "dual_background_safe_from": "121",
     "gecko_id_required_mv3": true,
     "data_collection_permissions_mandatory_amo_from": "2025-11-03",
-    "android_permissions_auto_granted": true
+    "android_permissions_auto_granted": true,
+    "offscreen_firefox": "Bugzilla 1807830 RESOLVED WONTFIX 2022-12-28 (cited via independent review; not re-fetched by author)"
   }
 }
