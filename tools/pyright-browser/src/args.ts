@@ -11,7 +11,7 @@ export interface BuildArgs {
 }
 
 // Resolves symlinks of the deepest existing ancestor so a link cannot point the recursive delete elsewhere.
-function realish(p: string): string {
+export function realish(p: string): string {
   const abs = path.resolve(p);
   const rest: string[] = [];
   let cur = abs;
@@ -24,7 +24,7 @@ function realish(p: string): string {
   return path.join(fs.realpathSync(cur), ...rest);
 }
 
-const within = (child: string, root: string): boolean => child === root || child.startsWith(root + path.sep);
+export const within = (child: string, root: string): boolean => child === root || child.startsWith(root + path.sep);
 
 /** Parses build.ts options; throws on unknown flags, missing or `--`-prefixed values, and unsafe --out/--scratch. */
 export function parseBuildArgs(argv: readonly string[], outRoot: string): BuildArgs {
