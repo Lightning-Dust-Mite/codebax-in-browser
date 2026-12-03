@@ -26,15 +26,15 @@ fallback = ty_wasm). Status words follow the standing contract: PASS, FAIL, BLOC
 ```mermaid
 flowchart LR
   subgraph OFF["Offscreen document (extension origin)"]
-    HOST["Analyzer host core\n(indexer/ts/analyzerHost.ts pattern)"]
+    HOST["Analyzer host core<br/>(indexer/ts/analyzerHost.ts pattern)"]
     subgraph WRK["Analyzer worker (no network)"]
-      DRV["Fail-closed driver\n(indexer/py/indexSnapshot.ts)"]
-      VFS["Bounded VFS adapter\n(indexer/py/vfs.ts)"]
-      ENG["Engine behind PyEngine port\n(Pyright browser build | ty_wasm)"]
+      DRV["Fail-closed driver<br/>(indexer/py/indexSnapshot.ts)"]
+      VFS["Bounded VFS adapter<br/>(indexer/py/vfs.ts)"]
+      ENG["Engine behind PyEngine port<br/>(Pyright browser build | ty_wasm)"]
     end
   end
-  SNAP["Snapshot bytes\n(handed in by the loader zone)"]
-  STORE[("Shard store\n(IndexedDB, ADR-0007)")]
+  SNAP["Snapshot bytes<br/>(handed in by the loader zone)"]
+  STORE[("Shard store<br/>(IndexedDB, ADR-0007)")]
   SNAP -->|"postMessage"| HOST
   HOST --> DRV
   DRV --> VFS
