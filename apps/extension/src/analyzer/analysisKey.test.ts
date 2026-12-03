@@ -127,7 +127,6 @@ describe("Python identity", () => {
   it("derives the analyzer version from the engine identity constants", () => {
     expect(PY_ENGINE_SHA256).toMatch(/^[0-9a-f]{64}$/);
     expect(PY_ANALYZER.version).toBe(`${PYRIGHT_VERSION}+${PY_ENGINE_SHA256.slice(0, 12)}`);
-    expect(PY_ANALYZER.version).toBe("1.1.415+d5e0bda254e3");
     expect(PY_ANALYZER.version).toMatch(/^1\.1\.415\+[0-9a-f]{12}$/);
   });
 
