@@ -1,6 +1,6 @@
 # Founder decisions of 2026-12-04 (CIB-29 and campaign)
 
-Durable record of the founder decisions of 2026-12-04, following the convention of `FOUNDER-DECISIONS-2026-12-03*.md` (packets A, B, C). Source: the decisions as relayed to the author agents by the campaign coordinator on 2026-12-04 (the PR G dispatch for D1; the coordinator's review message on PR #148 for the list of D2 to D5). This is a faithful summary, not the founder's own text: no founder message is stored in the repository. The wording of D1 is the part the PR G author received in full. For D2 to D5 the author received only the subject of each decision, so their rows below state that subject and mark every detail NOT_VERIFIED; the coordinator must replace those rows with the founder's wording before this file is treated as complete.
+Durable record of the founder decisions of 2026-12-04, following the convention of `FOUNDER-DECISIONS-2026-12-03*.md` (packets A, B, C). Source: the founder message of 2026-12-04, relayed to the author agents by the campaign coordinator (D1 in the PR G dispatch; D2 to D5 in the coordinator's messages on PR #148, which state that the text is the founder's own message). The file is the repository's durable record of it; the founder message itself is not stored in the repository.
 
 Result vocabulary as in the other packets: PASS, FAIL, BLOCKED, NOT_RUN, DEFERRED, WAIVED, NOT_VERIFIED. Unless a row says otherwise, the founder alone may change or revoke a decision.
 
@@ -13,22 +13,32 @@ Result vocabulary as in the other packets: PASS, FAIL, BLOCKED, NOT_RUN, DEFERRE
 - **Not decided here:** browser behaviour, CSP load of the worker and network containment remain NOT_VERIFIED; the default extension CSP gives the worker no network containment and none may be claimed.
 - **Who may change it:** founder only (gate and security criteria, packet B10 and C1).
 
-## D2. Network-isolation investigation directive
+## D2. Network isolation
 
-- **Decision:** a directive to investigate network isolation (relayed by subject only).
-- **Details (scope, deliverable, conditions):** NOT_VERIFIED, not received by the PR G author. To be completed by the coordinator.
+- **Decision:** investigate enforceable browser-level network isolation beyond static denylist inspection.
+- **Scope:** evaluate narrowly scoped CSP and worker-specific isolation where supported. Preserve the legitimate, previously authorized GitHub snapshot acquisition in the service worker.
+- **Limits:** do not expand permissions, weaken the CSP or break authorized functionality.
+- **Claims:** distinguish enforced security boundaries, static-analysis heuristics, artifact identity checks and observed runtime behavior. Do not claim complete network containment from a finite set of negative tests. Record the evidence and the remaining limitations.
+- **Lifecycle:** continue independent implementation meanwhile.
 
-## D3. Scratch-branch cleanup and standing safe-cleanup authorization
+## D3. Scratch branch cleanup and standing safe-cleanup authorization
 
-- **Decision:** cleanup of scratch branches approved, together with a standing authorization for safe cleanup (relayed by subject only).
-- **Details (what counts as safe, which branches, limits):** NOT_VERIFIED, not received by the PR G author. Until completed, the global rule applies: no deletion of files, branches or worktrees without explicit confirmation or a cited, exact authorization.
+- **Decision:** the scratch branch `scratch/CIB-29/py_engine_scan` is authorized for safe disposal after verifying ownership, unique commits, PR, worktree and process dependencies, and evidence preservation.
+- **Standing authorization:** safe cleanup of equivalent campaign-owned temporary branches, worktrees, logs and build artifacts, after the same checks. Never unrelated user files, branches or work. No repeated approval is needed for verified-safe routine cleanup.
+- **Executed 2026-12-04:** branch deleted, tip `d72c879`; all 3 commits were superseded by the merged #137, #143 and #145.
 
-## D4. Native-panel at-scale automation: NOT approved as proposed
+## D4. Native-panel experiment: smoke run diagnosis; at-scale automation NOT APPROVED as proposed
 
-- **Decision:** NOT APPROVED as proposed (relayed by subject only).
-- **Details (what was proposed, what may be proposed instead):** NOT_VERIFIED, not received by the PR G author. To be completed by the coordinator.
+- **Decision:** process and diagnose the results of smoke run 47158233326. Do not treat workflow success as a successful semantic experiment. Investigate selectors, activation, rendering and timing, unsupported navigation, and real GitHub limitations. Use recorded evidence, offline fixtures and small authorized probes. Do not scale an invalid method.
+- **At-scale GitHub UI automation: NOT APPROVED as proposed.** No thousands of automated github.com UI queries merely to satisfy the corpus-size target. First establish method validity and compatibility with the current official GitHub terms, acceptable-use policy and limits. Prefer official APIs, existing lawfully collected evidence, offline replay, controlled fixtures and small justified probes.
+- **Conditions:** automated website login is prohibited. Respect access restrictions and rate limits. No evasion, identity or IP rotation, or alternate-route retries. Stop immediately on access-denial, rate-limit or challenge signals. Founder authorization does not override GitHub's terms.
+- **If no defensible at-scale experiment exists:** document the limitation, update the ADR and Jira, and keep the claim NOT_VERIFIED or DEFERRED.
+- **Effect on other work:** this must not block unrelated product work. Preserve the accuracy and security gates.
 
 ## D5. Status-message policy
 
-- **Decision:** a policy for status messages (relayed by subject only).
-- **Details:** NOT_VERIFIED, not received by the PR G author. To be completed by the coordinator.
+- Do not repeat identical progress messages while a CI run, reviewer, background task or admission condition is unchanged.
+- One verified completion-notification mechanism per logical job.
+- Execute other independent tasks while waiting.
+- Report only on a meaningful state change, new evidence, completion or failure, a genuine blocker, or a required founder decision.
+- Reconcile task states and deduplicate waiters.
