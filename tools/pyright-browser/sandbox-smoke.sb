@@ -4,7 +4,9 @@
 ;;   - ALL network access is denied (inet, inet6, unix-domain connect included via network*);
 ;;   - file contents and directory listings under the user's home are DENIED except node's install dir, the tool source dir and the temp dir;
 ;;   - writes anywhere are DENIED except the temp dir (SCRATCH) and the null/tty devices.
-;; Residual (allow default): process and mach services are not restricted here; `node --permission` blocks child processes and workers.
+;; Residual (allow default): reads OUTSIDE the home directory stay open (/etc, /Library, /usr, other temp dirs and anything else world-readable);
+;; process and mach services are not restricted here; `node --permission` blocks child processes and workers and limits fs reads to the temp dir
+;; and the child script. node-smoke.ts probes TCP, unix-domain connect, a home read and an out-of-temp write before every run.
 (version 1)
 (allow default)
 (deny network*)

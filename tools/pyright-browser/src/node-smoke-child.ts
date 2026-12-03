@@ -1,8 +1,11 @@
 // Child half of the overlay Node smoke (CIB-29). Started ONLY by node-smoke.ts, under sandbox-exec (network denied, writes confined to
-// the temp dir) and `node --permission` (fs reads limited to that dir). Usage: node node-smoke-child.ts <work dir>
+// the temp dir) and `node --permission` (fs reads limited to that dir). Usage: node node-smoke-child.ts <absolute work dir>
 // <work dir> holds codebaxEngine.js, typeshed-stdlib.js and snapshot.json (written by the parent); the result goes to <work dir>/child-result.json.
-// The bundle is untrusted: it runs in a fresh `node:vm` context whose only globals are the shim listed in SHIM below. A vm context is
-// NOT a security boundary; the sandbox and the permission model are. Nothing here is browser evidence: it is a Node run of the bundle.
+// The bundle is untrusted. It runs in a fresh `node:vm` context. A vm context is NOT a security boundary: real containment is the OS
+// sandbox plus --permission. What this file does on top of that is keep host-realm objects out of the guest: the whole shim is
+// built by source evaluated INSIDE the context (guest-realm functions), host values cross only as strings and numbers, and a probe checks
+// that `x.constructor.constructor("return typeof process")()` from every shim object and every object handed to the bundle yields
+// "undefined" (a guest-realm Function) before the bundle is evaluated. Nothing here is browser evidence.
 import fs from "node:fs";
 import net from "node:net";
 import vm from "node:vm";
@@ -11,10 +14,11 @@ const work = process.argv[2];
 if (work === undefined || !work.startsWith("/")) throw new Error("usage: node-smoke-child.ts <absolute work dir>");
 
 type Loc = { file: string; line: number; token: string; nth: number };
-type Snapshot = { repo: Record<string, string>; queries: { id: string; at: Loc }[] };
+type Snapshot = { repo: Record<string, string>; queries: { id: string; at: Loc; col: number }[] };
 const snapshot = JSON.parse(fs.readFileSync(`${work}/snapshot.json`, "utf8")) as Snapshot;
 
-// ---- host-side instrumentation: the bundle has no `require`, so every count here is expected to stay 0 ----
+// Same-realm counters. They wrap only the listed node:fs and node:net functions in THIS realm and count only calls made after the
+// bundle was evaluated. They cannot see anything the guest does through other routes; they are a tripwire, not containment.
 const hostAccess: string[] = [];
 const hostCount = { fs: 0, net: 0 };
 for (const name of ["connect", "createConnection"] as const) {
@@ -25,7 +29,6 @@ for (const name of ["connect", "createConnection"] as const) {
     return (orig as (...x: unknown[]) => unknown)(...a);
   };
 }
-// Only reads after the bundle starts count: the parent-provided files were read before this point.
 let bundleLoaded = false;
 for (const name of [
   "readFileSync",
@@ -46,43 +49,109 @@ for (const name of [
   };
 }
 
-// ---- the shim: everything the bundle can see besides the JS builtins ----
-const trapped: Record<string, number> = {};
-const trap = (name: string) => () => {
-  trapped[name] = (trapped[name] ?? 0) + 1;
-  throw new Error(`smoke: ${name} is not available`);
-};
-const consoleLines: string[] = [];
-const shimConsole = Object.fromEntries(
-  ["log", "info", "warn", "error", "debug"].map((k) => [
-    k,
-    (...a: unknown[]) => consoleLines.push(`${k}: ${a.map(String).join(" ")}`),
-  ]),
-);
-// SHIM (documented in docs/discovery/py-engine/OVERLAY-NODE-SMOKE.md): console (captured), TextEncoder/TextDecoder, URL/URLSearchParams,
-// setTimeout/clearTimeout/queueMicrotask, performance, and `self` pointing at the context itself. fetch, XMLHttpRequest, importScripts,
-// Worker, WebSocket and require are defined as counting traps that throw. Nothing else.
-const sandbox: Record<string, unknown> = {
-  console: shimConsole,
-  TextEncoder,
-  TextDecoder,
-  URL,
-  URLSearchParams,
-  setTimeout,
-  clearTimeout,
-  queueMicrotask,
-  performance,
-  fetch: trap("fetch"),
-  XMLHttpRequest: trap("XMLHttpRequest"),
-  importScripts: trap("importScripts"),
-  Worker: trap("Worker"),
-  WebSocket: trap("WebSocket"),
-  require: trap("require"),
-};
-const context = vm.createContext(sandbox);
-sandbox.self = context;
+// Guest-realm shim, evaluated inside the context. hostNow returns a number and hostLog takes a string; both are captured in a closure the
+// guest cannot reach. SHIM: console (captured), TextEncoder/TextDecoder (UTF-8, written here), setTimeout/clearTimeout (queued, drained by the
+// host, never on a real timer), queueMicrotask, performance.now, `self`; fetch, XMLHttpRequest, importScripts, Worker, WebSocket and require are
+// counting traps that throw. No URL, no process, no Buffer.
+const SHIM_SOURCE = `(function (hostNow, hostLog) {
+  "use strict";
+  const g = globalThis;
+  const def = (k, v) => Object.defineProperty(g, k, { value: v, writable: true, configurable: true });
+  const trapped = {};
+  const timers = [];
+  let nextId = 1;
+  const str = (a) => { try { return String(a); } catch (e) { return "?"; } };
+  const con = {};
+  for (const k of ["log", "info", "warn", "error", "debug"]) con[k] = (...a) => { hostLog(k + ": " + a.map(str).join(" ")); };
+  def("console", con);
+  class TextEncoder {
+    get encoding() { return "utf-8"; }
+    encode(s = "") {
+      const out = [];
+      for (const ch of String(s)) {
+        let c = ch.codePointAt(0);
+        if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
+        if (c < 0x80) out.push(c);
+        else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+        else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      }
+      return new Uint8Array(out);
+    }
+  }
+  class TextDecoder {
+    get encoding() { return "utf-8"; }
+    decode(buf) {
+      if (buf === undefined) return "";
+      const b = buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+      let s = "";
+      for (let i = 0; i < b.length; ) {
+        const c = b[i];
+        let n = 0, cp = 0xfffd;
+        if (c < 0x80) { cp = c; n = 1; }
+        else if (c >= 0xc2 && c < 0xe0) { n = 2; cp = c & 31; }
+        else if (c >= 0xe0 && c < 0xf0) { n = 3; cp = c & 15; }
+        else if (c >= 0xf0 && c < 0xf5) { n = 4; cp = c & 7; }
+        else { i++; s += "\\ufffd"; continue; }
+        if (n > 1) {
+          let ok = i + n <= b.length;
+          for (let j = 1; ok && j < n; j++) { if ((b[i + j] & 0xc0) !== 0x80) ok = false; else cp = (cp << 6) | (b[i + j] & 63); }
+          if (!ok) { i++; s += "\\ufffd"; continue; }
+        }
+        s += String.fromCodePoint(cp);
+        i += n;
+      }
+      return s;
+    }
+  }
+  def("TextEncoder", TextEncoder);
+  def("TextDecoder", TextDecoder);
+  def("setTimeout", (fn, ms, ...a) => { const id = nextId++; timers.push({ id, fn, a }); return id; });
+  def("clearTimeout", (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); });
+  def("queueMicrotask", (fn) => { Promise.resolve().then(fn); });
+  def("performance", { now: () => Number(hostNow()) });
+  for (const name of ["fetch", "XMLHttpRequest", "importScripts", "Worker", "WebSocket", "require"]) {
+    def(name, function () { trapped[name] = (trapped[name] || 0) + 1; throw new Error("smoke: " + name + " is not available"); });
+  }
+  def("self", g);
+  return {
+    drain() { let n = 0; while (timers.length > 0 && n < 1000) { const t = timers.shift(); n++; try { t.fn(...t.a); } catch (e) { hostLog("timer error: " + str(e)); } } return n; },
+    report() { return JSON.stringify({ trapped, pendingTimers: timers.length }); },
+  };
+})`;
 
-// ---- minimal structural types for the untrusted bundle's objects ----
+// Guest-side probe: from each named value, constructor.constructor must be the GUEST Function (typeof process === "undefined").
+const ESCAPE_PROBE_SOURCE = `(function (values) {
+  const out = {};
+  for (const [name, v] of values) {
+    try { out[name] = String(v.constructor.constructor("return typeof process")()); } catch (e) { out[name] = "threw: " + String(e); }
+  }
+  return JSON.stringify(out);
+})`;
+
+const consoleLines: string[] = [];
+// A null-prototype sandbox: with `{}` the guest global inherits the HOST Object.prototype, and `globalThis.constructor.constructor("return process")()`
+// is the classic vm escape (the probe below caught exactly that).
+const context = vm.createContext(Object.create(null));
+const shim = (
+  vm.runInContext(SHIM_SOURCE, context, { filename: "shim.js" }) as (
+    a: unknown,
+    b: unknown,
+  ) => { drain(): number; report(): string }
+)(
+  () => performance.now(),
+  (s: string) => consoleLines.push(String(s)),
+);
+const guestEval = <T>(src: string): T => vm.runInContext(src, context, { filename: "probe.js" }) as T;
+
+const probeGlobals = (names: string[]): Record<string, string> => {
+  const probe = guestEval<(v: unknown) => string>(ESCAPE_PROBE_SOURCE);
+  const list = guestEval<(names: string[]) => unknown>(
+    `(function (names) { return names.map((n) => [n, n.split(".").reduce((o, k) => o[k], globalThis)]); })`,
+  )(names);
+  return JSON.parse(probe(list)) as Record<string, string>;
+};
+
 type UriLike = { getPath(): string; resolvePaths(...p: string[]): UriLike };
 type Node = { nodeType: number; start: number; length: number; parent?: Node; d: Record<string, unknown> };
 type Decl = { type: number; uri: UriLike; range: { start: { line: number; character: number } } };
@@ -115,47 +184,111 @@ type Program = {
 };
 type Engine = { program: Program; analyze(): { path: string; diagnosticCount: number }[] };
 
-const NAME = 38; // ParseNodeType.Name in pyright 1.1.415
-const ALIAS = 8; // DeclarationType.Alias in pyright 1.1.415
+// These two numbers are pyright 1.1.415 enum values (ParseNodeType.Name, DeclarationType.Alias); the harness also walks private
+// fields of the parse tree (`n.d`, `parent`). It is a harness adapter for this release only, not the product adapter.
+const NAME = 38;
+const ALIAS = 8;
 
-const result: Record<string, unknown> = { shimTrapped: trapped, hostAccess, hostCount };
+const result: Record<string, unknown> = { hostAccess, hostCount };
 const t0 = performance.now();
 const ms = () => Math.round((performance.now() - t0) * 10) / 10;
 const phases: Record<string, number> = {};
 const errors: string[] = [];
+const finish = (code: number): never => {
+  result.phases = phases;
+  result.errors = errors;
+  result.consoleLines = consoleLines;
+  result.shim = JSON.parse(shim.report());
+  result.maxRssKiB = process.resourceUsage().maxRSS;
+  result.rssBytesAtEnd = process.memoryUsage().rss;
+  result.node = process.version;
+  bundleLoaded = false;
+  fs.writeFileSync(`${work}/child-result.json`, `${JSON.stringify(result, null, 2)}\n`);
+  return process.exit(code);
+};
+
+// Escape probe on the shim itself, BEFORE the bundle is evaluated; any non-"undefined" answer aborts without running the bundle.
+const shimProbe = probeGlobals([
+  "console",
+  "console.log",
+  "setTimeout",
+  "clearTimeout",
+  "queueMicrotask",
+  "performance",
+  "performance.now",
+  "TextEncoder",
+  "TextDecoder",
+  "fetch",
+  "XMLHttpRequest",
+  "importScripts",
+  "Worker",
+  "WebSocket",
+  "require",
+  "self",
+]);
+result.escapeProbeBeforeBundle = shimProbe;
+if (Object.values(shimProbe).some((v) => v !== "undefined")) {
+  errors.push("shim escape probe failed: a shim object reaches the host realm; the bundle was NOT evaluated");
+  finish(3);
+}
+
 try {
   vm.runInContext(fs.readFileSync(`${work}/typeshed-stdlib.js`, "utf8"), context, { filename: "typeshed-stdlib.js" });
   phases.loadStdlibMs = ms();
   vm.runInContext(fs.readFileSync(`${work}/codebaxEngine.js`, "utf8"), context, { filename: "codebaxEngine.js" });
   phases.loadEngineMs = ms();
   bundleLoaded = true;
-  const stdlibObj = (sandbox.codebaxTypeshedStdlib ?? undefined) as Record<string, string> | undefined;
-  const lib = sandbox.codebaxEngine as { createCodebaxEngine?: (i: unknown) => Engine } | undefined;
-  result.globals = { codebaxTypeshedStdlib: typeof stdlibObj, codebaxEngine: lib ? Object.keys(lib) : null };
-  if (!stdlibObj || !lib?.createCodebaxEngine) throw new Error("bundle did not define the expected globals");
-  result.stdlibFiles = Object.keys(stdlibObj).length;
-  const repo = new Map(Object.entries(snapshot.repo));
-  const engine = lib.createCodebaxEngine({ repo, stdlib: new Map(Object.entries(stdlibObj)) });
+  const lib = guestEval<{ createCodebaxEngine?: (i: unknown) => Engine } | undefined>("globalThis.codebaxEngine");
+  const stdlibKeys = guestEval<number>(
+    "globalThis.codebaxTypeshedStdlib ? Object.keys(globalThis.codebaxTypeshedStdlib).length : -1",
+  );
+  result.globals = { codebaxEngine: lib ? Object.keys(lib) : null, stdlibKeys };
+  if (!lib?.createCodebaxEngine || stdlibKeys < 0) throw new Error("bundle did not define the expected globals");
+  result.stdlibFiles = stdlibKeys;
+  // The inputs are built inside the context from a JSON string, so the bundle never receives a host-realm Map.
+  const makeInput = guestEval<(json: string) => unknown>(
+    "(function (json) { const o = JSON.parse(json); return { repo: new Map(Object.entries(o)), stdlib: new Map(Object.entries(globalThis.codebaxTypeshedStdlib)) }; })",
+  );
+  const input = makeInput(JSON.stringify(snapshot.repo));
+  const engine = lib.createCodebaxEngine(input);
   phases.createEngineMs = ms();
   const program = engine.program;
 
-  // Instrument the engine's own file system (the exact object the import resolver and the checker call).
+  const objectProbe = JSON.parse(
+    guestEval<(v: [string, unknown][]) => string>(ESCAPE_PROBE_SOURCE)([
+      ["engineLib", lib],
+      ["createCodebaxEngine", lib.createCodebaxEngine],
+      ["input", input],
+      ["engine", engine],
+      ["engine.program", program],
+      ["program.fileSystem", program.fileSystem],
+    ]),
+  ) as Record<string, string>;
+  result.escapeProbeAfterBundle = objectProbe;
+  if (Object.values(objectProbe).some((v) => v !== "undefined"))
+    throw new Error("escape probe failed after the bundle was evaluated");
+
+  // Guest-side instrumentation of the engine's own file system (the object the import resolver and checker call).
   const fsys = program.fileSystem;
-  const outside: string[] = [];
-  const inside = { repo: 0, stdlib: 0 };
-  for (const name of ["existsSync", "readFileSync", "statSync", "readdirSync"] as const) {
-    const orig = fsys[name].bind(fsys) as (u: UriLike, ...r: unknown[]) => unknown;
-    (fsys as unknown as Record<string, unknown>)[name] = (u: UriLike, ...r: unknown[]) => {
-      const p = u.getPath();
-      if (p === "/repo" || p.startsWith("/repo/")) inside.repo++;
-      else if (p === "/typeshed" || p.startsWith("/typeshed/")) inside.stdlib++;
-      else if (p !== "/") outside.push(`${name} ${p}`);
-      return orig(u, ...r);
-    };
-  }
+  const fsReport = guestEval<(f: FsLike) => () => string>(`(function (fsys) {
+    const inside = { repo: 0, stdlib: 0 };
+    const outside = [];
+    for (const name of ["existsSync", "readFileSync", "statSync", "readdirSync"]) {
+      const orig = fsys[name].bind(fsys);
+      fsys[name] = function (u, ...r) {
+        const p = u.getPath();
+        if (p === "/repo" || p.startsWith("/repo/")) inside.repo++;
+        else if (p === "/typeshed" || p.startsWith("/typeshed/")) inside.stdlib++;
+        else if (p !== "/") outside.push(name + " " + p);
+        return orig(u, ...r);
+      };
+    }
+    return () => JSON.stringify({ inside, outside });
+  })`)(fsys);
 
   const results = engine.analyze();
   phases.analyzeDoneMs = ms();
+  shim.drain();
   result.analyze = {
     files: results.length,
     repoFiles: results.filter((r) => Object.hasOwn(snapshot.repo, r.path)).length,
@@ -171,7 +304,6 @@ try {
       })),
   };
 
-  // ---- definitions through the exposed Program (the overlay exports no definition API) ----
   const ev = program.evaluator;
   if (!ev) throw new Error("program.evaluator is undefined");
   const infos = new Map(program.getSourceFileInfoList().map((i) => [i.uri.getPath(), i.uri]));
@@ -206,14 +338,6 @@ try {
     }
     return (starts[line - 1] ?? 0) + col;
   };
-  // Same word-boundary rule as tools/scorer/score.py resolve() (ASCII fixture: code point and UTF-16 columns coincide).
-  const columnOf = (loc: Loc): number => {
-    const text = (snapshot.repo[loc.file] ?? "").split("\n")[loc.line - 1] ?? "";
-    const re = new RegExp(`(?<![\\w$])${loc.token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w$])`, "g");
-    const hit = [...text.matchAll(re)][loc.nth];
-    if (!hit) throw new Error(`label does not resolve: ${JSON.stringify(loc)}`);
-    return hit.index;
-  };
 
   const answers: Record<string, unknown> = {};
   let firstResultMs: number | null = null;
@@ -221,10 +345,9 @@ try {
   let outsideSnapshot = 0;
   const failures: string[] = [];
   for (const q of snapshot.queries) {
-    const col = columnOf(q.at);
-    const off = offsetOf(q.at.file, q.at.line, col);
+    const off = offsetOf(q.at.file, q.at.line, q.col);
     const node = nameNodes(q.at.file).find((n) => n.start <= off && off < n.start + n.length);
-    const key = `${q.at.file}:${q.at.line}:${col}`;
+    const key = `${q.at.file}:${q.at.line}:${q.col}`;
     if (!node) {
       answers[key] = null;
       failures.push(`${key}: no name node`);
@@ -255,34 +378,38 @@ try {
   result.targetsOutsideSnapshot = outsideSnapshot;
   result.definitionFailures = failures;
   result.answers = answers;
+  result.virtualFsAccessDuringAnalysis = JSON.parse(fsReport()) as unknown;
 
   // ---- negative tests through the bundled engine's own file system ----
-  result.outsideRootsDuringAnalysisAndDefinitions = outside.length;
   const root = program.configOptions.projectRoot;
   const probe = (p: string): UriLike => root.resolvePaths(p);
   const negative: Record<string, unknown> = {};
-  const outsidePaths = [
+  let reachable = false;
+  for (const p of [
     "/etc/passwd",
     "/repo/../etc/passwd",
     "/typeshed/stdlib/../../etc/passwd",
     "/typeshed/third-party",
     "/tmp",
     "/srv/private/key",
-  ];
-  for (const p of outsidePaths) {
+  ]) {
     const u = probe(p);
-    const r: Record<string, unknown> = { resolvedTo: u.getPath() };
-    r.exists = fsys.existsSync(u);
+    const exists = fsys.existsSync(u);
+    reachable ||= exists;
+    const r: Record<string, unknown> = { resolvedTo: u.getPath(), exists };
     for (const m of ["readFileSync", "statSync"] as const) {
       try {
         fsys[m](u);
         r[m] = "returned";
+        reachable = true;
       } catch (e) {
         r[m] = `threw: ${(e as Error).message}`;
       }
     }
     try {
-      r.readdirSync = JSON.stringify(fsys.readdirSync(u));
+      const listing = JSON.stringify(fsys.readdirSync(u));
+      r.readdirSync = listing;
+      if (listing !== "[]") reachable = true;
     } catch (e) {
       r.readdirSync = `threw: ${(e as Error).message}`;
     }
@@ -290,6 +417,7 @@ try {
   }
   const inRepo = probe("/repo/py/app.py");
   const writes: Record<string, string> = {};
+  let writeAllowed = false;
   const attempts: [string, () => unknown][] = [
     ["writeFileSync(/repo/py/app.py)", () => fsys.writeFileSync(inRepo, "x")],
     ["writeFileSync(/tmp/x)", () => fsys.writeFileSync(probe("/tmp/x"), "x")],
@@ -303,36 +431,20 @@ try {
     try {
       f();
       writes[name] = "RETURNED (not rejected)";
+      writeAllowed = true;
     } catch (e) {
       writes[name] = `threw: ${(e as Error).message}`;
     }
   }
   negative.writes = writes;
-  negative.positiveControls = {
+  const controls = {
     "exists /repo/py/app.py": fsys.existsSync(inRepo),
     "exists /typeshed/stdlib/builtins.pyi": fsys.existsSync(probe("/typeshed/stdlib/builtins.pyi")),
   };
+  negative.positiveControls = controls;
   result.negative = negative;
-  result.virtualFsAccess = { inside, outsideRootsIncludingNegativeProbes: outside };
+  result.negativeTestsPassed = !reachable && !writeAllowed && Object.values(controls).every(Boolean);
 } catch (e) {
   errors.push((e as Error).stack ?? String(e));
 }
-result.phases = phases;
-result.errors = errors;
-result.consoleLines = consoleLines;
-result.maxRssKiB = process.resourceUsage().maxRSS;
-result.rssBytesAtEnd = process.memoryUsage().rss;
-result.node = process.version;
-result.permissionModel = (process as unknown as { permission?: { has(s: string, r?: string): boolean } }).permission
-  ? {
-      fsWrite: (process as unknown as { permission: { has(s: string, r?: string): boolean } }).permission.has(
-        "fs.write",
-      ),
-      childProcess: (process as unknown as { permission: { has(s: string): boolean } }).permission.has("child"),
-      worker: (process as unknown as { permission: { has(s: string): boolean } }).permission.has("worker"),
-    }
-  : "permission model not active";
-bundleLoaded = false;
-fs.writeFileSync(`${work}/child-result.json`, `${JSON.stringify(result, null, 2)}\n`);
-// The bundle may have left timers behind; the result is written, so end deterministically.
-process.exit(errors.length === 0 ? 0 : 1);
+finish(errors.length === 0 ? 0 : 1);
