@@ -6,6 +6,13 @@
 //  - Only allowlisted sources and configs are kept (./allowlist). Symlinks, hardlinks and special files are listed and dropped,
 //    never followed. Hostile paths (traversal, absolute, backslash, NUL/control, drive letter, undecodable) refuse the archive.
 //  - The single wrapper directory must carry the requested commit SHA: any other root is `refused: wrong-commit`.
+//  - After the tar end marker the gunzip stream is drained under the same caps, so the gzip trailer (CRC32, ISIZE), trailing
+//    garbage, a second gzip member and any non-zero byte after the end marker all refuse as `corrupt-archive`. A drained zero
+//    tail is accepted. NOT_VERIFIED: how Chromium's DecompressionStream treats trailing data and extra members (tested on Node).
+//  - `.git/` and `node_modules/` subtrees are excluded (counted as `excluded-dir`, not partial).
+//  - Integrity is NOT authenticity: gzip has no key, so an attacker who can alter the bytes can also fix the CRC, and a byte
+//    flipped inside the zero padding after the end marker that still decodes cleanly yields `complete`. The caller must keep the
+//    transport guarantees (HTTPS to codeload, SHA-pinned URL) and re-check the identity it receives back.
 //  - Outcome mirrors `IndexOutcome`: `complete` (every source file kept), `partial` (a source-bearing file was dropped or a cap
 //    was hit: usable but never presented as the whole repository), `refused` (nothing is returned), `cancelled`.
 
@@ -70,7 +77,7 @@ export type DropReason =
   | "non-canonical-path";
 
 /** Entries that were never source (not a loss): outside the allowlist, or a link that is not named like a source file. */
-export type IgnoreReason = "not-allowlisted" | "symlink" | "hardlink" | "special-file";
+export type IgnoreReason = "not-allowlisted" | "excluded-dir" | "symlink" | "hardlink" | "special-file";
 
 export type Coverage = {
   /** Entries read from the archive (metadata headers excluded). */
@@ -156,12 +163,42 @@ export async function extractSnapshot(
     { maxOutputBytes: limits.maxInflatedBytes, maxRatio: limits.maxRatio, ratioGraceBytes: 4 * 1024 * 1024 },
     options.cancel,
   );
-  const mine: { path: string; reason: "drive-letter" | "non-canonical-path" }[] = [];
+  let driveLetter = false;
+  let nonCanonical = 0;
   let notAllowlisted = 0;
+  let excludedDir = 0;
+  const note = (path: string, reason: string): void => {
+    if (coverage.skipped.length < SKIPPED_LIST_CAP) coverage.skipped.push({ path, reason });
+    else coverage.skippedTruncated = true;
+  };
+  // Every classification is folded into counters as entries stream by: nothing here grows with the entry count.
+  let hostile: RefusalReason | undefined;
+  const onSkip = (s: { path: string; reason: SkipReason }): void => {
+    const refusal = HOSTILE[s.reason];
+    if (refusal !== undefined) {
+      hostile ??= refusal;
+      note(s.path, s.reason);
+    } else if (LINKS.has(s.reason)) {
+      // A link named like a source file is a lost source (partial); any other link is just not source.
+      if (isAllowlisted(s.path)) bump(coverage.droppedByReason, s.reason as DropReason);
+      else bump(coverage.ignoredByReason, s.reason as IgnoreReason);
+      note(s.path, s.reason);
+    } else if (DROPPED.has(s.reason)) {
+      bump(coverage.droppedByReason, s.reason as DropReason);
+      note(s.path, s.reason);
+    }
+    // "filtered" cannot occur: `accept` is the only filter and its rejections are counted by `accept`.
+  };
   const accept = (path: string): boolean => {
     // Hostile shapes refuse the archive whatever the extension, so they are tested before the allowlist.
     if (DRIVE_LETTER.test(path)) {
-      mine.push({ path, reason: "drive-letter" });
+      driveLetter = true;
+      note(path, "drive-letter");
+      return false;
+    }
+    // Trees the indexers must never see: a config planted under .git/ or node_modules/ could otherwise steer project discovery.
+    if (path.split("/").some((seg) => seg === ".git" || seg === "node_modules")) {
+      excludedDir += 1;
       return false;
     }
     if (!isAllowlisted(path)) {
@@ -169,7 +206,8 @@ export async function extractSnapshot(
       return false;
     }
     if (path !== path.normalize("NFC") || path !== path.toWellFormed()) {
-      mine.push({ path, reason: "non-canonical-path" });
+      nonCanonical += 1;
+      note(path, "non-canonical-path");
       return false;
     }
     return true;
@@ -189,6 +227,8 @@ export async function extractSnapshot(
     limits: tarLimits,
     accept,
     maxLineBytes: limits.maxLineBytes,
+    onSkip,
+    drain: true,
     onRoot: (root) => {
       rootSeen = true;
       // One wrapper only: a second top-level directory, even one carrying the right SHA, is never merged into the snapshot.
@@ -202,33 +242,10 @@ export async function extractSnapshot(
   coverage.keptFiles = result.files.size;
   coverage.keptBytes = result.keptBytes;
   coverage.inflatedBytes = gunzip.inflatedBytes();
-  coverage.ignoredByReason = notAllowlisted > 0 ? { "not-allowlisted": notAllowlisted } : {};
-  const note = (path: string, reason: string): void => {
-    if (coverage.skipped.length < SKIPPED_LIST_CAP) coverage.skipped.push({ path, reason });
-    else coverage.skippedTruncated = true;
-  };
-  let hostile: RefusalReason | undefined;
-  for (const s of result.skipped) {
-    const refusal = HOSTILE[s.reason];
-    if (refusal !== undefined) {
-      hostile ??= refusal;
-      note(s.path, s.reason);
-    } else if (LINKS.has(s.reason)) {
-      // A link named like a source file is a lost source (partial); any other link is just not source.
-      if (isAllowlisted(s.path)) bump(coverage.droppedByReason, s.reason as DropReason);
-      else bump(coverage.ignoredByReason, s.reason as IgnoreReason);
-      note(s.path, s.reason);
-    } else if (DROPPED.has(s.reason)) {
-      bump(coverage.droppedByReason, s.reason as DropReason);
-      note(s.path, s.reason);
-    }
-    // "filtered" cannot occur: `accept` is the only filter and its rejections are counted above.
-  }
-  for (const m of mine) {
-    if (m.reason === "drive-letter") hostile ??= "drive-letter";
-    else bump(coverage.droppedByReason, m.reason);
-    note(m.path, m.reason);
-  }
+  if (notAllowlisted > 0) coverage.ignoredByReason["not-allowlisted"] = notAllowlisted;
+  if (nonCanonical > 0) coverage.droppedByReason["non-canonical-path"] = nonCanonical;
+  if (excludedDir > 0) coverage.ignoredByReason["excluded-dir"] = excludedDir;
+  if (driveLetter) hostile ??= "drive-letter";
   const trip = gunzip.tripped();
   coverage.limits = {
     keptBytesCapped: result.stopReason === "max-kept-bytes",
