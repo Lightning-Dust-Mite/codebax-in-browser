@@ -104,7 +104,41 @@ export function contentScriptFiles(manifest: unknown, kinds: readonly ("js" | "c
 const BUNDLE_LAZY_IMPORT = /\bimport\s*\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'`])\/lazy\.js\1\s*\)\s*\)/g;
 /** A static `import` statement at a statement start (line start, `;` or `}`): `import x from`, `import {`, `import *`, `import "x"`. Not `import(` or `import.meta`. */
 const STATIC_IMPORT = /(?:^|[;}\n])\s*import\s*(?:[\w$]+\s*(?:,|from\b)|\{|\*|["'`])/;
-export function contentImportProblems(src: string): string[] {
+/**
+ * `src` with block and line comments removed (each replaced by a space or kept newline), leaving strings and code intact. String-aware for ', " and ` (an escaped quote does not end a string; template `${}` nesting is not tracked). A comment
+ * between `import` and `(` (a block comment, or a line comment then a newline) would otherwise hide an import() from the patterns.
+ * Heuristic: a regex literal containing an unbalanced quote can confuse it and so hide code from the denylist; the lints are
+ * denylist heuristics, not proofs.
+ */
+export function stripJsComments(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src.charAt(i);
+    const n = src.charAt(i + 1);
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src.charAt(j) !== c) j += src.charAt(j) === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      out += " ";
+      i = end < 0 ? src.length : end + 2;
+    } else if (c === "/" && n === "/") {
+      const end = src.indexOf("\n", i + 2);
+      i = end < 0 ? src.length : end; // the newline itself is kept
+      out += " ";
+    } else {
+      out += c;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+export function contentImportProblems(raw: string): string[] {
+  const src = stripJsComments(raw);
   const problems: string[] = [];
   const calls = src.match(/\bimport\s*\(/g)?.length ?? 0;
   const allowed = src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
@@ -117,7 +151,7 @@ export function contentImportProblems(src: string): string[] {
 
 /** Number of lazy chunk `import(getURL("/lazy.js"))` calls in a built content script (the bootstrap must have exactly one). */
 export function lazyImportCount(src: string): number {
-  return src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
+  return stripJsComments(src).match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
 }
 
 export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
@@ -206,24 +240,40 @@ const CREDENTIAL_LIKE =
 const CHUNK_PRIVATE_REFERENCES =
   /offscreen\.html|offscreen\/|background\.js|chrome-extension:|moz-extension:|\.wxt\b|entrypoints\/|src\/indexer|\blib\.[\w.]*d\.ts\b|\banalyzerHost\b|\bindexSnapshot\b|\bshardStore\b|\bdefShard\b|\bsnapshotLoader\b/;
 
+/** window/self/globalThis-prefixed (dot or bracket) access to network, eval, window-opening, navigation and messaging APIs. */
+const GLOBAL_PREFIXED_ESCAPE =
+  /\b(?:window|self|globalThis|top|parent)\s*(?:\.\s*|\[\s*["'`])(?:fetch|eval|Function|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|open|location|Image)\b/;
+
 /**
  * Lint of the separately built, web-accessible lazy chunk (ADR-0009). Same residue rules as the shipped bundles, plus: no `import()`
  * and no static `import` (it must be self-contained: Octohint's transitive chunk was denied under use_dynamic_url), no network or page
  * messaging (no transport yet), no URL beyond `CHUNK_URL_ALLOWLIST`, nothing credential-shaped, and no reference to private extension
  * files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
  */
-export function lintChunk(src: string): string[] {
-  const errors = [...bundleResidue(src), ...typescriptResidue(src)];
-  if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push("lazy chunk must not use eval/new Function");
-  if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|\bimportScripts\b/.test(src))
+export function lintChunk(raw: string): string[] {
+  const src = stripJsComments(raw);
+  const errors = [...bundleResidue(raw), ...typescriptResidue(raw)];
+  if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("lazy chunk must not use eval/Function");
+  if (
+    /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|\bimportScripts\b|\bnew\s+Image\b/.test(
+      src,
+    )
+  )
     errors.push("lazy chunk must not make network requests or post messages (no transport yet)");
+  if (GLOBAL_PREFIXED_ESCAPE.test(src))
+    errors.push("lazy chunk must not reach network, eval, navigation or window APIs through window/self/globalThis");
+  if (/\blocation\s*(?:\.\s*(?:href|assign|replace)\b)?\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(/.test(src))
+    errors.push("lazy chunk must not navigate (location assignment)");
+  if (/\bdocument\s*\.\s*cookie\b/.test(src)) errors.push("lazy chunk must not touch document.cookie");
+  if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b/.test(src))
+    errors.push("lazy chunk must not use extension APIs (chrome./browser./.runtime)");
   if (/\bimport\s*\(/.test(src)) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
   if (STATIC_IMPORT.test(src))
     errors.push("lazy chunk must not contain a static import statement (self-contained: ADR-0009)");
-  for (const url of src.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`)\\]*/gi) ?? [])
+  for (const url of raw.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`)\\]*/gi) ?? [])
     if (!CHUNK_URL_ALLOWLIST.includes(url)) errors.push(`lazy chunk must not contain the URL ${url}`);
-  if (CREDENTIAL_LIKE.test(src)) errors.push("lazy chunk must not contain credential-like content");
-  const priv = CHUNK_PRIVATE_REFERENCES.exec(src);
+  if (CREDENTIAL_LIKE.test(raw)) errors.push("lazy chunk must not contain credential-like content");
+  const priv = CHUNK_PRIVATE_REFERENCES.exec(raw);
   if (priv !== null)
     errors.push(`lazy chunk must not reference private extension files or analyzer assets: ${priv[0]}`);
   return errors;
