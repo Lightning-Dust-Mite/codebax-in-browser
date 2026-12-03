@@ -147,9 +147,11 @@ export const BEHAVIOUR_CASES: readonly Case[] = [
     kind: "abstain",
     reason: "import-unresolved",
   }),
+  // MEASURED: the module name inside `import missing_mod` has no declaration of its own, so the reason is no-declaration (still an abstain);
+  // only a USE of the unresolved binding reports import-unresolved.
   def("defs.unresolved-import-statement-abstains", "app.py", 2, "missing_mod", {
     kind: "abstain",
-    reason: "import-unresolved",
+    reason: "no-declaration",
   }),
   {
     op: { name: "defs.keyword-has-no-symbol", method: "definitions", path: "app.py", pos: { line: 1, col: 0 } },
@@ -161,12 +163,12 @@ export const BEHAVIOUR_CASES: readonly Case[] = [
   // ---- bounds and paths ----
   bad("bounds.line-zero", "definitions", "app.py", 0, 0, "bad-position"),
   bad("bounds.line-past-end", "definitions", "app.py", 99, 0, "bad-position"),
-  bad("bounds.column-past-end", "definitions", "app.py", 1, 10, "bad-position"),
+  bad("bounds.column-past-end", "definitions", "app.py", 1, 11, "bad-position"),
   bad("bounds.column-negative", "definitions", "app.py", 1, -1, "bad-position"),
   bad("bounds.column-null", "definitions", "app.py", 1, null, "bad-position"),
   bad("bounds.line-fraction", "definitions", "app.py", 1.5, 0, "bad-position"),
   bad("bounds.refs-line-zero", "references", "app.py", 0, 0, "bad-position"),
-  bad("bounds.refs-column-past-end", "references", "app.py", 1, 10, "bad-position"),
+  bad("bounds.refs-column-past-end", "references", "app.py", 1, 11, "bad-position"),
   bad("path.dot-dot", "definitions", "../app.py", 1, 0, "invalid-path"),
   bad("path.backslash", "definitions", "pkg\\core.py", 1, 0, "invalid-path"),
   bad("path.not-a-string", "definitions", 5, 1, 0, "invalid-path"),
@@ -176,6 +178,17 @@ export const BEHAVIOUR_CASES: readonly Case[] = [
   {
     // "import os" is 9 long: a column equal to the line length is the end of the line and is valid.
     op: { name: "bounds.column-at-line-end-is-valid", method: "definitions", path: "app.py", pos: { line: 1, col: 9 } },
+    check: (v) => (obj(v).ok === true ? undefined : `expected ok, got ${JSON.stringify(v)}`),
+  },
+  {
+    // MEASURED leniency: Pyright's line range includes the line terminator, so the column of the "\n" itself (10) is accepted and only
+    // columns beyond it are bad-position. Harmless (the adapter sends columns it indexed); recorded so a change is noticed.
+    op: {
+      name: "bounds.column-on-line-terminator-is-accepted",
+      method: "definitions",
+      path: "app.py",
+      pos: { line: 1, col: 10 },
+    },
     check: (v) => (obj(v).ok === true ? undefined : `expected ok, got ${JSON.stringify(v)}`),
   },
   // ---- references ----
@@ -241,7 +254,8 @@ export const BEHAVIOUR_CASES: readonly Case[] = [
     check: (v) => {
       if (!Array.isArray(v)) return `expected a list, got ${canon(v)}`;
       const occ = v.map(obj);
-      return occ.some((o) => o.line === 1)
+      // Line 1 is `__all__ = ["Widget", "helper"]`: the name `__all__` (column 0) is an occurrence, the strings (column 11 on) are not.
+      return occ.some((o) => o.line === 1 && (o.start as number) > 0)
         ? "an __all__ string entry is now an occurrence: update the gap record"
         : undefined;
     },
