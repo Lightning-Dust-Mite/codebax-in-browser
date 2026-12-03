@@ -1,4 +1,5 @@
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
+import { scanImports } from "./import-scan.ts";
 
 // Manifest/bundle lint (threat model T6, T11): the built extension must request exactly what ADR-0002 allows.
 // Pure functions so each rule has a unit test with a negative control. This is lint, not a security control:
@@ -97,41 +98,38 @@ export function contentScriptFiles(manifest: unknown, kinds: readonly ("js" | "c
 }
 
 /**
- * Comments (and whitespace) tolerated between `import` and its `(` or its static-import operand: a block comment, or a line comment plus newline, between `import` and `(` still
- * leaves `import(u)` to the engine. These lints work on the RAW text and never delete anything: stripping comments needs a
- * JS tokenizer (a `//` or a block-comment opener inside a regex literal such as a slash-escaped-slash or a character class holding a slash and star would make a naive stripper swallow real code and hide it
- * from the lint), so the only comment awareness is this tolerance. Conservative by design: text inside a comment or string that looks like
- * `import(` is reported too; minified production output carries no such text, and a false positive fails the build, never hides code.
- */
-const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*`;
-/** Any `import(` call, comment-tolerant. */
-const IMPORT_CALL = new RegExp(String.raw`\bimport${GAP}\(`, "g");
-/**
  * ADR-0009: the only `import()` a built content script may contain is the lazy chunk's WAR load, `import(<alias>.runtime.getURL("/lazy.js"))`
  * (the minifier renames `browser`, so any identifier path is accepted for the alias). At most one. A literal local import, a remote or
  * computed specifier, a second call and a static `import` statement are errors. Lint, not proof: obfuscated forms are not detected.
+ * Detection is the linear scanner in import-scan.ts on the RAW text (comment-tolerant, never deletes code, never backtracks): a naive
+ * comment stripper is fooled by a `//` or a block-comment opener inside a regex literal, and comment-tolerant regexes are ReDoS-able.
+ * Conservative: an `import(` that sits inside a string or comment is reported too; minified production output carries none.
  */
-const BUNDLE_LAZY_IMPORT = new RegExp(
-  String.raw`\bimport${GAP}\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'\x60])\/lazy\.js\1\s*\)\s*\)`,
-  "g",
-);
-/** A static `import` statement at a statement start (line start, `;` or `}`): `import x from`, `import {`, `import *`, `import "x"`. Not `import(` or `import.meta`. Comment-tolerant. */
-const STATIC_IMPORT = new RegExp(String.raw`(?:^|[;}\n])\s*import${GAP}(?:[\w$]+\s*(?:,|from\b)|\{|\*|["'\x60])`);
+const LAZY_LOAD_ARGS = /\(\s*[\w$]+(?:\.[\w$]+)*\.runtime\.getURL\(\s*(["'\x60])\/lazy\.js\1\s*\)\s*\)/y;
+/** Dynamic `import(...)` sites, and how many of them are exactly the lazy chunk load. */
+function dynamicImports(src: string): { calls: number; lazyLoads: number } {
+  const sites = scanImports(src);
+  let lazyLoads = 0;
+  for (const site of sites.dynamic) {
+    LAZY_LOAD_ARGS.lastIndex = site.paren;
+    if (LAZY_LOAD_ARGS.test(src)) lazyLoads++;
+  }
+  return { calls: sites.dynamic.length, lazyLoads };
+}
 
 export function contentImportProblems(src: string): string[] {
   const problems: string[] = [];
-  const calls = src.match(IMPORT_CALL)?.length ?? 0;
-  const allowed = src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
-  if (calls > allowed)
+  const { calls, lazyLoads } = dynamicImports(src);
+  if (calls > lazyLoads)
     problems.push("content script contains an import() other than the lazy chunk getURL import (ADR-0009)");
-  if (allowed > 1) problems.push("content script contains more than one lazy chunk import()");
-  if (STATIC_IMPORT.test(src)) problems.push("content script contains a static import statement");
+  if (lazyLoads > 1) problems.push("content script contains more than one lazy chunk import()");
+  if (scanImports(src).static.length > 0) problems.push("content script contains a static import statement");
   return problems;
 }
 
 /** Number of lazy chunk `import(getURL("/lazy.js"))` calls in a built content script (the bootstrap must have exactly one). Raw text: a commented-out copy counts too (conservative for the "at most one" rule). */
 export function lazyImportCount(src: string): number {
-  return src.match(BUNDLE_LAZY_IMPORT)?.length ?? 0;
+  return dynamicImports(src).lazyLoads;
 }
 
 export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
@@ -220,6 +218,28 @@ const CREDENTIAL_LIKE =
 const CHUNK_PRIVATE_REFERENCES =
   /offscreen\.html|offscreen\/|background\.js|chrome-extension:|moz-extension:|\.wxt\b|entrypoints\/|src\/indexer|\blib\.[\w.]*d\.ts\b|\banalyzerHost\b|\bindexSnapshot\b|\bshardStore\b|\bdefShard\b|\bsnapshotLoader\b/;
 
+/**
+ * Every `scheme://...` string in `src`, found with `indexOf("://")` and a bounded walk back over the scheme: linear, unlike a regex
+ * starting at every letter (`[a-z][a-z0-9+.-]*:\/\/` is quadratic on a long run of letters).
+ */
+export function urlsIn(src: string): string[] {
+  const urls: string[] = [];
+  let from = 0;
+  for (;;) {
+    const at = src.indexOf("://", from);
+    if (at < 0) return urls;
+    from = at + 3;
+    let start = at;
+    while (start > 0 && at - start < 40 && /[A-Za-z0-9+.-]/.test(src.charAt(start - 1))) start--;
+    while (start < at && !/[A-Za-z]/.test(src.charAt(start))) start++; // a scheme begins with a letter
+    if (start === at) continue;
+    let end = from;
+    while (end < src.length && !/[\s"'`)\\]/.test(src.charAt(end))) end++;
+    urls.push(src.slice(start, end));
+    from = Math.max(from, end);
+  }
+}
+
 /** window/self/globalThis-prefixed (dot or bracket) access to network, eval, window-opening, navigation and messaging APIs. */
 const GLOBAL_PREFIXED_ESCAPE =
   /\b(?:window|self|globalThis|top|parent)\s*(?:\.\s*|\[\s*["'`])(?:fetch|eval|Function|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|open|location|Image)\b/;
@@ -231,7 +251,7 @@ const GLOBAL_PREFIXED_ESCAPE =
  * files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
  */
 export function lintChunk(src: string): string[] {
-  const raw = src; // every denylist check runs on the raw text: no comment stripping (see GAP above)
+  const raw = src; // every denylist check runs on the raw text: no comment stripping (see import-scan.ts)
   const errors = [...bundleResidue(raw), ...typescriptResidue(raw)];
   if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("lazy chunk must not use eval/Function");
   if (
@@ -242,16 +262,16 @@ export function lintChunk(src: string): string[] {
     errors.push("lazy chunk must not make network requests or post messages (no transport yet)");
   if (GLOBAL_PREFIXED_ESCAPE.test(src))
     errors.push("lazy chunk must not reach network, eval, navigation or window APIs through window/self/globalThis");
-  if (/\blocation\s*(?:\.\s*(?:href|assign|replace)\b)?\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(/.test(src))
+  if (/\blocation\s*(?:\.\s*(?:href|assign|replace)\b\s*)?=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(/.test(src))
     errors.push("lazy chunk must not navigate (location assignment)");
   if (/\bdocument\s*\.\s*cookie\b/.test(src)) errors.push("lazy chunk must not touch document.cookie");
   if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b/.test(src))
     errors.push("lazy chunk must not use extension APIs (chrome./browser./.runtime)");
-  if (new RegExp(String.raw`\bimport${GAP}\(`).test(src))
-    errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
-  if (STATIC_IMPORT.test(src))
+  const imports = scanImports(src);
+  if (imports.dynamic.length > 0) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
+  if (imports.static.length > 0)
     errors.push("lazy chunk must not contain a static import statement (self-contained: ADR-0009)");
-  for (const url of raw.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`)\\]*/gi) ?? [])
+  for (const url of urlsIn(raw))
     if (!CHUNK_URL_ALLOWLIST.includes(url)) errors.push(`lazy chunk must not contain the URL ${url}`);
   if (CREDENTIAL_LIKE.test(raw)) errors.push("lazy chunk must not contain credential-like content");
   const priv = CHUNK_PRIVATE_REFERENCES.exec(raw);
