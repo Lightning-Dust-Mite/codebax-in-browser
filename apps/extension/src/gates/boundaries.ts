@@ -173,13 +173,30 @@ export function typescriptResidue(src: string): string[] {
 /** Network-capable modules (package-relative). The analyzer zone (the offscreen document included) must never reach them. */
 export const NETWORK_MODULES: readonly string[] = ["src/fetcher.ts", "src/snapshotLoader.ts"];
 
-/** Network-capable modules reachable from the analyzer-zone `entries` through relative imports, by path. */
+/** Zone where network modules are banned: the analyzer zone plus the Python indexer (not in ANALYZER_ZONE: it must not gain the `typescript` allowance). */
+export const NETWORK_BAN_ZONE: readonly string[] = [...ANALYZER_ZONE, "src/indexer/py/"];
+
+/** Is this package-relative path inside the network-ban zone? */
+export function inNetworkBanZone(rel: string): boolean {
+  return NETWORK_BAN_ZONE.some((z) => rel.startsWith(z));
+}
+
+/**
+ * Violations for the network ban, from the zone `entries`: network-capable modules reachable through relative imports (compared
+ * case-insensitively, since the filesystem may be), plus every relative import that does not resolve (fails closed: `./fetcher.js`
+ * or a case-mismatched path must not hide a network module).
+ */
 export function networkModulesReachable(
   entries: readonly string[],
   read: (rel: string) => string,
   exists: (rel: string) => boolean,
 ): string[] {
-  return reachableFiles(entries, read, exists).files.filter((f) => NETWORK_MODULES.includes(f));
+  const { files, unresolved } = reachableFiles(entries, read, exists);
+  const banned = NETWORK_MODULES.map((m) => m.toLowerCase());
+  return [
+    ...files.filter((f) => banned.includes(f.toLowerCase())),
+    ...unresolved.map((u) => `unresolved import (cannot rule out a network module): ${u}`),
+  ];
 }
 
 /**
