@@ -1,6 +1,6 @@
 # Overlay bundle behavioural smoke in hosted CI (CIB-75, CIB-22)
 
-Date: 2026-12-03. Label: Implemented evidence from GitHub-hosted runs of PR #126: run 47129706901 (head `985ee611`, containment and definitions/references only), run 47130721915 (head `ebe9a0e4`, 31 of 35 behaviour cases pass; the four misses were expectations written from memory, corrected to the measured results in `4ec4006`) and run 47131192522 (head `34917f1e`, all gates green), both `ubuntu-24.04`, image `ubuntu24/20261129.29.1`, node 24.20.0, bundle built in the same run from `origin/main` at `198fc569` plus this PR. One run per row; no repetition, so no variance claim. This is NOT browser evidence (no Worker, CSP, cancellation or browser memory model) and NOT a hardware benchmark. Every conclusion is Proposed. ADR 0003 stays PROVISIONAL.
+Date: 2026-12-03. Label: Implemented evidence from GitHub-hosted runs of PR #126: run 47129706901 (head `985ee611`, containment and definitions/references only), run 47130721915 (head `ebe9a0e4`, 31 of 35 behaviour cases pass; the four misses were expectations written from memory, corrected to the measured results in `4ec4006`) and run 47131192522 (head `34917f1e`, all gates green); after the security review the final-head runs are listed in the PR (first with the symlink fix: 47134192004), both `ubuntu-24.04`, image `ubuntu24/20261129.29.1`, node 24.20.0, bundle built in the same run from `origin/main` at `198fc569` plus this PR. One run per row; no repetition, so no variance claim. This is NOT browser evidence (no Worker, CSP, cancellation or browser memory model) and NOT a hardware benchmark. Every conclusion is Proposed. ADR 0003 stays PROVISIONAL.
 
 ## Verdict labels
 
@@ -8,7 +8,7 @@ Date: 2026-12-03. Label: Implemented evidence from GitHub-hosted runs of PR #126
 |---|---|
 | Hosted job builds twice, compares per-file hashes, then runs the smoke in a second fresh VM against the downloaded artifact, gated by the build job's hashes, the manifest and the pinned value | PASS (run 47131192522) |
 | `codebaxEngine.js` `d5e0bda2...c318` and `typeshed-stdlib.js` `f69ae770...b0f8` equal `PINNED_SHA256`; no engine source changed, so no hash moved | PASS |
-| Ten containment probes (seven denials, three positive controls; see below) | PASS, every one printed the expected code |
+| Ten containment probes (six denials, four positive controls; see below) | PASS, every one printed the expected code |
 | Definitions parity against the earlier macOS baseline | 29 correct, 1 wrong, 6 unanswered of 36: identical numbers. NOT strictly comparable (other OS, product API instead of the old `Program` walk, other node patch state) |
 | References parity (new) | tp 28, fp 0, fn 1 of 29 expected; precision 1.0, recall 0.966; the one miss is the unresolved `httpx` import |
 | Percent round trip (`100%.py`, `a%2e%2e.py`) | PASS: both come back as the same literal key (`100%.py:1:6`, `a%2e%2e.py:1:4`) |
@@ -19,7 +19,7 @@ Date: 2026-12-03. Label: Implemented evidence from GitHub-hosted runs of PR #126
 
 The ephemeral runner VM is the boundary. Inside it the bundle process gets, from outside in: an empty network namespace (`unshare --net`, loopback down), an unprivileged uid and gid 65534 with no groups, no capabilities and `no_new_privs` (`setpriv`), a scrubbed environment (`env -i`), and `node --permission` limited to the work dir and the read-only tool dir (no child process, no worker, no other path). The runner user's secrets, the runner process memory and `ACTIONS_RUNTIME_TOKEN` are owned by another uid. The `node:vm` context is defence in depth only. `sudo` is used only to create the namespace and drop privilege; the parent never runs the bundle.
 
-Node 24's permission model does not restrict the network; network denial comes from the namespace alone. There is no second operating-system filesystem layer as there is under macOS `sandbox-exec`: reads outside the work dir are blocked by `--permission` and by file ownership, not by a profile. The mode is selected only by `--containment hosted-linux-ci` and `planHostedContainment` (linux, `GITHUB_ACTIONS`, `RUNNER_ENVIRONMENT=github-hosted`, `CI`, and the three tools present). On a developer Mac it throws, also with forged variables (unit-tested). `planContainment` and the sandbox path are unchanged and still refuse every other host. No flag exists to skip a probe or to run without containment.
+Node 24's permission model does not restrict the network; network denial comes from the namespace alone. There is no second operating-system filesystem layer as there is under macOS `sandbox-exec`. Reads outside the work dir are limited by `--permission`, but `--permission` follows a symlink out of a granted path (observed below), so only file OWNERSHIP (uid 65534 against owner-only files) protects anything that is not world-readable. World-readable files of the VM (for example the public checkout and the downloaded artifact) are readable by the bundle process; whether the image holds anything sensitive that is world-readable was not inspected (NOT_VERIFIED). The mode is selected only by `--containment hosted-linux-ci` and `planHostedContainment` (linux, `GITHUB_ACTIONS`, `RUNNER_ENVIRONMENT=github-hosted`, `CI`, and the three tools present). On a developer Mac it throws, also with forged variables (unit-tested). `planContainment` and the sandbox path are unchanged and still refuse every other host. No flag exists to skip a probe or to run without containment.
 
 | Probe | What it shows | Observed |
 |---|---|---|
@@ -30,6 +30,12 @@ Node 24's permission model does not restrict the network; network denial comes f
 | `writeOutsideTemp` into an owner-only dir | uid separation | `code=EACCES`; control (write inside the work dir) `WROTE` |
 | `permissionReadOutside` (`/etc/hosts` under `--permission`) | node permission | `code=ERR_ACCESS_DENIED` |
 | `permissionSpawn` under `--permission` | node permission | `code=ERR_ACCESS_DENIED` |
+
+Observed, not gating (run 47134192004): a world-readable file read without `--permission` gives `READ`; the same file under `--permission --allow-fs-read=<work>` gives `ERR_ACCESS_DENIED`; a symlink inside the work dir that points at it gives `READ`. So the symlink bypass is real and the bundle process can create such a symlink itself.
+
+Resource bounds: `timeout -k 5 100` (SIGKILL escalation) and `prlimit` caps on processes (512, threads included), open files (256) and file size (64 MiB), plus the 120 s parent timeout and the 15 minute job timeout. There is no cgroup memory cap; a memory bomb is bounded only by the VM and the job timeout.
+
+Parent reads of paths the child can write: the result file is opened with `O_NOFOLLOW`, judged on the open descriptor (plain file, one link, owner 65534, size cap) and read from it; a rejected file is reported as a fixed message with no content (fixed after a review finding: a symlinked `child-result.json` would otherwise have been followed and published). The only other parent actions on the work dir are a single-file unlink of the probe control and cleanup, which reports and does not throw. Child stdout and stderr are capped text of the child's own output. Text derived from the result is reduced to capped printable ASCII before it reaches the job summary.
 
 Limit of the network probe: it targets a loopback listener in the outer namespace, so it shows that nothing outside the namespace is reachable and that the namespace has no interface up. It does not dial an external address. The Linux kernel and the sudoers setup belong to GitHub's runner image; neither was inspected here.
 
@@ -53,6 +59,10 @@ Read from `tools/scorer/score.py` and `docs/corpus/ADJUDICATION.md`, then confir
 ## Occurrences, constructors, external targets, analyze
 
 Occurrences: 9 files, 180 occurrences (138 definition, 6 constructor, 23 external, 13 abstain), none out of order, overlapping or empty. Only identifier nodes are occurrences, so the `__all__` string entries are absent (measured, pinned). Constructor semantics: `Widget()` and a renamed `W2()` map to the class; `helper()` and `w.run()` stay plain definitions. An alias import resolves through a re-export to the original class. A typeshed (`stdlib`) target is the marker only: the answer text contains no path, no `at` and no `.pyi`. `analyze()` returned 9 entries for 9 snapshot files and 3 for the behaviour snapshot, none foreign (the earlier defect produced a mangled typeshed key). Pyright's line range includes the line terminator, so the column of the newline is accepted and the next one is `bad-position` (pinned, harmless for an adapter that sends columns it indexed).
+
+## What the checks do not establish
+
+The hash chain (build job hash, manifest, `PINNED_SHA256`) is an integrity check between jobs: it shows the smoke ran the files the build produced, not that the build is benign. The behaviour judge compares the bundle's own answers with expectations in the trusted parent; a hostile bundle can fabricate passing answers, so a pass says nothing about a bundle that is hostile, and containment, not judging, is what limits one. Fork-PR behaviour of the workflow (token scope, approval gate, the artifact being public to anyone who can read the repository) is NOT_VERIFIED. Same-image, same-day evidence only.
 
 ## Cost (hosted VM, one run each, not a benchmark)
 
