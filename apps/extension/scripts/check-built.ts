@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { evaluateBuilt } from "../src/gates/built-gate.ts";
-import { lintOffscreenDocument } from "../src/gates/manifest-lint.ts";
+import { lintOffscreenDocument, offscreenScriptSrcs } from "../src/gates/manifest-lint.ts";
+import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
@@ -18,6 +19,25 @@ const offscreenErrors = fs.existsSync(offscreenFile)
   : ["offscreen.html is missing from the build"];
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
+
+// The offscreen bundle carries the TypeScript compiler and the packed lib files (scripts/offscreenLibs.ts). It must contain the packed
+// libs (not the empty placeholder), and its size is printed unconditionally: raw and gzip of every script the document loads.
+if (fs.existsSync(offscreenFile)) {
+  const offscreenScripts = offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")).map((s) => s.replace(/^\//, ""));
+  let packed = false;
+  for (const rel of offscreenScripts) {
+    const file = path.join(outDir, rel);
+    if (!fs.existsSync(file)) continue;
+    const bytes = fs.readFileSync(file);
+    packed ||= bytes.includes(LIB_BLOB_MAGIC);
+    const gz = zlib.gzipSync(new Uint8Array(bytes), { level: 9 }).length;
+    console.log(`offscreen bundle: ${rel} = ${bytes.length} B raw, ${gz} B gzip`);
+  }
+  if (!packed) {
+    offscreenErrors.push("the offscreen bundle does not contain the packed TypeScript lib files");
+    console.error("manifest lint: the offscreen bundle does not contain the packed TypeScript lib files");
+  }
+}
 
 // True lazy delivery (ADR-0009): the manifest must list exactly lazy.js as web accessible, the file must exist and be self-contained,
 // the bootstrap must load it exactly once without inlining it, and bootstrap and chunk sizes are reported and gated separately.
