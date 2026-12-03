@@ -8,6 +8,21 @@ type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** Top-level manifest keys the build may emit. Everything else (CSP, declarative_net_request, sandbox, side_panel, commands, ...) fails closed. */
+export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
+  "manifest_version",
+  "name",
+  "description",
+  "version",
+  "version_name",
+  "background",
+  "content_scripts",
+  "permissions",
+  "host_permissions",
+];
+/** Fields a content_scripts entry may carry; `exclude_matches`, `world`, `all_frames`, `match_origin_as_fallback`, globs etc. are rejected. */
+const ALLOWED_CONTENT_SCRIPT_KEYS = ["matches", "js", "css", "run_at"];
+
 const ALLOWED_MATCHES = ["https://github.com/*"];
 // Founder decision 2026-12-03 (ADR-0002): exactly these, nothing broader. Exact-list comparison, so any extra entry fails closed.
 export const ALLOWED_PERMISSIONS: readonly string[] = ["offscreen"];
@@ -63,7 +78,12 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
     errors.push(
       `host_permissions must be exactly ${JSON.stringify(ALLOWED_HOST_PERMISSIONS)}, got ${JSON.stringify(manifest["host_permissions"])}`,
     );
+  if (manifest["optional_permissions"] !== undefined) errors.push("optional_permissions not allowed (any value)");
   if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
+  for (const key of Object.keys(manifest))
+    if (!ALLOWED_TOP_LEVEL_KEYS.includes(key)) errors.push(`manifest key "${key}" is not on the allowlist`);
+  if (manifest["content_security_policy"] !== undefined)
+    errors.push("content_security_policy must be absent (the default MV3 policy applies)");
   if (manifest["web_accessible_resources"] !== undefined) errors.push("web_accessible_resources not allowed yet");
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
   const cs: unknown[] = Array.isArray(manifest["content_scripts"]) ? (manifest["content_scripts"] as unknown[]) : [];
@@ -72,6 +92,12 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
     errors.push(
       `content_scripts must be one entry matching exactly ${ALLOWED_MATCHES.join(", ")}, got ${JSON.stringify(cs.map((c) => (isObj(c) ? c["matches"] : null)))}`,
     );
+  if (isObj(first)) {
+    for (const key of Object.keys(first))
+      if (!ALLOWED_CONTENT_SCRIPT_KEYS.includes(key)) errors.push(`content_scripts[0].${key} is not allowed`);
+    if (first["run_at"] !== undefined && first["run_at"] !== "document_idle")
+      errors.push(`content_scripts[0].run_at must be document_idle, got ${JSON.stringify(first["run_at"])}`);
+  }
   for (const rel of contentScriptFiles(manifest, ["js"])) {
     let src: string;
     try {
@@ -121,21 +147,33 @@ export function lintChunk(src: string): string[] {
 }
 
 /**
- * Offscreen document bundle lint (ADR-0002/0006, CIB-32): the analyzer host has no network access. Any network API name, remote
- * importScripts/import(), or a non-literal importScripts argument is an error. Conservative substring/regex lint, not a security
- * control: obfuscated access (globalThis["fe"+"tch"]) is not detected; the real control is the absence of host permissions for the
- * analyzer plus the network-capture evidence tracked as NOT_VERIFIED in docs/discovery/adr/0002-addendum-offscreen-permissions.md.
+ * Offscreen document bundle lint (ADR-0002/0006, CIB-32): the analyzer host has no network access. Network API names, worker
+ * construction, WebAssembly, remote importScripts/import(), a non-literal import()/importScripts argument and eval/Function are
+ * errors. LIMIT: substring/regex lint on minified output, not a security control. Obfuscated access (globalThis["fe"+"tch"],
+ * string-concatenated or bracket property names, aliasing through another binding) is NOT detected. The real controls are the
+ * absence of any host permission other than codeload for this extension and the network-capture evidence tracked as NOT_VERIFIED
+ * in docs/discovery/adr/0002-addendum-offscreen-permissions.md.
  */
 export function lintOffscreen(src: string): string[] {
   const errors = [...bundleResidue(src)];
-  for (const api of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"])
-    if (new RegExp(`\\b${api}\\b`).test(src))
-      errors.push(`offscreen bundle must not reference ${api} (no network access)`);
+  for (const api of [
+    "fetch",
+    "XMLHttpRequest",
+    "WebSocket",
+    "EventSource",
+    "sendBeacon",
+    "SharedWorker",
+    "WebAssembly",
+  ])
+    if (new RegExp(`\\b${api}\\b`).test(src)) errors.push(`offscreen bundle must not reference ${api}`);
+  if (/\bnew\s+Worker\b|\bWorker\s*\(/.test(src))
+    errors.push("offscreen bundle must not construct a Worker (separate ticket)");
   if (/\bimportScripts\s*\(\s*(?:["'`]\s*(?:https?:)?\/\/|[^"'`\s)])/.test(src))
     errors.push("offscreen bundle must not call importScripts with a remote or non-literal URL");
   if (/\bimport\s*\(\s*["'`]\s*(?:https?:)?\/\//.test(src))
     errors.push("offscreen bundle must not import() a remote URL");
-  if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push("offscreen bundle must not use eval/new Function");
+  if (/\bimport\s*\(\s*[^"'`\s)]/.test(src)) errors.push("offscreen bundle must not import() a non-literal specifier");
+  if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("offscreen bundle must not use eval/Function");
   return errors;
 }
 
@@ -144,18 +182,34 @@ export function offscreenScriptSrcs(html: string): string[] {
   return [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] ?? "");
 }
 
-/** Lint the built offscreen document: it must exist, load only local scripts, carry no inline script, and each script must pass. */
-export function lintOffscreenDocument(html: string, readBundle: (rel: string) => string): string[] {
+/** Tags permitted in the offscreen document. Anything else (link, img, iframe, form, meta, base, object, embed, svg, ...) is an error. */
+const OFFSCREEN_TAGS = ["html", "head", "meta", "body", "title", "script"];
+
+/** Structural problems of the offscreen HTML: only html/head/body/title and exactly one local module script (no inline, no remote). */
+export function offscreenHtmlProblems(html: string): string[] {
   const errors: string[] = [];
-  const srcs = offscreenScriptSrcs(html);
-  if (srcs.length === 0) errors.push("offscreen document references no script");
-  if (/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html))
-    errors.push("offscreen document must not contain an inline script (MV3 CSP)");
-  for (const src of srcs) {
-    if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(src)) {
+  const doc = html.replace(/<!--[\s\S]*?-->/g, "");
+  const names = [...doc.matchAll(/<\s*([a-zA-Z][\w:-]*)/g)].map((m) => (m[1] ?? "").toLowerCase());
+  for (const n of new Set(names))
+    if (!OFFSCREEN_TAGS.includes(n)) errors.push(`offscreen document must not contain <${n}>`);
+  if (/<meta\b[^>]*http-equiv/i.test(doc)) errors.push("offscreen document must not use meta http-equiv");
+  const scripts = [...doc.matchAll(/<script\b([^>]*)>/gi)];
+  if (scripts.length !== 1) errors.push(`offscreen document must contain exactly one script, found ${scripts.length}`);
+  for (const m of scripts) {
+    const attrs = m[1] ?? "";
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1];
+    if (src === undefined) errors.push("offscreen document must not contain an inline script (MV3 CSP)");
+    else if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(src) || /^[a-z][a-z0-9+.-]*:/i.test(src))
       errors.push(`offscreen document must not load a remote script: ${src}`);
-      continue;
-    }
+  }
+  return errors;
+}
+
+/** Lint the built offscreen document: its structure, then each local script it references. */
+export function lintOffscreenDocument(html: string, readBundle: (rel: string) => string): string[] {
+  const errors = offscreenHtmlProblems(html);
+  for (const src of offscreenScriptSrcs(html)) {
+    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) continue;
     try {
       errors.push(...lintOffscreen(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
     } catch (e) {
