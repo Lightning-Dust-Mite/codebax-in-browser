@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { contentImportProblems, lazyImportCount, lintChunk, lintManifest } from "./manifest-lint.ts";
+import { contentImportProblems, lazyImportCount, lintChunk, lintManifest, stripJsComments } from "./manifest-lint.ts";
 import { CHUNK_BUDGET_GZ_BYTES, evaluateChunkSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
 describe("evaluateChunkSize", () => {
@@ -52,6 +52,26 @@ describe("lintChunk", () => {
     ["dynamic import() of a computed URL", "import(browser.runtime.getURL(p))", "import()"],
     ["minified dynamic import()", "a=()=>import(x)", "import()"],
     ["a method named import (fails closed)", "x.import(y)", "import()"],
+    ["import with a block comment before the parenthesis", "a=()=>import/*x*/(u)", "import()"],
+    ["import with a line comment and newline before the parenthesis", "a=()=>import //x\n(u)", "import()"],
+    ["import with comments around a remote URL argument", 'import/**/(/*c*/"./x.js")', "import()"],
+    ["window.fetch reference", "var f=window.fetch;f(u)", "window/self/globalThis"],
+    ["self bracket fetch", 'self["fetch"](u)', "window/self/globalThis"],
+    ["globalThis.eval", "globalThis.eval(x)", "window/self/globalThis"],
+    ["globalThis.XMLHttpRequest", "new globalThis.XMLHttpRequest()", "window/self/globalThis"],
+    ["window.open", "window.open(u)", "window/self/globalThis"],
+    ["window.location access", "window.location=u", "window/self/globalThis"],
+    ["bare Function(", "Function('return 1')()", "eval/Function"],
+    ["indirect eval", "(0,eval)('1')", "eval/Function"],
+    ["new Image beacon", "new Image().src=u", "network"],
+    ["location.href assignment", "location.href=u", "navigate"],
+    ["location assignment", "location=u", "navigate"],
+    ["location.assign", "location.assign(u)", "navigate"],
+    ["document.cookie", "var c=document.cookie", "document.cookie"],
+    ["chrome.runtime", "chrome.runtime.sendMessage(1)", "extension APIs"],
+    ["browser.runtime", 'browser.runtime.getURL("/x")', "extension APIs"],
+    ["aliased runtime", "a.runtime.id", "extension APIs"],
+    ["chrome.storage", "chrome.storage.local.get()", "extension APIs"],
     ["static import (line start)", 'import { a } from "./x.js";\nrun(a)', "static import"],
     ["static import (minified)", 'run();import{a}from"./x.js";', "static import"],
     ["static import (default)", 'x();import a from"./x.js"', "static import"],
@@ -86,6 +106,8 @@ describe("lintChunk accepts what the chunk legitimately contains", () => {
     ["property named imports", "var a=x.imports;"],
     ["a protocol check without a URL", 'if(u.protocol!=="https:")return null;'],
     ["a regex with slashes", "var r=/a\\/b\\//;"],
+    ["location read", "var h=location.href;return h==='x'||location.hash==='y'"],
+    ["a comment mentioning import(", "var a=1;/* import(x) */ // import(y)\nvar b=2;"],
     ["an arrow function body", "var f=()=>({kind:'token',line:1});"],
   ])("accepts %s", (_n, src) => {
     expect(lintChunk(src)).toEqual([]);
@@ -101,13 +123,23 @@ describe("content bundle import() rule (ADR-0009)", () => {
     expect(contentImportProblems("import(a.b.runtime.getURL(`/lazy.js`))")).toEqual([]);
     expect(contentImportProblems("var u=import.meta.url")).toEqual([]);
   });
+  it("a comment mentioning import() is not an import", () => {
+    expect(contentImportProblems("run();/* import(u) */ // import(v)\n")).toEqual([]);
+  });
   it("counts lazy imports", () => {
     expect(lazyImportCount("run()")).toBe(0);
     expect(lazyImportCount(ok)).toBe(1);
     expect(lazyImportCount(`${ok};${ok}`)).toBe(2);
+    expect(lazyImportCount(`/*${ok}*/`)).toBe(0);
+    expect(lazyImportCount(`//${ok}\n`)).toBe(0);
+    expect(lazyImportCount('x=import/*c*/(Ne.runtime.getURL("/lazy.js"))')).toBe(1);
   });
   it.each([
     ["a second lazy import", `${ok};${ok}`, "more than one"],
+    ["a comment between import and the parenthesis", "x=()=>import/*x*/(u)", "other than"],
+    ["a line comment and newline between import and the parenthesis", "x=()=>import //x\n(u)", "other than"],
+    ["a comment inside a second, hidden import", `${ok};import/**/(Ne.runtime.getURL("/lazy.js"))`, "more than one"],
+    ["a commented-out lazy import does not count but a real foreign one does", `/*${ok}*/;import(u)`, "other than"],
     ["another path", 'import(Ne.runtime.getURL("/background.js"))', "other than"],
     ["a variable path", "import(Ne.runtime.getURL(p))", "other than"],
     ["a literal local import", 'import("./x.js")', "other than"],
@@ -161,5 +193,17 @@ describe("lazy.js is the only web-accessible file", () => {
     if (!fs.existsSync(file)) return;
     const manifest = JSON.parse(fs.readFileSync(file, "utf8")) as { web_accessible_resources?: unknown };
     expect(manifest.web_accessible_resources).toEqual(war([LAZY_CHUNK_FILE]));
+  });
+});
+
+describe("stripJsComments", () => {
+  it.each([
+    ["a block comment", "a/*x*/b", "a b"],
+    ["a line comment keeps the newline", "a//x\nb", "a \nb"],
+    ["an unterminated block comment drops the rest", "a/*x", "a "],
+    ["comment markers inside strings are kept", "a=\"//x\";b='/*y*/';c=`//z`", "a=\"//x\";b='/*y*/';c=`//z`"],
+    ["an escaped quote does not end a string", 'a="\\"//x";b', 'a="\\"//x";b'],
+  ])("%s", (_n, src, out) => {
+    expect(stripJsComments(src)).toBe(out);
   });
 });

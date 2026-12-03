@@ -129,6 +129,56 @@ describe("evaluateBuilt on a fixture build output", () => {
     });
   });
 
+  describe("each check fails independently", () => {
+    it("mobile initial target: a bootstrap over 30 KiB is reported against the target", () => {
+      const r = evaluateBuilt(manifest(), build(goodFiles(), { [CONTENT]: MOBILE_INITIAL_TARGET_GZ_BYTES + 1 }));
+      expect(r.errors.join("\n")).toContain(`exceeds the ${MOBILE_INITIAL_TARGET_GZ_BYTES} B mobile target`);
+    });
+    it("a bootstrap at its own budget is not reported against the mobile target", () => {
+      const r = evaluateBuilt(manifest(), build(goodFiles(), { [CONTENT]: BUDGET_GZ_BYTES }));
+      expect(r.errors.join("\n")).not.toContain("mobile target");
+    });
+    it("combined bootstrap + chunk budget: reported with the 50 KiB limit even when each part is within its own", () => {
+      const files = build(goodFiles(), { [CONTENT]: BUDGET_GZ_BYTES, [LAZY_CHUNK_FILE]: CHUNK_BUDGET_GZ_BYTES });
+      const text = errorsOf(manifest(), files);
+      expect(text).toContain(`exceed the ${CHUNK_BUDGET_GZ_BYTES} B budget`);
+      expect(text).toContain("chunk-only budget");
+    });
+    it("combined budget at exactly 50 KiB is not reported by the combined check", () => {
+      const lazy = CHUNK_BUDGET_GZ_BYTES - BUDGET_GZ_BYTES;
+      const text = errorsOf(manifest(), build(goodFiles(), { [CONTENT]: BUDGET_GZ_BYTES, [LAZY_CHUNK_FILE]: lazy }));
+      expect(text).not.toContain(`exceed the ${CHUNK_BUDGET_GZ_BYTES} B budget`);
+    });
+    it("a malformed content_scripts shape fails closed with only the shape errors", () => {
+      for (const bad of [{ content_scripts: {} }, { content_scripts: [{ js: "x" }] }, { content_scripts: ["x"] }]) {
+        const r = evaluateBuilt(manifest(bad), build(goodFiles()));
+        expect(r.ok).toBe(false);
+        expect(r.errors.length).toBeGreaterThan(0);
+        expect(r.lines).toEqual([]);
+        expect(r.bootstrapGz).toBe(0);
+      }
+    });
+    it("a manifest that is not an object fails closed", () => {
+      expect(evaluateBuilt(null, build(goodFiles())).ok).toBe(false);
+      expect(evaluateBuilt("x", build(goodFiles())).ok).toBe(false);
+    });
+  });
+
+  describe("comment-hidden imports do not bypass the bundle checks", () => {
+    it("content.js: import with a comment before the parenthesis is still a foreign import", () => {
+      for (const extra of ["import/*x*/(u);", "import //x\n(u);"])
+        expect(errorsOf(manifest(), build({ ...goodFiles(), [CONTENT]: POST + LOAD + extra }))).toContain(
+          "other than the lazy chunk getURL import",
+        );
+    });
+    it("lazy.js: import with a comment before the parenthesis is still an import", () => {
+      for (const extra of ["import/*x*/(u);", "import //x\n(u);"])
+        expect(errorsOf(manifest(), build({ ...goodFiles(), [LAZY_CHUNK_FILE]: CHUNK + extra }))).toContain(
+          "must not contain import()",
+        );
+    });
+  });
+
   describe("budgets", () => {
     it("accepts the bootstrap at exactly 5 KiB and rejects one byte more", () => {
       expect(evaluateBuilt(manifest(), build(goodFiles(), { [CONTENT]: BUDGET_GZ_BYTES })).ok).toBe(true);
