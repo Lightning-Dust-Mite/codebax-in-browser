@@ -240,8 +240,8 @@ describe("the offscreen entry does not reach the Python worker side", () => {
     "src/indexer/py/navAdapter.ts",
     "src/indexer/py/indexSnapshot.ts",
     "src/indexer/py/vfs.ts",
-    "src/defShard.ts",
   ];
+  // src/defShard.ts is deliberately not listed: the TS indexer (indexer/ts) already ships it in the offscreen chunk.
   const reached = (entry: string, files: Record<string, string>): string[] =>
     reachableFiles(
       [entry],
