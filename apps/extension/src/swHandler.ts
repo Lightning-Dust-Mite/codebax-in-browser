@@ -5,7 +5,7 @@
 // the reply carries identity and coverage only, never file contents. Stateless: nothing is kept between calls.
 //
 // The reply also carries an analysis verdict summary (CIB-28): the language is decided from the file path BEFORE any download, so
-// an unsupported language (Python) is answered `unavailable` without fetching the archive. A verdict is a summary only (status,
+// an unsupported language (Python while its switch is off) is answered `unavailable` without fetching the archive. A verdict is a summary only (status,
 // counts, reasons): never shards, never archive paths.
 
 import { languageOfPath } from "./analyzer/analysisKey";
@@ -25,6 +25,12 @@ export type SwDeps = {
   runtimeId: string;
   /** Cancels the load and the analysis (and its retry sleeps). Not wired in production, see `background.ts`. */
   signal?: AbortSignal;
+  /**
+   * The single switch for Python (CIB-29, ADR-0010 decision 8). Off (absent or false): a `.py`/`.pyi` page is answered
+   * `unsupported-language` before any download, exactly as before. On: it is loaded and analysed as `python`. Production wires it from
+   * `PYTHON_ANALYSIS_ENABLED` (swWiring.ts), which stays false until the offscreen Python worker is wired.
+   */
+  pythonEnabled?: boolean;
 };
 
 export type Refused =
@@ -94,7 +100,7 @@ export async function handleMessage(deps: SwDeps, message: unknown, sender: Send
       ...(identity.branch === undefined ? {} : { branch: identity.branch }),
     };
     const language = languageOfPath(identity.path);
-    if (language === null)
+    if (language === null || (language === "python" && deps.pythonEnabled !== true))
       return {
         ok: true,
         identity: replyIdentity,
