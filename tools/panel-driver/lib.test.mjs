@@ -74,6 +74,7 @@ test("classifyNavigation", () => {
   assert.equal(classifyNavigation(200, "Whoa there! Too many requests"), "rate-limited");
   assert.equal(classifyNavigation(403, ""), "blocked");
   assert.equal(classifyNavigation(404, ""), "not-found");
+  assert.equal(classifyNavigation(0, "stale page"), "no-document-response");
   assert.equal(classifyNavigation(502, ""), "server-error");
 });
 test("isSymbolsPanel", () => {
