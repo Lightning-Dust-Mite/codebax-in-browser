@@ -67,6 +67,14 @@ export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "superCall-destructure-direct": 1,
   "superCall-destructure-parent": 1,
 };
+/**
+ * Exact exemption set of the offscreen profile: the compiler's nine inert-data ids plus the one approved Worker construction. The
+ * construction is honoured only against a verified `pyWorker.js` (see `OffscreenLintContext`); counts are exact per id.
+ */
+export const OFFSCREEN_EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId | OffscreenWorkerExemptionId, number>> = {
+  ...EXPECTED_EXEMPTIONS,
+  "offscreen-py-worker-construct": 1,
+};
 /** The four `node:`-only module names the compiler lists as data (`new Set([...])`), in source order. */
 export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "node:test", "node:test/reporters"];
 
@@ -86,14 +94,14 @@ export type LintProfile = {
   readonly classicScript: boolean;
   readonly expected: Readonly<Record<string, number>>;
 };
-/** The offscreen chunk: the bundled pinned compiler, nine reviewed exemption ids (behaviour unchanged by the profile split). */
+/** The offscreen chunk: the bundled pinned compiler (nine reviewed ids) and the one `new Worker("/pyWorker.js")` (ADR-0010, Option A). */
 export const OFFSCREEN_PROFILE: LintProfile = {
   label: "offscreen bundle",
   compilerShapes: true,
   importScriptsShape: false,
   workerConstructShape: true,
   classicScript: false,
-  expected: EXPECTED_EXEMPTIONS,
+  expected: OFFSCREEN_EXPECTED_EXEMPTIONS,
 };
 /** `pyWorker.js`: the full ban list, no compiler shapes, and exactly one identity-bound `importScripts` call. */
 export const PY_WORKER_PROFILE: LintProfile = {
@@ -719,13 +727,14 @@ const identityMatches = (o: CompilerIdentity | undefined): boolean =>
   o.bundledSha256 === TYPESCRIPT_PIN.librarySha256;
 
 /**
- * Honour the exemption candidates of one profile and count them. Only ids in the profile's OWN `expected` set are honoured, and only
- * when `honour` (the profile's trust requirement) holds; every other finding is an error. Counts are exact per id.
+ * Honour the exemption candidates of one profile and count them. An id is honoured only when it is in the profile's OWN `expected`
+ * set and `honour(id)` holds (that id's trust requirement); every other finding is an error. Counts are exact per id and are checked
+ * for an id when `check(id)` holds.
  */
 function applyProfileExemptions(
   findings: readonly Finding[],
   profile: LintProfile,
-  honour: boolean,
+  rules: { honour: (id: string) => boolean; check: (id: string) => boolean },
   errors: string[],
   evidence: string[],
   words: {
@@ -738,24 +747,35 @@ function applyProfileExemptions(
     if (
       f.exemption !== undefined &&
       f.instance !== undefined &&
-      honour &&
-      Object.hasOwn(profile.expected, f.exemption)
+      Object.hasOwn(profile.expected, f.exemption) &&
+      rules.honour(f.exemption)
     ) {
       const set = instances.get(f.exemption) ?? new Set<number>();
       set.add(f.instance);
       instances.set(f.exemption, set);
     } else errors.push(`${profile.label}: ${f.detail}`);
   }
-  if (honour)
-    for (const [id, expected] of Object.entries(profile.expected)) {
-      const found = instances.get(id)?.size ?? 0;
-      evidence.push(words.evidence(id, found, expected));
-      if (found !== expected) errors.push(words.error(id, found, expected));
-    }
+  for (const [id, expected] of Object.entries(profile.expected)) {
+    if (!rules.check(id)) continue;
+    const found = instances.get(id)?.size ?? 0;
+    evidence.push(words.evidence(id, found, expected));
+    if (found !== expected) errors.push(words.error(id, found, expected));
+  }
 }
 
+/**
+ * What the offscreen lint needs to know about the REST of the build (ADR-0010 decision 5). `pyWorkerVerified`: `pyWorker.js` is in the
+ * build and passes its own profile; only then is the one `new Worker("/pyWorker.js")` honoured. `requireWorkerSite`: the chunk must
+ * hold exactly one such site (the real build always does, once wired); plain-chunk fixtures leave it off.
+ */
+export type OffscreenLintContext = { pyWorkerVerified?: boolean; requireWorkerSite?: boolean };
+
 /** Lint one offscreen chunk. `observed` is the identity of the typescript package actually installed (see observeInstalledTypescript). */
-export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity): OffscreenAnalysis {
+export function analyzeOffscreenBundle(
+  src: string,
+  observed?: CompilerIdentity,
+  context: OffscreenLintContext = {},
+): OffscreenAnalysis {
   const errors: string[] = [];
   const evidence: string[] = [];
   const scan = scanOffscreenBundle(src);
@@ -770,11 +790,32 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
         `(version ${observed?.version ?? "unknown"}, sha256 ${observed?.librarySha256 ?? "unknown"}, lock integrity ${observed?.lockIntegrity ?? "unknown"}, ` +
         `consistent path ${observed?.consistentPath ?? "unknown"}, bundled source sha256 ${observed?.bundledSha256 ?? "unbound"}): re-review the lint exemptions`,
     );
-  applyProfileExemptions(scan.findings, OFFSCREEN_PROFILE, trusted, errors, evidence, {
-    evidence: (id, found, expected) => `exempt inert shape "${id}": ${found} (expected ${expected})`,
-    error: (id, found, expected) =>
-      `typescript exemption "${id}": found ${found}, expected ${expected}: re-review the compiler and these lint exemptions`,
-  });
+  const isWorkerId = (id: string): boolean => id === "offscreen-py-worker-construct";
+  if (context.pyWorkerVerified !== true && scan.findings.some((f) => f.exemption === "offscreen-py-worker-construct"))
+    errors.push(
+      `${OFFSCREEN_PROFILE.label}: new Worker("${PY_WORKER_URL}") is allowed only when ${PY_WORKER_FILE} is in the build and passes its own lint profile`,
+    );
+  applyProfileExemptions(
+    scan.findings,
+    OFFSCREEN_PROFILE,
+    {
+      honour: (id) => (isWorkerId(id) ? context.pyWorkerVerified === true : trusted),
+      check: (id) =>
+        isWorkerId(id) ? context.pyWorkerVerified === true || context.requireWorkerSite === true : trusted,
+    },
+    errors,
+    evidence,
+    {
+      evidence: (id, found, expected) =>
+        isWorkerId(id)
+          ? `exempt identity-bound shape "${id}": ${found} (expected ${expected})`
+          : `exempt inert shape "${id}": ${found} (expected ${expected})`,
+      error: (id, found, expected) =>
+        isWorkerId(id)
+          ? `offscreen Worker construction "${id}": found ${found}, expected ${expected} (new Worker("${PY_WORKER_URL}") exactly once)`
+          : `typescript exemption "${id}": found ${found}, expected ${expected}: re-review the compiler and these lint exemptions`,
+    },
+  );
   return { errors, evidence };
 }
 
@@ -793,17 +834,27 @@ export function analyzePyWorkerBundle(src: string): OffscreenAnalysis {
   for (const [marker, present] of Object.entries(scan.markers))
     if (present)
       errors.push(`pyWorker bundle carries a TypeScript compiler marker (${marker}): no compiler may be bundled`);
-  applyProfileExemptions(scan.findings, PY_WORKER_PROFILE, true, errors, evidence, {
-    evidence: (id, found, expected) => `exempt shape "${id}": ${found} (expected ${expected})`,
-    error: (id, found, expected) => `pyWorker exemption "${id}": found ${found}, expected ${expected}`,
-  });
+  applyProfileExemptions(
+    scan.findings,
+    PY_WORKER_PROFILE,
+    { honour: () => true, check: () => true },
+    errors,
+    evidence,
+    {
+      evidence: (id, found, expected) => `exempt shape "${id}": ${found} (expected ${expected})`,
+      error: (id, found, expected) => `pyWorker exemption "${id}": found ${found}, expected ${expected}`,
+    },
+  );
   return { errors, evidence };
 }
 
 export const lintPyWorkerBundle = (src: string): string[] => analyzePyWorkerBundle(src).errors;
 
-export const lintOffscreenBundle = (src: string, observed?: CompilerIdentity): string[] =>
-  analyzeOffscreenBundle(src, observed).errors;
+export const lintOffscreenBundle = (
+  src: string,
+  observed?: CompilerIdentity,
+  context?: OffscreenLintContext,
+): string[] => analyzeOffscreenBundle(src, observed, context).errors;
 
 /**
  * The bundle lint exactly as `check-built.ts` wires it: analysis plus the CI evidence lines (chunk size, sha256, exemption counts).
@@ -812,9 +863,10 @@ export const lintOffscreenBundle = (src: string, observed?: CompilerIdentity): s
 export function builtOffscreenLint(
   installed: CompilerIdentity,
   log: (line: string) => void,
+  context: OffscreenLintContext = {},
 ): (src: string) => string[] {
   return (src) => {
-    const analysis = analyzeOffscreenBundle(src, installed);
+    const analysis = analyzeOffscreenBundle(src, installed, context);
     log(`offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`);
     for (const l of analysis.evidence) log(`offscreen lint: ${l}`);
     return analysis.errors;
