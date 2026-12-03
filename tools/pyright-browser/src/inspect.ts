@@ -323,7 +323,10 @@ const STDLIB_PREFIX = `self.${TYPESHED_GLOBAL} = `;
  * parse and compared, so extra statements, comments, calls, duplicate keys, reordering, whitespace or an unescaped `<` all
  * fail. Anything that is not a match must go through the normal scan (fail closed).
  */
-export function isStdlibDataModule(text: string): boolean {
+export function isStdlibDataModule(input: string | Buffer): boolean {
+  const text = typeof input === "string" ? input : input.toString("utf8");
+  // Invalid UTF-8 decodes to U+FFFD; the bytes must survive a decode and re-encode unchanged.
+  if (typeof input !== "string" && !Buffer.from(text, "utf8").equals(input)) return false;
   if (!text.startsWith(STDLIB_PREFIX) || !text.endsWith(";\n")) return false;
   const literal = text.slice(STDLIB_PREFIX.length, -2);
   if (!literal.startsWith("{") || literal.includes("<")) return false;
@@ -363,7 +366,7 @@ export function scanDir(dir: string, opts: ScanDirOptions = {}): Report {
     const bound =
       !opts.manifest ||
       opts.manifest.some((m) => m.path === f && m.sha256 === crypto.createHash("sha256").update(buf).digest("hex"));
-    if (path.posix.basename(f) === TYPESHED_MODULE && bound && isStdlibDataModule(text)) {
+    if (path.posix.basename(f) === TYPESHED_MODULE && bound && isStdlibDataModule(buf)) {
       dataFiles.push(f);
       continue;
     }
