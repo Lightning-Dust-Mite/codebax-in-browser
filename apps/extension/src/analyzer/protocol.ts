@@ -59,14 +59,12 @@ export type Envelope<T> = { channel: typeof CHANNEL; v: typeof PROTOCOL_VERSION 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
 const bad = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
+// Exact key set: an own `__proto__`/`constructor`/`prototype` key is never in an expected set, so it is refused as an unknown key.
 function plainObject(x: unknown, keys: readonly string[]): Record<string, unknown> | null {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
   const proto = Object.getPrototypeOf(x);
   if (proto !== Object.prototype && proto !== null) return null;
   const own = Object.keys(x);
-  if (own.some((k) => FORBIDDEN_KEYS.has(k))) return null;
   if (own.length !== keys.length || !keys.every((k) => own.includes(k))) return null;
   return x as Record<string, unknown>;
 }
