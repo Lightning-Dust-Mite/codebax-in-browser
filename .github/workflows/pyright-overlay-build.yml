@@ -97,7 +97,7 @@ jobs:
             echo "| --- | ---: |"
           } >> "$GITHUB_STEP_SUMMARY"
           for p in 'importScripts' 'XMLHttpRequest' 'fetch(' 'WebSocket' 'EventSource' 'sendBeacon' 'eval(' 'new Function' 'import(' 'WebAssembly' 'blob:'; do
-            n=$(grep -oF -e "$p" "$f" | wc -l | tr -d ' ' || true)
+            n=$( { grep -aoF -e "$p" -- "$f" || [ $? -eq 1 ]; } | wc -l | tr -d ' ' )
             echo "| \`$p\` | $n |" >> "$GITHUB_STEP_SUMMARY"
             if [ "$n" -ne 0 ]; then echo "::error::forbidden pattern '$p' found $n time(s) in the engine bundle"; fail=1; fi
           done
