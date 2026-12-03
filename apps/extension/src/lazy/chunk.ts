@@ -22,7 +22,11 @@ export type ChunkOutcome =
   | { kind: "not-a-blob-route" }
   | { kind: "unsupported-dom"; reason: UnsupportedReason }
   | { kind: "refused" }
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  | { kind: "external" } // the definition is outside the snapshot (library, stdlib): never navigate
+  | { kind: "abstain" } // the indexer knows the token but gives no answer (dynamic, unresolved)
+  | { kind: "unindexed" } // no complete snapshot of this commit: nothing was asked for indexing
+  | { kind: "no-symbol" }; // the shard has no occurrence under the token
 
 export type Chunk = { lookupAt(x: number, y: number): Promise<ChunkOutcome> };
 
@@ -37,6 +41,7 @@ export function createChunk(deps: ChunkDeps): Chunk {
         // Only the href and the position leave the page script: never text or attributes read from the DOM.
         const reply = await deps.client.lookup({ href, line: hit.line, start: hit.start, end: hit.end });
         if (!reply.ok) return reply.reason === "refused" ? { kind: "refused" } : { kind: "unavailable" };
+        if ("status" in reply) return { kind: reply.status };
         return {
           kind: "answer",
           token: { line: hit.line, start: hit.start, end: hit.end, text: hit.text },
