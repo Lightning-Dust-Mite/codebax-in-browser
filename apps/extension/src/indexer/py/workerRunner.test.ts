@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PyIndexOutcome } from "./port";
+import { LIMITS } from "../../analyzer/protocol";
+import type { PyCoverage, PyIndexOutcome } from "./port";
 import {
   createPyWorkerRunner,
   type PyWorkerReply,
@@ -31,10 +32,25 @@ class FakeWorker implements WorkerLike {
   }
 }
 
+const coverage = (): PyCoverage => ({
+  engine: { id: "fake", version: "1" },
+  files: { indexed: 1, skipped: 0, skippedByReason: {}, ignored: 0 },
+  occurrences: {
+    total: 1,
+    answered: 1,
+    constructorToClass: 0,
+    external: 0,
+    abstained: 0,
+    abstainedByReason: {},
+    multiDeclaration: 0,
+  },
+  limits: { filesDropped: 0, totalStepsExhausted: false, aborted: false },
+  cancelled: false,
+});
 const outcome = (): Exclude<PyIndexOutcome, { status: "cancelled" }> => ({
   status: "complete",
   shards: new Map([["a.py", new Uint8Array([1])]]),
-  coverage: {} as never,
+  coverage: coverage(),
 });
 const reply = (token: number): PyWorkerReply => ({ type: "outcome", token, outcome: outcome() });
 const ok = (w: FakeWorker | undefined): void => w?.emit(reply(w.token));
@@ -51,6 +67,8 @@ function setup() {
   });
   return { runner, workers };
 }
+
+const unavailable = { status: "unavailable", reason: "analyzer-error" };
 
 afterEach(() => vi.useRealTimers());
 
@@ -181,8 +199,6 @@ describe("PyWorkerRunner", () => {
   });
 
   describe("failure maps to unavailable", () => {
-    const unavailable = { status: "unavailable", reason: "analyzer-error" };
-
     it.each([
       ["onerror", (w: FakeWorker) => w.onerror?.(new Error("boom"))],
       ["onmessageerror", (w: FakeWorker) => w.onmessageerror?.({})],
@@ -248,8 +264,49 @@ describe("PyWorkerRunner", () => {
       ok(workers[0]);
       await a;
       workers[0]?.emit({ garbage: true });
-      workers[0]?.onerror?.(new Error("late"));
       expect(workers[0]?.terminated).toBe(false);
+    });
+
+    it.each(["onerror", "onmessageerror"] as const)(
+      "%s while idle drops the worker and the next job respawns",
+      async (h) => {
+        const { runner, workers } = setup();
+        const a = runner.run({ id: "j1", files: files() });
+        ok(workers[0]);
+        await a;
+        workers[0]?.[h]?.(new Error("idle"));
+        expect(workers[0]?.terminated).toBe(true);
+        const b = runner.run({ id: "j2", files: files() });
+        expect(workers).toHaveLength(2);
+        ok(workers[1]);
+        expect((await b).status).toBe("complete");
+      },
+    );
+
+    it("refuses a SharedArrayBuffer-backed input without spawning", async () => {
+      const { runner, workers } = setup();
+      const sab = new Uint8Array(new SharedArrayBuffer(4));
+      expect(await runner.run({ id: "j1", files: new Map([["a.py", sab]]) })).toEqual(unavailable);
+      expect(workers).toHaveLength(0);
+      // and the runner is not stuck busy
+      const p = runner.run({ id: "j2", files: files() });
+      ok(workers[0]);
+      expect((await p).status).toBe("complete");
+    });
+
+    it("a throwing getter in the reply settles unavailable instead of hanging", async () => {
+      const { runner, workers } = setup();
+      const p = runner.run({ id: "j1", files: files() });
+      const evil = { type: "outcome", token: workers[0]?.token };
+      Object.defineProperty(evil, "outcome", {
+        enumerable: true,
+        get() {
+          throw new Error("getter");
+        },
+      });
+      workers[0]?.emit(evil);
+      expect(await p).toEqual(unavailable);
+      expect(workers[0]?.terminated).toBe(true);
     });
   });
 
@@ -295,19 +352,59 @@ describe("PyWorkerRunner", () => {
 });
 
 describe("parsePyWorkerReply", () => {
+  const withOutcome = (patch: Record<string, unknown>) => ({ ...reply(1), outcome: { ...outcome(), ...patch } });
   it("accepts complete and partial outcomes", () => {
     expect(parsePyWorkerReply(reply(1))).not.toBeNull();
-    expect(parsePyWorkerReply({ ...reply(1), outcome: { ...outcome(), status: "partial" } })).not.toBeNull();
+    expect(parsePyWorkerReply(withOutcome({ status: "partial" }))).not.toBeNull();
   });
-  it("rejects non-objects and wrong shapes", () => {
-    for (const x of [
+  it("rejects non-objects, arrays and wrong shapes", () => {
+    const bad = [
       null,
       1,
       "x",
+      [],
       {},
-      { type: "outcome", token: "1", outcome: {} },
+      { type: "outcome", token: "1", outcome: outcome() },
       { type: "outcome", token: 1, outcome: null },
-    ])
-      expect(parsePyWorkerReply(x)).toBeNull();
+      { type: "outcome", token: -1, outcome: outcome() },
+      { type: "outcome", token: 1.5, outcome: outcome() },
+      { ...reply(1), extra: 1 },
+      { ...reply(1), outcome: [] },
+      withOutcome({ extra: 1 }),
+      withOutcome({ status: "cancelled" }),
+      withOutcome({ shards: [] }),
+      withOutcome({ shards: new Map([["a.py", "x"]]) }),
+      withOutcome({ shards: new Map([[1, new Uint8Array(1)]]) }),
+      withOutcome({ shards: new Map([["../a.py", new Uint8Array(1)]]) }),
+      withOutcome({ shards: new Map([["a.py", new Uint8Array(new SharedArrayBuffer(1))]]) }),
+      Object.create({ type: "outcome" }),
+    ];
+    for (const x of bad) expect(parsePyWorkerReply(x)).toBeNull();
+  });
+  it("caps the shard count and the total shard bytes", () => {
+    const many = new Map<string, Uint8Array>();
+    for (let i = 0; i <= LIMITS.maxFiles; i++) many.set(`f${i}.py`, new Uint8Array(0));
+    expect(parsePyWorkerReply(withOutcome({ shards: many }))).toBeNull();
+    const big = { byteLength: LIMITS.maxTotalBytes + 1 };
+    const huge = Object.assign(new Uint8Array(1), {});
+    Object.defineProperty(huge, "byteLength", { value: big.byteLength });
+    expect(parsePyWorkerReply(withOutcome({ shards: new Map([["a.py", huge]]) }))).toBeNull();
+  });
+  it("validates the coverage shape", () => {
+    const cov = coverage();
+    const bad: unknown[] = [
+      null,
+      [],
+      {},
+      { ...cov, extra: 1 },
+      { ...cov, cancelled: "no" },
+      { ...cov, engine: { id: "x" } },
+      { ...cov, engine: { id: 1, version: "1" } },
+      { ...cov, files: { ...cov.files, indexed: -1 } },
+      { ...cov, files: { ...cov.files, skippedByReason: { "too-large": "1" } } },
+      { ...cov, occurrences: { ...cov.occurrences, total: 1.5 } },
+      { ...cov, limits: { ...cov.limits, aborted: 0 } },
+    ];
+    for (const c of bad) expect(parsePyWorkerReply(withOutcome({ coverage: c }))).toBeNull();
   });
 });
