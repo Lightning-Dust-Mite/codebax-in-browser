@@ -14,7 +14,7 @@ import {
   type WireVerdict,
   wrap,
 } from "../../analyzer/protocol";
-import { type PyAnalyzer, toWirePyVerdict } from "../py/driver";
+import { type PyAnalyzer, toWirePyVerdict } from "../py/wirePyVerdict";
 import { type AnalyzeRequest, type AnalyzeVerdict, analyze as analyzeSnapshot } from "./analyzerHost";
 import type { LibFiles, SnapshotBytes } from "./host";
 
@@ -114,7 +114,7 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
   }
 
   // Runs before `getLibFiles()`: Python needs no TS libs. The analyzer promise settles after the runner's synchronous cancel, so the
-  // cancel-ack goes out a microtask later; `done` makes the first terminal message the only one.
+  // cancel-ack goes out a microtask later. Exactly one terminal message by construction: either `analyze` throws (error, return) or its promise settles once.
   function executePython(
     req: AnalyzeRequestMsg,
     state: JobState,
@@ -122,34 +122,28 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
     files: SnapshotBytes,
     finish: (m: Parameters<typeof wrap>[0]) => void,
   ): void {
-    let done = false;
-    const settle = (m: Parameters<typeof wrap>[0]): void => {
-      if (done) return;
-      done = true;
-      finish(m);
-    };
     send({ type: "progress", id: req.id, phase: "indexing" });
     state.cancelPy = () => void python.cancel(req.id);
     let pending: ReturnType<PyAnalyzer["analyze"]>;
     try {
       pending = python.analyze(req.id, { files, inputComplete: req.inputComplete });
     } catch {
-      settle({ type: "error", id: req.id, code: "internal" });
+      finish({ type: "error", id: req.id, code: "internal" });
       return;
     }
     pending.then(
       (verdict) => {
         if (verdict.status === "cancelled" || state.cancelled) {
-          settle({ type: "cancel-ack", id: req.id });
+          finish({ type: "cancel-ack", id: req.id });
           return;
         }
         try {
-          settle({ type: "result", id: req.id, verdict: toWirePyVerdict(verdict) });
+          finish({ type: "result", id: req.id, verdict: toWirePyVerdict(verdict) });
         } catch {
-          settle({ type: "error", id: req.id, code: "internal" });
+          finish({ type: "error", id: req.id, code: "internal" });
         }
       },
-      () => settle({ type: "error", id: req.id, code: "internal" }),
+      () => finish({ type: "error", id: req.id, code: "internal" }),
     );
   }
 
@@ -177,7 +171,11 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         return;
       }
       state.cancelled = true;
-      state.cancelPy?.();
+      try {
+        state.cancelPy?.();
+      } catch {
+        // `cancelled` is already set, so the settled job still answers cancel-ack; a throwing cancel must not escape the listener.
+      }
       return;
     }
     if (active.has(msg.id) || seen.has(msg.id)) {
