@@ -1,6 +1,6 @@
 // The Python part of check-built, as a function so it can be tested on fixture builds (ADR-0010). `files` are the regular files of the
 // build output; `read` reads one as text. Returns the errors; evidence goes to `log`.
-import { pyEngineState, type PyEngineVerdict } from "../src/gates/py-engine-state.ts";
+import { type PyEngineVerdict, pyEngineState } from "../src/gates/py-engine-state.ts";
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
 import { builtPyWorkerLint } from "./offscreenAstLint.ts";
 
@@ -22,7 +22,10 @@ export function pyBuildProblems(
   else log(`pyWorker lint: NOT_INCLUDED (${PY_WORKER_FILE} is not in the build)`);
   const bothPresent = PY_ENGINE_FILES.every((f) => files.includes(f));
   const verdict = bothPresent && options.verify !== undefined ? options.verify() : undefined;
-  const engine = pyEngineState(files, { ...(verdict === undefined ? {} : { verdict }), require: options.require === true });
+  const engine = pyEngineState(files, {
+    ...(verdict === undefined ? {} : { verdict }),
+    require: options.require === true,
+  });
   for (const l of engine.lines) log(l);
   errors.push(...engine.errors);
   return errors;

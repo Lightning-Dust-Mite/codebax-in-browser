@@ -112,7 +112,11 @@ describe("pyBuildProblems with the engine in a fixture build", () => {
   });
   it("refuses an engine when no verifier is supplied (fail closed)", () => {
     const out = build(CLEAN_ENGINE);
-    const errors = pyBuildProblems(list(out), (rel) => fs.readFileSync(path.join(out, rel), "utf8"), () => {});
+    const errors = pyBuildProblems(
+      list(out),
+      (rel) => fs.readFileSync(path.join(out, rel), "utf8"),
+      () => {},
+    );
     expect(errors.join("\n")).toContain("refusing INCLUDED");
   });
   it("reports an absent engine as NOT_INCLUDED, not a PASS, with no error", () => {
