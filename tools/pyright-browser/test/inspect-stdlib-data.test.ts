@@ -52,7 +52,7 @@ describe("isStdlibDataModule", () => {
 });
 
 describe("scanDir with the stdlib module", () => {
-  const withDir = (files: Record<string, string>, fn: (d: string) => void) => {
+  const withDir = (files: Record<string, string | Buffer>, fn: (d: string) => void) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stdlib-data-"));
     try {
       for (const [n, c] of Object.entries(files)) {
