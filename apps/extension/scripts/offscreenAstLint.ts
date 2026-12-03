@@ -252,7 +252,7 @@ function finding(detail: string, rule: string, shape?: { id: ExemptionId; instan
   return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
 
-function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], version: string): void {
+export function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], version: string): void {
   if (ts.isIdentifier(node)) {
     if (node.text === "createLanguageService") markers.createLanguageService = true;
     if (node.text === "SyntaxKind") markers.SyntaxKind = true;
