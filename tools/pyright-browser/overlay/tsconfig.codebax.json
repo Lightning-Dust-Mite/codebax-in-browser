@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2020", "DOM", "WebWorker", "esnext.disposable"],
+    "rootDir": "../..",
+    "outDir": "./out/codebax",
+    "typeRoots": ["./node_modules/@types", "../pyright-internal/node_modules/@types", "../pyright-internal/typings"]
+  },
+  "include": [
+    "../pyright-internal/src/codebax/**/*.ts",
+    "../pyright-internal/src/browser/browserProcess.ts",
+    "../pyright-internal/typings/promise.d.ts"
+  ],
+  "exclude": ["../pyright-internal/src/tests", "../pyright-internal/src/trace"]
+}
