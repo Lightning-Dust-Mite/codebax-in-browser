@@ -109,7 +109,7 @@ This is a proposal for the founder or the owner of the admission tool. Nothing h
 - Anything about phones, simulators or the headed browser: not attempted.
 
 ## CIB-57 addition: Python unit tests measured, heavy classes cited, hosted-CI eligibility
-Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (90 tests; the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
+Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, head `e6590ee` of PR #127; the same file has fewer tests on `main`, so its time there is lower). Python 3.15.2.
 
 ### Admission check seen while writing this (exact)
 Command: `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy`, exit 77, output:
@@ -124,22 +124,22 @@ Later checks in the same window were also refused, for example `REFUSE heavy | p
 ### Newly measured (light)
 | Command | Wall (s) | Peak RSS (MiB) | Exit | Class |
 | --- | --- | --- | --- | --- |
-| `python3 -m unittest test_campaign_resume` (tools/campaign, 90 tests, includes threads and a subprocess) | 3.75, 3.87 | 24.3, 25.2 | 0, 0 | unit test, light |
+| `python3 -m unittest test_campaign_resume` (tools/campaign, 100 tests, includes threads, sleeps and subprocesses; the host was loaded) | 12.13, 9.97 | 33.5, 37.9 | 0, 0 | unit test, light |
 | `python3 -m unittest test_score test_stats` (tools/scorer subset, 46 tests) | 1.44 | 20.9 | 0 | unit test, light |
 | `python3 -I -m json.tool package.json` | 0.33 | 14.0 | 0 | light |
 | `memory-admission.py check --weight heavy` (the checker itself) | 10.81 | 26.8 | 77 (REFUSE) | light; it samples the system for about 10 s, so the watcher calls it no faster than every 60 s (its own choice for headroom; the checker's own minimum spacing is 30 s) |
 
-Only the two suites above are shown light: the 90-test campaign suite (3.75-3.87 s, 24-25 MiB) and the 46-test scorer subset (1.44 s, 21 MiB), each a single run of one process. This is not a claim about the other Python test modules in the CI list (they were not run), and no admission check of either weight was run before these measurements (`--weight light` ADMIT results: none recorded, NOT_RUN); the numbers are far below the light thresholds but that is not an admission result. An agent should still run one `--weight light` check before them. Only the whole-suite CI job (below) has a longer wall time.
+Only the two suites above are shown light: the 100-test campaign suite (10-12 s wall on a loaded host, 33-38 MiB) and the 46-test scorer subset (1.44 s, 21 MiB), each a single run of one process. This is not a claim about the other Python test modules in the CI list (they were not run), and no admission check of either weight was run before these measurements (`--weight light` ADMIT results: none recorded, NOT_RUN); the numbers are far below the light thresholds but that is not an admission result. An agent should still run one `--weight light` check before them. Only the whole-suite CI job (below) has a longer wall time.
 
 ### Classes by existing evidence (nothing here is a new local run)
 | Class | Commands | Evidence cited (not re-run) | Weight to request |
 | --- | --- | --- | --- |
-| light | `git`, `gh`, `biome check`, Python unit tests, JSON parse | measured above and in the table at the top | `light` |
+| light | `git`, `gh`, `biome check`, the two measured Python suites (campaign, 100 tests; scorer subset, 46 tests), JSON parse | measured above and in the table at the top | `light` |
 | unit tests (JS) | `vitest run`, `tsc --noEmit` | hosted CI step wall times, run 47123665037 on `198fc56`: typecheck 4 s, unit tests 22 s, install 2 s (likely a warm cache: inference, not checked), lint under 1 s. Peak RSS on this host is NOT_RUN, so they stay gated as heavy until measured | `heavy` until measured |
 | moderate build | `wxt build` + `check-built.ts`, `pnpm install --frozen-lockfile` | CI: build and size gate 2 s, install 2 s on a runner. Local RSS NOT_RUN | `heavy` until measured |
 | OS-isolated untrusted build | Pyright overlay build under `sandbox-exec` (`tools/pyright-browser`) | [BUILD-OVERLAY-1.1.415.md](../discovery/py-engine/BUILD-OVERLAY-1.1.415.md): 120.94 s and 127.21 s wall, peak RSS of the largest process 955 MiB and 828 MiB on this host | `heavy`, one lane |
 | large indexing | TS analyzer index of refined-github (341 files) | [RESULTS.md](../discovery/RESULTS.md) line 121: createProgram 0.8 s + walk 0.6 s, RSS 332 MB, heap 147 MB (build-time, node) | `heavy` |
-| heavy browser | headed or headless Chromium harnesses (V1 cold click, V2 memory, offscreen-document RSS) | RESULTS.md CIB-14/16 sections: whole-tree RSS 341-615 MB across the offscreen run (Chrome for Testing 143 `headless=new` with helper processes; the headless-shell runs are a separate, smaller case, and no headed number is cited); the headed runs need the window system | `heavy`, one lane |
+| heavy browser | headed or headless Chromium harnesses (V1 cold click, V2 memory, offscreen-document RSS) | RESULTS.md CIB-14/16 sections: whole-tree RSS 341-615 MB across the offscreen run (Chrome for Testing 143 `headless=new` with helper processes; the no headed-run number is cited); the headed runs need the window system | `heavy`, one lane |
 | hardware benchmarks | V1/V2 on the target Intel Mac, mobile/real-device probes | cannot be produced by a hosted runner ([QUALITY-GATES.md](QUALITY-GATES.md), "Why tier 2 is not hosted CI") | `heavy`; results stay `NOT_VERIFIED` until measured on the target |
 
 No heavy row was reclassified as light, and the admission refusals were not overridden. The "heavy until measured" rows will be replaced by numbers the first time an admitted run exists; the CI wall times above are runner times and are not evidence about this host.
