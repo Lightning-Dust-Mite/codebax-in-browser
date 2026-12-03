@@ -12,8 +12,8 @@ It then decides, from durable files only, whether to start ONE headless Claude C
 * an exclusive file lock is free (two launchd firings never run two sessions).
 
 It never touches resource admission: the resumed session runs heavy steps through `memory-admission.py` like any session, and this
-launcher starts nothing heavy itself. It never kills a process except its own child past RUN_TIMEOUT_S.
-Every decision is appended to `completions.log`.
+launcher starts nothing heavy itself. It never kills a process except its direct `claude` child past RUN_TIMEOUT_S
+(its own children are orphaned, not killed). Every decision is appended to `completions.log`.
 """
 
 import fcntl
@@ -35,6 +35,7 @@ RUN_TIMEOUT_S = 6 * 3600
 DAY_S = 86400
 RESUMABLE = ("active", "waiting")
 LSOF_FAILED = "LSOF_FAILED"
+SESSION_ID = re.compile(r"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")  # a UUID: never starts with "-", so never a flag
 SAFE_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 
 
@@ -129,6 +130,12 @@ def _lsof_claude() -> str:
         return LSOF_FAILED
 
 
+def _save(path: Path, ledger: Ledger) -> None:
+    tmp = path.with_suffix(".tmp")  # temp file then rename: a crash never leaves a half-written ledger
+    tmp.write_text(json.dumps(ledger.to_json()), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _log(campaign_dir: Path, message: str) -> None:
     try:
         with (campaign_dir / ".claude" / "completions.log").open("a", encoding="utf-8") as f:
@@ -171,7 +178,7 @@ def run(
             state = json.loads((campaign_dir / "CAMPAIGN_STATE.json").read_text(encoding="utf-8"))
             status = state.get("campaign_status")
             candidate = state.get("resume_session_id")
-            session_id = candidate if isinstance(candidate, str) and SAFE_ID.fullmatch(candidate) else None
+            session_id = candidate if isinstance(candidate, str) and SESSION_ID.fullmatch(candidate) else None
         except (OSError, ValueError, AttributeError):
             status = None
         markers = sorted(p.stem for p in comp.glob("*.json") if SAFE_ID.fullmatch(p.stem))  # the id goes into the prompt
@@ -180,10 +187,10 @@ def run(
         if decision.action != "run" or dry_run:
             return decision
         ledger.runs.append(t)
-        ledger_path.write_text(json.dumps(ledger.to_json()), encoding="utf-8")
+        _save(ledger_path, ledger)
         # An explicit session id (CAMPAIGN_STATE.json `resume_session_id`) is exact; `--continue` takes the most recent conversation
         # in the directory, which may not be the campaign session (NOT_VERIFIED, see the continuation doc).
-        pick = ["--resume", session_id] if session_id else ["--continue"]
+        pick = [f"--resume={session_id}"] if session_id else ["--continue"]
         cmd = list(command) if command is not None else [
             "claude", "-p", resume_prompt(decision.markers), *pick, "--permission-mode", "auto",
         ]  # fmt: skip
@@ -200,7 +207,7 @@ def run(
         ledger.failures = 0 if ok else ledger.failures + 1
         if ok:
             ledger.consumed.extend(decision.markers)
-        ledger_path.write_text(json.dumps(ledger.to_json()), encoding="utf-8")
+        _save(ledger_path, ledger)
         _log(campaign_dir, f"run finished ok={ok} failures={ledger.failures} log={log_file.name}")
         return decision
 
@@ -246,6 +253,9 @@ def main(argv: Sequence[str]) -> int:
             return 2
         if not re.fullmatch(r"-?\d{1,4}", rest[2]):
             print("mark-done: rc must be an integer", file=sys.stderr)
+            return 2
+        if not SAFE_ID.fullmatch(rest[1]):
+            print(f"mark-done: unsafe marker id {rest[1]!r}", file=sys.stderr)
             return 2
         print(write_marker(Path(rest[0]), rest[1], int(rest[2]), rest[3:]))
         return 0
