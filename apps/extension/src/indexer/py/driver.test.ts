@@ -611,3 +611,72 @@ describe("PyAnalyzer buffer ownership", () => {
     expect(workers[0]?.posted[0]?.transfer).toContain(own.buffer);
   });
 });
+
+describe("PyAnalyzer busy precedence and aborted replies", () => {
+  it.each([
+    ["an invalid key", snapshot({ "../x.py": [1] })],
+    ["an empty snapshot", new Map<string, Uint8Array>()],
+  ])("answers busy, not files-unavailable, for %s while a job is in flight", async (_n, files) => {
+    const { analyzer, workers } = setup();
+    const first = analyzer.analyze("job-00001", request());
+    expect(await analyzer.analyze("job-00002", request(files))).toEqual(unavailable("busy"));
+    workers[0]?.emit(reply(workers[0].token));
+    expect((await first).status).toBe("complete");
+  });
+
+  it("accepts a new job once the previous one has settled", async () => {
+    const { analyzer, workers } = setup();
+    const first = analyzer.analyze("job-00001", request());
+    workers[0]?.emit(reply(workers[0].token));
+    await first;
+    expect(await analyzer.analyze("job-00002", request(snapshot({ "../x.py": [1] })))).toEqual(
+      unavailable("files-unavailable"),
+    );
+  });
+
+  it("answers analyzer-error for an aborted partial reply that does not account for every file", async () => {
+    const aborted: PyCoverage = {
+      ...cov(1, 0),
+      limits: { filesDropped: 0, totalStepsExhausted: false, aborted: true },
+    };
+    expect(await answer("partial", shardsOf("a.py"), aborted)).toEqual(unavailable("analyzer-error"));
+  });
+});
+
+describe("PyAnalyzer in-flight flag edges", () => {
+  it("a timer that throws does not leave the analyzer busy", async () => {
+    const workers: FakeWorker[] = [];
+    let throwing = true;
+    const analyzer = createPyAnalyzer({
+      createWorker: () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+      timeoutMs: 1000,
+      timers: {
+        set: () => {
+          if (throwing) throw new Error("no timers");
+          return 1;
+        },
+        clear: () => undefined,
+      },
+    });
+    expect(await analyzer.analyze("job-00001", request())).toEqual(unavailable("analyzer-error"));
+    throwing = false;
+    const p = analyzer.analyze("job-00002", request());
+    workers[0]?.emit(reply(workers[0].token));
+    expect((await p).status).toBe("complete");
+  });
+
+  it("analyze right after a synchronous cancel is busy until the first job's continuation has run", async () => {
+    const { analyzer, workers } = setup();
+    const first = analyzer.analyze("job-00001", request());
+    expect(analyzer.cancel("job-00001")).toBe(true);
+    expect(await analyzer.analyze("job-00002", request())).toEqual(unavailable("busy"));
+    expect(await first).toEqual({ status: "cancelled" });
+    const next = analyzer.analyze("job-00003", request());
+    workers[1]?.emit(reply(workers[1].token));
+    expect((await next).status).toBe("complete");
+  });
+});
