@@ -94,7 +94,9 @@ const DEFAULT_DOWNLOAD_MILLIS = 120_000;
 
 export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOptions = {}): Promise<LoadOutcome> {
   // The download is time-capped like the extraction: a stalled body must not hold the service worker forever.
-  const timeout = AbortSignal.timeout(options.limits?.maxMillis ?? DEFAULT_DOWNLOAD_MILLIS);
+  const wanted = options.limits?.maxMillis;
+  const millis = wanted !== undefined && Number.isFinite(wanted) && wanted > 0 ? wanted : DEFAULT_DOWNLOAD_MILLIS;
+  const timeout = AbortSignal.timeout(millis);
   const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   const stopped = (): LoadFailure | null =>
     options.signal?.aborted === true ? "aborted" : timeout.aborted ? "timeout" : null;
@@ -131,7 +133,7 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   const cancel = { isCancellationRequested: (): boolean => options.signal?.aborted === true };
   const out = await extractSnapshot(gz, identity, {
     cancel,
-    ...(options.limits === undefined ? {} : { limits: options.limits }),
+    ...(options.limits === undefined ? {} : { limits: { ...options.limits, maxMillis: millis } }),
   });
   switch (out.status) {
     case "cancelled":
