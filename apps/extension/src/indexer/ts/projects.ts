@@ -138,32 +138,90 @@ function boundSpecs(json: RawConfig): boolean {
   return ok;
 }
 
+/** Longest `extends` array and most config files one chain walk may read (the rest of the graph is refused, not followed). */
+export const MAX_EXTENDS_LIST = 8;
+export const MAX_CHAIN_NODES = 64;
+
+/** Shared across one planProjects run: verdict per base config file (a diamond is read once) and the stop signal. */
+type Refusal = "pattern-limit" | "extends-refused";
+type ChainContext = {
+  vfs: SnapshotVfs;
+  verdicts: Map<string, Refusal | null>;
+  shouldStop: (() => boolean) | undefined;
+};
+
+/** Snapshot key of `spec` resolved against `dir` the way a path normaliser does (`..` pops); null if it climbs above the root. */
+function resolveInSnapshot(dir: string, spec: string): string | null {
+  const out = dir === "" ? [] : dir.split("/");
+  for (const seg of spec.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      if (out.pop() === undefined) return null;
+    } else {
+      out.push(seg);
+    }
+  }
+  return out.length === 0 ? null : normalizeSnapshotPath(out.join("/"));
+}
+
+/** A base config's specs are compiled raw by TypeScript, so they must already be in bounded form: no rewrite is possible. */
+function rawSpecsOk(cfg: RawConfig): boolean {
+  for (const field of ["include", "exclude"] as const) {
+    const v = cfg[field];
+    if (!Array.isArray(v)) continue;
+    if (v.length > MAX_PATTERNS) return false;
+    for (const spec of v) if (boundedSpec(spec) !== spec) return false;
+  }
+  return true;
+}
+
 /**
- * Do the relative configs this one extends (transitively, inside the snapshot) carry specs TypeScript must not compile? TypeScript
- * reads those files itself, so they are checked first; a violation anywhere in the chain refuses the whole chain.
+ * Is anything in the relative `extends` graph of this config unsafe to hand to TypeScript? TypeScript reads those files itself and
+ * compiles their RAW specs, so each is checked in raw form. Refused (true): an `extends` that cannot be resolved inside the snapshot
+ * or is unparseable, raw specs beyond the bounds, an `extends` list or chain longer than the caps, a stop request. Each file is
+ * judged once per plan (`verdicts`), so a diamond or wide fan-out costs one visit per file.
  */
-function chainRefused(vfs: SnapshotVfs, key: string, json: RawConfig, depth: number): boolean {
+function chainRefused(
+  ctx: ChainContext,
+  key: string,
+  json: RawConfig,
+  depth: number,
+  budget: { nodes: number },
+): Refusal | null {
   const ext = json.extends;
   const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
+  if (list.length > MAX_EXTENDS_LIST) return "extends-refused";
   for (const e of list) {
     if (typeof e !== "string" || !isRelative(e)) continue;
-    if (depth >= MAX_EXTENDS_DEPTH) return true;
-    const base = normalizeSnapshotPath(`${dirOf(key)}/${e}`);
-    const file = base === null ? null : [base, `${base}.json`].find((f) => vfs.has(f));
-    if (file === undefined || file === null) continue;
-    const text = vfs.readText(file);
-    if (text === undefined) continue;
-    const read = ts.parseConfigFileTextToJson(`/${file}`, text);
-    const cfg = read.config as RawConfig | undefined;
-    if (cfg === undefined || typeof cfg !== "object" || cfg === null) continue;
-    if (!boundSpecs(cfg) || chainRefused(vfs, file, cfg, depth + 1)) return true;
+    if (depth >= MAX_EXTENDS_DEPTH || ctx.shouldStop?.()) return "extends-refused";
+    const base = resolveInSnapshot(dirOf(key), e);
+    const file =
+      base === null ? undefined : [base, `${base}.json`, `${base}/tsconfig.json`].find((f) => ctx.vfs.has(f));
+    if (file === undefined) return "extends-refused";
+    const known = ctx.verdicts.get(file);
+    if (known !== undefined) {
+      if (known !== null) return known;
+      continue;
+    }
+    if (++budget.nodes > MAX_CHAIN_NODES) return "extends-refused";
+    ctx.verdicts.set(file, null); // a cycle is not a violation by itself; TypeScript reports it
+    const text = ctx.vfs.readText(file);
+    const read = text === undefined ? undefined : ts.parseConfigFileTextToJson(`/${file}`, text);
+    const cfg: unknown = read === undefined || read.error !== undefined ? undefined : read.config;
+    let refused: Refusal | null = null;
+    if (typeof cfg !== "object" || cfg === null) refused = "extends-refused";
+    else if (!rawSpecsOk(cfg as RawConfig)) refused = "pattern-limit";
+    else refused = chainRefused(ctx, file, cfg as RawConfig, depth + 1, budget);
+    ctx.verdicts.set(file, refused);
+    if (refused !== null) return refused;
   }
-  return false;
+  return null;
 }
 
 type Parsed = { project: ConfigProject; references: string[] };
 
-function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
+function parseConfig(ctx: ChainContext, key: string): Parsed {
+  const vfs = ctx.vfs;
   const kind = key.endsWith("jsconfig.json") ? "jsconfig" : "tsconfig";
   const reasons: string[] = [];
   const empty: Parsed = {
@@ -183,9 +241,10 @@ function parseConfig(vfs: SnapshotVfs, key: string): Parsed {
   }
   const json = read.config as RawConfig;
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
-  if (!boundSpecs(json) || chainRefused(vfs, key, json, 0)) {
+  const refusal: Refusal | null = boundSpecs(json) ? chainRefused(ctx, key, json, 0, { nodes: 0 }) : "pattern-limit";
+  if (refusal !== null) {
     // Refused, never guessed: the config owns nothing and is partial; its base configs are not even read by TypeScript.
-    reasons.push("pattern-limit");
+    reasons.push(refusal);
     json.include = [];
     json.exclude = [];
     delete json.extends;
@@ -238,6 +297,7 @@ export function planProjects(
   const seen = new Set<string>();
   const projects = new Map<string, ConfigProject>();
   let configsDropped = 0;
+  const ctx: ChainContext = { vfs, verdicts: new Map(), shouldStop };
   for (let qi = 0; qi < queue.length; qi++) {
     const key = queue[qi] as string;
     if (seen.has(key)) continue;
@@ -247,7 +307,7 @@ export function planProjects(
       configsDropped++;
       continue;
     }
-    const { project, references } = parseConfig(vfs, key);
+    const { project, references } = parseConfig(ctx, key);
     projects.set(key, project);
     queue.push(...references);
   }
