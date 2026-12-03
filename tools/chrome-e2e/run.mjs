@@ -5,7 +5,12 @@
 //     real IndexedDB shard store and decoded independently (lib.mjs) to check definition and reference positions,
 //   - every CSP violation on every target is captured on several independent channels, and negative controls (eval, new Function)
 //     prove each channel can see one; the run FAILS if a control is not blocked or not seen, or if a violation happens outside them,
-//   - every network request on every target is recorded and anything but the extension and the local fixture server FAILS the run.
+//   - every network request on every target is recorded and anything but the extension, the local fixture server and the declared
+//     controls FAILS the run,
+//   - CIB-29 E2: the manifest carries an extension_pages CSP (an allowlist of two GitHub hosts, not zero network). Probes of every
+//     egress channel to the REACHABLE 127.0.0.1 server must show server hits 0, a CSP signal and a rejection, from the Python worker,
+//     the service worker and the offscreen document; a fetch to the two allowlisted hosts must NOT be CSP-blocked. A finite set of
+//     probes on one Chrome version: observed behaviour, never a containment claim.
 // The offscreen memory numbers are informational only: a hosted Linux runner proves nothing about the 30 MiB budget or Mac performance.
 //
 // env: CHROME_BIN, EXT_DIR (built .output/chrome-mv3), SW_BUNDLE (bundle.mjs output), OUT_DIR. Exit 0 only when every assertion passes.
@@ -17,9 +22,31 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Cdp } from "./cdp.mjs";
-import { PROBES, parseProbeResult, probeSource, WORKER_SELF_SOURCE } from "./egress.mjs";
+import {
+  ALLOWLIST_PROBES,
+  isRejectedOutcome,
+  PROBES,
+  parseProbeResult,
+  probeSource,
+  WORKER_SELF_SOURCE,
+} from "./egress.mjs";
 import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
-import { classifyProbe, classifyUrl, decodeShard, isCspText, occurrenceAt, summarizeEgress, tableOf } from "./lib.mjs";
+import {
+  classifyAllowlisted,
+  classifyProbe,
+  classifyUrl,
+  decodeShard,
+  isCspText,
+  matchingCspSignals,
+  occurrenceAt,
+  summarizeEgress,
+  tableOf,
+} from "./lib.mjs";
+
+// The reviewed manifest policy, spelled out here independently of apps/extension/src/gates/extensionPagesCsp.ts: the build lint and this
+// harness each hold their own copy, so a drift in one is noticed by the other.
+const EXPECTED_EXTENSION_PAGES_CSP =
+  "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com";
 
 const need = (k) => {
   const v = process.env[k];
@@ -58,6 +85,9 @@ const report = {
     "the exact background.js bytes wiring these same modules: the harness composes the same production modules inside the real service worker (see swHarness.ts)",
     "Safari, Firefox and mobile browsers",
     "complete network containment of the Python worker: the egress probes are a finite set of channels measured in one run on one Chrome version (see report.egress)",
+    "a real fetch to codeload.github.com or api.github.com under the manifest CSP (the hosted job cannot contact github.com; the resolver rule fails them with ERR_NAME_NOT_RESOLVED, which only shows the CSP did not block them)",
+    "residual channels outside or beside CSP: requests to the two allowlisted GitHub hosts (low-bandwidth exfiltration), DNS and browser-level traffic, WebRTC",
+    "`wxt dev` (WXT rewrites the policy in dev mode: adds the dev server origin and a sandbox policy)",
   ],
 };
 const assertion = (id, ok, detail) => {
@@ -93,10 +123,15 @@ const sessions = new Map(); // sessionId -> { targetId, type, url, domains }
 const consoleLog = []; // everything Log / Runtime / Audits / securitypolicyviolation reported
 const violations = []; // CSP violations, one entry per (channel, event)
 const network = []; // every request on every target
+const failures = []; // Network.loadingFailed on every target: requestId, errorText, blockedReason
+const responses = []; // Network.responseReceived of chrome-extension:// resources: the policy header Chrome actually served
 const fixtureLog = [];
 let extensionId = "";
 let fixtureOrigin = "";
 const CONTROL_URLS = new Set();
+// Phases in which a CSP violation is EXPECTED because the step deliberately provokes one (the eval controls and the blocked probes).
+const EXPECTED_BLOCK_PHASES = new Set(["controls"]);
+let workerTargetId = null;
 
 const sess = (id) => sessions.get(id) ?? { targetId: "?", type: "?", url: "?" };
 const who = (sessionId) => {
@@ -187,11 +222,20 @@ function onEvent(msg) {
         t: now(),
         phase,
         ...who(sessionId),
+        requestId: params.requestId,
         method: params.request.method,
         url: params.request.url,
         type: params.type,
       });
       break;
+    case "Network.responseReceived": {
+      const r = params.response;
+      if (r.url.startsWith("chrome-extension://")) {
+        const h = Object.entries(r.headers ?? {}).find(([k]) => k.toLowerCase() === "content-security-policy");
+        responses.push({ seq: ++seq, phase, ...who(sessionId), url: r.url, status: r.status, csp: h ? h[1] : null });
+      }
+      break;
+    }
     case "Network.webSocketCreated":
       network.push({
         seq: ++seq,
@@ -205,6 +249,15 @@ function onEvent(msg) {
       break;
     case "Network.loadingFailed":
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "network-failed", ...who(sessionId), detail: params });
+      failures.push({
+        seq,
+        phase,
+        ...who(sessionId),
+        requestId: params.requestId,
+        errorText: params.errorText,
+        blockedReason: params.blockedReason ?? null,
+        type: params.type,
+      });
       if (params.blockedReason === "csp") recordViolation("network-blocked-csp", sessionId, params);
       break;
     default:
@@ -322,7 +375,14 @@ async function run() {
     version: manifest.version,
     permissions: manifest.permissions,
     background: manifest.background,
+    contentSecurityPolicy: manifest.content_security_policy ?? null,
   };
+  assertion(
+    "manifest-csp-is-the-reviewed-string",
+    JSON.stringify(manifest.content_security_policy) ===
+      JSON.stringify({ extension_pages: EXPECTED_EXTENSION_PAGES_CSP }),
+    manifest.content_security_policy ?? null,
+  );
 
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
@@ -457,6 +517,13 @@ async function run() {
     contextsAfterCreate: during,
     url: offscreenUrl,
   });
+  // The policy Chrome actually SERVED with the offscreen document (CDP Network.responseReceived), not just the manifest text.
+  const offscreenResponse = responses.find((r) => r.url === offscreenUrl);
+  assertion(
+    "chrome-serves-the-manifest-csp-with-the-offscreen-document",
+    typeof offscreenResponse?.csp === "string" && offscreenResponse.csp.includes(EXPECTED_EXTENSION_PAGES_CSP),
+    { observed: offscreenResponse ?? null },
+  );
   const offTarget = sess(offSession);
   report.informational.offscreenSession = { type: offTarget.type, domains: offTarget.domains };
   report.informational.serviceWorkerSession = { domains: sess(swSession).domains };
@@ -636,49 +703,116 @@ async function run() {
     controlsOnOtherTargets: controlOnly.slice(0, 5),
   });
 
-  // 6. Network: the channel sees both targets (positive controls), and sees a prohibited host (negative control, which then fails closed).
-  phase = "net-control";
-  const okSw = `${fixtureOrigin}/control-from-service-worker`;
-  const okOff = `${fixtureOrigin}/control-from-offscreen`;
+  // 6. Network controls under the manifest policy (CIB-29 E2). The SAME fetch to the reachable 127.0.0.1 server that reached it before the
+  // policy existed (CIB-28/E1 baseline) must now be CSP-blocked from the service worker and from the offscreen document: server hit 0, a
+  // rejection, and a CSP signal naming connect-src (or its fallback default-src) on that target. The Network channel must still see the
+  // attempt on each target (a request event or a loadingFailed event), which keeps it a working observation channel. A host outside the
+  // allowlist (`bad`) is CSP-blocked too. The positive control that Chrome CAN reach the fixture server in this run is a top-level page
+  // navigation (not governed by the extension policy), counted by the server.
   const bad = "https://cbx-egress-control.invalid/probe";
   CONTROL_URLS.add(bad);
-  const swFetch = await evalIn(swSession, `globalThis.__cbx.probeFetch(${JSON.stringify(okSw)})`, {
-    awaitPromise: true,
+  for (const a of ALLOWLIST_PROBES) CONTROL_URLS.add(a.url);
+  const CONNECT = ["connect-src", "default-src"];
+  const ctxResults = [];
+  const blockedControl = async ({ id, context, session, target, url, expr }) => {
+    phase = `net-control-${id}`;
+    EXPECTED_BLOCK_PHASES.add(phase);
+    const path = (() => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return null;
+      }
+    })();
+    const reachable = url.startsWith(fixtureOrigin);
+    const before = reachable ? (fixtureHits.get(path) ?? 0) : 0;
+    const outcome = await evalIn(session, expr, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
+    await sleep(900);
+    const hits = reachable ? (fixtureHits.get(path) ?? 0) - before : 0;
+    const signals = matchingCspSignals(violations, { phase, targetId: target.targetId, directives: CONNECT });
+    const sawRequest = network.some((n) => n.url === url && n.targetId === target.targetId);
+    const sawFailure = failures.some((f) => f.phase === phase && f.targetId === target.targetId);
+    const r = {
+      id,
+      context,
+      url,
+      outcome,
+      serverHits: hits,
+      rejected: isRejectedOutcome(outcome),
+      cspSignalCount: signals.length,
+      cspSignalChannels: [...new Set(signals.map((v) => v.channel))],
+      cspSignalDetails: signals.slice(0, 3).map((v) => ({ channel: v.channel, detail: v.detail })),
+      networkChannelSawRequest: sawRequest,
+      networkChannelSawFailure: sawFailure,
+    };
+    ctxResults.push(r);
+    return r;
+  };
+  const fetchExpr = (u) =>
+    `fetch(${JSON.stringify(u)}, { cache: "no-store" }).then((r) => "status " + r.status, (e) => "error " + e.name)`;
+  const okSw = `${fixtureOrigin}/control-from-service-worker`;
+  const okOff = `${fixtureOrigin}/control-from-offscreen`;
+  const swCtl = await blockedControl({
+    id: "service-worker",
+    context: "service worker",
+    session: swSession,
+    target: swTarget,
+    url: okSw,
+    expr: `globalThis.__cbx.probeFetch(${JSON.stringify(okSw)})`,
   });
-  const offFetch = await evalIn(
-    offSession,
-    `fetch(${JSON.stringify(okOff)}, { cache: "no-store" }).then((r) => "status " + r.status, (e) => "error " + e.name)`,
-    { awaitPromise: true },
-  );
-  const badFetch = await evalIn(swSession, `globalThis.__cbx.probeFetch(${JSON.stringify(bad)})`, {
-    awaitPromise: true,
+  const offCtl = await blockedControl({
+    id: "offscreen",
+    context: "offscreen document",
+    session: offSession,
+    target: offTarget,
+    url: okOff,
+    expr: fetchExpr(okOff),
   });
-  await sleep(800);
-  const sawNet = (u, pred) => network.some((n) => n.url === u && pred(n));
-  assertion(
-    "network-channel-sees-service-worker",
-    sawNet(okSw, (n) => n.targetId === swTarget.targetId) &&
-      fixtureLog.some((f) => f.url === "/control-from-service-worker"),
-    { swFetch },
-  );
-  assertion(
-    "network-channel-sees-offscreen",
-    sawNet(okOff, (n) => n.targetId === offTarget.targetId) &&
-      fixtureLog.some((f) => f.url === "/control-from-offscreen"),
-    { offFetch },
-  );
+  const badCtl = await blockedControl({
+    id: "prohibited-host",
+    context: "service worker",
+    session: swSession,
+    target: swTarget,
+    url: bad,
+    expr: `globalThis.__cbx.probeFetch(${JSON.stringify(bad)})`,
+  });
+  const blockedOk = (r) =>
+    r.serverHits === 0 &&
+    r.rejected &&
+    r.cspSignalCount >= 1 &&
+    (r.networkChannelSawRequest || r.networkChannelSawFailure);
+  assertion("network-channel-sees-service-worker", blockedOk(swCtl), swCtl);
+  assertion("network-channel-sees-offscreen", blockedOk(offCtl), offCtl);
   assertion(
     "network-channel-detects-prohibited-host",
-    sawNet(bad, () => true) && classifyUrl(bad, { extensionId, fixtureOrigin }).allowed === false,
-    { badFetch },
+    classifyUrl(bad, { extensionId, fixtureOrigin }).allowed === false && blockedOk(badCtl),
+    badCtl,
+  );
+
+  // Positive control: Chrome in THIS run reaches the fixture server when the extension policy does not apply (a top-level page).
+  phase = "reach-control-page";
+  const pageUrl = `${fixtureOrigin}/egress/page-control`;
+  const pageHitsBefore = fixtureHits.get("/egress/page-control") ?? 0;
+  const pageTarget = await cdp.send("Target.createTarget", { url: pageUrl });
+  await waitFor(
+    "page control hit",
+    () => (fixtureHits.get("/egress/page-control") ?? 0) > pageHitsBefore,
+    15_000,
+  ).catch(() => {});
+  await cdp.send("Target.closeTarget", { targetId: pageTarget.targetId }).catch(() => {});
+  assertion(
+    "reach-control-page-hit-server",
+    (fixtureHits.get("/egress/page-control") ?? 0) === pageHitsBefore + 1,
+    "a top-level page navigation reached the 127.0.0.1 server in this run, so a zero hit from an extension context is not a dead path",
   );
   phase = "post-net-control";
 
-  // 6b. Egress probes from a dedicated worker (CIB-29). No `new Worker` exists in the extension yet, so the HARNESS creates one from the
-  // offscreen document (never extension code) and probes the REACHABLE 127.0.0.1 server from inside it. External hosts cannot be used:
-  // the resolver rule fails them whatever the CSP says. Each probe is judged by the server's per-path hit count plus CSP signals on
-  // the worker target. The assertions below only prove the PROBING WORKED; a probe that reaches the server is a measured GAP, reported
-  // in report.egress and egress-probe.json, and deliberately does not fail the run.
+  // 6b. Egress probes from a dedicated worker. No `new Worker` of this probe exists in extension code, so the HARNESS creates one from the
+  // offscreen document (never extension code) from the real pyWorker.js and probes the REACHABLE 127.0.0.1 server from inside it.
+  // External hosts cannot be used for the blocked probes: the resolver rule fails them whatever the CSP says. Each probe is judged by the
+  // server's per-path hit count (must be 0), by a rejection inside the worker and by a CSP signal naming the probe's directive on the
+  // worker target. A hit on an expected-blocked probe FAILS the run (UNEXPECTED_REACH). The probes are a finite set of channels on one
+  // Chrome version: observed behaviour, never a containment claim.
   const selfBefore = fixtureHits.get("/egress/selftest") ?? 0;
   await fetch(`${fixtureOrigin}/egress/selftest`, { cache: "no-store" }).then((r) => r.text());
   assertion(
@@ -688,7 +822,7 @@ async function run() {
   );
   phase = "egress-worker-spawn";
   const egress = {
-    NOTE: "OBSERVED BEHAVIOUR of one Chrome version in one run. Not an enforced boundary, not a static heuristic, not artifact identity (that is provenance.extensionTreeSha256). Finite probes cannot show that no other channel exists, so this is never a containment claim.",
+    NOTE: "OBSERVED BEHAVIOUR of one Chrome version in one run. Not an enforced boundary (that is the manifest CSP, enforced by the browser), not a static heuristic (the manifest lint), not artifact identity (that is provenance.extensionTreeSha256). Finite probes cannot show that no other channel exists, so this is never a containment claim.",
     chromeProduct: report.chrome.product,
     chromeUserAgent: report.chrome.userAgent,
     manifestContentSecurityPolicy: manifest.content_security_policy ?? null,
@@ -711,22 +845,19 @@ async function run() {
   } catch {
     // reported through the assertion below
   }
-  let workerSelf = null;
+  const allowlisted = [];
   if (workerSession !== undefined) {
     const wt = sess(workerSession).targetId;
-    workerSelf = await evalIn(workerSession, WORKER_SELF_SOURCE, { awaitPromise: true }).catch(
+    const workerTarget = { targetId: wt };
+    workerTargetId = wt;
+    egress.workerSelf = await evalIn(workerSession, WORKER_SELF_SOURCE, { awaitPromise: true }).catch(
       (e) => `harness error: ${e.message}`,
     );
-    egress.workerSelf = workerSelf;
-    egress.observedWorkerScriptCsp = await evalIn(
-      offSession,
-      `fetch(chrome.runtime.getURL("pyWorker.js")).then((r) => r.headers.get("content-security-policy"), (e) => "error " + e.name)`,
-      { awaitPromise: true },
-    ).catch((e) => `harness error: ${e.message}`);
     for (const pr of PROBES) {
       const probeUrl = `${pr.ws ? "ws" : "http"}://127.0.0.1:${port}${pr.path}`;
       const before = fixtureHits.get(pr.path) ?? 0;
       phase = `egress-${pr.id}`;
+      EXPECTED_BLOCK_PHASES.add(phase);
       const raw = await evalIn(workerSession, probeSource(pr, probeUrl), { awaitPromise: true }).catch(
         (e) => `harness error: ${e.message}`,
       );
@@ -734,51 +865,140 @@ async function run() {
       const outcome = parsed.outcome;
       await sleep(700); // let the server and every CDP channel deliver
       const hits = (fixtureHits.get(pr.path) ?? 0) - before;
-      const cspSignals = violations.filter((v) => v.phase === phase && v.targetId === wt);
+      const signals = matchingCspSignals(violations, { phase, targetId: wt, directives: pr.directives });
+      const anyOnTarget = violations.filter((v) => v.phase === phase && v.targetId === wt);
+      const rejected = parsed.ran && isRejectedOutcome(outcome);
       egress.probes.push({
         id: pr.id,
         directive: pr.directive,
         expected: pr.expected,
+        requireCspSignal: pr.requireCspSignal,
         path: pr.path,
         outcomeInWorker: outcome,
+        rejectedInWorker: rejected,
         serverHits: hits,
         cdpNetworkRequestsSeenFromWorker: network.filter(
           (n) => n.phase === phase && n.targetId === wt && n.url.includes(pr.path),
         ).length,
-        cspSignalCount: cspSignals.length,
-        cspSignalChannels: [...new Set(cspSignals.map((v) => v.channel))],
+        cspSignalCount: signals.length,
+        cspSignalChannels: [...new Set(signals.map((v) => v.channel))],
+        cspSignalDetails: signals.slice(0, 3).map((v) => ({ channel: v.channel, detail: v.detail })),
+        anyCspEventOnWorkerCount: anyOnTarget.length,
         ran: parsed.ran,
-        verdict: classifyProbe({ expected: pr.expected, hits, cspSignals: cspSignals.length, ran: parsed.ran }),
+        verdict: classifyProbe({
+          expected: pr.expected,
+          hits,
+          cspSignals: signals.length,
+          ran: parsed.ran,
+          rejected,
+          requireCspSignal: pr.requireCspSignal,
+        }),
       });
+    }
+    // The residual allowlist, recorded and not hidden: a fetch to a host the policy PERMITS must not be CSP-blocked, from the service
+    // worker and from the Python worker. It fails in this job only because of the resolver rule (net::ERR_NAME_NOT_RESOLVED).
+    const allowProbe = async (context, session, target, a, expr) => {
+      phase = `allowlist-${context}-${a.id}`;
+      const outcome = await evalIn(session, expr, { awaitPromise: true }).catch((e) => `harness error: ${e.message}`);
+      await sleep(900);
+      const req = network.find((n) => n.phase === phase && n.targetId === target.targetId && n.url === a.url);
+      const fail = req
+        ? failures.find((f) => f.requestId === req.requestId && f.targetId === target.targetId)
+        : undefined;
+      const anySignals = violations.filter((v) => v.phase === phase && v.targetId === target.targetId);
+      const r = {
+        context,
+        host: new URL(a.url).host,
+        url: a.url,
+        outcome: typeof outcome === "string" ? outcome : JSON.stringify(outcome),
+        networkRequestSeen: req !== undefined,
+        loadingFailedErrorText: fail?.errorText ?? null,
+        loadingFailedBlockedReason: fail?.blockedReason ?? null,
+        cspSignalCount: anySignals.length,
+        verdict: classifyAllowlisted({
+          errorText: fail?.errorText,
+          blockedReason: fail?.blockedReason,
+          cspSignals: anySignals.length,
+        }),
+      };
+      allowlisted.push(r);
+    };
+    for (const a of ALLOWLIST_PROBES) {
+      await allowProbe(
+        "service-worker",
+        swSession,
+        swTarget,
+        a,
+        `globalThis.__cbx.probeFetch(${JSON.stringify(a.url)})`,
+      );
+      await allowProbe("python-worker", workerSession, workerTarget, a, probeSource(PROBES[0], a.url));
     }
     phase = "egress-done";
     egress.status = summarizeEgress(egress.probes);
     await evalIn(offSession, "globalThis.__cbxProbeWorker?.terminate()").catch(() => {});
   }
   egress.workerSpawn = spawnResult;
+  egress.contexts = ctxResults;
+  egress.allowlistedResidual = {
+    NOTE: "ALLOWLISTED_RESIDUAL: the policy PERMITS requests to these two hosts from every extension context including the Python worker; only this job's resolver rule failed them. They are not blocked and the hosted job cannot show a real GitHub round trip (NOT_VERIFIED).",
+    results: allowlisted,
+  };
+  // The policy header Chrome actually served with extension documents and scripts, as CDP saw it (informational where not observed).
+  egress.servedPolicyHeaders = responses
+    .filter((r) => /\/(offscreen\.html|pyWorker\.js|background\.js)$/.test(r.url))
+    .map((r) => ({ url: r.url, target: r.targetType, status: r.status, contentSecurityPolicy: r.csp }));
   egress.serverHitsByPath = Object.fromEntries([...fixtureHits].filter(([k]) => k.startsWith("/egress/")));
+  const STATEMENTS = {
+    BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM:
+      "OBSERVED: every probe from a dedicated worker created from the offscreen document was rejected, reached the 127.0.0.1 server zero times and (except the same-origin worker rule) carried a CSP signal, on this Chrome version in this run. This is a finite negative result, NOT evidence of containment: the policy allows two GitHub hosts, and other channels and conditions were not tested.",
+    MEASURED_GAP:
+      "MEASURED GAP, not a PASS: a probe reached the local server, i.e. the policy did not stop that channel. No containment is claimed.",
+    UNEXPECTED_REACH:
+      "UNEXPECTED: a probe expected to be blocked reached the server. The policy does not do what the manifest says for that channel; investigate. No containment is claimed.",
+    BLOCK_NOT_EXPLAINED:
+      "A probe did not reach the server but was either not rejected in the worker or carried no CSP signal where one is required, so the block is not attributed to the policy. No containment is claimed.",
+    NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM:
+      "No probe reached the server in this run. That is a finite negative result, NOT evidence of containment.",
+  };
   egress.statement =
-    egress.status === "MEASURED_GAP"
-      ? "MEASURED GAP, not a PASS: a dedicated worker created from the offscreen document under the CURRENT policy reached the local server through the probes marked LEAK_OBSERVED_GAP. This is the baseline that shows the probes can detect a leak. No containment is claimed."
-      : egress.status === "UNEXPECTED_REACH"
-        ? "UNEXPECTED: a probe predicted to be enforced reached the server. Investigate; no containment is claimed."
-        : egress.status === "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM"
-          ? "No probe reached the server in this run. That is a finite negative result, NOT evidence of containment: other channels and other conditions were not tested."
-          : "One or more worker probes did not run (or none did), so zero hits from them prove nothing; no containment is claimed.";
+    STATEMENTS[egress.status] ??
+    "One or more worker probes did not run (or none did), so zero hits from them prove nothing; no containment is claimed.";
   report.measuredGaps = egress.probes.filter((x) => x.verdict === "LEAK_OBSERVED_GAP").map((x) => x.id);
+  report.allowlistedResidual = allowlisted.map((x) => ({ context: x.context, host: x.host, verdict: x.verdict }));
   fs.writeFileSync(path.join(OUT_DIR, "egress-probe.json"), `${JSON.stringify(egress, null, 2)}\n`);
-  console.log(`EGRESS ${egress.status}: ${egress.probes.map((x) => `${x.id}=${x.serverHits}`).join(" ")}`);
+  console.log(`EGRESS ${egress.status}: ${egress.probes.map((x) => `${x.id}=${x.serverHits}/${x.verdict}`).join(" ")}`);
   assertion(
     "egress-worker-probes-executed",
     workerSession !== undefined &&
       egress.probes.length === PROBES.length &&
       egress.probes.every((x) => !String(x.outcomeInWorker).startsWith("harness error")) &&
-      egress.probes.filter((x) => x.expected === "gap").every((x) => x.ran),
+      egress.probes.every((x) => x.ran),
     {
       workerSpawn: spawnResult,
       workerAttached: workerSession !== undefined,
       outcomes: egress.probes.map((x) => ({ id: x.id, ran: x.ran, outcome: x.outcomeInWorker, hits: x.serverHits })),
     },
+  );
+  assertion(
+    "egress-worker-probes-blocked-with-csp-signal",
+    egress.status === "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM" &&
+      egress.probes.every((x) => x.serverHits === 0),
+    {
+      status: egress.status,
+      probes: egress.probes.map((x) => ({
+        id: x.id,
+        hits: x.serverHits,
+        rejected: x.rejectedInWorker,
+        cspSignals: x.cspSignalCount,
+        verdict: x.verdict,
+      })),
+    },
+  );
+  assertion(
+    "csp-allowlist-github-hosts-not-csp-blocked",
+    allowlisted.length === ALLOWLIST_PROBES.length * 2 &&
+      allowlisted.every((x) => x.verdict === "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"),
+    allowlisted,
   );
   phase = "post-net-control";
 
@@ -797,6 +1017,18 @@ async function run() {
     closed,
     "chrome.runtime.getContexts reports no OFFSCREEN_DOCUMENT after the lease is released",
   );
+
+  // Every CSP violation of the whole run must belong to a step that provokes one on purpose (the eval controls, the blocked controls and
+  // the blocked probes) and sit on the service worker, the offscreen document or the probe worker. The allowlist and reach controls
+  // are not on that list, so a violation there fails the run.
+  const knownTargets = new Set([swTarget.targetId, offTarget.targetId, workerTargetId].filter((x) => x !== null));
+  const undeclared = violations.filter((v) => !EXPECTED_BLOCK_PHASES.has(v.phase));
+  const misplaced = violations.filter((v) => EXPECTED_BLOCK_PHASES.has(v.phase) && !knownTargets.has(v.targetId));
+  assertion("no-csp-violation-outside-declared-blocked-controls", undeclared.length === 0 && misplaced.length === 0, {
+    totalViolations: violations.length,
+    undeclaredPhases: undeclared.slice(0, 10),
+    onUnexpectedTargets: misplaced.slice(0, 5),
+  });
 
   // 8. Network verdict over everything recorded on every target.
   const verdict = network.map((n) => ({

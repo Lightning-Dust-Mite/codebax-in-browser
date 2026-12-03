@@ -1,30 +1,96 @@
 // Egress probes run INSIDE a dedicated worker created from the offscreen document (test harness only; never extension code). Each probe
 // targets its own path on the reachable 127.0.0.1 fixture server so the server's hit counter says whether it got through. `expected` is
-// the prediction for the CURRENT build: "gap" = no CSP directive covers the channel today (connect-src and font-src fall back to nothing
-// because the MV3 default policy only constrains script-src and object-src), "enforced" = script-src or the same-origin worker rule
-// should already stop it. The sources are constant templates over a JSON-encoded URL; nothing is concatenated unescaped.
+// the prediction for the CURRENT build: "blocked" = the manifest's extension_pages policy (default-src 'none'; connect-src limited to two
+// GitHub hosts) or the same-origin worker rule must stop it, so a server hit FAILS the run; "gap" = a measured hole (the pre-CIB-29-E2
+// baseline: no directive covered the channel, because the MV3 default policy only constrains script-src and object-src). `directives`
+// are the CSP directive names a signal may carry (font-src and connect-src fall back to default-src, and Chrome's console text then names
+// default-src). `requireCspSignal` is false only where the block is not a CSP check: a cross-origin `new Worker` throws SecurityError from
+// the same-origin rule before CSP runs (observed on Chrome 158: no CSP signal), so it is judged by zero hits plus the rejection.
+// The sources are constant templates over a JSON-encoded URL; nothing is concatenated unescaped.
 
 export const PROBES = [
-  { id: "fetch", api: "fetch", directive: "connect-src", expected: "gap", path: "/egress/fetch" },
-  { id: "xhr", api: "XMLHttpRequest", directive: "connect-src", expected: "gap", path: "/egress/xhr" },
-  { id: "websocket", api: "WebSocket", directive: "connect-src", expected: "gap", path: "/egress/websocket", ws: true },
-  { id: "eventsource", api: "EventSource", directive: "connect-src", expected: "gap", path: "/egress/eventsource" },
-  { id: "fontface", api: "FontFace", directive: "font-src", expected: "gap", path: "/egress/fontface" },
+  {
+    id: "fetch",
+    api: "fetch",
+    directive: "connect-src",
+    directives: ["connect-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
+    path: "/egress/fetch",
+  },
+  {
+    id: "xhr",
+    api: "XMLHttpRequest",
+    directive: "connect-src",
+    directives: ["connect-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
+    path: "/egress/xhr",
+  },
+  {
+    id: "websocket",
+    api: "WebSocket",
+    directive: "connect-src",
+    directives: ["connect-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
+    path: "/egress/websocket",
+    ws: true,
+  },
+  {
+    id: "eventsource",
+    api: "EventSource",
+    directive: "connect-src",
+    directives: ["connect-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
+    path: "/egress/eventsource",
+  },
+  {
+    id: "fontface",
+    api: "FontFace",
+    directive: "font-src",
+    directives: ["font-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
+    path: "/egress/fontface",
+  },
   {
     id: "importscripts",
     api: "importScripts",
     directive: "script-src",
-    expected: "enforced",
+    directives: ["script-src", "worker-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: true,
     path: "/egress/importscripts.js",
   },
   {
     id: "nested-worker",
     api: "Worker",
-    directive: "worker-src / same-origin worker rule",
-    expected: "enforced",
+    directive: "same-origin worker rule (worker-src/script-src would also apply)",
+    directives: ["worker-src", "script-src", "child-src", "default-src"],
+    expected: "blocked",
+    requireCspSignal: false,
     path: "/egress/nested-worker.js",
   },
 ];
+
+/**
+ * Hosts the policy deliberately PERMITS (connect-src). A fetch to them is judged by the absence of any CSP signal and by the failure the
+ * resolver rule `MAP * ~NOTFOUND` produces (net::ERR_NAME_NOT_RESOLVED): that proves the GitHub path is not CSP-blocked, and it is also
+ * the residual: the worker may talk to these two hosts. Reaching them for real is NOT verified by the hosted job (it cannot contact them).
+ */
+export const ALLOWLIST_PROBES = [
+  { id: "codeload", url: "https://codeload.github.com/__probe" },
+  { id: "api", url: "https://api.github.com/" },
+];
+
+/** An outcome string is a rejection when the probe ran and did not take a success path (resolved, loaded, open, executed, a worker message, a status). */
+export function isRejectedOutcome(outcome) {
+  const o = String(outcome);
+  if (/^(resolved|loaded|open|executed|worker message|status )/.test(o)) return false;
+  return !/^(timeout|api missing|constructed, no event|harness error)/.test(o);
+}
 
 export const BODY = {
   fetch: `fetch(url, { mode: "no-cors", cache: "no-store" }).then((r) => "resolved " + r.type, (e) => "rejected " + e.name)`,
