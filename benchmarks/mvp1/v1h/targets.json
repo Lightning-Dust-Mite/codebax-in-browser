@@ -1,0 +1,22 @@
+{
+  "schema": "cbx-v1h-targets-1",
+  "comment": "Pinned github.com blob targets for the headed V1 harness. Every url is https://github.com/<repo>/blob/<40-hex sha>/<path>; shas are pinned commits (never a branch). Small public repos only.",
+  "files": [
+    { "id": "itsdangerous-serializer", "lang": "python", "repo": "pallets/itsdangerous", "sha": "672971d66a2ef9f85151e53283113f33d642dabd", "path": "src/itsdangerous/serializer.py" },
+    { "id": "itsdangerous-signer", "lang": "python", "repo": "pallets/itsdangerous", "sha": "672971d66a2ef9f85151e53283113f33d642dabd", "path": "src/itsdangerous/signer.py" },
+    { "id": "itsdangerous-timed", "lang": "python", "repo": "pallets/itsdangerous", "sha": "672971d66a2ef9f85151e53283113f33d642dabd", "path": "src/itsdangerous/timed.py" },
+    { "id": "blinker-base", "lang": "python", "repo": "pallets-eco/blinker", "sha": "c3364059663df1ddce32799d6b1922af89a345f6", "path": "src/blinker/base.py" },
+    { "id": "ufo-utils", "lang": "typescript", "repo": "unjs/ufo", "sha": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6", "path": "src/utils.ts" },
+    { "id": "ufo-parse", "lang": "typescript", "repo": "unjs/ufo", "sha": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6", "path": "src/parse.ts" },
+    { "id": "ufo-url", "lang": "typescript", "repo": "unjs/ufo", "sha": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6", "path": "src/url.ts" },
+    { "id": "consola-consola", "lang": "typescript", "repo": "unjs/consola", "sha": "c47faac1738b7383971c6c20b5a34ffa15e7cc3b", "path": "src/consola.ts" }
+  ],
+  "soft_nav_pairs": [
+    { "from": "itsdangerous-signer", "to": "itsdangerous-timed" },
+    { "from": "ufo-utils", "to": "ufo-url" }
+  ],
+  "stale_controls": [
+    { "id": "stale-absent", "file": "itsdangerous-signer", "stale_sha": "41ec419632aae3533ff12838044eeddd9cd1311f", "mode": "absent", "expect": "REFUSED", "comment": "Older commit of the same path; no shard is stored for this key." },
+    { "id": "stale-poisoned", "file": "ufo-utils", "stale_sha": "3c4b43de1128f2c04c2131db9a7e9fe2c7daf0d5", "mode": "poisoned", "expect": "REFUSED", "comment": "The pinned-sha shard is planted under the stale-sha key; the identity check inside the shard payload must still refuse." }
+  ]
+}
