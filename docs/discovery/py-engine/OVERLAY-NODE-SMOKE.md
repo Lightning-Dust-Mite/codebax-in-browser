@@ -1,6 +1,6 @@
 # Overlay bundle Node smoke: first execution (CIB-29)
 
-Date: 2026-12-03. Label: Implemented evidence from a Node process, on one machine (macOS, Darwin 24.6, node v24.20.0), three runs. This is the first time the
+Date: 2026-12-03. Label: Implemented evidence from a Node process, on one machine (macOS, Darwin 24.6, node v24.20.0): three runs of the first harness revision and one run of the hardened revision this PR now contains. This is the first time the
 overlay bundle built in `BUILD-OVERLAY-1.1.415.md` was executed. It is NOT browser evidence: no Worker, no extension page, no content security policy, no
 cancellation and no real browser memory model were involved. Every conclusion is Proposed. Nothing here changes ADR 0003 (still PROVISIONAL).
 
@@ -8,11 +8,13 @@ cancellation and no real browser memory model were involved. Every conclusion is
 
 | Item | Label |
 |---|---|
-| Bundle integrity: sha256 of `codebaxEngine.js` and `typeshed-stdlib.js` equal the build manifest and `BUILD-OVERLAY-1.1.415.md` | PASS |
+| Bundle integrity: sha256 of the bytes written to the temp dir equal the build manifest and a value pinned in the script | PASS (automatic). That the pinned values equal the table in `BUILD-OVERLAY-1.1.415.md` was compared by hand when the script was written |
 | Bundle loads in a plain `vm` context with the small shim below and defines `codebaxEngine.createCodebaxEngine` and `codebaxTypeshedStdlib` (754 keys) | PASS |
 | Engine starts, analyzes the 7-file semantic_sdk Python fixture, no exception | PASS (3 of 3 runs) |
-| Bundle needed `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` or `require` | PASS: 0 uses in 3 runs (counting traps, all zero) |
-| Any file access outside `/repo` and `/typeshed/stdlib` during analysis and definition queries | PASS: 0 attempts through the engine's file system; 0 host `fs`/`net` calls after load |
+| Bundle called `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` or `require` in this workload | PASS as an observation only: the counting traps stayed at 0 in all 4 runs. It shows the bundle did not call those names here, not that it cannot |
+| File access outside `/repo` and `/typeshed/stdlib` through the engine's own file system during analysis and queries | PASS as an observation: 0 attempts. Real containment is the OS sandbox and `--permission` (next section), not this counter |
+| Containment probes (TCP, unix-domain connect, home read, out-of-temp write, `--permission` read and spawn) all denied before the bundle was spawned | PASS (hardened revision, 1 run; the first revision recorded the same outcomes but did not abort on failure) |
+| Guest objects cannot reach the host realm through `constructor.constructor` | PASS for the listed shim objects and engine objects in the hardened revision; the first revision FAILED this probe (see below) |
 | Out-of-root reads return not-exists and writes throw, through the bundled engine | PASS (6 out-of-root paths, 7 write-type methods) |
 | Definition parity with the fixture labels (definitions only) | PARTIAL: 29 correct, 1 wrong, 6 unanswered of 36 scored occurrences, see below |
 | Find-usages (references) parity | NOT_RUN (the overlay exposes no references API; the harness did not build one) |
@@ -21,37 +23,51 @@ cancellation and no real browser memory model were involved. Every conclusion is
 
 ## What was run, and how it was contained
 
-The bundle is untrusted. `tools/pyright-browser/src/node-smoke.ts` is the parent. It checks both file hashes against the manifest, copies the two files
-and a JSON snapshot of the fixture into a fresh temp directory outside the repository, and starts `src/node-smoke-child.ts` there with `cwd` set to that
-directory, an absolute path to the child, and an environment of `PATH` and `LANG` only. The child is repository code; the bundle is loaded by it with
-`vm.runInContext` into a context that has only the shim below. A `vm` context is not a security boundary, so containment rests on two layers around the
-process, and the parent proves each one bites before the run (these probes ran in all three runs):
+The bundle is untrusted. `tools/pyright-browser/src/node-smoke.ts` is the parent. It reads each bundle file once, hashes those bytes and compares the hash with
+both the build manifest and a pinned value in the script, then writes the same bytes into a fresh temp directory outside the repository (closing the gap
+between check and use). It builds a JSON snapshot of the fixture there and starts `src/node-smoke-child.ts` with `cwd` set to that directory, an absolute path
+to the child, and an environment of `PATH` and `LANG` only. The temp directories are removed in a `finally`, including when the run fails or `--out` is rejected.
 
-| Layer | What it enforced | Proof in the run |
+Real containment is two layers around the child process. Before the bundle is spawned the parent runs one probe per denial and ABORTS the whole run if any
+probe does not print the expected result (the probe table is `EXPECTED_PROBES` in `src/smoke-lib.ts` and is unit-tested with fake probe output):
+
+| Layer | What it is meant to deny | Probe, and the result in the hardened run |
 |---|---|---|
-| `sandbox-exec` with `tools/pyright-browser/sandbox-smoke.sb` (macOS) | all network denied; reads under the home directory denied except node's install dir, the tool source dir and the temp dir; writes denied except the temp dir | TCP connect to 127.0.0.1 failed `EPERM`; reading a home file failed `EPERM`; writing next to the tool dir failed `EPERM` |
-| `node --permission` | reads limited to the temp dir and the child script; writes limited to the temp dir; no child processes, no workers | reading `/etc/hosts` failed `ERR_ACCESS_DENIED`; spawning a process failed `ERR_ACCESS_DENIED` |
+| `sandbox-exec` with `tools/pyright-browser/sandbox-smoke.sb` (macOS) | all network (TCP and unix-domain connect); reads under the home directory except node's install dir, the tool source dir and the temp dir; writes except the temp dir | TCP connect to 127.0.0.1: `EPERM`. Connect to a unix socket the parent had just created: `EPERM`. Reading a file in the home directory: `EPERM`. Writing into a second temp directory outside the work dir (never into the repository): `EPERM`. Control: writing into the work dir succeeded (`WROTE`), so the write probe can pass |
+| `node --permission` | reads other than the temp dir and the child script; writes other than the temp dir; child processes; workers | reading `/etc/hosts`: `ERR_ACCESS_DENIED`; spawning a process: `ERR_ACCESS_DENIED` |
 
-Residuals: the profile uses `(allow default)` plus denials, so process execution and mach services are not blocked by the profile (the permission model
-blocks child processes and workers); the profile is macOS only, and the parent reports `NOT ENFORCED` for the network layer where `sandbox-exec` is missing.
+Residuals, stated plainly. The profile is `(allow default)` plus denials: reads outside the home directory stay open under the sandbox (`/etc`, `/Library`,
+`/usr`, other temp directories, anything world-readable), and process execution and mach services are not blocked by the profile. `node --permission`
+narrows reads and blocks child processes and workers for the node process, but it is a node-level control, not an OS one. The profile exists only on macOS.
+Without `sandbox-exec` on darwin the script REFUSES to run the bundle; the operator can pass `--unsafe-no-net-sandbox` to run with `--permission` only, and the
+flag is recorded as `unsafeNoNetSandbox` in `summary.json`. This run did not use it.
 
-The shim, exactly: `console` (captured, not printed), `TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`, `setTimeout`, `clearTimeout`, `queueMicrotask`,
-`performance`, and `self` pointing at the context itself; plus `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` and `require` defined as
-counting functions that throw. No `process`, no `Buffer` (the bundle ships its own), no `location`, no `navigator`. The engine ran without any other
-global, and none of the six traps fired. That is a finding in its own right: the overlay's claim of "no XHR, no fetch, no importScripts" held at runtime for
-this workload (it says nothing about code paths this fixture never reaches, and nothing about the browser).
+The `vm` context is not a security boundary and is not counted as one. What the harness does on top: the first revision created the context from a host `{}`
+and passed host objects (`console`, `URL`, `setTimeout`, `performance`, `TextEncoder`) into it. The escape probe added in the hardened revision showed that
+even `self.constructor.constructor("return typeof process")()` returned `"object"` there, that is the guest could reach the host `process`. The hardened
+revision therefore (a) creates the context from a null-prototype object, (b) evaluates the shim as source inside the context so every shim function is a guest-realm
+function (host values cross only as numbers and strings through two callbacks held in a closure the guest cannot name), (c) builds the engine inputs (the two
+`Map`s) inside the context from a JSON string, and (d) before the bundle is evaluated, runs `x.constructor.constructor("return typeof process")()` from each shim
+object, expecting `"undefined"`, and aborts otherwise; the same probe is repeated on the engine objects the bundle returns. Not covered: other known `vm`
+escape routes such as stack-trace hooks and error objects crossing the boundary; those are why the OS layers matter.
 
-To observe access, the child counted calls on the engine's own file system object (the one the import resolver and checker use): 18 calls inside `/repo`,
-29 inside `/typeshed/stdlib`, and 0 outside both roots (excluding the root `/` itself) during analysis and all definition queries. It also counted every call
-to `node:fs` and `node:net` in the host process after the bundle was loaded: 0. The bundle has no route to those modules in this setup, so that count
-confirms the shim more than it measures the bundle.
+The shim, exactly: `console` (captured, not printed), `TextEncoder` and `TextDecoder` (UTF-8, written in the shim; the host versions are not handed over),
+`setTimeout` and `clearTimeout` (queued, run only when the host drains them), `queueMicrotask`, `performance.now`, and `self` pointing at the context; plus
+`fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` and `require` defined as functions that count a call and throw. No `URL`, no `process`, no
+`Buffer` (the bundle ships its own), no `location`, no `navigator`. The engine ran with only this. What the counters can and cannot prove: they show the bundle
+did not CALL those names in this workload. They would not notice the bundle reading a property of the global, replacing a trap, or reaching the network or disk by
+any route that is not one of those names; the guest can also overwrite them. The file-system counter wraps only the engine's own virtual file system object
+(`existsSync`, `readFileSync`, `statSync`, `readdirSync`) inside the guest realm: 17 calls inside `/repo`, 24 inside `/typeshed/stdlib` and 0 outside both roots
+in the hardened run (18, 29 and 0 in the first revision). The host-side counters wrap only `node:fs` (`readFileSync`, `readdirSync`, `statSync`, `existsSync`,
+`writeFileSync`, `mkdirSync`, `openSync`) and `node:net` (`connect`, `createConnection`) in the same realm as the harness, count only after the bundle was loaded, and
+read 0; since the guest has no way to name those modules, that number is a tripwire for a harness mistake, not a measure of the bundle.
 
 ## Startup, time and memory
 
-Three runs, same machine, machine under some memory pressure from other work (heavy-lane admission was granted for this run). Times are milliseconds measured
+Three runs of the first revision plus one of the hardened revision, same machine, which was under some memory pressure from other work (the heavy-lane admission check printed ADMIT at run time; that is not verifiable from this PR). Times are milliseconds measured
 inside the child from just before the stdlib module is evaluated, and exclude node's own startup.
 
-| Step | Time (3 runs) |
+| Step | Time (4 runs) |
 |---|---|
 | Evaluate `typeshed-stdlib.js` (3.0 MB) | 31 to 35 ms |
 | Evaluate `codebaxEngine.js` (3.2 MB), cumulative | 149 to 192 ms |
