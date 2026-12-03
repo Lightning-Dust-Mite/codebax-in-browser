@@ -28,6 +28,7 @@ BLIND = {
     "corpus_split",
     "corpus_admit",
     "corpus_eligibility",
+    "corpus_stats",
 }
 # Modules allowed to touch the network or run tools, with the reason. They select and fetch repositories; they never see
 # labels, candidates or analyzer output.
