@@ -44,6 +44,7 @@ export const DEFAULT_EXTRACT_LIMITS: ExtractLimits = {
 /** Why an archive was refused outright. */
 export type RefusalReason =
   | "bad-identity"
+  | "missing-root"
   | "wrong-commit"
   | "path-traversal"
   | "absolute-path"
@@ -181,11 +182,15 @@ export async function extractSnapshot(
     maxPathBytes: limits.maxPathBytes,
     maxMillis: limits.maxMillis,
   };
+  let rootSeen = false;
   const result = await extractTar(gunzip.stream, {
     limits: tarLimits,
     accept,
     maxLineBytes: limits.maxLineBytes,
-    onRoot: (root) => rootMatchesSha(root, identity.sha),
+    onRoot: (root) => {
+      rootSeen = true;
+      return rootMatchesSha(root, identity.sha);
+    },
     ...(options.cancel === undefined ? {} : { cancel: options.cancel }),
   });
 
@@ -236,6 +241,9 @@ export async function extractSnapshot(
   const capped = coverage.limits.inflatedCapped || coverage.limits.keptBytesCapped || coverage.limits.timedOut;
   // A stream error that is not one of our own caps is a truncated or malformed archive.
   if (result.stopReason !== undefined && !capped) return refused("corrupt-archive");
+
+  // An archive that never showed a wrapper directory proved nothing about its commit (an empty or all-zero tar ends at once).
+  if (!rootSeen) return refused("missing-root");
 
   const files = new Map([...result.files].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
   const lost = Object.keys(coverage.droppedByReason).length > 0;
