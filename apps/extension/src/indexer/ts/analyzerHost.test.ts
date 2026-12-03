@@ -60,6 +60,15 @@ describe("analyze", () => {
     if (v.status === "partial") expect(v.reasons).toEqual(["input-incomplete"]);
   });
 
+  it("is unavailable with analyzer-error when the indexer itself throws", () => {
+    const hostile = new Proxy(new Map<string, Uint8Array>(), {
+      get() {
+        throw new RangeError("hostile files");
+      },
+    });
+    expect(analyze(req({ files: hostile }))).toEqual({ status: "unavailable", reason: "analyzer-error" });
+  });
+
   it("reports cancellation", () => {
     expect(analyze(req({ cancel: { isCancellationRequested: () => true } })).status).toBe("cancelled");
   });
@@ -104,9 +113,10 @@ describe("answerDefinition", () => {
     expect(answerDefinition(v, "a.ts", 2, fooCol)).toMatchObject({ kind: "definition" });
   });
 
-  it("is incomplete, not not-found, for a missing shard when the indexer skipped files", () => {
-    const v = analyze(req({ files: snapshotOf({ ...SRC, "bad.ts": "x" }) }));
-    if (v.status === "complete") v.coverage.files.skipped = 1;
+  it("is incomplete, not not-found, for a missing shard on a partial verdict that skipped nothing", () => {
+    const v = analyze(req({ inputComplete: false }));
+    expect(v.status).toBe("partial");
+    if (v.status === "partial") expect(v.coverage.files.skipped).toBe(0);
     expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
   });
 
