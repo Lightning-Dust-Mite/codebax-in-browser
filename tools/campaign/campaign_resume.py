@@ -12,7 +12,8 @@ It then decides, from durable files only, whether to start ONE headless Claude C
 * an exclusive file lock is free (two launchd firings never run two sessions).
 
 It never touches resource admission: the resumed session runs heavy steps through `memory-admission.py` like any session, and this
-launcher starts nothing heavy itself. It never kills a process. Every decision is appended to `completions.log`.
+launcher starts nothing heavy itself. It never kills a process except its own child past RUN_TIMEOUT_S.
+Every decision is appended to `completions.log`.
 """
 
 import fcntl
@@ -33,6 +34,7 @@ MAX_CONSECUTIVE_FAILURES = 3
 RUN_TIMEOUT_S = 6 * 3600
 DAY_S = 86400
 RESUMABLE = ("active", "waiting")
+LSOF_FAILED = "LSOF_FAILED"
 SAFE_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 
 
@@ -105,6 +107,8 @@ def resume_prompt(markers: Sequence[str]) -> str:
 def session_alive_in(campaign_dir: Path, lsof: Callable[[], str] | None = None) -> bool:
     """True when a `claude` process other than this one has its working directory inside the campaign directory."""
     text = lsof() if lsof is not None else _lsof_claude()
+    if text == LSOF_FAILED:
+        return True  # cannot tell: fail closed, never start a second session beside a possibly live one
     root = str(campaign_dir.resolve())
     for line in text.splitlines():
         parts = line.split(None, 8)
@@ -122,7 +126,7 @@ def _lsof_claude() -> str:
     try:
         return subprocess.run(["lsof", "-a", "-d", "cwd", "-c", "claude"], capture_output=True, text=True, timeout=20).stdout
     except (OSError, subprocess.SubprocessError):
-        return "LSOF_FAILED"
+        return LSOF_FAILED
 
 
 def _log(campaign_dir: Path, message: str) -> None:
@@ -156,21 +160,32 @@ def run(
         ledger_path = claude_dir / "completions-ledger.json"
         try:
             ledger = Ledger.from_json(json.loads(ledger_path.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
+        except FileNotFoundError:
             ledger = Ledger()
+        except (OSError, ValueError):
+            # An unreadable ledger would silently reset the breaker, the daily cap and the consumed markers: refuse instead.
+            _log(campaign_dir, "skip: launch ledger exists but cannot be read")
+            return Decision("skip", "ledger unreadable")
+        session_id: str | None = None
         try:
-            status = json.loads((campaign_dir / "CAMPAIGN_STATE.json").read_text(encoding="utf-8")).get("campaign_status")
+            state = json.loads((campaign_dir / "CAMPAIGN_STATE.json").read_text(encoding="utf-8"))
+            status = state.get("campaign_status")
+            candidate = state.get("resume_session_id")
+            session_id = candidate if isinstance(candidate, str) and SAFE_ID.fullmatch(candidate) else None
         except (OSError, ValueError, AttributeError):
             status = None
-        markers = sorted(p.stem for p in comp.glob("*.json"))
+        markers = sorted(p.stem for p in comp.glob("*.json") if SAFE_ID.fullmatch(p.stem))  # the id goes into the prompt
         decision = decide(t, status, (campaign_dir / "STOP").exists(), markers, session_alive_in(campaign_dir, lsof), ledger)
         _log(campaign_dir, f"{decision.action}: {decision.reason} markers={list(markers)}")
         if decision.action != "run" or dry_run:
             return decision
         ledger.runs.append(t)
         ledger_path.write_text(json.dumps(ledger.to_json()), encoding="utf-8")
+        # An explicit session id (CAMPAIGN_STATE.json `resume_session_id`) is exact; `--continue` takes the most recent conversation
+        # in the directory, which may not be the campaign session (NOT_VERIFIED, see the continuation doc).
+        pick = ["--resume", session_id] if session_id else ["--continue"]
         cmd = list(command) if command is not None else [
-            "claude", "-p", resume_prompt(decision.markers), "--continue", "--permission-mode", "auto",
+            "claude", "-p", resume_prompt(decision.markers), *pick, "--permission-mode", "auto",
         ]  # fmt: skip
         out = claude_dir / "resume-runs"
         out.mkdir(exist_ok=True)
@@ -214,6 +229,9 @@ def main(argv: Sequence[str]) -> int:
             print("usage: campaign_resume.py run-marked <campaign dir> <id> -- <command ...>", file=sys.stderr)
             return 2
         cmd = rest[3:]
+        if not SAFE_ID.fullmatch(rest[1]):
+            print(f"run-marked: unsafe marker id {rest[1]!r}", file=sys.stderr)
+            return 2
         try:
             rc = subprocess.run(cmd, check=False).returncode
         except OSError as e:
@@ -225,6 +243,9 @@ def main(argv: Sequence[str]) -> int:
         rest = args[1:]
         if len(rest) < 3:
             print("usage: campaign_resume.py mark-done <campaign dir> <id> <rc> [result path ...]", file=sys.stderr)
+            return 2
+        if not re.fullmatch(r"-?\d{1,4}", rest[2]):
+            print("mark-done: rc must be an integer", file=sys.stderr)
             return 2
         print(write_marker(Path(rest[0]), rest[1], int(rest[2]), rest[3:]))
         return 0
