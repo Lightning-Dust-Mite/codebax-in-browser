@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { lintChunk, lintManifest } from "./manifest-lint.ts";
+import { contentImportProblems, lazyImportCount, lintChunk, lintManifest } from "./manifest-lint.ts";
 import { CHUNK_BUDGET_GZ_BYTES, evaluateChunkSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
 describe("evaluateChunkSize", () => {
@@ -38,8 +38,91 @@ describe("lintChunk", () => {
     ["fetch", "fetch(u)", "network"],
     ["postMessage", "window.postMessage(1,'*')", "network"],
     ["XMLHttpRequest", "new XMLHttpRequest()", "network"],
+    ["EventSource", "new EventSource(u)", "network"],
+    ["importScripts", "importScripts(u)", "network"],
+    ["dynamic import()", 'import("./other.js")', "import()"],
+    ["dynamic import() of a computed URL", "import(browser.runtime.getURL(p))", "import()"],
+    ["minified dynamic import()", "a=()=>import(x)", "import()"],
+    ["a method named import (fails closed)", "x.import(y)", "import()"],
+    ["static import (line start)", 'import { a } from "./x.js";\nrun(a)', "static import"],
+    ["static import (minified)", 'run();import{a}from"./x.js";', "static import"],
+    ["static import (default)", 'x();import a from"./x.js"', "static import"],
+    ["side-effect import", 'x();import"./x.js"', "static import"],
+    ["namespace import", "x();import*as a from'./x.js'", "static import"],
+    ["https URL", 'var u="https://api.github.com/repos"', "URL https://api.github.com/repos"],
+    ["codeload URL", 'var u="https://codeload.github.com/o/r/tar.gz/x"', "URL"],
+    ["wss URL", 'var u="wss://example.test/s"', "URL wss://example.test/s"],
+    ["extension URL", 'var u="chrome-extension://abc/offscreen.html"', "URL chrome-extension://abc/offscreen.html"],
+    ["GitHub token", 'var t="ghp_abcdefghijklmnopqrstuvwxyz0123456789"', "credential"],
+    ["fine-grained PAT", 'var t="github_pat_abcdefghijklmnopqrstuvwxyz_0123"', "credential"],
+    ["AWS key id", 'var t="AKIAABCDEFGHIJKLMNOP"', "credential"],
+    ["private key", 'var t="-----BEGIN RSA PRIVATE KEY-----"', "credential"],
+    ["bearer header value", 'var h="Bearer abcdef0123456789"', "credential"],
+    ["Authorization header", 'h.set("Authorization",x)', "credential"],
+    ["offscreen document", 'var f="offscreen.html"', "private extension files"],
+    ["background worker", 'var f="background.js"', "private extension files"],
+    ["indexer path", 'var f="src/indexer/ts/host"', "private extension files"],
+    ["TypeScript lib file", 'var f="lib.es2022.d.ts"', "private extension files"],
+    ["analyzer host identifier", "var a=analyzerHost", "private extension files"],
+    ["shard store", "var a=shardStore", "private extension files"],
   ])("rejects %s", (_n, src, fragment) => {
     expect(lintChunk(src).join()).toContain(fragment);
+  });
+});
+
+describe("lintChunk accepts what the chunk legitimately contains", () => {
+  it.each([
+    ["an object key named data", "var a={data:1,token:2};"],
+    ["import.meta", "var u=import.meta.env;"],
+    ["a word import in a string", 'var m="please import a file";'],
+    ["property named imports", "var a=x.imports;"],
+    ["a protocol check without a URL", 'if(u.protocol!=="https:")return null;'],
+    ["a regex with slashes", "var r=/a\\/b\\//;"],
+    ["an arrow function body", "var f=()=>({kind:'token',line:1});"],
+  ])("accepts %s", (_n, src) => {
+    expect(lintChunk(src)).toEqual([]);
+  });
+});
+
+describe("content bundle import() rule (ADR-0009)", () => {
+  const ok = 'x.then(()=>import(Ne.runtime.getURL("/lazy.js")))';
+  it("accepts no import at all, and exactly the getURL lazy import (any alias, any quote)", () => {
+    expect(contentImportProblems("run()")).toEqual([]);
+    expect(contentImportProblems(ok)).toEqual([]);
+    expect(contentImportProblems("import(browser.runtime.getURL('/lazy.js'))")).toEqual([]);
+    expect(contentImportProblems("import(a.b.runtime.getURL(`/lazy.js`))")).toEqual([]);
+    expect(contentImportProblems("var u=import.meta.url")).toEqual([]);
+  });
+  it("counts lazy imports", () => {
+    expect(lazyImportCount("run()")).toBe(0);
+    expect(lazyImportCount(ok)).toBe(1);
+    expect(lazyImportCount(`${ok};${ok}`)).toBe(2);
+  });
+  it.each([
+    ["a second lazy import", `${ok};${ok}`, "more than one"],
+    ["another path", 'import(Ne.runtime.getURL("/background.js"))', "other than"],
+    ["a variable path", "import(Ne.runtime.getURL(p))", "other than"],
+    ["a literal local import", 'import("./x.js")', "other than"],
+    ["a remote import", 'import("https://evil.example/a.js")', "other than"],
+    ["a computed import", "import(u)", "other than"],
+    ["an expression around getURL", 'import(Ne.runtime.getURL("/lazy.js")+q)', "other than"],
+    ["the lazy import plus another import", `${ok};import(u)`, "other than"],
+    ["a static import", 'import{a}from"./x.js";run(a)', "static import"],
+  ])("rejects %s", (_n, src, fragment) => {
+    expect(contentImportProblems(src).join()).toContain(fragment);
+  });
+  it("lintManifest applies the rule to every declared content script", () => {
+    const m = {
+      manifest_version: 3,
+      permissions: ["offscreen"],
+      host_permissions: ["https://codeload.github.com/*"],
+      content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+    };
+    const base = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';
+    expect(lintManifest(m, () => `${base}${ok}`)).toEqual([]);
+    expect(lintManifest(m, () => `${base}import(u)`).join()).toContain(
+      "content-scripts/content.js: content script contains an import()",
+    );
   });
 });
 
