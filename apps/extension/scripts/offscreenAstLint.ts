@@ -314,7 +314,7 @@ function finding(
   return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
 
-function classify(
+export function classify(
   node: ts.Node,
   out: Finding[],
   markers: Scan["markers"],

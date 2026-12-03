@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "pyright": {
+    "version": "1.1.415",
+    "commit": "1205312ab1ac970ac49b5e0f0cb1967a3e720e5e"
+  },
+  "build": {
+    "pnpm": "11.21.0",
+    "lockfileSha256": "eb1f737efe0d00c5e86c8e342585f4972898a7644968ded68989b62a0d00a81b"
+  },
+  "overlaySources": {
+    "codebaxEngine.ts": "716709669c7ff1a80859a656aeb3f639245237cb75d350bf343733932043bd37",
+    "paths.ts": "3a8e89b0348db58d48d9f3c54f202542a9676a372f604b7bacef6dc484f72721",
+    "rspack.codebax.config.js": "f86c0b1014fc959c31df59ddb025e42481a8e33682aaf5b6ace37d51431de7cb",
+    "snapshotFileSystem.ts": "ab61d841ea93dd6fe3d47fd571a41723fd123af26dc9488ba5a5f70672d518a9",
+    "tsconfig.codebax.json": "9eb21d07f1e55aa1826ed0f2cc41a37cfad71e374d9e7750349da623ea193cd5"
+  },
+  "files": {
+    "codebaxEngine.js": {
+      "sha256": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
+      "bytes": 3278197
+    },
+    "typeshed-stdlib.js": {
+      "sha256": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
+      "bytes": 3016626
+    }
+  },
+  "reviewedFindings": [
+    {
+      "rule": "function-name",
+      "detail": "rspack global helper `this||Function(\"return this\")()` guarded by typeof globalThis",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "Webpack/rspack runtime global helper `a.g=(()=>{if(\"object\"==typeof globalThis)return globalThis;try{return this||Function(\"return this\")()}catch(e){if(\"object\"==typeof window)return window}})()` at engine offset ~3071263 (line 37). The early return makes the Function call unreachable on every MV3 target, where `typeof globalThis` is \"object\"; if it were reached, `Function(\"return this\")` is a constant string, and under the extension CSP (no unsafe-eval) it throws EvalError, which the surrounding try/catch swallows. No input reaches the argument. Identity-bound: exact shape and context are matched by the verifier and the count is pinned at 1. output.environment.globalThis:true does not remove it (PR #133); no bundler bump and no bundle patching, by decision."
+    },
+    {
+      "rule": "function-name",
+      "detail": "member name assigned a constant",
+      "count": 2,
+      "status": "reviewed",
+      "justification": "`ti.Function=12` (LSP SymbolKind-style enum) and `e8.Function=3` (CompletionItemKind) are enum members written with a numeric literal; `Function` is a property NAME being assigned to, never a value read or called."
+    },
+    {
+      "rule": "function-name",
+      "detail": "object literal key with a numeric value",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "`Function:31` in the parse-node-type enum object (`...FormatString:30,Function:31,Global:32...`): a property key with a numeric literal value, not a reference to the global."
+    },
+    {
+      "rule": "function-name",
+      "detail": "Function.prototype.toString.call(x)",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "`Function.prototype.toString.call(e)` in the function-name helper reads the source text of a function with the intrinsic toString; it neither constructs nor calls a Function."
+    },
+    {
+      "rule": "string-compare",
+      "detail": "\"eval\" operand of a comparison",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "Pyright's checker compares a Python call target name to the text \"eval\" (`\"eval\"===t&&1===e.d.args.length`) to detect Python's eval/locals/vars builtins when analysing user code. The string is only compared with ===, never used as a property key or call target."
+    },
+    {
+      "rule": "constructor-read",
+      "detail": "x.constructor operand of a comparison",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "`null!=e.constructor` in the class-identity helper `z(e,t)`: a `.constructor` read used only in a != null comparison; the value is not called, constructed or stored."
+    },
+    {
+      "rule": "constructor-read",
+      "detail": "x.constructor.name operand of a comparison",
+      "count": 2,
+      "status": "reviewed",
+      "justification": "`null!=e.constructor.name` and `e.constructor.name===t.name` in the same helper `z(e,t)`: `.constructor` is read only to take its `.name` string for a comparison; nothing is called."
+    },
+    {
+      "rule": "timer-call",
+      "detail": "setTimeout(<non-string expression>, 0)",
+      "count": 2,
+      "status": "reviewed",
+      "justification": "The `process/browser` shim (ProvidePlugin, line 1) has five call paths: two direct `setTimeout(e,0)` calls (offsets ~30987 and ~31050), and, through the alias `t=setTimeout` (offset 31039), `t(e,0)`, `t.call(null,e,0)` and `t.call(this,e,0)`. This rule counts only the two direct calls; the alias calls go through the variable `t`, which the rule does not follow. In all five paths the first argument is the shim's function parameter `e`, handed in by the nextTick drain `o(u)`, never a string, so none is an eval-like sink; under the extension CSP a string timer would throw anyway. Limits: the rule is shape-only. It accepts any non-literal first argument (it would accept `setTimeout(\"a\"+q,0)`), does not observe member-form timers such as `self.setTimeout(x,0)`, and pure constant string timers are caught separately by the scanner's `string timer` rule. The sha256 pin and this byte review are what bind the verdict."
+    },
+    {
+      "rule": "unicode-escape",
+      "detail": "regex literal /[\\u0000-\\u001f\\u007f]/",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "Pattern data: control-character class `\\u0000-\\u001f\\u007f` inside a regular-expression literal (offset ~1265231, line 33). A regex literal cannot execute code and a `\\u` escape in it only denotes a code point in the character class. Together with the next literal this is the five escapes (u0000, u001f, u007f, u0080, u009f) the inspector reports as `unicode-escape`."
+    },
+    {
+      "rule": "unicode-escape",
+      "detail": "regex literal /[\\u0080-\\u009f]/",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "Pattern data: C1 control character class `\\u0080-\\u009f` in a regular-expression literal next to the previous one (same function, line 33). Inert for the same reason."
+    },
+    {
+      "rule": "unicode-escape",
+      "detail": "regex literal /[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "Pattern data: lone-surrogate detection regex `[\\ud800-\\udbff](?![\\udc00-\\udfff])|...`. The inspector's `unicode-escape` rule does not count it (it counted five escapes in the two literals above); this AST rule reports every regex literal with a `\\u` escape, so it is listed here. A regex literal cannot execute code."
+    },
+    {
+      "rule": "unicode-escape",
+      "detail": "string literal \"[\\xad\\u{61c}\\u{180e}\\u{200b}-\\u{200f}\\u{202a}-\\u{202e}\\u{2060}\\u{2066}-\\u{2069}\\uFEFF]\"",
+      "count": 1,
+      "status": "reviewed",
+      "justification": "String passed to `RegExp(\"[...\\uFEFF]\")` (invisible-character class, line 33): the characters are a character-class body. The verifier decodes escapes before matching banned names, so an escape that spelled a banned identifier or string would still be a zero-set violation; this one decodes to U+FEFF inside a bracket expression."
+    },
+    {
+      "rule": "shared-memory-name",
+      "detail": "SharedArrayBuffer",
+      "count": 5,
+      "status": "reviewed-unverified",
+      "justification": "Identifier hits: ONE `typeof SharedArrayBuffer` feature test in the `buffer` polyfill (offset 2333) in `\"u\">typeof SharedArrayBuffer&&(...)`, inside which two isInstance checks `z(e,SharedArrayBuffer)` and `z(e.buffer,SharedArrayBuffer)` (offsets 2357 and 2391) only read the name; `new SharedArrayBuffer(8*(this._maxWorkers+1))` in CacheManager._getSharedUsageBuffer (offset 115145; guarded by `this._maxWorkers>0` and try/catch); and `new SharedArrayBuffer(4)` in SharedArraySenderStrategy.enableCancellation (offset 1697839). Reachability from the extension host is NOT_VERIFIED: the e2e assertion that no shared-array cancellation or cache buffer is created is planned in PR-I2. (The sixth literal hit is error-message text, not an identifier.)"
+    },
+    {
+      "rule": "shared-memory-name",
+      "detail": "Atomics",
+      "count": 2,
+      "status": "reviewed-unverified",
+      "justification": "`Atomics.store` in SharedArraySenderStrategy.sendCancellation and `Atomics.load` in the SharedArrayReceiverStrategy cancellation token (vscode-jsonrpc). They run only if the shared-array cancellation strategy is selected. Reachability NOT_VERIFIED; the e2e assertion is planned in PR-I2."
+    }
+  ]
+}
