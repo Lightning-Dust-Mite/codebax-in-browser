@@ -342,9 +342,12 @@ export function offscreenHtmlProblems(html: string): string[] {
 }
 
 /**
- * Every script file of the build must be covered by exactly one lint: the offscreen document's scripts (AST lint), the declared
- * service worker, the declared content scripts, or the lazy chunk. A `.js`/`.mjs`/`.cjs` file nothing declares (a shared chunk the
- * offscreen entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere.
+ * Every executable file of the build must be covered by exactly one lint: the offscreen document's scripts (AST lint), the declared
+ * service worker, the declared content scripts, or the lazy chunk. A `.js/.mjs/.cjs` nothing declares (a shared chunk the offscreen
+ * entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere. Other
+ * file types that can carry or load code are rejected unless declared: `.html/.htm/.xhtml` and `.svg` other than `offscreen.html`,
+ * any `.wasm`, and any `.json` other than `manifest.json` (rules files, locale or data files with an executable purpose). Plain
+ * assets (images, fonts, css) are not covered by this gate.
  */
 export function uncoveredScriptFiles(
   manifest: unknown,
@@ -359,13 +362,24 @@ export function uncoveredScriptFiles(
     ...(typeof worker === "string" ? [worker] : []),
     ...contentScriptFiles(manifest, ["js"]),
     LAZY_CHUNK_WAR_RESOURCE,
+    "offscreen.html",
+    "manifest.json",
   ]);
   return allFiles
-    .filter((f) => /\.(?:m?js|cjs)$/i.test(f) && !covered.has(f))
+    .filter((f) => /\.(?:m?js|cjs|html?|xhtml|svg|wasm|json)$/i.test(f) && !covered.has(f))
     .map(
-      (f) =>
-        `script file ${f} is not covered by any bundle lint (offscreen scripts, service worker, content scripts, lazy chunk)`,
+      (f) => `build file ${f} is not covered by any bundle lint and is not declared (scripts, html, svg, wasm, json)`,
     );
+}
+
+/** One entry of the build output as listed WITHOUT following links (see scripts/buildEntries.ts). */
+export type BuildEntry = { path: string; kind: "file" | "dir" | "symlink" | "other" };
+
+/** The build output must hold only regular files and directories: a link (file or directory) or a special file is an error. */
+export function buildEntryProblems(entries: readonly BuildEntry[]): string[] {
+  return entries
+    .filter((e) => e.kind === "symlink" || e.kind === "other")
+    .map((e) => `the build output must not contain a ${e.kind === "symlink" ? "symlink" : "special file"}: ${e.path}`);
 }
 
 /**

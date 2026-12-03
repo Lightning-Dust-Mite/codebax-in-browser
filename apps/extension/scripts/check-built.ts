@@ -4,9 +4,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { evaluateBuilt } from "../src/gates/built-gate.ts";
-import { lintOffscreenDocument, offscreenScriptSrcs, uncoveredScriptFiles } from "../src/gates/manifest-lint.ts";
+import {
+  buildEntryProblems,
+  lintOffscreenDocument,
+  offscreenScriptSrcs,
+  uncoveredScriptFiles,
+} from "../src/gates/manifest-lint.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
+import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -30,17 +36,10 @@ const offscreenErrors = fs.existsSync(offscreenFile)
     )
   : ["offscreen.html is missing from the build"];
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
-const listFiles = (dir: string): string[] =>
-  fs.readdirSync(path.join(outDir, dir), { withFileTypes: true }).flatMap((d) => {
-    const rel = path.posix.join(dir, d.name);
-    if (d.isSymbolicLink()) return [`${rel}!symlink`];
-    return d.isDirectory() ? listFiles(rel) : [rel];
-  });
-const allFiles = listFiles(".");
+const entries = listBuildEntries(outDir);
+const allFiles = entries.filter((e) => e.kind === "file").map((e) => e.path);
 offscreenErrors.push(
-  ...allFiles
-    .filter((f) => f.endsWith("!symlink"))
-    .map((f) => `the build output must not contain a symlink: ${f.slice(0, -8)}`),
+  ...buildEntryProblems(entries),
   ...uncoveredScriptFiles(
     manifest,
     fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
