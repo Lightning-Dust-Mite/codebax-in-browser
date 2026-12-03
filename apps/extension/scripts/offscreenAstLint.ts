@@ -27,6 +27,8 @@ export type CompilerIdentity = {
   librarySha256: string;
   lockIntegrity?: string;
   consistentPath?: boolean;
+  /** sha256 of the typescript SOURCE the bundler actually loaded for this chunk (scripts/typescriptSourceReport.ts), when bound. */
+  bundledSha256?: string;
 };
 
 export type ExemptionId =
@@ -591,7 +593,8 @@ const identityMatches = (o: CompilerIdentity | undefined): boolean =>
   o.version === TYPESCRIPT_PIN.version &&
   o.librarySha256 === TYPESCRIPT_PIN.librarySha256 &&
   o.lockIntegrity === TYPESCRIPT_PIN.lockIntegrity &&
-  o.consistentPath === true;
+  o.consistentPath === true &&
+  o.bundledSha256 === TYPESCRIPT_PIN.librarySha256;
 
 /** Lint one offscreen chunk. `observed` is the identity of the typescript package actually installed (see observeInstalledTypescript). */
 export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity): OffscreenAnalysis {
@@ -607,7 +610,7 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
     errors.push(
       `offscreen bundle carries the TypeScript compiler ${TYPESCRIPT_PIN.version} but the installed package does not match the pin ` +
         `(version ${observed?.version ?? "unknown"}, sha256 ${observed?.librarySha256 ?? "unknown"}, lock integrity ${observed?.lockIntegrity ?? "unknown"}, ` +
-        `consistent path ${observed?.consistentPath ?? "unknown"}): re-review the lint exemptions`,
+        `consistent path ${observed?.consistentPath ?? "unknown"}, bundled source sha256 ${observed?.bundledSha256 ?? "unbound"}): re-review the lint exemptions`,
     );
   const instances = new Map<ExemptionId, Set<number>>();
   for (const f of scan.findings) {

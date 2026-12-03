@@ -14,27 +14,52 @@ import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
 // The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
 // the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const installedTypescript = observeInstalledTypescript(
+const observedTypescript = observeInstalledTypescript(
   import.meta.url,
   [new URL("../entrypoints/offscreen/main.ts", import.meta.url).href],
   path.resolve(pkgRoot, "..", "..", "pnpm-lock.yaml"),
 );
+// The exemptions are bound to the BYTES the bundler loaded: the sidecar report (scripts/typescriptSourceReport.ts) must show the
+// offscreen chunk bundled exactly lib/typescript.js with the pinned source sha256 and no other compiler-like module.
+const offscreenHtmlFile = path.join(outDir, "offscreen.html");
+const offscreenChunk = fs.existsSync(offscreenHtmlFile)
+  ? offscreenScriptSrcs(fs.readFileSync(offscreenHtmlFile, "utf8"))
+      .map((s) => s.replace(/^\//, ""))
+      .at(0)
+  : undefined;
+const readReport = (): unknown => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(pkgRoot, ".output-report", REPORT_FILE), "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+const binding =
+  offscreenChunk === undefined ? { problems: [] as string[] } : bindBundledCompiler(readReport(), offscreenChunk);
+if (binding.sourceSha256 !== undefined)
+  console.log(`offscreen lint: bundled typescript source sha256 ${binding.sourceSha256}`);
+const installedTypescript = {
+  ...observedTypescript,
+  ...(binding.sourceSha256 === undefined ? {} : { bundledSha256: binding.sourceSha256 }),
+};
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
-const offscreenErrors = fs.existsSync(offscreenFile)
+const offscreenErrors: string[] = fs.existsSync(offscreenFile)
   ? lintOffscreenDocument(
       fs.readFileSync(offscreenFile, "utf8"),
       (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
       builtOffscreenLint(installedTypescript, (l) => console.log(l)),
     )
   : ["offscreen.html is missing from the build"];
+offscreenErrors.push(...binding.problems);
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
 const entries = listBuildEntries(outDir);
 const allFiles = entries.filter((e) => e.kind === "file").map((e) => e.path);
