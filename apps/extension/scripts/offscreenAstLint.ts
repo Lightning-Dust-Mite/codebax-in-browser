@@ -37,7 +37,8 @@ export type ExemptionId =
   | "function-name-argument"
   | "function-case-label"
   | "function-prototype-toString"
-  | "superCall-destructure";
+  | "superCall-destructure-direct"
+  | "superCall-destructure-parent";
 /** Exact number of times each reviewed shape occurs in the minified compiler. A different count means the compiler changed. */
 export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "node-core-extras": 1,
@@ -47,7 +48,8 @@ export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "function-name-argument": 4,
   "function-case-label": 1,
   "function-prototype-toString": 1,
-  "superCall-destructure": 2,
+  "superCall-destructure-direct": 1,
+  "superCall-destructure-parent": 1,
 };
 /** The four `node:`-only module names the compiler lists as data (`new Set([...])`), in source order. */
 export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "node:test", "node:test/reporters"];
@@ -334,28 +336,174 @@ function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
     const key = node.propertyName ?? node.name;
     const keyText = ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
     if (keyText !== "constructor") return;
-    const names = node.parent.elements.map((e) => {
-      const k = e.propertyName ?? e.name;
-      return ts.isIdentifier(k) ? k.text : "";
-    });
-    const shaped =
-      node.parent.elements.length === 2 &&
-      names[0] === "constructor" &&
-      names[1] === "superCall" &&
-      node.parent.elements.every(
-        (e) => ts.isIdentifier(e.name) && e.propertyName !== undefined && !e.initializer && !e.dotDotDotToken,
-      ) &&
-      ts.isVariableDeclaration(node.parent.parent) &&
-      node.parent.parent.initializer !== undefined &&
-      ts.isIdentifier(node.parent.parent.initializer);
+    const site = superCallSite(node.parent);
     out.push(
       finding(
         "destructured constructor member (Function constructor access)",
         "constructor read",
-        shaped ? { id: "superCall-destructure", instance: node.parent.getStart() } : undefined,
+        site === undefined ? undefined : { id: site, instance: node.parent.getStart() },
       ),
     );
   }
+}
+
+// ---- the compiler's `let{constructor:i,superCall:a}=r` (two sites): exempt only when every USE of the bound names is reviewed ----
+
+const isFnWithBody = (n: ts.Node): n is ts.FunctionLikeDeclaration =>
+  ts.isFunctionLike(n) && "body" in n && n.body !== undefined;
+const functionDeclsCache = new WeakMap<ts.SourceFile, Map<string, ts.FunctionDeclaration[]>>();
+
+function functionDeclarations(sf: ts.SourceFile, name: string): ts.FunctionDeclaration[] {
+  let map = functionDeclsCache.get(sf);
+  if (map === undefined) {
+    map = new Map();
+    const stack: ts.Node[] = [sf];
+    while (stack.length > 0) {
+      const n = stack.pop() as ts.Node;
+      if (ts.isFunctionDeclaration(n) && n.name !== undefined)
+        map.set(n.name.text, [...(map.get(n.name.text) ?? []), n]);
+      ts.forEachChild(n, (c) => {
+        stack.push(c);
+      });
+    }
+    functionDeclsCache.set(sf, map);
+  }
+  return map.get(name) ?? [];
+}
+
+/** Does this identifier DECLARE a binding (parameter, variable, binding element, function, class, catch variable)? */
+function isDeclarationName(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (!p) return false;
+  return (
+    (ts.isParameter(p) ||
+      ts.isVariableDeclaration(p) ||
+      ts.isBindingElement(p) ||
+      ts.isFunctionDeclaration(p) ||
+      ts.isFunctionExpression(p) ||
+      ts.isClassDeclaration(p) ||
+      ts.isClassExpression(p)) &&
+    p.name === id
+  );
+}
+
+/** Is this identifier a name in a non-reference position (`x.NAME`, `{NAME: v}`, a method or property name, `{NAME: pattern}`)? */
+function isNonReferenceName(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (!p) return false;
+  if (ts.isPropertyAccessExpression(p)) return p.name === id;
+  if (ts.isBindingElement(p)) return p.propertyName === id;
+  return (
+    (ts.isPropertyAssignment(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isGetAccessor(p) ||
+      ts.isSetAccessor(p)) &&
+    p.name === id
+  );
+}
+
+/** Declarations and references of `name` inside `root` (nested functions and blocks included: no scope analysis, shadowing is a failure). */
+function bindingsAndReferences(root: ts.Node, name: string): { declarations: number; references: ts.Identifier[] } {
+  let declarations = 0;
+  const references: ts.Identifier[] = [];
+  const stack: ts.Node[] = [root];
+  while (stack.length > 0) {
+    const n = stack.pop() as ts.Node;
+    if (ts.isIdentifier(n) && n.text === name) {
+      if (isDeclarationName(n)) declarations++;
+      else if (!isNonReferenceName(n)) references.push(n);
+    }
+    ts.forEachChild(n, (c) => {
+      stack.push(c);
+    });
+  }
+  return { declarations, references };
+}
+
+const isDirectArgument = (id: ts.Node, call: ts.Node | undefined): call is ts.CallExpression =>
+  call !== undefined && ts.isCallExpression(call) && call.arguments.some((a) => a === id) && call.expression !== id;
+
+/** A parameter of `fn` that is only ever handed on as a plain call argument (never called, tagged, constructed, returned, aliased, spread). */
+function parameterOnlyPassedOn(fn: ts.FunctionDeclaration, index: number): boolean {
+  const param = fn.parameters[index];
+  if (!param || !ts.isIdentifier(param.name) || param.initializer || param.dotDotDotToken || !fn.body) return false;
+  const { declarations, references } = bindingsAndReferences(fn, param.name.text);
+  return declarations === 1 && references.every((r) => isDirectArgument(r, r.parent));
+}
+
+/** The reviewed kinds of use of one bound name: `arg` or `parent-arg`; undefined if any use is not a reviewed shape. */
+function useKinds(fn: ts.Node, name: string, others: readonly string[]): string[] | undefined {
+  const { declarations, references } = bindingsAndReferences(fn, name);
+  if (declarations !== 1) return undefined;
+  const sf = fn.getSourceFile();
+  const kinds: string[] = [];
+  for (const ref of references.sort((x, y) => x.getStart() - y.getStart())) {
+    const p = ref.parent;
+    if (
+      isDirectArgument(ref, p) &&
+      ts.isIdentifier(p.expression) &&
+      !others.includes(p.expression.text) &&
+      !BANNED.includes(p.expression.text)
+    ) {
+      const index = p.arguments.indexOf(ref);
+      const decls = functionDeclarations(sf, p.expression.text);
+      if (decls.length === 0 || !decls.every((d) => parameterOnlyPassedOn(d, index))) return undefined;
+      kinds.push("arg");
+    } else if (
+      p !== undefined &&
+      ts.isPropertyAccessExpression(p) &&
+      p.expression === ref &&
+      p.name.text === "parent" &&
+      isDirectArgument(p, p.parent)
+    )
+      kinds.push("parent-arg");
+    else return undefined;
+  }
+  return kinds;
+}
+
+/**
+ * `let{constructor:i,superCall:a}=r` where `r` is a plain variable. Inert only if the bound names are used exactly as the compiler
+ * uses them: each reference is a plain argument of a call to a named function whose parameter is itself only passed on, or the
+ * object of a `.parent` read that is a plain argument. Any other use (called, tagged, `new`, `.call/.apply/.bind`, alias, return,
+ * array/object element, assignment, spread, `Reflect.*`/`Object.*` argument, a rebinding or shadowing of the name) makes the
+ * destructure an error. Returns the exemption for the reviewed use signature, else undefined.
+ */
+function superCallSite(
+  pattern: ts.ObjectBindingPattern,
+): "superCall-destructure-direct" | "superCall-destructure-parent" | undefined {
+  const [first, second] = pattern.elements;
+  const decl = pattern.parent;
+  if (
+    pattern.elements.length !== 2 ||
+    first === undefined ||
+    second === undefined ||
+    !pattern.elements.every(
+      (e) => ts.isIdentifier(e.name) && e.propertyName !== undefined && !e.initializer && !e.dotDotDotToken,
+    ) ||
+    !ts.isIdentifier(first.propertyName as ts.Node) ||
+    (first.propertyName as ts.Identifier).text !== "constructor" ||
+    !ts.isIdentifier(second.propertyName as ts.Node) ||
+    (second.propertyName as ts.Identifier).text !== "superCall" ||
+    !ts.isVariableDeclaration(decl) ||
+    decl.initializer === undefined ||
+    !ts.isIdentifier(decl.initializer)
+  )
+    return undefined;
+  let fn: ts.Node | undefined = pattern;
+  while (fn !== undefined && !isFnWithBody(fn)) fn = fn.parent;
+  if (fn === undefined) return undefined;
+  const ctor = (first.name as ts.Identifier).text;
+  const sup = (second.name as ts.Identifier).text;
+  if (ctor === sup || ctor === decl.initializer.text || sup === decl.initializer.text) return undefined;
+  const ctorUses = useKinds(fn, ctor, [ctor, sup]);
+  const supUses = useKinds(fn, sup, [ctor, sup]);
+  if (ctorUses === undefined || supUses === undefined) return undefined;
+  const signature = `${ctorUses.join(",")}/${supUses.join(",")}`;
+  if (signature === "arg/arg") return "superCall-destructure-direct";
+  if (signature === "parent-arg,arg/arg") return "superCall-destructure-parent";
+  return undefined;
 }
 
 /** A tagged template calls its tag: ``eval`..` ``, ``x.constructor`..` ``, ``setTimeout`..` `` get the same treatment as a call. */
