@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Mobile code navigation prototype (illustrative)</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-sheet="">
+    <header class="top">
+      <h1>Mobile code navigation prototype</h1>
+      <p class="badges">
+        <span class="badge">SYNTHETIC sample code</span>
+        <span class="badge">Illustrative</span>
+        <span class="badge">Latency simulated</span>
+        <span class="badge">Experimental</span>
+      </p>
+      <p class="lede">
+        Illustrates the CIB-69/70/71 interaction spec. It is not an implementation, uses no real repository content,
+        makes no network requests and reports no measurements. Behaviour on real browsers and devices is NOT_VERIFIED.
+      </p>
+      <div class="toolbar" role="group" aria-label="History and file">
+        <button type="button" id="hist-back" class="btn" disabled>Back</button>
+        <button type="button" id="hist-fwd" class="btn" disabled>Forward</button>
+        <label class="file-pick">
+          <span>File</span>
+          <select id="file-select"></select>
+        </label>
+      </div>
+      <details class="panel">
+        <summary>Prototype controls (simulation only)</summary>
+        <label class="ctl">
+          <span>Simulated latency</span>
+          <select id="latency">
+            <option value="150">Fast (150 ms)</option>
+            <option value="600" selected>Typical (600 ms)</option>
+            <option value="3000">Slow (3 s)</option>
+            <option value="stalled">Stalled (never replies; 8 s limit)</option>
+          </select>
+        </label>
+        <p class="note">
+          Latency values are invented to exercise the loading, progress and cancel states. They are not measurements
+          of any real system.
+        </p>
+      </details>
+      <details class="panel">
+        <summary>Experimental keyboard, pointer and touch gestures</summary>
+        <ul class="note-list">
+          <li>Navigate mode on: tap an identifier to open the action menu (released within 350 ms, moved at most 8 px, no active selection).</li>
+          <li>Navigate mode off: no gesture listener exists. Scroll, pinch, selection, copy and native menus are untouched.</li>
+          <li>Mouse or pen hover on a symbol for 400 ms: signature tooltip. Esc dismisses it.</li>
+          <li>Cmd/Ctrl-click a symbol: Go to Definition. Alt-click: open the action menu. Right-click stays native.</li>
+          <li>Select exactly one symbol, then Cmd/Ctrl+Shift+Enter: open the action menu.</li>
+          <li>Esc closes the tooltip first, then the sheet. At full height, Tab stays inside the sheet.</li>
+        </ul>
+        <p class="note">All of these are candidates to be adjusted from compatibility, accessibility and UX testing.</p>
+      </details>
+    </header>
+
+    <main>
+      <h2 id="code-heading" class="code-title">Code view <span class="badge">SYNTHETIC</span></h2>
+      <div id="codewrap" class="codewrap" role="region" aria-labelledby="code-heading" tabindex="0">
+        <div id="code" class="code"></div>
+        <div id="hl" class="hl" aria-hidden="true" hidden></div>
+      </div>
+      <p class="note pad">
+        Line numbers are not selectable. Lines on the sample page contain one deliberately long line so horizontal scroll
+        position can be restored.
+      </p>
+    </main>
+
+    <footer class="page-foot">
+      Illustrative prototype of the CIB-69/70/71 mobile navigation spec. Sample code is SYNTHETIC. Latency is
+      simulated; no measurements. Not a verified implementation. Source:
+      <code>docs/discovery/mobile/prototype/</code>.
+    </footer>
+
+    <aside id="sheet" class="sheet" role="dialog" aria-labelledby="sheet-title" aria-modal="false" hidden data-detent="half">
+      <div id="sheet-handle" class="sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="sheet-head">
+        <button type="button" id="sheet-back" class="btn chip" hidden>Back</button>
+        <h2 id="sheet-title" tabindex="-1"></h2>
+        <div class="sheet-btns">
+          <button type="button" id="sheet-expand" class="btn">Expand</button>
+          <button type="button" id="sheet-collapse" class="btn">Collapse</button>
+          <button type="button" id="sheet-close" class="btn">Close</button>
+        </div>
+      </div>
+      <p id="sheet-banner" class="banner" data-state="" hidden></p>
+      <div id="sheet-body" class="sheet-body"></div>
+      <p class="sheet-foot">Snapshot 0000000 (synthetic). Simulated latency. SYNTHETIC data. Illustrative prototype.</p>
+    </aside>
+
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+    <p id="live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+    <span id="fu-desc" class="sr-only">Also known as Find References.</span>
+
+    <button type="button" id="nav-toggle" class="nav-toggle" aria-pressed="false">
+      <span class="nt-label">Navigate</span>
+      <span class="nt-state" aria-hidden="true">off</span>
+    </button>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

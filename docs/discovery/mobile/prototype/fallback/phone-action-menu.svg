@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844" role="img" aria-labelledby="t d">
+<title id="t">Phone portrait: action menu in the bottom sheet</title>
+<desc id="d">Wireframe of a 390 by 844 phone. Navigate mode is on. The token formatAmount is highlighted in synthetic sample code. A half-height bottom sheet shows Go to Definition, Find Usages, Peek Definition and Signature, each at least 48 pixels tall, with Expand, Collapse and Close buttons.</desc>
+<style>
+:root{--bg:#f4f6f8;--surf:#fff;--tx:#1b1f24;--mu:#475462;--ac:#0b57d0;--bd:#7d8894;--soft:#e6eaee;--kw:#7a1fa2;--mk:#ffe58a}
+@media (prefers-color-scheme: dark){:root{--bg:#0e1116;--surf:#161b22;--tx:#e6edf3;--mu:#a9b4c0;--ac:#79b8ff;--bd:#7b8794;--soft:#222a33;--kw:#d2a8ff;--mk:#6b5800}}
+text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:var(--tx);font-size:12px}
+.s{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+.m{fill:var(--mu)}.b{font-weight:700}.k{fill:var(--kw)}
+</style>
+<rect width="390" height="844" fill="var(--bg)"/>
+<rect x="8" y="8" width="374" height="828" rx="28" fill="var(--surf)" stroke="var(--bd)" stroke-width="3"/>
+<text x="24" y="44" class="s b" style="font-size:15px">Mobile code navigation prototype</text>
+<text x="24" y="66" class="s m" style="font-size:11px">SYNTHETIC sample   Illustrative   Latency simulated</text>
+<text x="24" y="100" class="s b" style="font-size:13px">Code view  [SYNTHETIC]</text>
+<text x="24" y="128" class="m"> 11</text>
+<text x="58" y="128" class="">export class Ledger {</text>
+<text x="24" y="148" class="m"> 12</text>
+<text x="58" y="148" class="">  entries: LedgerEntry[] = [];</text>
+<text x="24" y="168" class="m"> 13</text>
+<text x="58" y="168" class="">  add(entry: LedgerEntry): void {</text>
+<text x="24" y="188" class="m"> 14</text>
+<text x="58" y="188" class="">    this.entries.push(entry);</text>
+<text x="24" y="208" class="m"> 15</text>
+<text x="58" y="208" class="">  }</text>
+<text x="24" y="228" class="m"> 16</text>
+<text x="58" y="228" class="">}</text>
+<text x="24" y="248" class="m"> 17</text>
+<text x="58" y="248" class=""></text>
+<text x="24" y="268" class="m"> 18</text>
+<text x="58" y="268" class="">export function sumEntries(entries) {</text>
+<text x="24" y="288" class="m"> 19</text>
+<text x="58" y="288" class="">  let cents = 0;</text>
+<rect x="220" y="241" width="96" height="20" fill="var(--ac)" opacity="0.28" stroke="var(--ac)" stroke-width="2"/>
+<text x="224" y="257" class="">formatAmount</text>
+<rect x="8" y="372" width="374" height="464" rx="16" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<rect x="173" y="382" width="44" height="5" rx="3" fill="var(--bd)"/>
+<text x="24" y="424" class="s b" style="font-size:16px">formatAmount (function)</text>
+<rect x="172" y="438" width="64" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="183.6" y="466.0" class="s">Expand</text>
+<rect x="244" y="438" width="76" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="254.8" y="466.0" class="s">Collapse</text>
+<rect x="328" y="438" width="48" height="48" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/><text x="335.0" y="466.0" class="s">Close</text>
+<rect x="9" y="496" width="372" height="30" fill="var(--soft)" stroke="var(--bd)"/>
+<text x="20" y="516" class="s" style="font-size:13px">✓ Resolved in this snapshot</text>
+<rect x="20" y="536" width="350" height="54" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<text x="34" y="559" class="s b" style="font-size:14px">Go to Definition</text>
+<text x="34" y="579" class="s m" style="font-size:11px">sample/format.ts:20</text>
+<rect x="20" y="598" width="350" height="54" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<text x="34" y="621" class="s b" style="font-size:14px">Find Usages</text>
+<text x="34" y="641" class="s m" style="font-size:11px">References found in this snapshot</text>
+<rect x="20" y="660" width="350" height="54" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<text x="34" y="683" class="s b" style="font-size:14px">Peek Definition</text>
+<text x="34" y="703" class="s m" style="font-size:11px">Look without leaving</text>
+<rect x="20" y="722" width="350" height="54" rx="10" fill="var(--surf)" stroke="var(--bd)" stroke-width="2"/>
+<text x="34" y="745" class="s b" style="font-size:14px">Signature</text>
+<text x="34" y="765" class="s m" style="font-size:11px">As the index stored it</text>
+<text x="20" y="820" class="s m" style="font-size:10px">Illustrative wireframe. SYNTHETIC sample. Simulated latency. No measurements.</text>
+<rect x="24" y="338" width="108" height="30" rx="15" fill="var(--ac)" stroke="var(--tx)" stroke-width="3"/><text x="36" y="358" class="s b" style="font-size:12px">Navigate  ON</text>
+</svg>
