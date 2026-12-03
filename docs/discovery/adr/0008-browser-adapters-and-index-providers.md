@@ -91,9 +91,9 @@ type SnapshotBinding = {
 };
 ```
 
-`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `RefusalReason` is a closed string union defined with the implementing task; it extends the existing `Refused` (`src/swHandler.ts:22`) and `UnsupportedReason` (`src/lazy/domHit.ts:7`) sets, which stay authoritative. `PartialReason` is the set of **coverage gaps**: the existing file-skip reasons (`PyFileSkip`, `src/indexer/py/port.ts:111-124`, and the TypeScript equivalents) plus the bounds hit in `coverage.limits` (for example `filesDropped`, `totalStepsExhausted`, `configsDropped`, `programsDropped`). `PyAbstainReason` is NOT a partial reason: an abstained occurrence is a per-token `unresolved`, not a coverage gap.
+`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `RefusalReason` is a closed string union defined with the implementing task; it extends the existing `Refused` (`src/swHandler.ts:22`) and `UnsupportedReason` (`src/lazy/domHit.ts:7`) sets, which stay authoritative. `PartialReason` is the set of **coverage gaps**: the existing file-skip reasons (`PyFileSkip`, `src/indexer/py/port.ts:115-129`, and the TypeScript equivalents) plus the bounds hit in `coverage.limits` (for example `filesDropped`, `totalStepsExhausted`, `configsDropped`, `programsDropped`). `PyAbstainReason` is NOT a partial reason: an abstained occurrence is a per-token `unresolved`, not a coverage gap.
 
-**Build outcomes are a different vocabulary from query outcomes.** An analyzer job returns the EXISTING `IndexOutcome` (TypeScript: `src/indexer/ts/indexSnapshot.ts:66-70`) or `PyIndexOutcome` (`src/indexer/py/port.ts:150-154`), unchanged:
+**Build outcomes are a different vocabulary from query outcomes.** An analyzer job returns the EXISTING `IndexOutcome` (TypeScript: `src/indexer/ts/indexSnapshot.ts:66-70`) or `PyIndexOutcome` (`src/indexer/py/port.ts:155-159`), unchanged:
 
 ```ts
 type BuildOutcome = IndexOutcome | PyIndexOutcome;
@@ -149,7 +149,7 @@ type AnalysisJob = { key: SnapshotKeyLike; analyzer: { id: string; version: stri
 Invariants:
 
 - **No network in the analyzer host.** The host has no `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, remote `importScripts` or dynamic remote `import()`; the existing build lint (`src/gates/manifest-lint.ts:160-176`) is the model and must be applied to EVERY host implementation (target-aware), plus a network-capture test per target. Snapshot bytes arrive by message from the fetcher context only.
-- **Consent and bounds first.** A job starts only on user intent, within `PyLimits`/TypeScript limits (`src/indexer/py/port.ts:26-50`) and under the resource admission check; one heavy job per machine, deduped by snapshot key; the host is closed immediately after the job.
+- **Consent and bounds first.** A job starts only on user intent, within `PyLimits`/TypeScript limits (`src/indexer/py/port.ts:30-54`) and under the resource admission check; one heavy job per machine, deduped by snapshot key; the host is closed immediately after the job.
 - **One engine.** `AnalyzerHost` runs the same `src/indexer/ts` and `PyEngine` code on every browser; a host that cannot run it returns `unavailable`, it does not substitute another engine.
 - **Fail closed.** No host available means no index and an `unavailable`/abstain UI. It never means "run the analyzer in the page" (ADR-0002 decision 4) and never means "upload to a server".
 - Default implementation `chromium-offscreen` wraps the existing offscreen document; `background-document` (Firefox event page) is written ONLY after the spike in task N2 shows it meets the idle/reclaim objectives or the shortfall is recorded for the founder.
