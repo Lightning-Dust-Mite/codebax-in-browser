@@ -1,0 +1,61 @@
+{
+  "comment": "Maintained JS/TS under tools/, benchmarks/, docs/ and tests/ that Biome does not lint. Every such file must match exactly one entry; every entry must match at least one tracked file. kind: permanent = never linted by decision; gap = should be linted, tracked as work.",
+  "entries": [
+    {
+      "path": "tests/fixtures/",
+      "kind": "permanent",
+      "reason": "Intentionally unusual code under test; never formatted or linted."
+    },
+    {
+      "path": "benchmarks/mvp0/",
+      "kind": "permanent",
+      "reason": "Archived research scripts that produced ADR evidence (docs/engineering/AUDIT.md)."
+    },
+    {
+      "path": "benchmarks/mvp1/run_v2.mjs",
+      "kind": "permanent",
+      "reason": "Archived V2 harness that produced run-1 evidence; superseded by the typed tools/bench."
+    },
+    {
+      "path": "benchmarks/mvp1/v2-offscreen/",
+      "kind": "permanent",
+      "reason": "Archived V2 offscreen probe extension; superseded by the typed tools/bench."
+    },
+    {
+      "path": "docs/discovery/mobile/prototype/js/",
+      "kind": "permanent",
+      "reason": "tsc output of the sibling src/ directory (tsconfig outDir); generated."
+    },
+    {
+      "path": "benchmarks/mvp1/run_v1.mjs",
+      "kind": "gap",
+      "reason": "V1 runner not yet ported; typed successor lands with CIB-19."
+    },
+    {
+      "path": "benchmarks/mvp1/v1-coldclick/",
+      "kind": "gap",
+      "reason": "V1 cold-click probe extension, unlinted until the CIB-19 port."
+    },
+    {
+      "path": "benchmarks/mvp1/v1h/",
+      "kind": "gap",
+      "reason": "V1 headed harness with its own node tests (stats, tokens); not yet under Biome or CI."
+    },
+    {
+      "path": "benchmarks/mvp1/pyright-fs/",
+      "kind": "gap",
+      "reason": "Pyright in-memory FS measurement script, unlinted."
+    },
+    { "path": "benchmarks/mvp1/sw-smoke/", "kind": "gap", "reason": "Service-worker smoke script, unlinted." },
+    {
+      "path": "benchmarks/mobile-probe/",
+      "kind": "gap",
+      "reason": "Mobile capability probe with its own node tests; not yet under Biome or CI."
+    },
+    {
+      "path": "docs/discovery/mobile/prototype/src/",
+      "kind": "gap",
+      "reason": "Mobile UX prototype TypeScript; own tsconfig, not typechecked in CI."
+    }
+  ]
+}
