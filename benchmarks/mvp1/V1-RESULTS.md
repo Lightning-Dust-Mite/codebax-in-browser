@@ -34,3 +34,22 @@ Reading (limited): in the 5 clicks where the service worker had restarted, the c
 
 ## Reproduction
 `node benchmarks/mvp1/run_v1.mjs <ext dir> <A|B|C> <clicks> <idle_s> <out.json> [headed]` with Playwright resolvable and `PLAYWRIGHT_BROWSERS_PATH` set; requires `gh` for the pinned file contents (shard source) and network access to github.com.
+
+## Run 2 (2026-12-03): n = 30 per variant, headless, github.com reachable again
+Status: **NOT_VERIFIED for the product criterion; variant A does not pass.** Same harness, page, token, 4x CPU throttle and headless Chromium 143 as above (raw: `v1-data/run2/{A,B,C}-headless.json`). The founder decision of 2026-12-03 keeps the requirement at P95 AND max <= 100 ms for the indexed cold click and does not allow relaxing it from headless data.
+
+| variant | n | P50 | P95 (nearest rank) | max | over 100 ms | service worker woke |
+|---|---|---|---|---|---|---|
+| A: service-worker message, worker idle-terminated (40 s) | 30 | 215.1 | 280.9 | 342.5 | 28 of 30 | 28 of 30 |
+| B: `chrome.storage.local` read in the content script | 30 | 32.3 | 68.0 | 158.6 | 1 of 30 | not used |
+| C: shard in content-script memory | 30 | 31.9 | 113.0 | 114.3 | 2 of 30 | not used |
+
+Reading (limited):
+- A fails the requirement by a wide margin in this setup: 28 of 30 clicks are over 100 ms, and the two fast clicks (32.2 and 46.3 ms) are the ones where the worker had not been terminated. This supports keeping shards out of the service-worker path (ADR-0002 decision 2) but is one headless run on one file and one symbol. Neither B nor C meets P95 and max <= 100 ms in this run (B max 158.6 ms; C P95 113.0 ms, max 114.3 ms), so no variant is verified.
+- B and C have a median at the measurement floor (about 32 ms, two animation frames at 60 Hz). Both have outliers above 100 ms: B's first click took 158.6 ms; C's first click took 114.3 ms and click 19 took 113.0 ms (others 98.4, 96.0, 75.4, 61.4). With n = 30 the nearest-rank P95 is the 29th value, so for C it is 113.0 ms and for B 68.0 ms. On this data neither B nor C meets "P95 and max <= 100 ms"; whether that is a property of the transport, of the first click after page load, or of the 4x throttle on this machine cannot be told apart from these runs.
+- In this run the first click is the slowest or near-slowest for B and C (158.6 and 114.3 ms against a rest-of-run median of about 32 ms), which suggests a one-time first-use cost; the product needs the first click after navigation to meet the bound.
+
+## What is still required (founder decision 2026-12-03)
+- Headed, real-browser runs with multiple files and multiple symbols, including soft navigation and a stale-SHA negative control; at least 200 headed measurements before any evidence-based distinction between P99 and max is proposed. Headed runs lost the service worker in earlier V2 attempts (unexplained): headed variant B and C do not need the worker.
+- A decomposition of the first-click cost (hit-testing, layout reads, shard lookup, scroll, paint) to see whether it is controllable.
+- NOT_VERIFIED here: everything in "Limits" above except that github.com is reachable again; one machine, one file, one token, one commit, 4x throttle emulation.

@@ -1,5 +1,7 @@
-// Budget gate (ADR-0002): the always-loaded content script must stay <= 5 KB gzip. Fail-closed: it sums every file the BUILT
-// MANIFEST declares for content scripts (js and css) and fails if none are declared or one is missing.
+// Budget gates (ADR-0002 decision 1). Bootstrap: the always-loaded content script must stay <= 5 KB gzip. Fail-closed: it sums
+// every file the BUILT MANIFEST declares for content scripts (js and css) and fails if none are declared or one is missing.
+// Lazy chunk: ADR-0002 says "lazy chunk (<=50 KB gz total)", which can mean the chunk alone or bootstrap + chunk. We enforce the
+// stricter reading, bootstrap + chunk <= 50 KiB (KiB, like the 5 * 1024 bootstrap budget), which also bounds the chunk alone.
 import { contentScriptFiles, contentScriptShapeErrors } from "./manifest-lint.ts";
 
 export const BUDGET_GZ_BYTES = 5 * 1024;
@@ -37,4 +39,27 @@ export function evaluateSize(
   if (errors.length === 0 && total > budget)
     errors.push(`content scripts ${total} B gzip exceed the ${budget} B budget`);
   return { ok: errors.length === 0, totalGz: total, lines, errors };
+}
+
+// NOTE: this chunk gate is vacuous until delivery is truly lazy: lazy.js is never loaded, the shipped bytes are inside content.js
+// (already gated at 5 KiB). It only keeps the separately built artifact present and small.
+export const LAZY_CHUNK_FILE = "lazy.js";
+export const CHUNK_BUDGET_GZ_BYTES = 50 * 1024;
+
+/**
+ * The separately built lazy chunk artifact (`entrypoints/lazy.ts` -> `lazy.js`, not declared in the manifest). Required: a missing
+ * file fails the gate. `bootstrapGz` is the bootstrap's gzip size from `evaluateSize`.
+ */
+export function evaluateChunkSize(
+  gzipSize: (rel: string) => number | null,
+  bootstrapGz: number,
+  budget = CHUNK_BUDGET_GZ_BYTES,
+): SizeReport {
+  const gz = gzipSize(LAZY_CHUNK_FILE);
+  if (gz === null)
+    return { ok: false, totalGz: 0, lines: [], errors: [`lazy chunk artifact is missing: ${LAZY_CHUNK_FILE}`] };
+  const total = bootstrapGz + gz;
+  const errors =
+    total > budget ? [`bootstrap ${bootstrapGz} B + lazy chunk ${gz} B gzip exceed the ${budget} B budget`] : [];
+  return { ok: errors.length === 0, totalGz: total, lines: [`${LAZY_CHUNK_FILE} = ${gz} B gzip`], errors };
 }
