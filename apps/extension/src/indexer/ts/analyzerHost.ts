@@ -5,6 +5,8 @@
 //  - A shard set is `cacheable` only when BOTH the input snapshot was read completely AND the indexer finished without hitting
 //    a bound. Anything else is `partial` and must never be published under the complete snapshot key.
 //  - "definition not found" is answered only when the snapshot is complete; otherwise the miss is `incomplete`.
+// A verdict carries no snapshot identity: it is not bound to a key or SHA. The caller (the service worker) must pair each verdict
+// with the verified key it requested, and pass that same key to `cacheVerdict`.
 // Not wired into the offscreen entry yet: bundling the compiler is a separate, measured step.
 
 import { decodeShard, type Hit, lookup } from "../../defShard";
