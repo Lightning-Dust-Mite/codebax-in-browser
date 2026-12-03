@@ -14,6 +14,7 @@ import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import { pyBuildProblems } from "./pyBuildChecks.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -69,6 +70,15 @@ offscreenErrors.push(
     manifest,
     fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
     allFiles,
+  ),
+);
+// The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
+// engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
+offscreenErrors.push(
+  ...pyBuildProblems(
+    allFiles,
+    (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
+    (l) => console.log(l),
   ),
 );
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
