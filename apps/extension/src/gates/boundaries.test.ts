@@ -3,9 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  ALLOWED_HTML,
   boundaryProblem,
   bundleResidue,
   checkSource,
+  htmlProblems,
   importSpecifiers,
   inAnalyzerZone,
   isShippedPath,
@@ -116,7 +118,11 @@ describe("shipped extension sources", () => {
     expect(all.length).toBeGreaterThanOrEqual(3);
   });
   it("has no shipped file the scanner cannot read (new file types must be handled, not skipped)", () => {
-    expect(all.filter((f) => !SCANNABLE.test(f))).toEqual([]);
+    expect(all.filter((f) => !SCANNABLE.test(f) && !ALLOWED_HTML.includes(f))).toEqual([]);
+  });
+  it("accepts HTML only for allowlisted analyzer-zone documents with a clean script reference", () => {
+    expect(ALLOWED_HTML.every(inAnalyzerZone)).toBe(true);
+    for (const rel of ALLOWED_HTML) expect(htmlProblems(fs.readFileSync(path.join(pkg, rel), "utf8"))).toEqual([]);
   });
   it.each(all.filter((f) => SCANNABLE.test(f)))("%s respects the runtime boundaries", (rel) => {
     const depth = rel.split("/").length - 1;
@@ -152,6 +158,16 @@ describe("analyzer zone (ADR-0006)", () => {
     expect(typescriptResidue("var k=ts.SyntaxKind;")).toHaveLength(1);
     expect(typescriptResidue('import ts from "typescript"')).toHaveLength(1);
     expect(typescriptResidue("var a=1;")).toEqual([]);
+  });
+});
+
+describe("htmlProblems", () => {
+  it("accepts a relative module script and rejects inline, remote and absent scripts (negative controls)", () => {
+    expect(htmlProblems('<script type="module" src="./main.ts"></script>')).toEqual([]);
+    expect(htmlProblems("<script>alert(1)</script>").join()).toContain("inline script");
+    expect(htmlProblems('<script src="https://evil.example/a.js"></script>').join()).toContain("./relative");
+    expect(htmlProblems('<script src="/abs.js"></script>').join()).toContain("./relative");
+    expect(htmlProblems("<p>hi</p>").join()).toContain("no script reference");
   });
 });
 
