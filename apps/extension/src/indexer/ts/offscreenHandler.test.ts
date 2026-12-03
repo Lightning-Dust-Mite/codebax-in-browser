@@ -260,7 +260,7 @@ describe("client and handler together", () => {
     await expect(p).resolves.toMatchObject({ status: "complete", coverage: { indexed: 1, skipped: 0 } });
     client.dispose();
   });
-  it("a cancel round-trips to an ack well inside 250 ms", async () => {
+  it("a cancel that lands before the job starts round-trips to an ack well inside 250 ms", async () => {
     const sw = fakePort();
     const off = fakePort();
     loopback(sw, off);
