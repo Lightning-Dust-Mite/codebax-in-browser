@@ -17,6 +17,11 @@ describe("parseBuildArgs", () => {
     expect(a.audit).toBe(true);
     expect(a.out.endsWith(path.join("out", "x"))).toBe(true);
   });
+  it("takes --overlay as a flag, off by default", () => {
+    expect(parseBuildArgs(["--run"], outRoot).overlay).toBe(false);
+    expect(parseBuildArgs(["--run", "--overlay"], outRoot).overlay).toBe(true);
+    expect(() => parseBuildArgs(["--run", "--overlay", "somewhere"], outRoot)).toThrow();
+  });
   it.each([
     [["--out", "/etc"]],
     [["--out", os.homedir()]],
