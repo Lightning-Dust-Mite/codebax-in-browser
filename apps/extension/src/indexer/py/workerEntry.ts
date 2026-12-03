@@ -10,8 +10,9 @@
 //    runner drops the worker after the first error anyway and the next job respawns a fresh one).
 //  - per-path checks only: case-only collisions and NFC-equivalent keys are enforced by the overlay's validateSnapshotKeys
 //    (tools/pyright-browser/overlay/codebaxEngine.ts:139, a RangeError that propagates) and by the driver before it spawns a job.
-//  - `PyWorkerScope` is a structural slice. Whether the real DedicatedWorkerGlobalScope is assignable under strictFunctionTypes is
-//    NOT_VERIFIED here (no webworker lib in this project's tsconfig); the entrypoint PR must adapt it with a typed adapter or cast.
+//  - `PyWorkerScope` is a structural slice. PyWorkerScope assignability from the real DedicatedWorkerGlobalScope is not verified
+//    (tsconfig extends the generated .wxt/tsconfig.json; webworker lib presence unverified); the entrypoint PR must adapt it with a
+//    typed adapter or cast.
 //  - an engine instance is rebuilt per request in a long-lived worker and nothing disposes the previous Program: memory growth is
 //    unmeasured and must be measured before wiring (hosted chrome-e2e informational heap).
 
