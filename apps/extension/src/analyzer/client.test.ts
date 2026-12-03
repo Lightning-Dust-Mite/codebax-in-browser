@@ -165,6 +165,44 @@ describe("fail closed", () => {
   });
 });
 
+describe("send failures and dispose", () => {
+  it("maps a synchronously throwing send to send-failed (analyze)", async () => {
+    port.send = () => {
+      throw new Error("sync boom");
+    };
+    await expect(client.analyze(input())).resolves.toEqual({ status: "unavailable", reason: "send-failed" });
+  });
+  it("forces release when a cancel send throws synchronously", async () => {
+    void client.analyze(input());
+    port.send = () => {
+      throw new Error("sync boom");
+    };
+    void client.cancel(key());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+  it("dispose sends a cancel for in-flight jobs and clears every timer (nothing fires later)", async () => {
+    const p = client.analyze(input({ key: key("a".repeat(40)) }));
+    const q = client.analyze(input({ key: key("b".repeat(40)) }));
+    void client.cancel(key("b".repeat(40)));
+    client.dispose();
+    await expect(p).resolves.toEqual({ status: "unavailable", reason: "cancelled" });
+    await q;
+    expect(sentIds("cancel").sort()).toEqual(["req-00000001", "req-00000002"]);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(release).not.toHaveBeenCalled();
+  });
+  it("treats an empty complete verdict as a protocol error, never an empty success", async () => {
+    const p = client.analyze(input());
+    port.deliver(
+      result("req-00000001", { status: "complete", shards: [], coverage: { indexed: 0, skipped: 0 } }),
+      FROM_OFFSCREEN,
+    );
+    await expect(p).resolves.toEqual({ status: "unavailable", reason: "protocol-error" });
+  });
+});
+
 describe("forged, replayed and spoofed replies are ignored", () => {
   const senders = {
     "a content script": { id: RUNTIME_ID, url: "https://github.com/o/r", tab: { id: 1 }, frameId: 0 },
@@ -184,6 +222,33 @@ describe("forged, replayed and spoofed replies are ignored", () => {
     expect(settled).toBe(false);
     port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
     await expect(p).resolves.toMatchObject({ status: "complete" });
+  });
+  it("ignores a reply whose sender has our extension id and the offscreen URL but carries a tab", async () => {
+    const p = client.analyze(input());
+    port.deliver(result("req-00000001", complete), { id: RUNTIME_ID, url: OFFSCREEN_URL, tab: { id: 9 } });
+    let settled = false;
+    void p.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(settled).toBe(false);
+  });
+  it("ignores a class-instance reply from the right sender", async () => {
+    const p = client.analyze(input());
+    class Reply {
+      channel = CHANNEL;
+      v = PROTOCOL_VERSION;
+      type = "result";
+      id = "req-00000001";
+      verdict = complete;
+    }
+    port.deliver(new Reply(), FROM_OFFSCREEN);
+    let settled = false;
+    void p.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(settled).toBe(false);
   });
   it("ignores replies for unknown ids", () => {
     const p = client.analyze(input());
@@ -224,6 +289,35 @@ describe("de-duplication per snapshot key", () => {
     expect(sentIds("analyze")).toHaveLength(1);
     port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
     await a;
+  });
+  it("never shares a job across a different inputComplete: B never receives A's complete verdict", async () => {
+    const a = client.analyze(input({ inputComplete: true }));
+    const b = await client.analyze(input({ inputComplete: false }));
+    expect(b).toEqual({ status: "unavailable", reason: "conflicting-request" });
+    expect(sentIds("analyze")).toHaveLength(1);
+    port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+    await expect(a).resolves.toMatchObject({ status: "complete" });
+  });
+  it("never shares a job across a different language or file set", async () => {
+    const a = client.analyze(input());
+    const lang = await client.analyze(input({ language: "javascript" }));
+    const files = await client.analyze(input({ files: { kind: "ref", ref: "other" } }));
+    const bytesVsRef = await client.analyze(input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes }] } }));
+    for (const v of [lang, files, bytesVsRef])
+      expect(v).toEqual({ status: "unavailable", reason: "conflicting-request" });
+    void a;
+  });
+  it("shares a job for identical byte content in distinct arrays", () => {
+    const mk = (): AnalyzeInput =>
+      input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: new Uint8Array([1, 2]) }] } });
+    const a = client.analyze(mk());
+    expect(client.analyze(mk())).toBe(a);
+  });
+  it("conflicts when byte content differs", async () => {
+    const mk = (b: number): AnalyzeInput =>
+      input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: new Uint8Array([b]) }] } });
+    void client.analyze(mk(1));
+    await expect(client.analyze(mk(2))).resolves.toEqual({ status: "unavailable", reason: "conflicting-request" });
   });
   it("runs distinct keys concurrently", () => {
     void client.analyze(input({ key: key("a".repeat(40)) }));
