@@ -318,6 +318,18 @@ function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
     out.push(finding("read of a .constructor member (Function constructor access)", "constructor read"));
   else if (ts.isElementAccessExpression(node) && constString(node.argumentExpression) === "constructor")
     out.push(finding('read of ["constructor"] (Function constructor access)', "constructor read"));
+  else if (
+    ts.isObjectLiteralExpression(node) &&
+    isAssign(node.parent) &&
+    node.parent.left === node &&
+    node.properties.some(
+      (p) =>
+        p.name !== undefined &&
+        (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)) &&
+        p.name.text === "constructor",
+    )
+  )
+    out.push(finding("assignment-destructured constructor member (Function constructor access)", "constructor read"));
   else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
     const key = node.propertyName ?? node.name;
     const keyText = ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
@@ -330,7 +342,9 @@ function classifyConstructorAccess(node: ts.Node, out: Finding[]): void {
       node.parent.elements.length === 2 &&
       names[0] === "constructor" &&
       names[1] === "superCall" &&
-      node.parent.elements.every((e) => ts.isIdentifier(e.name) && !e.initializer && !e.dotDotDotToken) &&
+      node.parent.elements.every(
+        (e) => ts.isIdentifier(e.name) && e.propertyName !== undefined && !e.initializer && !e.dotDotDotToken,
+      ) &&
       ts.isVariableDeclaration(node.parent.parent) &&
       node.parent.parent.initializer !== undefined &&
       ts.isIdentifier(node.parent.parent.initializer);
