@@ -12,7 +12,7 @@ import {
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createAnalyzerClient } from "../../analyzer/client";
 import { CHANNEL, type FilesPayload, PROTOCOL_VERSION } from "../../analyzer/protocol";
-import type { PyAnalyzeRequest, PyAnalyzeVerdict } from "../py/driver";
+import type { PyAnalyzeRequest, PyAnalyzeVerdict } from "../py/wirePyVerdict";
 import { type AnalyzeRequest, type AnalyzeVerdict, analyze as realAnalyze } from "./analyzerHost";
 import { startOffscreenHandler } from "./offscreenHandler";
 
@@ -392,6 +392,19 @@ describe("python branch", () => {
     port.deliver(cancelMsg(), FROM_SW);
     expect(py.cancel).toHaveBeenCalledWith(ID);
     expect(terminal()).toEqual([]); // the ack goes out a microtask later
+    await settleAll();
+    expect(terminal()).toEqual(["cancel-ack"]);
+  });
+  it("a python.cancel that throws does not escape the listener, and the job still ends with one cancel-ack", async () => {
+    const py = fakePy();
+    py.cancel.mockImplementation(() => {
+      throw new Error("cancel boom");
+    });
+    start({ python: py });
+    port.deliver(pyMsg(), FROM_SW);
+    flush();
+    expect(() => port.deliver(cancelMsg(), FROM_SW)).not.toThrow();
+    py.resolve({ status: "cancelled" });
     await settleAll();
     expect(terminal()).toEqual(["cancel-ack"]);
   });
