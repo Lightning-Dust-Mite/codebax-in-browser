@@ -33,7 +33,7 @@ The fixture lives beside, not inside, `tests/fixtures/semantic/` so the pinned c
 | --- | --- |
 | resolved | one definition, the symbol's declaration (for `alias` and `import_via_reexport` sites, through the chain to the original class) |
 | ambiguous | several candidates are legitimate (every candidate must be right) or abstention; a single wrong answer is an error |
-| partial | resolves only along part of the chain (TYPE_CHECKING-only binding, string forward reference); a correct answer or abstention are both acceptable |
+| partial | reserved for string forward references (`"Gadget"`): resolvable only by reading the string as an annotation; a correct answer or abstention are both acceptable |
 | unresolved | no in-repo target (dynamic access, lazily bound name, third-party module, name that is bound nowhere): abstention is correct (ADR-0004 rows "Dynamic access" and "Missing dependency"); reporting an in-repo target for a not_target site is wrong |
 
 The `state` column documents the expected analyzer outcome, it is not scored by `score.py`. A `not_target` site with
@@ -101,7 +101,7 @@ Other `httpx` tokens are not symbols of the snapshot and are not labelled except
 | s31 | `py.sdk.Widget` | `sdkpkg/client.py:31` | `Widget`#0 | target | resolved | annotation | return annotation -> Widget |
 | s32 | `py.sdk.Widget` | `sdkpkg/client.py:32` | `Widget`#0 | optional | resolved | constructor | Widget() in Client.widget (neutral) |
 | s33 | `py.sdk.Widget` | `sdkpkg/models.py:12` | `Widget`#0 | optional | resolved | constructor | Widget() in make_widget (neutral) |
-| s34 | `py.sdk.Widget` | `app.py:41` | `Widget`#0 | optional | partial | module_attribute | sdkpkg.Widget: resolvable only through the TYPE_CHECKING import; analyzers differ |
+| s34 | `py.sdk.Widget` | `app.py:41` | `Widget`#0 | target | resolved | module_attribute | sdkpkg.Widget: statically bound by the TYPE_CHECKING import, same rule as s28 |
 | s35 | `-` | `app.py:45` | `Widget`#0 | not_target | resolved | same_name_local | local variable Widget = 'plain text' is not the class |
 | s36 | `-` | `app.py:46` | `Widget`#0 | not_target | resolved | same_name_local | read of the same local |
 | s37 | `py.sdk.Gadget` | `sdkpkg/__init__.py:10` | `Gadget`#0 | target | resolved | import_type_checking | TYPE_CHECKING import in the package __init__ |
@@ -132,5 +132,11 @@ Other `httpx` tokens are not symbols of the snapshot and are not labelled except
 
 ## Counts (labels, not accuracy)
 
-10 symbols, 61 sites: 35 target (refs plus alias_refs), 14 optional, 12 not_target. No analyzer accuracy is claimed (NOT_VERIFIED).
+10 symbols, 61 sites: 36 target (refs plus alias_refs), 13 optional, 12 not_target. No analyzer accuracy is claimed (NOT_VERIFIED).
 
+## Binding rule and scoring notes
+
+- Statically bound (including `TYPE_CHECKING`-only imports and re-exports) means target / resolved. Bound only through the dynamic module `__getattr__` means optional / unresolved. `partial` is reserved for forward-reference strings.
+- `py.sdk.make_widget` is neutral by design: all its sites are optional, so it adds nothing to the definition or recall denominators.
+- `__all__` string entries are required refs, but a click on the string does not navigate (ADR-0004 display rules), so abstention there counts as `def_unresolved`, not wrong.
+- The required refs with expected abstention (s60, and the file-level `httpx` handling) follow the `py.missing.thing` convention: abstention scores as unresolved, an in-repo guess is wrong; the label also accepts the import binding, a scoring asymmetry kept for consistency.

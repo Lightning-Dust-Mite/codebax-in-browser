@@ -215,6 +215,12 @@
      "line": 31,
      "token": "Widget",
      "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 41,
+     "token": "Widget",
+     "nth": 0
     }
    ],
    "optional_refs": [
@@ -227,12 +233,6 @@
     {
      "file": "py/sdkpkg/models.py",
      "line": 12,
-     "token": "Widget",
-     "nth": 0
-    },
-    {
-     "file": "py/app.py",
-     "line": 41,
      "token": "Widget",
      "nth": 0
     }
@@ -852,10 +852,10 @@
    "line": 41,
    "token": "Widget",
    "nth": 0,
-   "class": "optional",
-   "state": "partial",
+   "class": "target",
+   "state": "resolved",
    "kind": "module_attribute",
-   "why": "sdkpkg.Widget: resolvable only through the TYPE_CHECKING import; analyzers differ"
+   "why": "sdkpkg.Widget: statically bound by the TYPE_CHECKING import, same rule as s28"
   },
   {
    "id": "s35",
