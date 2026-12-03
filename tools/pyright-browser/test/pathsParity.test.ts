@@ -162,6 +162,7 @@ const handpicked: string[] = [
   "%2e%2e",
   "100%",
   "a%2fb",
+  "a%252e.py",
   "a".repeat(1023),
   "a".repeat(1024),
   "a".repeat(1025),
@@ -267,10 +268,15 @@ describe("classifier versus isSafePath over a corpus", () => {
     });
     expect(looser).toEqual([]);
   });
-  it("the only strings isSafePath accepts and the classifier rejects contain a percent sign (documented functional gap)", () => {
+  it("is exactly as strict: no string isSafePath accepts is rejected (the functional gap is empty)", () => {
     const gap = corpus.filter((s) => isSafePath(s) && snapshotKeyProblem(s) !== undefined);
-    expect(gap.every((s) => s.includes("%"))).toBe(true);
-    expect(gap.length).toBeGreaterThan(0);
+    expect(gap).toEqual([]);
+  });
+  it("the corpus holds percent names and they are accepted by both sides", () => {
+    for (const s of ["100%.py", "a%20b.py", "%2e%2e/x.py", "a%252e.py"]) {
+      expect(isSafePath(s)).toBe(true);
+      expect(snapshotKeyProblem(s)).toBeUndefined();
+    }
   });
   it("the corpus actually exercises both outcomes of each side (the comparison is not vacuous)", () => {
     expect(corpus.filter((s) => isSafePath(s)).length).toBeGreaterThan(50);
