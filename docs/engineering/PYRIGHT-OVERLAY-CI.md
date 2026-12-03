@@ -19,10 +19,13 @@ Workflow: `.github/workflows/pyright-overlay-build.yml`. Triggers: pull requests
 - [x] No `pull_request_target`, no `workflow_run`, no write tokens; fork PRs get a read-only token.
 - [x] `persist-credentials: false` on checkout.
 - [x] Bounded: `timeout-minutes: 30`, per-step timeouts inside `build.ts`, concurrency group with `cancel-in-progress` for PRs.
-- [x] Free capacity only: `ubuntu-latest`, no larger runners, no paid features.
+- [x] Free capacity only: `ubuntu-24.04` (pinned image, not the floating `ubuntu-latest`; this is the basis of the same-image reproducibility claim), no larger runners, no paid features.
 - [x] Artifact hashes recorded in the job summary and the manifest. GitHub artifact attestation is not used because it needs `id-token: write` and `attestations: write`, broader than the approved read-only token.
 
 ## Honest limits
+- A hostile fork PR can run arbitrary code on the hosted runner for up to `timeout-minutes` (for example mining). Code on the same VM can read runner-process memory, including the ephemeral `ACTIONS_RUNTIME_TOKEN`, which is scoped to this run and to the artifact and cache APIs. The VM is the boundary; GitHub's first-time-contributor approval for fork workflows and the timeout bound the exposure. Fork-PR behaviour of this workflow has not been exercised (NOT_VERIFIED).
+- The build child process receives only `PATH` and a fixed set of non-secret variables set by `build.ts`: `HOME` (the scratch directory), `CI`, `GIT_TERMINAL_PROMPT`, `COREPACK_ENABLE_DOWNLOAD_PROMPT`, `npm_config_audit`, `npm_config_fund`, `npm_config_update_notifier`. The workflow defines no `env:` and no secrets.
+- The `build` job is path-filtered. Do not make it a required status check without a no-op companion job that always reports, or PRs that do not touch the filtered paths will block forever.
 - The hosted runner VM is the isolation boundary for the untrusted upstream build. There is no process-level sandbox on the runner; the macOS `sandbox-exec` profiles in `tools/pyright-browser` are not used here.
 - The Node bundle smoke (`node-smoke.ts`) is NOT run in CI: its network sandbox exists only on macOS and the unsafe flag must not be used on the runner. It stays a local, sandboxed step.
 - Reproducibility is same runner image, same day, two builds. Cross-host and cross-image reproducibility is NOT_VERIFIED. The pnpm binary fetched through corepack is not hash-verified (the tag's `packageManager` has no integrity suffix).
