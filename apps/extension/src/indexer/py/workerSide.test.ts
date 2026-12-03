@@ -59,7 +59,7 @@ describe("shardTransferList buffer identity", () => {
       token: 1,
       outcome: {
         status: "complete" as const,
-        shards: new Map([
+        shards: new Map<string, Uint8Array>([
           ["a.py", one.subarray(0, 2)],
           ["b.py", one.subarray(2)],
           ["c.py", new Uint8Array(new SharedArrayBuffer(2))],
