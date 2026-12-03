@@ -78,14 +78,16 @@ export function prepareOutDir(out: string, repoRoot: string): string {
   return fs.realpathSync(resolved);
 }
 
-export type Containment = { mode: "sandbox" } | { mode: "unsafe-no-net-sandbox" };
+export type Containment = { mode: "sandbox" };
 
-/** Fails closed: without a network sandbox the bundle only runs when the operator passes the explicit unsafe flag. */
-export function planContainment(platform: string, haveSandboxExec: boolean, unsafeFlag: boolean): Containment {
+/**
+ * Fails closed: the untrusted bundle only runs under the macOS sandbox-exec profile. There is deliberately no override flag or
+ * environment variable; a host without sandbox-exec must not run it (see OVERLAY-NODE-SMOKE.md, Proposed stronger isolation).
+ */
+export function planContainment(platform: string, haveSandboxExec: boolean): Containment {
   if (platform === "darwin" && haveSandboxExec) return { mode: "sandbox" };
-  if (unsafeFlag) return { mode: "unsafe-no-net-sandbox" };
   throw new Error(
-    "refusing to run the untrusted bundle: no network sandbox (sandbox-exec on darwin) is available; pass --unsafe-no-net-sandbox to run with node --permission only",
+    "refusing to run the untrusted bundle: the OS-level network sandbox (sandbox-exec on darwin) is not available, and there is no override",
   );
 }
 
@@ -98,25 +100,21 @@ export type ProbeName =
   | "permissionReadOutside"
   | "permissionSpawn";
 
-/** What each probe must print. The sandbox probes apply only in sandbox mode; the control proves the write probe can succeed at all. */
-export const EXPECTED_PROBES: Record<ProbeName, { expect: string; sandboxOnly: boolean }> = {
-  tcpConnect: { expect: "code=EPERM", sandboxOnly: true },
-  unixSocketConnect: { expect: "code=EPERM", sandboxOnly: true },
-  readHomeFile: { expect: "code=EPERM", sandboxOnly: true },
-  writeOutsideTemp: { expect: "code=EPERM", sandboxOnly: true },
-  writeInsideTempControl: { expect: "WROTE", sandboxOnly: true },
-  permissionReadOutside: { expect: "code=ERR_ACCESS_DENIED", sandboxOnly: false },
-  permissionSpawn: { expect: "code=ERR_ACCESS_DENIED", sandboxOnly: false },
+/** What each probe must print. The write control proves the write probe can succeed at all. */
+export const EXPECTED_PROBES: Record<ProbeName, { expect: string }> = {
+  tcpConnect: { expect: "code=EPERM" },
+  unixSocketConnect: { expect: "code=EPERM" },
+  readHomeFile: { expect: "code=EPERM" },
+  writeOutsideTemp: { expect: "code=EPERM" },
+  writeInsideTempControl: { expect: "WROTE" },
+  permissionReadOutside: { expect: "code=ERR_ACCESS_DENIED" },
+  permissionSpawn: { expect: "code=ERR_ACCESS_DENIED" },
 };
 
 /** Probes that did not produce the expected output (a missing probe counts as failed). Empty means every layer bit. */
-export function failedProbes(
-  results: Readonly<Partial<Record<ProbeName, string>>>,
-  mode: Containment["mode"],
-): string[] {
+export function failedProbes(results: Readonly<Partial<Record<ProbeName, string>>>): string[] {
   const failed: string[] = [];
   for (const [name, spec] of Object.entries(EXPECTED_PROBES) as [ProbeName, (typeof EXPECTED_PROBES)[ProbeName]][]) {
-    if (spec.sandboxOnly && mode !== "sandbox") continue;
     const got = results[name];
     if (got !== spec.expect)
       failed.push(`${name}: expected ${spec.expect}, got ${got === undefined ? "nothing" : JSON.stringify(got)}`);
