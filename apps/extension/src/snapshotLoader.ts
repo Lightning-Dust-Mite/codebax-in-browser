@@ -1,21 +1,21 @@
-// Snapshot loading (CIB-26): download a commit tarball and read it into memory with every cap applied. The commit identity is
-// decided before this runs (`identifyCommit`); this module only turns an already verified owner/repo/SHA into files plus an
-// honest coverage report. A partial read is returned as a partial read, never presented as the whole repository.
+// Snapshot loading (CIB-26): download a commit tarball and turn it into files through the VERIFIED extractor
+// (`extractSnapshot`): wrapper SHA must equal the requested commit, only allowlisted sources are kept, hostile paths and
+// corrupt or bomb archives are refused, and the gzip trailer is validated. The commit identity is decided before this runs
+// (`identifyCommit` plus the repository id from the API); this module only turns that verified identity into files plus an
+// honest coverage report. A partial read is returned as a partial read (`coverage.complete === false`), never as the whole
+// repository, and a refusal is a typed failure that carries no files.
 
 import { type FetchOptions, fetchSnapshotTar } from "./fetcher";
-import { extractTar, type SkipReason, type StopReason, type TarOptions } from "./tar";
+import {
+  type Coverage as ExtractCoverage,
+  type ExtractLimits,
+  extractSnapshot,
+  type RefusalReason,
+} from "./snapshot/extract";
+import type { SnapshotIdentity } from "./snapshot/identity";
 
-export type Coverage = {
-  /** True only when the whole archive was read to its end without hitting a cap. */
-  complete: boolean;
-  stopReason?: StopReason;
-  entries: number;
-  keptFiles: number;
-  keptBytes: number;
-  streamBytes: number;
-  skipped: number;
-  skippedByReason: Partial<Record<SkipReason, number>>;
-};
+/** The extractor's coverage plus `complete`: true only when the whole archive was read, kept and no source file was dropped. */
+export type Coverage = ExtractCoverage & { complete: boolean };
 
 export type SnapshotFiles = { files: Map<string, Uint8Array>; coverage: Coverage };
 
@@ -29,26 +29,83 @@ export type LoadFailure =
   | "http-error"
   | "network-error"
   | "aborted"
-  | "timeout";
+  | "timeout"
+  /** The archive was refused by the verified extractor (wrong commit, hostile path, corrupt or bomb archive...). */
+  | RefusalReason;
 
 export type LoadOutcome =
   | ({ ok: true } & SnapshotFiles)
   | { ok: false; reason: LoadFailure; retryAfterMs?: number; status?: number };
 
 export type LoadOptions = {
-  fetch?: Omit<FetchOptions, "signal">;
-  tar?: Omit<TarOptions, "signal">;
+  fetch?: Omit<FetchOptions, "signal" | "compressed">;
+  limits?: Partial<ExtractLimits>;
   signal?: AbortSignal;
 };
 
-export async function loadSnapshot(
-  owner: string,
-  repo: string,
-  sha: string,
-  options: LoadOptions = {},
-): Promise<LoadOutcome> {
-  const signalPart = options.signal === undefined ? {} : { signal: options.signal };
-  const got = await fetchSnapshotTar(owner, repo, sha, { ...options.fetch, ...signalPart });
+/**
+ * The body as one buffer. With a trusted-size hint the buffer is allocated once and filled in place (peak is the body size, not
+ * twice it); a body longer than the hint, or no hint, falls back to chunks plus one final copy. `signal` abort cancels a pending
+ * read (a stalled download), which ends the stream early: the caller must check the signal afterwards.
+ */
+async function readAll(
+  stream: ReadableStream<Uint8Array>,
+  hint: number | undefined,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  if (signal.aborted) onAbort();
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    let buf: Uint8Array = new Uint8Array(hint ?? 0);
+    let filled = 0;
+    let chunks: Uint8Array[] | undefined;
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      if (chunks === undefined && filled + next.value.length <= buf.length) {
+        buf.set(next.value, filled);
+        filled += next.value.length;
+        continue;
+      }
+      chunks ??= filled > 0 ? [buf.subarray(0, filled)] : [];
+      chunks.push(next.value);
+      filled += next.value.length;
+    }
+    if (chunks === undefined) return filled === buf.length ? buf : buf.subarray(0, filled);
+    buf = new Uint8Array(filled);
+    let at = 0;
+    for (const c of chunks) {
+      buf.set(c, at);
+      at += c.length;
+    }
+    return buf;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Download-phase default cap on compressed bytes: bigger bodies would exceed the 256 MiB inflate cap anyway (`too-large`). */
+const DEFAULT_MAX_COMPRESSED = 64_000_000;
+const DEFAULT_DOWNLOAD_MILLIS = 120_000;
+
+export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOptions = {}): Promise<LoadOutcome> {
+  // The download is time-capped like the extraction: a stalled body must not hold the service worker forever.
+  const wanted = options.limits?.maxMillis;
+  const millis = wanted !== undefined && Number.isFinite(wanted) && wanted > 0 ? wanted : DEFAULT_DOWNLOAD_MILLIS;
+  const timeout = AbortSignal.timeout(millis);
+  const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
+  const stopped = (): LoadFailure | null =>
+    options.signal?.aborted === true ? "aborted" : timeout.aborted ? "timeout" : null;
+  const got = await fetchSnapshotTar(identity.owner, identity.repo, identity.sha, {
+    maxCompressedBytes: DEFAULT_MAX_COMPRESSED,
+    ...options.fetch,
+    signal,
+    compressed: true,
+  });
   switch (got.kind) {
     case "ok":
       break;
@@ -59,26 +116,35 @@ export async function loadSnapshot(
     case "http-error":
       return { ok: false, reason: "http-error", status: got.status };
     case "network-error":
-      return { ok: false, reason: got.aborted ? "aborted" : "network-error" };
+      return { ok: false, reason: (got.aborted ? stopped() : null) ?? "network-error" };
     default:
       return { ok: false, reason: got.kind };
   }
-  const result = await extractTar(got.tar, { ...options.tar, ...signalPart });
-  // A cut or cancelled read is a failed load, not a successful smaller repository; the other stops stay visible in `coverage`.
-  if (result.stopReason === "aborted") return { ok: false, reason: "aborted" };
-  if (result.stopReason === "timeout") return { ok: false, reason: "timeout" };
-  // The download counter errors the stream past the compressed cap; the tar reader can only call that "corrupt".
-  if (result.stopReason === "corrupt" && got.exceededCap()) return { ok: false, reason: "too-large" };
-  const skippedByReason = result.skippedCounts;
-  const coverage: Coverage = {
-    complete: result.complete,
-    ...(result.stopReason === undefined ? {} : { stopReason: result.stopReason }),
-    entries: result.entries,
-    keptFiles: result.files.size,
-    keptBytes: result.keptBytes,
-    streamBytes: result.streamBytes,
-    skipped: Object.values(skippedByReason).reduce((n, c) => n + c, 0),
-    skippedByReason,
-  };
-  return { ok: true, files: result.files, coverage };
+  let gz: Uint8Array;
+  try {
+    gz = await readAll(got.tar, got.compressedBytes, signal);
+  } catch {
+    // The download counter errors the stream past the compressed cap; anything else is a cut connection or a cancel.
+    if (got.exceededCap()) return { ok: false, reason: "too-large" };
+    return { ok: false, reason: stopped() ?? "network-error" };
+  }
+  const halted = stopped();
+  if (halted !== null) return { ok: false, reason: halted };
+  const cancel = { isCancellationRequested: (): boolean => options.signal?.aborted === true };
+  const out = await extractSnapshot(gz, identity, {
+    cancel,
+    ...(options.limits === undefined ? {} : { limits: { ...options.limits, maxMillis: millis } }),
+  });
+  switch (out.status) {
+    case "cancelled":
+      return { ok: false, reason: "aborted" };
+    case "refused":
+      return { ok: false, reason: out.reason };
+    case "partial":
+      // A stopped clock is a failed load (as before); every other cap stays visible as an incomplete read.
+      if (out.coverage.limits.timedOut) return { ok: false, reason: "timeout" };
+      return { ok: true, files: out.files, coverage: { ...out.coverage, complete: false } };
+    case "complete":
+      return { ok: true, files: out.files, coverage: { ...out.coverage, complete: true } };
+  }
 }
