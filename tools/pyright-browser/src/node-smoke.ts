@@ -16,6 +16,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BEHAVIOUR_REPO, behaviourOps, judgeBehaviour, type Out } from "./behaviour.ts";
 import { haveHostedTools, hostedWrap } from "./hosted-containment.ts";
 import {
   assembleResults,
@@ -117,8 +118,13 @@ async function main(): Promise<number> {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) collect(p);
-        else if (e.name.endsWith(".py"))
-          files[path.relative(fixture, p).split(path.sep).join("/")] = fs.readFileSync(p, "utf8");
+        else if (e.name.endsWith(".py")) {
+          const text = fs.readFileSync(p, "utf8");
+          // score.py counts columns in code points and the engine in UTF-16 units: they agree only on BMP text, so refuse anything else.
+          if ([...text].some((ch) => (ch.codePointAt(0) ?? 0) > 0xffff))
+            throw new Error(`fixture file ${p} has a non-BMP character: scorer and engine columns would differ`);
+          files[path.relative(fixture, p).split(path.sep).join("/")] = text;
+        }
       }
     };
     collect(fixture);
@@ -132,7 +138,17 @@ async function main(): Promise<number> {
     const labels = JSON.parse(fs.readFileSync(path.join(fixture, "labels.json"), "utf8")) as { symbols: LabelSymbol[] };
     const queries = buildQueries(labels.symbols, files);
     const refQueries = buildReferenceQueries(labels.symbols, files);
-    fs.writeFileSync(path.join(work, "snapshot.json"), JSON.stringify({ repo: files, queries, refQueries, pctChecks }));
+    fs.writeFileSync(
+      path.join(work, "snapshot.json"),
+      JSON.stringify({
+        repo: files,
+        queries,
+        refQueries,
+        pctChecks,
+        behaviourRepo: BEHAVIOUR_REPO,
+        behaviourOps: behaviourOps(),
+      }),
+    );
 
     if (hosted) {
       // The child runs as nobody: it may read the tool dir (owned by this user) and read and write the work dir only.
@@ -269,7 +285,10 @@ async function main(): Promise<number> {
       );
       score = r.status === 0 ? JSON.parse(r.stdout) : `score.py failed: ${r.stderr}`;
     }
+    const verdicts = judgeBehaviour((childResult?.behaviourOutputs ?? {}) as Record<string, Out>);
+    const behaviourFailed = verdicts.filter((v) => !v.pass);
     const summary = {
+      behaviour: { total: verdicts.length, failed: behaviourFailed.length, verdicts },
       sha256: hashes,
       expectedSha256: hosted ? expectedHashes : undefined,
       pinnedSha256Matches: pinnedMismatch.length === 0,
@@ -293,7 +312,13 @@ async function main(): Promise<number> {
         {
           ...summary,
           child: childResult
-            ? { ...childResult, answers: undefined, referenceAnswers: undefined, analyze: undefined }
+            ? {
+                ...childResult,
+                answers: undefined,
+                referenceAnswers: undefined,
+                analyze: undefined,
+                behaviourOutputs: undefined,
+              }
             : null,
         },
         null,
@@ -301,7 +326,11 @@ async function main(): Promise<number> {
       ),
     );
     // A hosted run that differs from the documented pin still writes its evidence, then fails: the docs and PINNED_SHA256 must be updated.
-    return run.status === 0 && childResult && childResult.negativeTestsPassed === true && pinnedMismatch.length === 0
+    return run.status === 0 &&
+      childResult &&
+      childResult.negativeTestsPassed === true &&
+      pinnedMismatch.length === 0 &&
+      behaviourFailed.length === 0
       ? 0
       : 1;
   } finally {
