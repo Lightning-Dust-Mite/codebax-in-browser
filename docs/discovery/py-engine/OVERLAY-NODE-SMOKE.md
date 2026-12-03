@@ -11,10 +11,10 @@ cancellation and no real browser memory model were involved. Every conclusion is
 | Bundle integrity: sha256 of the bytes written to the temp dir equal the build manifest and a value pinned in the script | PASS (automatic). That the pinned values equal the table in `BUILD-OVERLAY-1.1.415.md` was compared by hand when the script was written |
 | Bundle loads in a plain `vm` context with the small shim below and defines `codebaxEngine.createCodebaxEngine` and `codebaxTypeshedStdlib` (754 keys) | PASS |
 | Engine starts, analyzes the 7-file semantic_sdk Python fixture, no exception | PASS (3 of 3 runs) |
-| Bundle called `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` or `require` in this workload | PASS as an observation only: the counting traps stayed at 0 in all 4 runs. It shows the bundle did not call those names here, not that it cannot |
+| Bundle called `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` or `require` in this workload | PASS as an observation only: the counting traps stayed at 0 in all runs (reset after the probes). It shows the bundle did not call those names here, not that it cannot |
 | File access outside `/repo` and `/typeshed/stdlib` through the engine's own file system during analysis and queries | PASS as an observation: 0 attempts. Real containment is the OS sandbox and `--permission` (next section), not this counter |
-| Containment probes (TCP, unix-domain connect, home read, out-of-temp write, `--permission` read and spawn) all denied before the bundle was spawned | PASS (hardened revision, 1 run; the first revision recorded the same outcomes but did not abort on failure) |
-| Guest objects cannot reach the host realm through `constructor.constructor` | PASS for the listed shim objects and engine objects in the hardened revision; the first revision FAILED this probe (see below) |
+| Containment probes (TCP, unix-domain connect, home read, out-of-temp write, `--permission` read and spawn) all denied before the bundle was spawned | PASS (current revision, 1 run; the first revision recorded the same outcomes but did not abort on failure) |
+| Guest objects and errors cannot reach the host realm through `constructor.constructor` (shim objects, engine objects, and errors caught at stack exhaustion) | PASS in the current revision for the probed functions. The first revision FAILED the object probe and the second revision had an unprobed route through host functions; see the history below |
 | Out-of-root reads return not-exists and writes throw, through the bundled engine | PASS (6 out-of-root paths, 7 write-type methods) |
 | Definition parity with the fixture labels (definitions only) | PARTIAL: 29 correct, 1 wrong, 6 unanswered of 36 scored occurrences, see below |
 | Find-usages (references) parity | NOT_RUN (the overlay exposes no references API; the harness did not build one) |
@@ -42,32 +42,54 @@ narrows reads and blocks child processes and workers for the node process, but i
 Without `sandbox-exec` on darwin the script REFUSES to run the bundle; the operator can pass `--unsafe-no-net-sandbox` to run with `--permission` only, and the
 flag is recorded as `unsafeNoNetSandbox` in `summary.json`. This run did not use it.
 
-The `vm` context is not a security boundary and is not counted as one. What the harness does on top: the first revision created the context from a host `{}`
-and passed host objects (`console`, `URL`, `setTimeout`, `performance`, `TextEncoder`) into it. The escape probe added in the hardened revision showed that
-even `self.constructor.constructor("return typeof process")()` returned `"object"` there, that is the guest could reach the host `process`. The hardened
-revision therefore (a) creates the context from a null-prototype object, (b) evaluates the shim as source inside the context so every shim function is a guest-realm
-function (host values cross only as numbers and strings through two callbacks held in a closure the guest cannot name), (c) builds the engine inputs (the two
-`Map`s) inside the context from a JSON string, and (d) before the bundle is evaluated, runs `x.constructor.constructor("return typeof process")()` from each shim
-object, expecting `"undefined"`, and aborts otherwise; the same probe is repeated on the engine objects the bundle returns. Not covered: other known `vm`
-escape routes such as stack-trace hooks and error objects crossing the boundary; those are why the OS layers matter.
+The `vm` context is not a security boundary and is not counted as one; containment ultimately rests on `--permission` plus `sandbox-exec`. Everything
+below is a defence in depth that makes a bundle escape harder and, more importantly, that failed twice in review before it held, so the history is part of
+the result:
 
-The shim, exactly: `console` (captured, not printed), `TextEncoder` and `TextDecoder` (UTF-8, written in the shim; the host versions are not handed over),
-`setTimeout` and `clearTimeout` (queued, run only when the host drains them), `queueMicrotask`, `performance.now`, and `self` pointing at the context; plus
-`fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` and `require` defined as functions that count a call and throw. No `URL`, no `process`, no
-`Buffer` (the bundle ships its own), no `location`, no `navigator`. The engine ran with only this. What the counters can and cannot prove: they show the bundle
-did not CALL those names in this workload. They would not notice the bundle reading a property of the global, replacing a trap, or reaching the network or disk by
-any route that is not one of those names; the guest can also overwrite them. The file-system counter wraps only the engine's own virtual file system object
-(`existsSync`, `readFileSync`, `statSync`, `readdirSync`) inside the guest realm: 17 calls inside `/repo`, 24 inside `/typeshed/stdlib` and 0 outside both roots
-in the hardened run (18, 29 and 0 in the first revision). The host-side counters wrap only `node:fs` (`readFileSync`, `readdirSync`, `statSync`, `existsSync`,
-`writeFileSync`, `mkdirSync`, `openSync`) and `node:net` (`connect`, `createConnection`) in the same realm as the harness, count only after the bundle was loaded, and
-read 0; since the guest has no way to name those modules, that number is a tripwire for a harness mistake, not a measure of the bundle.
+1. First revision: the context was created from a host `{}` and host objects (`console`, `URL`, `setTimeout`, `performance`, `TextEncoder`) were put in it.
+   The escape probe added next showed `self.constructor.constructor("return typeof process")()` returned `"object"`: the guest global reached the host `process`.
+   Fix: create the context from a null-prototype object.
+2. Second revision: the shim was rebuilt as guest-realm source, but two HOST functions were still handed to the guest (a clock and a log callback). Review
+   reproduced a second route: a guest that recurses until the stack is nearly exhausted and then calls a host function gets a `RangeError` created in the HOST
+   realm at the call boundary (19 of 20 caught errors in the reproduction), and `e.constructor.constructor("return process")()` returns the host `process`. A
+   try/catch inside the host function cannot help, because the error is created before the function body runs. The bundle could do this itself through
+   `console.log` or `performance.now`. The probes of that revision looked only at shim and engine objects, not at errors crossing the call boundary, so they
+   passed. This route was not exercised in the runs recorded for that revision.
+3. Current revision: NO host function is given to the guest at all. Console lines are buffered inside the guest and the clock is `Date.now()` inside the
+   context; the host reads them back through guest functions that take nothing and return a JSON string, called with no guest code on the stack. The guest-side
+   file-system instrumentation is guest code too. The two engine `Map` inputs are built inside the context from a JSON string. The host-side `node:fs` and
+   `node:net` counters are host functions that are never reachable from the guest. Before the bundle is evaluated, and again for the engine's file system after
+   load, a recursion probe runs inside the guest: for each shim function (and for a plain overflow with no call) it recurses until the stack is exhausted with a
+   try/catch at every frame, calling the function before and after each recursive call, stores the caught errors, and after unwinding checks that
+   `e.constructor.constructor("return typeof process")()` is `"undefined"` for each; it also requires at least one checked catch per function, so a probe that
+   never reached the limit cannot pass. Any leak, or an unexercised function, aborts with exit 3 before the bundle runs. Control: the unit test
+   `test/smoke-probes.test.ts` runs the same probe with a host function deliberately handed to the guest and shows it reports `"object"`, so the probe does detect
+   the reproduced route. In the real run all 12 entries (plain overflow plus 11 shim functions) and both engine file-system methods came back clean.
+
+Limits of this: the probe samples up to 200 caught errors per function and says nothing about unknown `vm` escape routes (stack-trace hooks, other error
+objects, getters on objects crossing the boundary when the host reads guest results). The host does read guest objects after the run (engine results, parse
+trees), which executes guest code on the host side by design.
+
+The shim, exactly: `console` (lines buffered in the guest, first 1,000 kept), `TextEncoder` and `TextDecoder` (UTF-8, written in the shim), `setTimeout` and
+`clearTimeout` (a queue of at most 1,000 entries, run only when the host drains them), `queueMicrotask`, `performance.now` (`Date.now()` based, millisecond
+resolution), and `self` pointing at the context; plus `fetch`, `XMLHttpRequest`, `importScripts`, `Worker`, `WebSocket` and `require` defined as functions that
+count a call and throw. No `URL`, no `process`, no `Buffer` (the bundle ships its own), no `location`, no `navigator`. The engine ran with only this. What the
+counters can and cannot prove: they show the bundle did not CALL those names in this workload (the counters are reset after the probes, which call them on
+purpose). They would not notice the bundle reading a property of the global, replacing a trap, or reaching the network or disk by any route that is not one
+of those names; the guest can overwrite them. The engine file-system counter wraps only the engine's own virtual file system object (`existsSync`,
+`readFileSync`, `statSync`, `readdirSync`) in the guest realm: 17 calls inside `/repo`, 24 inside `/typeshed/stdlib` and 0 outside both roots in the current
+revision. The first revision recorded 18 and 29 because it read the counters AFTER the negative tests, which add one `/repo` call (the positive-control
+`existsSync`) and five stdlib-root calls (four on `/typeshed/third-party` and one on `builtins.pyi`); the current revision reads them before. The host-side
+counters wrap only `node:fs` (`readFileSync`, `readdirSync`, `statSync`, `existsSync`, `writeFileSync`, `mkdirSync`, `openSync`) and `node:net` (`connect`,
+`createConnection`) in the harness realm, count only after the bundle was loaded, and read 0. The guest is given no way to name those modules, so that number is
+a tripwire for a harness mistake, not a measure of the bundle.
 
 ## Startup, time and memory
 
-Three runs of the first revision plus one of the hardened revision, same machine, which was under some memory pressure from other work (the heavy-lane admission check printed ADMIT at run time; that is not verifiable from this PR). Times are milliseconds measured
+Three runs of the first revision plus one of the current revision, same machine, which was under some memory pressure from other work (the heavy-lane admission check printed ADMIT at run time; that is not verifiable from this PR). The current revision's run was visibly slower (the recursion probes take about 2.2 s before the bundle is loaded and the machine was busier), so its numbers are listed separately and are not a regression claim: evaluate stdlib 207 ms, evaluate engine 612 ms, create engine 642 ms, `analyze()` returns 2,269 ms, first definition 2,272 ms, peak RSS 196 MB, child wall time 5.3 s (all cumulative from after the probes, except wall time). Times are milliseconds measured
 inside the child from just before the stdlib module is evaluated, and exclude node's own startup.
 
-| Step | Time (4 runs) |
+| Step | Time (3 runs, first revision) |
 |---|---|
 | Evaluate `typeshed-stdlib.js` (3.0 MB) | 31 to 35 ms |
 | Evaluate `codebaxEngine.js` (3.2 MB), cumulative | 149 to 192 ms |
@@ -76,7 +98,7 @@ inside the child from just before the stdlib module is evaluated, and exclude no
 | First definition result, cumulative ("time to first result") | 678 to 865 ms |
 | All 46 definition queries done, cumulative | 682 to 869 ms |
 | Whole child process wall time, including node startup and permission setup | 0.90 to 1.14 s |
-| Peak resident set (`resourceUsage().maxRSS`) | 148 to 154 MB |
+| Peak resident set (`resourceUsage().maxRSS`) | 148 to 152 MB |
 
 `analyze()` is one synchronous call of roughly 0.5 to 0.65 s for this tiny fixture, and the overlay documents it as not interruptible. Whether a 250 ms
 cancel by terminating the worker is achievable in a browser is NOT_VERIFIED; this number only says the call does not return in under 250 ms even for 7 files.
