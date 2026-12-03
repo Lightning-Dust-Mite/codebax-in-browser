@@ -161,7 +161,7 @@ describe("startPyWorker", () => {
     it("accepts a token of LIMITS.maxCount and rejects one above it", () => {
       const h = harness(() => goodGlobals());
       h.send(request({ token: LIMITS.maxCount }));
-      expect((h.posted[0]?.message as { token: number }).token).toBe(LIMITS.maxCount);
+      expect(((h.posted[0] as (typeof h.posted)[number]).message as { token: number }).token).toBe(LIMITS.maxCount);
       expect(() => h.send(request({ token: LIMITS.maxCount + 1 }))).toThrow(TypeError);
       expect(h.posted).toHaveLength(1);
     });
