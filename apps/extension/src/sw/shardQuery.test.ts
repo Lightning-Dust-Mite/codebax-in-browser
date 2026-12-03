@@ -288,26 +288,64 @@ describe("handleShardQuery: refusals", () => {
     expect(reply).toEqual({ ok: false, reason: "unavailable" });
   });
 
-  it("never calls load, download or analyze, and its module cannot import them", async () => {
+  it("does no network or analysis work beyond the commit resolution, and its module cannot import any", async () => {
+    // The deps type has no load or analyze, so the type system is the primary guarantee. This test checks what is observable:
+    // the API is called exactly the resolution-path count (repoId, heads, tags; plus isCommit for a SHA URL) whether or not a
+    // snapshot exists, nothing else touches the network, and the module's imports exclude the loader, analyzer and offscreen code.
     await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
-    const load = vi.fn();
-    const analyze = vi.fn();
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     try {
-      const d = { ...deps(), load, analyze } as ShardQueryDeps;
-      await handleShardQuery(d, msg(), sender());
+      const hit = deps();
+      expect(await handleShardQuery(hit, msg(), sender())).toMatchObject({ status: "indexed" });
+      expect(hit.api.calls).toBe(3);
+      const miss = deps();
       const z = "https://github.com/o/r/blob/main/src/z.ts";
-      await handleShardQuery(d, msg(z), sender(z));
+      expect(await handleShardQuery(miss, msg(z), sender(z))).toEqual({ ok: true, status: "unindexed" });
+      expect(miss.api.calls).toBe(3);
+      const bySha = deps({ commit: true, heads: [] });
+      const s = `https://github.com/o/r/blob/${SHA_B}/src/x.ts`;
+      expect(await handleShardQuery(bySha, msg(s), sender(s))).toEqual({ ok: true, status: "unindexed" });
+      expect(bySha.api.calls).toBe(4);
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(load).not.toHaveBeenCalled();
-    expect(analyze).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     const source = readFileSync(new URL("./shardQuery.ts", import.meta.url), "utf8");
     const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1] as string);
     const forbidden = /snapshotLoader|fetcher|swAnalysis|analyzer\/(client|swWiring)|offscreen|indexer/;
     expect(imports.filter((i) => forbidden.test(i))).toEqual([]);
+  });
+});
+
+describe("handleShardQuery: href forms", () => {
+  beforeEach(async () => {
+    await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
+  });
+  const indexedAt = (href: string, sentFrom = href) => handleShardQuery(deps(), msg(href), sender(sentFrom));
+
+  it("hits for a renamed repository: the key uses the API repository id, not the href names", async () => {
+    const renamed = "https://github.com/newowner/newname/blob/main/src/x.ts";
+    expect(await indexedAt(renamed)).toMatchObject({ ok: true, status: "indexed", path: "src/x.ts" });
+  });
+
+  it("misses for a case-variant path: paths are compared exactly", async () => {
+    const upper = "https://github.com/o/r/blob/main/src/X.ts";
+    expect(await indexedAt(upper)).toEqual({ ok: true, status: "unindexed" });
+  });
+
+  it("decodes a percent-encoded path once, so it names the same file", async () => {
+    const encoded = await indexedAt("https://github.com/o/r/blob/main/src/%78.ts");
+    expect(encoded).toMatchObject({ status: "indexed", path: "src/x.ts" });
+  });
+
+  it("rejects an encoded separator as bad-href", async () => {
+    expect(await indexedAt("https://github.com/o/r/blob/main/src%2Fx.ts")).toEqual({ ok: false, reason: "bad-href" });
+  });
+
+  it("ignores a fragment, accepts a query the sender page shares, refuses one it does not", async () => {
+    expect(await indexedAt(`${PAGE}#L10`, PAGE)).toMatchObject({ status: "indexed", path: "src/x.ts" });
+    expect(await indexedAt(`${PAGE}?plain=1`)).toMatchObject({ status: "indexed", path: "src/x.ts" });
+    expect(await indexedAt(`${PAGE}?plain=1`, PAGE)).toEqual({ ok: false, reason: "forbidden" });
   });
 });
