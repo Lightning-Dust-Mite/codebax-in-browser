@@ -4,8 +4,12 @@
 // that commit, and only then download the snapshot for the SHA the service worker decided. The page never supplies a SHA, and
 // the reply carries identity and coverage only, never file contents. Stateless: nothing is kept between calls.
 //
-// Not wired to an indexer yet (CIB-28/29): the answer says a verified snapshot was read, not that definitions are available.
+// The reply also carries an analysis verdict summary (CIB-28): the language is decided from the file path BEFORE any download, so
+// an unsupported language (Python) is answered `unavailable` without fetching the archive. A verdict is a summary only (status,
+// counts, reasons): never shards, never archive paths.
 
+import { languageOfPath } from "./analyzer/analysisKey";
+import type { AnalysisReply, AnalyzeSnapshot } from "./analyzer/swAnalysis";
 import { parseRequest, type Sender, validateSender } from "./messages";
 import { type GithubApi, resolveRoute } from "./refResolver";
 import { identifyCommit } from "./snapshot";
@@ -16,6 +20,8 @@ export type SwDeps = {
   /** Fresh adapter per resolution: its repository-id pin must not outlive one request. */
   createApi: () => GithubApi;
   load: (identity: SnapshotIdentity, options?: LoadOptions) => Promise<LoadOutcome>;
+  /** Turns a loaded snapshot into a verdict summary. Never rejects. Called only for a supported language and a successful load. */
+  analyze: AnalyzeSnapshot;
   runtimeId: string;
   signal?: AbortSignal;
 };
@@ -39,7 +45,13 @@ export type Refused =
 export type ReplyCoverage = Omit<Coverage, "skipped" | "skippedTruncated">;
 
 export type SwAnswer =
-  | { ok: true; identity: { repoId: number; sha: string; path: string; branch?: string }; coverage: ReplyCoverage }
+  | {
+      ok: true;
+      identity: { repoId: number; sha: string; path: string; branch?: string };
+      /** Absent when nothing was downloaded (unsupported language). */
+      coverage?: ReplyCoverage;
+      analysis: AnalysisReply;
+    }
   | { ok: false; reason: Refused; detail?: string };
 
 function replyCoverage(c: Coverage): ReplyCoverage {
@@ -69,18 +81,19 @@ export async function handleMessage(deps: SwDeps, message: unknown, sender: Send
       sha: identity.sha,
     });
     if (bound === null) return refuse("unverified");
+    const replyIdentity = {
+      repoId: resolved.repoId,
+      sha: identity.sha,
+      path: identity.path,
+      ...(identity.branch === undefined ? {} : { branch: identity.branch }),
+    };
+    const language = languageOfPath(identity.path);
+    if (language === null)
+      return { ok: true, identity: replyIdentity, analysis: { status: "unavailable", reason: "unsupported-language" } };
     const loaded = await deps.load(bound, deps.signal === undefined ? {} : { signal: deps.signal });
     if (!loaded.ok) return refuse("load-failed", loaded.reason);
-    return {
-      ok: true,
-      identity: {
-        repoId: resolved.repoId,
-        sha: identity.sha,
-        path: identity.path,
-        ...(identity.branch === undefined ? {} : { branch: identity.branch }),
-      },
-      coverage: replyCoverage(loaded.coverage),
-    };
+    const analysis = await deps.analyze({ identity: bound, language, files: loaded.files, coverage: loaded.coverage });
+    return { ok: true, identity: replyIdentity, coverage: replyCoverage(loaded.coverage), analysis };
   } catch {
     return refuse("unavailable");
   }
