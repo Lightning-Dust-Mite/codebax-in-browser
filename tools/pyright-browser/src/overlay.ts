@@ -24,12 +24,14 @@ export const OVERLAY_OUTPUT_DIR = "dist/codebax";
 export function applyOverlay(checkoutRoot: string, headCommit: string, overlayDir: string): ManifestFile[] {
   assertPinnedCommit(headCommit);
   for (const { to } of OVERLAY_FILES) {
-    if (fs.existsSync(path.join(checkoutRoot, to))) throw new Error(`refusing: overlay would overwrite ${to}`);
+    if (fs.lstatSync(path.join(checkoutRoot, to), { throwIfNoEntry: false })) {
+      throw new Error(`refusing: overlay would overwrite ${to}`); // lstat: a dangling symlink counts as present
+    }
   }
   for (const { from, to } of OVERLAY_FILES) {
     const dest = path.join(checkoutRoot, to);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(overlayDir, from), dest);
+    fs.copyFileSync(path.join(overlayDir, from), dest, fs.constants.COPYFILE_EXCL);
   }
   return OVERLAY_FILES.map(({ from }) => describeFile(overlayDir, from)).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
