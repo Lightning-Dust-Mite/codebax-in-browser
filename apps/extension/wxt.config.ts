@@ -1,6 +1,9 @@
 import { defineConfig } from "wxt";
 
 export default defineConfig({
+  // Vite's modulepreload polyfill injects a `fetch` into every HTML entry chunk. The offscreen document must contain no network API
+  // (lintOffscreen), and Chromium 100+ supports modulepreload natively, so the polyfill is off.
+  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   manifest: {
     name: "Codebax in Browser",
     description:
