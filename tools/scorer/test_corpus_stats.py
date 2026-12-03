@@ -272,6 +272,13 @@ class IndependentReviewFixes(unittest.TestCase):
         stressed = cs.evaluate({"Python": sample}, resamples=200, icc_symbol=0.5)["Python:reference_precision"]
         self.assertLessEqual(stressed.lower_bound, nominal.lower_bound)
 
+    def test_bonferroni_bound_in_the_claim_never_exceeds_the_stress_bound(self) -> None:
+        sample = _clean_sample(300, 8)
+        sample[0] = _outcome("r0", tp=2, fp=1, dc=1)
+        r = cs.evaluate({"Python": sample}, resamples=200)["Python:reference_precision"]
+        shown = float(r.strongest_claim.split("Holm-step alpha")[1].split(",")[1].split()[0])
+        self.assertLessEqual(shown, r.lower_bound + 1e-4)  # 4 printed decimals
+
 
 if __name__ == "__main__":
     unittest.main()
