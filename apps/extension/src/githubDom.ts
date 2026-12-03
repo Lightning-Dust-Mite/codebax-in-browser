@@ -19,10 +19,13 @@ export const LINE_TEXT_ATTR = "data-code-text";
 
 type MaybeElement = { closest?: unknown };
 
-/** Is the event target inside the rendered code lines? Used by the bootstrap's hover intent; layout independent. */
+/**
+ * Is the event target inside the rendered code lines, or the hidden cursor textarea that may sit above them and receive the
+ * pointer in the real page (NOT_VERIFIED in a browser, V4)? Used by the bootstrap's hover intent; layout independent.
+ */
 export function isCodeRegionTarget(target: unknown): boolean {
   if (typeof target !== "object" || target === null) return false;
   const closest = (target as MaybeElement).closest;
   if (typeof closest !== "function") return false;
-  return (closest as (s: string) => unknown).call(target, SEL.region) !== null;
+  return (closest as (s: string) => unknown).call(target, `${SEL.region}, ${SEL.cursorArea}`) !== null;
 }
