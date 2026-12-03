@@ -195,11 +195,13 @@ Invariants: non-hijacking (a tap or click on a link, selection or ordinary scrol
 ## 6. Index providers (seam and constraints)
 
 ```ts
-type ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote" | "managed-cloud";
+// Provider D (managed cloud) is deliberately NOT a member: it is PARKED and UNAUTHORIZED, so the type cannot even name it.
+// A founder decision would be needed to add it, together with its own ADR.
+type ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote";
 
 interface IndexProvider {
   readonly id: ProviderId;
-  readonly status: "available" | "unavailable" | "disabled-by-policy";
+  readonly status: "available" | "unavailable" | "disabled-by-policy"; // personal-remote is disabled-by-policy until configured
   /** Demand-driven: the provider is asked for what one lookup needs (one definition shard, later one references/hover shard). */
   shard(wanted: SnapshotKeyLike, shardName: string, signal: AbortSignal): Promise<
     | { kind: "resolved"; bytes: Uint8Array; provenance: Provenance; binding: SnapshotBinding }
@@ -222,9 +224,9 @@ type Provenance = {
 | Provider | Scope in this ADR | Constraints |
 |---|---|---|
 | A. mobile-local bounded on-demand | In scope (design); the default local path | Built on the device by `AnalyzerHost` under consent and bounds (resource bounds per tier, partial results typed `partial`, cancel <= 250 ms). May index only the files a lookup needs where the engine supports it; whole-program engines (TypeScript checker, ADR-0006) cannot, so provider A may legitimately answer `unresolved: not-covered` on a large repo. Never weakened or removed by the existence of B/C/D. |
-| B. prebuilt index import | In scope (design) | The artifact is data, never code. Before use verify: identity (`builtFrom` equals the wanted snapshot key, exact), integrity (digest over the shard bytes, checked before decode and again against `defShard` magic/version/bounds), provenance (producer id/version and signature or pinned-digest source, user-visible), access control (a private repo's artifact only from a source the user authorized for that repo; no credentials in the artifact URL or in logs), analyzer compatibility (producer/schema version supported by the installed decoder, else `refused: analyzer-incompatible`), resource bounds (artifact size, shard count and decoded size caps before allocation). Retrieval is demand-driven per shard; a whole-index download is never required. |
+| B. prebuilt index import | In scope (design) | The artifact is data, never code. Before use verify: identity (`builtFrom` equals the wanted snapshot key, exact), integrity (digest over the shard bytes, checked before decode and again against `defShard` magic/version/bounds), provenance (producer id/version and signature or pinned-digest source, user-visible), access control (a private repo's artifact only from a source the user authorized for that repo; no credentials in the artifact URL or in logs), analyzer compatibility (producer/schema version supported by the installed decoder, else `refused: analyzer-incompatible`), resource bounds (artifact size, shard count and decoded size caps before allocation). **Retrieval channel (permission rule).** The manifest permits exactly one network host, `codeload.github.com`, which serves repository tarballs, not index artifacts (founder decision 2, `wxt.config.ts:13-14`, lint at `src/gates/manifest-lint.ts:28-29`). Therefore provider B has exactly one channel in this ADR: **user-initiated local file import** (the user selects a file; no network, no new permission). Any network retrieval of an artifact (a URL, a release asset, another host) needs a new host permission, which is a founder decision and is BLOCKED until made; this ADR does not assume it. Demand-driven per-shard retrieval therefore applies to reading shards out of an imported artifact, not to downloading them; a whole-artifact import is the only unit when the channel is a file. |
 | C. personal remote engine (future, OSS) | Interface only; no implementation, no network permission granted by this ADR | A user-run engine the user addresses explicitly. Needs a new host permission and separate authorization (founder decision 2). Same verification list as B plus transport authentication. Never default, never discovered automatically. |
-| D. managed cloud | **PARKED and UNAUTHORIZED. Constraints only; nothing is designed or built.** | Any future design requires a founder decision: explicit per-use opt-in, no silent upload of repository code or metadata, no silent switch to cloud when local fails, free local path unchanged, privacy/retention/IAM/payment review. Until then `status` is `disabled-by-policy` and the provider cannot be constructed. |
+| D. managed cloud | **PARKED and UNAUTHORIZED. Constraints only; no interface, no type, no design, nothing built; it is not a `ProviderId`.** | Any future design requires a founder decision: explicit per-use opt-in, no silent upload of repository code or metadata, no silent switch to cloud when local fails, free local path unchanged, privacy/retention/IAM/payment review. Until then it cannot be named in code, so it cannot be constructed. |
 
 Cross-cutting provider invariants:
 
