@@ -24,7 +24,7 @@ Each decision lists: id, decision, scope and limits, conditions, and who may cha
 - **Decision:** the merge of PR #117 at `2fe7ae6` is preserved. Node `vm` and the Node permission model are defense-in-depth and NOT complete security boundaries (Node's official security model). Actual containment must rely on an OS-level boundary.
 - **Scope and limits:** no exhaustive-containment claim may be made from the probe corpus. The unsafe no-network-sandbox flag must not be used in routine execution; normal automated execution stays fail-closed. If the diagnostic option is retained, it must be excluded from normal campaign execution and protected by explicit authorization. Do not spend unlimited effort making `node:vm` a boundary.
 - **Conditions:** review the threat model, filesystem boundaries, environment, credentials, network, process isolation, resource caps and residual risks. Do not run malicious or untrusted workloads on the founder's ordinary host without adequate isolation; use existing isolated test infrastructure where appropriate.
-- **Status (measured by the recording agent, not a decision):** the follow-up in PR #118 (CIB-29) removes the `--unsafe-no-net-sandbox` option, so the harness refuses to run without `sandbox-exec`, and rewrites the security model of `py-engine/OVERLAY-NODE-SMOKE.md` as a threat-model table. Label: Implemented in that PR once merged; CI state is reported on the PR, not here.
+- **Status (measured by the recording agent, not a decision):** the follow-up in PR #118 (CIB-29, merged to main at `39866a2`) removed the `--unsafe-no-net-sandbox` option, so the harness refuses to run without `sandbox-exec`, and rewrites the security model of `py-engine/OVERLAY-NODE-SMOKE.md` as a threat-model table. Label: Implemented in PR #118 (merged); the sandbox behaviour was verified only by one run at the #117 revision, and no bundle was run for #118.
 - **Who may change it:** founder only (security criteria, see B10).
 
 ## C4. Python analyzer continuation (CIB-22, CIB-29)
@@ -69,6 +69,6 @@ Each decision lists: id, decision, scope and limits, conditions, and who may cha
 ## Reconciliation in this repository
 
 - This file adds no change to budgets, gates or earlier decisions; B1-B12 stand.
-- `docs/discovery/py-engine/OVERLAY-NODE-SMOKE.md` carries the threat-model table for C3 (PR #118).
+- `docs/discovery/py-engine/OVERLAY-NODE-SMOKE.md` carries the threat-model table for C3 (merged in PR #118 at `39866a2`).
 - `docs/engineering/CAMPAIGN-CONTINUATION.md` is the specification referenced by C6; it is not changed by this file.
 - Jira (CIB-33, CIB-75) and `CAMPAIGN_STATE.json` live outside this repository and are not changed by this file.
