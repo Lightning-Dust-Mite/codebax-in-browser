@@ -19,8 +19,8 @@ Class is the proposal. `Weight` is what the campaign should request (see "Reques
 | `git status --short` | worktree | 0.43, 0.04 | 3.8, 2.7 | 0, 0 | light ADMIT (swap I/O 111.9, then 7.1 MiB/s) | light / light |
 | `gh pr list --limit 5` | worktree | 0.80, 0.64 | 31.6, 30.9 | 0, 0 | light ADMIT (swap I/O 56.7, then 23.0 MiB/s) | light / light |
 | `biome check --error-on-warnings .` | worktree | 0.45, 0.36 | 55.1, 55.6 | 0, 0 | light ADMIT (swap I/O 11.6, then 6.8 MiB/s) | light / light |
-| `tsc --noEmit` (apps/extension) | apps/extension | NOT_RUN | NOT_RUN | NOT_RUN | not asked: needs `node_modules`, see `pnpm install` | light (unmeasured) / light |
-| single-file `vitest run <file>` | apps/extension | NOT_RUN | NOT_RUN | NOT_RUN | not asked: needs `node_modules` | light (unmeasured) / light |
+| `tsc --noEmit` (apps/extension) | apps/extension | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN (unmeasured): no admission check asked, needs `node_modules`, see `pnpm install` | unmeasured, gated as heavy / `--weight heavy` until measured |
+| single-file `vitest run <file>` | apps/extension | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN (unmeasured): no admission check asked, needs `node_modules` | unmeasured, gated as heavy / `--weight heavy` until measured |
 | `pnpm install --frozen-lockfile` | repo root | NOT_RUN | NOT_RUN | NOT_RUN | heavy REFUSE (below) | moderate (unmeasured) / see below |
 | full `npx vitest run` | apps/extension | NOT_RUN | NOT_RUN | NOT_RUN | not asked: needs install; same refusal | moderate (unmeasured) |
 | python scorer tests (`python3 -m unittest ...`, `tools/scorer`) | tools/scorer | NOT_RUN | NOT_RUN | NOT_RUN | heavy REFUSE (below) | moderate (unmeasured) |
@@ -53,7 +53,7 @@ Reading: with pressure at level 1, a low compressor share and load per core 0.3-
 
 ## What this evidence supports
 - Supported: `git`, `gh` and `biome check` are light. Peak RSS is under 60 MiB and wall time under 1 s on this tree. They need only the `light` weight.
-- Not supported either way: tsc, vitest, install, the Python scorer tests, `wxt build`. They are classed moderate as an unmeasured working assumption: they run a Node or Python process for seconds to minutes. This is not an RSS claim, and the first admitted run replaces the guess with a number.
+- Not supported either way: tsc, vitest, install, the Python scorer tests, `wxt build`. They are NOT_RUN and unmeasured, gated like heavy (`--weight heavy`) until measured; the moderate label is a working assumption: they run a Node or Python process for seconds to minutes. This is not an RSS claim, and the first admitted run replaces the guess with a number.
 - Not tested: nothing here shows moderate commands are safe to run without a heavy-grade check. Until measured, a moderate command is gated like a heavy one.
 
 ## Decision flow
@@ -61,11 +61,11 @@ Reading: with pressure at level 1, a low compressor share and load per core 0.3-
 flowchart TD
   A[Command to run] --> B{CI already runs it on this revision?}
   B -- yes --> C[Use CI result, skip local run]
-  B -- no --> D{In the light list: git, gh, biome, tsc, one vitest file?}
+  B -- no --> D{In the measured light list: git, gh, biome?}
   D -- yes --> E[check --weight light, then nice]
   D -- no --> F{Real browser window, device, or large indexing run?}
   F -- yes --> G[check --weight heavy, one lane, record run id]
-  F -- no --> H[moderate: check --weight heavy until measured]
+  F -- no --> H[unmeasured or moderate: check --weight heavy until measured, includes tsc and vitest]
   E --> I{Admitted?}
   G --> I
   H --> I
@@ -83,7 +83,7 @@ Workflow: [ci.yml](../../.github/workflows/ci.yml), job `checks`, on `ubuntu-lat
 | Python scorer and campaign unit tests | yes | only to debug a failure |
 | ruff and pyright | yes | no |
 | `pnpm install --frozen-lockfile --ignore-scripts` | yes | no |
-| `wxt prepare`, `biome check`, `pnpm typecheck`, `pnpm test` | yes | only for fast edit loops (light) |
+| `wxt prepare`, `biome check`, `pnpm typecheck`, `pnpm test` | yes | only for fast edit loops (biome is light; typecheck and tests are unmeasured, gated as heavy) |
 | `pnpm build` (`wxt build` + `scripts/check-built.ts`: manifest lint, size gate) | yes | no: read the CI result |
 | static inspection of the built artifact | yes, via `check-built.ts` | no |
 
@@ -91,8 +91,8 @@ Hosted CI never substitutes for performance evidence. Headed Chromium, real-devi
 
 ## Requesting admission per class (proposal, not applied)
 This is a proposal for the founder or the owner of the admission tool. Nothing here is changed in the tool, in any global configuration or in the campaign scripts.
-1. Light (`git`, `gh`, `biome`, `tsc`, one test file): run `memory-admission.py check --weight light`, then the command under `nice`. Admission is cheap and rarely refuses. If it does refuse (critical pressure), record `NOT_RUN` and do other work.
-2. Moderate (install, full vitest, Python scorer tests, a build): until measured, run `check --weight heavy` before them, serially, one at a time and under `nice`. After each admitted run, add its wall time and peak RSS to this table. When two or more moderate commands have a measured RSS well under the free memory, ask the tool owner to consider a `moderate` weight between light and heavy; the thresholds are theirs to set.
+1. Light (only `git`, `gh`, `biome`, the measured commands): run `memory-admission.py check --weight light`, then the command under `nice`. Admission is cheap and rarely refuses. If it does refuse (critical pressure), record `NOT_RUN` and do other work.
+2. Unmeasured and moderate (`tsc --noEmit`, single-file vitest, install, full vitest, Python scorer tests, a build): until measured, run `check --weight heavy` before them, serially, one at a time and under `nice`. After each admitted run, add its wall time and peak RSS to this table. When two or more moderate commands have a measured RSS well under the free memory, ask the tool owner to consider a `moderate` weight between light and heavy; the thresholds are theirs to set.
 3. Heavy (headed V1/V2 harness, large-repo indexing, Playwright campaigns, simulator or emulator): `check --weight heavy`, one heavy lane at a time, not run in parallel with a moderate job, and record the run id and admission result with the output.
 4. A refusal is a result: write `NOT_RUN` with the exact text and the next action, keep working on independent tasks, and retry later. Never retry in a tight loop; the tool wants checks at least 30 s apart.
 5. Prefer the CI result for anything in the CI table. Local moderate runs are for failures CI cannot explain.
