@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { listBuildEntries } from "../../scripts/buildEntries.ts";
 import {
   analyzeOffscreenBundle,
   builtOffscreenLint,
@@ -13,7 +16,7 @@ import {
   observeInstalledTypescript,
   TYPESCRIPT_PIN,
 } from "../../scripts/offscreenAstLint.ts";
-import { lintOffscreenDocument, uncoveredScriptFiles } from "./manifest-lint.ts";
+import { buildEntryProblems, lintOffscreenDocument, uncoveredScriptFiles } from "./manifest-lint.ts";
 
 // Fragments copied from the real minified production chunk of typescript 5.9.3 (chunks/offscreen-*.js, 3986456 B,
 // sha256 10c63fba...cb3); only the surrounding code is shortened.
@@ -34,6 +37,7 @@ const FN_ARGS =
 const FN_CASE = "switch(k){case`Function`:return 1}";
 const FN_PROTO = "let s=Function.prototype.toString.call(e);";
 const FUNCTION_DATA = [FN_ENUM, FN_MEMBER, FN_ARGS, FN_CASE, FN_PROTO].join("");
+const SUPERCALL = "let{constructor:i,superCall:a}=r;let{constructor:a2,superCall:o}=i2;";
 const MARKERS = `var a={createLanguageService:1,SyntaxKind:2};var v=\`${TYPESCRIPT_PIN.version}\`;`;
 const PIN: CompilerIdentity = {
   version: TYPESCRIPT_PIN.version,
@@ -42,7 +46,7 @@ const PIN: CompilerIdentity = {
   consistentPath: true,
 };
 const compiler = (extra = "", parts: readonly string[] = [NODE_SET, EVAL_1, EVAL_2]): string =>
-  [MARKERS, ...parts, IMPORT_TEMPLATE, IMPORT_TEMPLATE_2, NODE_BARE_PREFIX, FUNCTION_DATA, extra].join("\n");
+  [MARKERS, ...parts, IMPORT_TEMPLATE, IMPORT_TEMPLATE_2, NODE_BARE_PREFIX, FUNCTION_DATA, SUPERCALL, extra].join("\n");
 const lint = (src: string, id: CompilerIdentity | undefined = PIN): string[] => lintOffscreenBundle(src, id);
 const fails = (src: string, id?: CompilerIdentity): void => {
   expect(lintOffscreenBundle(src, id).length).toBeGreaterThan(0);
@@ -62,6 +66,7 @@ describe("positive: the reviewed compiler fragments", () => {
       'exempt inert shape "function-name-argument": 4 (expected 4)',
       'exempt inert shape "function-case-label": 1 (expected 1)',
       'exempt inert shape "function-prototype-toString": 1 (expected 1)',
+      'exempt inert shape "superCall-destructure": 2 (expected 2)',
     ]);
   });
 
@@ -219,6 +224,7 @@ describe("mutation: any change to an exempted fragment fails", () => {
       "function-name-argument": 4,
       "function-case-label": 1,
       "function-prototype-toString": 1,
+      "superCall-destructure": 2,
     });
   });
 });
@@ -419,6 +425,25 @@ describe("B2: executable Function and Worker primitives", () => {
     ["RTCPeerConnection", "new RTCPeerConnection()"],
     ["BroadcastChannel", 'new BroadcastChannel("c")'],
     ["navigator.serviceWorker", "navigator.serviceWorker.register(u)"],
+    ["tagged .constructor", "x.constructor`return 1`"],
+    ["tagged generator .constructor", "(function*(){}).constructor`x`"],
+    ["tagged bracket constructor", 'x["constructor"]`x`'],
+    ["tagged eval", "eval`1`"],
+    ["tagged Function", "Function`return 1`"],
+    ["tagged member Function", "self.Function`return 1`"],
+    ["tagged bracket eval", 'self["eval"]`1`'],
+    ["tagged folded eval", 'self["ev"+"al"]`1`'],
+    ["tagged setTimeout", "setTimeout`x`"],
+    ["tagged member setInterval", "self.setInterval`x`"],
+    ["aliased .constructor", 'var C=x.constructor;C("x")'],
+    [".constructor.call", 'x.constructor.call(null,"x")'],
+    ["Reflect.apply of .constructor", 'Reflect.apply(x.constructor,null,["x"])'],
+    ["constructor read passed along", "g(x.constructor)"],
+    ["destructured constructor", 'const {constructor:C}=x;C("x")'],
+    ["shorthand destructured constructor", 'const {constructor}=x;constructor("x")'],
+    ["nested destructured constructor", "const {a:{constructor:C}}=x;"],
+    ["assignment-destructured constructor", "({constructor:C}=x);"],
+    ["string-key destructured constructor", 'const {"constructor":C}=x;'],
   ];
   it.each(primitives)("fails %s in a plain chunk", (_n, code) => {
     fails(code);
@@ -512,7 +537,7 @@ describe("the check-built wiring", () => {
       `offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`,
     );
     expect(lines.slice(1).every((l) => l.startsWith("offscreen lint: exempt inert shape"))).toBe(true);
-    expect(lines).toHaveLength(8);
+    expect(lines).toHaveLength(9);
     expect(builtOffscreenLint(PIN, () => {})(compiler("eval(1);")).length).toBeGreaterThan(0);
     expect(builtOffscreenLint({ ...PIN, librarySha256: "0" }, () => {})(src).length).toBeGreaterThan(0);
   });
@@ -523,5 +548,123 @@ describe("the check-built wiring", () => {
     expect(text).toContain("entrypoints/offscreen/main.ts");
     expect(text).toContain("pnpm-lock.yaml");
     expect(text).toContain("uncoveredScriptFiles(");
+  });
+});
+
+describe("N1/N2: tagged templates and every .constructor read", () => {
+  it("does not flag the compiler's inert uses of the word (object keys, string comparisons, case labels, name arguments)", () => {
+    const benign =
+      "var o={constructor:137,case:84};x=t.name.escapedText!==`constructor`;switch(k){case`class`:case`constructor`:return`constructor`}t.createPropertyAccessExpression(c8(t.createThis(),8),`constructor`);";
+    expect(lintOffscreenBundle(benign)).toEqual([]);
+  });
+
+  const replace = (from: string, to: string): string => compiler().replace(from, to);
+  const mutants: [string, string][] = [
+    ["a different second key", "let{constructor:i,other:a}=r;"],
+    ["reversed keys", "let{superCall:a,constructor:i}=r;"],
+    ["only constructor", "let{constructor:i}=r;"],
+    ["an extra key", "let{constructor:i,superCall:a,z:q}=r;"],
+    ["a call initializer", "let{constructor:i,superCall:a}=f();"],
+    ["a member initializer", "let{constructor:i,superCall:a}=s.t;"],
+    ["a rest element", "let{constructor:i,...a}=r;"],
+    ["a default value", "let{constructor:i=g,superCall:a}=r;"],
+    ["shorthand constructor", "let{constructor,superCall:a}=r;"],
+    ["an assignment pattern", "({constructor:i,superCall:a}=r);"],
+  ];
+  it.each(mutants)("rejects a replaced superCall destructure: %s", (_n, to) => {
+    const errors = lint(replace("let{constructor:i,superCall:a}=r;", to));
+    expect(errors.length).toBeGreaterThan(0);
+    expect(lint(replace("let{constructor:i,superCall:a}=r;", to), undefined).length).toBeGreaterThan(0);
+  });
+  it("rejects a third superCall destructure (count 3, expected 2)", () => {
+    expect(lint(compiler("let{constructor:z,superCall:y}=w;")).join("\n")).toContain(
+      'typescript exemption "superCall-destructure": found 3, expected 2',
+    );
+  });
+});
+
+describe("N3: the build output holds only regular files and directories", () => {
+  let root = "";
+  const make = (): string => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "codebax-build-"));
+    fs.mkdirSync(path.join(root, "chunks", "deep"), { recursive: true });
+    fs.writeFileSync(path.join(root, "manifest.json"), "{}");
+    fs.writeFileSync(path.join(root, "chunks", "o.js"), "1");
+    fs.mkdirSync(path.join(root, "outside"));
+    fs.writeFileSync(path.join(root, "outside", "secret.js"), "x");
+    return root;
+  };
+  afterEach(() => {
+    if (root !== "") fs.rmSync(root, { recursive: true, force: true });
+    root = "";
+  });
+
+  it("accepts a clean tree", () => {
+    const dir = make();
+    expect(buildEntryProblems(listBuildEntries(dir))).toEqual([]);
+    expect(
+      listBuildEntries(dir)
+        .filter((e) => e.kind === "file")
+        .map((e) => e.path)
+        .sort(),
+    ).toEqual(["chunks/o.js", "manifest.json", "outside/secret.js"]);
+  });
+  it("reports a file symlink", () => {
+    const dir = make();
+    fs.symlinkSync(path.join(dir, "chunks", "o.js"), path.join(dir, "link.js"));
+    expect(buildEntryProblems(listBuildEntries(dir))).toEqual(["the build output must not contain a symlink: link.js"]);
+  });
+  it("reports a directory symlink and does not follow it", () => {
+    const dir = make();
+    fs.symlinkSync(path.join(dir, "outside"), path.join(dir, "alias"));
+    const entries = listBuildEntries(dir);
+    expect(buildEntryProblems(entries)).toEqual(["the build output must not contain a symlink: alias"]);
+    expect(entries.some((e) => e.path.startsWith("alias/"))).toBe(false);
+  });
+  it("reports a nested symlink", () => {
+    const dir = make();
+    fs.symlinkSync("../o.js", path.join(dir, "chunks", "deep", "n.js"));
+    expect(buildEntryProblems(listBuildEntries(dir))).toEqual([
+      "the build output must not contain a symlink: chunks/deep/n.js",
+    ]);
+  });
+  it("reports a dangling symlink", () => {
+    const dir = make();
+    fs.symlinkSync(path.join(dir, "nowhere.js"), path.join(dir, "dangling.js"));
+    expect(buildEntryProblems(listBuildEntries(dir)).length).toBe(1);
+  });
+  it("reports a special file kind from the pure function", () => {
+    expect(buildEntryProblems([{ path: "p", kind: "other" }])).toEqual([
+      "the build output must not contain a special file: p",
+    ]);
+  });
+});
+
+describe("N4: html, svg, wasm and json files are covered or declared", () => {
+  const manifest = {
+    background: { service_worker: "background.js" },
+    content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+  };
+  const known = [
+    "manifest.json",
+    "offscreen.html",
+    "background.js",
+    "content-scripts/content.js",
+    "lazy.js",
+    "chunks/o.js",
+  ];
+  it.each([
+    "other.html",
+    "x/page.HTM",
+    "doc.xhtml",
+    "img/logo.svg",
+    "engine.wasm",
+    "rules.json",
+    "_locales/en/messages.json",
+  ])("fails the undeclared file %s", (file) => {
+    expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], [...known, file]).join("\n")).toContain(file);
+  });
+  it("accepts the declared offscreen.html and manifest.json", () => {
+    expect(uncoveredScriptFiles(manifest, ["/chunks/o.js"], known)).toEqual([]);
   });
 });
