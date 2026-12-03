@@ -179,6 +179,24 @@ describe("evaluateBuilt on a fixture build output", () => {
     });
   });
 
+  describe("regex-literal hostile output does not pass (comment openers inside regex literals)", () => {
+    it("content.js: a foreign import after a regex ending in an escaped slash fails", () => {
+      const files = { ...goodFiles(), [CONTENT]: `${POST}${LOAD}var r=/a\\//;import(u);` };
+      expect(errorsOf(manifest(), build(files))).toContain("other than the lazy chunk getURL import");
+    });
+    it("lazy.js: import, eval and fetch hidden behind regex comment openers fail", () => {
+      const chunk = `${CHUNK}var r=/[/*]/;import(u);eval("1");fetch(u);var q=/[*/]/;`;
+      const text = errorsOf(manifest(), build({ ...goodFiles(), [LAZY_CHUNK_FILE]: chunk }));
+      expect(text).toContain("must not contain import()");
+      expect(text).toContain("eval/Function");
+      expect(text).toContain("network");
+    });
+    it("the legit bootstrap with regex literals before the load still passes", () => {
+      const files = { ...goodFiles(), [CONTENT]: `${POST}var r=/\\//g;var q=/[/*]/;${LOAD}` };
+      expect(evaluateBuilt(manifest(), build(files)).errors).toEqual([]);
+    });
+  });
+
   describe("budgets", () => {
     it("accepts the bootstrap at exactly 5 KiB and rejects one byte more", () => {
       expect(evaluateBuilt(manifest(), build(goodFiles(), { [CONTENT]: BUDGET_GZ_BYTES })).ok).toBe(true);
