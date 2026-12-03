@@ -224,3 +224,84 @@ describe("sender checks", () => {
     expect(senderIsServiceWorker({ id: RUNTIME_ID, url: `${SW_URL}?x=1` }, RUNTIME_ID, SW_URL)).toBe(false);
   });
 });
+
+describe("path grammar (extractor rules) for request files and returned shards", () => {
+  const entry = (path: string): Record<string, unknown> => ({ path, bytes: bytes() });
+  const req = (...paths: string[]): Record<string, unknown> =>
+    analyze({ files: { kind: "bytes", entries: paths.map(entry) } });
+  const res = (...paths: string[]): Record<string, unknown> =>
+    reply("result", { verdict: { ...complete, shards: paths.map(entry) } });
+  const bad: [string, string[]][] = [
+    ["traversal", ["../etc/passwd"]],
+    ["embedded traversal", ["a/../../b.ts"]],
+    ["dot segment", ["a/./b.ts"]],
+    ["absolute", ["/etc/passwd"]],
+    ["empty segment", ["a//b.ts"]],
+    ["trailing slash", ["a/"]],
+    ["NUL", ["a\u0000.ts"]],
+    ["control char", ["a\u001f.ts"]],
+    ["DEL", ["a\u007f.ts"]],
+    ["backslash", ["a\\b.ts"]],
+    ["NFD (not NFC)", ["cafe\u0301.ts"]],
+    ["lone surrogate", ["a\ud800.ts"]],
+    ["over the UTF-8 byte cap", ["\u00e9".repeat(600)]],
+    ["case-insensitive collision", ["A.ts", "a.ts"]],
+    ["exact duplicate", ["a.ts", "a.ts"]],
+  ];
+  it.each(bad)("rejects %s in a request", (_n, paths) => {
+    expect(parseSwToOffscreen(req(...paths)).ok).toBe(false);
+  });
+  it.each(bad)("rejects %s in returned shards", (_n, paths) => {
+    expect(parseOffscreenToSw(res(...paths)).ok).toBe(false);
+  });
+  it("accepts NFC non-ASCII and nested paths", () => {
+    expect(parseSwToOffscreen(req("src/caf\u00e9/a.ts", "src/b.ts")).ok).toBe(true);
+  });
+});
+
+describe("byte arrays, getters and key bounds", () => {
+  it("rejects a SharedArrayBuffer-backed array", () => {
+    const sab = new Uint8Array(new SharedArrayBuffer(4));
+    expect(parseSwToOffscreen(analyze({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: sab }] } })).ok).toBe(
+      false,
+    );
+  });
+  it("reads each entry property once (a getter cannot swap the value after the check)", () => {
+    let reads = 0;
+    const entry = {
+      get path(): string {
+        reads += 1;
+        return reads === 1 ? "a.ts" : "../evil";
+      },
+      bytes: new Uint8Array(1),
+    };
+    const r = parseSwToOffscreen(analyze({ files: { kind: "bytes", entries: [entry] } }));
+    expect(
+      r.ok && r.value.type === "analyze" && r.value.files.kind === "bytes" ? r.value.files.entries[0]?.path : "",
+    ).toBe("a.ts");
+    expect(reads).toBe(1);
+  });
+  it("rejects over-long analyzer id and version", () => {
+    const long = "x".repeat(LIMITS.maxKeyField + 1);
+    expect(parseSwToOffscreen(analyze({ key: { ...key(), analyzer: { id: long, version: "1" } } })).ok).toBe(false);
+    expect(parseSwToOffscreen(analyze({ key: { ...key(), analyzer: { id: "ts", version: long } } })).ok).toBe(false);
+  });
+  it("rejects an empty complete verdict (indexed 0, no shards)", () => {
+    const empty = { status: "complete", shards: [], coverage: { indexed: 0, skipped: 0 } };
+    expect(parseOffscreenToSw(reply("result", { verdict: empty })).ok).toBe(false);
+  });
+  it("rejects a class-instance message even with the right fields", () => {
+    class Msg {
+      channel = CHANNEL;
+      v = PROTOCOL_VERSION;
+      type = "cancel";
+      id = ID;
+    }
+    expect(parseSwToOffscreen(new Msg()).ok).toBe(false);
+    class Ack extends Msg {
+      override type = "cancel-ack";
+    }
+    expect(parseOffscreenToSw(new Ack()).ok).toBe(false);
+    expect(peekId(new Msg())).toBeNull();
+  });
+});
