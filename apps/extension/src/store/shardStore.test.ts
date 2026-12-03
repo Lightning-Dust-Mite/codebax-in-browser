@@ -161,15 +161,28 @@ describe("exact key check", () => {
     expect((await store.getShard(keyOf(1), "a.ts")).ok).toBe(true);
   });
 
-  it("refuses a record whose stored key disagrees with its storage id (tampered or corrupted manifest)", async () => {
+  it.each(variants)(
+    "treats a manifest whose stored key differs in %s from its id as missing, never answers",
+    async (_n, over) => {
+      const store = await openStore();
+      await store.putSnapshot(keyOf(1), one(bytes(4)));
+      const [entry] = await store.list();
+      if (entry === undefined) throw new Error("no entry");
+      await rawWrite("manifests", { ...entry, state: "complete", key: keyOf(1, over) });
+      expect(await store.getShard(keyOf(1), "a.ts")).toEqual({ ok: false, reason: "missing" });
+      expect(await store.list()).toEqual([]);
+    },
+  );
+
+  it("treats a manifest with a missing analyzer as missing instead of throwing", async () => {
     const store = await openStore();
     await store.putSnapshot(keyOf(1), one(bytes(4)));
-    const id = keyString(keyOf(1));
     const [entry] = await store.list();
     if (entry === undefined) throw new Error("no entry");
-    await rawWrite("manifests", { ...entry, state: "complete", key: keyOf(1, { sha: "e".repeat(40) }) });
-    expect(await store.getShard(keyOf(1), "a.ts")).toEqual({ ok: false, reason: "refused" });
-    expect(id).toBe(entry.id);
+    const { analyzer: _a, ...noAnalyzer } = entry.key;
+    await rawWrite("manifests", { ...entry, state: "complete", key: noAnalyzer });
+    expect(await store.getShard(keyOf(1), "a.ts")).toEqual({ ok: false, reason: "missing" });
+    expect(await store.list()).toEqual([]);
   });
 
   it("ignores a malformed manifest record", async () => {
@@ -254,6 +267,21 @@ describe("LRU eviction", () => {
     const written = shardPuts.mock.calls.map((c) => c[0] as { state?: string });
     expect(written).toHaveLength(1);
     expect(written[0]?.state).toBe("complete");
+  });
+
+  it("a failed LRU touch (quota) does not fail the read", async () => {
+    const store = await openStore();
+    await store.putSnapshot(keyOf(1), one(bytes(100, 5)));
+    const original = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      k?: IDBValidKey,
+    ) {
+      if (this.name === "manifests") throw new DOMException("quota", "QuotaExceededError");
+      return original.call(this, value, k);
+    });
+    expect(await store.getShard(keyOf(1), "a.ts")).toEqual({ ok: true, bytes: bytes(100, 5) });
   });
 
   it("never evicts a snapshot marked in use, until it is released", async () => {
@@ -435,7 +463,7 @@ describe("concurrency", () => {
   it("serves reads while a put is in flight, never a partial snapshot", async () => {
     const store = await openStore();
     await store.putSnapshot(keyOf(1), one(bytes(100)));
-    const [put, read1, read2] = await Promise.all([
+    const [put, r1, inA, inB] = await Promise.all([
       store.putSnapshot(
         keyOf(2),
         new Map([
@@ -444,12 +472,15 @@ describe("concurrency", () => {
         ]),
       ),
       store.getShard(keyOf(1), "a.ts"),
+      store.getShard(keyOf(2), "a.ts"),
       store.getShard(keyOf(2), "b.ts"),
     ]);
     expect(put.ok).toBe(true);
-    expect(read1.ok).toBe(true);
-    if (read2.ok)
-      expect(read2.bytes.byteLength).toBe(50); // either absent or complete, never truncated
-    else expect(read2.reason).toBe("missing");
+    expect(r1.ok).toBe(true);
+    // Visibility is all-or-nothing per snapshot: the two in-flight reads agree, and a complete shard is never truncated.
+    expect(inA.ok).toBe(inB.ok);
+    if (inA.ok) expect(inA.bytes.byteLength).toBe(50);
+    expect((await store.getShard(keyOf(2), "a.ts")).ok).toBe(true);
+    expect((await store.getShard(keyOf(2), "b.ts")).ok).toBe(true);
   });
 });
