@@ -37,6 +37,8 @@ What the gate can prove: for the artifact it is run on, that the chunk parses, t
 
 NOT_RUN (required by the founder before merge): a headed real-browser run that loads the offscreen document and the TypeScript analyzer under the real MV3 CSP and confirms no CSP violation and no network request from the document. It needs a GUI Chrome; until it runs the CSP claim above is unverified and the PR stays a draft.
 
+Pointer (CIB-29, Proposed, see `0010-python-analyzer-worker.md`): the `Worker` ban above stays in force. ADR-0010 proposes one identity-bound allowance, `offscreen-py-worker-construct` (exactly one `new Worker("/pyWorker.js")` in the offscreen chunk, honoured only when the built `pyWorker.js` passes its own profile), plus separate lint profiles for `pyWorker.js` and the hash-pinned engine files. It is not implemented and not verified in a browser; it is a scoped exemption of the same kind as the compiler exemptions, not a relaxation of this model.
+
 ## Not implemented (separate tickets)
 Snapshot download, tar extraction, size limits, cancellation, SHA/identity verification, analyzer worker wiring, user-intent trigger.
 
