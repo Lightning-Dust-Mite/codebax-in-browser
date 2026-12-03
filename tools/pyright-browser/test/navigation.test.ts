@@ -26,6 +26,12 @@ describe("classifyLocation", () => {
       isClass: true,
     });
   });
+  it("keeps a percent sequence literal in the repository key (no decoding)", () => {
+    expect(classifyLocation(raw("/repo/%2e%2e/x.py"), (k) => k === "%2e%2e/x.py")).toMatchObject({
+      classification: "repo",
+      at: { path: "%2e%2e/x.py" },
+    });
+  });
   it("keeps a repository directory named hed/stdlib distinct from a typeshed file", () => {
     expect(classifyLocation(raw("/repo/hed/stdlib/string/templatelib.pyi"), has).classification).toBe("repo");
     expect(classifyLocation(raw("/typeshed/stdlib/string/templatelib.pyi"), has)).toEqual({
@@ -49,7 +55,7 @@ describe("classifyLocation", () => {
     ["/repo//a.py", "malformed-path"],
     ["/repo/a.py/", "malformed-path"],
     ["/repo\\a.py", "malformed-path"],
-    ["/repo/%61.py", "malformed-path"],
+    ["/repo/a\u0301.py", "malformed-path"],
     ["/repo/a\u0000.py", "malformed-path"],
     ["/repo", "malformed-path"],
     ["/repository/a.py", "outside-snapshot"],
