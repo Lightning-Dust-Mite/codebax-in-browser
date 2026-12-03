@@ -10,8 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "./args.ts";
-import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
 import { selectEmitted } from "./emitted.ts";
+import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
 import { planPackageManager } from "./pm.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
