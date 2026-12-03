@@ -11,6 +11,15 @@ import { isWellFormedKey, type SnapshotKey } from "../snapshot";
 
 export const CHANNEL = "codebax-analyzer";
 export const PROTOCOL_VERSION = 1;
+/** Channel of the binary-safe frames (see wire.ts). */
+export const WIRE_CHANNEL = "codebax-analyzer-wire";
+
+/** Is this message analyzer traffic (protocol or wire frame)? The control plane must not parse or answer it. */
+export function isAnalyzerTraffic(x: unknown): boolean {
+  if (typeof x !== "object" || x === null) return false;
+  const c = (x as { channel?: unknown }).channel;
+  return c === CHANNEL || c === WIRE_CHANNEL;
+}
 
 export const LIMITS = {
   idPattern: /^[A-Za-z0-9_-]{8,64}$/,

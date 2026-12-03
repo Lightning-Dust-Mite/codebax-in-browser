@@ -1,3 +1,4 @@
+import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import { createGithubApi } from "../src/githubApi";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { handleMessage } from "../src/swHandler";
@@ -6,6 +7,8 @@ import { handleMessage } from "../src/swHandler";
 // Listeners are registered synchronously at top level so a cold-started worker receives the message that woke it.
 export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
+    if (isAnalyzerTraffic(message)) return false;
     void handleMessage(
       { createApi: () => createGithubApi(), load: loadSnapshot, runtimeId: browser.runtime.id },
       message,

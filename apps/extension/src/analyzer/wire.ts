@@ -10,9 +10,9 @@
 // (unavailable / bad-request), never an empty success. Time is O(total bytes): each byte is encoded and decoded once.
 
 import { decodeBase64, encodeBase64 } from "./base64";
-import { CHANNEL, LIMITS, PROTOCOL_VERSION } from "./protocol";
+import { CHANNEL, LIMITS, PROTOCOL_VERSION, WIRE_CHANNEL } from "./protocol";
 
-export const WIRE_CHANNEL = "codebax-analyzer-wire";
+export { WIRE_CHANNEL };
 export const CHUNK_BYTES = 3 * 256 * 1024; // a multiple of 3: every chunk but the last of a file encodes without padding
 export const MAX_ASSEMBLIES = 4;
 export const SEEN_MEMORY = 1024;
