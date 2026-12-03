@@ -1,0 +1,38 @@
+{
+  "ticket": "CIB-62",
+  "date": "2026-12-03",
+  "base": "dd15aee",
+  "evidence_classes": [
+    "DOC",
+    "SRC",
+    "RUN",
+    "NOT_RUN"
+  ],
+  "results": {
+    "doc_research": "DONE (11 findings)",
+    "chromium_assumptions": "14 listed (A1-A14)",
+    "firefox_build": "NOT_RUN",
+    "desktop_firefox": "NOT_RUN",
+    "android_emulator": "NOT_RUN",
+    "responsive_mode": "NOT_RUN"
+  },
+  "admission_readings_mib_s": [
+    72.1,
+    22.1,
+    38.6,
+    180.6
+  ],
+  "admission_threshold_mib_s": 16,
+  "facts": {
+    "navigation_api_firefox": "147",
+    "offscreen_in_bcd": false,
+    "bcd_commit": "57a953838754769a780422b1374d5f018a68e94f",
+    "wxt_firefox_default_mv": 2,
+    "wxt_firefox_android_mv": 3,
+    "firefox_service_worker": "unsupported (bug 1573659)",
+    "dual_background_safe_from": "121",
+    "gecko_id_required_mv3": true,
+    "data_collection_permissions_mandatory_amo_from": "2025-11-03",
+    "android_permissions_auto_granted": true
+  }
+}
