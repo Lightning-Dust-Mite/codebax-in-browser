@@ -14,9 +14,13 @@ const coverage: Coverage = {
   entries: 3,
   keptFiles: 2,
   keptBytes: 10,
-  streamBytes: 20,
-  skipped: 1,
-  skippedByReason: {},
+  inflatedBytes: 20,
+  compressedBytes: 5,
+  droppedByReason: {},
+  ignoredByReason: {},
+  limits: { keptBytesCapped: false, inflatedCapped: false, timedOut: false },
+  skipped: [],
+  skippedTruncated: false,
 };
 
 type Fake = { heads?: Head[]; commit?: boolean; repoId?: ApiResult<number>; throws?: boolean };
@@ -40,8 +44,8 @@ function deps(f: Fake = {}, load?: SwDeps["load"]): SwDeps & { loads: string[] }
     createApi: () => api(f),
     load:
       load ??
-      (async (o, r, sha): Promise<LoadOutcome> => {
-        loads.push(`${o}/${r}@${sha}`);
+      (async (i): Promise<LoadOutcome> => {
+        loads.push(`${i.owner}/${i.repo}@${i.sha}#${String(i.repoId)}`);
         return { ok: true, files: new Map(), coverage };
       }),
     runtimeId: ID,
@@ -54,7 +58,7 @@ describe("handleMessage", () => {
     const d = deps({ heads: [{ name: "main", sha: SHA_A }] });
     const r = await handleMessage(d, msg(), sender());
     expect(r).toEqual({ ok: true, identity: { repoId: 42, sha: SHA_A, path: "src/x.py", branch: "main" }, coverage });
-    expect(d.loads).toEqual([`o/r@${SHA_A}`]);
+    expect(d.loads).toEqual([`o/r@${SHA_A}#42`]);
   });
 
   it("accepts a URL-claimed sha only when the repository says it is a commit", async () => {
@@ -85,7 +89,7 @@ describe("handleMessage", () => {
   it("passes the abort signal to the loader", async () => {
     const signal = new AbortController().signal;
     let seen: AbortSignal | undefined;
-    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async (_o, _r, _s, options) => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }] }, async (_i, options) => {
       seen = options?.signal;
       return { ok: true, files: new Map(), coverage };
     });
