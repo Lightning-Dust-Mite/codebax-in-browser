@@ -300,3 +300,91 @@ describe("per-segment wildcards and base extends the walker cannot follow", () =
     }
   });
 });
+
+describe("file selection semantics and config parse budget", () => {
+  const roots = (files: Record<string, string>) => plan(files).configs[0]?.rootNames;
+  const leaf = `{"k":[${"1,".repeat(200000)}1]}`; // about 400 KB
+
+  it("lets the LAST entry of an extends array win for include (and stays per-field)", () => {
+    expect(
+      roots({
+        "b1.json": '{"include":["x"]}',
+        "b2.json": '{"include":["y"],"exclude":["y/skip"]}',
+        "tsconfig.json": '{"extends":["./b1.json","./b2.json"]}',
+        "x/a.ts": "",
+        "y/b.ts": "",
+        "y/skip/c.ts": "",
+      }),
+    ).toEqual(["/y/b.ts"]);
+  });
+  it("applies a child's own value over any base", () => {
+    expect(
+      roots({
+        "b.json": '{"include":["x"]}',
+        "tsconfig.json": '{"extends":"./b.json","include":["y"]}',
+        "x/a.ts": "",
+        "y/b.ts": "",
+      }),
+    ).toEqual(["/y/b.ts"]);
+  });
+  it("drops f.d.ts when f.ts exists, and e.js when e.ts exists (allowJs); keeps lone declaration and js files", () => {
+    const files = { "f.ts": "", "f.d.ts": "", "g.d.ts": "", "e.ts": "", "e.js": "", "h.js": "" };
+    expect(roots({ "tsconfig.json": '{"compilerOptions":{"allowJs":true}}', ...files })).toEqual([
+      "/e.ts",
+      "/f.ts",
+      "/g.d.ts",
+      "/h.js",
+    ]);
+    expect(roots({ "tsconfig.json": "{}", ...files })).toEqual(["/e.ts", "/f.ts", "/g.d.ts"]);
+    expect(
+      roots({
+        "tsconfig.json": '{"compilerOptions":{"allowJs":true}}',
+        "m.mts": "",
+        "m.mjs": "",
+        "c.cts": "",
+        "c.d.cts": "",
+      }),
+    ).toEqual(["/c.cts", "/m.mts"]);
+  });
+  it("lets a wildcard-ending exclude cover subdirectories", () => {
+    const files = { "src/a.ts": "", "src/sub/z.ts": "", "other/o.ts": "" };
+    expect(roots({ "tsconfig.json": '{"exclude":["src/*"]}', ...files })).toEqual(["/other/o.ts"]);
+    expect(roots({ "tsconfig.json": '{"exclude":["*"]}', ...files })).toEqual([]);
+    expect(roots({ "tsconfig.json": '{"exclude":["src"]}', ...files })).toEqual(["/other/o.ts"]);
+  });
+  it("refuses a base whose files list is over the cap with files-limit", () => {
+    const files = Array.from({ length: 50_001 }, (_, i) => `f${i}.ts`);
+    const c = plan({ "base.json": JSON.stringify({ files }), "tsconfig.json": '{"extends":"./base.json"}', "a.ts": "" })
+      .configs[0];
+    expect(c?.partialReasons).toContain("files-limit");
+  });
+  it("parses each base once per plan: configs sharing the same big bases are not refused", () => {
+    const files: Record<string, string> = { "a.ts": "" };
+    const leaves = Array.from({ length: 5 }, (_, i) => `../l${i}.json`);
+    for (let i = 0; i < 5; i++) files[`l${i}.json`] = leaf;
+    for (let c = 0; c < 4; c++) files[`c${c}/tsconfig.json`] = JSON.stringify({ extends: leaves });
+    const t = performance.now();
+    const p = plan(files);
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(p.configs.every((c) => !c.partialReasons.includes("config-bytes-limit"))).toBe(true);
+  });
+  it("stops parsing past the byte budget: wide distinct bases finish quickly and are refused", () => {
+    const files: Record<string, string> = { "a.ts": "" };
+    for (let c = 0; c < 4; c++) {
+      const mids = ["a", "b"].map((m) => `./m${c}${m}.json`);
+      files[`c${c}/tsconfig.json`] = JSON.stringify({ extends: mids });
+      for (const m of ["a", "b"]) {
+        const ls = Array.from({ length: 5 }, (_, i) => `./leaf${c}${m}${i}.json`);
+        files[`c${c}/m${c}${m}.json`] = JSON.stringify({ extends: ls });
+        for (let i = 0; i < 5; i++) files[`c${c}/leaf${c}${m}${i}.json`] = leaf;
+      }
+    }
+    const t = performance.now();
+    const p = plan(files);
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(p.configs.some((c) => c.partialReasons.includes("config-bytes-limit"))).toBe(true);
+    expect(
+      p.configs.filter((c) => c.partialReasons.includes("config-bytes-limit")).every((c) => c.rootNames.length === 0),
+    ).toBe(true);
+  });
+});
