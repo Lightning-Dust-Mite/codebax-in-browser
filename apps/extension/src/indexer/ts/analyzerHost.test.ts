@@ -1,8 +1,24 @@
-import { describe, expect, it, vi } from "vitest";
+import type tsType from "typescript";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { locate } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import type { SnapshotKey } from "../../snapshot";
 import { type AnalyzeRequest, analyze, answerDefinition, cacheVerdict } from "./analyzerHost";
+
+const hooks = vi.hoisted(() => ({ createProgram: false }));
+// The compiler's exports are not configurable, so a bound being hit is injected through a wrapper around createProgram.
+vi.mock("typescript", async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof tsType }>();
+  const real = actual.default;
+  const wrapped = {
+    ...real,
+    createProgram: (...a: Parameters<typeof real.createProgram>) => {
+      if (hooks.createProgram) throw new RangeError("boom");
+      return real.createProgram(...a);
+    },
+  };
+  return { ...actual, default: wrapped };
+});
 
 const libFiles = loadLibFiles();
 const SRC = { "a.ts": "export function foo() {}\nfoo();\n", "b.ts": "const x = 1;\n" };
@@ -105,5 +121,24 @@ describe("answerDefinition", () => {
       kind: "unavailable",
       reason: "unsupported-language",
     });
+  });
+});
+
+describe("when the indexer hits a bound", () => {
+  afterEach(() => {
+    hooks.createProgram = false;
+  });
+
+  it("is partial with index-partial, not cacheable, and a miss is incomplete", async () => {
+    hooks.createProgram = true;
+    const v = analyze(req());
+    expect(v.status).toBe("partial");
+    if (v.status !== "partial") return;
+    expect(v.cacheable).toBe(false);
+    expect(v.reasons).toEqual(["index-partial"]);
+    expect(answerDefinition(v, "a.ts", 1, 0)).toEqual({ kind: "incomplete" });
+    const putSnapshot = vi.fn();
+    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
+    expect(putSnapshot).not.toHaveBeenCalled();
   });
 });
