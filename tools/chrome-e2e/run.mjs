@@ -331,6 +331,13 @@ async function run() {
     display: process.env.DISPLAY ?? null,
     headed: true,
   };
+  assertion(
+    "chrome-sandbox-enabled",
+    !noSandbox || process.env.CHROME_ALLOW_NO_SANDBOX === "1",
+    noSandbox
+      ? `Chrome runs with --no-sandbox${process.env.CHROME_ALLOW_NO_SANDBOX === "1" ? " (explicitly allowed by CHROME_ALLOW_NO_SANDBOX=1)" : ", which is not allowed"}`
+      : "Chrome runs with its sandbox",
+  );
   chrome = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
   chrome.stderr.pipe(chromeLog);
   let exited = null;
