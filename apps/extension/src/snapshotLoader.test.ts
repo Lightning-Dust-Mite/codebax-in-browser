@@ -95,6 +95,30 @@ describe("loadSnapshot (production path = verified extraction)", () => {
     expect(await loadSnapshot({ ...id, sha: "nope" })).toEqual({ ok: false, reason: "invalid-target" });
   });
 
+  it("carries the wait of an exhausted rate limit (429 Retry-After, 403 remaining=0 with a reset epoch) and no files", async () => {
+    const limited = (status: number, headers: Record<string, string>): typeof fetch =>
+      (async (input: Parameters<typeof fetch>[0]) => {
+        const res = new Response(null, { status, headers });
+        Object.defineProperty(res, "url", { value: String(input) });
+        return res;
+      }) as typeof fetch;
+    const now = () => 1_000_000;
+    expect(await loadSnapshot(id, { fetch: { fetchFn: limited(429, { "retry-after": "30" }), now } })).toEqual({
+      ok: false,
+      reason: "rate-limited",
+      retryAfterMs: 30_000,
+    });
+    expect(
+      await loadSnapshot(id, {
+        fetch: { fetchFn: limited(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1060" }), now },
+      }),
+    ).toEqual({ ok: false, reason: "rate-limited", retryAfterMs: 60_000 });
+    expect(await loadSnapshot(id, { fetch: { fetchFn: limited(429, {}) } })).toEqual({
+      ok: false,
+      reason: "rate-limited",
+    });
+  });
+
   it("reports an aborted fetch and an abort before extraction as aborted (cancellation works)", async () => {
     const controller = new AbortController();
     controller.abort();
