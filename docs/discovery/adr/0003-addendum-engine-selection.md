@@ -13,7 +13,7 @@ Facts established:
 
 ## Decision (2026-12-03): Option A, DECIDED under delegation
 
-Engine pin/version and build configuration are routine delegated decisions; this is a patch bump of the approved engine, not a new engine.
+Engine pin/version and build configuration are routine delegated decisions; this is a version-number patch bump of the approved engine, not a new engine; the behavioural delta 1.1.414 -> 1.1.415 (105+ commits, including the browser sources) is NOT_VERIFIED.
 - Pyright primary is pinned to git tag `1.1.415` (tag object `97f7372c9d3a55000501de11deff7e3b6beef4d0`, commit `1205312ab1ac970ac49b5e0f0cb1967a3e720e5e`, verified by `git ls-remote`), built from source with `build:browser`. The native comparator is rebuilt from the same tag.
 - Reason: 1.1.414 has no browser build; 1.1.415 is the nearest tag with the browser sources. Options B (backport onto 1.1.414) and C (ty_wasm primary) not chosen.
 - Binding conditions: licence MIT; `npm audit`/OSV for 1.1.415 NOT_RUN until built; CSP scan of ALL emitted chunks; no analyzer-worker network, including replacing the synchronous `XMLHttpRequest` file system and cancellation code; no execution of repository code; reproducible build with lockfile and integrity hashes; existing memory/latency/accuracy/reclamation budgets.

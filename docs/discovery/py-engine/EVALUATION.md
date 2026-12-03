@@ -144,8 +144,8 @@ precision 1.00, reference precision 1.00; blinker agreement study) concern the n
 
 Recommendation and decision:
 - Keep Pyright (browser build) as primary and ty_wasm as fallback; the evidence does not justify a custom engine.
-- **DECIDED under delegation (2026-12-03; engine pin/version and build config are routine delegated decisions, this is a patch bump of
-  the approved engine, not a new engine): Option A.** Pyright primary is pinned to git tag `1.1.415`
+- **DECIDED under delegation (2026-12-03; engine pin/version and build config are routine delegated decisions, this is a version-number patch bump of
+  the approved engine, not a new engine; the behavioural delta 1.1.414 -> 1.1.415 (105+ commits, including the browser sources) is NOT_VERIFIED): Option A.** Pyright primary is pinned to git tag `1.1.415`
   (annotated tag object `97f7372c9d3a55000501de11deff7e3b6beef4d0`, commit `1205312ab1ac970ac49b5e0f0cb1967a3e720e5e`, verified with
   `git ls-remote https://github.com/microsoft/pyright refs/tags/1.1.415 'refs/tags/1.1.415^{}'`), built from source with
   `build:browser`; the native comparator is rebuilt from the same tag (1.1.415 is not on npm). Reason: 1.1.414 has no browser build
