@@ -193,6 +193,19 @@ describe("send failures and dispose", () => {
     await vi.advanceTimersByTimeAsync(200_000);
     expect(release).not.toHaveBeenCalled();
   });
+  it("dispose unsubscribes the listener exactly once", () => {
+    const unsub = vi.fn();
+    const spyPort = { ...fakePort(), subscribe: vi.fn(() => unsub) };
+    const c = createAnalyzerClient({
+      port: spyPort,
+      runtimeId: RUNTIME_ID,
+      offscreenUrl: OFFSCREEN_URL,
+      forceRelease: release,
+    });
+    expect(spyPort.subscribe).toHaveBeenCalledTimes(1);
+    c.dispose();
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
   it("treats an empty complete verdict as a protocol error, never an empty success", async () => {
     const p = client.analyze(input());
     port.deliver(
