@@ -6,7 +6,7 @@ describe("planPackageManager", () => {
     const p = planPackageManager(["pnpm-lock.yaml"], "pnpm@11.21.0");
     expect(p.manager).toBe("pnpm");
     expect(p.lockfile).toBe("pnpm-lock.yaml");
-    expect(p.install).toEqual(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"]);
+    expect(p.install).toEqual(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"]);
   });
   it("uses npm ci --ignore-scripts for package-lock.json", () => {
     const p = planPackageManager(["package-lock.json"], undefined);
