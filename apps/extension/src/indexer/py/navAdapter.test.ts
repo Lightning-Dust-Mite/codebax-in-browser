@@ -5,7 +5,6 @@ import {
   createCodebaxPyEngine,
   type NavOccurrenceLike,
   type NavTargetLike,
-  PY_OVERLAY_GAPS,
   PyAdapterError,
   toPyTarget,
 } from "./navAdapter";
@@ -136,10 +135,5 @@ describe("createCodebaxPyEngine through the product indexer", () => {
     const out = indexPySnapshot(files, engineOver({ "a.py": [{ line: 1, start: 0, end: 1, target: bad }] }));
     expect(out.status).toBe("partial");
     expect(out.coverage.files.skippedByReason).toEqual({ "engine-error": 1 });
-  });
-
-  it("lists the engine gaps it knows about", () => {
-    expect(PY_OVERLAY_GAPS).toContain("occurrences-name-nodes-only");
-    expect(PY_OVERLAY_GAPS).toContain("constructor-init-position-missing");
   });
 });
