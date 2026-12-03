@@ -36,6 +36,11 @@ on:
         required: true
         default: "4000"
         type: string
+      labels_file:
+        description: "Optional probe label file corpus/probe/<name>.json (e.g. corpus/probe/labels-token-classes.json, 8 queries); empty = the heldout set of `language`"
+        required: false
+        default: ""
+        type: string
       allow_no_sandbox:
         description: "Allow Chrome without its sandbox when the userns restriction cannot be lifted"
         required: false
@@ -61,6 +66,7 @@ jobs:
       MAX_PACKETS: ${{ inputs.max_packets }}
       MAX_QUERIES: ${{ inputs.max_queries }}
       DELAY_MS: ${{ inputs.delay_ms }}
+      LABELS_FILE: ${{ inputs.labels_file }}
     steps:
       - name: Validate inputs
         run: |
@@ -70,6 +76,10 @@ jobs:
           [ "$DELAY_MS" -ge 3000 ] || { echo "::error::DELAY_MS must be at least 3000 (polite pacing)"; exit 1; }
           [ "$MAX_QUERIES" -le 6000 ] || { echo "::error::MAX_QUERIES is capped at 6000 per run"; exit 1; }
           case "$LANGUAGE" in Python|TypeScript) ;; *) echo "::error::bad language"; exit 1;; esac
+          if [ -n "$LABELS_FILE" ]; then
+            [[ "$LABELS_FILE" =~ ^corpus/probe/[A-Za-z0-9._-]+\.json$ && "$LABELS_FILE" != *..* ]] || { echo "::error::labels_file must be corpus/probe/<name>.json"; exit 1; }
+            [ "$MAX_QUERIES" -le 16 ] || { echo "::error::a probe label file is capped at 16 queries"; exit 1; }
+          fi
           echo "OUT_DIR=$RUNNER_TEMP/native-panel-out" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -114,9 +124,9 @@ jobs:
 
       - name: Collect native panel text (public github.com, no login)
         env:
-          LABELS: corpus/heldout/labels-${{ inputs.language }}.json
           DEADLINE_MS: "5100000"
-        run: node tools/panel-driver/run.mjs
+        run: |
+          LABELS="${LABELS_FILE:-corpus/heldout/labels-$LANGUAGE.json}" node tools/panel-driver/run.mjs
 
       - name: Convert to scorer results and coverage (not a verdict)
         run: |

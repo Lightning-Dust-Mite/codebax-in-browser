@@ -34,6 +34,63 @@ class ParseRealPanels(unittest.TestCase):
         self.assertEqual(p.references[0].text, "from .base import Signal")
 
 
+# Panel texts recorded verbatim by native-panel run 47158233326 (public github.com, pinned SHAs, no login). GitHub writes the
+# header as "<N> ReferencesSearch", but "1 ReferenceSearch" (singular, no space before "Search") when there is exactly one.
+SINGULAR_REFS_PANEL = (
+    "All symbols\nconstant\n\u200eGuard.NO_INTERPRETER\u200e\nDefinitionSearch\n\u200eIn this file\u200e\n283\n"
+    "    NO_INTERPRETER = (\n1 ReferenceSearch\n\u200eIn this file\u200e\n336\n"
+    "        **dict.fromkeys(INTERPRETER_NAMES, NO_INTERPRETER),\nSearch for this symbol"
+)
+USE_SITE_PANEL = (
+    "All symbols\n\u200eNO_INTERPRETER\u200e\n2 ReferencesSearch\n\u200eIn this file\u200e\n283\n"
+    "    NO_INTERPRETER = (\n336\n        **dict.fromkeys(INTERPRETER_NAMES, NO_INTERPRETER),\nSearch for this symbol"
+)
+OUTLINE_PANEL = (
+    "Symbols\n\nFind definitions and references for functions and other symbols in this file "
+    "by clicking a symbol below or in the code.\n\nfunc\ntstore"
+)
+H = "plugins/claude-security/hooks/hooks.py"
+
+
+class SingularReference(unittest.TestCase):
+    def test_singular_header_is_a_reference_section(self):
+        p = parse_panel(SINGULAR_REFS_PANEL)
+        self.assertEqual((p.kind, p.symbol, p.reference_count), ("constant", "Guard.NO_INTERPRETER", 1))
+        self.assertEqual([(e.line, e.text) for e in p.definitions], [(283, "    NO_INTERPRETER = (")])
+        self.assertEqual([e.line for e in p.references], [336])
+
+    def test_singular_references_are_name_based_predictions(self):
+        p = parse_panel(SINGULAR_REFS_PANEL)
+        self.assertEqual(references_pred(p, H), [f"{H}:336:43"])
+        # the definition line ends with "(": the name is on it once, so the definition is answerable too
+        self.assertEqual(definition_pred(p, H), f"{H}:283:4")
+
+    def test_plural_header_without_definition_still_parses(self):
+        p = parse_panel(USE_SITE_PANEL)
+        self.assertEqual(p.definitions, [])
+        self.assertIsNone(p.kind)
+        self.assertEqual((p.reference_count, [e.line for e in p.references]), (2, [283, 336]))
+        self.assertIsNone(definition_pred(p, H))
+
+    def test_declared_count_must_match_for_singular_header_too(self):
+        text = SINGULAR_REFS_PANEL.replace("1 ReferenceSearch", "2 ReferenceSearch")
+        with self.assertRaises(ValueError):
+            parse_panel(text)
+
+    def test_source_lines_mentioning_a_reference_header_do_not_start_a_section(self):
+        text = (
+            "All symbols\nconstant\n\u200eX\u200e\nDefinitionSearch\n\u200eIn this file\u200e\n3\n"
+            "    msg = '1 Reference'  # 1 ReferenceSearch\n4\n    see 1 ReferenceSearch here\nSearch for this symbol"
+        )
+        p = parse_panel(text)
+        self.assertIsNone(p.reference_count)
+        self.assertEqual([e.line for e in p.definitions], [3, 4])
+
+    def test_outline_panel_is_not_a_symbols_panel(self):
+        with self.assertRaises(ValueError):
+            parse_panel(OUTLINE_PANEL)
+
+
 class Predictions(unittest.TestCase):
     def test_definition_column_is_zero_based_code_point(self):
         p = parse_panel(real("py.self_connect"))
