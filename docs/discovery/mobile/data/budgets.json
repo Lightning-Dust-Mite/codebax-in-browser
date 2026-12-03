@@ -41,7 +41,7 @@
         "macos_safari": ["Activity Monitor / vmmap / footprint (DOC_UNVERIFIED) on Safari + WebContent + extension processes"],
         "chromium_desktop": ["process-tree private footprint (macOS footprint/vmmap, Linux smaps Pss); the repo's earlier numbers are coarse RSS (limit stated in RESULTS.md)"]
       },
-      "pass_rule": "difference of medians over >= 5 interleaved pairs with both its range and the A/A noise reported; PASS only if the upper end of the difference interval <= 15 MiB on REAL_DEVICE; otherwise FAIL if lower end > 15 MiB; else NOT_VERIFIED",
+      "pass_rule": "paired differences over interleaved pairs (>= 5 is a minimum that gives a very weak interval; calibration must raise n), interval by exact sign-test bound on the median difference or Hodges-Lehmann with bootstrap over pairs (method fixed before the first B run), reported with the A/A noise; PASS only if the upper end of the difference interval <= 15 MiB on REAL_DEVICE; otherwise FAIL if lower end > 15 MiB; else NOT_VERIFIED",
       "checkable_in_ci_today": false,
       "checkable_where": "REAL_DEVICE only for a verdict; DESKTOP_PROXY gives relative evidence"
     },

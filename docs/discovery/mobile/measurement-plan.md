@@ -47,7 +47,7 @@ Each is reported separately with its own n and never summed into another.
 | B4 | idle network polling 0 | zero-event |
 | B5 | warm definition P95 <= 100 ms | latency |
 | B6 | warm references first page P95 <= 150 ms | latency |
-| B7 | interaction acknowledgement <= 100 ms | latency |
+| B7 | interaction acknowledgement P95 <= 100 ms | latency |
 | B8 | indexing-induced main-thread long tasks >= 50 ms: 0 | zero-event |
 | B9 | duplicate same-snapshot indexing jobs: 0 | zero-event (logic) |
 | B10 | no persistent heavy background analyzer | state + footprint |
@@ -72,7 +72,7 @@ No battery or thermal budget is set: battery is derived from B3, B4, wakeups and
 - `dumpsys netstats detail`: per-UID rx/tx with `set=DEFAULT` foreground vs `BACKGROUND` (documented). The extension shares Firefox's UID, so only a differential separates it.
 - Perfetto battery counters: capacity %, charge uAh, instantaneous current uA, optional voltage; Android 10+ and hardware-dependent resolution; USB charging distorts lab measurements (documented). Perfetto CPU/sched tracing and Android power rails: the power-rails page returned 404; DOC_UNVERIFIED.
 - Firefox Profiler for Android: the official pages fetched returned no usable content; DOC_UNVERIFIED.
-- Thermal: `PowerManager.getCurrentThermalStatus()` (levels NONE ... SHUTDOWN), `getThermalHeadroom()` (Android 11+, not more than once per 10 s; NaN means unsupported; some devices report NONE regardless) (documented). `adb shell dumpsys thermalservice`: DOC_UNVERIFIED.
+- Thermal: `PowerManager.getCurrentThermalStatus()` (levels NONE ... SHUTDOWN), `getThermalHeadroom()` (Android 11+, not more than once per 10 s; NaN means unsupported OR called more than once per 10 s; some devices report NONE regardless) (documented). `adb shell dumpsys thermalservice`: DOC_UNVERIFIED.
 
 ### macOS Safari (DESKTOP_PROXY)
 - Web Inspector Timelines as above; Activity Monitor/`vmmap`/`footprint`/Time Profiler for process attribution (DOC_UNVERIFIED). Currently NOT_RUN: Safari 26.6.1 is installed, Xcode is not. Useful to validate the harness and to test offscreen/Worker/WASM/IndexedDB in the Safari engine before a phone is involved.
@@ -100,7 +100,7 @@ Reused repo conventions: nearest-rank percentile `ceil(p/100 * n)`; P99 only whe
 |---|---|---|---|
 | Latency (B5-B7) | `PASS_BOUNDED`: n >= 59 independent samples and max <= budget (the sample maximum bounds the true P95 at 95% confidence since 1 - 0.95^59 = 0.951) on REAL_DEVICE and floor rule met | P95 of a valid sample > budget | 30 <= n < 59 with P95 <= budget is `PASS_POINT_ESTIMATE`, reported NOT_VERIFIED for the criterion; n < 30 NOT_VERIFIED |
 | Zero-event (B4, B8, B9) | 0 events in all N independent trials, reported with the rule-of-three bound about 3/N (95%) | any event | unsupported measurement API or N too small: NOT_VERIFIED, never PASS |
-| Differential (B1, B3) | upper end of the paired-difference interval <= budget (B1) / interval inside +/- delta (B3), delta set before the first B run from A/A noise | lower end > budget (B1) | interval straddles: NOT_VERIFIED |
+| Differential (B1, B3) | upper end of the paired-difference interval (method: exact sign-test confidence bound on the median of paired differences, or Hodges-Lehmann estimate with a bootstrap-over-pairs interval; fixed before the first B run) <= budget (B1) / interval inside +/- delta (B3), delta set before the first B run from A/A noise | lower end > budget (B1) | interval straddles: NOT_VERIFIED |
 | Bytes (B2) | deterministic <= budget | > budget | n/a |
 | State (B10) | context absent and footprint within A/A noise of baseline by +30 s in every cycle | present or footprint above noise at +30 s | killed-by-OS is recorded as its own outcome, not PASS |
 
@@ -156,7 +156,7 @@ Ask nothing to be bought. The owner records, in a table appended to this file by
 C0 Inventory (section 11) and answers to OQ-2, OQ-4.
 C1 Harness self-test on `DESKTOP_PROXY` (Chromium and Safari/Firefox desktop once installed): null workload, stats unit tests reuse `stats.mjs`, validity flags, thermal logger, process-list recorder. Nothing here is mobile evidence.
 C2 Instrument validation on each REAL_DEVICE: confirm each tool actually reports (feature detection table filled: longtask, event timing, memory API, thermal API, counters), record granularity, with extension disabled.
-C3 A/A noise runs (section 6): latency, memory, CPU; set delta for B3; apply the 50% rule; mark non-verifiable budgets.
+C3 A/A noise runs (section 6). With 5 pairs an exact sign-test interval is very weak (the 95% two-sided interval from 5 pairs spans the full range of the differences), so calibration must raise n, typically to >= 10 to 20 pairs, until the interval is narrower than the budget margin: latency, memory, CPU; set delta for B3; apply the 50% rule; mark non-verifiable budgets.
 C4 Functional smoke on device: can the product run (offscreen/worker/WASM/IndexedDB, CIB-61/62 UNKNOWNs). If not, B-budgets needing it are `BLOCKED` with the cause.
 C5 Budget runs in the order B2 (CI), B4, B9, B10, B1, B3, B5-B7, B8; each result carries label, n, floor, verdict.
 C6 Recalibrate: budgets whose floor or observed distribution show the candidate was unrealistic are proposed KEEP/SIMPLIFY/DEFER (per the standing contract), never silently edited.
@@ -171,7 +171,7 @@ C6 Recalibrate: budgets whose floor or observed distribution show the candidate 
 | B9 | no component to test on main yet; a deterministic dedupe unit test is possible later (logic, not performance) | restart/kill scenarios on REAL_DEVICE |
 | B1, B3, B5, B6, B7, B8 | not checkable | REAL_DEVICE only |
 
-I did not run the build or CI in this task (docs only); the CI description is from reading `ci.yml`, `size-gate.ts` and `check-built.ts` on `origin/main` (ac6fa05). Current actual gzip sizes on main are NOT_VERIFIED here. RESULTS.md recorded a 137,979 B gz content chunk with React in an early prototype, which predates the present architecture.
+I did not run the build or CI in this task (docs only); the CI description is from reading `ci.yml`, `size-gate.ts` and `check-built.ts` on `origin/main` at ac6fa05 and re-checked on 02db2ee (2026-12-03): the gate files `apps/extension/src/gates`, `apps/extension/scripts` and `.github` are unchanged between the two. Current actual gzip sizes on main are NOT_VERIFIED here. RESULTS.md recorded a 137,979 B gz content chunk with React in an early prototype, which predates the present architecture.
 
 ## 14. NOT_VERIFIED
 
