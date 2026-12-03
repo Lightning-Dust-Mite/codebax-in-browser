@@ -616,7 +616,9 @@ Each task is one PR-sized unit. IDs `T*` are proposals, not Jira keys; none was 
 
 ---
 
-## 11. Open questions for the founder
+## 11. Open questions for the founder (resolved by packet B, 2026-12-03)
+
+Resolutions are in the table after this one (source: `../FOUNDER-DECISIONS-2026-12-03b.md` B7). The questions and recommendations below are kept as asked.
 
 | ID | Question | Recommendation |
 |---|---|---|
@@ -629,6 +631,20 @@ Each task is one PR-sized unit. IDs `T*` are proposals, not Jira keys; none was 
 | Q-7 | Is the first mobile claim to be "Firefox Android and desktop Safari only" or does it include iPhone-class RAM (OQ-8)? Decides which device rows can ever be run | Founder decision; the spec is browser-neutral |
 | Q-8 | Persist Navigate mode across pages? Needs the `storage` permission (not authorized) | No in MVP1.2 |
 | Q-9 | **Authorize a true lazy-delivery mechanism?** Today the lazy bytes are inline and counted by the 5 KiB content gate (section 6, FP-1). Truly deferred bytes need `web_accessible_resources` + dynamic URL, or `scripting`, both forbidden by the manifest lint and **NOT authorized** (founder row 2). Without it, the whole interaction and sheet code must fit under the 5 KiB gz content gate or the work is BLOCKED | Decide before T8 starts; recommended: authorize the narrowest mechanism after a security review, or accept that MVP1.2 ships only what fits 5 KiB gz |
+
+Resolutions (founder packet B, 2026-12-03, B7; other sections of this spec still say "needs founder confirmation" or "NOT authorized" for these items and are superseded by this table where they conflict):
+
+| ID | Resolution | Status |
+|---|---|---|
+| Q-1 | 20 references per page; line context on demand (measured separately). | Decided |
+| Q-2 | One "Find Usages" action; "References" is an equivalent semantic action, not a duplicate row. | Decided |
+| Q-3 | `axe-core` approved as a dev-only accessibility test dependency, subject to licence and vulnerability checks. | Decided; dependency not yet added (NOT_RUN) |
+| Q-4 | Proposed keyboard, pointer and touch gestures approved as experimental candidates; adjusted autonomously. | Decided; conflicts remain NOT_VERIFIED |
+| Q-5 | Keep same-file scroll-in-place initially; evaluate history and shareable anchors by UX testing; reversible behaviour chosen autonomously. | Decided |
+| Q-6 | Prefer standard browser theme and accessibility APIs; no unnecessary GitHub page data access. | Decided |
+| Q-7 | Research all intended mobile platforms; no unsupported compatibility claims (see also OQ-8 in `measurement-plan.md`). | Decided |
+| Q-8 | Navigate Mode is not persisted initially; no extra storage permissions. | Decided |
+| Q-9 | True lazy byte delivery approved under the conditions of B2 (packaged chunks, narrow `web_accessible_resources` allowlist, `use_dynamic_url` where supported, no `scripting`, threat-model review and the listed tests). The mechanism is not implemented; the T5-T15 precondition is lifted only when it is implemented and verified. | Approved with conditions; implementation NOT_RUN |
 
 ## 12. NOT_VERIFIED summary
 

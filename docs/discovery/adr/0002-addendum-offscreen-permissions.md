@@ -22,3 +22,6 @@ Snapshot download, tar extraction, size limits, cancellation, SHA/identity verif
 - CSP lint under the real MV3 CSP (`script-src 'self'`, wasm-unsafe-eval needs); only a static inline-script check exists.
 - Network-capture evidence that the analyzer worker/offscreen document issue no requests (design: Chromium with CDP `Network` capture, expected requests limited to the SW's codeload fetch; to be built with the download ticket).
 - That WXT emits no `web_accessible_resources` for the offscreen page in every build mode (checked by the manifest lint on each build; `wxt dev` not exercised).
+
+## Reference: lazy byte delivery decision (founder packet B, 2026-12-03)
+True lazy byte delivery is approved with conditions (`../FOUNDER-DECISIONS-2026-12-03b.md` B2): packaged chunks, a narrowly scoped `web_accessible_resources` allowlist, `use_dynamic_url` where supported, supported GitHub origins only, no `scripting` permission without further founder authorization. This addendum's manifest gate is unchanged; the allowlist is not yet authorized in `lintManifest` and the mechanism is not implemented (NOT_RUN).
