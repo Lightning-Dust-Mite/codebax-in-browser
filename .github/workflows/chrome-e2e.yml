@@ -167,6 +167,16 @@ jobs:
               echo
               jq -r '.assertions[] | "- " + .result + " `" + .id + "`"' "$OUT_DIR/report.json"
               echo
+              if jq -e '.egress' "$OUT_DIR/report.json" >/dev/null; then
+                echo "### Worker egress probes (CIB-29): observed behaviour, not a containment claim"
+                jq -r '"Chrome: " + (.egress.chromeProduct // "unknown") + "  |  status: **" + .egress.status + "**"' "$OUT_DIR/report.json"
+                jq -r '.egress.statement' "$OUT_DIR/report.json"
+                echo
+                echo "| probe | directive | server hits | CSP signals | verdict |"
+                echo "|---|---|---|---|---|"
+                jq -r '.egress.probes[] | "| " + .id + " | " + .directive + " | " + (.serverHits|tostring) + " | " + (.cspSignalCount|tostring) + " | " + .verdict + " |"' "$OUT_DIR/report.json"
+                echo
+              fi
               echo "Hosted numbers are informational only: not acceptance evidence for the 30 MiB budget or Mac performance."
             } >> "$GITHUB_STEP_SUMMARY"
           else
