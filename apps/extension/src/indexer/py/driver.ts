@@ -7,14 +7,16 @@
 //  - a snapshot with no `.py`/`.pyi` file is also `files-unavailable`: the wire refuses a `complete` verdict that indexed nothing, and
 //    an empty success could read as "no definitions";
 //  - only `.py` and `.pyi` files are sent to the worker;
-//  - one job in flight (a second `analyze` is `busy`); `cancel(id)` terminates the worker through the runner and the verdict is
+//  - one job in flight (a second `analyze` is `busy`, answered before its request is validated or any of its bytes are copied); `cancel(id)` terminates the worker through the runner and the verdict is
 //    `cancelled` (the runner settles inside `cancel`), with nothing published for that job;
 //  - a deadline (`timeoutMs`, injected timers) terminates the worker and answers `analyzer-error`, never a hang; an invalid
 //    `timeoutMs` makes every job `analyzer-error` (fail closed) instead of throwing; `analyze` never throws;
 //  - the worker is untrusted: the runner validates the reply shape and LIMITS; this driver also cross-checks the reply against what it
 //    sent. Every file sent is accounted for (`indexed + skipped === sent`), the shard count equals `indexed`, a `complete` reply
 //    skipped nothing, every shard decodes under its own path, and every path a shard names is a file that was sent. Any mismatch is
-//    `analyzer-error` and nothing is published (a reply that fails this must never reach the shard cache).
+//    `analyzer-error` and nothing is published (a reply that fails this must never reach the shard cache). This is deliberate for an
+//    aborted partial reply too: if the worker's indexer aborted, `indexed + skipped < sent` (the unvisited files are not counted) and the
+//    job is `analyzer-error`, never a partial verdict that could be cached.
 // OWNERSHIP: the runner TRANSFERS the buffers of the files it is given (workerRunner.ts), which detaches every view over them. A Python
 // view that owns its whole buffer exclusively (offset 0, full length, no non-Python view of the same buffer) is transferred as is, so the
 // caller's view is detached after `analyze`; any other Python view is COPIED first, so views over a shared buffer (for example the
@@ -138,12 +140,14 @@ const failed: PyAnalyzeVerdict = { status: "unavailable", reason: "analyzer-erro
 export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
   const runner: PyWorkerRunner = createPyWorkerRunner({ createWorker: opts.createWorker });
   const timers = opts.timers ?? defaultTimers;
+  let inFlight = false;
   const timeoutOk = Number.isSafeInteger(opts.timeoutMs) && opts.timeoutMs > 0 && opts.timeoutMs <= MAX_TIMER_MS;
 
   async function analyze(id: string, request: PyAnalyzeRequest, signal?: AbortSignal): Promise<PyAnalyzeVerdict> {
     try {
       if (!timeoutOk) return failed;
       if (!LIMITS.idPattern.test(id)) return { status: "unavailable", reason: "files-unavailable" };
+      if (inFlight) return { status: "unavailable", reason: "busy" }; // before any copy or validation of this request
       const sent = pythonInput(request);
       if (sent === null) return { status: "unavailable", reason: "files-unavailable" };
       let timedOut = false;
@@ -155,9 +159,11 @@ export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
         runner.cancel(id);
       }, opts.timeoutMs);
       let outcome: Awaited<ReturnType<PyWorkerRunner["run"]>>;
+      inFlight = true;
       try {
         outcome = await runner.run({ id, files: sent }, signal);
       } finally {
+        inFlight = false;
         settled = true;
         try {
           timers.clear(handle);
