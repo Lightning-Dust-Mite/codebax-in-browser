@@ -41,6 +41,8 @@ export function evaluateSize(
   return { ok: errors.length === 0, totalGz: total, lines, errors };
 }
 
+// NOTE: this chunk gate is vacuous until delivery is truly lazy: lazy.js is never loaded, the shipped bytes are inside content.js
+// (already gated at 5 KiB). It only keeps the separately built artifact present and small.
 export const LAZY_CHUNK_FILE = "lazy.js";
 export const CHUNK_BUDGET_GZ_BYTES = 50 * 1024;
 

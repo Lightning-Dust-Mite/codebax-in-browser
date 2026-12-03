@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { lintChunk } from "./manifest-lint.ts";
+import { lintChunk, lintManifest } from "./manifest-lint.ts";
 import { CHUNK_BUDGET_GZ_BYTES, evaluateChunkSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
 describe("evaluateChunkSize", () => {
@@ -37,5 +40,25 @@ describe("lintChunk", () => {
     ["XMLHttpRequest", "new XMLHttpRequest()", "network"],
   ])("rejects %s", (_n, src, fragment) => {
     expect(lintChunk(src).join()).toContain(fragment);
+  });
+});
+
+describe("lazy.js is not exposed", () => {
+  it("manifest lint rejects web_accessible_resources, so lazy.js cannot be web accessible", () => {
+    const m = {
+      manifest_version: 3,
+      permissions: [],
+      content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
+      web_accessible_resources: [{ resources: [LAZY_CHUNK_FILE], matches: ["https://github.com/*"] }],
+    };
+    const bundle = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';
+    expect(lintManifest(m, () => bundle).join()).toContain("web_accessible_resources");
+  });
+  it("the built manifest does not declare lazy.js (checked when a build exists)", () => {
+    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.output/chrome-mv3/manifest.json");
+    if (!fs.existsSync(file)) return;
+    const text = fs.readFileSync(file, "utf8");
+    expect(text).not.toContain(LAZY_CHUNK_FILE);
+    expect(text).not.toContain("web_accessible_resources");
   });
 });
