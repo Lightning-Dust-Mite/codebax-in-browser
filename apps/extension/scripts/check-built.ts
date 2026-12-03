@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { lintChunk, lintManifest } from "../src/gates/manifest-lint.ts";
+import { lintChunk, lintManifest, lintOffscreenDocument } from "../src/gates/manifest-lint.ts";
 import { evaluateChunkSize, evaluateSize, LAZY_CHUNK_FILE } from "../src/gates/size-gate.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -12,6 +12,16 @@ const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest
 const lintErrors = lintManifest(manifest, (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"));
 for (const e of lintErrors) console.error(`manifest lint: ${e}`);
 if (lintErrors.length === 0) console.log("manifest lint: ok");
+
+// The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
+const offscreenFile = path.join(outDir, "offscreen.html");
+const offscreenErrors = fs.existsSync(offscreenFile)
+  ? lintOffscreenDocument(fs.readFileSync(offscreenFile, "utf8"), (rel) =>
+      fs.readFileSync(path.join(outDir, rel), "utf8"),
+    )
+  : ["offscreen.html is missing from the build"];
+for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
+if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 
 const size = evaluateSize(manifest, (rel) => {
   const file = path.join(outDir, rel);
@@ -35,4 +45,5 @@ for (const l of chunk.lines) console.log(`size gate: ${l}`);
 for (const e of chunk.errors) console.error(`size gate: ${e}`);
 if (chunk.ok) console.log(`size gate: bootstrap + lazy chunk ok (${chunk.totalGz} B)`);
 
-process.exitCode = lintErrors.length === 0 && chunkLint.length === 0 && size.ok && chunk.ok ? 0 : 1;
+process.exitCode =
+  lintErrors.length === 0 && offscreenErrors.length === 0 && chunkLint.length === 0 && size.ok && chunk.ok ? 0 : 1;

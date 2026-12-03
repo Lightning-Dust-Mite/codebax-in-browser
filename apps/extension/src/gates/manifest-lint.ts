@@ -119,3 +119,48 @@ export function lintChunk(src: string): string[] {
     errors.push("lazy chunk must not make network requests or post messages (no transport yet)");
   return errors;
 }
+
+/**
+ * Offscreen document bundle lint (ADR-0002/0006, CIB-32): the analyzer host has no network access. Any network API name, remote
+ * importScripts/import(), or a non-literal importScripts argument is an error. Conservative substring/regex lint, not a security
+ * control: obfuscated access (globalThis["fe"+"tch"]) is not detected; the real control is the absence of host permissions for the
+ * analyzer plus the network-capture evidence tracked as NOT_VERIFIED in docs/discovery/adr/0002-addendum-offscreen-permissions.md.
+ */
+export function lintOffscreen(src: string): string[] {
+  const errors = [...bundleResidue(src)];
+  for (const api of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"])
+    if (new RegExp(`\\b${api}\\b`).test(src))
+      errors.push(`offscreen bundle must not reference ${api} (no network access)`);
+  if (/\bimportScripts\s*\(\s*(?:["'`]\s*(?:https?:)?\/\/|[^"'`\s)])/.test(src))
+    errors.push("offscreen bundle must not call importScripts with a remote or non-literal URL");
+  if (/\bimport\s*\(\s*["'`]\s*(?:https?:)?\/\//.test(src))
+    errors.push("offscreen bundle must not import() a remote URL");
+  if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push("offscreen bundle must not use eval/new Function");
+  return errors;
+}
+
+/** Script sources referenced by the offscreen HTML document (`<script src=...>`), as published paths relative to the document. */
+export function offscreenScriptSrcs(html: string): string[] {
+  return [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] ?? "");
+}
+
+/** Lint the built offscreen document: it must exist, load only local scripts, carry no inline script, and each script must pass. */
+export function lintOffscreenDocument(html: string, readBundle: (rel: string) => string): string[] {
+  const errors: string[] = [];
+  const srcs = offscreenScriptSrcs(html);
+  if (srcs.length === 0) errors.push("offscreen document references no script");
+  if (/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html))
+    errors.push("offscreen document must not contain an inline script (MV3 CSP)");
+  for (const src of srcs) {
+    if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(src)) {
+      errors.push(`offscreen document must not load a remote script: ${src}`);
+      continue;
+    }
+    try {
+      errors.push(...lintOffscreen(readBundle(src.replace(/^\//, ""))).map((e) => `${src}: ${e}`));
+    } catch (e) {
+      errors.push(`${src}: cannot read offscreen script (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  return errors;
+}
