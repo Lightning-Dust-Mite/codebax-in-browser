@@ -141,6 +141,8 @@ Invalid runs (hidden or unfocused page, thermal state not nominal at start, char
 Ask nothing to be bought. The owner records, in a table appended to this file by PR or in the ticket, for each device already owned and willing to be used: model and year, SoC if known, RAM, OS and version and whether it can update, browser (Safari / Firefox release channel), battery health %, storage free, a spare/test Apple ID or Android account, whether USB debugging or Web Inspector may be enabled, whether the device may be used for multi-hour battery or thermal runs, and whether it may be left unlocked on a stand. The harness records the same fields per run. Cover, in priority order, what exists: one low-RAM device (the most informative for B1/B10), one mid/high device, an iPhone, an iPad, an Android phone; absent classes stay `NOT_RUN` and are never filled in by emulation.
 
 ### Open question list (owner answers; nothing here authorizes spending)
+
+Resolved by founder packet B, 2026-12-03 (`../FOUNDER-DECISIONS-2026-12-03b.md` B6); the questions are kept as asked and the resolutions follow the list. Budget numbers in this plan are unchanged and no budget is weakened.
 - OQ-1 Does the founder want a battery or thermal acceptance number, or only B3/B4 and "no sustained thermal escalation during indexing"?
 - OQ-2 Which iPhone/iPad and which Android phone/tablet does the owner already have, with OS versions and RAM?
 - OQ-3 Does the 30 KiB initial-content budget cover the bootstrap only (the 5 KiB gate already enforces it) or bootstrap + lazy chunk (the gate is 50 KiB and vacuous today)?
@@ -150,6 +152,17 @@ Ask nothing to be bought. The owner records, in a table appended to this file by
 - OQ-7 Does B1 15 MiB replace the founder's provisional 30 MiB idle figure for mobile, or remain the stretch?
 - OQ-8 Is a mobile-supported claim wanted for iPhone-class RAM at all, or is the first mobile claim "Firefox Android and desktop Safari only"?
 - OQ-9 Which LOC tiers are resource-safe on a phone (25k only?), and may a phone be left running a multi-hour run?
+
+Resolutions (B6):
+- OQ-1 Measure energy, wakeups, sustained CPU and thermal behaviour; no arbitrary battery percentage; no sustained thermal escalation during normal reading.
+- OQ-2 Inventory the authorized devices; no invented specifications; otherwise NOT_VERIFIED.
+- OQ-3 Bootstrap <= 5 KiB gz; mobile total initial JS target <= 30 KiB gz; deferred code measured separately.
+- OQ-4 Tooling approved (Xcode conditional per B3; Firefox, `web-ext`, `adb`, emulator per B4).
+- OQ-5 Free routes first; no paid membership.
+- OQ-6 First page = 20 positions plus grouping metadata; line context on demand, measured separately.
+- OQ-7 The <= 30 MiB incremental idle ceiling stays; <= 15 MiB on mobile (B1 here) is an optimisation objective until measurements justify making it mandatory.
+- OQ-8 iPhone, iPad and Android are all targets, subject to feasibility and real-device validation.
+- OQ-9 Device-aware repository size and resource tiers by measurement; bounded, interruptible experiments; no uncontrolled multi-hour workloads on the founder's personal phone.
 
 ## 12. Calibration plan (ordered; each step gated on the previous)
 
