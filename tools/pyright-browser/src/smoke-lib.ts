@@ -213,9 +213,33 @@ export function failedProbes(
   return failed;
 }
 
-/** Reads a JSON file only when it is at most `maxBytes` (checked by stat before any read). */
-export function readJsonCapped(file: string, maxBytes: number): unknown {
-  const size = fs.statSync(file).size;
-  if (size > maxBytes) throw new Error(`${path.basename(file)} is ${size} bytes, over the ${maxBytes} byte cap`);
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+/**
+ * Reads a JSON file that an UNTRUSTED process may have written. The file is opened without following a symlink (O_NOFOLLOW) and without
+ * blocking (a FIFO cannot hang the parent); everything is judged on the open descriptor (a regular file, one hard link, owned by
+ * `expectUid` when given, at most `maxBytes`), and the bytes are read from that descriptor, so nothing can be swapped in between. No message
+ * contains file content: a parse failure reports only the size.
+ */
+export function readJsonCapped(file: string, maxBytes: number, expectUid?: number): unknown {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (e) {
+    throw new Error(`${path.basename(file)} cannot be opened safely (${(e as NodeJS.ErrnoException).code ?? "error"})`);
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink !== 1) throw new Error(`${path.basename(file)} is not a plain single-link file`);
+    if (expectUid !== undefined && st.uid !== expectUid)
+      throw new Error(`${path.basename(file)} is not owned by the expected uid`);
+    if (st.size > maxBytes)
+      throw new Error(`${path.basename(file)} is ${st.size} bytes, over the ${maxBytes} byte cap`);
+    const text = fs.readFileSync(fd, "utf8");
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(`${path.basename(file)} (${st.size} bytes) is not valid JSON`);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
 }

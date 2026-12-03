@@ -134,6 +134,45 @@ describe("readJsonCapped", () => {
     expect(readJsonCapped(f, 100)).toEqual({ a: 1 });
     expect(() => readJsonCapped(f, 3)).toThrow(/over the 3 byte cap/);
   });
+  describe("a file written by an untrusted process", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-evil-"));
+    const SECRET = "TOPSECRET-do-not-leak";
+    const secret = path.join(dir, "secret.json");
+    fs.writeFileSync(secret, JSON.stringify({ leak: SECRET }));
+    const messageOf = (fn: () => unknown): string => {
+      try {
+        fn();
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return "NO THROW";
+    };
+    it("rejects a symlink and never reveals the content of its target", () => {
+      const link = path.join(dir, "link.json");
+      fs.symlinkSync(secret, link);
+      const m = messageOf(() => readJsonCapped(link, 1000));
+      expect(m).toMatch(/cannot be opened safely/);
+      expect(m).not.toContain(SECRET);
+    });
+    it("rejects a second hard link to a file (including to a file the parent owns)", () => {
+      const hard = path.join(dir, "hard.json");
+      fs.linkSync(secret, hard);
+      expect(messageOf(() => readJsonCapped(hard, 1000))).toMatch(/single-link/);
+    });
+    it("rejects a directory, and a file owned by an unexpected uid", () => {
+      expect(messageOf(() => readJsonCapped(dir, 1000))).toMatch(/not a plain|cannot be opened/);
+      const mine = path.join(dir, "mine.json");
+      fs.writeFileSync(mine, "{}");
+      expect(messageOf(() => readJsonCapped(mine, 1000, 65534))).toMatch(/not owned/);
+    });
+    it("does not echo malformed content in the parse error", () => {
+      const bad = path.join(dir, "bad.json");
+      fs.writeFileSync(bad, `{"x": ${SECRET}`);
+      const m = messageOf(() => readJsonCapped(bad, 1000));
+      expect(m).toMatch(/not valid JSON/);
+      expect(m).not.toContain(SECRET);
+    });
+  });
 });
 
 describe("parseSmokeArgs", () => {

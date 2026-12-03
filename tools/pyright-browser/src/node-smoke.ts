@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEHAVIOUR_REPO, behaviourOps, judgeBehaviour, type Out } from "./behaviour.ts";
-import { haveHostedTools, hostedWrap } from "./hosted-containment.ts";
+import { haveHostedTools, hostedWrap, NOBODY } from "./hosted-containment.ts";
 import {
   assembleResults,
   buildQueries,
@@ -98,8 +98,8 @@ async function main(): Promise<number> {
       bytes[n] = fs.readFileSync(path.join(bundle, n));
       hashes[n] = sha256(bytes[n]);
       const fromManifest = manifest.files.find((f) => f.path === `dist/codebax/${n}`)?.sha256;
-      // Sandbox mode: the pinned value gates the run. Hosted mode: the build job's own hash gates the run (the build is hash-verified
-      // twice there) and a difference from the pinned documentation value is reported and fails the job AFTER the evidence is written.
+      // Sandbox mode: the pinned value gates the run. Hosted mode: the build job's hash gates the run AND the pinned value is checked below,
+      // both BEFORE the bundle is spawned. The chain (build job hash, manifest, pin) is an integrity check between jobs, not a trust proof.
       const gate = hosted ? expectedHashes[n] : PINNED_SHA256[n];
       if (hashes[n] !== fromManifest || hashes[n] !== gate)
         throw new Error(
@@ -107,6 +107,10 @@ async function main(): Promise<number> {
         );
       if (hashes[n] !== PINNED_SHA256[n]) pinnedMismatch.push(n);
     }
+    if (pinnedMismatch.length > 0)
+      throw new Error(
+        `the built bundle differs from PINNED_SHA256 (${pinnedMismatch.join(", ")}): update the pin and the docs from this build; the bundle was NOT run`,
+      );
 
     // 2. temp work dir: the verified bytes, a snapshot of the fixture, the queries
     const work = tmp("codebax-smoke-");
@@ -267,9 +271,17 @@ async function main(): Promise<number> {
 
     // 6. collect (size-capped), assemble, score
     const resultFile = path.join(work, "child-result.json");
-    const childResult = fs.existsSync(resultFile)
-      ? (readJsonCapped(resultFile, MAX_RESULT_BYTES) as Record<string, unknown>)
-      : null;
+    // The work dir is writable by the untrusted child: never follow what it left there (symlink, hard link, FIFO) and never echo its content.
+    let childResult: Record<string, unknown> | null = null;
+    let childResultRejected: string | null = null;
+    try {
+      childResult = readJsonCapped(resultFile, MAX_RESULT_BYTES, hosted ? NOBODY : undefined) as Record<
+        string,
+        unknown
+      >;
+    } catch (e) {
+      childResultRejected = (e as Error).message.slice(0, 200);
+    }
     const answers = (childResult?.answers ?? {}) as Record<string, unknown>;
     const referenceAnswers = (childResult?.referenceAnswers ?? {}) as Record<string, string[] | null>;
     fs.writeFileSync(
@@ -301,6 +313,7 @@ async function main(): Promise<number> {
         error: run.error ? `${run.error.name}: ${run.error.message}` : null,
       },
       wallMs,
+      childResultRejected,
       childStdout: run.stdout.slice(0, 2000),
       childStderr: run.stderr.slice(0, 4000),
       child: childResult,
@@ -325,7 +338,6 @@ async function main(): Promise<number> {
         2,
       ),
     );
-    // A hosted run that differs from the documented pin still writes its evidence, then fails: the docs and PINNED_SHA256 must be updated.
     return run.status === 0 &&
       childResult &&
       childResult.negativeTestsPassed === true &&
@@ -336,8 +348,14 @@ async function main(): Promise<number> {
   } finally {
     server?.close();
     tcpServer?.close();
-    if (canary) fs.rmSync(canary, { force: true });
-    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+    // Cleanup must never hide the evidence already written: a nobody-owned leftover that cannot be removed is reported, not thrown.
+    for (const p of [...(canary ? [canary] : []), ...dirs]) {
+      try {
+        fs.rmSync(p, { recursive: true, force: true });
+      } catch (e) {
+        console.error(`cleanup of ${path.basename(p)} failed: ${(e as NodeJS.ErrnoException).code ?? "error"}`);
+      }
+    }
   }
 }
 
