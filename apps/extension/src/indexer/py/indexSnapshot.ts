@@ -6,10 +6,19 @@
 // in first-use order, so the same snapshot and engine give byte-identical shards. The driver is synchronous; cancellation is
 // checked before each file and inside `ctx.step`. Hard termination of a runaway engine call is the offscreen worker's job later.
 
-import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
+import {
+  encodeShard,
+  FLAG_ABSTAIN,
+  FLAG_EXTERNAL,
+  MAX_COLUMN,
+  MAX_LINE,
+  MAX_PATH_TABLE_BYTES,
+  MAX_PATHS,
+} from "../../defShard";
 import {
   type CancellationToken,
   DEFAULT_PY_LIMITS,
+  PY_ABSTAIN_REASONS,
   type PyAbstainReason,
   type PyAnalysisContext,
   PyCancelled,
@@ -42,8 +51,36 @@ type Counters = {
 
 type Row = { occ: PyOccurrence; target: PyPosition | null; flag: number; reason: PyAbstainReason | null };
 
-function validPos(p: PyPosition): boolean {
-  return Number.isInteger(p.line) && Number.isInteger(p.col) && p.line >= 1 && p.col >= 0;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isInt = (v: unknown, min: number, max: number): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+function validPos(p: unknown): p is PyPosition {
+  return isObject(p) && typeof p.path === "string" && isInt(p.line, 1, MAX_LINE) && isInt(p.col, 0, MAX_COLUMN);
+}
+
+const ABSTAIN_REASONS: ReadonlySet<unknown> = new Set(PY_ABSTAIN_REASONS);
+
+/** Shape-check one engine occurrence against the file text; the engine is untrusted. */
+function validOccurrence(o: unknown, lineLengths: readonly number[]): o is PyOccurrence {
+  if (!isObject(o) || !isObject(o.target)) return false;
+  if (!isInt(o.line, 1, MAX_LINE) || !isInt(o.start, 0, MAX_COLUMN) || !isInt(o.end, 1, MAX_COLUMN) || o.end <= o.start)
+    return false;
+  const len = lineLengths[o.line - 1];
+  if (len === undefined || o.end > len) return false; // beyond the file text
+  const t = o.target;
+  switch (t.kind) {
+    case "definition":
+      return validPos(t.at) && (t.multi === undefined || typeof t.multi === "boolean");
+    case "constructor":
+      return validPos(t.cls) && (t.init === undefined || validPos(t.init));
+    case "external":
+      return true;
+    case "abstain":
+      return ABSTAIN_REASONS.has(t.reason);
+    default:
+      return false;
+  }
 }
 
 /** Index every Python file (`.py`, `.pyi`) of the snapshot with the given engine. */
@@ -68,68 +105,85 @@ export function indexPySnapshot(
     c.skipped[r] = (c.skipped[r] ?? 0) + n;
   };
   let cancelled = false;
+  let aborted = false;
   let totalExhausted = false;
   let totalSteps = 0;
+  // A throwing cancellation token is an unexpected failure, not a cancel: stop and report `partial` with `aborted`.
   const isCancelled = (): boolean => {
-    if (options.cancel?.isCancellationRequested()) cancelled = true;
+    try {
+      if (options.cancel?.isCancellationRequested()) cancelled = true;
+    } catch {
+      aborted = true;
+    }
     return cancelled;
   };
   const shards = new Map<string, Uint8Array>();
 
-  for (const [i, path] of vfs.paths.entries()) {
-    if (isCancelled()) break;
-    if (totalExhausted) {
-      skip("not-analyzed", vfs.paths.length - i);
-      break;
-    }
-    const text = vfs.readText(path);
-    if (text === undefined) {
-      skip("not-utf8");
-      continue;
-    }
-    let fileSteps = 0;
-    let depth = 0;
-    const ctx: PyAnalysisContext = {
-      vfs,
-      step(n = 1) {
-        if (isCancelled()) throw new PyCancelled();
-        fileSteps += n;
-        totalSteps += n;
-        if (fileSteps > limits.maxStepsPerFile) throw new PyLimitError("step-budget");
-        if (totalSteps > limits.maxStepsTotal) throw new PyLimitError("total-step-budget");
-      },
-      enter() {
-        if (++depth > limits.maxDepth) throw new PyLimitError("depth-limit");
-      },
-      leave() {
-        depth--;
-      },
-    };
-    let found: readonly PyOccurrence[];
-    try {
-      found = engine.analyzeFile({ path, text }, ctx);
-    } catch (e) {
-      if (e instanceof PyCancelled) break;
-      if (e instanceof PyLimitError) {
-        if (e.reason === "total-step-budget") {
-          totalExhausted = true;
-          skip("step-budget");
-          continue;
-        }
-        skip(e.reason);
+  try {
+    for (const [i, path] of vfs.paths.entries()) {
+      if (isCancelled() || aborted) break;
+      if (totalExhausted) {
+        skip("not-analyzed", vfs.paths.length - i);
+        break;
+      }
+      const text = vfs.readText(path);
+      if (text === undefined) {
+        skip("not-utf8");
         continue;
       }
-      skip("engine-error");
-      continue;
+      let fileSteps = 0;
+      let depth = 0;
+      // Sticky: once a bound trips, the file is skipped even if the engine swallows the error and returns normally.
+      const trip: { reason: PyLimitError["reason"] | null } = { reason: null };
+      const fail = (r: PyLimitError["reason"]): PyLimitError => {
+        if (trip.reason === null || r === "total-step-budget") trip.reason = r;
+        return new PyLimitError(r);
+      };
+      const ctx: PyAnalysisContext = {
+        vfs,
+        step(n = 1) {
+          if (isCancelled() || aborted) throw new PyCancelled();
+          fileSteps += n;
+          totalSteps += n;
+          if (fileSteps > limits.maxStepsPerFile) throw fail("step-budget");
+          if (totalSteps > limits.maxStepsTotal) throw fail("total-step-budget");
+        },
+        enter() {
+          if (++depth > limits.maxDepth) throw fail("depth-limit");
+        },
+        leave() {
+          depth = Math.max(0, depth - 1);
+        },
+      };
+      let found: readonly PyOccurrence[];
+      try {
+        found = engine.analyzeFile({ path, text }, ctx);
+      } catch (e) {
+        if (e instanceof PyCancelled) break;
+        skip(trip.reason === null ? "engine-error" : trip.reason === "total-step-budget" ? "step-budget" : trip.reason);
+        if (trip.reason === "total-step-budget") totalExhausted = true;
+        continue;
+      }
+      if (trip.reason !== null) {
+        skip(trip.reason === "total-step-budget" ? "step-budget" : trip.reason);
+        if (trip.reason === "total-step-budget") totalExhausted = true;
+        continue;
+      }
+      if (text.length > 0 && fileSteps === 0) {
+        skip("contract-violation"); // an engine that never calls ctx.step cannot be bounded or cancelled
+        continue;
+      }
+      const bytes = writeShard(path, text, found, c, vfs, limits);
+      if (bytes !== null) shards.set(path, bytes);
     }
-    const bytes = writeShard(path, found, c, vfs);
-    if (bytes !== null) shards.set(path, bytes);
+  } catch {
+    aborted = true;
   }
   if (isCancelled()) cancelled = true;
 
   const skippedTotal = Object.values(c.skipped).reduce((a, b) => a + (b ?? 0), 0);
   const coverage: PyCoverage = {
-    engine: { id: engine.id, version: engine.version },
+    engine: { id: String(engine.id), version: String(engine.version) },
     files: { indexed: c.indexed, skipped: skippedTotal, skippedByReason: c.skipped, ignored: vfs.ignored },
     occurrences: {
       total: c.total,
@@ -140,16 +194,54 @@ export function indexPySnapshot(
       abstainedByReason: c.abstained,
       multiDeclaration: c.multi,
     },
-    limits: { filesDropped: vfs.filesDropped, totalStepsExhausted: totalExhausted, aborted: false },
+    limits: { filesDropped: vfs.filesDropped, totalStepsExhausted: totalExhausted, aborted },
     cancelled,
   };
-  if (cancelled) return { status: "cancelled", coverage };
-  return { status: skippedTotal === 0 ? "complete" : "partial", shards, coverage };
+  if (cancelled && !aborted) return { status: "cancelled", coverage };
+  return { status: skippedTotal === 0 && !aborted ? "complete" : "partial", shards, coverage };
 }
 
-/** Validate the engine's occurrences and encode them; null (and a counted skip) when the file cannot be written. */
-function writeShard(key: string, found: readonly PyOccurrence[], c: Counters, vfs: PySnapshotVfs): Uint8Array | null {
-  const sorted = [...found].sort((a, b) => a.line - b.line || a.start - b.start);
+/** Validate the engine's output and encode it. Fails closed: any throw or malformed shape is a counted `contract-violation`. */
+function writeShard(
+  key: string,
+  text: string,
+  found: unknown,
+  c: Counters,
+  vfs: PySnapshotVfs,
+  limits: PyLimits,
+): Uint8Array | null {
+  try {
+    return encodeFile(key, text, found, c, vfs, limits);
+  } catch {
+    c.skipped["contract-violation"] = (c.skipped["contract-violation"] ?? 0) + 1;
+    return null;
+  }
+}
+
+function encodeFile(
+  key: string,
+  text: string,
+  found: unknown,
+  c: Counters,
+  vfs: PySnapshotVfs,
+  limits: PyLimits,
+): Uint8Array | null {
+  const violation = (): null => {
+    c.skipped["contract-violation"] = (c.skipped["contract-violation"] ?? 0) + 1;
+    return null;
+  };
+  if (!Array.isArray(found)) return violation();
+  if (found.length > limits.maxOccurrencesPerFile) {
+    c.skipped["occurrence-limit"] = (c.skipped["occurrence-limit"] ?? 0) + 1;
+    return null;
+  }
+  const lineLengths = text.split("\n").map((l) => l.length);
+  const sorted: PyOccurrence[] = [];
+  for (const o of found as unknown[]) {
+    if (!validOccurrence(o, lineLengths)) return violation();
+    sorted.push(o);
+  }
+  sorted.sort((a, b) => a.line - b.line || a.start - b.start);
   const paths: string[] = [key];
   const pathIndex = new Map<string, number>([[key, 0]]);
   let pathBytes = encoder.encode(key).length;
@@ -157,31 +249,13 @@ function writeShard(key: string, found: readonly PyOccurrence[], c: Counters, vf
   let prevLine = 0;
   let prevEnd = 0;
   for (const occ of sorted) {
-    const ok =
-      Number.isInteger(occ.line) &&
-      Number.isInteger(occ.start) &&
-      Number.isInteger(occ.end) &&
-      occ.line >= 1 &&
-      occ.start >= 0 &&
-      occ.end > occ.start &&
-      !(occ.line === prevLine && occ.start < prevEnd);
-    if (!ok) {
-      c.skipped["contract-violation"] = (c.skipped["contract-violation"] ?? 0) + 1;
-      return null;
-    }
+    if (occ.line === prevLine && occ.start < prevEnd) return violation(); // overlap or duplicate
     prevLine = occ.line;
     prevEnd = occ.end;
     const t = occ.target;
-    let pos: PyPosition | null = null;
-    if (t.kind === "definition") pos = t.at;
-    else if (t.kind === "constructor") pos = t.cls;
-    if (pos !== null && !validPos(pos)) {
-      c.skipped["contract-violation"] = (c.skipped["contract-violation"] ?? 0) + 1;
-      return null;
-    }
     if (t.kind === "external") rows.push({ occ, target: null, flag: FLAG_EXTERNAL, reason: null });
     else if (t.kind === "abstain") rows.push({ occ, target: null, flag: FLAG_ABSTAIN, reason: t.reason });
-    else rows.push({ occ, target: pos, flag: 0, reason: null });
+    else rows.push({ occ, target: t.kind === "definition" ? t.at : t.cls, flag: 0, reason: null });
   }
 
   const occArr: number[] = [];
