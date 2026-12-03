@@ -1,3 +1,4 @@
+import { PY_WORKER_FILE } from "../indexer/py/pyWorkerFiles.ts";
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
 import { scanImports } from "./import-scan.ts";
 
@@ -344,7 +345,10 @@ export function offscreenHtmlProblems(html: string): string[] {
 /**
  * Every executable file of the build must be covered by exactly one lint: the offscreen document's scripts (AST lint), the declared
  * service worker, the declared content scripts, or the lazy chunk. A `.js/.mjs/.cjs` nothing declares (a shared chunk the offscreen
- * entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere. Other
+ * entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere. The Python
+ * worker adds exactly one covered name (ADR-0010): `pyWorker.js` (its own AST lint profile in check-built). The two `pyright/` engine
+ * files are deliberately NOT covered by name: nothing lints their content yet, so they stay uncovered (an error) until the engine and
+ * typeshed profiles and the lock check are wired in (a later change). Other
  * file types that can carry or load code are rejected unless declared: `.html/.htm/.xhtml` and `.svg` other than `offscreen.html`,
  * any `.wasm`, and any `.json` other than `manifest.json` (rules files, locale or data files with an executable purpose). Plain
  * assets (images, fonts, css) are not covered by this gate.
@@ -362,6 +366,7 @@ export function uncoveredScriptFiles(
     ...(typeof worker === "string" ? [worker] : []),
     ...contentScriptFiles(manifest, ["js"]),
     LAZY_CHUNK_WAR_RESOURCE,
+    PY_WORKER_FILE,
     "offscreen.html",
     "manifest.json",
   ]);
