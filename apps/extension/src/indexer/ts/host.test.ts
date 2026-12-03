@@ -169,4 +169,28 @@ describe("hostile patterns and inputs", () => {
     expect(v.compilerHost.getSourceFile("/deep.ts", ts.ScriptTarget.ES2022)).toBeUndefined();
     expect(v.refused().parseError.has("deep.ts")).toBe(true);
   });
+  it("charges glob work to the step budget: a long segment against a many-star pattern is refused, not evaluated", () => {
+    const long = `${"a".repeat(250)}.ts`;
+    const v = createSnapshotVfs(
+      snapshotOf(
+        Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`${long}${i}`.replace(".ts", `${i}.ts`), ""])),
+      ),
+      new Map(),
+    );
+    const pattern = `${"*a".repeat(60)}*b`;
+    const t = performance.now();
+    const out = v.parseHost.readDirectory("/", [".ts"], undefined, [pattern, pattern, pattern]);
+    expect(performance.now() - t).toBeLessThan(2000);
+    expect(out).toEqual([]);
+  });
+  it("polls the stop signal while evaluating patterns", () => {
+    let polls = 0;
+    const v = createSnapshotVfs(
+      snapshotOf(Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`d${i}/f.ts`, ""]))),
+      new Map(),
+      () => ++polls > 0,
+    );
+    expect(v.parseHost.readDirectory("/", [".ts"], undefined, ["**/*", "**/f.ts"])).toEqual([]);
+    expect(polls).toBeGreaterThan(0);
+  });
 });

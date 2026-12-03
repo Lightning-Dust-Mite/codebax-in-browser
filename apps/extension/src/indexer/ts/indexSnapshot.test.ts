@@ -1,9 +1,31 @@
-import { describe, expect, it } from "vitest";
+import type tsType from "typescript";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hitAt, shardOf } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs } from "./host";
 import { type IndexOptions, type IndexOutcome, indexSnapshot } from "./indexSnapshot";
 import { planProjects } from "./projects";
+
+type Hooks = {
+  createProgram:
+    | ((real: typeof tsType.createProgram, ...a: Parameters<typeof tsType.createProgram>) => tsType.Program)
+    | null;
+  parseConfigFileTextToJson: (() => never) | null;
+};
+// The compiler's exports are not configurable, so failures are injected through a module-level wrapper around two entry points.
+const hooks = vi.hoisted((): Hooks => ({ createProgram: null, parseConfigFileTextToJson: null }));
+vi.mock("typescript", async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof tsType }>();
+  const real = actual.default;
+  const wrapped = {
+    ...real,
+    createProgram: (...a: Parameters<typeof real.createProgram>) =>
+      hooks.createProgram ? hooks.createProgram(real.createProgram, ...a) : real.createProgram(...a),
+    parseConfigFileTextToJson: (...a: Parameters<typeof real.parseConfigFileTextToJson>) =>
+      hooks.parseConfigFileTextToJson ? hooks.parseConfigFileTextToJson() : real.parseConfigFileTextToJson(...a),
+  };
+  return { ...actual, default: wrapped };
+});
 
 const libFiles = loadLibFiles();
 const SMALL_LIB = ["lib.es5.d.ts"] as const;
@@ -325,6 +347,70 @@ describe("hostile inputs do not abort the job", () => {
       configsDropped: 0,
       programsDropped: 0,
       programsFailed: 0,
+      aborted: false,
     });
+  });
+});
+
+describe("failures inside the compiler", () => {
+  const files = snapshotOf({
+    "a.ts": "export const a = 1;\n",
+    "b.ts": "export const b = a;\ndeclare const a: number;\n",
+  });
+  const opts = { libFiles, inferredLib: SMALL_LIB } as const;
+  afterEach(() => {
+    hooks.createProgram = null;
+    hooks.parseConfigFileTextToJson = null;
+  });
+
+  it("counts a createProgram exception as a failed program and skips its files", () => {
+    hooks.createProgram = () => {
+      throw new RangeError("boom");
+    };
+    const out = indexSnapshot(files, opts);
+    expect(out.status).toBe("complete");
+    expect(out.coverage.limits.programsFailed).toBe(1);
+    expect(out.coverage.files.skippedByReason).toEqual({ "program-error": 2 });
+    expect(out.coverage.files.indexed).toBe(0);
+  });
+
+  it("treats a getTypeChecker exception like a program failure", () => {
+    hooks.createProgram = (real, ...args) => {
+      const program = real(...args);
+      program.getTypeChecker = () => {
+        throw new RangeError("checker");
+      };
+      return program;
+    };
+    const out = indexSnapshot(files, opts);
+    expect(out.coverage.limits.programsFailed).toBe(1);
+    expect(out.coverage.files.skippedByReason).toEqual({ "program-error": 2 });
+  });
+
+  it("skips only the file whose checker query throws", () => {
+    hooks.createProgram = (real, ...args) => {
+      const program = real(...args);
+      const checker = program.getTypeChecker();
+      const query = checker.getSymbolAtLocation.bind(checker);
+      checker.getSymbolAtLocation = (node) => {
+        if (node.getSourceFile().fileName === "/b.ts") throw new RangeError("deep");
+        return query(node);
+      };
+      program.getTypeChecker = () => checker;
+      return program;
+    };
+    const out = indexSnapshot(files, opts);
+    expect(out.status).toBe("complete");
+    expect(out.coverage.files.skippedByReason).toEqual({ "checker-error": 1 });
+    if (out.status === "complete") expect([...out.shards.keys()]).toEqual(["a.ts"]);
+  });
+
+  it("turns any other exception into a partial outcome instead of throwing", () => {
+    hooks.parseConfigFileTextToJson = () => {
+      throw new Error("unexpected");
+    };
+    const out = indexSnapshot(snapshotOf({ "tsconfig.json": "{}", "a.ts": "export {};\n" }), opts);
+    expect(out.status).toBe("partial");
+    expect(out.coverage.limits.aborted).toBe(true);
   });
 });
