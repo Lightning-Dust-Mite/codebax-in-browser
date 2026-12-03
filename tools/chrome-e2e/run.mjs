@@ -265,10 +265,28 @@ async function waitFor(what, fn, ms = 30_000) {
 }
 
 // ---- local fixture server ------------------------------------------------------------------------------------------------------
+// Per-path request counter (pathname only, query dropped): the ground truth for "did the worker's probe reach the server".
+const fixtureHits = new Map();
+const countHit = (url) => {
+  const p = new URL(url ?? "/", "http://fixture.invalid").pathname;
+  fixtureHits.set(p, (fixtureHits.get(p) ?? 0) + 1);
+};
 const server = http.createServer((req, res) => {
   fixtureLog.push({ t: now(), method: req.method, url: req.url, origin: req.headers.origin ?? null });
-  res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*", "cache-control": "no-store" });
-  res.end("fixture\n");
+  countHit(req.url);
+  const js = (req.url ?? "").split("?")[0].endsWith(".js");
+  res.writeHead(200, {
+    "content-type": js ? "application/javascript" : "text/plain",
+    "access-control-allow-origin": "*",
+    "cache-control": "no-store",
+  });
+  res.end(js ? "void 0;\n" : "fixture\n");
+});
+// A WebSocket handshake is an HTTP upgrade, which never reaches the request handler: count it here, then refuse it.
+server.on("upgrade", (req, socket) => {
+  fixtureLog.push({ t: now(), method: `${req.method} (upgrade)`, url: req.url, origin: req.headers.origin ?? null });
+  countHit(req.url);
+  socket.destroy();
 });
 
 // ---- main ----------------------------------------------------------------------------------------------------------------------
