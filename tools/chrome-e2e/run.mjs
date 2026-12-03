@@ -290,6 +290,7 @@ async function run() {
     extensionFileCount: hashes.lines.length,
   };
   fs.writeFileSync(path.join(OUT_DIR, "extension-files.sha256"), `${hashes.lines.join("\n")}\n`);
+  report.guard = report.provenance.guard ?? null;
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
   report.provenance.manifest = {
     name: manifest.name,

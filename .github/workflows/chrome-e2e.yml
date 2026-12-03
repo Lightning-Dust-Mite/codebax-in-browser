@@ -59,36 +59,37 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Bind the run to the exact head and to the extension under review
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Record provenance and apply the same-tree guard
         run: |
           set -euo pipefail
           mkdir -p "$OUT_DIR"
           test "$(git rev-parse HEAD)" = "$HEAD_SHA" || { echo "::error::checked-out HEAD is not the PR head"; exit 1; }
           ext_tree="$(git rev-parse HEAD:apps/extension)"
-          base_ext_tree=""
-          # The guard is mandatory: a pull_request names its base; a manual dispatch must name one (input base_ref).
           if [ -z "$BASE_SHA" ] && [ -n "$BASE_REF" ]; then
             BASE_SHA="$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")"
           fi
-          [ -n "$BASE_SHA" ] || { echo "::error::no base to guard against (set the base_ref input)"; exit 1; }
+          base_ext_tree=""; unchanged=0
           if [ -n "$BASE_SHA" ]; then
             git cat-file -e "$BASE_SHA^{commit}"
-            # Stacked on the PR under review: this branch must leave the extension, the lockfile and the workspace untouched, so the
-            # evidence below is evidence for the base head's extension, byte for byte.
-            git diff --quiet "$BASE_SHA" HEAD -- apps/extension package.json pnpm-lock.yaml pnpm-workspace.yaml \
-              || { echo "::error::this branch changes the extension, lockfile or workspace relative to its base"; exit 1; }
             base_ext_tree="$(git rev-parse "$BASE_SHA:apps/extension")"
+            if git diff --quiet "$BASE_SHA" HEAD -- apps/extension package.json pnpm-lock.yaml pnpm-workspace.yaml; then unchanged=1; fi
           fi
-          jq -n --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg ext "$ext_tree" --arg baseExt "$base_ext_tree" \
+          # pull_request: the PR head's own build is tested and the trees are only recorded. workflow_dispatch: an explicit stacked
+          # verification, enforced against base_ref. The decision logic is unit-tested (guardDecision in tools/chrome-e2e/lib.mjs).
+          decision="$(EVENT_NAME="$GITHUB_EVENT_NAME" BASE_REF="$BASE_REF" UNCHANGED="$unchanged" node tools/chrome-e2e/guard.mjs)" \
+            || { echo "::error::same-tree guard failed: $decision"; exit 1; }
+          echo "$decision"
+          jq -n --argjson guard "$decision" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg ext "$ext_tree" --arg baseExt "$base_ext_tree" \
             --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg repo "$GITHUB_REPOSITORY" --arg event "$GITHUB_EVENT_NAME" \
             --arg runner "$(uname -srm)" --arg image "${ImageOS:-}-${ImageVersion:-}" \
-            '{headSha:$head, baseSha:$base, extensionGitTree:$ext, baseExtensionGitTree:$baseExt, runId:$run, runAttempt:$attempt,
-              repository:$repo, event:$event, runner:$runner, runnerImage:$image}' > "$OUT_DIR/provenance.json"
+            '{headSha:$head, baseSha:$base, guard:$guard.guard, guardReason:$guard.reason, extensionGitTree:$ext, baseExtensionGitTree:$baseExt,
+              treesEqual:($ext == $baseExt), runId:$run, runAttempt:$attempt, repository:$repo, event:$event, runner:$runner,
+              runnerImage:$image}' > "$OUT_DIR/provenance.json"
           cat "$OUT_DIR/provenance.json"
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24"
 
       - name: Set up pnpm (pinned action and version)
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0

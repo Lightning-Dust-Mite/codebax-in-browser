@@ -106,3 +106,27 @@ export function tableOf(shards) {
       });
   return rows;
 }
+
+/**
+ * The same-tree guard. On a pull_request the run tests the PR head's OWN build, so a difference from the base is expected (any
+ * extension PR has one): the trees are only recorded ("recorded"). A manual dispatch is an explicit stacked verification of the branch
+ * named by `base_ref`, so there the extension, lockfile and workspace must equal the base's ("enforced"), and a missing base_ref fails.
+ * `unchanged` is true when `git diff --quiet <base> HEAD -- apps/extension package.json pnpm-lock.yaml pnpm-workspace.yaml` is clean.
+ */
+export function guardDecision({ event, baseRef, unchanged }) {
+  if (event !== "workflow_dispatch")
+    return {
+      guard: "recorded",
+      ok: true,
+      reason: "pull_request: head tree and base tree are recorded, a difference is not an error",
+    };
+  if (!baseRef)
+    return { guard: "enforced", ok: false, reason: "workflow_dispatch without base_ref: nothing to verify against" };
+  return unchanged
+    ? { guard: "enforced", ok: true, reason: `extension, lockfile and workspace equal those of ${baseRef}` }
+    : {
+        guard: "enforced",
+        ok: false,
+        reason: `this branch changes the extension, lockfile or workspace relative to ${baseRef}`,
+      };
+}
