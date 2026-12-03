@@ -179,4 +179,5 @@ jobs:
           name: chrome-e2e-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/chrome-e2e-out
           retention-days: 7
+          overwrite: true
           if-no-files-found: error
