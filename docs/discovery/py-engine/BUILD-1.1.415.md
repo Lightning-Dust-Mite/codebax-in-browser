@@ -68,7 +68,7 @@ CLI exits 1 unless its extension is allowed with `--allow-unscanned .map,...`. T
 
 Each finding carries file, character offset, line, rule, category, classification, justification, matched text and about 60 characters of context.
 The synchronous `XMLHttpRequest` filesystem and cancellation code that `EVALUATION.md` section 3 says must be replaced is expected to surface as
-`XMLHttpRequest` plus `sync-xhr-open` needs-replacement findings; that expectation was CONFIRMED for the filesystem by the first run (results below), and REFUTED for cancellation (SharedArrayBuffer and Atomics, not XHR).
+`XMLHttpRequest` plus `sync-xhr-open` needs-replacement findings; that expectation was CONFIRMED by the first run (results below) for both the filesystem and cancellation: the cancellation that runs is a synchronous XHR GET on a `blob:` URL. The SharedArrayBuffer and Atomics reading of cancellation in the first version of this record was wrong (see "Cancellation mechanism" below).
 
 ## Validation of this slice
 
@@ -184,16 +184,26 @@ Totals: scanned 3 (`client.js`, `index.html`, `worker.js`); unscanned 1 (`folder
 | Class | File | Rule (count) | What it is |
 |---|---|---|---|
 | blocking | none | blocking rules (`eval(`, `new Function(`, `importScripts` or `import()` of a remote URL, `document.write`, inline handlers): 0 findings | An independent regex over `worker.js` found 0 `importScripts`, 0 `fetch`, 0 `new Function`, 0 `WebSocket`, 0 `sendBeacon`, 0 `EventSource`, 0 `import(`, 0 `WebAssembly`; the 6 `eval` hits are Spanish and other message strings and an `"eval"` name check in the checker. |
-| needs-replacement | `worker.js` | `XMLHttpRequest` (4), `sync-xhr-open` (3) | The upstream browser file system (`readFileRangeSync` sync GET with a `Range` header; `_getContent` sync GET; `_getTextAsync` async GET for `folderIndex.json`), plus a vscode-jsonrpc `$objectURL` sync GET probe. This is the sync XHR filesystem code the evaluation said must be replaced: CONFIRMED. |
-| needs-replacement | `client.js` | `XMLHttpRequest` (1), `sync-xhr-open` (1) | Same `$objectURL` sync probe in the page-side jsonrpc code. |
+| needs-replacement | `worker.js` | `XMLHttpRequest` (4), `sync-xhr-open` (3) | The upstream browser file system (`readFileRangeSync` sync GET with a `Range` header; `_getContent` sync GET; `_getTextAsync` async GET for `folderIndex.json`), plus the cancellation receiver `cancellation/objectURLReceiverStrategy.ts`, a sync GET on the request's `$objectURL` (a `blob:` URL). Of the 3 `sync-xhr-open` findings, two are the file system and one is cancellation itself. This is the sync XHR filesystem and cancellation code the evaluation said must be replaced: CONFIRMED by the source reading below; the finding-to-function mapping of the bundled `worker.js` is NOT_VERIFIED. |
+| needs-replacement | `client.js` | `XMLHttpRequest` (1), `sync-xhr-open` (1) | Presumably the same cancellation receiver, bundled into the playground page through `browserConnection.ts`; not traced in `client.js`: NOT_VERIFIED. |
 | needs-replacement (false positive) | both | `timer-variable` (14: 7 in `client.js`, 7 in `worker.js`) | `setTimeout(fn, 0)` and polyfill/`timer` wrappers whose first argument is a function; heuristic flags a non-literal first argument. Not string-eval; reviewed by reading the contexts. No action. |
 | needs-review | `worker.js` | `unicode-escape` (2) | `"\u0000"` key separator and `"\u007f"` JSON replace; benign strings. |
 | benign | both | `handler-property` (6), `Function` (2) | `onmessage`/`onclick` function assignments; `Function("return this")` global probe inside `try`, which throws under our CSP and falls back to `globalThis` (benign only if the fallback holds: runtime negative test still required). |
 
-Expectation check: sync XHR for the filesystem is present as predicted. Cancellation is NOT XHR: it is `SharedArrayBuffer` plus `Atomics.store/load` over an `Int32Array`
-(6 `SharedArrayBuffer`, 2 `Atomics` hits in `worker.js`), which the inspector does not flag and which needs a cross-origin-isolated or SAB-capable extension page (not tested).
-So the addendum's "replace the sync XHR ... and cancellation code" is right for the filesystem and needs a SAB-or-alternative decision for cancellation.
-No `fetch` exists in the bundle; the only network capability is `XMLHttpRequest` in the file-system class, which a replacement `FileSystem` (the PySnapshotVfs slice) removes.
+Expectation check: sync XHR is present for the filesystem and for cancellation, as predicted.
+
+#### Cancellation mechanism (corrected)
+
+Read from the source at tag 1.1.415 (commit `1205312ab1ac970ac49b5e0f0cb1967a3e720e5e`) with `gh api` on `microsoft/pyright`, `packages/pyright-internal/src/browser/`:
+`worker.ts` calls `createBrowserConnection(self, 'url')`. `browserConnection.ts` maps `'url'` to `ObjectURLReceiverStrategy` and `ObjectURLSenderStrategy`, and `'sharedArray'` to `SharedArrayReceiverStrategy` and `SharedArraySenderStrategy`.
+The sender creates a `blob:` URL per request (`URL.createObjectURL(new Blob())`), puts it in the request as `$objectURL`, and cancels by revoking it.
+The receiver polls: `new XMLHttpRequest()` and `request.open('GET', objectURL, false)` run outside its `try`, `request.send(null)` runs inside, and a throw from `send` means cancelled. So the cancellation that runs is a synchronous XHR on a `blob:` URL, and `new XMLHttpRequest()` is not guarded.
+The `SharedArrayBuffer` and `Atomics` hits (6 and 2 in `worker.js`, counted by the first run) come from the `vscode-languageserver/browser` SharedArray strategies, which are bundled only because `browserConnection.ts` imports them; they do not run unless `'sharedArray'` is passed, and `worker.ts` passes `'url'`.
+Not run in a browser: that cancellation works in our environment, and the `Atomics` hit count mapping to those strategies, are NOT_VERIFIED.
+
+Consequence, Proposed (not decided): our own overlay worker entry will not import upstream `worker.ts`, `BrowserFileSystem` or `browserConnection.ts`, so `XMLHttpRequest`, blob-URL cancellation and the bundled SharedArray code drop out of the worker we ship; cancellation is by `worker.terminate()`.
+This needs the overlay entry to build and the inspector to confirm the absence (NOT_RUN).
+No `fetch` exists in the bundle; the only network capability is `XMLHttpRequest` in the file-system class, which a replacement `FileSystem` (the PySnapshotVfs slice) removes. The cancellation `XMLHttpRequest` targets a `blob:` URL, not the network, and goes away with the upstream connection.
 CSP `script-src 'self' 'wasm-unsafe-eval'`: no `eval`/`new Function` blockers were found, and there is no wasm, so `'wasm-unsafe-eval'` is not required by this bundle. The heuristic limits stated above still apply; a runtime test is the authority.
 
 ### Reproducibility
@@ -207,6 +217,6 @@ The emitted-file fix is covered by a unit test only.
 ### Recommendation (Proposed)
 
 Proposed, static evidence only (one build, a heuristic scan, no runtime test): viable as primary, with replacement code of one kind: the bundle builds from the pinned tag in about 99 s and 0.82 GiB (839 MiB) peak RSS, has an MIT Pyright source licence (third-party and typeshed licences NOT reviewed), has no `eval(` or `new Function(` call, `importScripts`, `fetch`, `WebSocket` or wasm found by the static scan (one constant `Function("return this")` probe exists; the 6 `eval` regex hits are message strings and a name comparison),
-and its only network and sync-IO capability is the XHR-based file system class, which our `FileSystem` replacement (VFS adapter) must supersede; cancellation needs a SharedArrayBuffer-or-alternative decision.
+and its only network and sync-IO capability is the XHR-based file system class, which our `FileSystem` replacement (VFS adapter) must supersede; its cancellation is a sync XHR on a `blob:` URL that the overlay worker entry would drop in favour of `worker.terminate()` (Proposed, see "Cancellation mechanism").
 The ADR-0003 addendum fallback trigger ("fails the CSP, network, memory or accuracy gates on measurement") is NOT met on the CSP and network gates as measured statically. Memory (in a browser worker) and accuracy are NOT_RUN. Open before vendoring: byte-identical rebuild (NOT_RUN), OSV (NOT_RUN),
 dependency licence review (NOT_RUN), a second real build to exercise the emitted-file fix, and the runtime negative test that the worker cannot reach XHR or fetch.
