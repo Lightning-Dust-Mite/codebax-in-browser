@@ -342,6 +342,33 @@ export function offscreenHtmlProblems(html: string): string[] {
 }
 
 /**
+ * Every script file of the build must be covered by exactly one lint: the offscreen document's scripts (AST lint), the declared
+ * service worker, the declared content scripts, or the lazy chunk. A `.js`/`.mjs`/`.cjs` file nothing declares (a shared chunk the
+ * offscreen entry could import, a stray file) is an error, so the offscreen lint can never be skipped by moving code elsewhere.
+ */
+export function uncoveredScriptFiles(
+  manifest: unknown,
+  offscreenScripts: readonly string[],
+  allFiles: readonly string[],
+): string[] {
+  const m = isObj(manifest) ? manifest : {};
+  const background = m["background"];
+  const worker = isObj(background) ? background["service_worker"] : undefined;
+  const covered = new Set<string>([
+    ...offscreenScripts.map((s) => s.replace(/^\//, "")),
+    ...(typeof worker === "string" ? [worker] : []),
+    ...contentScriptFiles(manifest, ["js"]),
+    LAZY_CHUNK_WAR_RESOURCE,
+  ]);
+  return allFiles
+    .filter((f) => /\.(?:m?js|cjs)$/i.test(f) && !covered.has(f))
+    .map(
+      (f) =>
+        `script file ${f} is not covered by any bundle lint (offscreen scripts, service worker, content scripts, lazy chunk)`,
+    );
+}
+
+/**
  * Lint the built offscreen document: its structure, then each local script it references. `lintBundle` replaces the regex bundle lint
  * (the default, `lintOffscreen`); the build passes the syntax-aware lint from scripts/offscreenAstLint.ts, which cannot be imported here
  * because `typescript` may not be reachable from shipped sources.

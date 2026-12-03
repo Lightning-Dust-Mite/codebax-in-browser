@@ -1,17 +1,23 @@
 // Runs the manifest lint and the size gate against the built extension (.output/chrome-mv3). Executed by `pnpm build`.
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { evaluateBuilt } from "../src/gates/built-gate.ts";
-import { lintOffscreenDocument, offscreenScriptSrcs } from "../src/gates/manifest-lint.ts";
+import { lintOffscreenDocument, offscreenScriptSrcs, uncoveredScriptFiles } from "../src/gates/manifest-lint.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
-import { analyzeOffscreenBundle, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
-const installedTypescript = observeInstalledTypescript(import.meta.url);
+// The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
+// the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const installedTypescript = observeInstalledTypescript(
+  import.meta.url,
+  [new URL("../entrypoints/offscreen/main.ts", import.meta.url).href],
+  path.resolve(pkgRoot, "..", "..", "pnpm-lock.yaml"),
+);
 const manifest: unknown = JSON.parse(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"));
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
@@ -20,15 +26,27 @@ const offscreenErrors = fs.existsSync(offscreenFile)
   ? lintOffscreenDocument(
       fs.readFileSync(offscreenFile, "utf8"),
       (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
-      (src) => {
-        const analysis = analyzeOffscreenBundle(src, installedTypescript);
-        const sha = createHash("sha256").update(src).digest("hex");
-        console.log(`offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${sha}`);
-        for (const l of analysis.evidence) console.log(`offscreen lint: ${l}`);
-        return analysis.errors;
-      },
+      builtOffscreenLint(installedTypescript, (l) => console.log(l)),
     )
   : ["offscreen.html is missing from the build"];
+// Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
+const listFiles = (dir: string): string[] =>
+  fs.readdirSync(path.join(outDir, dir), { withFileTypes: true }).flatMap((d) => {
+    const rel = path.posix.join(dir, d.name);
+    if (d.isSymbolicLink()) return [`${rel}!symlink`];
+    return d.isDirectory() ? listFiles(rel) : [rel];
+  });
+const allFiles = listFiles(".");
+offscreenErrors.push(
+  ...allFiles
+    .filter((f) => f.endsWith("!symlink"))
+    .map((f) => `the build output must not contain a symlink: ${f.slice(0, -8)}`),
+  ...uncoveredScriptFiles(
+    manifest,
+    fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
+    allFiles,
+  ),
+);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 

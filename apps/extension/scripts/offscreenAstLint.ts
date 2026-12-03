@@ -1,14 +1,15 @@
 // Syntax-aware lint of the offscreen bundle (CIB-28, ADR-0002 addendum). Build-time only: this file is NOT shipped, which is why it may
 // import `typescript` (the shipped-source boundary gate scans entrypoints/ and src/, not scripts/).
 //
-// The chunk is PARSED (the repo's own `typescript` dependency, no new package) and classified by syntax node, so a word inside a string,
-// a template or a property name is not mistaken for a call. Prohibited operations are findings; a finding that is provably inert data
-// in ONE exact shape of the pinned TypeScript compiler is an exemption candidate. Candidates are honoured only when the installed
-// compiler matches the pin (version + sha256 of lib/typescript.js), the chunk carries the compiler's markers, and each shape occurs
-// exactly the expected number of times. Everything else fails closed.
+// The chunk is PARSED (the repo's own `typescript` dependency, no new package) and classified by syntax node. Every name on the ban
+// list is a finding wherever it appears (identifier, member name, string, folded string); a finding that is provably inert data in ONE
+// exact shape of the pinned TypeScript compiler is an exemption candidate. Candidates are honoured only when the installed compiler
+// matches the pin (version, lockfile integrity, sha256 of lib/typescript.js, one real path), the chunk carries the compiler's markers,
+// and each shape occurs exactly the expected number of times. Everything else fails closed. The offscreen chunk must be
+// self-contained: every import or export-from and every import() is a finding, so no other file can be reached from it.
 //
-// LIMITS (see ADR-0002 addendum): this is a static lint of an artifact we produced, not a sandbox and not a proof. Aliasing
-// (`const g = globalThis; g[k]`), computed property names, and string building beyond literal concatenation are not detected.
+// LIMITS (see ADR-0002 addendum): this is a static lint of an artifact we produced, not a sandbox and not a proof. Aliasing of a
+// computed name (`const k="Func"+x; g[k]`), data flow, and the residual list in the addendum are not detected.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -18,32 +19,59 @@ import ts from "typescript";
 export const TYPESCRIPT_PIN = {
   version: "5.9.3",
   librarySha256: "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+  /** `integrity` of typescript@5.9.3 in pnpm-lock.yaml (the registry tarball hash, enforced by the frozen-lockfile install). */
+  lockIntegrity: "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
 } as const;
-export type CompilerIdentity = { version: string; librarySha256: string };
+export type CompilerIdentity = {
+  version: string;
+  librarySha256: string;
+  lockIntegrity?: string;
+  consistentPath?: boolean;
+};
 
-export type ExemptionId = "node-core-extras" | "escapedText-eval";
+export type ExemptionId =
+  | "node-core-extras"
+  | "escapedText-eval"
+  | "function-enum-member-name"
+  | "function-enum-reverse-literal"
+  | "function-name-argument"
+  | "function-case-label"
+  | "function-prototype-toString";
 /** Exact number of times each reviewed shape occurs in the minified compiler. A different count means the compiler changed. */
 export const EXPECTED_EXEMPTIONS: Readonly<Record<ExemptionId, number>> = {
   "node-core-extras": 1,
   "escapedText-eval": 2,
+  "function-enum-member-name": 4,
+  "function-enum-reverse-literal": 3,
+  "function-name-argument": 4,
+  "function-case-label": 1,
+  "function-prototype-toString": 1,
 };
 /** The four `node:`-only module names the compiler lists as data (`new Set([...])`), in source order. */
 export const NODE_CORE_EXTRAS: readonly string[] = ["node:sea", "node:sqlite", "node:test", "node:test/reporters"];
 
-// A reference to these names anywhere (including as a property name or a string equal to the name) is a finding.
-const BANNED_ANYWHERE: readonly string[] = [
+// A reference to these names anywhere (identifier, member name, string, folded string) is a finding.
+const BANNED: readonly string[] = [
   "eval",
+  "Function",
+  "Worker",
+  "SharedWorker",
+  "importScripts",
+  "WebAssembly",
   "fetch",
   "XMLHttpRequest",
   "WebSocket",
+  "WebTransport",
   "EventSource",
   "sendBeacon",
-  "SharedWorker",
-  "WebAssembly",
-  "importScripts",
+  "RTCPeerConnection",
+  "BroadcastChannel",
+  "Image",
+  "serviceWorker",
 ];
-// A bare reference or a call/construct through a member is a finding; `x.Function` as an enum-like member name and `Function.prototype` are not.
-const BANNED_REFERENCE: readonly string[] = ["Function", "Worker"];
+const NODE_MODULE = /^node:[\w/]+$/;
+const BAD_ELEMENTS = ["script", "iframe", "link", "object", "embed", "img", "form", "base", "meta"];
+const isBannedValue = (v: string): boolean => BANNED.includes(v) || NODE_MODULE.test(v);
 
 export type Finding = { rule: string; detail: string; exemption?: ExemptionId; instance?: number };
 export type Scan = {
@@ -54,29 +82,77 @@ export type Scan = {
 
 const isStringish = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
   ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n);
+const unparen = (n: ts.Node): ts.Node => {
+  let cur = n;
+  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  return cur;
+};
 function isPureAccessChain(n: ts.Expression): boolean {
   let cur = n;
   while (ts.isPropertyAccessExpression(cur)) cur = cur.expression;
   return ts.isIdentifier(cur);
 }
 
-/** Value of an expression built only from string literals and `+`, else null. Iterative along the left spine (no stack overflow). */
-function foldString(n: ts.Node): string | null {
-  const parts: ts.Node[] = [];
-  let cur: ts.Node = n;
-  while (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    parts.push(cur.right);
-    cur = cur.left;
+/**
+ * Constant string value of an expression built only from literals: string/template literals, `+`, template substitutions,
+ * `String.fromCharCode(<numbers>)` and `[<const strings>].join(<const>)`. Null otherwise. Recursion follows the left spine
+ * iteratively; nesting elsewhere is bounded by the source's own shape and a failure there throws (the build fails, never passes).
+ */
+export function constString(n: ts.Node): string | null {
+  const node = unparen(n);
+  if (isStringish(node)) return node.text;
+  if (ts.isTemplateExpression(node)) {
+    let out = node.head.text;
+    for (const span of node.templateSpans) {
+      const v = constString(span.expression);
+      if (v === null) return null;
+      out += v + span.literal.text;
+    }
+    return out;
   }
-  parts.push(cur);
-  let out = "";
-  for (const part of parts.reverse()) {
-    const v = isStringish(part) ? part.text : part !== cur && ts.isBinaryExpression(part) ? foldString(part) : null;
-    if (v === null) return null;
-    out += v;
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const parts: ts.Node[] = [];
+    let cur: ts.Node = node;
+    while (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      parts.push(cur.right);
+      cur = cur.left;
+    }
+    parts.push(cur);
+    let out = "";
+    for (const part of parts.reverse()) {
+      const v = constString(part);
+      if (v === null) return null;
+      out += v;
+    }
+    return out;
   }
-  return out;
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const callee = node.expression;
+    if (
+      callee.name.text === "fromCharCode" &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "String"
+    ) {
+      const codes = node.arguments.map((a) => (ts.isNumericLiteral(a) ? Number(a.text) : Number.NaN));
+      return codes.length > 0 && codes.every((c) => Number.isInteger(c) && c >= 0 && c <= 0x10ffff)
+        ? String.fromCodePoint(...codes)
+        : null;
+    }
+    const recv = unparen(callee.expression);
+    if (callee.name.text === "join" && ts.isArrayLiteralExpression(recv) && node.arguments.length <= 1) {
+      const sep = node.arguments[0] === undefined ? "," : constString(node.arguments[0]);
+      const items = recv.elements.map((e) => constString(e));
+      return sep === null || items.some((i) => i === null) ? null : items.join(sep);
+    }
+  }
+  return null;
 }
+const isFoldNode = (n: ts.Node): boolean =>
+  ts.isTemplateExpression(n) ||
+  (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) ||
+  (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression));
+const isPlus = (n: ts.Node | undefined): boolean =>
+  n !== undefined && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken;
 
 /** `new Set([`node:sea`,`node:sqlite`,`node:test`,`node:test/reporters`])` exactly: returns the array position, else undefined. */
 function nodeCoreExtrasShape(lit: ts.Node): number | undefined {
@@ -113,79 +189,167 @@ function escapedTextEvalShape(lit: ts.Node): number | undefined {
   return lit.getStart();
 }
 
-function isMemberOrKeyName(node: ts.Identifier): boolean {
+const isAssign = (n: ts.Node | undefined): n is ts.BinaryExpression =>
+  n !== undefined && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+const isPlainConstant = (n: ts.Node): boolean =>
+  ts.isNumericLiteral(n) ||
+  isStringish(n) ||
+  n.kind === ts.SyntaxKind.TrueKeyword ||
+  n.kind === ts.SyntaxKind.FalseKeyword ||
+  (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.ExclamationToken && ts.isNumericLiteral(n.operand));
+
+/** Reviewed inert-data shapes of the name `Function` in the minified compiler. Returns the exemption and an instance key. */
+function functionShape(node: ts.Node): { id: ExemptionId; instance: number } | undefined {
   const p = node.parent;
-  if (!p) return false;
-  if (ts.isPropertyAccessExpression(p)) return p.name === node || p.name.text === "prototype";
-  return ts.isPropertyAssignment(p) && p.name === node;
+  if (!p) return undefined;
+  const at = node.getStart();
+  if (ts.isIdentifier(node)) {
+    // `e.Function=16` / `e.Function=`__function``: a member name assigned a plain constant.
+    if (ts.isPropertyAccessExpression(p) && p.name === node && isAssign(p.parent) && p.parent.left === p) {
+      const rhs = p.parent.right;
+      if ((ts.isNumericLiteral(rhs) || isStringish(rhs)) && isPureAccessChain(p.expression))
+        return { id: "function-enum-member-name", instance: at };
+    }
+    // `Function.prototype.toString.call(e)`: only these four property hops, as the callee of a call.
+    if (ts.isPropertyAccessExpression(p) && p.expression === node && p.name.text === "prototype") {
+      const m = p.parent;
+      const c =
+        m && ts.isPropertyAccessExpression(m) && m.expression === p && m.name.text === "toString"
+          ? m.parent
+          : undefined;
+      const call =
+        c && ts.isPropertyAccessExpression(c) && c.expression === m && c.name.text === "call" ? c.parent : undefined;
+      if (call && ts.isCallExpression(call) && call.expression === c)
+        return { id: "function-prototype-toString", instance: at };
+    }
+    return undefined;
+  }
+  if (!isStringish(node)) return undefined;
+  // enum reverse mapping: `e[e.Function=16]=`Function``.
+  if (isAssign(p) && p.right === node && ts.isElementAccessExpression(p.left)) {
+    const arg = p.left.argumentExpression;
+    if (isAssign(arg) && ts.isPropertyAccessExpression(arg.left) && ts.isNumericLiteral(arg.right))
+      return { id: "function-enum-reverse-literal", instance: at };
+  }
+  if (ts.isCaseClause(p) && p.expression === node) return { id: "function-case-label", instance: at };
+  // a type name handed to a local helper or to `createIdentifier`: `Gy(`Function`,0,!0)`, `t.createIdentifier(`Function`)`.
+  if (ts.isCallExpression(p) && p.arguments[0] === node) {
+    const callee = p.expression;
+    const okCallee =
+      ts.isIdentifier(callee) || (ts.isPropertyAccessExpression(callee) && callee.name.text === "createIdentifier");
+    if (okCallee && p.arguments.slice(1).every(isPlainConstant)) return { id: "function-name-argument", instance: at };
+  }
+  return undefined;
 }
 
-function bannedReferenceFinding(node: ts.Identifier): Finding | undefined {
-  if (!BANNED_REFERENCE.includes(node.text)) return undefined;
-  const p = node.parent;
-  const calleeOfMember =
-    p !== undefined &&
-    ts.isPropertyAccessExpression(p) &&
-    p.name === node &&
-    p.parent !== undefined &&
-    (ts.isCallExpression(p.parent) || ts.isNewExpression(p.parent)) &&
-    p.parent.expression === p;
-  if (isMemberOrKeyName(node) && !calleeOfMember) return undefined;
-  return { rule: "reference", detail: `reference to ${node.text}` };
+function finding(detail: string, rule: string, shape?: { id: ExemptionId; instance: number }): Finding {
+  return { rule, detail, ...(shape === undefined ? {} : { exemption: shape.id, instance: shape.instance }) };
 }
 
 function classify(node: ts.Node, out: Finding[], markers: Scan["markers"], version: string): void {
   if (ts.isIdentifier(node)) {
     if (node.text === "createLanguageService") markers.createLanguageService = true;
     if (node.text === "SyntaxKind") markers.SyntaxKind = true;
-    if (BANNED_ANYWHERE.includes(node.text)) out.push({ rule: "reference", detail: `reference to ${node.text}` });
-    const f = bannedReferenceFinding(node);
-    if (f) out.push(f);
+    if (BANNED.includes(node.text))
+      out.push(
+        finding(`reference to ${node.text}`, "reference", node.text === "Function" ? functionShape(node) : undefined),
+      );
     return;
   }
   if (isStringish(node)) {
     const v = node.text;
     if (v === version) markers.versionLiteral = true;
-    const bracket = node.parent && ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node;
-    if (BANNED_ANYWHERE.includes(v) || (bracket && BANNED_REFERENCE.includes(v))) {
-      const instance = v === "eval" ? escapedTextEvalShape(node) : undefined;
-      out.push({
-        rule: bracket ? "bracket access" : "literal",
-        detail: `${bracket ? "bracket access to" : "string literal"} "${v}"`,
-        ...(instance === undefined || bracket ? {} : { exemption: "escapedText-eval" as const, instance }),
-      });
+    if (BANNED.includes(v)) {
+      const shape =
+        v === "Function"
+          ? functionShape(node)
+          : v === "eval"
+            ? ((i) => (i === undefined ? undefined : { id: "escapedText-eval" as const, instance: i }))(
+                escapedTextEvalShape(node),
+              )
+            : undefined;
+      out.push(finding(`string "${v}"`, "string", shape));
+    } else if (NODE_MODULE.test(v)) {
+      const i = nodeCoreExtrasShape(node);
+      out.push(
+        finding(
+          `node: module name "${v}"`,
+          "node module",
+          i === undefined ? undefined : { id: "node-core-extras", instance: i },
+        ),
+      );
     }
-    if (/^node:[\w/]+$/.test(v)) {
-      const instance = nodeCoreExtrasShape(node);
-      out.push({
-        rule: "node module",
-        detail: `node: module name "${v}"`,
-        ...(instance === undefined ? {} : { exemption: "node-core-extras" as const, instance }),
-      });
-    }
     return;
   }
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const parentIsPlus =
-      node.parent && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken;
-    const v = parentIsPlus ? null : foldString(node);
-    if (v !== null && (BANNED_ANYWHERE.includes(v) || BANNED_REFERENCE.includes(v) || /^node:[\w/]+$/.test(v)))
-      out.push({ rule: "concatenation", detail: `string concatenation building "${v}"` });
-    return;
+  if (isFoldNode(node) && !isPlus(node.parent)) {
+    const v = constString(node);
+    if (v !== null && !isStringish(node) && isBannedValue(v))
+      out.push(finding(`constant expression building "${v}"`, "folded string"));
   }
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-    const arg = node.arguments[0];
-    const ok = node.arguments.length === 1 && arg !== undefined && isStringish(arg) && /^\.{1,2}\//.test(arg.text);
-    if (!ok) out.push({ rule: "dynamic import", detail: "import() with a non-literal or non-relative specifier" });
-    return;
-  }
+  if (ts.isCallExpression(node) || ts.isNewExpression(node)) classifyCall(node, out);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) classifyAssign(node, out);
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+    out.push(finding("import() is not allowed: the offscreen chunk must be self-contained", "dynamic import"));
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-    const spec = node.moduleSpecifier;
-    if (spec && !(ts.isStringLiteral(spec) && /^\.{1,2}\//.test(spec.text)))
-      out.push({ rule: "static import", detail: `import/export from a non-relative specifier ${spec.getText()}` });
+    if (node.moduleSpecifier)
+      out.push(
+        finding(
+          `import/export from ${node.moduleSpecifier.getText()}: the offscreen chunk must be self-contained`,
+          "static import",
+        ),
+      );
     return;
   }
-  if (ts.isImportEqualsDeclaration(node)) out.push({ rule: "static import", detail: "import = require()" });
+  if (ts.isImportEqualsDeclaration(node)) out.push(finding("import = require() is not allowed", "static import"));
+}
+
+function classifyCall(node: ts.CallExpression | ts.NewExpression, out: Finding[]): void {
+  const callee = unparen(node.expression);
+  const memberName = ts.isPropertyAccessExpression(callee)
+    ? callee.name.text
+    : ts.isElementAccessExpression(callee)
+      ? constString(callee.argumentExpression)
+      : ts.isIdentifier(callee)
+        ? callee.text
+        : null;
+  const object = ts.isPropertyAccessExpression(callee) ? unparen(callee.expression) : undefined;
+  const objectName = object !== undefined && ts.isIdentifier(object) ? object.text : undefined;
+  if (memberName === "constructor" && (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)))
+    out.push(finding("call of a .constructor member (Function constructor access)", "constructor call"));
+  if ((memberName === "setTimeout" || memberName === "setInterval") && node.arguments?.[0] !== undefined) {
+    const first = unparen(node.arguments[0]);
+    if (constString(first) !== null || ts.isStringLiteralLike(first) || ts.isTemplateExpression(first))
+      out.push(finding(`${memberName} with a string argument (eval-like)`, "string timer"));
+  }
+  if ((memberName === "write" || memberName === "writeln") && objectName === "document")
+    out.push(finding("document.write", "document write"));
+  if (memberName === "createElement" && objectName === "document") {
+    const arg = node.arguments?.[0];
+    const v = arg === undefined ? null : constString(arg);
+    if (v === null || BAD_ELEMENTS.includes(v.toLowerCase()))
+      out.push(finding(`document.createElement(${v === null ? "non-constant" : `"${v}"`})`, "element creation"));
+  }
+  if (
+    memberName === "open" &&
+    (ts.isIdentifier(callee) ||
+      (objectName !== undefined && ["window", "self", "globalThis", "top", "parent"].includes(objectName)))
+  )
+    out.push(finding("window.open", "window open"));
+}
+
+function classifyAssign(node: ts.BinaryExpression, out: Finding[]): void {
+  const left = unparen(node.left);
+  const bad =
+    (ts.isIdentifier(left) && left.text === "location") ||
+    (ts.isPropertyAccessExpression(left) &&
+      ((left.name.text === "location" && ts.isIdentifier(left.expression)) ||
+        (left.name.text === "href" &&
+          ts.isIdentifier(unparen(left.expression)) &&
+          ["location"].includes((unparen(left.expression) as ts.Identifier).text)) ||
+        (left.name.text === "href" &&
+          ts.isPropertyAccessExpression(left.expression) &&
+          left.expression.name.text === "location")));
+  if (bad) out.push(finding("navigation by assigning to location", "navigation"));
 }
 
 /** Parse and classify. Iterative walk: a hostile or deeply nested chunk must not overflow the stack and silently pass. */
@@ -210,10 +374,12 @@ export function scanOffscreenBundle(src: string, version: string = TYPESCRIPT_PI
 
 export type OffscreenAnalysis = { errors: string[]; evidence: string[] };
 
-const identityMatches = (observed: CompilerIdentity | undefined): boolean =>
-  observed !== undefined &&
-  observed.version === TYPESCRIPT_PIN.version &&
-  observed.librarySha256 === TYPESCRIPT_PIN.librarySha256;
+const identityMatches = (o: CompilerIdentity | undefined): boolean =>
+  o !== undefined &&
+  o.version === TYPESCRIPT_PIN.version &&
+  o.librarySha256 === TYPESCRIPT_PIN.librarySha256 &&
+  o.lockIntegrity === TYPESCRIPT_PIN.lockIntegrity &&
+  o.consistentPath === true;
 
 /** Lint one offscreen chunk. `observed` is the identity of the typescript package actually installed (see observeInstalledTypescript). */
 export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity): OffscreenAnalysis {
@@ -228,7 +394,8 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
   if (compilerPresent && !identityMatches(observed))
     errors.push(
       `offscreen bundle carries the TypeScript compiler ${TYPESCRIPT_PIN.version} but the installed package does not match the pin ` +
-        `(version ${observed?.version ?? "unknown"}, sha256 ${observed?.librarySha256 ?? "unknown"}): re-review the lint exemptions`,
+        `(version ${observed?.version ?? "unknown"}, sha256 ${observed?.librarySha256 ?? "unknown"}, lock integrity ${observed?.lockIntegrity ?? "unknown"}, ` +
+        `consistent path ${observed?.consistentPath ?? "unknown"}): re-review the lint exemptions`,
     );
   const instances = new Map<ExemptionId, Set<number>>();
   for (const f of scan.findings) {
@@ -254,14 +421,53 @@ export function analyzeOffscreenBundle(src: string, observed?: CompilerIdentity)
 export const lintOffscreenBundle = (src: string, observed?: CompilerIdentity): string[] =>
   analyzeOffscreenBundle(src, observed).errors;
 
-/** Identity of the installed typescript package: its package.json version and the sha256 of its lib/typescript.js. */
-export function observeInstalledTypescript(fromUrl: string): CompilerIdentity {
-  const lib = createRequire(fromUrl).resolve("typescript");
+/**
+ * The bundle lint exactly as `check-built.ts` wires it: analysis plus the CI evidence lines (chunk size, sha256, exemption counts).
+ * `log` receives the evidence; the returned function yields the errors.
+ */
+export function builtOffscreenLint(
+  installed: CompilerIdentity,
+  log: (line: string) => void,
+): (src: string) => string[] {
+  return (src) => {
+    const analysis = analyzeOffscreenBundle(src, installed);
+    log(`offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`);
+    for (const l of analysis.evidence) log(`offscreen lint: ${l}`);
+    return analysis.errors;
+  };
+}
+
+/** `integrity` of `typescript@<version>` in a pnpm-lock.yaml text, or undefined. */
+export function lockIntegrityOf(lockText: string, version: string): string | undefined {
+  const m = new RegExp(
+    `^  typescript@${version.replaceAll(".", "\\.")}:\\n    resolution: \\{integrity: ([^,}\\s]+)`,
+    "m",
+  ).exec(lockText);
+  return m?.[1];
+}
+
+/**
+ * Identity of the typescript package the build uses: package.json version, sha256 of lib/typescript.js, the frozen-lockfile tarball
+ * integrity, and whether every place that resolves `typescript` (this script, the offscreen entry, the parser actually running)
+ * lands on the same real file. `resolveFrom` are file URLs whose `typescript` resolution must all agree.
+ */
+export function observeInstalledTypescript(
+  fromUrl: string,
+  resolveFrom: readonly string[] = [],
+  lockPath?: string,
+): CompilerIdentity {
+  const real = (u: string): string => fs.realpathSync(createRequire(u).resolve("typescript"));
+  const lib = real(fromUrl);
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", `file://${lib}`), "utf8")) as { version?: string };
+  const consistentPath = resolveFrom.every((u) => real(u) === lib) && ts.version === pkg.version;
+  const lockText = lockPath !== undefined && fs.existsSync(lockPath) ? fs.readFileSync(lockPath, "utf8") : undefined;
+  const lockIntegrity = lockText === undefined ? undefined : lockIntegrityOf(lockText, pkg.version ?? "");
   return {
     version: pkg.version ?? "unknown",
     librarySha256: createHash("sha256")
       .update(new Uint8Array(fs.readFileSync(lib)))
       .digest("hex"),
+    ...(lockIntegrity === undefined ? {} : { lockIntegrity }),
+    consistentPath,
   };
 }
