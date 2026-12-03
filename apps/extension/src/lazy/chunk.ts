@@ -1,0 +1,50 @@
+// Lazy chunk core (CIB-27): token under a point -> lookup request -> typed outcome. Declarations only, no top-level effects:
+// the bootstrap may run this module's code at page load, so everything happens inside the functions below.
+
+import { parseGithubUrl } from "../route";
+import { type CaretResolver, hitTestPoint, type UnsupportedReason } from "./domHit";
+import type { DefinitionTarget, LookupClient } from "./lookup";
+
+export type ChunkDeps = {
+  root: ParentNode;
+  resolver: CaretResolver;
+  client: LookupClient;
+  getHref: () => string;
+};
+
+export type ChunkOutcome =
+  | {
+      kind: "answer";
+      token: { line: number; start: number; end: number; text: string };
+      target: DefinitionTarget | null;
+    }
+  | { kind: "no-token" }
+  | { kind: "not-a-blob-route" }
+  | { kind: "unsupported-dom"; reason: UnsupportedReason }
+  | { kind: "refused" }
+  | { kind: "unavailable" };
+
+export type Chunk = { lookupAt(x: number, y: number): Promise<ChunkOutcome> };
+
+export function createChunk(deps: ChunkDeps): Chunk {
+  return {
+    async lookupAt(x, y) {
+      const href = deps.getHref();
+      if (parseGithubUrl(href) === null) return { kind: "not-a-blob-route" };
+      const hit = hitTestPoint(deps.root, deps.resolver, x, y);
+      if (hit.kind !== "token") return hit;
+      try {
+        // Only the href and the position leave the page script: never text or attributes read from the DOM.
+        const reply = await deps.client.lookup({ href, line: hit.line, start: hit.start, end: hit.end });
+        if (!reply.ok) return reply.reason === "refused" ? { kind: "refused" } : { kind: "unavailable" };
+        return {
+          kind: "answer",
+          token: { line: hit.line, start: hit.start, end: hit.end, text: hit.text },
+          target: reply.target,
+        };
+      } catch {
+        return { kind: "unavailable" }; // a closed port or a failed transport is never an answer
+      }
+    },
+  };
+}
