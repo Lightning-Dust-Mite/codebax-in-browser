@@ -115,8 +115,9 @@ export function boundedSpec(spec: unknown): string | null {
   if (segs.length > MAX_PATTERN_SEGMENTS) return null;
   const collapsed = segs.filter((x, i) => !(x === "**" && segs[i - 1] === "**"));
   if (collapsed.filter((x) => x === "**").length > MAX_DOUBLE_STAR) return null;
-  if ((spec.match(/[*?]/g) ?? []).length > MAX_WILDCARDS) return null;
-  return collapsed.join("/");
+  const out = collapsed.join("/");
+  if ((out.match(/[*?]/g) ?? []).length > MAX_WILDCARDS) return null;
+  return out;
 }
 
 /** Replace include/exclude by their bounded form in place; false if any spec is refused or there are too many. */
