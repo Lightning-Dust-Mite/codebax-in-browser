@@ -8,7 +8,7 @@ import {
   OFFSCREEN_URL,
   RUNTIME_ID,
 } from "../../tests/support/analyzerPort";
-import { type AnalyzeInput, type AnalyzerClient, createAnalyzerClient } from "./client";
+import { type AnalyzeInput, type AnalyzerClient, createAnalyzerClient, SAME_FILES_COMPARE_BUDGET } from "./client";
 import { CHANNEL, PROTOCOL_VERSION } from "./protocol";
 
 const bytes = new Uint8Array(2);
@@ -331,6 +331,36 @@ describe("de-duplication per snapshot key", () => {
       input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: new Uint8Array([b]) }] } });
     void client.analyze(mk(1));
     await expect(client.analyze(mk(2))).resolves.toEqual({ status: "unavailable", reason: "conflicting-request" });
+  });
+  describe("duplicate detection stays cheap", () => {
+    const withBytes = (b: Uint8Array): AnalyzeInput =>
+      input({ files: { kind: "bytes", entries: [{ path: "a.ts", bytes: b }] } });
+    const big = (n: number): Uint8Array => new Uint8Array(n);
+    it("shares a job for the same payload object or the same buffer even far above the compare budget", () => {
+      const buf = big(SAME_FILES_COMPARE_BUDGET * 4);
+      const first = withBytes(buf);
+      const a = client.analyze(first);
+      expect(client.analyze(first)).toBe(a); // same payload reference
+      expect(client.analyze(withBytes(buf))).toBe(a); // same buffer, new wrapper: no content read
+    });
+    it("decides a length mismatch without reading content", async () => {
+      void client.analyze(withBytes(big(SAME_FILES_COMPARE_BUDGET * 4)));
+      await expect(client.analyze(withBytes(big(SAME_FILES_COMPARE_BUDGET * 4 + 1)))).resolves.toEqual({
+        status: "unavailable",
+        reason: "conflicting-request",
+      });
+    });
+    it("compares distinct equal-length buffers byte for byte only within the budget, and fails closed above it", async () => {
+      const at = SAME_FILES_COMPARE_BUDGET;
+      const within = client.analyze(withBytes(big(at)));
+      expect(client.analyze(withBytes(big(at)))).toBe(within); // exactly at the budget: compared, equal
+      const keyed = (b: Uint8Array): AnalyzeInput => ({ ...withBytes(b), key: key("c".repeat(40)) });
+      void client.analyze(keyed(big(at + 1)));
+      await expect(client.analyze(keyed(big(at + 1)))).resolves.toEqual({
+        status: "unavailable",
+        reason: "conflicting-request",
+      });
+    });
   });
   it("runs distinct keys concurrently", () => {
     void client.analyze(input({ key: key("a".repeat(40)) }));
