@@ -159,12 +159,13 @@ export async function extractSnapshot(
   const mine: { path: string; reason: "drive-letter" | "non-canonical-path" }[] = [];
   let notAllowlisted = 0;
   const accept = (path: string): boolean => {
-    if (!isAllowlisted(path)) {
-      notAllowlisted += 1;
-      return false;
-    }
+    // Hostile shapes refuse the archive whatever the extension, so they are tested before the allowlist.
     if (DRIVE_LETTER.test(path)) {
       mine.push({ path, reason: "drive-letter" });
+      return false;
+    }
+    if (!isAllowlisted(path)) {
+      notAllowlisted += 1;
       return false;
     }
     if (path !== path.normalize("NFC") || path !== path.toWellFormed()) {
@@ -183,13 +184,16 @@ export async function extractSnapshot(
     maxMillis: limits.maxMillis,
   };
   let rootSeen = false;
+  let firstRoot: string | undefined;
   const result = await extractTar(gunzip.stream, {
     limits: tarLimits,
     accept,
     maxLineBytes: limits.maxLineBytes,
     onRoot: (root) => {
       rootSeen = true;
-      return rootMatchesSha(root, identity.sha);
+      // One wrapper only: a second top-level directory, even one carrying the right SHA, is never merged into the snapshot.
+      firstRoot ??= root;
+      return root === firstRoot && rootMatchesSha(root, identity.sha);
     },
     ...(options.cancel === undefined ? {} : { cancel: options.cancel }),
   });
