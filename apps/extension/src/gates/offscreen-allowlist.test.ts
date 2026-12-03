@@ -37,7 +37,13 @@ const FN_ARGS =
 const FN_CASE = "switch(k){case`Function`:return 1}";
 const FN_PROTO = "let s=Function.prototype.toString.call(e);";
 const FUNCTION_DATA = [FN_ENUM, FN_MEMBER, FN_ARGS, FN_CASE, FN_PROTO].join("");
-const SUPERCALL = "let{constructor:i,superCall:a}=r;let{constructor:a2,superCall:o}=i2;";
+// The compiler's two `let{constructor,superCall}=r` sites (codefix "classSuperMustPrecedeThisAccess"), minified as in the real chunk.
+const SC_HELPER = "function f_e(e,t,n,r){e.insertNodeAtConstructorStart(t,n,r),e.delete(t,r)}function OA(e){return e}";
+const siteA = (use = "return[xq(oY,fQ.ChangeTracker.with(e,e=>f_e(e,t,i,a)),G.x)]"): string =>
+  `function ga(e){let t=1,r=p_e(t,2);if(!r)return;let{constructor:i,superCall:a}=r;${use}}`;
+const siteB = (use = "l2(n,OA(a.parent))&&f_e(e,t,a,o)"): string =>
+  `function gb(e){let t=1,n=new Set;return Eq(e,d_e,(e,r)=>{let i=p_e(r.file,r.start);if(!i)return;let{constructor:a,superCall:o}=i;${use}})}`;
+const SUPERCALL = [SC_HELPER, siteA(), siteB()].join("");
 const MARKERS = `var a={createLanguageService:1,SyntaxKind:2};var v=\`${TYPESCRIPT_PIN.version}\`;`;
 const PIN: CompilerIdentity = {
   version: TYPESCRIPT_PIN.version,
@@ -66,7 +72,8 @@ describe("positive: the reviewed compiler fragments", () => {
       'exempt inert shape "function-name-argument": 4 (expected 4)',
       'exempt inert shape "function-case-label": 1 (expected 1)',
       'exempt inert shape "function-prototype-toString": 1 (expected 1)',
-      'exempt inert shape "superCall-destructure": 2 (expected 2)',
+      'exempt inert shape "superCall-destructure-direct": 1 (expected 1)',
+      'exempt inert shape "superCall-destructure-parent": 1 (expected 1)',
     ]);
   });
 
@@ -224,7 +231,8 @@ describe("mutation: any change to an exempted fragment fails", () => {
       "function-name-argument": 4,
       "function-case-label": 1,
       "function-prototype-toString": 1,
-      "superCall-destructure": 2,
+      "superCall-destructure-direct": 1,
+      "superCall-destructure-parent": 1,
     });
   });
 });
@@ -537,7 +545,7 @@ describe("the check-built wiring", () => {
       `offscreen lint: chunk ${Buffer.byteLength(src)} B, sha256 ${createHash("sha256").update(src).digest("hex")}`,
     );
     expect(lines.slice(1).every((l) => l.startsWith("offscreen lint: exempt inert shape"))).toBe(true);
-    expect(lines).toHaveLength(9);
+    expect(lines).toHaveLength(10);
     expect(builtOffscreenLint(PIN, () => {})(compiler("eval(1);")).length).toBeGreaterThan(0);
     expect(builtOffscreenLint({ ...PIN, librarySha256: "0" }, () => {})(src).length).toBeGreaterThan(0);
   });
@@ -558,8 +566,8 @@ describe("N1/N2: tagged templates and every .constructor read", () => {
     expect(lintOffscreenBundle(benign)).toEqual([]);
   });
 
-  const replace = (from: string, to: string): string => compiler().replace(from, to);
-  const mutants: [string, string][] = [
+  const withSites = (a: string, b: string): string => compiler().replace(siteA(), a).replace(siteB(), b);
+  const shapeMutants: [string, string][] = [
     ["a different second key", "let{constructor:i,other:a}=r;"],
     ["reversed keys", "let{superCall:a,constructor:i}=r;"],
     ["only constructor", "let{constructor:i}=r;"],
@@ -571,15 +579,115 @@ describe("N1/N2: tagged templates and every .constructor read", () => {
     ["shorthand constructor", "let{constructor,superCall:a}=r;"],
     ["an assignment pattern", "({constructor:i,superCall:a}=r);"],
   ];
-  it.each(mutants)("rejects a replaced superCall destructure: %s", (_n, to) => {
-    const errors = lint(replace("let{constructor:i,superCall:a}=r;", to));
-    expect(errors.length).toBeGreaterThan(0);
-    expect(lint(replace("let{constructor:i,superCall:a}=r;", to), undefined).length).toBeGreaterThan(0);
+  it.each(shapeMutants)("rejects a replaced superCall destructure shape: %s", (_n, to) => {
+    const src = compiler().replace("let{constructor:i,superCall:a}=r;", to);
+    expect(lint(src).length).toBeGreaterThan(0);
+    expect(lint(src, undefined).length).toBeGreaterThan(0);
   });
-  it("rejects a third superCall destructure (count 3, expected 2)", () => {
-    expect(lint(compiler("let{constructor:z,superCall:y}=w;")).join("\n")).toContain(
-      'typescript exemption "superCall-destructure": found 3, expected 2',
+
+  it("accepts exactly the two reviewed sites, in a plain compiler chunk and in a fixture of each alone", () => {
+    expect(lint(compiler())).toEqual([]);
+    expect(analyzeOffscreenBundle(compiler(), PIN).errors).toEqual([]);
+  });
+
+  // Hostile USES of the bound names (a valid use of both names is kept so only the extra use can fail the site).
+  const hostileUses: [string, string][] = [
+    ["called", 'i("return 1")()'],
+    ["optional call", 'i?.("return 1")'],
+    ["tagged", "i`return 1`"],
+    ["new target", 'new i("return 1")'],
+    ["call receiver", 'i.call(null,"x")'],
+    ["apply receiver", 'i.apply(null,["x"])'],
+    ["bind receiver", 'i.bind(null)("x")'],
+    ["var alias", "var f=i;f('x')"],
+    ["let alias", "let f=i;f('x')"],
+    ["return value", "return i"],
+    ["array element", "var z=[i]"],
+    ["object value", "var z={k:i}"],
+    ["shorthand object", "var z={i}"],
+    ["assignment source", "x=i"],
+    ["logical operand", "var z=i||g"],
+    ["conditional operand", "var z=g?i:h"],
+    ["typeof", "var z=typeof i"],
+    ["property read other than parent", "g(i.name)"],
+    ["spread argument", "g(...[i])"],
+    ["Reflect.apply argument", 'Reflect.apply(i,null,["x"])'],
+    ["Object.assign argument", "Object.assign(o,i)"],
+    ["argument of a member call", "o.run(i)"],
+    ["argument of an unknown function", "unknownFn(e,t,i,a)"],
+    ["super call value called", "a(1)"],
+    ["super call value tagged", "a`x`"],
+    ["closure that calls it", "(()=>i('x'))()"],
+    ["closure that calls it later", "setTimeout(()=>i('x'),1)"],
+    ["shadowed redeclaration", "{let i=1;f_e(e,t,i,a)}"],
+    ["nested function parameter shadow", "var g=function(i){return f_e(e,t,i,a)}"],
+    ["var redeclaration", "var i=2"],
+    ["catch variable shadow", "try{}catch(i){f_e(e,t,i,a)}"],
+  ];
+  it.each(hostileUses)("rejects the site when the bound name is used: %s", (_n, use) => {
+    const src = withSites(siteA(`f_e(e,t,i,a);${use}`), siteB());
+    const out = lint(src).join("\n");
+    expect(out).toContain("destructured constructor member");
+    expect(lint(withSites(siteA(`f_e(e,t,i,a);${use}`), siteB()), undefined).join("\n")).toContain(
+      "destructured constructor member",
     );
+  });
+  const oneUseReplacements = hostileUses.filter(([, u]) => (u.match(/\bi\b/g) ?? []).length === 1 && !u.includes("a"));
+  it.each(oneUseReplacements)("rejects the site when its only use of the name is replaced by: %s", (_n, use) => {
+    const src = withSites(siteA(`${use};f_e(e,t,0,a)`), siteB());
+    expect(lint(src).join("\n")).toContain("destructured constructor member");
+  });
+  it.each(hostileUses)("rejects site B when the bound name is used: %s", (_n, use) => {
+    const useB = use.replace(/\bi\b/g, "a").replace("a(1)", "o(1)");
+    const src = withSites(siteA(), siteB(`l2(n,OA(a.parent))&&f_e(e,t,a,o);${useB}`));
+    expect(lint(src).join("\n")).toContain("destructured constructor member");
+  });
+
+  it("rejects the reviewer's hostile probe", () => {
+    const probe = "function p(){const r=function(){};let{constructor:i,superCall:a}=r;i('return 1')()}";
+    expect(lint(compiler(probe)).join("\n")).toContain("destructured constructor member");
+  });
+  it.each([
+    ["no use at all", "return 1"],
+    ["only one name used", "f_e(e,t,i,i)"],
+    ["a use after the closure with an extra argument position of a different function", "f_e(e,t,i,a);OA(i)"],
+  ])("rejects a site with an unreviewed use signature: %s", (_n, use) => {
+    expect(lint(withSites(siteA(use), siteB())).join("\n")).toContain("destructured constructor member");
+  });
+  it("rejects a site whose callee passes the value on unsafely (the helper calls its parameter)", () => {
+    const src = compiler().replace(SC_HELPER, "function f_e(e,t,n,r){n('x');e.delete(t,r)}function OA(e){return e}");
+    expect(lint(src).join("\n")).toContain("destructured constructor member");
+  });
+  it.each([
+    ["returns it", "function f_e(e,t,n,r){return n}"],
+    ["aliases it", "function f_e(e,t,n,r){var z=n;e.delete(t,r)}"],
+    ["spreads it", "function f_e(e,t,n,r){e.go(...[n]);e.delete(t,r)}"],
+    ["constructs with it", "function f_e(e,t,n,r){new n();e.delete(t,r)}"],
+    ["tags with it", "function f_e(e,t,n,r){n`x`;e.delete(t,r)}"],
+    ["has no such function", ""],
+    [
+      "has a second function of the same name that returns it",
+      "function f_e(e,t,n,r){e.go(n,r)}function f_e(e,t,n,r){return n}",
+    ],
+  ])("rejects a site whose callee %s", (_n, helper) => {
+    const src = compiler().replace(
+      "function f_e(e,t,n,r){e.insertNodeAtConstructorStart(t,n,r),e.delete(t,r)}",
+      helper,
+    );
+    expect(lint(src).join("\n")).toContain("destructured constructor member");
+  });
+  it("rejects a third reviewed-shaped direct site (count 2, expected 1)", () => {
+    expect(lint(compiler(siteA().replace("ga", "gc"))).join("\n")).toContain(
+      'typescript exemption "superCall-destructure-direct": found 2, expected 1',
+    );
+  });
+  it("rejects a missing site (count 0, expected 1)", () => {
+    const src = compiler().replace(siteB(), "");
+    expect(lint(src).join("\n")).toContain('typescript exemption "superCall-destructure-parent": found 0, expected 1');
+  });
+  it("rejects a parent read that is called or assigned", () => {
+    for (const use of ["l2(n,OA(a.parent()))&&f_e(e,t,a,o)", "a.parent=1;f_e(e,t,a,o)", "var q=a.parent;f_e(e,t,a,o)"])
+      expect(lint(withSites(siteA(), siteB(use))).join("\n")).toContain("destructured constructor member");
   });
 });
 
