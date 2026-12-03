@@ -64,7 +64,43 @@ class Predictions(unittest.TestCase):
         self.assertEqual(short_name("NamedSignal"), "NamedSignal")
 
 
+def panel_text(defs: str = "", refs: str = "", header: str = "function\n\u200ef\u200e\n") -> str:
+    return f"All symbols\n{header}{defs}{refs}Search for this symbol"
+
+
+DEF = "DefinitionSearch\n\u200eIn this file\u200e\n3\ndef f(): pass\n"
+REFS = "1 ReferencesSearch\n\u200eIn this file\u200e\n5\nf()\n"
+
+
+class AbstentionAndShape(unittest.TestCase):
+    def test_references_abstain_outside_this_file(self):
+        other = REFS.replace("In this file", "In other files")
+        self.assertIsNone(references_pred(parse_panel(panel_text(DEF, other)), F))
+        self.assertEqual(references_pred(parse_panel(panel_text(DEF, REFS)), F), [f"{F}:5:0"])
+
+    def test_references_abstain_without_reference_section(self):
+        self.assertIsNone(references_pred(parse_panel(panel_text(DEF)), F))
+
+    def test_several_definitions_return_a_list(self):
+        two = DEF + "9\ndef f(): ...\n"
+        self.assertEqual(definition_pred(parse_panel(panel_text(two)), F), [f"{F}:3:4", f"{F}:9:4"])
+
+    def test_multiline_entry_text_abstains_instead_of_wrong_column(self):
+        defs = "DefinitionSearch\n\u200eIn this file\u200e\n3\nx = (\n    f)\n"
+        self.assertIsNone(definition_pred(parse_panel(panel_text(defs)), F))
+        refs = "1 ReferencesSearch\n\u200eIn this file\u200e\n5\nx = (\n    f)\n"
+        self.assertIsNone(references_pred(parse_panel(panel_text(DEF, refs)), F))
+
+
 class Rejects(unittest.TestCase):
+    def test_truncated_header_raises(self):
+        with self.assertRaises(ValueError):
+            parse_panel("All symbols")
+
+    def test_oversized_header_raises(self):
+        with self.assertRaises(ValueError):
+            parse_panel(panel_text(header="a\nb\nc\n"))
+
     def test_not_a_panel(self):
         with self.assertRaises(ValueError):
             parse_panel("NO PANEL")
