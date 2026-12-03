@@ -3,7 +3,7 @@
 // tests run without the checkout: the few Pyright values it must produce (a Uri) are injected, and its shapes are structural.
 //
 // Confinement: only the two roots below exist. Lookups are exact keys in maps built from the inputs, so a path outside them
-// (an `extraPaths` or `stubPath` entry, `..` segments, another scheme) is simply not there: `existsSync` is false, reads throw,
+// (an `extraPaths` or `stubPath` entry, `..` segments, a non-`file` scheme) is simply not there: `existsSync` is false, reads throw,
 // listings are empty. There is no network, no fetch and no disk behind it. Every write method throws.
 import type { Dirent } from "node:fs";
 
@@ -13,8 +13,12 @@ export const STDLIB_ROOT = `${TYPESHED_ROOT}/stdlib`;
 
 /** The part of Pyright's `Uri` this class reads (`getPath()` is the URI path, always `/`-separated). */
 export interface UriLike {
+  readonly scheme: string;
   getPath(): string;
 }
+
+/** The lookup key of a Uri: its path for `file:` URIs, and "" (which names nothing) for any other scheme. */
+const pathOf = (uri: UriLike): string => (uri.scheme === "file" ? uri.getPath() : "");
 
 class SnapshotDirent implements Dirent {
   constructor(
@@ -106,19 +110,18 @@ export class SnapshotFileSystem<U extends UriLike> {
   }
 
   private _text(uri: UriLike): string {
-    const p = uri.getPath();
-    const text = this._files.get(p);
-    if (text === undefined) throw new Error(`${p} doesn't exist`);
+    const text = this._files.get(pathOf(uri));
+    if (text === undefined) throw new Error(`${uri.scheme}:${uri.getPath()} doesn't exist`);
     return text;
   }
 
   existsSync(uri: UriLike): boolean {
-    const p = uri.getPath();
+    const p = pathOf(uri);
     return this._files.has(p) || this._dirs.has(p);
   }
 
   readdirEntriesSync(uri: UriLike): Dirent[] {
-    const p = uri.getPath();
+    const p = pathOf(uri);
     const children = this._dirs.get(p);
     if (!children) return [];
     return [...children]
@@ -143,9 +146,9 @@ export class SnapshotFileSystem<U extends UriLike> {
   }
 
   statSync(uri: UriLike) {
-    const p = uri.getPath();
+    const p = pathOf(uri);
     const text = this._files.get(p);
-    if (text === undefined && !this._dirs.has(p)) throw new Error(`${p} doesn't exist`);
+    if (text === undefined && !this._dirs.has(p)) throw new Error(`${uri.scheme}:${uri.getPath()} doesn't exist`);
     const file = text !== undefined;
     return {
       size: file ? encoder.encode(text).length : 0,
