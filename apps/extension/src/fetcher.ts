@@ -60,6 +60,8 @@ export type FetchOptions = {
   /** Refuse a download whose declared compressed size is larger, and cut one that streams past it (header-independent). */
   maxCompressedBytes?: number;
   now?: () => number;
+  /** Return the still-gzipped body (cap-counted) in `tar` instead of gunzipping it: the verified extractor gunzips it itself. */
+  compressed?: boolean;
 };
 
 function retryAfterMs(res: Response, now: number): number | undefined {
@@ -143,8 +145,11 @@ export async function fetchSnapshotTar(
       } else controller.enqueue(chunk);
     },
   });
-  const gunzip = new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
-  const tar = (res.body as ReadableStream<Uint8Array>).pipeThrough(counter).pipeThrough(gunzip);
+  const counted = (res.body as ReadableStream<Uint8Array>).pipeThrough(counter);
+  const tar =
+    options.compressed === true
+      ? counted
+      : counted.pipeThrough(new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
   const exceededCap = (): boolean => exceeded;
   return parsed === undefined
     ? { kind: "ok", tar, exceededCap }
