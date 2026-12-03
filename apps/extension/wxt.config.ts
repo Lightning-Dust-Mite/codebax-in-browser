@@ -12,6 +12,21 @@ export default defineConfig({
     build: { modulePreload: { polyfill: false } },
     plugins: [offscreenLibsPlugin(), typescriptSourceReportPlugin()],
   }),
+  // ADR-0011 (CIB-33): the options page is built in its own pass. WXT builds all HTML pages in one Rollup run and splits any module two
+  // pages share into a chunk, which would give the offscreen document an import (its lint forbids any). Alone, the page is one file.
+  hooks: {
+    "entrypoints:grouped": (_wxt, groups) => {
+      const at = groups.findIndex((g) => Array.isArray(g) && g.some((e) => e.name === "options"));
+      const group = groups[at];
+      if (at >= 0 && Array.isArray(group) && group.length > 1)
+        groups.splice(
+          at,
+          1,
+          group.filter((e) => e.name !== "options"),
+          group.filter((e) => e.name === "options"),
+        );
+    },
+  },
   manifest: {
     name: "Codebax in Browser",
     description:
