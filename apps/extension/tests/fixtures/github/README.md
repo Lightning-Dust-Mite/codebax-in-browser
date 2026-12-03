@@ -3,7 +3,7 @@
 These HTML files are **hand-written approximations** of the structure of GitHub's react-based blob (code) view, written from
 publicly known structure. They are **NOT captured from github.com** and have never been compared with a live page. Passing tests
 here prove only that our code agrees with _this approximation_; real-DOM agreement is NOT_VERIFIED until the live-GitHub contract
-run (ADR-0002 validation V4) exists. When GitHub changes its markup, these fixtures will not notice: the canary tests only catch
+run (ADR-0002 validation V4) exists. When GitHub changes its markup, these fixtures will not notice: the fixture/selector consistency tests only catch
 accidental edits to the fixtures or the selector list, not drift on github.com.
 
 ## Files

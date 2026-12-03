@@ -11,12 +11,12 @@ function missingSelectors(doc: Document): string[] {
     .map(([name, selector]) => `${name} (${selector})`);
 }
 
-describe("drift canary", () => {
+describe("fixture/selector consistency (not a live-GitHub contract: V4 NOT_VERIFIED)", () => {
   it("the healthy fixture still matches every selector the code depends on", () => {
     const missing = missingSelectors(loadFixture("blob-python.html"));
     expect(
       missing,
-      `GitHub DOM contract drift: fixture blob-python.html no longer matches required selector(s): ${missing.join(", ")}. ` +
+      `Fixture/selector mismatch: fixture blob-python.html no longer matches required selector(s): ${missing.join(", ")}. ` +
         "Update src/githubDom.ts and tests/fixtures/github/README.md together, then re-verify against a real page.",
     ).toEqual([]);
   });
