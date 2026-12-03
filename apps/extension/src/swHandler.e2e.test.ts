@@ -82,8 +82,9 @@ describe("service worker, production path", () => {
     const answer = await handleMessage(deps(gz, []), { kind: "defShard", href: PAGE }, sender);
     expect(answer).toMatchObject({ ok: true, coverage: { complete: false, droppedByReason: { symlink: 1 } } });
     if (!answer.ok) return;
-    expect("skipped" in answer.coverage).toBe(false);
-    expect("skippedTruncated" in answer.coverage).toBe(false);
+    const reported: object = answer.coverage ?? {}; // defined: the toMatchObject above requires it
+    expect("skipped" in reported).toBe(false);
+    expect("skippedTruncated" in reported).toBe(false);
     expect(JSON.stringify(answer)).not.toContain("EVIL");
   });
 });
