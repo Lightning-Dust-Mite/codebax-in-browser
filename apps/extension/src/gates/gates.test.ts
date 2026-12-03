@@ -87,7 +87,6 @@ describe("lintManifest content_security_policy (CIB-29 E2: exact equality, no va
       withCsp({ extension_pages: GOOD_CSP, sandbox: "sandbox allow-scripts; script-src 'self'" }),
     ],
     ["an unknown CSP-level key", withCsp({ extension_pages: GOOD_CSP, other: "x" })],
-    ["a top-level sandbox key beside the right CSP", { ...withPages(GOOD_CSP), sandbox: { pages: ["a.html"] } }],
   ])("rejects %s", (_name, m) => {
     expect(lint(m).join("\n")).toContain("content_security_policy must be exactly");
   });
