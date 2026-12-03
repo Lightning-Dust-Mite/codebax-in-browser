@@ -1,0 +1,1185 @@
+{
+ "version": 2,
+ "note": "Hand-labeled (CIB-67). Positions given as {file,line(1-based),token,nth}. Never derive from analyzer output. `sites` is the per-site classification documented in README.md; `symbols` is in the score.py format.",
+ "symbols": [
+  {
+   "id": "py.sdk.ApiError",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/errors.py",
+    "line": 8,
+    "token": "ApiError",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/errors.py",
+     "line": 14,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 6,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 7,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 3,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 5,
+     "token": "ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 24,
+     "token": "ApiError",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 28,
+     "token": "ApiError",
+     "nth": 0
+    }
+   ],
+   "alias_refs": [
+    {
+     "file": "py/app.py",
+     "line": 5,
+     "token": "_ApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 33,
+     "token": "_ApiError",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.TimeoutErr",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/errors.py",
+    "line": 18,
+    "token": "TimeoutErr",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 6,
+     "token": "TimeoutErr",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "TimeoutErr",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 7,
+     "token": "TimeoutErr",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 3,
+     "token": "TimeoutErr",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 24,
+     "token": "TimeoutErr",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 26,
+     "token": "TimeoutErr",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 37,
+     "token": "TimeoutErr",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.SdkError",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/errors.py",
+    "line": 4,
+    "token": "SdkError",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/errors.py",
+     "line": 8,
+     "token": "SdkError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/errors.py",
+     "line": 18,
+     "token": "SdkError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 7,
+     "token": "SdkError",
+     "nth": 0
+    }
+   ],
+   "alias_refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 7,
+     "token": "_SdkError",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 18,
+     "token": "_SdkError",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.Widget",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/models.py",
+    "line": 4,
+    "token": "Widget",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 11,
+     "token": "Widget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "Widget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 8,
+     "token": "Widget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 31,
+     "token": "Widget",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 32,
+     "token": "Widget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/models.py",
+     "line": 12,
+     "token": "Widget",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 41,
+     "token": "Widget",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.Gadget",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/gadgets.py",
+    "line": 4,
+    "token": "Gadget",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 10,
+     "token": "Gadget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "Gadget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 11,
+     "token": "Gadget",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 34,
+     "token": "Gadget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 16,
+     "token": "Gadget",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.Client",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/client.py",
+    "line": 18,
+    "token": "Client",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 5,
+     "token": "Client",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "Client",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 3,
+     "token": "Client",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/app.py",
+     "line": 21,
+     "token": "Client",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.RateLimitError",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/errors.py",
+    "line": 14,
+    "token": "RateLimitError",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/app.py",
+     "line": 9,
+     "token": "RateLimitError",
+     "nth": 0
+    }
+   ],
+   "optional_refs": [
+    {
+     "file": "py/app.py",
+     "line": 26,
+     "token": "Limit",
+     "nth": 0
+    }
+   ],
+   "alias_refs": [
+    {
+     "file": "py/app.py",
+     "line": 9,
+     "token": "Limit",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.make_widget",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/models.py",
+    "line": 11,
+    "token": "make_widget",
+    "nth": 0
+   },
+   "refs": [],
+   "optional_refs": [
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 13,
+     "token": "make_widget",
+     "nth": 0
+    },
+    {
+     "file": "py/sdkpkg/__init__.py",
+     "line": 16,
+     "token": "make_widget",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 3,
+     "token": "make_widget",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 50,
+     "token": "make_widget",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.legacy.ApiError",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/legacy.py",
+    "line": 4,
+    "token": "ApiError",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/app.py",
+     "line": 6,
+     "token": "ApiError",
+     "nth": 0
+    }
+   ],
+   "alias_refs": [
+    {
+     "file": "py/app.py",
+     "line": 6,
+     "token": "LegacyApiError",
+     "nth": 0
+    },
+    {
+     "file": "py/app.py",
+     "line": 28,
+     "token": "LegacyApiError",
+     "nth": 0
+    }
+   ]
+  },
+  {
+   "id": "py.sdk.httpx_Response",
+   "lang": "py",
+   "split": "dev",
+   "def": {
+    "file": "py/sdkpkg/client.py",
+    "line": 5,
+    "token": "Response",
+    "nth": 0
+   },
+   "refs": [
+    {
+     "file": "py/sdkpkg/client.py",
+     "line": 22,
+     "token": "Response",
+     "nth": 0
+    }
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "id": "s01",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/sdkpkg/errors.py",
+   "line": 14,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "base_class",
+   "why": "subclass base list"
+  },
+  {
+   "id": "s02",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 6,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in package __init__ (re-export)"
+  },
+  {
+   "id": "s03",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "all_string",
+   "why": "__all__ entry names a bound symbol (labelled exception, ADR-0004 display rules)"
+  },
+  {
+   "id": "s04",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/sdkpkg/client.py",
+   "line": 7,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in client.py"
+  },
+  {
+   "id": "s05",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/sdkpkg/client.py",
+   "line": 28,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "optional",
+   "state": "resolved",
+   "kind": "constructor",
+   "why": "raise ApiError(...) constructor site: neutral, default target is the class (A10, A12)"
+  },
+  {
+   "id": "s06",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/app.py",
+   "line": 3,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_via_reexport",
+   "why": "from sdkpkg import ApiError must resolve through the __init__ re-export to errors.py"
+  },
+  {
+   "id": "s07",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/app.py",
+   "line": 5,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier before an alias"
+  },
+  {
+   "id": "s08",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/app.py",
+   "line": 5,
+   "token": "_ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "alias token _ApiError must resolve through to the original class (A9)"
+  },
+  {
+   "id": "s09",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/app.py",
+   "line": 33,
+   "token": "_ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "later use of the alias in isinstance"
+  },
+  {
+   "id": "s10",
+   "symbol": "py.sdk.ApiError",
+   "file": "py/app.py",
+   "line": 24,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "except_tuple",
+   "why": "except (ApiError, TimeoutErr) as e"
+  },
+  {
+   "id": "s11",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 13,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "registry_key",
+   "why": "string key of a dispatch table, not tied to the class"
+  },
+  {
+   "id": "s12",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 17,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "message_text",
+   "why": "text inside an f-string"
+  },
+  {
+   "id": "s13",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 6,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in package __init__"
+  },
+  {
+   "id": "s14",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "all_string",
+   "why": "__all__ entry"
+  },
+  {
+   "id": "s15",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/sdkpkg/client.py",
+   "line": 7,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in client.py"
+  },
+  {
+   "id": "s16",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/sdkpkg/client.py",
+   "line": 26,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "optional",
+   "state": "resolved",
+   "kind": "constructor",
+   "why": "raise TimeoutErr(path) constructor site (neutral)"
+  },
+  {
+   "id": "s17",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/app.py",
+   "line": 3,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_via_reexport",
+   "why": "from sdkpkg import ... TimeoutErr through the re-export"
+  },
+  {
+   "id": "s18",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/app.py",
+   "line": 24,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "except_tuple",
+   "why": "second member of the except tuple"
+  },
+  {
+   "id": "s19",
+   "symbol": "py.sdk.TimeoutErr",
+   "file": "py/app.py",
+   "line": 37,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "getattr_string",
+   "why": "getattr(errors, \"TimeoutErr\"): dynamic, never executed; abstaining is correct, reporting is tolerated"
+  },
+  {
+   "id": "s20",
+   "symbol": null,
+   "file": "py/sdkpkg/client.py",
+   "line": 15,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "not_target",
+   "state": "resolved",
+   "kind": "same_name_attribute",
+   "why": "class attribute Options.TimeoutErr = 30, a different symbol"
+  },
+  {
+   "id": "s21",
+   "symbol": null,
+   "file": "py/sdkpkg/client.py",
+   "line": 24,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "not_target",
+   "state": "resolved",
+   "kind": "same_name_attribute",
+   "why": "attribute read self.options.TimeoutErr, resolves to the class attribute"
+  },
+  {
+   "id": "s22",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 13,
+   "token": "TimeoutErr",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "registry_key",
+   "why": "string key of a dispatch table"
+  },
+  {
+   "id": "s23",
+   "symbol": "py.sdk.SdkError",
+   "file": "py/sdkpkg/errors.py",
+   "line": 8,
+   "token": "SdkError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "base_class",
+   "why": "base of ApiError"
+  },
+  {
+   "id": "s24",
+   "symbol": "py.sdk.SdkError",
+   "file": "py/sdkpkg/errors.py",
+   "line": 18,
+   "token": "SdkError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "base_class",
+   "why": "base of TimeoutErr"
+  },
+  {
+   "id": "s25",
+   "symbol": "py.sdk.SdkError",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 7,
+   "token": "SdkError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier before an alias"
+  },
+  {
+   "id": "s26",
+   "symbol": "py.sdk.SdkError",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 7,
+   "token": "_SdkError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "alias token _SdkError (A9)"
+  },
+  {
+   "id": "s27",
+   "symbol": "py.sdk.SdkError",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 18,
+   "token": "_SdkError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "later use of the alias: BaseError = _SdkError"
+  },
+  {
+   "id": "s28",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 11,
+   "token": "Widget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_type_checking",
+   "why": "TYPE_CHECKING-only import specifier (static analysis sees it; runtime does not)"
+  },
+  {
+   "id": "s29",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "Widget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "all_string",
+   "why": "__all__ entry whose name is only bound under TYPE_CHECKING"
+  },
+  {
+   "id": "s30",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/client.py",
+   "line": 8,
+   "token": "Widget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in client.py"
+  },
+  {
+   "id": "s31",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/client.py",
+   "line": 31,
+   "token": "Widget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "annotation",
+   "why": "return annotation -> Widget"
+  },
+  {
+   "id": "s32",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/client.py",
+   "line": 32,
+   "token": "Widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "resolved",
+   "kind": "constructor",
+   "why": "Widget() in Client.widget (neutral)"
+  },
+  {
+   "id": "s33",
+   "symbol": "py.sdk.Widget",
+   "file": "py/sdkpkg/models.py",
+   "line": 12,
+   "token": "Widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "resolved",
+   "kind": "constructor",
+   "why": "Widget() in make_widget (neutral)"
+  },
+  {
+   "id": "s34",
+   "symbol": "py.sdk.Widget",
+   "file": "py/app.py",
+   "line": 41,
+   "token": "Widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "partial",
+   "kind": "module_attribute",
+   "why": "sdkpkg.Widget: resolvable only through the TYPE_CHECKING import; analyzers differ"
+  },
+  {
+   "id": "s35",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 45,
+   "token": "Widget",
+   "nth": 0,
+   "class": "not_target",
+   "state": "resolved",
+   "kind": "same_name_local",
+   "why": "local variable Widget = 'plain text' is not the class"
+  },
+  {
+   "id": "s36",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 46,
+   "token": "Widget",
+   "nth": 0,
+   "class": "not_target",
+   "state": "resolved",
+   "kind": "same_name_local",
+   "why": "read of the same local"
+  },
+  {
+   "id": "s37",
+   "symbol": "py.sdk.Gadget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 10,
+   "token": "Gadget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_type_checking",
+   "why": "TYPE_CHECKING import in the package __init__"
+  },
+  {
+   "id": "s38",
+   "symbol": "py.sdk.Gadget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "Gadget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "all_string",
+   "why": "__all__ entry"
+  },
+  {
+   "id": "s39",
+   "symbol": "py.sdk.Gadget",
+   "file": "py/sdkpkg/client.py",
+   "line": 11,
+   "token": "Gadget",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_type_checking",
+   "why": "TYPE_CHECKING import in client.py"
+  },
+  {
+   "id": "s40",
+   "symbol": "py.sdk.Gadget",
+   "file": "py/sdkpkg/client.py",
+   "line": 34,
+   "token": "Gadget",
+   "nth": 0,
+   "class": "optional",
+   "state": "partial",
+   "kind": "forward_ref_string",
+   "why": "return annotation \"Gadget\" (string forward reference)"
+  },
+  {
+   "id": "s41",
+   "symbol": "py.sdk.Gadget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 16,
+   "token": "Gadget",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "lazy_key",
+   "why": "_LAZY key naming the class; the loader is dynamic and never executed"
+  },
+  {
+   "id": "s42",
+   "symbol": null,
+   "file": "py/sdkpkg/__init__.py",
+   "line": 16,
+   "token": "gadgets",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "module_name_string",
+   "why": "_LAZY value is a module name, not a symbol"
+  },
+  {
+   "id": "s43",
+   "symbol": "py.sdk.Client",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 5,
+   "token": "Client",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier in package __init__"
+  },
+  {
+   "id": "s44",
+   "symbol": "py.sdk.Client",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "Client",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "all_string",
+   "why": "__all__ entry"
+  },
+  {
+   "id": "s45",
+   "symbol": "py.sdk.Client",
+   "file": "py/app.py",
+   "line": 3,
+   "token": "Client",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import_via_reexport",
+   "why": "from sdkpkg import Client through the re-export"
+  },
+  {
+   "id": "s46",
+   "symbol": "py.sdk.Client",
+   "file": "py/app.py",
+   "line": 21,
+   "token": "Client",
+   "nth": 0,
+   "class": "optional",
+   "state": "resolved",
+   "kind": "constructor",
+   "why": "Client() in app.run (neutral)"
+  },
+  {
+   "id": "s47",
+   "symbol": "py.sdk.make_widget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "make_widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "all_string",
+   "why": "__all__ entry for a name that is bound only lazily through __getattr__"
+  },
+  {
+   "id": "s48",
+   "symbol": "py.sdk.make_widget",
+   "file": "py/sdkpkg/__init__.py",
+   "line": 16,
+   "token": "make_widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "lazy_key",
+   "why": "_LAZY key"
+  },
+  {
+   "id": "s49",
+   "symbol": "py.sdk.make_widget",
+   "file": "py/app.py",
+   "line": 3,
+   "token": "make_widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "import_lazy",
+   "why": "from sdkpkg import make_widget: bound only by module __getattr__; abstaining is correct"
+  },
+  {
+   "id": "s50",
+   "symbol": "py.sdk.make_widget",
+   "file": "py/app.py",
+   "line": 50,
+   "token": "make_widget",
+   "nth": 0,
+   "class": "optional",
+   "state": "unresolved",
+   "kind": "call_lazy",
+   "why": "call of the lazily bound function"
+  },
+  {
+   "id": "s51",
+   "symbol": null,
+   "file": "py/sdkpkg/__init__.py",
+   "line": 16,
+   "token": "models",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "module_name_string",
+   "why": "_LAZY value 'models' is a module name"
+  },
+  {
+   "id": "s52",
+   "symbol": null,
+   "file": "py/sdkpkg/__init__.py",
+   "line": 13,
+   "token": "version",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "unbound_name_string",
+   "why": "__all__ entry 'version' names nothing in this package"
+  },
+  {
+   "id": "s53",
+   "symbol": "py.sdk.legacy.ApiError",
+   "file": "py/app.py",
+   "line": 6,
+   "token": "ApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier of the legacy class (must not merge with sdk ApiError)"
+  },
+  {
+   "id": "s54",
+   "symbol": "py.sdk.legacy.ApiError",
+   "file": "py/app.py",
+   "line": 6,
+   "token": "LegacyApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "alias LegacyApiError (A9)"
+  },
+  {
+   "id": "s55",
+   "symbol": "py.sdk.legacy.ApiError",
+   "file": "py/app.py",
+   "line": 28,
+   "token": "LegacyApiError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "later use of the alias in except"
+  },
+  {
+   "id": "s56",
+   "symbol": "py.sdk.RateLimitError",
+   "file": "py/app.py",
+   "line": 9,
+   "token": "RateLimitError",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "import",
+   "why": "import specifier before a conditionally bound alias"
+  },
+  {
+   "id": "s57",
+   "symbol": "py.sdk.RateLimitError",
+   "file": "py/app.py",
+   "line": 9,
+   "token": "Limit",
+   "nth": 0,
+   "class": "target",
+   "state": "resolved",
+   "kind": "alias",
+   "why": "alias token Limit at its import"
+  },
+  {
+   "id": "s58",
+   "symbol": "py.sdk.RateLimitError",
+   "file": "py/app.py",
+   "line": 26,
+   "token": "Limit",
+   "nth": 0,
+   "class": "optional",
+   "state": "ambiguous",
+   "kind": "alias_two_bindings",
+   "why": "except Limit: Limit is bound twice (RateLimitError or builtin Exception), so several candidates or abstention are correct, a single wrong one is not"
+  },
+  {
+   "id": "s59",
+   "symbol": null,
+   "file": "py/app.py",
+   "line": 11,
+   "token": "Limit",
+   "nth": 0,
+   "class": "not_target",
+   "state": "resolved",
+   "kind": "same_name_local",
+   "why": "Limit = Exception rebinding is the builtin, not RateLimitError"
+  },
+  {
+   "id": "s60",
+   "symbol": "py.sdk.httpx_Response",
+   "file": "py/sdkpkg/client.py",
+   "line": 22,
+   "token": "Response",
+   "nth": 0,
+   "class": "target",
+   "state": "unresolved",
+   "kind": "external_import_use",
+   "why": "annotation use of an import from an uninstalled third-party package; abstain (ADR-0004 missing dependency row)"
+  },
+  {
+   "id": "s61",
+   "symbol": null,
+   "file": "py/sdkpkg/client.py",
+   "line": 24,
+   "token": "httpx",
+   "nth": 0,
+   "class": "not_target",
+   "state": "unresolved",
+   "kind": "external_module",
+   "why": "httpx is outside the snapshot: no in-repo target"
+  }
+ ]
+}
