@@ -13,6 +13,11 @@
   },
   "devDependencies": {
     "@types/node": "24.10.1",
+    "fake-indexeddb": "6.2.8",
+    "happy-dom": "21.0.4",
     "wxt": "0.21.5"
+  },
+  "dependencies": {
+    "typescript": "5.9.3"
   }
 }
