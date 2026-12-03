@@ -121,6 +121,35 @@ describe("the shipped overlay directory", () => {
     expect(code).toMatch(/NoAccessHost/);
     expect(code).toMatch(/CancellationToken\.None/);
   });
+  describe("the engine's navigation API (source checks; it compiles only inside the pinned checkout)", () => {
+    const code = fs
+      .readFileSync(path.join(realOverlay, "codebaxEngine.ts"), "utf8")
+      .split("\n")
+      .filter((l) => !l.trimStart().startsWith("//"))
+      .join("\n");
+    it("exports definitions, references and occurrences on the engine", () => {
+      expect(code).toMatch(/definitions\(path: string, position: CodebaxPosition\)/);
+      expect(code).toMatch(/references\(path: string, position: CodebaxPosition\)/);
+      expect(code).toMatch(/occurrences\(path: string\)/);
+    });
+    it("is built on Pyright's own providers and named enums, never numeric enum values", () => {
+      expect(code).toMatch(/DefinitionProvider\.getDefinitionsForNode/);
+      expect(code).toMatch(/new ReferencesProvider\(/);
+      expect(code).toMatch(/ParseNodeType\.Name/);
+      expect(code).toMatch(/DeclarationType\.Alias/);
+      expect(code).not.toMatch(/(nodeType|\.type)\s*[=!]==?\s*\d/);
+      expect(code).not.toMatch(/\bconst\s+(NAME|ALIAS)\s*=\s*\d/);
+    });
+    it("does not slice paths by the length of a prefix and classifies every Pyright path through ./paths", () => {
+      expect(code).not.toMatch(/\.slice\([^)]*(prefix|ROOT)[^)]*\)/);
+      expect(code).toMatch(/classifyPath\(/);
+      expect(code).toMatch(/classifyLocation\(/);
+    });
+    it("passes CancellationToken.None to every provider call and never to a real token", () => {
+      expect(code).not.toMatch(/new CancellationTokenSource|createCancellationToken/);
+      expect([...code.matchAll(/CancellationToken\.None/g)].length).toBeGreaterThanOrEqual(6);
+    });
+  });
   it("keeps the snapshot file system free of imports from Pyright", () => {
     const text = fs.readFileSync(path.join(realOverlay, "snapshotFileSystem.ts"), "utf8");
     const specs = [...text.matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
