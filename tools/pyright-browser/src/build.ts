@@ -160,4 +160,6 @@ fs.writeFileSync(path.join(out, "npm-audit.json"), `${JSON.stringify(audit, null
 console.log(
   `wrote ${rels.length} file(s), raw ${manifest.totals.rawBytes} B, gz ${manifest.totals.gzBytes} B -> ${out}`,
 );
-console.log(`next: node src/inspect-cli.ts ${bundle} --json ${path.join(out, "inspect.json")}`);
+console.log(
+  `next: node src/inspect-cli.ts ${bundle} --json ${path.join(out, "inspect.json")} --manifest ${path.join(out, "manifest.json")}`,
+);
