@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import {
   ALLOWED_PERMISSIONS,
   lintManifest,
@@ -18,6 +19,7 @@ const good = {
   host_permissions: ["https://codeload.github.com/*"],
   content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
   web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
+  content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
   options_ui: OPTIONS_UI,
 };
 const lint = (m: unknown): string => lintManifest(m, () => GOOD_BUNDLE).join("\n");
