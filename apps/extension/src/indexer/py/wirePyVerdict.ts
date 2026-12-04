@@ -2,6 +2,7 @@
 // purpose: the offscreen handler imports this module only, so those modules are not in the offscreen chunk's import graph.
 
 import type { PartialReason, UnavailableReason, WireVerdict } from "../../analyzer/protocol";
+import type { RefCoverage } from "../../analyzer/refCoverage";
 import type { PyCoverage } from "./port";
 
 export type PyAnalyzeRequest = {
@@ -17,12 +18,15 @@ export type PyAnalyzeVerdict =
   /**
    * `refs` is the CBXR set (ADR-0012), keyed by declaring path, derived from `shards` and never part of them. Only a `complete` verdict
    * carries it: on a partial snapshot a symbol with no rows would read as "no usages". Absent when it was not produced (over a size cap).
+   * `refCoverage` (section 5a) says what `refs` does and does not cover; when `refs` is absent it names why (`omitted`). A consumer
+   * that finds no `refCoverage` must treat every symbol as unknown, never as "no usages".
    */
   | {
       status: "complete";
       cacheable: true;
       shards: Map<string, Uint8Array>;
       refs?: Map<string, Uint8Array>;
+      refCoverage?: RefCoverage;
       coverage: PyCoverage;
     }
   | {
@@ -49,7 +53,8 @@ export function toWirePyVerdict(v: Exclude<PyAnalyzeVerdict, { status: "cancelle
   const shards = entries(v.shards);
   const refs = v.status === "complete" && v.refs !== undefined ? { refs: entries(v.refs) } : {};
   const coverage = { indexed: v.coverage.files.indexed, skipped: v.coverage.files.skipped };
+  const refCoverage = v.status === "complete" && v.refCoverage !== undefined ? { refCoverage: v.refCoverage } : {};
   return v.status === "complete"
-    ? { status: "complete", shards, ...refs, coverage }
+    ? { status: "complete", shards, ...refs, ...refCoverage, coverage }
     : { status: "partial", reasons: v.reasons, shards, coverage };
 }
