@@ -191,6 +191,10 @@ describe("readPageHint", () => {
     const other = "f".repeat(40);
     expect(readPageHint(root(embedded(other, SHA, "src/a.py")), BY_SHA)).toBeNull();
     expect(readPageHint(root(embedded(SHA, SHA, "src/b.py")), BY_SHA)).toBeNull();
+    // each SHA-route condition alone: oid must equal the URL sha (name equal to oid does not save it) and name must equal the oid
+    expect(readPageHint(root(embedded(other, other, "src/a.py")), BY_SHA)).toBeNull();
+    expect(readPageHint(root(embedded(SHA, other, "src/a.py")), BY_SHA)).toBeNull();
+    expect(readPageHint(root(embedded(SHA, "main", "src/a.py")), BY_SHA)).toBeNull();
   });
 
   it("a page that is not a blob route has no hint", () => {
