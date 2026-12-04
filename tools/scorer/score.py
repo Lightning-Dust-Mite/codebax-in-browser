@@ -184,8 +184,15 @@ if __name__ == "__main__":
         import report
 
         doc = report.build_report(
-            fx, labels, results, generated_at=a.generated_at or "", engine_id=a.engine_id or "",
-            labels_artifact_id=a.labels_artifact_id or "", split=a.split, lang=a.lang, run_evidence_id=a.run_evidence_id,
+            fx,
+            labels,
+            results,
+            generated_at=a.generated_at or "",
+            engine_id=a.engine_id or "",
+            labels_artifact_id=a.labels_artifact_id or "",
+            split=a.split,
+            lang=a.lang,
+            run_evidence_id=a.run_evidence_id,
         )
         if a.report_json:
             Path(a.report_json).write_text(report.to_json(doc), encoding="utf-8")
