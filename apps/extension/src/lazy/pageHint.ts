@@ -3,7 +3,7 @@
 // Read per request (never cached across routes), never throws, never evaluates anything: JSON.parse on a size-capped string.
 //
 // Source: the single `script[type="application/json"][data-target="react-app.embeddedData"]` element, `payload.codeViewLayoutRoute`
-// (`refInfo.currentOid`, `refInfo.name`, `path`; `codeViewBlobLayoutRoute` as the fallback; spike 2026-12-04). Any anomaly (no element, several elements, too large, unparseable, wrong shape, a SHA
+// (`refInfo.currentOid`, `refInfo.name`, `path`; `codeViewBlobLayoutRoute` is a mirror and is not read (lazy chunk budget); spike 2026-12-04). Any anomaly (no element, several elements, too large, unparseable, wrong shape, a SHA
 // that is not 40 lower-case hex, a name/path that disagrees with the URL route) yields NO hint, and the request then carries no
 // `observed`, so the service worker answers `identity-unverifiable`.
 
@@ -26,7 +26,7 @@ export const MAX_EMBEDDED_CHARS = 4 * 1024 * 1024;
 const SHA40 = /^[0-9a-f]{40}$/;
 
 type Route = { path?: unknown; refInfo?: { currentOid?: unknown; name?: unknown } };
-type Embedded = { payload?: { codeViewLayoutRoute?: Route; codeViewBlobLayoutRoute?: Route } } | null;
+type Embedded = { payload?: { codeViewLayoutRoute?: Route } } | null;
 
 // The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
 let last: [string, Embedded] | null = null;
@@ -39,7 +39,7 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     if (route === null || nodes.length !== 1 || (text?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint
     if (last?.[0] !== text) last = [text, JSON.parse(text)];
     const payload = last[1]?.payload; // optional chaining is total over any parsed JSON value
-    const r = payload?.codeViewLayoutRoute ?? payload?.codeViewBlobLayoutRoute;
+    const r = payload?.codeViewLayoutRoute;
     const oid = r?.refInfo?.currentOid;
     const name = r?.refInfo?.name;
     const path = r?.path;

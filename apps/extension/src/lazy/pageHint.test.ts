@@ -127,11 +127,11 @@ describe("readPageHint", () => {
     expect(readPageHint(root(legacy), BRANCH)).toBeNull();
   });
 
-  it("prefers the layout route and falls back to the blob layout route when it is the only one", () => {
-    const only = wrap({ codeViewBlobLayoutRoute: blobLayout(SHA, "main", "src/a.py") });
-    expect(readPageHint(root(only), BRANCH)).toEqual({ sha: SHA, path: "src/a.py" });
+  it("reads the layout route only; the blob layout mirror alone is no hint", () => {
     const layoutOnly = wrap({ codeViewLayoutRoute: layout(SHA, "main", "src/a.py") });
     expect(readPageHint(root(layoutOnly), BRANCH)).toEqual({ sha: SHA, path: "src/a.py" });
+    const blobOnly = wrap({ codeViewBlobLayoutRoute: blobLayout(SHA, "main", "src/a.py") });
+    expect(readPageHint(root(blobOnly), BRANCH)).toBeNull();
     expect(readPageHint(root(wrap({})), BRANCH)).toBeNull();
   });
 
