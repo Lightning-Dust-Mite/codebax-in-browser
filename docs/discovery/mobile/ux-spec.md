@@ -312,6 +312,8 @@ Rules:
 
 ### 3.5 Stale-snapshot refusal
 
+> Superseded in part by ADR-0013: the page may send one untrusted observed-commit hint; the worker refuses with `stale` on mismatch and the content side checks the reply `sha` and `path` exactly.
+
 - **Who decides.** Snapshot identity is decided by the **service worker**, not the page. For a branch or tag URL the page cannot know the SHA (it must not treat one read from the DOM as authoritative, threat model T3; ADR-0013 allows one untrusted page-observed hint that can only make the worker refuse); the worker parses the href, resolves and verifies the commit, and builds the key itself (`messages.ts`, ADR-0002 decision 2). The page therefore never compares SHAs on its own authority.
 - **What a reply carries (SW is the sole authority).** ADR-0008 5.4 does not return a `SnapshotBinding` to the content script, and this spec follows it. The page receives a **verdict** (`resolved`, `ambiguous`, `partial`, `stale`, `unresolved`, `refused`/`unavailable`) plus a **non-authoritative `display` field** (short SHA of 7 characters, repo/ref label) used only for UI chips such as the snapshot chip. `display` is never used to decide what is rendered or navigated to.
 - **UX-S5 Render only on a service-worker verdict.** The sheet renders rows only for a `resolved`, `ambiguous` or `partial` verdict. A `stale` verdict renders the `stale` state with zero rows and no enabled row action. **A reply with no verdict, an unknown `kind`, or a malformed shape is `refused` (if the worker answered) or `unavailable` (closed port, timeout), never rendered as results.** The page never compares snapshot keys.

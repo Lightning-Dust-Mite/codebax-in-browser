@@ -180,6 +180,7 @@ Invariants: shards are immutable and keyed by the full snapshot key; `getShard` 
 
 ```ts
 interface Transport {
+  /* SUPERSEDED in part by ADR-0013: the request may also carry one optional untrusted `observed` commit hint that can only make the worker refuse. */
   /** Content script to background: request carries href and token position only (threat model T2/T3); never a SHA or page text. */
   lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget>>; // verdict + display only; never a binding or key. until amendment 2 (section 8) adds a distinct `unavailable` kind, it is carried as `refused` with an `unavailable` reason
   /** Current file's definition shard, delivered before the click (ADR-0002 decision 2). Mechanism chosen by measurement (V3). */
