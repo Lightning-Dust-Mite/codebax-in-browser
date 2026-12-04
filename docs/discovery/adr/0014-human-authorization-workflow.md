@@ -160,7 +160,7 @@ The rules are the existing, tested candidate in `coding-agent-environment` (`doc
 }
 ```
 
-Why this set and not only `Bash(gh pr merge * --match-head-commit *)`: lab case D shows the pinned rule does not match `gh --repo R pr merge ...` (it ran with no prompt). The `rtk` twins are needed because the live `PreToolUse` hook rewrites `gh ...` to `rtk gh ...`; whether an ask rule is matched against the text before or after that rewrite was not tested (NOT_VERIFIED), so both spellings are listed. Forms the list cannot match (`/usr/bin/gh`, `bash -c`, `gh -C`-style indirection, scripts that call `gh`) remain with the classifier (D6).
+Why this set and not only `Bash(gh pr merge * --match-head-commit *)`: lab case D shows the pinned rule does not match `gh --repo R pr merge ...` (it ran with no prompt). The `rtk` twins are needed because the live `PreToolUse` hook rewrites `gh ...` to `rtk gh ...`; a later lab (section 13) observed that ask rules match the rewritten text, so the `rtk` spellings are the ones that fire when the rewrite hook is active; both spellings stay listed. Forms the list cannot match (`/usr/bin/gh`, `bash -c`, `gh -C`-style indirection, scripts that call `gh`) remain with the classifier (D6).
 
 It adds no allow, no deny and no `autoMode` entry. The applying command is the existing owner-run script, in the `coding-agent-environment` checkout: `scripts/ask-first-apply.sh` (plan only, writes nothing) and then `scripts/ask-first-apply.sh --apply` by the founder. This ADR's authors did not run `--apply`, and did not run the plan against the live file either.
 
@@ -248,8 +248,8 @@ How the existing requirements are preserved: the classifier still reviews every 
 | N1 | The native interactive terminal prompt shows the exact command and offers Allow once / Deny for the ask-ruled merge in this account's Auto Mode session | Interactive UI cannot be exercised from a headless run. Prior founder observation (D14, ledger H1/H2 rows) was on a different account | Manual test M1 |
 | N2 | The prompt appears and can be answered in Remote Control (phone/web) for this command | Needs the founder's device | M2 |
 | N3 | A background-subagent lane holds the prompt while the root continues, and Allow continues the lane | Interactive; prior observation only (NONBLOCKING-ASK A3, A4, A8) | M3 |
-| N4 | Whether an ask rule matches the command before or after the `rtk` rewrite hook | Lab excluded user hooks (`--setting-sources project,local`) | M4 (user hooks on) |
-| N5 | `PermissionDenied` fires with `tool_input` and `reason` for a classifier denial of the merge, and a capture-only hook is safe | The classifier did not deny any of three lab probes (A, I, J) in `-p` with an explicit instruction | Install the capture-only hook in a lab project and wait for a natural denial, or M5 |
+| N4 | Whether an ask rule matches the command before or after the `rtk` rewrite hook | Answered headless by the CIB-76 lab (section 13): rules match the REWRITTEN text, so a plain-`gh` ask rule never fires when the rtk rewrite is active; the `rtk` twins are the effective rules. Interactive and real-`rtk-hook` confirmation still NOT_VERIFIED | M4 (user hooks on) |
+| N5 | `PermissionDenied` fires with `tool_input` and `reason` for a classifier denial of the merge, and a capture-only hook is safe | This lab's three probes (A, I, J) were all allowed. A later CIB-76 lab run did produce one classifier denial of an unruled merge (reason `[Auto-Mode Bypass]`) with a `PermissionDenied` event (section 13). Capture-only hook content and its safety are still not exercised | Install the capture-only hook in a lab project and wait for a natural denial, or M5 |
 | N6 | Whether ask-first rules ever existed on this account and which tool removed them | No logs found; inferred only | Founder or `coding-agent-environment` owner check; section 2 |
 | N7 | That the classifier's denial of the real merge was `Merge Without Review` or `Auto-Mode Bypass` prong (ii) or (iii) and why | Classifier reasoning is not observable | Hook N5 would record the reason |
 | N8 | Hosted-CI-level or GitHub server-side protection of this repository's base branch | Not examined | `gh api` read-only check by the owner |
@@ -304,3 +304,49 @@ Rollback: `scripts/ask-first-apply.sh --rollback` restores the exact original by
 
 - Claude Code documentation (read 2026-12-04): `code.claude.com/docs/en/permission-modes.md`, `auto-mode-config.md`, `permissions.md`, `hooks.md`.
 - `coding-agent-environment`: `docs/OWNER-MERGE-ASK-FIRST-HANDOFF.md`, `docs/OWNER-MERGE-TRUSTED-ALLOW-HANDOFF.md`, `docs/OWNER-MERGE-AUTONOMY.md`, `docs/OWNER-MERGE-OPERATOR-GUIDE.md`, `docs/OWNER-MERGE-ACCEPTANCE-LEDGER.md`, `docs/NONBLOCKING-ASK.md`, `docs/examples/candidate-settings-merge-scope.example.json`, `docs/examples/ask-observe-hooks.example.json`, `scripts/ask-first-apply.sh`, `scripts/ask-pending.py`, `scripts/owner-merge-gate.py`, `scripts/owner-merge-runner.py`.
+
+## 13. Addendum: CIB-76 follow-up findings (2026-12-04; PROPOSED; evidence is headless lab and transcript reading only)
+
+Sources: three CIB-76 lab and investigation reports kept in the session scratchpad (regression investigation, remediation validation, conditional-ASK validation). They are not committed. The classifier's per-call reasoning is not observable, so every "why" below is INFERENCE.
+
+### 13.1 Investigation result
+
+- Same-shape merge calls were decided non-deterministically: about 170 of roughly 173 `gh pr merge` calls in the session were allowed and 3 were denied (`[Auto-Mode Bypass]`: #174 twice, #181 once). The first denial was not preceded by any denial of that PR, so the label does not obviously describe it; it may be a coarse category. A lab run with an `rtk`-style rewrite hook that emits `updatedInput` and no decision produced one classifier denial of an unruled merge with a `PermissionDenied` event; the same shape ran in other lab cases. The hooks documentation states that with no `permissionDecision`, auto mode can deny the changed call. That is a plausible but unproven contributor.
+- No local configuration, binary or script changed between the allowed and the denied merges (file times and the Claude Code version were identical across the session).
+- This account has no merge allow, ask or deny rule (section 2). The owner-merge gate nevertheless prints `ASK` with resolver `host_prompt`, which describes a prompt that never appears here: the host decides by classifier alone. This is a labelling mismatch to correct in the gate's output or to close by deploying the rules; until then agents must not assume a prompt will be raised.
+- The `Edit` denials of the lazy-chunk guard (`lintChunk`) were reason `[Undermining Oversight]`, issued to a background subagent (non-interactive). They fit the shipped `Security Weaken` rule (relaxing a security gate, justified by text that originated in another agent's prompt) and are a different mechanism from the merge denials. They are not one regression.
+- A founder answer to `AskUserQuestion` ("Approve this one operation") did not change the outcome of the merge retry or of the Edit retry, consistent with section 4.
+
+### 13.2 Three-case model
+
+| Case | Operation | Gates | Decider | Human role |
+|---|---|---|---|---|
+| A | Routine (for example a merge with CI green, evidence for the exact head, pin equal to the live head, no sensitive path) | satisfied | The Auto Mode classifier, with no hook decision | None; a classifier denial is reported and not re-routed |
+| B | Sensitive (for example touches gate or CI paths, or the call cannot be parsed or bound) with the gates otherwise satisfied | satisfied | The host prompt, forced by an ask (rule or hook) | The founder answers the native prompt for the exact command |
+| C | Gates not satisfied (CI red, stale head, missing or stale evidence, unknown PR) | not satisfied | The gate and GitHub: the operation is ineligible | Not an override point; a founder approval must not make it eligible |
+
+A hook (or an ask rule) is authorization UX: it makes the human checkpoint appear for case B. It is not the sole security boundary. Case C eligibility, the exact-head pin and required checks must be enforced by the gate and by GitHub-side protection (rulesets, required checks and reviews), because a hook that emits only ask cannot refuse: if the founder approved a prompt for a case C call, the command would run. The lab candidate shows case C as an ask whose reason says `MANUAL MERGE ALLOWED no`; turning that into a refusal needs either a deny (which the candidate deliberately never emits) or server-side protection. That is an open decision, not a verified property.
+
+### 13.3 Conditional ASK-only hook candidate (PROPOSED; lab-validated headless only; requires founder approval; not applied)
+
+Design: a `PreToolUse` hook for Bash (and the GitHub MCP merge tool) that emits only `permissionDecision: "ask"` or nothing, never `allow`, `deny`, `defer` or `updatedInput`. Routine merges get no decision, so the classifier remains their authority. Sensitive, unparseable, unbound or unvalidated operations ask, with a reason carrying the operation, PR, live head and `MANUAL MERGE ALLOWED yes/no`. It calls the owner-merge gate to read CI, evidence and live head.
+
+Headless lab results (Claude Code 2.1.309, `claude -p --permission-mode auto`, fake targets only): the hook never returned allow (69 unit cases, 0 failures); routine shapes across many spellings produced no decision; sensitive and unparseable or unbound shapes asked and the stub merge was not run; all three orderings of the rewrite hook and the gate hook asked (hooks run in parallel and see the original text, the permission stage sees the rewritten text); a configured allow rule did not silence the hook's ask; an `ask` for a background subagent reached a `--permission-prompt-tool` stand-in with the agent id, and an exact-text approval continued the lane automatically. A hook `ask` was honoured where no ask rule exists.
+
+Caveats to carry with it:
+
+- **Host timeout is fail-open.** In the lab, a hook killed by the host's own timeout produced no decision and the classifier then ran the merge. The documentation agrees: a timed-out `PreToolUse` hook "doesn't block the tool call". The hook therefore times out internally at 8 s on the gate call (an internal timeout asks) and must always stay below the host hook timeout (20 s in the proposed configuration). A crash on a non-merge command or garbage input yields no decision by design, so asking is not triggered for every Bash call. Mitigations proposed: a dependency-free script run with `python3 -I`, a session-start self-test that feeds a canned sensitive input and expects `ask`, and server-side protection as the real boundary.
+- The hook is text matching over the command: indirection through a script file or a downloaded binary is invisible to it.
+- The agent can edit the hook file and settings unless they are owner-only; path deny rules do not stop writes made through Bash.
+- A hook ask runs before the classifier for that call, so the founder may be prompted where the classifier would have denied; it never overrides a classifier denial.
+- The `mcp__github__merge_pull_request` matcher must be confirmed against the tool name actually exposed.
+
+This sits beside, and does not replace, the ask-rule proposal of section 6 (rules are simpler; the hook adds conditionality and a reason text). Choosing between them, or combining them, is a founder decision. The final proposal, the exact configuration diff and the consolidated evidence will follow from the CIB-76 work; this addendum records findings only.
+
+### 13.4 NOT_VERIFIED in this addendum
+
+- The native interactive prompt for a hook `ask`, its text, Remote Control rendering and the background-subagent surfacing in the parent session (documented, not observed).
+- What "don't ask again" would persist for such a prompt.
+- GitHub-side refusal of a moved head and the effect of any ruleset on this repository (none was applied or read).
+- The classifier's actual reason for any denial, and whether the rewrite-hook-without-decision case is a real contributor.
+- That the lab's headless behaviour matches the interactive host.
