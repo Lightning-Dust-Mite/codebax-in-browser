@@ -1,11 +1,13 @@
 // Per-route request bound for the store-only shard query (CIB-27 S1b). It lives in the trusted receiving side (the service worker) and
-// limits how fast one worker can spend the unauthenticated GitHub API budget (about 60 requests an hour; one commit resolution costs 3
-// calls for a branch URL and 4 for a SHA URL, and costs them even when the answer is `unindexed`).
+// limits how fast one worker can spend the unauthenticated GitHub API budget (about 60 requests an hour). One commit resolution costs
+// 3 calls for a COLD branch URL (repository id, branch list, tag list), 1 call for a WARM one (the branch list, always read fresh; the
+// id and tag names come from sw/refMemo.ts for one window) and 4 for a SHA URL; it costs them even when the answer is `unindexed`.
 //
 // WHAT THIS IS: a BURST bound plus a coarse hourly cap on resolution starts, best-effort within ONE service-worker lifetime. It is not a guarantee that the
 // hourly API budget survives: the budget is shared with every other use of the same IP and with other worker lifetimes, and all state
-// here is lost when Chrome terminates the worker (which only loosens the bound, never denies a legitimate request). The hourly cap counts resolution STARTS, not API calls: 40 starts an hour is roughly 120 to 160 API
-// calls, which is ABOVE the ~60/h unauthenticated budget, so it does not keep the worker inside that budget; it only limits runaway use.
+// here is lost when Chrome terminates the worker (which only loosens the bound, never denies a legitimate request). The hourly cap counts resolution STARTS, not API calls: 40 starts an hour is
+// 40 to 160 API calls (1 per warm branch request up to 4 per SHA request), which can exceed the ~60/h unauthenticated budget, so it does
+// not keep the worker inside that budget; it only limits runaway use. Every branch request is a start (a branch tip is never remembered).
 //
 // What is bounded: the commit RESOLUTION, the only step that touches the network. The store lookup after it is local and not bounded here.
 //  - Memo of resolution outcomes per (tab id, route key); a few scalars or a typed failure, never shard bytes.
