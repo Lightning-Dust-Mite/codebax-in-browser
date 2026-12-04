@@ -50,10 +50,8 @@ export default defineBackground(() => {
         budget,
         pythonEnabled: PYTHON_ANALYSIS_ENABLED,
       };
-      void (isShardQuery(message) ? handleShardQuery : handleUsagesQuery)(deps, message, sender).then(
-        sendResponse,
-        () => undefined,
-      );
+      if (isShardQuery(message)) void handleShardQuery(deps, message, sender).then(sendResponse, () => undefined);
+      else void handleUsagesQuery(deps, message, sender).then(sendResponse, () => undefined);
       return true;
     }
     void handleMessage(
