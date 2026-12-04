@@ -111,18 +111,25 @@ function checkedReply(
 }
 
 /**
- * The CBXR set of a sound complete reply, or undefined when it would not fit the message's byte budget together with the shards. The
- * shards themselves are never altered. Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it).
+ * The CBXR set of a sound complete reply, or undefined when it would not fit the message's byte budget together with the shards, or
+ * when producing it throws (refs are then omitted; the analysis itself never fails because of them). The shards are never altered.
+ * Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it). The derivation runs synchronously after the
+ * job timer is cleared; its cost is bounded by the CBXR caps, acceptable while routing is off.
  */
-function refsOf(
+export function refsOf(
   defs: ReadonlyMap<string, DefShard>,
   shards: ReadonlyMap<string, Uint8Array>,
+  maxTotal: number = LIMITS.maxTotalBytes,
 ): Map<string, Uint8Array> | undefined {
-  const refs = buildRefShards(defs, DEFAULT_REF_CAPS).shards;
-  let total = 0;
-  for (const b of shards.values()) total += b.byteLength;
-  for (const b of refs.values()) total += b.byteLength;
-  return refs.size <= LIMITS.maxFiles && total <= LIMITS.maxTotalBytes ? refs : undefined;
+  try {
+    const refs = buildRefShards(defs, DEFAULT_REF_CAPS).shards;
+    let total = 0;
+    for (const b of shards.values()) total += b.byteLength;
+    for (const b of refs.values()) total += b.byteLength;
+    return refs.size <= LIMITS.maxFiles && total <= maxTotal ? refs : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const MAX_TIMER_MS = 2_147_483_647;
