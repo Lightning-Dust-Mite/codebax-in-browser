@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from corpus_scorer_labels import locator, site_token, to_scorer_labels, to_scorer_symbol
+from corpus_scorer_labels import locator, site_token, to_scorer_labels, to_scorer_symbol, validate_provenance
 from score import resolve, score, validate_labels
 
 SRC = "def f(x):\n    return x\n\n\nf(1)\nf(2)\nC = f(3) + f(4)\n"
@@ -24,6 +24,7 @@ def record(**over: Any) -> dict[str, Any]:
         "def_alternatives": [],
         "undecidable": ["m.py:7:11"],
         "constructor_sites": [],
+        "passes": 2,
     }
     base.update(over)
     return base
@@ -113,6 +114,41 @@ class Mapping(unittest.TestCase):
             res = {"p1": {"definitions": {o: d for o in refs}, "references": refs}}
             r = score(root, labels, res, split="heldout", lang="py")
             self.assertEqual((r["def_total"], r["def_correct"], r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 3, 3, 0, 0))
+
+
+class Provenance(unittest.TestCase):
+    def test_every_converted_symbol_records_blind_adjudication(self) -> None:
+        s = to_scorer_symbol(record(), reader(SRC), "py")
+        self.assertEqual(s["provenance"], {"method": "blind_adjudication", "passes": 2})
+
+    def test_converted_labels_pass_the_provenance_check(self) -> None:
+        validate_provenance(to_scorer_labels([record()], lambda _r, _s: reader(SRC), "py")["o/r"])
+
+    def test_missing_provenance_is_rejected(self) -> None:
+        labels = to_scorer_labels([record()], lambda _r, _s: reader(SRC), "py")["o/r"]
+        del labels["symbols"][0]["provenance"]
+        with self.assertRaisesRegex(ValueError, "p1: provenance is required"):
+            validate_provenance(labels)
+
+    def test_analyzer_derived_labels_are_rejected(self) -> None:
+        labels = to_scorer_labels([record()], lambda _r, _s: reader(SRC), "py")["o/r"]
+        for method in ("analyzer_output", "pyright", "", None):
+            labels["symbols"][0]["provenance"] = {"method": method, "passes": 1}
+            with self.assertRaisesRegex(ValueError, "p1: provenance method"):
+                validate_provenance(labels)
+
+    def test_pass_count_must_be_a_positive_integer(self) -> None:
+        labels = to_scorer_labels([record()], lambda _r, _s: reader(SRC), "py")["o/r"]
+        for passes in (0, -1, "2", True, None):
+            labels["symbols"][0]["provenance"] = {"method": "blind_adjudication", "passes": passes}
+            with self.assertRaisesRegex(ValueError, "p1: provenance passes"):
+                validate_provenance(labels)
+
+    def test_record_without_a_pass_count_cannot_be_converted(self) -> None:
+        rec = record()
+        del rec["passes"]
+        with self.assertRaises(KeyError):
+            to_scorer_symbol(rec, reader(SRC), "py")
 
 
 if __name__ == "__main__":
