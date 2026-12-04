@@ -87,7 +87,7 @@ function resolveFresh(
 
 type Displayed =
   | { ok: true; repoId: number; identity: { sha: string; path: string } }
-  | { ok: false; reason: ShardQueryFailure };
+  | { ok: false; reason: Exclude<ShardQueryFailure, "too-large"> };
 
 /**
  * Steps 4 to 7 of the order above, shared with the `usages` query (usagesQuery.ts): a SHA URL whose `observed` is not the URL's SHA is
