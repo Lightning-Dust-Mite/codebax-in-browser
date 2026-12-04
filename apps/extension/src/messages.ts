@@ -47,6 +47,8 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 //     "unsupported-language"  the file is not TypeScript/JavaScript (Python while PYTHON_ANALYSIS_ENABLED is false)
 //     "too-large"             the stored shard exceeds MAX_SHARD_BYTES and is not sent
 //     "rate-limited"          the repository API refused the commit resolution; retry later, not per click
+//     "too-many-requests"     the service worker's per-route bound refused: too many distinct routes from this tab or worker in the
+//                             current window; a client maps it to `unavailable` and does not retry per click
 //     "unavailable"           anything else (unresolvable ref, store unreadable, corrupt shard, unexpected failure)
 
 /** Largest shard the query will send (2 MiB). A bigger one is `too-large`: it is never truncated. */
@@ -64,6 +66,7 @@ export type ShardQueryFailure =
   | "unsupported-language"
   | "too-large"
   | "rate-limited"
+  | "too-many-requests"
   | "unavailable";
 export type ShardReply =
   | { ok: true; status: "indexed"; path: string; size: number; data: string }
@@ -87,6 +90,7 @@ const FAILURES: readonly string[] = [
   "unsupported-language",
   "too-large",
   "rate-limited",
+  "too-many-requests",
   "unavailable",
 ];
 
