@@ -1,0 +1,11 @@
+{
+  "comment": "Licences a human has accepted for dependencies. An unlisted, missing or unparseable licence FAILS tools/quality-gates/licences.mjs; nothing is added automatically. Every entry needs a rationale; an entry no package uses fails the tests. The entries below are PROPOSED by the CIB-38 author as the permissive set compatible with this Apache-2.0 project and need owner confirmation on the PR. Copyleft or weak-copyleft licences (e.g. MPL-2.0) are deliberately absent until a human decides.",
+  "licences": [
+    { "id": "MIT", "rationale": "Permissive; compatible with Apache-2.0 distribution; attribution only." },
+    { "id": "ISC", "rationale": "Permissive, functionally equivalent to MIT." },
+    { "id": "Apache-2.0", "rationale": "Same licence as this repository; includes a patent grant." },
+    { "id": "BSD-2-Clause", "rationale": "Permissive; attribution only." },
+    { "id": "BSD-3-Clause", "rationale": "Permissive; attribution plus a no-endorsement clause." }
+  ],
+  "packages": []
+}
