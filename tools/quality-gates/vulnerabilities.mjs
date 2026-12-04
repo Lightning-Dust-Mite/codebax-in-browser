@@ -20,7 +20,7 @@ const DAY = 86_400_000;
  * objects with `source`) and the pnpm / npm v6 shape (`advisories{}`). Throws on any other shape, so an unknown format cannot
  * silently pass as "no advisories".
  */
-export function parseReport(report) {
+function listAdvisories(report) {
   if (typeof report !== "object" || report === null || Array.isArray(report))
     throw new Error("audit report is not an object");
   const out = [];
@@ -58,6 +58,28 @@ export function parseReport(report) {
 }
 
 /** A real calendar date: the round trip rejects values V8 would roll over (2026-02-30 -> 2026-03-02). */
+/**
+ * Advisories of an audit report (see listAdvisories) cross-checked against the report's own `metadata.vulnerabilities` counts
+ * when present: a non-zero total or a non-zero high/critical count with no listed advisory of that kind means the list was
+ * truncated or not understood, and fails closed. (Counts may legitimately exceed the listing for npm v7+, which counts
+ * packages, so only "counted but none listed" is treated as an error.)
+ */
+export function parseReport(report) {
+  const out = listAdvisories(report);
+  const counts = report.metadata?.vulnerabilities;
+  if (counts === undefined) return out;
+  if (typeof counts !== "object" || counts === null)
+    throw new Error("audit report metadata.vulnerabilities is not an object");
+  for (const key of ["total", ...KNOWN]) {
+    const n = counts[key];
+    if (n === undefined) continue;
+    if (!Number.isInteger(n) || n < 0) throw new Error(`audit report metadata.vulnerabilities.${key} is not a count`);
+    const listed = key === "total" ? out.length : out.filter((a) => a.severity === key).length;
+    if (n > 0 && listed === 0) throw new Error(`audit report counts ${n} ${key} vulnerabilities but lists none`);
+  }
+  return out;
+}
+
 const isDate = (v) => {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const t = Date.parse(`${v}T00:00:00Z`);
