@@ -129,11 +129,13 @@ describe("handleShardQuery: answers", () => {
 
   it("opens and closes the store once per request and keeps nothing between requests", async () => {
     await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
-    const d = deps();
+    let t = 0;
+    const d = deps(MAIN, { bound: createRouteBound({ now: () => t }) });
     await handleShardQuery(d, msg(), sender());
     const perRequest = d.api.calls;
     expect(perRequest).toBeGreaterThan(0);
     expect([opened.length, closes]).toEqual([1, 1]);
+    t += 61_000; // past the memo, so the second request resolves again
     await handleShardQuery(d, msg(), sender());
     expect(d.api.calls).toBe(2 * perRequest);
     expect([opened.length, closes]).toEqual([2, 2]);
@@ -447,5 +449,16 @@ describe("handleShardQuery: per-route request bound", () => {
     expect(d.api.calls).toBe(0);
     expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
     expect(d.api.calls).toBeGreaterThan(0);
+  });
+
+  it("after a push moves the branch, a repeat past the branch TTL looks up the NEW commit, never the old one", async () => {
+    await seed(keyOf({ sha: SHA_A }), { "src/x.ts": shardFor("src/x.ts", 1) });
+    let t = 0;
+    const heads = [{ name: "main", sha: SHA_A }];
+    const d = deps({ heads }, { bound: createRouteBound({ now: () => t }) });
+    expect(await handleShardQuery(d, msg(), sender())).toMatchObject({ ok: true, status: "indexed" });
+    heads[0] = { name: "main", sha: SHA_B };
+    t += 11_000;
+    expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
   });
 });

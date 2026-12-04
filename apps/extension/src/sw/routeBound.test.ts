@@ -11,6 +11,7 @@ const route = (over: Partial<BlobRoute> = {}): BlobRoute => ({
   ...over,
 });
 const OK: Resolved = { ok: true, repoId: 1, resolution: { kind: "branch", name: "main", sha: SHA } };
+const COMMIT: Resolved = { ok: true, repoId: 1, resolution: { kind: "commit", sha: SHA } };
 const LIMITED: ResolveFailure = { ok: false, reason: "rate-limited" };
 
 function clock(): { now: () => number; advance: (ms: number) => void } {
@@ -37,9 +38,9 @@ function counted(value: Resolved | ResolveFailure = OK): {
 }
 
 describe("routeKey", () => {
-  it("ignores the file path for a SHA route and keeps the raw ref-and-path for a branch route", () => {
-    expect(routeKey(route({ sha: SHA, refAndPath: `${SHA}/a.ts`, path: "a.ts" }))).toBe(
-      routeKey(route({ sha: SHA, refAndPath: `${SHA}/b/c.ts`, path: "b/c.ts" })),
+  it("ignores the file below the first path segment for a SHA route and keeps the raw ref-and-path for a branch route", () => {
+    expect(routeKey(route({ sha: SHA, refAndPath: `${SHA}/a/x.ts`, path: "a/x.ts" }))).toBe(
+      routeKey(route({ sha: SHA, refAndPath: `${SHA}/a/b/c.ts`, path: "a/b/c.ts" })),
     );
     expect(routeKey(route({ refAndPath: "main/a.ts" }))).not.toBe(routeKey(route({ refAndPath: "main/b.ts" })));
   });
@@ -166,5 +167,136 @@ describe("createRouteBound", () => {
     await b.resolve(1, route(), r.fn);
     await b.resolve(2, route(), r.fn);
     expect(r.calls()).toBe(3);
+  });
+});
+
+describe("createRouteBound: staleness, clock skew and isolation", () => {
+  it("re-resolves a moved branch after the 10 s branch TTL, but answers from the memo before it", async () => {
+    const c = clock();
+    const b = createRouteBound({ now: c.now });
+    const SHA2 = "b".repeat(40);
+    let current: Resolved = OK;
+    const fn = async (): Promise<Resolved> => current;
+    expect(await b.resolve(1, route(), fn)).toEqual(OK);
+    current = { ok: true, repoId: 1, resolution: { kind: "branch", name: "main", sha: SHA2 } };
+    c.advance(9_000);
+    expect(await b.resolve(1, route(), fn)).toEqual(OK);
+    c.advance(1_001);
+    expect(await b.resolve(1, route(), fn)).toEqual(current);
+  });
+
+  it("keeps a commit success for the whole window", async () => {
+    const c = clock();
+    const b = createRouteBound({ now: c.now });
+    const r = counted(COMMIT);
+    const sha = route({ sha: SHA, path: "a/b.ts", refAndPath: `${SHA}/a/b.ts` });
+    await b.resolve(1, sha, r.fn);
+    c.advance(50_000);
+    await b.resolve(1, sha, r.fn);
+    expect(r.calls()).toBe(1);
+  });
+
+  it("does not starve a tab that reloads one branch route: only distinct routes count against the tab", async () => {
+    const c = clock();
+    const b = createRouteBound({ now: c.now, maxRoutesPerTab: 2, maxResolutionsPerWindow: 99 });
+    const r = counted();
+    for (let i = 0; i < 5; i++) {
+      expect((await b.resolve(1, route(), r.fn)).ok).toBe(true);
+      c.advance(11_000);
+    }
+    expect(r.calls()).toBe(5);
+  });
+
+  it("enforces the hourly cap and recovers after the hour", async () => {
+    const c = clock();
+    const b = createRouteBound({
+      now: c.now,
+      maxResolutionsPerHour: 3,
+      maxRoutesPerTab: 99,
+      maxResolutionsPerWindow: 99,
+    });
+    const r = counted();
+    for (let i = 0; i < 3; i++) await b.resolve(1, route({ refAndPath: `b${i}/x.ts` }), r.fn);
+    expect(await b.resolve(1, route({ refAndPath: "b9/x.ts" }), r.fn)).toEqual({
+      ok: false,
+      reason: "too-many-requests",
+    });
+    c.advance(3_600_001);
+    expect((await b.resolve(1, route({ refAndPath: "b9/x.ts" }), r.fn)).ok).toBe(true);
+  });
+
+  it("treats a clock stepped backwards as expiry, not as a fresh memo or an endless budget", async () => {
+    const c = clock();
+    const b = createRouteBound({ now: c.now });
+    const r = counted();
+    await b.resolve(1, route(), r.fn);
+    c.advance(-5_000);
+    await b.resolve(1, route(), r.fn);
+    expect(r.calls()).toBe(2);
+  });
+
+  it("does not extend the cool-down when the clock steps back after rate-limited", async () => {
+    const c = clock();
+    const b = createRouteBound({ now: c.now, cooldownMs: 5000 });
+    await b.resolve(1, route(), counted(LIMITED).fn);
+    c.advance(-3_600_000);
+    const other = counted();
+    expect((await b.resolve(2, route({ refAndPath: "dev/x.ts" }), other.fn)).ok).toBe(true);
+    expect(other.calls()).toBe(1);
+  });
+
+  it("starves a third tab's new routes when two tabs have used the worker budget (designed), memo still answers", async () => {
+    const b = createRouteBound({ now: clock().now, maxRoutesPerTab: 3, maxResolutionsPerWindow: 6 });
+    const r = counted();
+    for (let i = 0; i < 3; i++) {
+      await b.resolve(1, route({ refAndPath: `a${i}/x.ts` }), r.fn);
+      await b.resolve(2, route({ refAndPath: `a${i}/x.ts` }), r.fn);
+    }
+    expect(await b.resolve(3, route({ refAndPath: "n/x.ts" }), r.fn)).toEqual({
+      ok: false,
+      reason: "too-many-requests",
+    });
+    expect((await b.resolve(1, route({ refAndPath: "a0/x.ts" }), r.fn)).ok).toBe(true);
+  });
+
+  it("one tab cannot evict another tab's memo entries", async () => {
+    const b = createRouteBound({
+      now: clock().now,
+      maxEntriesPerTab: 2,
+      maxRoutesPerTab: 99,
+      maxResolutionsPerWindow: 99,
+    });
+    const r = counted();
+    await b.resolve(2, route({ refAndPath: "keep/x.ts" }), r.fn);
+    for (let i = 0; i < 10; i++) await b.resolve(1, route({ refAndPath: `f${i}/x.ts` }), r.fn);
+    const before = r.calls();
+    await b.resolve(2, route({ refAndPath: "keep/x.ts" }), r.fn);
+    expect(r.calls()).toBe(before);
+  });
+
+  it("forgetTab discards an in-flight result for that tab instead of memoizing it", async () => {
+    const b = createRouteBound({ now: clock().now });
+    let release: (v: Resolved) => void = () => undefined;
+    const slow = (): Promise<Resolved> =>
+      new Promise((res) => {
+        release = res;
+      });
+    const first = b.resolve(1, route(), slow);
+    await Promise.resolve();
+    await Promise.resolve();
+    b.forgetTab(1);
+    release(OK);
+    await first;
+    const r = counted();
+    await b.resolve(1, route(), r.fn);
+    expect(r.calls()).toBe(1);
+  });
+
+  it("keeps branch keys case-sensitive and separates SHA routes by first path segment", () => {
+    expect(routeKey(route({ refAndPath: "Main/x.ts" }))).not.toBe(routeKey(route({ refAndPath: "main/x.ts" })));
+    const a = route({ sha: SHA, path: "src/a.ts", refAndPath: `${SHA}/src/a.ts` });
+    const b = route({ sha: SHA, path: "lib/a.ts", refAndPath: `${SHA}/lib/a.ts` });
+    expect(routeKey(a)).not.toBe(routeKey(b));
+    expect(routeKey(a)).toBe(routeKey(route({ sha: SHA, path: "src/z/q.ts", refAndPath: `${SHA}/src/z/q.ts` })));
   });
 });
