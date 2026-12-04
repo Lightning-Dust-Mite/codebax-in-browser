@@ -129,6 +129,8 @@ describe("tag versus branch ambiguity never answers", () => {
   it.each([
     ["a tag named like the branch", [{ name: "main", sha: SHA_B }]],
     ["a tag named like a path prefix of the URL (`main/src`)", [{ name: "main/src", sha: SHA_B }]],
+    // refResolver.ts:52 `refAndPath === name`: the startsWith(`${name}/`) arm cannot see a tag that is the WHOLE path.
+    ["a tag named exactly like the whole ref-and-path (`main/src/x.ts`)", [{ name: `main/${FILE}`, sha: SHA_B }]],
   ])("refuses %s even though the branch tip is indexed", async (_name, tags) => {
     expect(await ask({ heads: MAIN, tags }, blob("main"))).toEqual(NO_ANSWER);
   });
@@ -182,6 +184,14 @@ describe("SHA URLs: the claim must be a commit and not a branch", () => {
     ["a branch named `<sha>/src` that would read the URL as a branch path", { name: `${SHA_B}/src`, sha: SHA_B }],
   ])("refuses %s, answering for neither the commit nor the branch tip", async (_name, head) => {
     expect(await ask({ heads: [head], commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
+  });
+
+  // Tag named like the SHA: refResolver.ts:50 (couldBeRef) refuses before the commit check; without it the commit control above answers.
+  it.each([
+    ["a tag named exactly like the SHA", [{ name: SHA_B, sha: SHA_A }]],
+    ["a tag named `<sha>/src/x.ts`, the whole ref-and-path", [{ name: `${SHA_B}/${FILE}`, sha: SHA_A }]],
+  ])("refuses %s even though the repository confirms the SHA as a commit", async (_name, tags) => {
+    expect(await ask({ tags, commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
   });
 
   it("treats a short or upper-case SHA as a branch name, never as the commit it abbreviates", async () => {
