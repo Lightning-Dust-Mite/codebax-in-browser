@@ -23,7 +23,7 @@ export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol";
 export type LookupReply =
   | { readonly ok: true; readonly target: DefinitionTarget | null }
   | { readonly ok: true; readonly status: LookupStatus }
-  | { readonly ok: false; readonly reason: "unavailable" | "refused" };
+  | { readonly ok: false; readonly reason: "unavailable" | "refused" | "stale" };
 
 export interface LookupClient {
   /** May reject or never settle (closed port, killed worker). The caller maps both to `unavailable`, never to an answer. */
@@ -88,6 +88,7 @@ export function createShardClient(source: ShardSource): ShardClient {
       const r = await mine.result;
       if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
       if (r.status === "unindexed") return { ok: true, status: "unindexed" };
+      if (r.status === "stale") return { ok: false, reason: "stale" };
       if (r.status !== "indexed") return UNAVAILABLE;
       const hit = shardLookup(r.shard, request.line, request.start);
       if (hit === null) return { ok: true, status: "no-symbol" };

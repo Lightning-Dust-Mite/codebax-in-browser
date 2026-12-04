@@ -14,9 +14,14 @@ export interface RuntimePort {
   sendMessage(message: unknown): Promise<unknown>;
 }
 
-export type ShardResult = { status: "indexed"; shard: DefShard } | { status: "unindexed" } | { status: "unavailable" };
+export type ShardResult =
+  | { status: "indexed"; shard: DefShard }
+  | { status: "unindexed" }
+  | { status: "stale" }
+  | { status: "unavailable" };
 
 const UNAVAILABLE: ShardResult = { status: "unavailable" };
+const STALE: ShardResult = { status: "stale" }; // the page shows an out-of-date commit: no answer, no navigation
 
 /**
  * `hint` is the page-observed commit (pageHint.ts), read by the caller for THIS request; null when the page gave none, in which case
@@ -29,7 +34,8 @@ export async function requestShard(port: RuntimePort, href: string, hint: PageHi
   try {
     const request: ShardRequest = hint === null ? { kind: "shard", href } : { kind: "shard", href, observed: hint.sha };
     const reply = parseShardReply(await port.sendMessage(request));
-    if (reply === null || hint === null || !reply.ok) return UNAVAILABLE; // no hint: no answer is bound to the displayed commit
+    if (reply === null || hint === null) return UNAVAILABLE; // no hint: no answer is bound to the displayed commit
+    if (!reply.ok) return reply.reason === "stale" ? STALE : UNAVAILABLE;
     if (reply.status === "unindexed") return { status: "unindexed" };
     if (reply.sha !== hint.sha || reply.path !== hint.path) return UNAVAILABLE;
     const bytes = decodeShardData(reply);

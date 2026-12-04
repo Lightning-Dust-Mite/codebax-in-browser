@@ -37,7 +37,6 @@ describe("requestShard", () => {
     "bad-href",
     "forbidden",
     "identity-unverifiable",
-    "stale",
     "unsupported-language",
     "too-large",
     "rate-limited",
@@ -50,6 +49,12 @@ describe("requestShard", () => {
         HREF,
       ),
     ).toEqual({ status: "unavailable" });
+  });
+
+  it("a stale refusal is its own result, never unavailable and never an answer", async () => {
+    const p = port(() => ({ ok: false, reason: "stale" }));
+    expect(await ask(p, HREF)).toEqual({ status: "stale" });
+    expect(p.sendMessage).toHaveBeenCalledTimes(1);
   });
 
   it("negative control: malformed replies are unavailable, never trusted", async () => {
