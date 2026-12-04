@@ -186,7 +186,7 @@ describe("SHA URLs: the claim must be a commit and not a branch", () => {
     expect(await ask({ heads: [head], commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
   });
 
-  // Tag named like the SHA: refResolver.ts:50 (couldBeRef) refuses before the commit check; without it the commit control above answers.
+  // Tag named like the SHA: refResolver.ts:84 (couldBeRef, :52) refuses before the commit check; without it the commit control above answers.
   it.each([
     ["a tag named exactly like the SHA", [{ name: SHA_B, sha: SHA_A }]],
     ["a tag named `<sha>/src/x.ts`, the whole ref-and-path", [{ name: `${SHA_B}/${FILE}`, sha: SHA_A }]],
