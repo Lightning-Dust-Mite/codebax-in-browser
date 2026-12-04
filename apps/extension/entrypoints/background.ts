@@ -3,8 +3,10 @@ import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
 import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED } from "../src/analyzer/swWiring";
 import { createGithubApi } from "../src/githubApi";
+import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
+import { handleShardQuery } from "../src/sw/shardQuery";
 import { handleMessage } from "../src/swHandler";
 
 // Stateless control plane (ADR-0002 decision 3): the service worker holds no state and tolerates a cold start on every message.
@@ -21,6 +23,20 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
+    // Store-only shard query: never loads or analyses (its deps have no load or analyze).
+    if (isShardQuery(message)) {
+      void handleShardQuery(
+        {
+          createApi: () => createGithubApi(),
+          openStore: () => openShardStore(),
+          runtimeId: browser.runtime.id,
+          pythonEnabled: PYTHON_ANALYSIS_ENABLED,
+        },
+        message,
+        sender,
+      ).then(sendResponse, () => undefined);
+      return true;
+    }
     void handleMessage(
       {
         createApi: () => createGithubApi(),
