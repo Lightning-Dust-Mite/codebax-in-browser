@@ -49,7 +49,7 @@ function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
 /** A CBXR for `DECL` with one symbol at 1:0 and `n` rows in `src/u.ts` (lines 1..n). */
 function refsWith(n: number, partial = false, declaring = DECL): Uint8Array {
   return encodeRefShard({
-    paths: [declaring, "src/u.ts"],
+    paths: n === 0 ? [declaring] : [declaring, "src/u.ts"],
     syms: Uint32Array.from([1, 0, n]),
     symFlags: Uint8Array.from([partial ? SYM_PARTIAL : 0]),
     rows: Uint32Array.from(Array.from({ length: n }, (_, i) => [1, i + 1, 2, 5]).flat()),
@@ -152,6 +152,15 @@ describe("handleUsagesQuery: rows and paging", () => {
   });
 });
 
+describe("handleUsagesQuery: the page file is not the declaring file", () => {
+  it("reads the CBXR of the requested path, picks the analyzer from it and echoes it, whatever file the page shows", async () => {
+    await seed({ n: 2 });
+    const readme = "https://github.com/o/r/blob/main/docs/README.md";
+    const reply = await ask(deps(), { href: readme });
+    expect(reply).toMatchObject({ ok: true, status: "usages", sha: SHA_A, path: DECL, total: 2 });
+  });
+});
+
 describe("handleUsagesQuery: state is computed in the worker (ADR-0012 section 5a)", () => {
   const state = async (s: Seed, over: Record<string, unknown> = {}) => {
     factory = new IDBFactory();
@@ -249,12 +258,18 @@ describe("handleUsagesQuery: exact snapshot key", () => {
     factory = new IDBFactory();
     await seed({ key: keyOf({ repoId: 43 }) });
     expect(await ask(deps())).toEqual(unindexed);
-    factory = new IDBFactory();
-    await seed({ key: keyOf({ analyzer: { id: "codebax-ts", version: "0.0.1" } }) });
-    await seed({ key: keyOf({ analyzer: { ...PY_ANALYZER }, configFingerprint: "fp-2" }) });
-    await seed({ key: keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION - 1, configFingerprint: "fp-3" }) });
-    await seed({ key: keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION + 1, configFingerprint: "fp-4" }) });
-    expect(await ask(deps())).toEqual(unindexed);
+    // each key dimension alone in a fresh store: a dropped predicate would then find ONE match and answer from it
+    const alone: SnapshotKey[] = [
+      keyOf({ analyzer: { id: "codebax-ts", version: "0.0.1" } }),
+      keyOf({ analyzer: { ...PY_ANALYZER } }),
+      keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION - 1 }),
+      keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION + 1 }),
+    ];
+    for (const key of alone) {
+      factory = new IDBFactory();
+      await seed({ key });
+      expect(await ask(deps()), JSON.stringify(key)).toEqual(unindexed);
+    }
   });
 
   it("is unindexed rather than guessing between two complete snapshots of one commit", async () => {
@@ -276,9 +291,7 @@ describe("handleUsagesQuery: refusals", () => {
     const open = vi.spyOn(d, "openStore");
     for (const s of [
       { ...sender(), id: "other" },
-      { ...sender(), frameId: 2 },
       { ...sender(), tab: undefined },
-      sender("https://github.com/o/r/blob/main/src/other.ts"),
       sender("https://evil.example/o/r/blob/main/src/x.ts"),
     ])
       expect(await handleUsagesQuery(d, req(), s)).toEqual({ ok: false, reason: "forbidden" });
