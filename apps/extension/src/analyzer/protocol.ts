@@ -246,7 +246,7 @@ const COUNT_KEYS = [
 ] as const;
 
 /** Exact keys, each counter a capped count (shard counters together within `maxFiles`), counters consistent with each other. */
-function parseRefCoverage(x: unknown): RefCoverage | null {
+export function parseRefCoverage(x: unknown): RefCoverage | null {
   const hasOmitted = typeof x === "object" && x !== null && Object.hasOwn(x, "omitted");
   const o = plainObject(x, hasOmitted ? [...COUNT_KEYS, "omitted"] : COUNT_KEYS);
   if (o === null) return null;
