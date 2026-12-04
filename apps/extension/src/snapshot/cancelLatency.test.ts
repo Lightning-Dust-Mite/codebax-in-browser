@@ -192,6 +192,32 @@ describe("cancel logic bound (fake timers never advanced; NOT a browser wall-clo
   });
 });
 
+describe("cancel delivered as a message (the production shape)", () => {
+  it("(v) content scan: a token set by a queued message handler is only observed because the scan yields between slices", async () => {
+    // offscreenHandler sets `state.cancelled` from a message handler; a synchronous scan could never see it. Here the handler is
+    // queued on a MessageChannel at slice FLIP, so it runs only if the scan yields an event-loop turn. Without the yield the
+    // scan finishes uncancelled ("ok") and this test fails.
+    const body = new Uint8Array(4 * 1024 * 1024).fill(0x78);
+    for (let at = 99_999; at < body.length; at += 100_000) body[at] = 0x0a;
+    const FLIP = 10;
+    const channel = new MessageChannel();
+    let cancelled = false;
+    channel.port1.onmessage = () => {
+      cancelled = true;
+    };
+    let polls = 0;
+    const verdict = await contentVerdictCooperative(body, 100_000, () => {
+      polls += 1;
+      if (polls === FLIP) channel.port2.postMessage("cancel");
+      return cancelled;
+    });
+    channel.port1.close();
+    expect(verdict).toBe("aborted");
+    expect(polls).toBeLessThanOrEqual(FLIP + 2); // the message turn runs at the next yield; at most a slice or two later
+    expect(polls).toBeLessThan(Math.ceil(body.length / SCAN_SLICE_BYTES));
+  });
+});
+
 function streamFrom(archive: Uint8Array): ReadableStream<Uint8Array> {
   let at = 0;
   return new ReadableStream<Uint8Array>(
