@@ -1,7 +1,7 @@
 // CIB-25 wrong-commit matrix at the service-worker boundary (threat model T3). Every case seeds a store that HOLDS a tempting
 // shard (one a careless resolver or handler would serve) and asserts the reply is the refusal, never `indexed`. Each refusal
-// group has a positive control: the same store answers `indexed` when only the guarded condition is benign, so the test fails
-// if the guard is removed (and fails if the store stops being reachable). No network: the repository API is a fake.
+// group has a positive control: the same store answers `indexed` when only the guarded condition is benign, so the store is
+// known to be reachable. Where two guards overlap, the case says so and each guard is pinned alone ("guards pinned at their own layer"). No network: the repository API is a fake.
 
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
