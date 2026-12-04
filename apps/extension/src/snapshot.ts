@@ -9,6 +9,13 @@
 
 import type { BlobRoute } from "./route";
 
+/**
+ * `SnapshotKey.schemaVersion` written by this build (ADR-0012 section 2.4 and its publish-v2 addendum). 2 = a snapshot may carry CBXR
+ * shards (`/r/<declaring path>`) and a coverage record beside its CBXS shards. It is NOT the CBXS codec byte (`defShard.VERSION`, still
+ * 1): a version 1 snapshot is simply never matched by a version 2 reader and ages out through LRU eviction, so no migration exists.
+ */
+export const SNAPSHOT_SCHEMA_VERSION = 2;
+
 export type SnapshotKey = {
   host: "github.com";
   /** Numeric repository id from the API: survives renames and transfers, unlike owner/repo. */

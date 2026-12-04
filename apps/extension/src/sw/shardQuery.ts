@@ -20,7 +20,7 @@
 // more than one complete snapshot matches (different fingerprints for one commit): that answer is `unindexed`.
 
 import { type AnalyzerLanguage, languageOfPath, PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
-import { decodeShard, VERSION as SHARD_SCHEMA_VERSION } from "../defShard";
+import { decodeShard } from "../defShard";
 import {
   MAX_SHARD_BYTES,
   parseShardRequest,
@@ -31,7 +31,7 @@ import {
 } from "../messages";
 import { type GithubApi, resolveRoute } from "../refResolver";
 import type { BlobRoute } from "../route";
-import { identifyCommit } from "../snapshot";
+import { identifyCommit, SNAPSHOT_SCHEMA_VERSION } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
 import { type CallBudget, type CallRefusal, tabBucket } from "./callBudget";
 import type { RefMemo } from "./refMemo";
@@ -132,7 +132,7 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
           e.key.sha === observed &&
           e.key.analyzer.id === analyzer.id &&
           e.key.analyzer.version === analyzer.version &&
-          e.key.schemaVersion === SHARD_SCHEMA_VERSION,
+          e.key.schemaVersion === SNAPSHOT_SCHEMA_VERSION,
       );
       const [entry] = matches;
       if (entry === undefined || matches.length > 1) return { ok: true, status: "unindexed" };

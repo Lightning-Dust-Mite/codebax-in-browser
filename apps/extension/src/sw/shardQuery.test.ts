@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
-import { type DefShard, encodeShard, VERSION } from "../defShard";
+import { type DefShard, encodeShard } from "../defShard";
 import { decodeShardData, MAX_SHARD_BYTES, parseShardReply, type ShardReply } from "../messages";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
-import type { SnapshotKey } from "../snapshot";
+import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
 import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
@@ -32,7 +32,7 @@ function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
     sha: SHA_A,
     configFingerprint: "fp-1",
     analyzer: { ...TS_ANALYZER },
-    schemaVersion: VERSION,
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     ...over,
   };
 }
@@ -183,7 +183,8 @@ describe("handleShardQuery: unindexed (negative controls)", () => {
     await seed(keyOf({ analyzer: { id: "codebax-ts", version: "0.0.1" } }), { "src/x.ts": shardFor("src/x.ts") });
     const other = { "src/x.ts": shardFor("src/x.ts") };
     await seed(keyOf({ analyzer: { ...PY_ANALYZER }, configFingerprint: "fp-2" }), other);
-    await seed(keyOf({ schemaVersion: VERSION + 1, configFingerprint: "fp-3" }), other);
+    await seed(keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION + 1, configFingerprint: "fp-3" }), other);
+    await seed(keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION - 1, configFingerprint: "fp-4" }), other); // pre-refs snapshot
     expect(await handleShardQuery(deps(), msg(), sender())).toEqual({ ok: true, status: "unindexed" });
   });
 

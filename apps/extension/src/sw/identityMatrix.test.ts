@@ -12,11 +12,11 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
-import { type DefShard, encodeShard, VERSION } from "../defShard";
+import { type DefShard, encodeShard } from "../defShard";
 import { decodeShardData, parseShardReply } from "../messages";
 import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongestBranch } from "../refResolver";
 import { type BlobRoute, parseGithubUrl } from "../route";
-import { identifyCommit, type SnapshotKey } from "../snapshot";
+import { identifyCommit, SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
 import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
@@ -43,7 +43,7 @@ function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
     sha: SHA_A,
     configFingerprint: "fp-1",
     analyzer: { ...TS_ANALYZER },
-    schemaVersion: VERSION,
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     ...over,
   };
 }

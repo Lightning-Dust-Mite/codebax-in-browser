@@ -122,6 +122,15 @@ class WriteSupersededError extends Error {
   }
 }
 
+/**
+ * A request promise that is already observed. A put that throws synchronously aborts the transaction before `Promise.all(puts)` runs, and
+ * the abort rejects every request still pending: without this, those rejections are unhandled.
+ */
+function observed<T>(p: Promise<T>): Promise<T> {
+  p.catch(() => undefined);
+  return p;
+}
+
 function shardRange(id: string): IDBKeyRange {
   return IDBKeyRange.bound([id], [id, []]); // arrays sort after strings, so [id, []] bounds every [id, name]
 }
@@ -223,9 +232,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       const puts: Promise<unknown>[] = [];
       for (const [name, bytes] of shards) {
         const record: ShardRecord = { id, name, bytes: bytes.slice() }; // own buffer: never clone a larger parent ArrayBuffer
-        puts.push(request(store.put(record)));
+        puts.push(observed(request(store.put(record))));
       }
-      puts.push(request(tx.objectStore(MANIFESTS).put(writing)));
+      puts.push(observed(request(tx.objectStore(MANIFESTS).put(writing))));
       await Promise.all(puts);
     });
     try {
