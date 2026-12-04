@@ -1,6 +1,6 @@
 // CIB-26 per-phase time budgets: download, decompress/untar, per-file scan. Every budget is tested at cap-1, cap and cap+1 on an
-// INJECTED clock (no real sleeps, no wall-clock dependence), plus the typed outcome each one produces. The index-build budget is a separate
-// change (CIB-26 index budget PR).
+// INJECTED clock (no real sleeps, no wall-clock dependence), plus the typed outcome each one produces. The index-build budget is tested next to the
+// indexer (indexer/ts/indexBudget.test.ts).
 //
 // Mutation check (derived by hand, not run): deleting the `expired()` call in snapshotLoader.readAll fails the download cases at
 // cap+1; deleting the `now() > deadline` check in tar.ts Source.fill fails the extraction cases at cap+1; deleting the budget
@@ -262,7 +262,12 @@ describe("path cap and the wrapper directory name (recorded behaviour, not a cha
 
 describe("default budgets are explicit finite positive numbers", () => {
   it("every phase has a budget", () => {
-    expect(Object.keys(DEFAULT_PHASE_BUDGETS).sort()).toEqual(["downloadMillis", "extractMillis", "fileScanMillis"]);
+    expect(Object.keys(DEFAULT_PHASE_BUDGETS).sort()).toEqual([
+      "downloadMillis",
+      "extractMillis",
+      "fileScanMillis",
+      "indexBuildMillis",
+    ]);
     for (const v of Object.values(DEFAULT_PHASE_BUDGETS)) expect(Number.isFinite(v) && v > 0).toBe(true);
   });
 });
