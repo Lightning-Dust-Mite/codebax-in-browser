@@ -10,9 +10,11 @@
 // all of them arrived). Any number of concurrent callers therefore cost at most 2 reads. A settled read is dropped at once and never
 // reused: this is a single flight, not a tip memo, so a later request always triggers a read of its own.
 //
-// What it does NOT do: time out or abort. A read that never settles holds back the follow-up read of its key until it settles (the
-// network stack bounds that, this module keeps no timer). The wait of a trailing caller is one in-flight read plus its own follow-up
-// read; no latency figure is claimed.
+// Liveness: a read issued with `expire` has a deadline (default 10 s) armed only while it is in flight and cancelled when it settles;
+// there is no idle timer. A read that misses it is abandoned: its holders fail closed with a typed failure, the key is freed, waiters
+// take a fresh follow-up read, and a late settle of the abandoned fetch is dropped (it cannot be aborted from here; it stays
+// charged to the budget because the call was made). The wait of a trailing caller is one in-flight read plus its own follow-up read,
+// each bounded by the deadline; no latency figure is claimed.
 
 import type { ApiFailure, ApiResult, GithubApi } from "../refResolver";
 import type { CallBudget, CallRefusal } from "./callBudget";
@@ -26,23 +28,75 @@ export interface TipCoalescer {
    * `admit` is asked only when this call would cause a new read (start one or schedule the follow-up), never when it joins one: a
    * defined answer refuses the call instead and no read is scheduled. Joiners therefore spend nothing.
    */
-  read<R>(key: string, ticket: number, run: () => Promise<R>, admit?: () => R | undefined): Promise<R>;
+  read<R>(
+    key: string,
+    ticket: number,
+    run: () => Promise<R>,
+    admit?: () => R | undefined,
+    expire?: () => R,
+  ): Promise<R>;
 }
+
+/** Arms a one-shot deadline and returns its canceller. Injected so tests drive time by hand. */
+export type DeadlineTimer = (ms: number, fire: () => void) => () => void;
+
+export type TipCoalescerOptions = {
+  /** How long a read may stay in flight before it is abandoned (only when the caller gave `expire`). */
+  deadlineMs?: number;
+  timer?: DeadlineTimer;
+};
+
+export const DEFAULT_READ_DEADLINE_MS = 10_000;
+
+const defaultTimer: DeadlineTimer = (ms, fire) => {
+  const id = setTimeout(fire, ms);
+  return () => clearTimeout(id);
+};
 
 type Flight = { readonly issued: number; readonly promise: Promise<unknown> };
 
-export function createTipCoalescer(): TipCoalescer {
+export function createTipCoalescer(options: TipCoalescerOptions = {}): TipCoalescer {
+  const deadlineMs = options.deadlineMs ?? DEFAULT_READ_DEADLINE_MS;
+  const timer = options.timer ?? defaultTimer;
   let seq = 0;
   const flying = new Map<string, Flight>();
   const waiting = new Map<string, Promise<unknown>>();
 
-  function issue<R>(key: string, run: () => Promise<R>): Promise<R> {
+  // With `expire`, a read gets a deadline armed when it is issued and cancelled when it settles (so nothing is armed while idle). At
+  // the deadline the read is abandoned: everyone holding it gets `expire()` (a typed failure), the key is freed, and a follow-up read
+  // is issued for those waiting. The abandoned fetch cannot be aborted from here (the adapter owns it) and may still settle later;
+  // that late result is dropped, so it can satisfy no one.
+  function issue<R>(key: string, run: () => Promise<R>, expire?: () => R): Promise<R> {
     const issued = ++seq;
-    let promise: Promise<R>;
+    let started: Promise<R>;
     try {
-      promise = run();
+      started = run();
     } catch (e) {
-      promise = Promise.reject(e);
+      started = Promise.reject(e);
+    }
+    let promise = started;
+    if (expire !== undefined) {
+      promise = new Promise<R>((resolve, reject) => {
+        let over = false;
+        const cancel = timer(deadlineMs, () => {
+          over = true;
+          resolve(expire());
+        });
+        started.then(
+          (v) => {
+            if (over) return;
+            over = true;
+            cancel();
+            resolve(v);
+          },
+          (e: unknown) => {
+            if (over) return;
+            over = true;
+            cancel();
+            reject(e);
+          },
+        );
+      });
     }
     const flight: Flight = { issued, promise };
     flying.set(key, flight);
@@ -55,17 +109,23 @@ export function createTipCoalescer(): TipCoalescer {
 
   return {
     arrive: () => ++seq,
-    read<R>(key: string, ticket: number, run: () => Promise<R>, admit?: () => R | undefined): Promise<R> {
+    read<R>(
+      key: string,
+      ticket: number,
+      run: () => Promise<R>,
+      admit?: () => R | undefined,
+      expire?: () => R,
+    ): Promise<R> {
       const cur = flying.get(key);
       if (cur !== undefined && cur.issued > ticket) return cur.promise as Promise<R>;
       const next = waiting.get(key);
       if (next !== undefined) return next as Promise<R>;
       const refused = admit?.();
       if (refused !== undefined) return Promise.resolve(refused);
-      if (cur === undefined) return issue(key, run);
+      if (cur === undefined) return issue(key, run, expire);
       const go = (): Promise<R> => {
         waiting.delete(key);
-        return issue(key, run);
+        return issue(key, run, expire);
       };
       const trailing = cur.promise.then(go, go);
       waiting.set(key, trailing);
@@ -78,6 +138,8 @@ export function createTipCoalescer(): TipCoalescer {
 export type CallGate = { budget: CallBudget; tab: string; refused: (reason: CallRefusal) => void };
 
 const LIMITED: ApiFailure = { ok: false, reason: "rate-limited" };
+/** What a tip read that missed its deadline answers: the resolver maps `error` to `unavailable`; no URL text. */
+const TIMED_OUT: ApiFailure = { ok: false, reason: "error" };
 
 /**
  * `inner` with its branch-list reads (`matchingHeads`) going through `tips` under this request's `ticket`. The key is the repository's
@@ -137,7 +199,7 @@ export function coalescedApi(inner: GithubApi, tips: TipCoalescer, ticket: numbe
         note(res);
         return res;
       };
-      return tips.read(`${id}/${prefix}`, ticket, run, admit);
+      return tips.read(`${id}/${prefix}`, ticket, run, admit, () => TIMED_OUT);
     },
   };
 }
