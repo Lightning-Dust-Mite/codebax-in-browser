@@ -9,8 +9,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
 import { type DefShard, encodeShard, VERSION } from "../defShard";
 import { decodeShardData, parseShardReply } from "../messages";
-import type { ApiFailure, ApiResult, GithubApi, Head } from "../refResolver";
-import type { SnapshotKey } from "../snapshot";
+import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongestBranch } from "../refResolver";
+import { parseGithubUrl, type BlobRoute } from "../route";
+import { identifyCommit, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
@@ -194,10 +195,61 @@ describe("SHA URLs: the claim must be a commit and not a branch", () => {
     expect(await ask({ tags, commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
   });
 
-  it("treats a short or upper-case SHA as a branch name, never as the commit it abbreviates", async () => {
+  // End to end only: BOTH route.ts (a short or upper-case first segment is not a SHA claim, so it is a branch route) and
+  // snapshot.ts:43 (a non-40-lowercase-hex resolution sha is `unverified`) refuse this, so removing ONE of them does not flip it.
+  // Each guard is pinned alone in "guards pinned at their own layer" below.
+  it("end to end, a short or upper-case SHA is never read as the commit it abbreviates (double-guarded)", async () => {
     for (const ref of [SHA_B.slice(0, 7), SHA_B.toUpperCase()]) {
       expect(await ask({ commit: { ok: true, value: true } }, blob(ref))).toEqual(NO_ANSWER);
     }
+  });
+});
+
+describe("guards pinned at their own layer", () => {
+  const routeOf = (ref: string): BlobRoute => {
+    const r = parseGithubUrl(blob(ref));
+    if (r === null) throw new Error("unparsable");
+    return r;
+  };
+
+  // Kills route.ts's `SHA = /^[0-9a-f]{40}$/` (route.ts:20, used at :63): loosened to short or upper-case, `sha` would be set and a SHA claim made.
+  it("route.ts claims a commit only for a 40-char lower-case hex first segment", () => {
+    expect(routeOf(SHA_B).sha).toBe(SHA_B);
+    for (const ref of [SHA_B.slice(0, 7), SHA_B.toUpperCase(), `${SHA_B}0`, SHA_B.slice(1)])
+      expect(routeOf(ref).sha).toBeUndefined();
+  });
+
+  // Kills snapshot.ts:43 alone: route.ts parses `main` as a branch route, so only the resolution's sha check can refuse.
+  it("snapshot.ts refuses a resolution whose sha is short, upper-case or empty", () => {
+    for (const sha of [SHA_B.slice(0, 7), SHA_B.toUpperCase(), ""])
+      expect(identifyCommit(routeOf("main"), { kind: "branch", name: "main", sha })).toEqual({
+        ok: false,
+        reason: "unverified",
+      });
+  });
+
+  // The same snapshot.ts:43 guard through the worker: the store holds a lower-case commit-A shard, but the API tip is mangled.
+  it("the worker refuses a branch whose API tip is short or upper-case, instead of looking it up", async () => {
+    for (const sha of [SHA_A.slice(0, 7), SHA_A.toUpperCase()])
+      expect(await ask({ heads: [{ name: "main", sha }] }, blob("main"))).toEqual(NO_ANSWER);
+  });
+
+  // Kills refResolver.ts pickLongestBranch (`startsWith(name/)` and the non-empty remainder): called alone, an adapter that
+  // ignores the prefix query (or a sibling like `gone2`) must still not bind.
+  it("pickLongestBranch binds only a whole path-segment prefix with a remainder", () => {
+    const heads: Head[] = [{ name: "gone2", sha: SHA_B }];
+    expect(pickLongestBranch("gone/src/x.ts", heads)).toBeNull();
+    expect(pickLongestBranch("gone2", heads)).toBeNull(); // the name is the whole ref-and-path: no file remains
+    expect(pickLongestBranch("gone2/x.ts", heads)).toEqual(heads[0]);
+  });
+
+  // Kills snapshot.ts:52-53 (name must be a strict path-segment prefix) when the resolver is bypassed.
+  it("identifyCommit refuses a branch name that is not a strict path-segment prefix", () => {
+    for (const name of ["mai", "main/src/x.ts", "main2", "other"])
+      expect(identifyCommit(routeOf("main"), { kind: "branch", name, sha: SHA_A })).toEqual({
+        ok: false,
+        reason: "ref-mismatch",
+      });
   });
 });
 
@@ -220,8 +272,16 @@ describe("branch binding picks the right commit", () => {
     expect(await ask({ heads: only }, blob("feature/y", FILE))).toEqual(UNINDEXED);
   });
 
+  // Both stores below are tempting (main is indexed). The first row only shows the prefix query returned nothing; the second has
+  // the adapter hand back an unrelated branch regardless of the prefix, so only the resolver's own matching (pickLongestBranch,
+  // see "guards pinned at their own layer") stands between it and a wrong-commit answer.
   it("serves nothing for a branch that does not exist, though other branches are indexed", async () => {
     expect(await ask({ heads: MAIN }, blob("gone"))).toEqual(NO_ANSWER);
+    const ignoresPrefix: ApiResult<{ heads: Head[]; complete: boolean }> = {
+      ok: true,
+      value: { heads: [...MAIN, { name: "gone2", sha: SHA_B }], complete: true },
+    };
+    expect(await ask({ headsResult: ignoresPrefix }, blob("gone"))).toEqual(NO_ANSWER);
   });
 });
 
