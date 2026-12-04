@@ -17,19 +17,30 @@ def loc(file, line, token, nth=0):
 LABELS = {
     "symbols": [
         {  # a: 4 usages, 1 optional site
-            "id": "a", "lang": "py", "kind": "function", "split": "dev",
+            "id": "a",
+            "lang": "py",
+            "kind": "function",
+            "split": "dev",
             "def": loc("m.py", 1, "f"),
             "refs": [loc("m.py", n, "f") for n in (4, 5, 6, 7)],
             "optional_refs": [loc("m.py", 8, "f")],
         },
         {  # b: no references, one constructor site (neutral)
-            "id": "b", "lang": "py", "kind": "class", "split": "dev",
-            "def": loc("m.py", 9, "C"), "refs": [],
-            "optional_refs": [loc("m.py", 10, "C")], "constructor_refs": [loc("m.py", 10, "C")],
+            "id": "b",
+            "lang": "py",
+            "kind": "class",
+            "split": "dev",
+            "def": loc("m.py", 9, "C"),
+            "refs": [],
+            "optional_refs": [loc("m.py", 10, "C")],
+            "constructor_refs": [loc("m.py", 10, "C")],
         },
         {  # c: no kind
-            "id": "c", "lang": "ts", "split": "heldout",
-            "def": loc("n.ts", 1, "g"), "refs": [loc("n.ts", 4, "g"), loc("n.ts", 5, "g")],
+            "id": "c",
+            "lang": "ts",
+            "split": "heldout",
+            "def": loc("n.ts", 1, "g"),
+            "refs": [loc("n.ts", 4, "g"), loc("n.ts", 5, "g")],
         },
     ]
 }
@@ -120,8 +131,10 @@ class ReportCase(unittest.TestCase):
 
     def test_provenance_is_passed_in_and_required(self):
         p = self.build(run_evidence_id=None)["provenance"]
-        self.assertEqual((p["scorer_version"], p["engine_id"], p["generated_at"], p["labels_artifact_id"]),
-                         (report.SCORER_VERSION, "eng-1", "2026-12-04T00:00:00Z", "corpus-labels/1:abc"))
+        self.assertEqual(
+            (p["scorer_version"], p["engine_id"], p["generated_at"], p["labels_artifact_id"]),
+            (report.SCORER_VERSION, "eng-1", "2026-12-04T00:00:00Z", "corpus-labels/1:abc"),
+        )
         for key in ("generated_at", "engine_id", "labels_artifact_id"):
             with self.assertRaises(ValueError):
                 self.build(**{key: ""})
@@ -146,6 +159,7 @@ class ReportCase(unittest.TestCase):
         changed = doc()
         changed["symbols"][0]["def"] = {**changed["symbols"][0]["def"], "line": changed["symbols"][0]["def"]["line"] + 1}
         from corpus_labels_artifact import content_hash
+
         changed["content_hash"] = content_hash(changed)
         self.assertNotEqual(a, report.labels_artifact_id([changed]))
 
