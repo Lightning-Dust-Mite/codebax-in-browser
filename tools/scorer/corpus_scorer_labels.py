@@ -68,8 +68,8 @@ def to_scorer_symbol(record: Mapping[str, Any], read_line: ReadLine, lang: str, 
         "refs": [locator(read_line, s) for s in sorted(refs)],
         "provenance": {"method": "blind_adjudication", "passes": record["passes"]},
     }
-    kind = record.get("kind")
-    if kind is not None:
+    if "kind" in record:
+        kind = record["kind"]
         if not isinstance(kind, str) or not kind:
             raise ValueError(f"packet {record['packet_id']}: kind must be a non-empty string, got {kind!r}")
         symbol["kind"] = kind
