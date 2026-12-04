@@ -24,7 +24,7 @@ describe("shard client", () => {
     c.prime(`${A}#L2`);
     for (let i = 0; i < 50; i++) await c.lookup(req(`${A}#L${i}`, 2, 4));
     expect(source).toHaveBeenCalledTimes(1);
-    expect(source).toHaveBeenCalledWith(`${A}#L2`);
+    expect(source).toHaveBeenCalledWith(`${A}#L2`, undefined);
   });
 
   it("does not need prime: the first lookup is the single request", async () => {

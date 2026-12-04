@@ -63,7 +63,7 @@ export function createShardClient(source: ShardSource, readHint?: HintReader): S
 
   async function ask(href: string, hint: PageHint | null | undefined): Promise<ShardResult> {
     try {
-      return await (hint === undefined ? source(href) : source(href, hint));
+      return await source(href, hint);
     } catch {
       return { status: "unavailable" };
     }
@@ -79,7 +79,7 @@ export function createShardClient(source: ShardSource, readHint?: HintReader): S
     // same URL at another commit (a push, then a same-URL navigation) the old shard is dropped and the page is asked again, so a shard
     // is never answered for a commit the page no longer shows. A hint that is now absent or inconsistent is a key of its own.
     const hint = readHint === undefined ? undefined : readHint(href);
-    const full = hint === undefined ? key : `${key}\n${hint === null ? "-" : `${hint.sha}\n${hint.path}`}`;
+    const full = readHint === undefined ? key : `${key}\n${hint?.sha}\n${hint?.path}`;
     if (held === null || held.key !== full) held = { key: full, result: ask(href, hint) };
     return held;
   }

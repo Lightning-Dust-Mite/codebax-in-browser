@@ -42,14 +42,15 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     if (typeof text !== "string" || text.length > MAX_EMBEDDED_CHARS) return null;
     if (last?.[0] !== text) last = [text, JSON.parse(text)];
     const payload = rec(rec(last[1])?.payload);
-    const oid = rec(payload?.refInfo)?.currentOid;
+    const info = rec(payload?.refInfo);
+    const oid = info?.currentOid;
     const path = payload?.path;
-    const name = rec(payload?.refInfo)?.name;
-    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string" || typeof name !== "string")
-      return null;
+    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string") return null;
     // Self-consistency with the URL: the page must display the file the URL names, at the commit the URL names (SHA route) or on the
     // branch the URL names (branch route). A SHA-named branch is a SHA route here too: the SW verifies the claim.
-    if (route.sha === undefined ? `${name}/${path}` !== route.refAndPath : oid !== route.sha || path !== route.path)
+    if (
+      route.sha === undefined ? `${info?.name}/${path}` !== route.refAndPath : oid !== route.sha || path !== route.path
+    )
       return null;
     return { sha: oid, path };
   } catch {
