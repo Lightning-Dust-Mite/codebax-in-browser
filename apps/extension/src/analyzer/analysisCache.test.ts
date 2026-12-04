@@ -15,7 +15,13 @@ describe("cacheClientVerdict", () => {
     expect(s.putSnapshot).toHaveBeenCalledWith(key(), new Map([["src/a.ts", shard.bytes]]));
   });
 
-  it("publishes only the shards: refs on the verdict are never written (nothing stores CBXR yet)", async () => {
+  it("publishes CBXS in the same put as a snapshot without refs: no /r/ or coverage name appears", async () => {
+    const s = store();
+    await cacheClientVerdict(s, key(), { status: "complete", shards: [shard], coverage });
+    expect([...(s.putSnapshot.mock.calls[0]?.[1].keys() ?? [])]).toEqual(["src/a.ts"]);
+  });
+
+  it("refs on a verdict that disagrees with its coverage are not written: CBXS only", async () => {
     const s = store();
     const refs = [{ path: "src/a.ts", bytes: Uint8Array.of(9) }];
     await cacheClientVerdict(s, key(), { status: "complete", shards: [shard], refs, coverage });
