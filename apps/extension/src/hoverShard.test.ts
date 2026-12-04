@@ -208,7 +208,7 @@ describe("refusals", () => {
   });
   it("refuses absurd counts without allocating", () => {
     const b = raw();
-    new DataView(b.buffer).setUint32(8 + 4, 0xffffffff, true);
+    new DataView(b.buffer).setUint32(8 + 4 + 4, 0xffffffff, true);
     expect(reason(b)).toBe("too-large");
   });
   it("refuses trailing bytes", () => {
