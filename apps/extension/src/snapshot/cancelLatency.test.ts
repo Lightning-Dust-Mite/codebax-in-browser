@@ -7,13 +7,13 @@
 //
 // What this does NOT prove (NOT_VERIFIED): the real latency in a browser service worker or offscreen document, where inflating a
 // chunk, parsing a header or scanning a file take real time on a real CPU. See docs/engineering/SNAPSHOT-CAPS.md for the
-// longest synchronous stretch found (a whole-file content scan that is not polled). Also NOT covered here: the service worker
+// remaining synchronous stretch (one 64 KiB content-scan slice between polls). Also NOT covered here: the service worker
 // does not yet derive an AbortSignal from the page, so SW-to-loader cancellation is a separate open gap.
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { entry, repoTarball, tarball } from "../../tests/support/tarWriter";
 import { loadSnapshot } from "../snapshotLoader";
-import { extractTar } from "../tar";
+import { contentVerdictCooperative, extractTar, SCAN_SLICE_BYTES } from "../tar";
 import { extractSnapshot } from "./extract";
 import { gunzipBounded } from "./gunzip";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "./identity";
@@ -148,4 +148,89 @@ describe("cancel logic bound (fake timers never advanced; NOT a browser wall-clo
     expect(pulls).toBe(FLIP); // zero chunks pulled after the flip
     expect(result.streamBytes).toBe((FLIP - 1) * CHUNK); // the chunk that arrived with the flip was not consumed
   });
+
+  it("(iv) content scan: a token that turns true mid-scan of a 4 MiB file stops at the next slice, aborted and nothing kept", async () => {
+    // Every line just under maxLineBytes, so the whole-file scan could not exit early: the worst case for the unpolled stretch.
+    const line = `${"x".repeat(99_999)}\n`;
+    const body = new Uint8Array(4 * 1024 * 1024);
+    for (let at = 0; at < body.length; at += line.length)
+      body.set(new TextEncoder().encode(line).subarray(0, body.length - at), at);
+    const slices = Math.ceil(body.length / SCAN_SLICE_BYTES);
+
+    // Unit bound: the predicate is polled once per slice; after it turns true exactly one poll happens, no further slice is scanned.
+    const FLIP = 20;
+    let polls = 0;
+    let pollsAfterFlip = 0;
+    const verdict = await contentVerdictCooperative(body, 100_000, () => {
+      polls += 1;
+      if (polls > FLIP) pollsAfterFlip += 1;
+      return polls > FLIP;
+    });
+    expect(verdict).toBe("aborted");
+    expect(polls).toBe(FLIP + 1);
+    expect(pollsAfterFlip).toBe(1);
+    expect(FLIP + 1).toBeLessThan(slices); // it stopped inside the file, not after it
+    expect(await contentVerdictCooperative(body, 100_000, () => false)).toBe("ok");
+
+    // Through extractTar: count the polls of an uncancelled run, then flip the token a few slices before the scan would end.
+    const archive = tarball([entry({ name: "r/big.py", body })]);
+    const run = async (
+      flipAfter: number,
+    ): Promise<{ result: Awaited<ReturnType<typeof extractTar>>; polls: number }> => {
+      let n = 0;
+      const result = await extractTar(streamFrom(archive), {
+        cancel: { isCancellationRequested: () => ++n > flipAfter },
+      });
+      return { result, polls: n };
+    };
+    const clean = await run(Number.MAX_SAFE_INTEGER);
+    expect(clean.result.files.size).toBe(1);
+    const cancelled = await run(clean.polls - 40); // inside the scan: ~64 of the last polls are slice polls, a handful follow it
+    expect(cancelled.result.stopReason).toBe("aborted");
+    expect(cancelled.result.files.size).toBe(0);
+    expect(cancelled.polls).toBeLessThanOrEqual(clean.polls - 40 + 1); // at most one poll after the flip
+  });
 });
+
+describe("cancel delivered as a message (the production shape)", () => {
+  it("(v) content scan: a token set by a queued message handler is only observed because the scan yields between slices", async () => {
+    // offscreenHandler sets `state.cancelled` from a message handler; a synchronous scan could never see it. Here the handler is
+    // queued on a MessageChannel at slice FLIP, so it runs only if the scan yields an event-loop turn. Without the yield the
+    // scan finishes uncancelled ("ok") and this test fails.
+    const body = new Uint8Array(4 * 1024 * 1024).fill(0x78);
+    for (let at = 99_999; at < body.length; at += 100_000) body[at] = 0x0a;
+    const FLIP = 10;
+    const channel = new MessageChannel();
+    let cancelled = false;
+    channel.port1.onmessage = () => {
+      cancelled = true;
+    };
+    let polls = 0;
+    const verdict = await contentVerdictCooperative(body, 100_000, () => {
+      polls += 1;
+      if (polls === FLIP) channel.port2.postMessage("cancel");
+      return cancelled;
+    });
+    channel.port1.close();
+    expect(verdict).toBe("aborted");
+    expect(polls).toBeLessThanOrEqual(FLIP + 2); // the message turn runs at the next yield; at most a slice or two later
+    expect(polls).toBeLessThan(Math.ceil(body.length / SCAN_SLICE_BYTES));
+  });
+});
+
+function streamFrom(archive: Uint8Array): ReadableStream<Uint8Array> {
+  let at = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (at >= archive.length) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(archive.subarray(at, at + CHUNK));
+        at += CHUNK;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
