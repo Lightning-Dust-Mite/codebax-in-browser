@@ -76,6 +76,7 @@ describe("lazy chunk modules have no top-level effects", () => {
     await import("./chunk");
     await import("./domHit");
     await import("./lookup");
+    await import("./transport");
     for (const s of spies) expect(s).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
