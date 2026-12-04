@@ -26,60 +26,32 @@ export const MAX_EMBEDDED_CHARS = 4 * 1024 * 1024;
 
 const SHA40 = /^[0-9a-f]{40}$/;
 
-function record(x: unknown): Record<string, unknown> | null {
-  return typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
-}
-
-type Embedded = { currentOid: string; name: string; path: string };
+type Rec = Record<string, unknown> | undefined;
+const rec = (x: unknown): Rec => (typeof x === "object" && x !== null ? (x as Rec) : undefined);
 
 // The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
-let last: { text: string; parsed: Embedded | null } | null = null;
-
-function parseEmbedded(text: string): Embedded | null {
-  if (last !== null && last.text === text) return last.parsed;
-  let parsed: Embedded | null = null;
-  try {
-    const payload = record(record(JSON.parse(text))?.payload);
-    const refInfo = record(payload?.refInfo);
-    const currentOid = refInfo?.currentOid;
-    const name = refInfo?.name;
-    const path = payload?.path;
-    if (
-      typeof currentOid === "string" &&
-      SHA40.test(currentOid) &&
-      typeof name === "string" &&
-      name !== "" &&
-      typeof path === "string" &&
-      path !== ""
-    )
-      parsed = { currentOid, name, path };
-  } catch {
-    parsed = null;
-  }
-  last = { text, parsed };
-  return parsed;
-}
+let last: [string, unknown] | null = null;
 
 export function readPageHint(root: HintRoot, href: string): PageHint | null {
   try {
     const route = parseGithubUrl(href);
-    if (route === null) return null;
     const nodes = root.querySelectorAll(SELECTOR);
-    if (nodes.length !== 1) return null; // none: no hint; several: ambiguous, so none
     const node = nodes[0];
-    const declared = node?.firstChild?.length;
-    if (typeof declared === "number" && declared > MAX_EMBEDDED_CHARS) return null; // checked before the text is copied
+    if (route === null || nodes.length !== 1 || (node?.firstChild?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint; cap before the copy
     const text = node?.textContent;
-    if (typeof text !== "string" || text.length === 0 || text.length > MAX_EMBEDDED_CHARS) return null;
-    const parsed = parseEmbedded(text);
-    if (parsed === null) return null;
-    const { currentOid, name, path } = parsed;
+    if (typeof text !== "string" || text.length > MAX_EMBEDDED_CHARS) return null;
+    if (last?.[0] !== text) last = [text, JSON.parse(text)];
+    const payload = rec(rec(last[1])?.payload);
+    const oid = rec(payload?.refInfo)?.currentOid;
+    const path = payload?.path;
+    const name = rec(payload?.refInfo)?.name;
+    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string" || typeof name !== "string")
+      return null;
     // Self-consistency with the URL: the page must display the file the URL names, at the commit the URL names (SHA route) or on the
     // branch the URL names (branch route). A SHA-named branch is a SHA route here too: the SW verifies the claim.
-    if (route.sha !== undefined) {
-      if (currentOid !== route.sha || path !== route.path) return null;
-    } else if (`${name}/${path}` !== route.refAndPath) return null;
-    return { sha: currentOid, path };
+    if (route.sha === undefined ? `${name}/${path}` !== route.refAndPath : oid !== route.sha || path !== route.path)
+      return null;
+    return { sha: oid, path };
   } catch {
     return null;
   }
