@@ -57,12 +57,12 @@ export type CancelMsg = { type: "cancel"; id: string };
 
 export type WireCoverage = { indexed: number; skipped: number };
 /**
- * `refs` (CBXR, ADR-0012) is a separate, optional entry array keyed by DECLARING path, so the names stay safe paths and `shards` is
+ * `refs` (CBXR, ADR-0012) is a separate, optional entry array (complete verdicts only: on a partial snapshot a symbol with no rows would read as "no usages", ADR-0012 section 5.4) keyed by DECLARING path, so the names stay safe paths and `shards` is
  * unchanged. A verdict without `refs` is valid; only the Python producer sends it, and nothing stores it yet.
  */
 export type WireVerdict =
   | { status: "complete"; shards: FileEntry[]; refs?: FileEntry[]; coverage: WireCoverage }
-  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; refs?: FileEntry[]; coverage: WireCoverage }
+  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
   | { status: "unavailable"; reason: UnavailableReason };
 
 export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase };
@@ -260,7 +260,7 @@ function parseVerdict(x: unknown): WireVerdict | null {
       : null;
   }
   if (status === "partial") {
-    const o = plainObject(x, withRefs(x, ["status", "reasons", "shards", "coverage"]));
+    const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
     if (o === null || !Array.isArray(o["reasons"])) return null;
     const reasons = o["reasons"] as unknown[];
     if (reasons.length === 0 || reasons.length > LIMITS.maxReasons) return null;
@@ -268,9 +268,8 @@ function parseVerdict(x: unknown): WireVerdict | null {
       return null;
     const shards = parseEntries(o["shards"]);
     const coverage = parseCoverage(o["coverage"]);
-    const extra = shards === null ? null : parseRefs(o, shards);
-    return shards !== null && extra !== null && coverage !== null
-      ? { status, reasons: reasons as PartialReason[], shards, ...extra, coverage }
+    return shards !== null && coverage !== null
+      ? { status, reasons: reasons as PartialReason[], shards, coverage }
       : null;
   }
   return null;
