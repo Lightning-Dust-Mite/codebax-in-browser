@@ -162,6 +162,8 @@ The rules are the existing, tested candidate in `coding-agent-environment` (`doc
 
 Why this set and not only `Bash(gh pr merge * --match-head-commit *)`: lab case D shows the pinned rule does not match `gh --repo R pr merge ...` (it ran with no prompt). The `rtk` twins are needed because the live `PreToolUse` hook rewrites `gh ...` to `rtk gh ...`; a later lab (section 13) observed that ask rules match the rewritten text, so the `rtk` spellings are the ones that fire when the rewrite hook is active; both spellings stay listed. Forms the list cannot match (`/usr/bin/gh`, `bash -c`, `gh -C`-style indirection, scripts that call `gh`) remain with the classifier (D6).
 
+Two consequences of asking on every merge spelling. First, it also prompts on routine case A merges (section 13.2) that the classifier would otherwise decide, so the founder is asked for every merge, not only sensitive ones; the conditional hook of section 13 is the candidate that keeps routine merges with the classifier. Second, an ask rule is not a gate: an approved prompt runs the command even when the owner-merge gate would refuse it (case C of section 13.2: CI red, stale head, missing evidence). The gate check before issuing, the head pin and GitHub-side protection must stay the enforcement; see the case C caveat in 13.2 and 13.5.
+
 It adds no allow, no deny and no `autoMode` entry. The applying command is the existing owner-run script, in the `coding-agent-environment` checkout: `scripts/ask-first-apply.sh` (plan only, writes nothing) and then `scripts/ask-first-apply.sh --apply` by the founder. This ADR's authors did not run `--apply`, and did not run the plan against the live file either.
 
 ### 6.3 Observation-only hooks (TEXT ONLY: requires founder approval to apply)
