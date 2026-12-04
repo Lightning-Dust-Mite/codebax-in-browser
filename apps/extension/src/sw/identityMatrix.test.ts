@@ -212,7 +212,7 @@ describe("guards pinned at their own layer", () => {
     return r;
   };
 
-  // Kills route.ts's `SHA = /^[0-9a-f]{40}$/` (route.ts:20, used at :63): loosened to short or upper-case, `sha` would be set and a SHA claim made.
+  // Kills route.ts's `SHA = /^[0-9a-f]{40}$/` (route.ts:23, used at :63): loosened to short or upper-case, `sha` would be set and a SHA claim made.
   it("route.ts claims a commit only for a 40-char lower-case hex first segment", () => {
     expect(routeOf(SHA_B).sha).toBe(SHA_B);
     for (const ref of [SHA_B.slice(0, 7), SHA_B.toUpperCase(), `${SHA_B}0`, SHA_B.slice(1)])
@@ -303,7 +303,7 @@ describe("look-alike ref spellings fail closed", () => {
 
   it("refuses a branch spelled with a trailing dot", async () => {
     expect(await ask(everything(MAIN), blob("main."))).toEqual(NO_ANSWER);
-    expect(await ask(everything(MAIN), blob("main./src", "x.ts"))).toEqual(NO_ANSWER);
+    expect(await ask(everything(MAIN), blob("main.", "a/b.ts"))).toEqual(NO_ANSWER);
   });
 
   it("refuses a Unicode-normalization variant of an existing branch name (NFD URL, NFC branch, and the reverse)", async () => {
@@ -316,7 +316,7 @@ describe("look-alike ref spellings fail closed", () => {
 describe("the route memo never serves a commit past its window", () => {
   // ONE createRouteBound and ONE fake clock across every request, like the real worker lifetime. The fake API is mutable and
   // counts adapter creations (one per resolution), so a memo hit and a re-resolution are told apart by calls, not by guesswork.
-  function rig() {
+  function rig(slowTagsMs = 0) {
     let t = 1_000_000;
     const state: Fake = { heads: [{ name: "main", sha: SHA_A }] };
     let resolutions = 0;
@@ -325,7 +325,16 @@ describe("the route memo never serves a commit past its window", () => {
       bound,
       createApi: () => {
         resolutions++;
-        return fakeApi(state);
+        const inner = fakeApi(state);
+        // The branch tip is read by matchingHeads, BEFORE this call; the clock then moves while "the network is slow".
+        return {
+          ...inner,
+          matchingTags: async (...a: Parameters<GithubApi["matchingTags"]>) => {
+            const res = await inner.matchingTags(...a);
+            t += slowTagsMs;
+            return res;
+          },
+        };
       },
     };
     return {
@@ -339,9 +348,12 @@ describe("the route memo never serves a commit past its window", () => {
     };
   }
 
-  // KNOWN RISK (documented in routeBound.ts:12-13): inside BRANCH_TTL_MS a moved branch is answered with its OLD tip. The old
-  // commit is a real earlier commit of the branch, never another repository's or branch's, but it is NOT what the page shows.
-  // This test characterises that window exactly; it does not endorse it.
+  // KNOWN RISK (documented in routeBound.ts:12-13): inside BRANCH_TTL_MS a moved branch is answered with its OLD tip. That is a
+  // PAST tip of the ref, and it is NOT what the page shows. It is not guaranteed to be a commit that still belongs to the
+  // branch: a force-push or a branch delete can leave it ORPHANED (unreachable from any branch), and a SHORTER branch's tip can
+  // be served for a URL that now names a LONGER branch (see the `feature/x` test below). The memo key is the raw ref-and-path
+  // (routeBound.ts:85) and a memoized branch outcome carries its branch name (:183-184), so nothing in the window notices.
+  // These tests characterise the windows exactly; they do not endorse them. Only the owner can accept or close them.
   it("CHARACTERISES a stale-commit window: a push inside the 10 s branch memo is still answered with the previous tip", async () => {
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     const r = rig();
@@ -350,6 +362,60 @@ describe("the route memo never serves a commit past its window", () => {
     r.advance(BRANCH_TTL_MS - 1);
     expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // STALE: A, not C
     expect(r.resolutions()).toBe(1);
+  });
+
+  // KNOWN RISK, same family: the branch the URL names can CHANGE inside the window, not just its tip. `feature` is memoized as the
+  // branch for `feature/x/src/x.ts`; a longer branch `feature/x` is then created and the URL (on GitHub) names it, but the memo
+  // keeps binding the shorter `feature`, so the page's file `src/x.ts` of `feature/x` is answered as `x/src/x.ts` of `feature`.
+  it("CHARACTERISES a wrong-branch window: a longer branch created inside the memo is still answered from the shorter one", async () => {
+    await seed(keyOf({ sha: SHA_C }), { "x/src/x.ts": shardFor("x/src/x.ts", 3) });
+    const r = rig();
+    r.state.heads = [{ name: "feature", sha: SHA_C }];
+    const href = blob("feature/x");
+    expect(await r.bytes(href)).toEqual(bytes(3, "x/src/x.ts")); // `feature` at C, path `x/src/x.ts`
+    r.state.heads = [
+      { name: "feature", sha: SHA_C },
+      { name: "feature/x", sha: SHA_B },
+    ];
+    r.advance(9_999);
+    expect(await r.bytes(href)).toEqual(bytes(3, "x/src/x.ts")); // STALE: should now be `feature/x` at B, path `src/x.ts`
+    expect(r.resolutions()).toBe(1);
+    r.advance(1);
+    expect(await r.bytes(href)).toEqual(bytes(2)); // rebound to the longer branch once the memo expires
+  });
+
+  // KNOWN RISK: the memo's age starts at COMPLETION of the resolution (routeBound.ts:178/:184 `at = done`), but the branch tip is
+  // read at the START (refResolver.ts:76, before the tag lookup). The real window is 10 s PLUS the resolution time.
+  it("CHARACTERISES a window longer than 10 s from the tip read: a slow resolution extends staleness by its own duration", async () => {
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    const r = rig(9_000); // the tag lookup takes 9 s after the tip was read
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // tip A read at t0, memoized at t0 + 9 s
+    r.state.heads = [{ name: "main", sha: SHA_C }]; // pushed right after the tip read
+    r.advance(9_999);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // STALE at 9 + 9.999 = 18.999 s after the tip was read
+    expect(r.resolutions()).toBe(1);
+    r.advance(1);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // only 19 s after the tip read
+  });
+
+  it("pins the numeric windows: 10 s for a branch, 60 s for a commit SHA", async () => {
+    expect(BRANCH_TTL_MS).toBe(10_000);
+    expect(DEFAULT_WINDOW_MS).toBe(60_000);
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    const r = rig();
+    r.state.commit = { ok: true, value: true };
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    r.state.heads = [{ name: "main", sha: SHA_C }];
+    r.advance(9_999);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // still memoized
+    r.advance(1);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // branch memo gone at 10 000 ms
+    r.state.commit = { ok: true, value: false };
+    r.advance(49_999); // 59 999 ms since the SHA was memoized
+    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    r.advance(1);
+    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER); // SHA memo gone at 60 000 ms
   });
 
   it("rebinds to the new tip exactly at the branch TTL, and the new resolution is itself memoized for 10 s", async () => {
@@ -398,9 +464,11 @@ describe("the route memo never serves a commit past its window", () => {
     r.advance(1);
     expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER); // re-resolved at the window end: now refused
     expect(r.resolutions()).toBe(2);
-    // a memoized `main` (tip A) does not answer a SHA URL for B, and vice versa
+    // a memoized `main` (tip A) is not lent to a FRESH SHA URL (C), which answers from its own commit
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 9) });
     expect(await r.bytes(blob("main"))).toEqual(bytes(1));
-    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER);
+    r.state.commit = { ok: true, value: true };
+    expect(await r.bytes(blob(SHA_C))).toEqual(bytes(9));
   });
 });
 
