@@ -36,7 +36,9 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
     return id === undefined ? `/repos/${owner}/${repo}` : `/repositories/${id}`;
   };
 
-  async function get(path: string): Promise<Reply> {
+  // `fresh` is for mutable ref reads: api.github.com sends `cache-control: public, max-age=60` on them, so the default cache mode
+  // could serve a branch tip up to 60 s old. `git/commits/<sha>` is immutable and keeps the default.
+  async function get(path: string, fresh = false): Promise<Reply> {
     let res: Response;
     try {
       res = await fetchFn(`${API}${path}`, {
@@ -44,6 +46,7 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
         credentials: "omit",
         redirect: "follow",
         referrerPolicy: "no-referrer",
+        ...(fresh ? { cache: "no-store" as const } : {}),
         headers: { Accept: "application/vnd.github+json" },
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
@@ -94,6 +97,7 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
     if (!validTarget(owner, repo) || prefix === "" || prefix === "." || prefix === "..") return fail("error"); // dot segments collapse the path
     const reply = await get(
       `${base(owner, repo)}/git/matching-refs/${kind}/${encodeURIComponent(prefix)}?per_page=${PAGE}`,
+      true,
     );
     if (!reply.ok) return reply;
     if (!Array.isArray(reply.json)) return fail("error");
@@ -109,7 +113,7 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
   return {
     async repoId(owner, repo) {
       if (!validTarget(owner, repo)) return fail("error");
-      const reply = await get(`/repos/${owner}/${repo}`);
+      const reply = await get(`/repos/${owner}/${repo}`, true);
       if (!reply.ok) return reply;
       const id = (reply.json as { id?: unknown } | null)?.id;
       if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return fail("error");
