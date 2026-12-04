@@ -13,7 +13,7 @@
 // bad-target = string index out of range; bad-range = offsets not monotone / outside strBytes, string > 512 B, non-UTF-8 or
 // duplicate string; bad-paths = path empty or not UTF-8; too-large = shard or counts over the limits.
 
-import { type DefShard, type ShardError } from "./defShard";
+import type { DefShard, ShardError } from "./defShard";
 
 export const HOVER_MAGIC = [0x43, 0x42, 0x58, 0x48] as const; // "CBXH"
 export const HOVER_VERSION = 1;
@@ -73,8 +73,7 @@ export function encodeHoverShard(s: HoverShard): Uint8Array {
   const pathBytes = enc.encode(s.path);
   if (pathBytes.length === 0 || pathBytes.length > 0xffff || s.path !== s.path.toWellFormed())
     throw new RangeError("bad path");
-  const total =
-    FIXED_HEAD + pathBytes.length + COUNTS + 12 * n + 4 * (strCount + 1) + s.strings.length;
+  const total = FIXED_HEAD + pathBytes.length + COUNTS + 12 * n + 4 * (strCount + 1) + s.strings.length;
   if (total > MAX_HOVER_SHARD_BYTES) throw new RangeError("shard too large");
   const out = new Uint8Array(total);
   const v = new DataView(out.buffer);
