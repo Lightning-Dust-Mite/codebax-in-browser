@@ -242,6 +242,7 @@ const COUNT_KEYS = [
   "symbols",
   "symbolsPartial",
   "abstained",
+  "multi",
 ] as const;
 
 /** Exact keys, each counter a capped count (shard counters together within `maxFiles`), counters consistent with each other. */
@@ -257,6 +258,7 @@ function parseRefCoverage(x: unknown): RefCoverage | null {
     symbols: o["symbols"],
     symbolsPartial: o["symbolsPartial"],
     abstained: o["abstained"],
+    multi: o["multi"],
   };
   const omitted = o["omitted"];
   if (!COUNT_KEYS.every((k) => isCount(c[k]))) return null;

@@ -121,6 +121,7 @@ function checkedReply(
 export function refsOf(
   defs: ReadonlyMap<string, DefShard>,
   shards: ReadonlyMap<string, Uint8Array>,
+  multi: number,
   maxTotal: number = LIMITS.maxTotalBytes,
 ): { refs?: Map<string, Uint8Array>; coverage: RefCoverage } {
   // A withheld set carries all-zero counters: they never exceed the wire caps, whatever the derivation produced, so a size or
@@ -134,6 +135,7 @@ export function refsOf(
       symbols: 0,
       symbolsPartial: 0,
       abstained: 0,
+      multi: 0,
       omitted,
     },
   });
@@ -148,9 +150,10 @@ export function refsOf(
       declaring <= LIMITS.maxFiles &&
       c.symbols <= LIMITS.maxCount &&
       c.symbolsPartial <= LIMITS.maxCount &&
-      c.abstained <= LIMITS.maxCount;
+      c.abstained <= LIMITS.maxCount &&
+      multi <= LIMITS.maxCount;
     return built.shards.size <= LIMITS.maxFiles && total <= maxTotal && fitsWire
-      ? { refs: built.shards, coverage: c }
+      ? { refs: built.shards, coverage: { ...c, multi } }
       : withheld("over-budget");
   } catch {
     return withheld("derivation-failed");
@@ -204,7 +207,8 @@ export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
       if (!request.inputComplete) reasons.push("input-incomplete");
       if (outcome.status === "partial") reasons.push("index-partial");
       if (outcome.coverage.files.skipped > 0) reasons.push("files-skipped");
-      const derived = reasons.length === 0 ? refsOf(defs, outcome.shards) : undefined;
+      const derived =
+        reasons.length === 0 ? refsOf(defs, outcome.shards, outcome.coverage.occurrences.multiDeclaration) : undefined;
       return derived !== undefined
         ? {
             status: "complete",
