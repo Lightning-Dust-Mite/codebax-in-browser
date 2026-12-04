@@ -21,7 +21,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { isRejectedOutcome, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
 import { classifyProbe, classifyUrl, decodeShard, matchingCspSignals } from "./lib.mjs";
-import { PY_CANCEL_IDENTITY, PY_FILES, PY_IDENTITY, PY_RESPAWN_IDENTITY, PY_SOURCE_PATHS } from "./pyFixture.mjs";
+import {
+  PY_CANCEL_IDENTITY,
+  PY_FILES,
+  PY_IDENTITY,
+  PY_RESPAWN_IDENTITY,
+  PY_SOURCE_PATHS,
+  pyBusyFiles,
+} from "./pyFixture.mjs";
 import {
   ACK_BUDGET_MS,
   ackVerdict,
@@ -387,14 +394,31 @@ export async function runPythonPhase(c) {
       `JSON.stringify({ crossOriginIsolated: self.crossOriginIsolated, sharedArrayBuffer: typeof SharedArrayBuffer, location: String(self.location) })`,
     ),
   );
+  const isolationHeaders = responses
+    .filter((r) => /\/(?:offscreen\.html|pyWorker\.js|background\.js)$/.test(r.url))
+    .map((r) => ({ url: r.url, coop: r.coop ?? null, coep: r.coep ?? null, corp: r.corp ?? null }));
   evidence.workerIsolation = {
     ...iso,
-    NOTE: "ADR-0010 assumes a worker that is not cross-origin isolated and has no SharedArrayBuffer; these are the observed values",
+    servedIsolationHeaders: isolationHeaders,
+    NOTE: "MEASURED. ADR-0010 assumed a worker with no SharedArrayBuffer. Observed in this Chrome: crossOriginIsolated is false and the SharedArrayBuffer constructor is still exposed (extension contexts are not gated on cross-origin isolation the way web pages are). The assumption is contradicted as worded; what the product depends on is that no SAB-backed view is ever sent (driver, runner and worker entry refuse non-ArrayBuffer views, pinned by unit tests) and that no isolation headers are added.",
   };
+  assertion("python-worker-not-cross-origin-isolated", iso.crossOriginIsolated === false, {
+    crossOriginIsolated: iso.crossOriginIsolated,
+  });
   assertion(
-    "python-worker-not-cross-origin-isolated-and-no-sharedarraybuffer",
-    iso.crossOriginIsolated === false && iso.sharedArrayBuffer === "undefined",
-    evidence.workerIsolation,
+    "python-no-coop-coep-served-with-extension-documents-or-worker",
+    isolationHeaders.length > 0 && isolationHeaders.every((h) => h.coop === null && h.coep === null),
+    isolationHeaders,
+  );
+  state("python-worker-sharedarraybuffer", "MEASURED", {
+    typeofSharedArrayBuffer: iso.sharedArrayBuffer,
+    contradictsAdr0010Assumption: iso.sharedArrayBuffer !== "undefined",
+    engineRanCorrectlyUnderThisState: completes && defs.every((r) => r.ok),
+  });
+  state(
+    "python-driver-refuses-sharedarraybuffer-views-in-real-chrome",
+    "NOT_VERIFIED",
+    "the refusal is pinned by unit tests only; no SAB-backed view was sent to the real worker in this run",
   );
 
   // (f) memory: report only
@@ -534,12 +558,12 @@ export async function runPythonPhase(c) {
   // ---- cancel while the engine is demonstrably busy (no debugger): CDP stops answering on the worker session ---------------------------------
   c.setPhase("python-cancel-busy");
   const BUSY_IDENTITY = { ...PY_IDENTITY, sha: "13579bdf13579bdf13579bdf13579bdf13579bdf" };
-  await sw(`globalThis.__cbx.startPython(${JSON.stringify({ files: PY_FILES, identity: BUSY_IDENTITY })})`);
+  await sw(`globalThis.__cbx.startPython(${JSON.stringify({ files: pyBusyFiles(), identity: BUSY_IDENTITY })})`);
   let busy = false;
   const busyEnd = Date.now() + 20_000;
   while (Date.now() < busyEnd && !busy) {
     const answered = await cdp
-      .send("Runtime.evaluate", { expression: "1", returnByValue: true }, respawnSession, 150)
+      .send("Runtime.evaluate", { expression: "1", returnByValue: true }, respawnSession, 60)
       .then(
         () => true,
         () => false,
@@ -560,7 +584,7 @@ export async function runPythonPhase(c) {
   })();
   const busyAck = ackVerdict({ outcome: busyCancel.outcome, ackMs: busyCancel.ackMs });
   evidence.cancelBusy = {
-    NOTE: "no debugger: the worker was shown busy by a CDP evaluate that went unanswered for 150 ms, then the production client cancelled. If the job had already finished, `busyObserved` is false and `outcome` is not-running.",
+    NOTE: "no debugger: the worker was shown busy by a CDP evaluate that went unanswered for 60 ms, then the production client cancelled. If the job had already finished, `busyObserved` is false and `outcome` is not-running.",
     busyObserved: busy,
     cancel: busyCancel,
     ackVerdict: busyAck,

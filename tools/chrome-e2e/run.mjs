@@ -156,6 +156,15 @@ const HOOK = `(() => { try {
     column: e.columnNumber, sample: e.sample, documentURI: e.documentURI }), true);
 } catch (e) {} })()`;
 
+const isolationOf = (headers) => {
+  const get = (n) => Object.entries(headers ?? {}).find(([k]) => k.toLowerCase() === n)?.[1] ?? null;
+  return {
+    coop: get("cross-origin-opener-policy"),
+    coep: get("cross-origin-embedder-policy"),
+    corp: get("cross-origin-resource-policy"),
+  };
+};
+
 function onEvent(msg) {
   const { method, params, sessionId } = msg;
   switch (method) {
@@ -256,7 +265,15 @@ function onEvent(msg) {
       const r = params.response;
       if (r.url.startsWith("chrome-extension://")) {
         const h = Object.entries(r.headers ?? {}).find(([k]) => k.toLowerCase() === "content-security-policy");
-        responses.push({ seq: ++seq, phase, ...who(sessionId), url: r.url, status: r.status, csp: h ? h[1] : null });
+        responses.push({
+          seq: ++seq,
+          phase,
+          ...who(sessionId),
+          url: r.url,
+          status: r.status,
+          csp: h ? h[1] : null,
+          ...isolationOf(r.headers),
+        });
       }
       break;
     }
