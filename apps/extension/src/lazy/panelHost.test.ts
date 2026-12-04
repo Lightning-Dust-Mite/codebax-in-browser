@@ -10,13 +10,8 @@ const U = (
   total: number,
   page: number,
   rs: UsageRow[],
-): UsagesResult => ({
-  status: "usages",
-  state,
-  total,
-  page,
-  rows: rs,
-});
+  key = "k",
+): UsagesResult => ({ status: "usages", key, state, total, page, rows: rs });
 
 function setup(extra: Partial<PanelOptions> = {}) {
   const parent = document.createElement("div");
@@ -35,11 +30,19 @@ function setup(extra: Partial<PanelOptions> = {}) {
   const region = root.querySelector("[role=region]") as HTMLElement;
   const live = root.querySelector("[role=status]") as HTMLElement;
   const rowBtns = () => [...root.querySelectorAll<HTMLButtonElement>("button[data-row]")];
-  const key = (k: string) =>
-    (root.activeElement ?? region).dispatchEvent(
-      new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }),
-    );
-  return { parent, host, root, region, live, panel, calls, rowBtns, key };
+  const moreBtn = () => root.querySelector<HTMLButtonElement>("button[data-more]");
+  const press = (
+    k: string,
+    init: KeyboardEventInit = {},
+    flags: { isComposing?: boolean; repeat?: boolean } = {},
+    to?: Element,
+  ) => {
+    const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, composed: true, ...init });
+    for (const [n, value] of Object.entries(flags)) Object.defineProperty(ev, n, { value });
+    (to ?? root.activeElement ?? region).dispatchEvent(ev);
+    return ev;
+  };
+  return { parent, host, root, region, live, panel, calls, rowBtns, moreBtn, press };
 }
 
 afterEach(() => {
@@ -54,6 +57,13 @@ describe("panel states and ARIA", () => {
     ["partial", U("partial", 2, 0, rows(2)), "partial", "false", "Partial results, 2 shown"],
     ["none", U("none", 0, 0, []), "none", "false", "No usages found in this snapshot"],
     ["unknown", U("unknown", 0, 0, []), "unknown", "false", "Usages could not be determined"],
+    [
+      "earlier-not-loaded",
+      U("usages", 45, 1, rows(20, 21)),
+      "earlier-not-loaded",
+      "false",
+      "Earlier results are not loaded",
+    ],
     ["unindexed", { status: "unindexed" }, "unindexed", "false", "This version isn't indexed"],
     ["unavailable", { status: "unavailable" }, "unavailable", "false", "Navigation isn't available"],
     ["stale", { status: "stale" }, "stale", "false", "Results are for another version"],
@@ -72,11 +82,19 @@ describe("panel states and ARIA", () => {
     ]);
   });
 
+  it("the live region is a sibling of the region, outside the aria-busy subtree", () => {
+    const { root, region, live, panel } = setup();
+    panel.render({ status: "loading" });
+    expect([region.getAttribute("aria-busy"), live.textContent]).toEqual(["true", "Looking up usages"]);
+    expect([live.parentNode === root, region.contains(live), live.closest("[aria-busy]")]).toEqual([true, false, null]);
+  });
+
   it("the none text appears for none only, in the panel text as well", () => {
     const { root, panel } = setup();
     for (const r of [
       U("partial", 1, 0, rows(1)),
       U("unknown", 0, 0, []),
+      U("none", 2, 0, rows(2)),
       { status: "unindexed" } as const,
       { status: "unavailable" } as const,
       { status: "stale" } as const,
@@ -106,114 +124,143 @@ describe("panel states and ARIA", () => {
 });
 
 describe("keyboard", () => {
-  it("roving tabindex: ArrowDown/ArrowUp wrap, Home/End jump, one tab stop", () => {
-    const { panel, rowBtns, root, key } = setup();
-    panel.render(U("usages", 3, 0, rows(3)));
+  const three = () => {
+    const s = setup();
+    s.panel.render(U("usages", 3, 0, rows(3)));
+    s.panel.focus();
+    return s;
+  };
+
+  it("roving tabindex: ArrowDown/ArrowUp wrap, Home/End jump, handled keys are prevented, one tab stop", () => {
+    const { rowBtns, root, press } = three();
     const b = rowBtns();
     expect(b.map((x) => x.tabIndex)).toEqual([0, -1, -1]);
-    panel.focus();
     expect(root.activeElement).toBe(b[0]);
-    key("ArrowDown");
+    const prevented = [press("ArrowDown").defaultPrevented];
     expect([root.activeElement, b.map((x) => x.tabIndex)]).toEqual([b[1], [-1, 0, -1]]);
-    key("ArrowDown");
-    key("ArrowDown");
+    press("ArrowDown");
+    prevented.push(press("ArrowDown").defaultPrevented);
     expect(root.activeElement).toBe(b[0]);
-    key("ArrowUp");
+    prevented.push(press("ArrowUp").defaultPrevented);
     expect(root.activeElement).toBe(b[2]);
-    key("Home");
+    prevented.push(press("Home").defaultPrevented);
     expect(root.activeElement).toBe(b[0]);
-    key("End");
+    prevented.push(press("End").defaultPrevented);
     expect(root.activeElement).toBe(b[2]);
-    expect(b.map((x) => x.tabIndex)).toEqual([-1, -1, 0]);
+    expect([b.map((x) => x.tabIndex), prevented]).toEqual([
+      [-1, -1, 0],
+      [true, true, true, true, true],
+    ]);
   });
 
   it("Enter on the focused row calls onJump(row) once and prevents the synthetic click", () => {
-    const { panel, calls, key } = setup();
+    const { calls, press, panel } = setup();
     const rs = rows(3);
     panel.render(U("usages", 3, 0, rs));
     panel.focus();
-    key("ArrowDown");
-    const notPrevented = key("Enter");
-    expect([calls.jump, notPrevented]).toEqual([[rs[1]], false]);
+    press("ArrowDown");
+    expect([press("Enter").defaultPrevented, calls.jump]).toEqual([true, [rs[1]]]);
   });
 
-  it("click on a row jumps to that row", () => {
-    const { panel, calls, rowBtns } = setup();
+  it("click on a row jumps and makes it the roving stop; click elsewhere does nothing", () => {
+    const { panel, calls, rowBtns, region, root } = setup();
     const rs = rows(3);
     panel.render(U("usages", 3, 0, rs));
     rowBtns()[2]?.click();
-    expect(calls.jump).toEqual([rs[2]]);
+    expect([calls.jump, rowBtns().map((x) => x.tabIndex), root.activeElement]).toEqual([
+      [rs[2]],
+      [-1, -1, 0],
+      rowBtns()[2],
+    ]);
+    (region.querySelector(".banner") as HTMLElement).click();
+    region.click();
+    expect([calls.jump.length, calls.more, calls.close]).toEqual([1, [], 0]);
   });
 
-  it("Esc restores focus to the injected element, then closes", () => {
+  it("Esc restores focus only to a connected element, then closes", () => {
     const outside = document.createElement("button");
     document.body.append(outside);
-    const { panel, calls, key } = setup({ restoreFocus: outside });
-    panel.render(U("usages", 1, 0, rows(1)));
-    panel.focus();
-    key("Escape");
-    expect([document.activeElement, calls.close]).toEqual([outside, 1]);
-  });
-
-  it("Esc with a disconnected restore element still closes and does not throw", () => {
+    const spy = vi.spyOn(outside, "focus");
+    const a = setup({ restoreFocus: outside });
+    a.panel.render(U("usages", 1, 0, rows(1)));
+    a.panel.focus();
+    a.press("Escape");
+    expect([spy.mock.calls.length, document.activeElement, a.calls.close]).toEqual([1, outside, 1]);
     const gone = document.createElement("button");
-    const { panel, calls, key } = setup({ restoreFocus: gone });
-    panel.render(U("usages", 1, 0, rows(1)));
-    panel.focus();
-    key("Escape");
-    expect([calls.close, document.activeElement === gone]).toEqual([1, false]);
-  });
-
-  it("keeps focus on the same row index across a re-render", () => {
-    const { panel, rowBtns, root, key } = setup();
-    panel.render(U("usages", 3, 0, rows(3)));
-    panel.focus();
-    key("End");
-    panel.render(U("usages", 3, 0, rows(3)));
-    expect(root.activeElement).toBe(rowBtns()[2]);
+    const goneSpy = vi.spyOn(gone, "focus");
+    const b = setup({ restoreFocus: gone });
+    b.panel.render(U("usages", 1, 0, rows(1)));
+    b.panel.focus();
+    b.press("Escape");
+    expect([goneSpy.mock.calls.length, b.calls.close]).toEqual([0, 1]);
   });
 });
 
 describe("paging", () => {
-  it("Show 20 more appears only while rows remain and appends pages in order", () => {
-    const { panel, root, region, calls, rowBtns } = setup();
-    const more = () => root.querySelector<HTMLButtonElement>("button[data-more]");
+  it("Show more appears only while rows remain, appends pages in order and keeps focus where it is put", () => {
+    const { panel, root, region, calls, rowBtns, moreBtn } = setup();
     panel.render(U("usages", 45, 0, rows(20)));
-    expect([rowBtns().length, more()?.textContent]).toEqual([20, "Show 20 more"]);
-    more()?.click();
+    expect([rowBtns().length, moreBtn()?.textContent]).toEqual([20, "Show 20 more"]);
+    moreBtn()?.click();
     expect([calls.more, root.activeElement]).toEqual([[1], region]);
     panel.render(U("usages", 45, 1, rows(20, 21)));
-    expect([rowBtns().length, more()?.textContent, rowBtns()[39]?.textContent]).toEqual([
+    expect([rowBtns().length, moreBtn()?.textContent, rowBtns()[39]?.textContent, root.activeElement]).toEqual([
       40,
       "Show 5 more",
       "a.py line 40",
+      region,
     ]);
     panel.render(U("usages", 45, 2, rows(5, 41)));
-    expect([rowBtns().length, more()]).toEqual([45, null]);
+    expect([rowBtns().length, moreBtn()]).toEqual([45, null]);
     panel.render(U("usages", 45, 0, rows(20)));
     expect(rowBtns()).toHaveLength(20);
+  });
+
+  it("a replayed page does not duplicate rows", () => {
+    const { panel, rowBtns } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    panel.render(U("usages", 45, 1, rows(20, 21)));
+    panel.render(U("usages", 45, 1, rows(20, 21)));
+    expect(rowBtns()).toHaveLength(40);
+  });
+
+  it.each([
+    ["a skipped page", U("usages", 65, 2, rows(20, 41))],
+    ["another key", U("usages", 65, 1, rows(20, 21), "other")],
+  ])("%s after page 0 is earlier-not-loaded with only its own rows", (_n, next) => {
+    const { panel, region, rowBtns, live } = setup();
+    panel.render(U("usages", 65, 0, rows(20)));
+    panel.render(next);
+    expect([region.dataset.state, rowBtns().length, live.textContent]).toEqual([
+      "earlier-not-loaded",
+      20,
+      "Earlier results are not loaded",
+    ]);
   });
 });
 
 describe("destroy and containment", () => {
-  it("removes the host, empties the shadow root and leaves no live listeners", () => {
-    const { parent, root, region, calls, panel, rowBtns } = setup();
-    panel.render(U("usages", 1, 0, rows(1)));
+  it("removes the host and both listeners: a retained region fires no callback even with its rows retained", () => {
+    const { parent, root, region, calls, panel, rowBtns, moreBtn, press } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
     const btn = rowBtns()[0] as HTMLButtonElement;
+    const more = moreBtn() as HTMLButtonElement;
     panel.destroy();
     expect([parent.childElementCount, root.childElementCount]).toEqual([0, 0]);
-    region.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect([calls.close, calls.jump.length]).toEqual([0, 0]);
+    press("Escape", {}, {}, region);
+    press("Enter", {}, {}, btn);
+    btn.click();
+    more.click();
+    expect([calls.close, calls.jump.length, calls.more.length]).toEqual([0, 0, 0]);
   });
 
   it("creates no timers", () => {
     vi.useFakeTimers();
-    const { panel, key } = setup();
+    const { panel, press } = setup();
     panel.render({ status: "loading" });
     panel.render(U("usages", 2, 0, rows(2)));
     panel.focus();
-    key("ArrowDown");
+    press("ArrowDown");
     panel.destroy();
     expect(vi.getTimerCount()).toBe(0);
   });
