@@ -49,6 +49,34 @@ function windows(text, lower, needle, stop) {
   return out;
 }
 
+/** True unless `expr` parses and EVERY identifier in it is allowlisted and none is admitted only through a package exception. */
+function badExpression(expr, allowed, blocked) {
+  if (!evaluateExpression(expr, allowed).ok) return true;
+  const ids = expr.split(/[\s()]+/).filter((t) => t !== "" && t !== "AND" && t !== "OR");
+  return ids.some((t) => !allowed.has(t) || blocked.has(t));
+}
+
+/**
+ * The licence expression after each `@license`: in a `//` comment the rest of that line, in a block comment the first non-empty
+ * line (decoration `*` and `:` stripped) before `*\/`. Nothing after it is read, so text that follows the comment cannot count.
+ */
+function licenceExpressions(text, lower) {
+  const out = [];
+  for (let i = lower.indexOf("@license"); i !== -1; i = lower.indexOf("@license", i + 8)) {
+    const lineStart = text.lastIndexOf("\n", i) + 1;
+    const lineComment = text.slice(lineStart, i).includes("//");
+    let w = text.slice(i + 8, i + 8 + WINDOW);
+    const cut = (lineComment ? ["\n", "\r"] : ["*/"]).map((c) => w.indexOf(c)).filter((n) => n !== -1);
+    if (cut.length > 0) w = w.slice(0, Math.min(...cut));
+    const line = w
+      .split(/\r?\n|\r/)
+      .map((l) => l.replace(/^[\s*:]+/, "").trim())
+      .find((l) => l !== "");
+    out.push(line ?? "");
+  }
+  return out;
+}
+
 /** Problems for one file's text: build-time package names (all text files) and unexpected licence markers (JS/CSS). */
 export function checkText(rel, text, ext, allow) {
   const problems = [];
@@ -62,14 +90,10 @@ export function checkText(rel, text, ext, allow) {
   const blocked = blockedLicences(allow);
   for (const w of windows(text, lower, "spdx-license-identifier", ["\n", "\r", "*/"])) {
     const expr = w.replace(/^\s*:/, "").trim();
-    const r = evaluateExpression(expr, allowed);
-    if (!r.ok || expr.split(/[^A-Za-z0-9.+-]+/).some((t) => blocked.has(t)))
-      problems.push(`${rel}: unexpected SPDX marker ${show(expr)}`);
+    if (badExpression(expr, allowed, blocked)) problems.push(`${rel}: unexpected SPDX marker ${show(expr)}`);
   }
-  for (const w of windows(text, lower, "@license", ["*/"])) {
-    const tokens = w.split(/[^A-Za-z0-9.+-]+/);
-    if (!tokens.some((t) => allowed.has(t)) || tokens.some((t) => blocked.has(t)))
-      problems.push(`${rel}: unexpected @license marker ${show(w.trim())}`);
+  for (const expr of licenceExpressions(text, lower)) {
+    if (badExpression(expr, allowed, blocked)) problems.push(`${rel}: unexpected @license marker ${show(expr)}`);
   }
   return problems;
 }
