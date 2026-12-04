@@ -62,6 +62,11 @@ Behaviour notes:
 - The index-build phase has no budget in this change (follow-up PR: `indexBuildMillis`, enforced in `indexSnapshot`).
 - A file of at most 64 KiB is not time-checked inside its scan (about 3 ms on the host measured in finding 1). A file larger than
   one slice is now always scanned in slices with an event-loop turn between them, even when no cancel token was passed.
+- The scan budget is checked BEFORE each slice, so one scan can overrun it by up to one slice (about 3 ms of CPU on the measured
+  host, plus the yield). It is wall time, event-loop yields included, not CPU time: on a heavily contended event loop a large
+  file can exceed `fileScanMillis` without being slow to scan and be dropped as `scan-timeout`. That outcome is honest (the
+  file is reported dropped and the snapshot is `partial`, never silently incomplete), and the 2000 ms value leaves about 10x
+  headroom over the measured scan, but it is a possible false positive under load, NOT_VERIFIED in a real browser.
 - NEW number, not a change: `fileScanMillis` (2000 ms) is about 10 times the 205-216 ms measured for a worst-case 4 MiB file on one
   Node host. It is a NOT_VERIFIED ceiling.
 
