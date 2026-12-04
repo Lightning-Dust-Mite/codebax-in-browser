@@ -10,7 +10,7 @@ const route = (over: Partial<BlobRoute> = {}): BlobRoute => ({
   refAndPath: "main/x.ts",
   ...over,
 });
-const OK: Resolved = { ok: true, repoId: 1, resolution: { kind: "branch", name: "main", sha: SHA } as never };
+const OK: Resolved = { ok: true, repoId: 1, resolution: { kind: "branch", name: "main", sha: SHA } };
 const LIMITED: ResolveFailure = { ok: false, reason: "rate-limited" };
 
 function clock(): { now: () => number; advance: (ms: number) => void } {
