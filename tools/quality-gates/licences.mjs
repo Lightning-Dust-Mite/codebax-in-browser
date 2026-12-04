@@ -153,7 +153,7 @@ export function check(lock, snapshot, allow) {
       continue;
     }
     const ex = exceptions.get(pkg);
-    if (ex?.licence === s.licence) {
+    if (ex !== undefined && ex.licence === s.licence) {
       usedPackages.add(ex);
       continue;
     }
