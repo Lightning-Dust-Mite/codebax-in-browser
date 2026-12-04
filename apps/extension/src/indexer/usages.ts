@@ -18,7 +18,7 @@
 //    codec requires), the path table is [declaring file, referencing files in that order], and the result map is in path order.
 
 import type { RefCounts } from "../analyzer/refCoverage";
-import type { DefShard } from "../defShard";
+import { type DefShard, FLAG_ABSTAIN } from "../defShard";
 import { encodeRefShard, MAX_REF_PATHS, MAX_REF_SHARD_BYTES, SYM_PARTIAL } from "../refShard";
 
 export type RefCaps = { maxShardBytes: number; maxPaths: number };
@@ -106,7 +106,8 @@ function applyCaps(declaring: string, syms: Sym[], caps: RefCaps): string[] | nu
  * One CBXR per declaring file of the snapshot, from its decoded CBXS shards. `partialSymbols` counts symbols (over all files) that
  * lost rows to a cap and carry SYM_PARTIAL, plus every symbol of a shard that is left out. Never throws for a cap; a shard the codec
  * refuses anyway (for example a hostile path in a hand-made input) is left out. `coverage` counts the cases apart (ADR-0012 section
- * 5a): emitted complete, emitted with partial symbols, left out because it cannot fit, left out because the codec refused it.
+ * 5a): emitted complete, emitted with partial symbols, left out because it cannot fit, left out because the codec refused it; and
+ * `abstained`, the snapshot's abstained occurrences (they tie to no symbol, so they mark none partial).
  */
 export function buildRefShards(
   defs: ReadonlyMap<string, DefShard>,
@@ -121,7 +122,9 @@ export function buildRefShards(
     shardsOmittedCodec: 0,
     symbols: 0,
     symbolsPartial: 0,
+    abstained: 0,
   };
+  for (const shard of defs.values()) for (const f of shard.flags) if (f & FLAG_ABSTAIN) coverage.abstained++;
   const files = invert(defs);
   for (const declaring of [...files.keys()].sort(byCodeUnit)) {
     const syms = [...(files.get(declaring) as Map<string, Sym>).values()].sort(byPos);

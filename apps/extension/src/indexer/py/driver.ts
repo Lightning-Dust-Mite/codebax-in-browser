@@ -26,7 +26,7 @@
 // import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
 import { isSafePath, LIMITS, type PartialReason } from "../../analyzer/protocol";
-import type { RefCoverage } from "../../analyzer/refCoverage";
+import type { RefCoverage, RefsOmitted } from "../../analyzer/refCoverage";
 import { type DefShard, decodeShard } from "../../defShard";
 import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
 import type { PyCoverage } from "./port";
@@ -123,26 +123,37 @@ export function refsOf(
   shards: ReadonlyMap<string, Uint8Array>,
   maxTotal: number = LIMITS.maxTotalBytes,
 ): { refs?: Map<string, Uint8Array>; coverage: RefCoverage } {
+  // A withheld set carries all-zero counters: they never exceed the wire caps, whatever the derivation produced, so a size or
+  // derivation path can never make the verdict unparseable. A consumer ignores the counters when `omitted` is set.
+  const withheld = (omitted: RefsOmitted): { coverage: RefCoverage } => ({
+    coverage: {
+      shardsComplete: 0,
+      shardsPartial: 0,
+      shardsOmittedCap: 0,
+      shardsOmittedCodec: 0,
+      symbols: 0,
+      symbolsPartial: 0,
+      abstained: 0,
+      omitted,
+    },
+  });
   try {
     const built = buildRefShards(defs, DEFAULT_REF_CAPS);
+    const c = built.coverage;
+    const declaring = c.shardsComplete + c.shardsPartial + c.shardsOmittedCap + c.shardsOmittedCodec;
     let total = 0;
     for (const b of shards.values()) total += b.byteLength;
     for (const b of built.shards.values()) total += b.byteLength;
-    return built.shards.size <= LIMITS.maxFiles && total <= maxTotal
-      ? { refs: built.shards, coverage: built.coverage }
-      : { coverage: { ...built.coverage, omitted: "over-budget" } };
+    const fitsWire =
+      declaring <= LIMITS.maxFiles &&
+      c.symbols <= LIMITS.maxCount &&
+      c.symbolsPartial <= LIMITS.maxCount &&
+      c.abstained <= LIMITS.maxCount;
+    return built.shards.size <= LIMITS.maxFiles && total <= maxTotal && fitsWire
+      ? { refs: built.shards, coverage: c }
+      : withheld("over-budget");
   } catch {
-    return {
-      coverage: {
-        shardsComplete: 0,
-        shardsPartial: 0,
-        shardsOmittedCap: 0,
-        shardsOmittedCodec: 0,
-        symbols: 0,
-        symbolsPartial: 0,
-        omitted: "derivation-failed",
-      },
-    };
+    return withheld("derivation-failed");
   }
 }
 

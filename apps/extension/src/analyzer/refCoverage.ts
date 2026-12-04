@@ -4,13 +4,13 @@
 // per-snapshot fact and lives here).
 //
 // What each state looks like to a consumer (the full table is ADR-0012 section 5a):
-//  - genuine empty result: coverage present, symbol present in its declaring file's CBXR, rowCount 0, no SYM_PARTIAL;
+//  - genuine empty result: coverage present with abstained 0, symbol present in its declaring file's CBXR, rowCount 0, no SYM_PARTIAL;
 //  - resource omission: SYM_PARTIAL on the symbol (row or path cap), `shardsOmittedCap` (a shard that cannot fit), or `omitted`
 //    "over-budget" (the whole set did not fit the message);
 //  - derivation failure: `shardsOmittedCodec` (the codec refused one shard) or `omitted` "derivation-failed" (deriving threw);
 //  - incomplete analysis / unavailable data: no `refCoverage` (a partial verdict, or a producer that makes no CBXR) or no CBXR for the file.
-// Absence of this record is never "no usages". Abstained occurrences cannot be tied to a symbol and are deliberately NOT counted here:
-// completeness against abstentions stays with the snapshot coverage.
+// Absence of this record is never "no usages". Abstained occurrences cannot be tied to a symbol, so they cannot mark one partial; the
+// snapshot-wide count `abstained` is carried instead and a consumer proves "no usages" only when it is 0.
 
 /** Why the whole CBXR set was not delivered although the analysis completed. */
 export type RefsOmitted = "derivation-failed" | "over-budget";
@@ -29,6 +29,11 @@ export type RefCounts = {
   symbols: number;
   /** Symbols in the emitted shards that carry SYM_PARTIAL. */
   symbolsPartial: number;
+  /**
+   * Abstained occurrences of the whole snapshot (unresolved import, dynamic, ...), counted from the CBXS flags. An abstained occurrence
+   * cannot be tied to a symbol, so ANY symbol's usages may sit in one: "no usages" is provable only when this is 0.
+   */
+  abstained: number;
 };
 
 /** `omitted` set means `refs` was not delivered at all (the counters then describe what the derivation produced, if anything). */
@@ -44,7 +49,8 @@ export type UsagesState = "usages" | "none" | "partial" | "unknown";
 /**
  * The consumer rule, fail closed. `coverage` is the verdict's `refCoverage` (undefined when absent); `lookup` is what the declaring
  * file's CBXR says about the symbol. Missing coverage, a missing shard, an unknown symbol and an omitted set are `unknown`, never `none`.
- * Rows found without coverage are true positives but cannot be proven complete, so they are `partial`.
+ * Rows found without coverage are true positives but cannot be proven complete, so they are `partial`. A snapshot with abstentions
+ * (`abstained` not exactly 0, or absent at run time) cannot prove a symbol has no usages: zero rows is `unknown`, rows are `partial`.
  */
 export function usagesState(coverage: RefCoverage | undefined, lookup: RefLookup): UsagesState {
   if (!lookup.shard || lookup.symbol === null) return "unknown";
@@ -52,5 +58,6 @@ export function usagesState(coverage: RefCoverage | undefined, lookup: RefLookup
   if (coverage === undefined) return rowCount > 0 ? "partial" : "unknown";
   if (coverage.omitted !== undefined) return "unknown";
   if (partial) return "partial";
+  if (coverage.abstained !== 0) return rowCount > 0 ? "partial" : "unknown";
   return rowCount > 0 ? "usages" : "none";
 }
