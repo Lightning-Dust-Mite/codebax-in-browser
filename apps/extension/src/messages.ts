@@ -9,10 +9,10 @@ import { type BlobRoute, parseGithubUrl } from "./route";
 export type DefShardRequest = { kind: "defShard"; href: string };
 export type ParsedRequest = { request: DefShardRequest; route: BlobRoute };
 
-const MAX_HREF = 2048;
+export const MAX_HREF = 2048;
 
 /** A full lower-case commit SHA, matched exactly: no case folding, no trimming, no abbreviation. */
-const SHA40 = /^[0-9a-f]{40}$/;
+export const SHA40 = /^[0-9a-f]{40}$/;
 
 type ParsedHref = { href: string; route: BlobRoute; observed?: string };
 
@@ -120,7 +120,7 @@ export function parseShardRequest(x: unknown): ParsedShardRequest | null {
   return { request, route: parsed.route };
 }
 
-const FAILURES: readonly string[] = [
+export const FAILURES: readonly string[] = [
   "bad-href",
   "forbidden",
   "identity-unverifiable",
