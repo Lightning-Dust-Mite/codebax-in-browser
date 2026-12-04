@@ -256,6 +256,52 @@ describe("buildRefShards caps", () => {
     expect([...out.shards.keys()]).toEqual(["q.ts"]); // 22 + 4 + 13 = 39 <= 40 fits
   });
 
+  it("trims equal-sized symbols from the earliest position first", () => {
+    const defs = snap(
+      def("a.ts", [
+        [1, 0, 1, ["a.ts", 1, 0]],
+        [2, 0, 1, ["a.ts", 2, 0]],
+      ]),
+      def("b.ts", [
+        ...Array.from({ length: 3 }, (_, i): Occ => [i + 1, 0, 1, ["a.ts", 1, 0]]),
+        ...Array.from({ length: 3 }, (_, i): Occ => [i + 4, 0, 1, ["a.ts", 2, 0]]),
+      ]),
+    );
+    // 22 + 9 + 2 x 13 = 57; cap 121 leaves room for 4 of the 6 rows: the first symbol loses 2, the second none.
+    const a = refOf(buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes: 121 }).shards, "a.ts");
+    expect(usages(a, 1, 0)).toEqual({ rows: ["b.ts:1:0-1"], partial: true });
+    expect(usages(a, 2, 0)?.rows).toHaveLength(3);
+    expect(usages(a, 2, 0)?.partial).toBe(false);
+  });
+
+  it("keeps the declaring file's own rows when the path cap drops every other path", () => {
+    const defs = snap(
+      def("a.ts", [
+        [1, 0, 1, ["a.ts", 1, 0]],
+        [3, 0, 1, ["a.ts", 1, 0]],
+      ]),
+      def("b.ts", [[1, 0, 1, ["a.ts", 1, 0]]]),
+    );
+    const a = refOf(buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxPaths: 1 }).shards, "a.ts");
+    expect(a.paths).toEqual(["a.ts"]);
+    expect(usages(a, 1, 0)).toEqual({ rows: ["a.ts:3:0-1"], partial: true });
+  });
+
+  it("sorts symbols by declaration position, not by the order they are first referenced", () => {
+    const defs = snap(
+      def("a.ts", [
+        [2, 0, 1, ["a.ts", 2, 0]],
+        [9, 0, 1, ["a.ts", 9, 0]],
+      ]),
+      def("b.ts", [
+        [1, 0, 1, ["a.ts", 9, 0]],
+        [2, 0, 1, ["a.ts", 2, 0]],
+      ]),
+    );
+    const a = refOf(buildRefShards(defs, DEFAULT_REF_CAPS).shards, "a.ts");
+    expect([...a.syms]).toEqual([2, 0, 1, 9, 0, 1]);
+  });
+
   it("uses the codec bounds as defaults", () => {
     expect(DEFAULT_REF_CAPS).toEqual({ maxShardBytes: MAX_REF_SHARD_BYTES, maxPaths: MAX_REF_PATHS });
   });
