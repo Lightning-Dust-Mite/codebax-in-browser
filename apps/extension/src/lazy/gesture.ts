@@ -17,10 +17,11 @@ export type Gesture = "definition" | "usages";
  * "definition": primary button with Cmd (mac) or Ctrl (elsewhere) and no other modifier.
  * "usages": primary button with Alt and no other modifier. CANDIDATE gesture (ux-spec Q-4: approved as experimental; conflicts with
  * OS or browser gestures are NOT_VERIFIED and the binding is replaceable after the device protocol D-9).
- * null for everything else, and always for an untrusted (synthetic) or already-handled event. Strict `=== true`/`=== 0` checks so a
+ * null for everything else (including a null or non-object event and a non-boolean `isMac`, never a throw), and always for an untrusted (synthetic) or already-handled event. Strict `=== true`/`=== 0` checks so a
  * malformed object never matches.
  */
 export function classifyGesture(e: GestureEvent, isMac: boolean): Gesture | null {
+  if (typeof e !== "object" || e === null || (isMac !== true && isMac !== false)) return null;
   if (e.isTrusted !== true || e.defaultPrevented !== false || e.button !== 0) return null;
   if (e.shiftKey !== false) return null;
   if (e.altKey === true) return e.metaKey === false && e.ctrlKey === false ? "usages" : null;
