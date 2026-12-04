@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { indexedReply, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
 import { createShardClient, type LookupRequest } from "./lookup";
-import { type HintRoot, readPageHint } from "./pageHint";
+import { type HintRoot, type PageHint, readPageHint } from "./pageHint";
 import { type RuntimePort, requestShard, type ShardResult } from "./transport";
 
 const SHA1 = "1".repeat(40);
@@ -18,8 +18,8 @@ function page() {
   const root: HintRoot = { querySelectorAll: () => (text === null ? [] : [{ textContent: text }]) };
   return {
     root,
-    show(sha: string, path: string) {
-      text = JSON.stringify({ payload: { path, refInfo: { currentOid: sha, name: "main" } } });
+    show(sha: string, path: string, name = "main") {
+      text = JSON.stringify({ payload: { path, refInfo: { currentOid: sha, name } } });
     },
   };
 }
@@ -97,6 +97,25 @@ describe("hint per route epoch", () => {
     p.show(SHA2, "other.py"); // inconsistent with the URL: no hint
     expect(await client.lookup(req(A))).toEqual({ ok: false, reason: "unavailable" });
     expect(sent[1]).toEqual({ kind: "shard", href: A });
+  });
+
+  it("same URL and same sha, only the displayed path changes (branch re-split): the held shard is dropped and the page is asked again", async () => {
+    const nested = "https://github.com/o/r/blob/feature/x/src/a.py";
+    const p = page();
+    p.show(SHA1, "x/src/a.py", "feature"); // branch `feature`, file `x/src/a.py`
+    const source = vi
+      .fn<(href: string, hint?: PageHint | null) => Promise<ShardResult>>()
+      .mockResolvedValueOnce({ status: "indexed", shard: sampleShard() })
+      .mockResolvedValueOnce({ status: "unindexed" });
+    const client = createShardClient(source, (href) => readPageHint(p.root, href));
+    expect(await client.lookup(req(nested))).toMatchObject({ ok: true, target: { path: "b.py" } });
+    p.show(SHA1, "src/a.py", "feature/x"); // the branch was renamed: same URL, same commit, another path split
+    expect(await client.lookup(req(nested))).toEqual({ ok: true, status: "unindexed" });
+    expect(source).toHaveBeenCalledTimes(2);
+    expect(source.mock.calls.map((c) => c[1])).toEqual([
+      { sha: SHA1, path: "x/src/a.py" },
+      { sha: SHA1, path: "src/a.py" },
+    ]);
   });
 
   it("an in-flight reply for the old (route, hint) is discarded when the hint changes under the same route", async () => {
