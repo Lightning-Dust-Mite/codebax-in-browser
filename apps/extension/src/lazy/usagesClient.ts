@@ -36,24 +36,27 @@ export async function requestUsages(
   args: UsagesArgs,
   currentRoute: () => string,
 ): Promise<UsagesResult> {
-  const { href, hint, target, page, route } = args;
-  const request = {
-    kind: "usages" as const,
-    href,
-    observed: hint.sha,
-    path: target.path,
-    line: target.line,
-    start: target.start,
-    page,
-  };
-  // Nothing is sent for a request the worker would refuse as malformed, or for a route that is no longer the one asked about.
-  if (parseUsagesRequest(request) === null || currentRoute() !== route) return UNAVAILABLE;
   try {
+    // The caller's objects are read ONCE, before anything is sent; every later comparison uses these snapshots, never a re-read.
+    const { href, hint, target, page, route } = args;
+    const sha = hint.sha;
+    const path = target.path;
+    const request = {
+      kind: "usages" as const,
+      href,
+      observed: sha,
+      path,
+      line: target.line,
+      start: target.start,
+      page,
+    };
+    // Nothing is sent for a request the worker would refuse as malformed, or for a route that is no longer the one asked about.
+    if (parseUsagesRequest(request) === null || currentRoute() !== route) return UNAVAILABLE;
     const reply = parseUsagesReply(await port.sendMessage(request));
     if (currentRoute() !== route || reply === null) return UNAVAILABLE; // a reply for an older route is discarded
     if (!reply.ok) return reply.reason === "stale" ? { status: "stale" } : UNAVAILABLE; // identity-unverifiable and the rest: no answer
     if (reply.status === "unindexed") return { status: "unindexed" };
-    if (reply.sha !== hint.sha || reply.path !== target.path || reply.page !== page) return UNAVAILABLE;
+    if (reply.sha !== sha || reply.path !== path || reply.page !== page) return UNAVAILABLE;
     const withRows = reply.state === "usages" || reply.state === "partial";
     return {
       status: "usages",
@@ -63,6 +66,6 @@ export async function requestUsages(
       rows: withRows ? reply.rows : [],
     };
   } catch {
-    return UNAVAILABLE; // closed channel, invalidated extension context, or a synchronous throw
+    return UNAVAILABLE; // closed channel, invalidated extension context, a throwing getter or route reader, or a synchronous throw
   }
 }
