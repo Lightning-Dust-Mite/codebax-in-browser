@@ -4,12 +4,18 @@
 //
 // Honesty rule (ADR-0012 section 5a): ONLY state `none` may say "No usages found in this snapshot". `partial` says results may be
 // incomplete; `unknown`, `unindexed`, `unavailable`, `stale`, `needs-reload` and `unsupported-language` never claim emptiness. A reply
-// that says `usages` but carries no rows, or a state this file does not know, is shown as `unknown`, never as empty.
+// that says `usages` but carries no rows, a `none` that carries rows or a total, a malformed total or page, a status this file does not
+// know (including prototype keys) and a non-object are all shown as `unknown`, never as empty and never as complete.
+//
+// Paging: a result carries a caller-chosen identity `key` (for example `${sha}:${path}:${line}:${start}`). Pages merge only when the key
+// is equal AND the page is the previous page (or a replay of it, de-duplicated by row position). A page above 0 without such a carry
+// is shown as `earlier-not-loaded` (its own rows, an honest banner, no "Usages in this snapshot", no more).
 
 export type UsageRow = { path: string; line: number; start: number; end: number };
 export type UsagesResult =
   | {
       status: "usages";
+      key: string;
       state: "usages" | "partial" | "none" | "unknown";
       total: number;
       page: number;
@@ -23,17 +29,20 @@ export type ViewState =
   | "partial"
   | "none"
   | "unknown"
+  | "earlier-not-loaded"
   | "unavailable"
   | "stale"
   | "needs-reload"
   | "unindexed"
   | "unsupported-language";
 
-/** Context the page knows and the result does not. `carried` are the rows of earlier pages already shown (ux-spec 3.3.3). */
+/** What a listing view hands back so the next page can continue it (`View.carry`). */
+export type Carry = { key: string; page: number; rows: readonly UsageRow[] };
+/** Context the page knows and the result does not. `carry` is the previous listing view's `carry` (ux-spec 3.3.3). */
 export type ViewContext = {
   currentPath?: string;
   declaration?: { path: string; line: number };
-  carried?: readonly UsageRow[];
+  carry?: Carry | null;
 };
 /** `text` is both the visible text and the accessible name (WCAG 2.5.3 label in name). */
 export type RowView = { row: UsageRow; text: string };
@@ -48,8 +57,10 @@ export type View = {
   groups: GroupView[];
   /** Rows listed in `groups`, in display order. */
   shown: number;
-  /** Next page index when "Show N more" is offered, else null. */
+  /** Next page index when "Show more" is offered (exact N only for state `usages`), else null. */
   more: { page: number; label: string } | null;
+  /** Non-null only for `usages` and `partial`. */
+  carry: Carry | null;
 };
 
 /** Page size of ADR-0012 section 11 (a local copy: this file imports nothing). */
@@ -60,19 +71,35 @@ const TEXT: Record<Exclude<ViewState, "usages">, [banner: string, announce: stri
   partial: ["Partial results. Usages may be incomplete.", "Partial results"],
   none: ["No usages found in this snapshot", "No usages found in this snapshot"],
   unknown: ["Usages could not be determined for this symbol.", "Usages could not be determined"],
+  "earlier-not-loaded": [
+    "Earlier results are not loaded. Search again from the start.",
+    "Earlier results are not loaded",
+  ],
   unavailable: ["Navigation isn't available right now.", "Navigation isn't available"],
   stale: ["These results are for another version of this page.", "Results are for another version"],
   "needs-reload": ["This page is out of date. Reload it to navigate.", "Page is out of date, reload to navigate"],
   unindexed: ["This version isn't indexed yet.", "This version isn't indexed"],
   "unsupported-language": ["Usages aren't available for this language.", "Usages aren't available for this language"],
 };
+const SIMPLE = ["loading", "unavailable", "stale", "needs-reload", "unindexed", "unsupported-language"] as const;
+const isSimple = (s: unknown): s is (typeof SIMPLE)[number] => SIMPLE.some((x) => x === s);
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
-const EMPTY: Pick<View, "groups" | "shown" | "more" | "declaration"> = {
-  groups: [],
-  shown: 0,
-  more: null,
-  declaration: null,
-};
+function plain(state: Exclude<ViewState, "usages" | "partial">, extra: Partial<View> = {}): View {
+  const [banner, announce] = TEXT[state];
+  return {
+    state,
+    banner,
+    announce,
+    busy: state === "loading",
+    declaration: null,
+    groups: [],
+    shown: 0,
+    more: null,
+    carry: null,
+    ...extra,
+  };
+}
 
 function group(rows: readonly UsageRow[], currentPath: string | undefined): GroupView[] {
   const byPath = new Map<string, UsageRow[]>();
@@ -94,40 +121,58 @@ function group(rows: readonly UsageRow[], currentPath: string | undefined): Grou
   });
 }
 
+function unique(rows: readonly UsageRow[]): UsageRow[] {
+  const seen = new Set<string>();
+  const out: UsageRow[] = [];
+  for (const r of rows) {
+    const k = `${r.path}\0${r.line}\0${r.start}\0${r.end}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out;
+}
+
 /** Map a client result to display states. The first group is the current file, then files in order of first appearance. */
 export function viewOf(result: UsagesResult, ctx: ViewContext = {}): View {
-  if (result.status !== "usages") {
-    const [banner, announce] = TEXT[result.status];
-    return { state: result.status, banner, announce, busy: result.status === "loading", ...EMPTY };
-  }
-  const rows = [...(ctx.carried ?? []), ...result.rows];
-  const listed = result.state === "usages" || result.state === "partial";
-  const known = result.state === "none" || result.state === "unknown" || listed;
-  // Fail closed: rows without a listing state are not shown; a listing state without rows, or an unknown state, is `unknown`.
-  const state: ViewState = !known || (listed && rows.length === 0) ? "unknown" : result.state;
-  const decl = state === "usages" || state === "partial" || state === "none" ? ctx.declaration : undefined;
-  const declaration = decl ? `Declaration: ${decl.path}:${decl.line}` : null;
-  if (state !== "usages" && state !== "partial") {
-    const [banner, announce] = TEXT[state as Exclude<ViewState, "usages">];
-    return { state, banner, announce, busy: false, ...EMPTY, declaration };
-  }
-  const remaining = Math.max(0, result.total - (result.page * PAGE + result.rows.length));
-  const more = remaining > 0 ? { page: result.page + 1, label: `Show ${Math.min(PAGE, remaining)} more` } : null;
-  const tail = more ? `, ${remaining} more available` : "";
-  const exact = state === "usages" && more ? ` of ${result.total}` : "";
-  const banner = state === "usages" ? "Usages in this snapshot" : TEXT.partial[0];
-  const announce =
-    state === "usages"
-      ? `${rows.length}${exact} usages shown${tail}`
-      : `${TEXT.partial[1]}, ${rows.length} shown${tail}`;
+  const r = result as unknown as Record<string, unknown> | null;
+  if (typeof r !== "object" || r === null) return plain("unknown");
+  if (isSimple(r.status)) return plain(r.status);
+  if (r.status !== "usages") return plain("unknown");
+  const u = result as Extract<UsagesResult, { status: "usages" }>;
+  if (!Array.isArray(u.rows) || typeof u.key !== "string" || !isCount(u.total) || !isCount(u.page))
+    return plain("unknown");
+  const d = ctx.declaration;
+  const declaration = d ? `Declaration: ${d.path}:${d.line}` : null;
+  if (u.state === "none")
+    return u.total === 0 && u.rows.length === 0 && u.page === 0 ? plain("none", { declaration }) : plain("unknown");
+  if ((u.state !== "usages" && u.state !== "partial") || u.rows.length === 0) return plain("unknown");
+
+  const c = ctx.carry;
+  const link = c && c.key === u.key && (u.page === c.page || u.page === c.page + 1) ? c : null;
+  const rows = unique(link && u.page > 0 ? [...link.rows, ...u.rows] : u.rows);
+  if (u.page > 0 && !link)
+    return plain("earlier-not-loaded", { groups: group(rows, ctx.currentPath), shown: rows.length });
+
+  const remaining = Math.max(0, u.total - rows.length);
+  const partial = u.state === "partial";
+  const label = partial ? "Show more" : `Show ${Math.min(PAGE, remaining)} more`;
+  const more = remaining > 0 ? { page: u.page + 1, label } : null;
+  const banner = partial
+    ? `${TEXT.partial[0]}${more ? " More results may be available." : ""}`
+    : "Usages in this snapshot";
+  const announce = partial
+    ? `${TEXT.partial[1]}, ${rows.length} shown${more ? ", more results may be available" : ""}`
+    : `${rows.length}${more ? ` of ${u.total}` : ""} usages shown${more ? `, ${remaining} more available` : ""}`;
   return {
-    state,
+    state: u.state,
     banner,
     announce,
     busy: false,
+    declaration,
     groups: group(rows, ctx.currentPath),
     shown: rows.length,
     more,
-    declaration,
+    carry: { key: u.key, page: u.page, rows },
   };
 }
