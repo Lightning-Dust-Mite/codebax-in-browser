@@ -38,6 +38,7 @@ function api(f: Fake = {}): GithubApi {
     matchingHeads: async (_o, _r, prefix) =>
       guard({ ok: true, value: { heads: (f.heads ?? []).filter((h) => h.name.startsWith(prefix)), complete: true } }),
     matchingTags: async () => guard({ ok: true, value: { heads: [], complete: true } }),
+    pin: () => undefined,
   };
 }
 
