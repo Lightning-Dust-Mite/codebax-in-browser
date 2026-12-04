@@ -1,0 +1,244 @@
+// CIB-25 wrong-commit matrix at the service-worker boundary (threat model T3). Every case seeds a store that HOLDS a tempting
+// shard (one a careless resolver or handler would serve) and asserts the reply is the refusal, never `indexed`. Each refusal
+// group has a positive control: the same store answers `indexed` when only the guarded condition is benign, so the test fails
+// if the guard is removed (and fails if the store stops being reachable). No network: the repository API is a fake.
+
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
+import { type DefShard, encodeShard, VERSION } from "../defShard";
+import { decodeShardData, parseShardReply } from "../messages";
+import type { ApiFailure, ApiResult, GithubApi, Head } from "../refResolver";
+import type { SnapshotKey } from "../snapshot";
+import { openShardStore } from "../store/shardStore";
+import { createRouteBound } from "./routeBound";
+import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
+
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+const SHA_C = "c".repeat(40);
+const ID = "ext-id";
+const FILE = "src/x.ts";
+const REPO_ID = 42;
+
+const sender = (url: string) => ({ id: ID, url, frameId: 0, tab: {} });
+const blob = (ref: string, path = FILE) => `https://github.com/o/r/blob/${ref}/${path}`;
+
+function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
+  return {
+    host: "github.com",
+    repoId: REPO_ID,
+    sha: SHA_A,
+    configFingerprint: "fp-1",
+    analyzer: { ...TS_ANALYZER },
+    schemaVersion: VERSION,
+    ...over,
+  };
+}
+
+/** A valid shard for `path`; `n` makes shards for different commits differ byte for byte. */
+function shardFor(path: string, n: number): Uint8Array {
+  const occ = new Uint32Array(3 * n);
+  const targets = new Uint32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    occ.set([i + 1, 0, 1], 3 * i);
+    targets.set([0, 1, 0], 3 * i);
+  }
+  const shard: DefShard = { paths: [path], occ, targets, flags: new Uint8Array(n) };
+  return encodeShard(shard);
+}
+
+const FAIL = {
+  limited: { ok: false, reason: "rate-limited" } as ApiFailure,
+  missing: { ok: false, reason: "not-found" } as ApiFailure,
+  error: { ok: false, reason: "error" } as ApiFailure,
+};
+
+type Page = { heads: Head[]; complete: boolean };
+type Fake = {
+  heads?: Head[];
+  tags?: Head[];
+  headsResult?: ApiResult<Page>;
+  tagsResult?: ApiResult<Page>;
+  repoId?: ApiResult<number>;
+  commit?: ApiResult<boolean>;
+};
+
+function fakeApi(f: Fake): GithubApi {
+  const page = (all: Head[] | undefined, prefix: string): ApiResult<Page> => ({
+    ok: true,
+    value: { heads: (all ?? []).filter((h) => h.name.startsWith(prefix)), complete: true },
+  });
+  return {
+    repoId: async () => f.repoId ?? { ok: true, value: REPO_ID },
+    isCommit: async () => f.commit ?? { ok: true, value: false },
+    matchingHeads: async (_o, _r, prefix) => f.headsResult ?? page(f.heads, prefix),
+    matchingTags: async (_o, _r, prefix) => f.tagsResult ?? page(f.tags, prefix),
+  };
+}
+
+let factory: IDBFactory;
+
+async function seed(key: SnapshotKey, shards: Record<string, Uint8Array>): Promise<void> {
+  const s = await openShardStore({ factory });
+  expect((await s.putSnapshot(key, new Map(Object.entries(shards)))).ok).toBe(true);
+  s.close();
+}
+
+function deps(f: Fake, over: Partial<ShardQueryDeps> = {}): ShardQueryDeps {
+  const api = fakeApi(f);
+  return {
+    createApi: () => api,
+    openStore: () => openShardStore({ factory }),
+    runtimeId: ID,
+    bound: createRouteBound(),
+    ...over,
+  };
+}
+
+const ask = (f: Fake, href: string, over: Partial<ShardQueryDeps> = {}) =>
+  handleShardQuery(deps(f, over), { kind: "shard", href }, sender(href));
+
+/** The shard bytes of an `indexed` reply, or a thrown description of what came back instead. */
+async function indexedBytes(f: Fake, href: string, over: Partial<ShardQueryDeps> = {}): Promise<number[]> {
+  const reply = await ask(f, href, over);
+  const parsed = parseShardReply(reply);
+  if (parsed === null || !parsed.ok || parsed.status !== "indexed") throw new Error(JSON.stringify(reply));
+  return Array.from(decodeShardData(parsed) ?? []);
+}
+
+const bytes = (n: number, path = FILE) => Array.from(shardFor(path, n));
+const NO_ANSWER = { ok: false, reason: "unavailable" };
+const UNINDEXED = { ok: true, status: "unindexed" };
+
+const MAIN: Head[] = [{ name: "main", sha: SHA_A }];
+
+beforeEach(async () => {
+  factory = new IDBFactory();
+  // Two commits of one repository, distinguishable by their shard bytes: A is `main`'s tip, B is some other commit.
+  await seed(keyOf({ sha: SHA_A }), { [FILE]: shardFor(FILE, 1) });
+  await seed(keyOf({ sha: SHA_B }), { [FILE]: shardFor(FILE, 2) });
+});
+
+describe("tag versus branch ambiguity never answers", () => {
+  it("control: a branch URL with no tag in play answers from the branch tip", async () => {
+    expect(await indexedBytes({ heads: MAIN }, blob("main"))).toEqual(bytes(1));
+  });
+
+  it.each([
+    ["a tag named like the branch", [{ name: "main", sha: SHA_B }]],
+    ["a tag named like a path prefix of the URL (`main/src`)", [{ name: "main/src", sha: SHA_B }]],
+  ])("refuses %s even though the branch tip is indexed", async (_name, tags) => {
+    expect(await ask({ heads: MAIN, tags }, blob("main"))).toEqual(NO_ANSWER);
+  });
+
+  it("does not over-refuse: a tag that merely shares a string prefix is not the ref", async () => {
+    const f: Fake = { heads: MAIN, tags: [{ name: "mainline", sha: SHA_B }] };
+    expect(await indexedBytes(f, blob("main"))).toEqual(bytes(1));
+  });
+});
+
+describe("truncated, failed and rate-limited resolution never answers", () => {
+  it.each<[string, Fake]>([
+    ["branch list may be truncated", { headsResult: { ok: true, value: { heads: MAIN, complete: false } } }],
+    ["tag list may be truncated", { heads: MAIN, tagsResult: { ok: true, value: { heads: [], complete: false } } }],
+  ])("refuses when the %s", async (_name, f) => {
+    expect(await ask(f, blob("main"))).toEqual(NO_ANSWER);
+  });
+
+  const failing: [string, (r: ApiFailure) => Fake][] = [
+    ["repository id", (r) => ({ heads: MAIN, repoId: r })],
+    ["branch lookup", (r) => ({ heads: MAIN, headsResult: r })],
+    ["tag lookup", (r) => ({ heads: MAIN, tagsResult: r })],
+  ];
+  it.each(failing)("answers nothing but a typed refusal when the %s fails", async (_stage, make) => {
+    expect(await ask(make(FAIL.limited), blob("main"))).toEqual({ ok: false, reason: "rate-limited" });
+    for (const r of [FAIL.missing, FAIL.error]) expect(await ask(make(r), blob("main"))).toEqual(NO_ANSWER);
+  });
+
+  it("answers nothing but a typed refusal when the commit check of a SHA URL fails", async () => {
+    const href = blob(SHA_B);
+    expect(await ask({ commit: FAIL.limited }, href)).toEqual({ ok: false, reason: "rate-limited" });
+    for (const r of [FAIL.missing, FAIL.error]) expect(await ask({ commit: r }, href)).toEqual(NO_ANSWER);
+  });
+});
+
+describe("SHA URLs: the claim must be a commit and not a branch", () => {
+  const href = blob(SHA_B);
+
+  it("control: a SHA the repository confirms as a commit answers from that commit's shard", async () => {
+    expect(await indexedBytes({ commit: { ok: true, value: true } }, href)).toEqual(bytes(2));
+  });
+
+  it("refuses a SHA the repository does not know, though a shard is stored under it", async () => {
+    expect(await ask({ commit: { ok: true, value: false } }, href)).toEqual(NO_ANSWER);
+  });
+
+  it.each([
+    ["a branch named exactly like the SHA", { name: SHA_B, sha: SHA_A }],
+    ["a branch named `<sha>/src` that would read the URL as a branch path", { name: `${SHA_B}/src`, sha: SHA_A }],
+  ])("refuses %s, answering for neither the commit nor the branch tip", async (_name, head) => {
+    expect(await ask({ heads: [head], commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
+  });
+
+  it("treats a short or upper-case SHA as a branch name, never as the commit it abbreviates", async () => {
+    for (const ref of [SHA_B.slice(0, 7), SHA_B.toUpperCase()]) {
+      expect(await ask({ commit: { ok: true, value: true } }, blob(ref))).toEqual(NO_ANSWER);
+    }
+  });
+});
+
+describe("branch binding picks the right commit", () => {
+  const heads: Head[] = [
+    { name: "feature", sha: SHA_A },
+    { name: "feature/x", sha: SHA_B },
+  ];
+
+  it("binds the LONGEST branch: `feature/x` serves commit B, not `feature` at commit A", async () => {
+    const href = blob("feature/x");
+    expect(await indexedBytes({ heads }, href)).toEqual(bytes(2));
+    expect(await indexedBytes({ heads: [...heads].reverse() }, href)).toEqual(bytes(2));
+  });
+
+  it("falls back to the shorter branch only when the longer one does not exist, and reads the rest as the path", async () => {
+    await seed(keyOf({ sha: SHA_C }), { "x/src/x.ts": shardFor("x/src/x.ts", 3) });
+    const only: Head[] = [{ name: "feature", sha: SHA_C }];
+    expect(await indexedBytes({ heads: only }, blob("feature/x", FILE))).toEqual(bytes(3, "x/src/x.ts"));
+    expect(await ask({ heads: only }, blob("feature/y", FILE))).toEqual(UNINDEXED);
+  });
+
+  it("serves nothing for a branch that does not exist, though other branches are indexed", async () => {
+    expect(await ask({ heads: MAIN }, blob("gone"))).toEqual(NO_ANSWER);
+  });
+});
+
+describe("identity fields isolate the store", () => {
+  it("answers for a repository with the same name but another id only from its own shards", async () => {
+    // The fork shares commit A and its name pattern, but the API says it is repository 99: no shard of 42 may answer.
+    expect(await ask({ heads: MAIN, repoId: { ok: true, value: 99 } }, blob("main"))).toEqual(UNINDEXED);
+    await seed(keyOf({ repoId: 99, sha: SHA_A }), { [FILE]: shardFor(FILE, 5) });
+    expect(await indexedBytes({ heads: MAIN, repoId: { ok: true, value: 99 } }, blob("main"))).toEqual(bytes(5));
+    expect(await indexedBytes({ heads: MAIN }, blob("main"))).toEqual(bytes(1));
+  });
+
+  it("keeps the two analyzers apart: the same path under the other language's key is not an answer", async () => {
+    const py = "a.py";
+    const pyHref = blob("main", py);
+    const on = { pythonEnabled: true };
+    await seed(keyOf({ configFingerprint: "fp-ts" }), { [py]: shardFor(py, 4) }); // stored under the TypeScript analyzer only
+    expect(await ask({ heads: MAIN }, pyHref, on)).toEqual(UNINDEXED);
+    await seed(keyOf({ analyzer: { ...PY_ANALYZER }, configFingerprint: "fp-py" }), { [py]: shardFor(py, 6) });
+    expect(await indexedBytes({ heads: MAIN }, pyHref, on)).toEqual(bytes(6, py));
+    // and a TypeScript file is never answered from a Python-keyed snapshot
+    await seed(keyOf({ sha: SHA_C, analyzer: { ...PY_ANALYZER } }), { [FILE]: shardFor(FILE, 7) });
+    expect(await ask({ heads: [{ name: "main", sha: SHA_C }] }, blob("main"))).toEqual(UNINDEXED);
+  });
+
+  it("does not answer an advanced branch from the commit it was indexed at, and rebinds once the new commit is indexed", async () => {
+    const moved: Head[] = [{ name: "main", sha: SHA_C }];
+    expect(await ask({ heads: moved }, blob("main"))).toEqual(UNINDEXED);
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    expect(await indexedBytes({ heads: moved }, blob("main"))).toEqual(bytes(8));
+  });
+});
