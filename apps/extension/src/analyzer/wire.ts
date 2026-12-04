@@ -18,7 +18,7 @@ export const MAX_ASSEMBLIES = 4;
 export const SEEN_MEMORY = 1024;
 
 type Obj = Record<string, unknown>;
-type Slots = { entries: unknown[]; rebuild: (entries: unknown[]) => Obj };
+type Slots = { entries: unknown[]; rebuild: (entries: unknown[]) => Obj; limit: number };
 
 function isPlain(x: unknown): x is Obj {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
@@ -28,18 +28,41 @@ function isPlain(x: unknown): x is Obj {
 const hasExactKeys = (o: Obj, keys: readonly string[]): boolean =>
   Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 
-/** Where a message keeps its byte entries (`files.entries` of an analyze, `verdict.shards` of a result), or null if it has none. */
+/**
+ * Where a message keeps its byte entries (`files.entries` of an analyze, `verdict.shards` and the optional `verdict.refs` of a result),
+ * or null if it has none. A result's `refs` travel after its shards in one blob sequence and are split off again by the shard count.
+ */
 function slotsOf(msg: Obj): Slots | null {
   if (msg["type"] === "analyze") {
     const files = msg["files"];
     if (!isPlain(files) || files["kind"] !== "bytes" || !Array.isArray(files["entries"])) return null;
-    return { entries: files["entries"], rebuild: (entries) => ({ ...msg, files: { ...files, entries } }) };
+    return {
+      entries: files["entries"],
+      rebuild: (entries) => ({ ...msg, files: { ...files, entries } }),
+      limit: LIMITS.maxFiles,
+    };
   }
   if (msg["type"] === "result") {
     const v = msg["verdict"];
     if (!isPlain(v) || (v["status"] !== "complete" && v["status"] !== "partial") || !Array.isArray(v["shards"]))
       return null;
-    return { entries: v["shards"], rebuild: (entries) => ({ ...msg, verdict: { ...v, shards: entries } }) };
+    const shards = v["shards"];
+    const refs = v["refs"];
+    if (refs === undefined)
+      return {
+        entries: shards,
+        rebuild: (entries) => ({ ...msg, verdict: { ...v, shards: entries } }),
+        limit: LIMITS.maxFiles,
+      };
+    if (!Array.isArray(refs) || shards.length > LIMITS.maxFiles || refs.length > LIMITS.maxFiles) return null;
+    return {
+      entries: [...shards, ...refs],
+      rebuild: (entries) => ({
+        ...msg,
+        verdict: { ...v, shards: entries.slice(0, shards.length), refs: entries.slice(shards.length) },
+      }),
+      limit: 2 * LIMITS.maxFiles,
+    };
   }
   return null;
 }
@@ -120,7 +143,7 @@ export function createAssembler(deliver: (message: unknown) => void, poison: "an
   function begin(id: string, bodyRaw: unknown): undefined {
     if (live.has(id) || seen.has(id)) return undefined; // a replayed begin never restarts or replaces a message
     const slots = isPlain(bodyRaw) && bodyRaw["id"] === id ? slotsOf(bodyRaw) : null;
-    if (slots === null || slots.entries.length > LIMITS.maxFiles) return fail(id);
+    if (slots === null || slots.entries.length > slots.limit) return fail(id);
     const paths: unknown[] = [];
     const sizes: number[] = [];
     let total = 0;
