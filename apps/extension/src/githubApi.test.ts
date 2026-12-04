@@ -219,6 +219,42 @@ describe("repository pinning", () => {
   });
 });
 
+describe("pin", () => {
+  it("sends the calls after it to /repositories/<id> without any request of its own, for that repository only", async () => {
+    const { fetchFn, calls } = fake({ body: [] });
+    const api = createGithubApi({ fetchFn });
+    api.pin("O", "R", 55);
+    expect(calls).toHaveLength(0);
+    await api.matchingHeads("o", "r", "main"); // owner and repo are matched case-insensitively, like repoId
+    await api.matchingHeads("o", "other", "main");
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://api.github.com/repositories/55/git/matching-refs/heads/main?per_page=100",
+      "https://api.github.com/repos/o/other/git/matching-refs/heads/main?per_page=100",
+    ]);
+  });
+
+  it.each([[0], [-3], [1.5], [Number.NaN], [Number.MAX_SAFE_INTEGER + 1]])(
+    "ignores the id %s and keeps addressing the repository by name",
+    async (id) => {
+      const { fetchFn, calls } = fake({ body: [] });
+      const api = createGithubApi({ fetchFn });
+      api.pin("o", "r", id);
+      await api.matchingHeads("o", "r", "main");
+      expect(calls.map((c) => c.url)).toEqual([
+        "https://api.github.com/repos/o/r/git/matching-refs/heads/main?per_page=100",
+      ]);
+    },
+  );
+
+  it("ignores an invalid owner or repository name", async () => {
+    const { fetchFn, calls } = fake({ body: [] });
+    const api = createGithubApi({ fetchFn });
+    api.pin("../x", "r", 5);
+    expect(await api.matchingHeads("../x", "r", "main")).toEqual({ ok: false, reason: "error" });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("prefix and entries", () => {
   it.each([["."], [".."], [""]])("refuses the prefix %j without a request", async (prefix) => {
     const { fetchFn, calls } = fake({ body: [] });
