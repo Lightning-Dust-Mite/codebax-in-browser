@@ -35,6 +35,7 @@ device. The only evidence is synthetic fixtures run on Node.
 | `DEFAULT_PHASE_BUDGETS.downloadMillis` | 120000 | milliseconds for the download phase (injected clock checked per received chunk, plus the real `AbortSignal.timeout` for a stalled body); equals `DEFAULT_DOWNLOAD_MILLIS`; refusal `timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts`, `snapshotLoader.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.extractMillis` | 120000 | milliseconds for decompress plus untar (`extractSnapshot`); equals `DEFAULT_EXTRACT_LIMITS.maxMillis`; refusal `extract-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.fileScanMillis` | 2000 | milliseconds for the content verdict of one kept file; per-file drop `scan-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_PHASE_BUDGETS.indexBuildMillis` | 300000 | milliseconds for one TypeScript index build, checked at the cooperative cancel points; the build stops `partial` with `coverage.limits.timedOut` | `phaseBudgets.ts` | `indexer/ts/indexBudget.test.ts` | NOT_VERIFIED on real repos |
 | `MAX_PATH_BYTES` | 1024 | shared path-length cap of the shard formats and the extractor | `defShard.ts` | `defShard.test.ts:117` | NOT_VERIFIED on real repos |
 
 ## Phase time budgets (CIB-26 follow-up 1)
@@ -47,6 +48,7 @@ a ceiling: the check is `elapsed > budget`, so exactly the budget is admitted. T
 | --- | --- | --- | --- |
 | Download | `downloadMillis` | `loadSnapshot` after each received body chunk on the injected clock; the real `AbortSignal.timeout` still covers a stalled body that delivers nothing | `{ ok: false, reason: "timeout" }` |
 | Decompress and untar | `extractMillis` | `extractTar` before each stream read on the injected clock, plus its real timer for a stalled stream | `{ ok: false, reason: "extract-timeout" }` from the loader (`partial` with `coverage.limits.timedOut` from `extractSnapshot`) |
+| Index build | `indexBuildMillis` | `indexSnapshot` at its cooperative cancel points (before each program and each file) | `status: "partial"` with `coverage.limits.timedOut: true`; never `complete` |
 | Per-file verdict | `fileScanMillis` | `contentVerdictCooperative`, before each 64 KiB slice of one file, measured from that file's start | that file is dropped as `scan-timeout`, the snapshot is `partial` |
 
 Behaviour notes:
@@ -59,7 +61,9 @@ Behaviour notes:
   matched on the string at this revision.
 - A stop by the clock before the first archive entry used to be refused as `missing-root`; it is now a `partial` with
   `timedOut` and nothing kept, so the loader can name it.
-- The index-build phase has no budget in this change (follow-up PR: `indexBuildMillis`, enforced in `indexSnapshot`).
+- The index budget is checked between programs and files. A single `ts.createProgram` call is synchronous and not interruptible, so
+  one very large program can overrun the budget by its own duration. The Python indexer is bounded by its worker timeout
+  (`indexer/py/driver.ts`), not by this budget.
 - A file of at most 64 KiB is not time-checked inside its scan (about 3 ms on the host measured in finding 1). A file larger than
   one slice is now always scanned in slices with an event-loop turn between them, even when no cancel token was passed.
 - The scan budget is checked BEFORE each slice, so one scan can overrun it by up to one slice (about 3 ms of CPU on the measured
@@ -67,8 +71,8 @@ Behaviour notes:
   file can exceed `fileScanMillis` without being slow to scan and be dropped as `scan-timeout`. That outcome is honest (the
   file is reported dropped and the snapshot is `partial`, never silently incomplete), and the 2000 ms value leaves about 10x
   headroom over the measured scan, but it is a possible false positive under load, NOT_VERIFIED in a real browser.
-- NEW number, not a change: `fileScanMillis` (2000 ms) is about 10 times the 205-216 ms measured for a worst-case 4 MiB file on one
-  Node host. It is a NOT_VERIFIED ceiling.
+- NEW numbers, not changes: `fileScanMillis` (2000 ms) is about 10 times the 205-216 ms measured for a worst-case 4 MiB file on one
+  Node host, and `indexBuildMillis` (300000 ms) has no measurement behind it. Both are NOT_VERIFIED ceilings.
 
 ## Defaults of `extractTar` called directly (NOT the production values)
 
