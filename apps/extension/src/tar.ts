@@ -426,7 +426,14 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
       const body = await src.take(padded);
       if (body.length < padded) throw new Stop("corrupt");
       const content = body.slice(0, size);
-      const verdictOfContent = contentVerdict(content, options.maxLineBytes);
+      const verdictOfContent = await contentVerdictCooperative(
+        content,
+        options.maxLineBytes,
+        options.signal !== undefined || options.cancel !== undefined
+          ? () => options.signal?.aborted === true || options.cancel?.isCancellationRequested() === true
+          : undefined,
+      );
+      if (verdictOfContent === "aborted") throw new Stop("aborted");
       if (verdictOfContent !== "ok") {
         record({ path: verdict.path, reason: verdictOfContent });
         continue;
@@ -470,6 +477,49 @@ export function contentVerdict(bytes: Uint8Array, maxLineBytes = 100_000): Conte
   for (const b of bytes) {
     run = b === 0x0a ? 0 : run + 1;
     if (run > maxLineBytes) return "long-line";
+  }
+  return "ok";
+}
+
+/** Bytes scanned between cancel polls: conservative, so one slice stays far below the 250 ms cancel budget on a slow CPU. */
+export const SCAN_SLICE_BYTES = 64 * 1024;
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
+}
+
+/**
+ * `contentVerdict` for the extraction path: the same verdict for every input, but a file longer than one slice is scanned in
+ * `sliceBytes` steps. Before each slice the `stop` predicate is polled and, between slices, one event-loop turn is yielded so a
+ * cancel delivered as a message can flip the token (a synchronous loop could never observe it). The line run carries across
+ * slice boundaries, so the result cannot differ from the whole-buffer scan. Returns `aborted` as soon as `stop` is true.
+ * A file of at most one slice, or no `stop`, is exactly `contentVerdict`: no extra poll or yield.
+ */
+export async function contentVerdictCooperative(
+  bytes: Uint8Array,
+  maxLineBytes: number | undefined,
+  stop: (() => boolean) | undefined,
+  sliceBytes = SCAN_SLICE_BYTES,
+): Promise<ContentVerdict | "aborted"> {
+  if (stop === undefined || bytes.length <= sliceBytes) return contentVerdict(bytes, maxLineBytes); // one slice or nothing to poll
+  const limit = maxLineBytes ?? 100_000;
+  if (bytes.subarray(0, 8192).includes(0)) return "binary";
+  let run = 0;
+  for (let start = 0; start < bytes.length; start += sliceBytes) {
+    if (start > 0) await yieldToEventLoop();
+    if (stop()) return "aborted";
+    const end = Math.min(start + sliceBytes, bytes.length);
+    for (let i = start; i < end; i++) {
+      run = bytes[i] === 0x0a ? 0 : run + 1;
+      if (run > limit) return "long-line";
+    }
   }
   return "ok";
 }
