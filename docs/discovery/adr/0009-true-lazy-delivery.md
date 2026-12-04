@@ -125,6 +125,9 @@ What the WXT 0.21.5 source says (Verified by reading `node_modules/wxt/dist`, re
 ## What CI can and cannot verify
 CI (`.github/workflows/ci.yml`) runs lint, `tsc`, vitest and `pnpm build` (build plus manifest lint plus size gate) with no Playwright or Chromium step (Verified: no match in `.github/`). CI can therefore verify the manifest allowlist, bundle residue lint, size gates and, after follow-up A, that `lazy.js` is a separate file listed in WAR. It cannot verify any browser behaviour.
 
+## Addendum (2026-12-04, ADR-0013): the commit hint is the single DOM-read exception
+The lazy chunk (never the bootstrap) may read one value from the page DOM: the commit SHA hint `payload.refInfo.currentOid` of the `react-app.embeddedData` script, with `refInfo.name` and `payload.path` for the self-consistency check, parsed once per route with a byte cap. The hint is untrusted: it can only make the service worker refuse, never select a commit. This does not widen `chrome.*` use: the request is the same single validated shard message with one optional `observed` key. No other DOM text is read. See ADR-0013 section 5. NOT_VERIFIED: nothing is implemented; hint stability across soft navigation is unmeasured.
+
 ## NOT_VERIFIED / NOT_RUN
 - Everything in a real browser: isolated-world `import()` of the WAR URL, page-CSP exemption, `use_dynamic_url` URL semantics, resource exposure, forged DOM events, headed functional run.
 - Local build: `wxt build` was NOT_RUN on the author's machine for CIB-29 (heavy admission refused); the build, bundle inspection and sizes above come from CI only. The 3244 B figure for the inlined bootstrap is the coordinator's, not re-measured.
