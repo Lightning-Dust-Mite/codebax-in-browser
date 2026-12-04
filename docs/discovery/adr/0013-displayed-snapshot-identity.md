@@ -15,7 +15,7 @@ The service worker answers a shard request for the commit it resolves from the U
 - **P5. HTTP cache.** `api.github.com` sends `cache-control: public, max-age=60` on `git/ref` and `git/matching-refs` (measured 2026-12-04). `githubApi.ts:42` fetches with the default cache mode, so the browser can serve a tip up to 60 s old even with no memo. This is a bug on main today and also affects `defShard` (`swHandler.ts:84`).
 - **N7.** A fixed `BRANCH_TTL_MS` (10 s) makes tests depend on a clock constant and permits a stale answer inside the window.
 
-Related measured facts: a conditional request answered with 304 did not save rate budget (remaining still dropped; one sample); `ShardReply` carries no SHA today (`messages.ts:72`); `X-RateLimit-Remaining` and `X-RateLimit-Reset` are readable cross-origin; `handleShardQuery` and `createRouteBound` are not wired in production yet (tests only; the content client is draft PR #153).
+Related measured facts: a conditional request answered with 304 did not save rate budget (remaining still dropped; one sample); `ShardReply` carries no SHA today (`messages.ts`, the indexed `ShardReply` type); `X-RateLimit-Remaining` and `X-RateLimit-Reset` are readable cross-origin; `handleShardQuery` and `createRouteBound` are registered in `entrypoints/background.ts`, but no content client sends a shard message until the hint producer lands (the lazy send path is contained, #181).
 
 ## 2. Identity model
 
@@ -123,8 +123,8 @@ Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and 
 ## 12. Slices
 
 1. PR 1 (this): ADR-0013, ADR-0007 and ADR-0009 addenda, threat model T2/T3, founder record D7. Docs only.
-2. PR 2: `cache: "no-store"` for repoId and matching-refs (`githubApi.ts:42`), test in a separate commit.
-3. PR 3: schema and reply `sha` (inseparable for the strict parser), then policy (delete `BRANCH_TTL_MS`, `sw/refMemo.ts`, `resolveRoute(route, api, known?)`, `shardQuery.ts` order), comment fixes, then each test suite.
+2. PR 2 (MERGED, #172, merge commit c4d470b9): `cache: "no-store"` for repoId and matching-refs in `githubApi.ts`, test in a separate commit.
+3. PR 3, split in two. PR 3a (MERGED, #174, merge commit 8303cbdb): schema, reply `sha` (inseparable for the strict parser), comment fixes, parser tests. PR 3b (MERGED, #175, merge commit adda1635): policy (delete `BRANCH_TTL_MS`, `sw/refMemo.ts`, `resolveRoute(route, api, known?, learned?)` with adapter `pin`, `shardQuery.ts` order), then each test suite.
 4. PR 4: coalescer, call-unit gate, header-driven cool-down (may be DEFERRED, section 9).
 5. PR 5: content client (BLOCKED on #153). PR 6: real-Chrome evidence.
 
