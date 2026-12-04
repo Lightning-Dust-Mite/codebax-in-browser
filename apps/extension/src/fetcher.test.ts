@@ -34,13 +34,15 @@ const call = (
 ): Promise<FetchOutcome> => fetchSnapshotTar("o", "r", SHA, { fetchFn, ...extra });
 
 describe("allow-list", () => {
-  it("is exactly the four documented hosts", () => {
-    expect([...ALLOWED_HOSTS].sort()).toEqual([
-      "api.github.com",
-      "codeload.github.com",
-      "github.com",
-      "raw.githubusercontent.com",
-    ]);
+  it("is exactly the two hosts the manifest CSP connect-src allows", () => {
+    expect([...ALLOWED_HOSTS].sort()).toEqual(["api.github.com", "codeload.github.com"]);
+  });
+
+  it("accepts codeload and api URLs and rejects github.com and raw.githubusercontent.com", () => {
+    expect(isAllowedUrl("https://codeload.github.com/o/r/tar.gz/x")).toBe(true);
+    expect(isAllowedUrl("https://api.github.com/repos/o/r")).toBe(true);
+    expect(isAllowedUrl("https://github.com/o/r")).toBe(false);
+    expect(isAllowedUrl("https://raw.githubusercontent.com/o/r/sha/a.py")).toBe(false);
   });
 
   it("accepts https on those hosts only: no http, port, credentials, lookalike or sibling host", () => {
@@ -112,12 +114,14 @@ describe("fetchSnapshotTar", () => {
 
   it("never trusts an empty final URL (synthetic response) and never gunzips an allowed-but-wrong host", async () => {
     expect(await call(reply({ url: "" }))).toEqual({ kind: "off-allowlist" });
-    expect(await call(reply({ url: "https://github.com/login?return_to=x", body: new Uint8Array(4) }))).toEqual({
-      kind: "unexpected-redirect",
-    });
     expect(await call(reply({ url: "https://api.github.com/repos/o/r", body: new Uint8Array(4) }))).toEqual({
       kind: "unexpected-redirect",
     });
+  });
+
+  it("refuses a redirect from codeload to github.com or raw.githubusercontent.com as off-allowlist", async () => {
+    for (const url of ["https://github.com/login?return_to=x", "https://raw.githubusercontent.com/o/r/sha/a.py"])
+      expect(await call(reply({ url, body: new Uint8Array(4) })), url).toEqual({ kind: "off-allowlist" });
   });
 
   it("refuses a response whose final URL left the allow-list after a redirect, and cancels the body", async () => {

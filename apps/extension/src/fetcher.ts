@@ -7,12 +7,8 @@
 // browser hides the Location of a manual redirect. A redirect off the allow-list therefore exposes only the public owner/repo/SHA
 // path to that host; the CSP `connect-src` allow-list (manifest, later task) is what stops the request itself.
 
-export const ALLOWED_HOSTS: readonly string[] = [
-  "github.com",
-  "api.github.com",
-  "codeload.github.com",
-  "raw.githubusercontent.com",
-];
+// Exactly the hosts the manifest `extension_pages` CSP `connect-src` allows (gates/extensionPagesCsp.ts): code never claims more.
+export const ALLOWED_HOSTS: readonly string[] = ["api.github.com", "codeload.github.com"];
 
 const SHA = /^[0-9a-f]{40}$/;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
@@ -107,7 +103,7 @@ export async function fetchSnapshotTar(
     return { kind: "off-allowlist" };
   }
   if (new URL(res.url).hostname !== "codeload.github.com") {
-    // Allowed host, wrong place (a github.com login page or an api.github.com error answered 200): never gunzip it.
+    // Allowed host, wrong place (an api.github.com error answered 200): never gunzip it.
     void res.body?.cancel().catch(() => undefined);
     return { kind: "unexpected-redirect" };
   }
