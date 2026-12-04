@@ -11,8 +11,6 @@ import type { CaretResolver } from "./domHit";
 import { createShardClient } from "./lookup";
 import { type RuntimePort, requestShard } from "./transport";
 
-declare const chrome: { runtime: { sendMessage(message: unknown): Promise<unknown> } };
-
 const browserResolver: CaretResolver = {
   caretAt(x, y) {
     const pos = document.caretPositionFromPoint(x, y);
@@ -20,8 +18,14 @@ const browserResolver: CaretResolver = {
   },
 };
 
-/** The single extension API reference of the chunk (allowed by lintChunk as exactly `chrome.runtime.sendMessage(`). */
-const runtimePort: RuntimePort = { sendMessage: (message) => chrome.runtime.sendMessage(message) };
+/**
+ * TEMPORARY CONTAINMENT (CIB-27): re-enable via narrow lintChunk allowance, ADR-0009 T-L3.
+ * The chunk has no extension messaging until the lint gate allows the one approved shard-request call, so every shard request
+ * fails closed: the transport maps this rejection to `unavailable`, navigation is refused and no answer is ever given.
+ */
+const runtimePort: RuntimePort = {
+  sendMessage: () => Promise.reject(new Error("runtime messaging is contained (CIB-27)")),
+};
 
 export function bootChunk(): Chunk {
   const client = createShardClient((href) => requestShard(runtimePort, href));
