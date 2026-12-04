@@ -17,7 +17,8 @@
 //  - deterministic: symbols sort by (line, start), rows by (path, line, start) with paths compared by UTF-16 code unit (JS `<`, as the
 //    codec requires), the path table is [declaring file, referencing files in that order], and the result map is in path order.
 
-import type { DefShard } from "../defShard";
+import type { RefCounts } from "../analyzer/refCoverage";
+import { type DefShard, FLAG_ABSTAIN } from "../defShard";
 import { encodeRefShard, MAX_REF_PATHS, MAX_REF_SHARD_BYTES, SYM_PARTIAL } from "../refShard";
 
 export type RefCaps = { maxShardBytes: number; maxPaths: number };
@@ -103,15 +104,27 @@ function applyCaps(declaring: string, syms: Sym[], caps: RefCaps): string[] | nu
 
 /**
  * One CBXR per declaring file of the snapshot, from its decoded CBXS shards. `partialSymbols` counts symbols (over all files) that
- * lost rows to a cap and carry SYM_PARTIAL. Never throws for a cap; a shard the codec refuses anyway (for example a hostile path in a
- * hand-made input) is left out and all its symbols count as partial.
+ * lost rows to a cap and carry SYM_PARTIAL, plus every symbol of a shard that is left out. Never throws for a cap; a shard the codec
+ * refuses anyway (for example a hostile path in a hand-made input) is left out. `coverage` counts the cases apart (ADR-0012 section
+ * 5a): emitted complete, emitted with partial symbols, left out because it cannot fit, left out because the codec refused it; and
+ * `abstained`, the snapshot's abstained occurrences (they tie to no symbol, so they mark none partial).
  */
 export function buildRefShards(
   defs: ReadonlyMap<string, DefShard>,
   caps: RefCaps,
-): { shards: Map<string, Uint8Array>; partialSymbols: number } {
+): { shards: Map<string, Uint8Array>; partialSymbols: number; coverage: RefCounts } {
   const shards = new Map<string, Uint8Array>();
   let partialSymbols = 0;
+  const coverage: RefCounts = {
+    shardsComplete: 0,
+    shardsPartial: 0,
+    shardsOmittedCap: 0,
+    shardsOmittedCodec: 0,
+    symbols: 0,
+    symbolsPartial: 0,
+    abstained: 0,
+  };
+  for (const shard of defs.values()) for (const f of shard.flags) if (f & FLAG_ABSTAIN) coverage.abstained++;
   const files = invert(defs);
   for (const declaring of [...files.keys()].sort(byCodeUnit)) {
     const syms = [...(files.get(declaring) as Map<string, Sym>).values()].sort(byPos);
@@ -132,13 +145,18 @@ export function buildRefShards(
       }
       try {
         shards.set(declaring, encodeRefShard({ paths, syms: symCols, symFlags, rows }));
-        partialSymbols += syms.filter((s) => s.partial).length;
+        const partial = syms.filter((s) => s.partial).length;
+        partialSymbols += partial;
+        coverage.symbols += syms.length;
+        coverage.symbolsPartial += partial;
+        if (partial > 0) coverage.shardsPartial++;
+        else coverage.shardsComplete++;
         continue;
       } catch {
-        // fall through: the codec refused this shard
+        coverage.shardsOmittedCodec++; // the codec refused this shard
       }
-    }
+    } else coverage.shardsOmittedCap++;
     partialSymbols += syms.length;
   }
-  return { shards, partialSymbols };
+  return { shards, partialSymbols, coverage };
 }

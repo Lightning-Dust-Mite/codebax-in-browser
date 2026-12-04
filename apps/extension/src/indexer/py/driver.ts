@@ -26,6 +26,7 @@
 // import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
 import { isSafePath, LIMITS, type PartialReason } from "../../analyzer/protocol";
+import type { RefCoverage, RefsOmitted } from "../../analyzer/refCoverage";
 import { type DefShard, decodeShard } from "../../defShard";
 import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
 import type { PyCoverage } from "./port";
@@ -111,24 +112,51 @@ function checkedReply(
 }
 
 /**
- * The CBXR set of a sound complete reply, or undefined when it would not fit the message's byte budget together with the shards, or
- * when producing it throws (refs are then omitted; the analysis itself never fails because of them). The shards are never altered.
- * Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it). The derivation runs synchronously after the
- * job timer is cleared; its cost is bounded by the CBXR caps, acceptable while routing is off.
+ * The CBXR set of a sound complete reply plus its coverage record (ADR-0012 section 5a). `refs` is undefined when it would not fit the
+ * message's byte budget together with the shards (`coverage.omitted` "over-budget") or when producing it throws (`coverage.omitted`
+ * "derivation-failed", counters zero): the analysis itself never fails because of them, and the omission is never silent. The shards are
+ * never altered. Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it). The derivation runs
+ * synchronously after the job timer is cleared; its cost is bounded by the CBXR caps, acceptable while routing is off.
  */
 export function refsOf(
   defs: ReadonlyMap<string, DefShard>,
   shards: ReadonlyMap<string, Uint8Array>,
+  multi: number,
   maxTotal: number = LIMITS.maxTotalBytes,
-): Map<string, Uint8Array> | undefined {
+): { refs?: Map<string, Uint8Array>; coverage: RefCoverage } {
+  // A withheld set carries all-zero counters: they never exceed the wire caps, whatever the derivation produced, so a size or
+  // derivation path can never make the verdict unparseable. A consumer ignores the counters when `omitted` is set.
+  const withheld = (omitted: RefsOmitted): { coverage: RefCoverage } => ({
+    coverage: {
+      shardsComplete: 0,
+      shardsPartial: 0,
+      shardsOmittedCap: 0,
+      shardsOmittedCodec: 0,
+      symbols: 0,
+      symbolsPartial: 0,
+      abstained: 0,
+      multi: 0,
+      omitted,
+    },
+  });
   try {
-    const refs = buildRefShards(defs, DEFAULT_REF_CAPS).shards;
+    const built = buildRefShards(defs, DEFAULT_REF_CAPS);
+    const c = built.coverage;
+    const declaring = c.shardsComplete + c.shardsPartial + c.shardsOmittedCap + c.shardsOmittedCodec;
     let total = 0;
     for (const b of shards.values()) total += b.byteLength;
-    for (const b of refs.values()) total += b.byteLength;
-    return refs.size <= LIMITS.maxFiles && total <= maxTotal ? refs : undefined;
+    for (const b of built.shards.values()) total += b.byteLength;
+    const fitsWire =
+      declaring <= LIMITS.maxFiles &&
+      c.symbols <= LIMITS.maxCount &&
+      c.symbolsPartial <= LIMITS.maxCount &&
+      c.abstained <= LIMITS.maxCount &&
+      multi <= LIMITS.maxCount;
+    return built.shards.size <= LIMITS.maxFiles && total <= maxTotal && fitsWire
+      ? { refs: built.shards, coverage: { ...c, multi } }
+      : withheld("over-budget");
   } catch {
-    return undefined;
+    return withheld("derivation-failed");
   }
 }
 
@@ -179,13 +207,15 @@ export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
       if (!request.inputComplete) reasons.push("input-incomplete");
       if (outcome.status === "partial") reasons.push("index-partial");
       if (outcome.coverage.files.skipped > 0) reasons.push("files-skipped");
-      const refs = reasons.length === 0 ? refsOf(defs, outcome.shards) : undefined;
-      return reasons.length === 0
+      const derived =
+        reasons.length === 0 ? refsOf(defs, outcome.shards, outcome.coverage.occurrences.multiDeclaration) : undefined;
+      return derived !== undefined
         ? {
             status: "complete",
             cacheable: true,
             shards: outcome.shards,
-            ...(refs === undefined ? {} : { refs }),
+            ...(derived.refs === undefined ? {} : { refs: derived.refs }),
+            refCoverage: derived.coverage,
             coverage: outcome.coverage,
           }
         : { status: "partial", cacheable: false, reasons, shards: outcome.shards, coverage: outcome.coverage };
