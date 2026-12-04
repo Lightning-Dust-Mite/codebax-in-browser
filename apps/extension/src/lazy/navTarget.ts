@@ -1,5 +1,9 @@
 // Pure navigation-target decisions (CIB-25, ADR-0004 / ADR-0013). Plain data in, plain data out: this file never navigates, never reads
 // the page and imports nothing. NOT WIRED: no caller exists yet, so no production path uses it.
+//
+// NOTE: `target` carries no sha. The wiring slice MUST verify that the index/reply sha equals the displayed page sha before calling
+// `decideNavigation`; this file only checks that `current.sha` is well-formed, not that it is the commit the target came from.
+// Wrong-commit navigation is release-blocking.
 
 /** Inclusive upper bound for a line number in a produced anchor; anything larger is refused rather than clamped. */
 export const MAX_LINE = 1_000_000;
