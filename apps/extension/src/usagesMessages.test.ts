@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_COLUMN, MAX_LINE, MAX_PATH_BYTES } from "./defShard";
+import { MAX_HREF } from "./messages";
+import { parseGithubUrl } from "./route";
 import {
   isUsagesQuery,
   MAX_USAGES_PAGE,
@@ -21,6 +23,7 @@ describe("parseUsagesRequest", () => {
     expect(parsed?.route.owner).toBe("o");
     expect(isUsagesQuery({ kind: "usages" })).toBe(true);
     expect(isUsagesQuery({ kind: "shard" })).toBe(false);
+    for (const x of [null, undefined, 1, "usages", [], [{ kind: "usages" }]]) expect(isUsagesQuery(x)).toBe(false);
   });
 
   it("refuses a missing key, one by one (a partial request is never accepted)", () => {
@@ -34,13 +37,30 @@ describe("parseUsagesRequest", () => {
     for (const extra of ["sha", "key", "analyzer", "snapshot"]) {
       expect(parseUsagesRequest({ ...GOOD, [extra]: "x" }), extra).toBeNull();
     }
-    expect(parseUsagesRequest(JSON.parse(`{"kind":"usages","href":"${HREF}","__proto__":{}}`))).toBeNull();
+    // all seven valid keys plus an OWN `__proto__` key (JSON.parse makes it own): only the extra key can fail it
+    const { kind, href, observed, path, line, start, page } = GOOD;
+    const withProto = JSON.parse(
+      JSON.stringify({ kind, href, observed, path, line, start, page }).replace(/}$/, ',"__proto__":{}}'),
+    );
+    expect(Object.keys(withProto)).toHaveLength(8);
+    expect(parseUsagesRequest(withProto)).toBeNull();
+    Reflect.deleteProperty(withProto, "__proto__");
+    expect(parseUsagesRequest(withProto)).not.toBeNull();
   });
 
   it("refuses a malformed observed hint, never treating it as absent", () => {
     for (const observed of [SHA.toUpperCase(), SHA.slice(1), `${SHA}0`, "", 5, null, undefined, ` ${SHA.slice(1)}`]) {
       expect(parseUsagesRequest({ ...GOOD, observed }), String(observed)).toBeNull();
     }
+  });
+
+  it("bounds the href at MAX_HREF: a URL that parseGithubUrl accepts is refused one character over", () => {
+    // the fragment is ignored by parseGithubUrl, so only the length guard can refuse the long one
+    const padded = (n: number) => `${HREF}#${"x".repeat(n - HREF.length - 1)}`;
+    expect(parseGithubUrl(padded(MAX_HREF + 1))).not.toBeNull();
+    expect(padded(MAX_HREF).length).toBe(MAX_HREF);
+    expect(parseUsagesRequest({ ...GOOD, href: padded(MAX_HREF) })).not.toBeNull();
+    expect(parseUsagesRequest({ ...GOOD, href: padded(MAX_HREF + 1) })).toBeNull();
   });
 
   it("refuses a bad kind, href or path (oversized, unsafe, empty, wrong type)", () => {
@@ -72,6 +92,8 @@ describe("parseUsagesRequest", () => {
       { start: -1 },
       { start: MAX_COLUMN + 1 },
       { start: 2 ** 53 },
+      { start: -0 },
+      { page: -0 },
       { start: null },
       { page: -1 },
       { page: MAX_USAGES_PAGE + 1 },
@@ -142,7 +164,8 @@ describe("parseUsagesReply", () => {
   it("pages the rows at USAGES_PAGE_SIZE: empty total, a full page, one more than a page, and the last page", () => {
     const at = (total: number, page: number, n: number) => parseUsagesReply(reply({ total, page, rows: rows(n) }));
     expect(USAGES_PAGE_SIZE).toBe(20);
-    expect(at(0, 0, 0)).not.toBeNull();
+    expect(at(0, 0, 0)).toBeNull(); // `usages` with nothing is not allowed: only `none` means no usages
+    expect(parseUsagesReply(reply({ state: "partial", total: 0, rows: [] }))).not.toBeNull();
     expect(at(20, 0, 20)).not.toBeNull();
     expect(at(21, 0, 20)).not.toBeNull();
     expect(at(21, 1, 1)).not.toBeNull();
@@ -153,6 +176,10 @@ describe("parseUsagesReply", () => {
     expect(at(21, 0, 19)).toBeNull();
     expect(at(21, 1, 2)).toBeNull();
     expect(at(21, 2, 1)).toBeNull();
+  });
+
+  it("accepts total 2^31-1 (a full page) and refuses 2^31", () => {
+    expect(parseUsagesReply(reply({ total: 2 ** 31 - 1, rows: rows(20) }))).not.toBeNull();
   });
 
   it("carries rows only for usages and partial; none and unknown are empty with total 0", () => {
@@ -174,6 +201,10 @@ describe("parseUsagesReply", () => {
       { total: -1 },
       { total: 2 ** 31 },
       { total: 1.5 },
+      { total: -0, state: "none", rows: [] },
+      { page: -0 },
+      { total: 2 ** 31, rows: rows(20) },
+      { state: "usages", total: 0, rows: [] },
       { page: -1 },
       { page: MAX_USAGES_PAGE + 1 },
       { rows: "x" },
@@ -183,6 +214,12 @@ describe("parseUsagesReply", () => {
       { rows: [{ path: "a.ts", line: 1, start: 0, end: MAX_COLUMN + 1 }, row(1), row(2)] },
       { rows: [{ path: "/abs", line: 1, start: 0, end: 1 }, row(1), row(2)] },
       { rows: [{ path: "a.ts", line: 1, start: 0 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: 1, start: 0, end: -1 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: 1, start: 0, end: -0 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: 1, start: -0, end: 3 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: MAX_LINE + 1, start: 0, end: 1 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: 1, start: MAX_COLUMN + 1, end: MAX_COLUMN + 1 }, row(1), row(2)] },
+      { rows: [{ path: "a.ts", line: 1, start: 5, end: 4 }, row(1), row(2)] },
       { extra: 1 },
     ];
     for (const c of bad) expect(parseUsagesReply(reply(c)), JSON.stringify(c).slice(0, 50)).toBeNull();
