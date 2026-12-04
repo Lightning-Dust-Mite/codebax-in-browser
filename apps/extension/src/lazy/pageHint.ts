@@ -38,8 +38,7 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     const text = nodes[0]?.textContent as string; // null or undefined: JSON.parse("null") is no hint
     if (route === null || nodes.length !== 1 || (text?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint
     if (last?.[0] !== text) last = [text, JSON.parse(text)];
-    const payload = last[1]?.payload; // optional chaining is total over any parsed JSON value
-    const r = payload?.codeViewLayoutRoute;
+    const r = last[1]?.payload?.codeViewLayoutRoute; // optional chaining is total over any parsed JSON value
     const oid = r?.refInfo?.currentOid;
     const name = r?.refInfo?.name;
     const path = r?.path;
