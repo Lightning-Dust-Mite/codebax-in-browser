@@ -241,7 +241,7 @@ describe("coalescedApi with a call gate", () => {
     const api = coalescedApi(f.api, c, c.arrive(), gate);
     expect((await api.repoId("o", "r")).ok).toBe(true);
     expect((await api.matchingTags("o", "r", "main")).ok).toBe(true);
-    expect(await api.isCommit("o", "r", SHA)).toEqual({ ok: false, reason: "rate-limited" }); // the resolver sees a typed failure
+    expect(await api.isCommit("o", "r", "a".repeat(40))).toEqual({ ok: false, reason: "rate-limited" }); // the resolver sees a typed failure
     expect(gate.reasons).toEqual(["too-many-requests"]); // the reply says why
     expect(f.calls.total).toBe(2); // the third call was never made
   });
