@@ -8,6 +8,7 @@ import { decodeShardData, MAX_SHARD_BYTES, parseShardReply } from "../messages";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
+import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
 
 const SHA_A = "a".repeat(40);
@@ -90,6 +91,7 @@ function deps(f: Fake = MAIN, over: Partial<ShardQueryDeps> = {}): ShardQueryDep
       return s;
     },
     runtimeId: ID,
+    bound: createRouteBound(),
     ...over,
   };
 }

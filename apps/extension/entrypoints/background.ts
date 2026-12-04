@@ -6,6 +6,7 @@ import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
+import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
 import { handleMessage } from "../src/swHandler";
 
@@ -20,6 +21,9 @@ export default defineBackground(() => {
     offscreenApi: chromeOffscreenApi(browser as unknown as ChromeOffscreenLike),
     openStore: () => openShardStore(),
   });
+  // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
+  const bound = createRouteBound();
+  browser.tabs?.onRemoved?.addListener((tabId: number) => bound.forgetTab(tabId));
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
@@ -30,6 +34,7 @@ export default defineBackground(() => {
           createApi: () => createGithubApi(),
           openStore: () => openShardStore(),
           runtimeId: browser.runtime.id,
+          bound,
           pythonEnabled: PYTHON_ANALYSIS_ENABLED,
         },
         message,
