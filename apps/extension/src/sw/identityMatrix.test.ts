@@ -175,9 +175,11 @@ describe("SHA URLs: the claim must be a commit and not a branch", () => {
     expect(await ask({ commit: { ok: true, value: false } }, href)).toEqual(NO_ANSWER);
   });
 
+  // The branch's tip IS the claimed SHA, so the only thing that can refuse it is the SHA-route guard at snapshot.ts:46
+  // (`kind === "branch"` => ambiguous-ref): without it identifyCommit would see resolution.sha === route.sha and answer commit B.
   it.each([
-    ["a branch named exactly like the SHA", { name: SHA_B, sha: SHA_A }],
-    ["a branch named `<sha>/src` that would read the URL as a branch path", { name: `${SHA_B}/src`, sha: SHA_A }],
+    ["a branch named exactly like the SHA", { name: SHA_B, sha: SHA_B }],
+    ["a branch named `<sha>/src` that would read the URL as a branch path", { name: `${SHA_B}/src`, sha: SHA_B }],
   ])("refuses %s, answering for neither the commit nor the branch tip", async (_name, head) => {
     expect(await ask({ heads: [head], commit: { ok: true, value: true } }, href)).toEqual(NO_ANSWER);
   });
