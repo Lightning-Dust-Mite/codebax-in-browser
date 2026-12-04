@@ -27,6 +27,22 @@ Hover has to be answered within the 150 ms budget (ADR-0006 line 50: definition 
 3. Rows are delivered 20 per page; the reply carries the count and the partial marker.
 4. A symbol with `SYM_PARTIAL`, or a snapshot whose CBXR is missing or refused, is shown as partial or unavailable, never as complete. "No usages" is shown only for a symbol present in the shard with `rowCount` 0 and no partial flag.
 
+## 5a. Coverage and omission states (CIB-31; additive, nothing is published, stored or routed)
+Before any consumer reads CBXR, "this symbol has no usages" must be distinguishable from "we could not say". CBXR v1 already carries one per-symbol fact (`SYM_PARTIAL`: rows were dropped for this symbol). Every other omission is a per-shard or per-snapshot fact, so it is carried in a small sidecar record, `RefCoverage` (`analyzer/refCoverage.ts`), next to `refs` and never inside a CBXR. **No CBXR layout change is needed and none is proposed**: CBXR v1, CBXS bytes, analysis keys, `PY_ENGINE_SHA256` and `schemaVersion` are untouched.
+
+`RefCoverage` is a record of counters: `shardsComplete`, `shardsPartial` (emitted shards with at least one `SYM_PARTIAL` symbol), `shardsOmittedCap` (no shard: even a rowless shard would not fit the size cap), `shardsOmittedCodec` (no shard: the codec refused it), `symbols`, `symbolsPartial` (counted over emitted shards), and an optional `omitted` of `"derivation-failed"` (deriving threw) or `"over-budget"` (the set did not fit the message) when the whole set was withheld. `shardsComplete + shardsPartial` is the number of CBXR delivered. `buildRefShards` returns it as `coverage` (its `partialSymbols` is unchanged); the Python driver puts it on the `complete` verdict as `refCoverage`, and the wire verdict carries it as an optional exact-key `refCoverage` (counters capped, consistent with each other and with the `refs` length; `omitted` present exactly when `refs` is absent). It is counters only: no telemetry, no log, no network.
+
+| State | Representation | Consumer rule (`usagesState`) |
+|---|---|---|
+| (a) genuine empty | `refCoverage` present, the symbol is in its declaring file's CBXR, `rowCount` 0, no `SYM_PARTIAL` | `none`: the only state that may read "no usages" |
+| (b) resource omission | `SYM_PARTIAL` on the symbol (path cap or size-cap row drop); `shardsOmittedCap` (shard cannot fit); `omitted` `"over-budget"` | `partial` (rows shown, never complete) or `unknown` (no shard / set withheld) |
+| (c) derivation failure | `shardsOmittedCodec` (a shard refused by the codec); `omitted` `"derivation-failed"` (deriving threw; before this change it was swallowed silently) | `unknown` |
+| (d) incomplete analysis | a `partial` verdict: no `refs`, no `refCoverage` (a symbol with no rows would otherwise read as "no usages", section 5.4); a TS partial outcome is the same | `unknown` |
+| (e) unavailable data | no `refCoverage` (a producer that makes no CBXR, which today is every language but Python; an older producer); or no CBXR for the declaring file | `unknown` |
+| abstentions | NOT represented, by design: an abstained occurrence cannot be tied to a symbol, so it cannot mark one partial; completeness against abstentions stays with the snapshot coverage | unchanged |
+
+Rules for a consumer. (1) Absence of coverage information is never "no usages": no `refCoverage`, no shard, no symbol, or `omitted` set all read as unknown; rows found without `refCoverage` are shown as partial at most. (2) Per-file attribution of an omission is deliberately not carried: the answer for a symbol depends only on its own declaring file's CBXR (present or not, the symbol's flag and row count) and on whether coverage exists, so an omitted shard elsewhere cannot change it. (3) `refs` without `refCoverage` (a producer that predates this section) stays a valid wire verdict and means unknown. Nothing calls `usagesState` yet; it pins the rule for the future `usages` message.
+
 ## 6. Sizes (ESTIMATES, not measurements)
 For about 25k LOC of TypeScript: CBXS about 690 KB (ADR-0006: 27,524 identifiers at 25 B, arithmetic); CBXR about 0.3 MB; CBXH about 0.5-0.9 MB. The CBXR and CBXH figures are estimates from row counts and per-row sizes, not measured on a built index. The 8 MiB shard cap and the 65,535 path cap in `refShard.ts` are provisional bounds that make a hostile record cheap to refuse, not a size target. All sizes, gzip ratios and memory held per tab are NOT_VERIFIED.
 
@@ -35,7 +51,7 @@ For about 25k LOC of TypeScript: CBXS about 690 KB (ADR-0006: 27,524 identifiers
 
 ## 7. Scope and deferrals
 - Python hover is DEFERRED: it needs an engine rebuild (ADR-0010); no CBXH is produced for Python.
-- Not in this change: producing CBXR from the analyzers, the store wiring, the `usages` message, schema version 2, CBXH, any UI.
+- Not in this change (the Python producer and the coverage record of section 5a exist since CIB-31; the TypeScript indexer produces neither CBXR nor coverage): the store wiring, the `usages` message, schema version 2, CBXH, any UI.
 - CBXS (`defShard.ts`), `messages.ts`, the service worker, content scripts, analysis keys and the manifest are untouched.
 
 ## 8. Open item for the founder (NOT decided; not needed for slices 1-5)
@@ -43,4 +59,5 @@ Showing a line of context for each usage row needs the source text of that line.
 
 ## 9. Verification status
 - Implemented in the codec change: encode/decode, `usagesOf`, and unit tests (golden vector, seeded invariant fuzz, one refusal test per failure reason, header-bit mutants, truncation at every length). Results are those of hosted CI for the pull request.
+- Coverage record (section 5a): counters, the wire validator and the consumer rule are unit-tested (each omission path reported, each state distinguishable, fail-closed defaults, malformed or unknown keys refused); results are those of hosted CI. No consumer exists yet.
 - NOT_VERIFIED: every size and latency number above, store wiring, behaviour in a real browser, memory per tab, and CBXH.
