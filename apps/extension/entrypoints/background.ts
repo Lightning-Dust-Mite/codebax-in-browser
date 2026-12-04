@@ -6,9 +6,11 @@ import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
+import { createCallBudget, tabBucket } from "../src/sw/callBudget";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
+import { createTipCoalescer } from "../src/sw/tipReads";
 import { handleMessage } from "../src/swHandler";
 
 // Stateless control plane (ADR-0002 decision 3): the service worker holds no state and tolerates a cold start on every message.
@@ -25,7 +27,12 @@ export default defineBackground(() => {
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
   const refMemo = createRefMemo();
-  browser.tabs?.onRemoved?.addListener((tabId: number) => bound.forgetTab(tabId));
+  const tips = createTipCoalescer();
+  const budget = createCallBudget();
+  browser.tabs?.onRemoved?.addListener((tabId: number) => {
+    bound.forgetTab(tabId);
+    budget.forgetTab(tabBucket(tabId));
+  });
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
@@ -33,11 +40,13 @@ export default defineBackground(() => {
     if (isShardQuery(message)) {
       void handleShardQuery(
         {
-          createApi: () => createGithubApi(),
+          createApi: () => createGithubApi({ onRateSignal: budget.observe }),
           openStore: () => openShardStore(),
           runtimeId: browser.runtime.id,
           bound,
           refMemo,
+          tips,
+          budget,
           pythonEnabled: PYTHON_ANALYSIS_ENABLED,
         },
         message,
@@ -47,7 +56,8 @@ export default defineBackground(() => {
     }
     void handleMessage(
       {
-        createApi: () => createGithubApi(),
+        // Not charged to the budget (see callBudget.ts), but a rate-limit answer here still starts the shared cool-down.
+        createApi: () => createGithubApi({ onRateSignal: budget.observe }),
         load: loadSnapshot,
         analyze: analyzer.analyze,
         runtimeId: browser.runtime.id,

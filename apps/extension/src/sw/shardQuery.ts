@@ -4,7 +4,8 @@
 //   1 parse (a malformed `observed` is `bad-href`), 2 sender check (the same one `defShard` uses),
 //   3 no `observed` hint -> `identity-unverifiable` (any route type; no API call),
 //   4 SHA URL whose `observed` is not the URL's SHA -> `stale` (no API call),
-//   5 the per-route request bound and ONE commit resolution through the rate-limit aware repository API (a branch tip is read fresh for
+//   5 the per-route request bound and ONE commit resolution through the budgeted repository API (every API call is charged to the
+//     tab and the worker in call units, and none is made during a rate-limit cool-down, see callBudget.ts; a branch tip is read fresh for
 //     every request, never remembered, see routeBound.ts and refMemo.ts),
 //   6 `identifyCommit`, 7 the resolved commit is not `observed` -> `stale`,
 //   8 language, then a store lookup bound to that commit (which equals `observed`) and the analyzer chosen from the file path,
@@ -32,8 +33,10 @@ import { type GithubApi, resolveRoute } from "../refResolver";
 import type { BlobRoute } from "../route";
 import { identifyCommit } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
+import { type CallBudget, type CallRefusal, tabBucket } from "./callBudget";
 import type { RefMemo } from "./refMemo";
 import type { RouteBound } from "./routeBound";
+import { type CallGate, coalescedApi, type TipCoalescer } from "./tipReads";
 
 export type ShardQueryDeps = {
   /** Fresh adapter per resolution: its repository-id pin must not outlive one request. */
@@ -45,6 +48,10 @@ export type ShardQueryDeps = {
   bound: RouteBound;
   /** Window memo of the repository id and tag names of a branch route (never a tip); ONE instance for the worker lifetime. */
   refMemo: RefMemo;
+  /** Per-tab and aggregate call budgets and the rate-limit cool-down; ONE instance for the worker lifetime (see callBudget.ts). */
+  budget: CallBudget;
+  /** Single flight of branch-tip reads across requests and tabs; ONE instance for the worker lifetime (see tipReads.ts). */
+  tips: TipCoalescer;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -66,8 +73,13 @@ function analyzerFor(language: AnalyzerLanguage): { id: string; version: string 
  * One resolution. A branch route reads its tip fresh and may reuse the remembered repository id and tag names; a SHA route resolves
  * from scratch (its outcome is remembered by the route bound).
  */
-function resolveFresh(deps: ShardQueryDeps, route: BlobRoute): ReturnType<typeof resolveRoute> {
-  const api = deps.createApi();
+function resolveFresh(
+  deps: ShardQueryDeps,
+  route: BlobRoute,
+  ticket: number,
+  gate: CallGate,
+): ReturnType<typeof resolveRoute> {
+  const api = coalescedApi(deps.createApi(), deps.tips, ticket, gate);
   if (route.sha !== undefined) return resolveRoute(route, api);
   const read = deps.refMemo.begin(route);
   return resolveRoute(route, api, read.known, read.save);
@@ -76,6 +88,7 @@ function resolveFresh(deps: ShardQueryDeps, route: BlobRoute): ReturnType<typeof
 /** Never rejects: an unexpected failure of any dependency is `unavailable`. */
 export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, sender: Sender): Promise<ShardReply> {
   try {
+    const ticket = deps.tips.arrive(); // arrival order for the tip single flight: before any await
     const parsed = parseShardRequest(message);
     if (parsed === null) return fail("bad-href");
     if (!validateSender(sender, deps.runtimeId, parsed.request.href)) return fail("forbidden");
@@ -83,10 +96,21 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     const observed = parsed.request.observed;
     if (observed === undefined) return fail("identity-unverifiable");
     if (route.sha !== undefined && observed !== route.sha) return fail("stale");
-    const tabId = (sender.tab as { id?: unknown } | undefined)?.id;
-    const resolved = await deps.bound.resolve(typeof tabId === "number" ? tabId : undefined, route, () =>
-      resolveFresh(deps, route),
-    );
+    const rawTab = (sender.tab as { id?: unknown } | undefined)?.id;
+    const tabId = typeof rawTab === "number" ? rawTab : undefined;
+    let refusal: CallRefusal | undefined;
+    const gate: CallGate = {
+      budget: deps.budget,
+      tab: tabBucket(tabId),
+      refused: (reason) => {
+        refusal = reason;
+      },
+    };
+    const resolved = await deps.bound.resolve(tabId, route, async () => {
+      const result = await resolveFresh(deps, route, ticket, gate);
+      // A call refused by the budget reaches the resolver as `rate-limited`; the real reason is kept here.
+      return refusal === "too-many-requests" ? { ok: false as const, reason: "too-many-requests" as const } : result;
+    });
     if (!resolved.ok) {
       if (resolved.reason === "too-many-requests") return fail("too-many-requests");
       return fail(resolved.reason === "rate-limited" ? "rate-limited" : "unavailable");

@@ -8,13 +8,17 @@ import { decodeShardData, MAX_SHARD_BYTES, parseShardReply, type ShardReply } fr
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
+import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
+import { createTipCoalescer } from "./tipReads";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const ID = "ext-id";
+/** Budgets far above anything a test spends unless it asks for a tight one. */
+const GENEROUS = { maxCallsPerTab: 100_000, maxCallsPerWindow: 100_000, maxCallsPerHour: 100_000 };
 const PAGE = "https://github.com/o/r/blob/main/src/x.ts";
 const sender = (url = PAGE) => ({ id: ID, url, frameId: 0, tab: {} });
 /** A request carrying the hint; by default the hint is commit A, which `main` points at in `MAIN`. */
@@ -109,6 +113,8 @@ function deps(f: Fake = MAIN, over: Partial<ShardQueryDeps> = {}): ShardQueryDep
     runtimeId: ID,
     bound: createRouteBound(),
     refMemo: createRefMemo(),
+    tips: createTipCoalescer(),
+    budget: createCallBudget(GENEROUS),
     ...over,
   };
 }
@@ -451,15 +457,19 @@ describe("handleShardQuery: per-route request bound", () => {
     expect(d.api.calls).toBe(8);
   });
 
-  it("answers too-many-requests past the per-tab budget, spending no API calls", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now, maxRoutesPerTab: 1 }) });
-    await handleShardQuery(d, msg(), sender());
+  it("answers too-many-requests past the per-tab call budget, spending no API call, and an exact fit is allowed", async () => {
+    const c = clock();
+    const d = deps(MAIN, { budget: createCallBudget({ ...GENEROUS, now: c.now, maxCallsPerTab: 3 }) });
+    expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" }); // cold: exactly 3 calls fit
     expect(d.api.calls).toBe(3);
     const other = "https://github.com/o/r/blob/main/src/y.ts";
-    const reply = await handleShardQuery(d, msg(other), sender(other));
+    const reply = await handleShardQuery(d, msg(other), sender(other)); // warm: one more call would be the 4th
     expect(reply).toEqual({ ok: false, reason: "too-many-requests" });
     expect(parseShardReply(reply)).toEqual(reply);
     expect(d.api.calls).toBe(3);
+    c.advance(60_000); // the window has passed: the tab may spend again
+    expect(await handleShardQuery(d, msg(other), sender(other))).toEqual({ ok: true, status: "unindexed" });
+    expect(d.api.calls).toBe(4); // the facts memo is still warm: one call
   });
 
   it("after the API answers rate-limited, other routes fail fast with rate-limited and spend nothing", async () => {
@@ -476,7 +486,7 @@ describe("handleShardQuery: per-route request bound", () => {
   });
 
   it("a refused sender or malformed request neither spends budget nor populates the memo", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now, maxRoutesPerTab: 1 }) });
+    const d = deps(MAIN, { budget: createCallBudget({ ...GENEROUS, maxCallsPerTab: 3 }) });
     for (let i = 0; i < 5; i++) {
       expect(await handleShardQuery(d, msg(), { ...sender(), id: "evil" })).toEqual({ ok: false, reason: "forbidden" });
       expect(await handleShardQuery(d, msg(), { ...sender(), frameId: 1 })).toEqual({ ok: false, reason: "forbidden" });
@@ -506,7 +516,11 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
   function rig(heads: Head[] = [{ name: "main", sha: SHA_A }]) {
     let t = 7_000_000;
     const f: Fake = { heads };
-    const d = deps(f, { bound: createRouteBound({ now: () => t }), refMemo: createRefMemo({ now: () => t }) });
+    const d = deps(f, {
+      bound: createRouteBound({ now: () => t }),
+      refMemo: createRefMemo({ now: () => t }),
+      budget: createCallBudget({ ...GENEROUS, now: () => t }),
+    });
     return {
       f,
       d,
@@ -610,19 +624,19 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     expect(r.d.api.calls).toBe(3 + 3 + 1 + 1);
   });
 
-  it("concurrent tabs each read their own tip (no coalescing yet); a tab arriving after a push gets the new commit", async () => {
+  it("concurrent cold tabs share ONE tip read (it began after all of them arrived); a tab arriving after a push gets the new commit", async () => {
     const r = rig();
     const replies = await Promise.all([1, 2, 3].map((id) => r.ask(SHA_A, PAGE, tab(PAGE, id))));
     for (const reply of replies) expect(bytesOf(reply)).toEqual(bytes(1));
-    expect(r.d.api.calls).toBe(9); // all three began before any saved the facts: 3 cold reads
+    expect(r.d.api.calls).toBe(7); // 3 repository ids and 3 tag lists (all began before any saved the facts) + 1 shared tip read
     r.f.heads = [{ name: "main", sha: SHA_B }];
     r.advance(1);
     expect(await r.ask(SHA_A, PAGE, tab(PAGE, 1))).toEqual({ ok: false, reason: "stale" });
     expect(bytesOf(await r.ask(SHA_B, PAGE, tab(PAGE, 4)))).toEqual(bytes(2));
-    expect(r.d.api.calls).toBe(11);
+    expect(r.d.api.calls).toBe(9);
   });
 
-  it("out of order: a slow read for hint A and a fast read for hint B each answer only for their own hint", async () => {
+  it("out of order: a slow read for hint A and a later read for hint B each answer only for their own hint", async () => {
     const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
     const base = api(f);
     let release: () => void = () => undefined;
@@ -650,10 +664,69 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     const one = handleShardQuery(d, msg(PAGE, SHA_A), sender());
     await started;
     f.heads = [{ name: "main", sha: SHA_B }]; // a push while the first read is in flight
-    expect(bytesOf(await handleShardQuery(d, msg(PAGE, SHA_B), sender()))).toEqual(bytes(2));
+    const two = handleShardQuery(d, msg(PAGE, SHA_B), sender()); // arrived after the slow read was issued: it must not take that read
     release();
     expect(bytesOf(await one)).toEqual(bytes(1)); // answered for its own read of tip A and hint A, not for B
+    expect(bytesOf(await two)).toEqual(bytes(2)); // answered from the follow-up read of tip B
     expect(base.calls).toBe(6);
+  });
+
+  /** An API whose branch-list reads are held: each captures the branch list when ISSUED and settles only when the test releases it. */
+  function heldTips(f: Fake) {
+    const base = api(f);
+    const held: (() => void)[] = [];
+    const wrapped: GithubApi = {
+      ...base,
+      matchingHeads: (...a: Parameters<GithubApi["matchingHeads"]>) => {
+        const read = base.matchingHeads(...a); // the branch list is read HERE, at issue
+        return new Promise<ApiResult<Page>>((res) => {
+          held.push(() => res(read));
+        });
+      },
+    };
+    return { api: wrapped, reads: () => held.length, release: (i: number) => held[i]?.() };
+  }
+  const flush = async () => {
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+  };
+
+  it("a request that arrives after a tip read was issued never takes that read: old hint stale, new hint answered, 2 reads", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const tips = heldTips(f);
+    const d = deps(f, { createApi: () => tips.api });
+    const one = handleShardQuery(d, msg(PAGE, SHA_A), sender());
+    await flush();
+    expect(tips.reads()).toBe(1); // issued at tip A
+    f.heads = [{ name: "main", sha: SHA_B }]; // a push after that read was issued
+    const old = handleShardQuery(d, msg(PAGE, SHA_A), sender()); // a page that predates the push
+    const fresh = handleShardQuery(d, msg(PAGE, SHA_B), sender());
+    await flush();
+    expect(tips.reads()).toBe(1); // neither joined the read, and the follow-up waits for it
+    tips.release(0);
+    expect(bytesOf(await one)).toEqual(bytes(1)); // arrived before the push, read before it
+    await flush();
+    expect(tips.reads()).toBe(2);
+    tips.release(1);
+    expect(await old).toEqual({ ok: false, reason: "stale" }); // a join of the first read would have answered A
+    expect(bytesOf(await fresh)).toEqual(bytes(2));
+    expect(tips.reads()).toBe(2);
+  });
+
+  it("five tabs arriving after a tip read was issued cost one follow-up read and are all answered for the new tip", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const tips = heldTips(f);
+    const d = deps(f, { createApi: () => tips.api });
+    const one = handleShardQuery(d, msg(PAGE, SHA_A), tab(PAGE, 1));
+    await flush();
+    f.heads = [{ name: "main", sha: SHA_B }];
+    const many = [2, 3, 4, 5, 6].map((id) => handleShardQuery(d, msg(PAGE, SHA_B), tab(PAGE, id)));
+    await flush();
+    tips.release(0);
+    expect(bytesOf(await one)).toEqual(bytes(1));
+    await flush();
+    tips.release(1);
+    for (const reply of await Promise.all(many)) expect(bytesOf(reply)).toEqual(bytes(2));
+    expect(tips.reads()).toBe(2);
   });
 
   it("an API refusal after a warm answer is a typed refusal, never an answer from the cached hint, and the cool-down spends nothing", async () => {

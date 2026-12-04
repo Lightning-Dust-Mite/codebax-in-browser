@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGithubApi } from "./githubApi";
+import { createGithubApi, type RateSignal } from "./githubApi";
 
 const SHA = "a".repeat(40);
 const SHA2 = "b".repeat(40);
@@ -299,5 +299,56 @@ describe("prefix and entries", () => {
     const { fetchFn, calls } = fake({ body: { sha: SHA } });
     await createGithubApi({ fetchFn }).isCommit("o", "r", SHA);
     expect(calls[0]?.url).toBe(`https://api.github.com/repos/o/r/git/commits/${SHA}`);
+  });
+});
+
+describe("rate signals", () => {
+  async function signalsOf(init: Parameters<typeof fake>[0]): Promise<RateSignal[]> {
+    const got: RateSignal[] = [];
+    const { fetchFn } = fake(init);
+    await createGithubApi({ fetchFn, onRateSignal: (s) => void got.push(s) }).matchingHeads("o", "r", "main");
+    return got;
+  }
+
+  it("reports what a response says as numbers: remaining, reset in epoch milliseconds, retry-after in milliseconds", async () => {
+    expect(
+      await signalsOf({
+        body: [],
+        headers: { "x-ratelimit-remaining": "58", "x-ratelimit-reset": "1700000000", "retry-after": "7" },
+      }),
+    ).toEqual([{ limited: false, remaining: 58, resetAtMs: 1_700_000_000_000, retryAfterMs: 7000 }]);
+  });
+
+  it("marks exactly the answers the adapter treats as rate-limited", async () => {
+    expect(await signalsOf({ status: 429 })).toEqual([{ limited: true }]);
+    expect(
+      await signalsOf({ status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000000" } }),
+    ).toEqual([{ limited: true, remaining: 0, resetAtMs: 1_700_000_000_000 }]);
+    expect(await signalsOf({ status: 403, headers: { "retry-after": "30" } })).toEqual([
+      { limited: true, retryAfterMs: 30_000 },
+    ]);
+    expect(await signalsOf({ status: 403 })).toEqual([{ limited: false }]); // a plain 403 is not a rate limit
+    expect(await signalsOf({ status: 404 })).toEqual([{ limited: false }]); // reported before the status is interpreted
+  });
+
+  it("drops every header that is not a plain decimal number, and passes on no text", async () => {
+    const [signal] = await signalsOf({
+      body: [],
+      headers: {
+        "x-ratelimit-remaining": "12345678901",
+        "x-ratelimit-reset": "-5",
+        "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT",
+      },
+    });
+    expect(signal).toEqual({ limited: false });
+    for (const v of Object.values(signal ?? {})) expect(typeof v === "boolean" || typeof v === "number").toBe(true);
+  });
+
+  it("reports nothing for a failed fetch or a response from outside api.github.com", async () => {
+    const got: RateSignal[] = [];
+    const onRateSignal = (s: RateSignal): void => void got.push(s);
+    await createGithubApi({ fetchFn: fake({ reject: true }).fetchFn, onRateSignal }).repoId("o", "r");
+    await createGithubApi({ fetchFn: fake({ url: "https://evil.example/x" }).fetchFn, onRateSignal }).repoId("o", "r");
+    expect(got).toEqual([]);
   });
 });

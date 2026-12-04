@@ -84,15 +84,23 @@ Residual (threat model T3): a page-world actor that forges both the displayed co
 | Branch URL, cold (no `{repoId, tags}` memo for owner/repo plus first segment) | 3 |
 | Branch URL, warm | 1 (`matchingHeads`, `no-store`) |
 
+Concurrent requests (branch URL). Tip reads are coalesced (section 8): any number of requests that arrive while a tip read is in flight cost at most one follow-up read, so N concurrent warm requests for one repository and prefix cost at most 2 calls, not N. The repository id and tag reads are NOT coalesced (they are memoized per window, and joining a read that began before the request would date the memo too early), so 3 tabs that start cold at the same time cost 3 repository-id reads + 3 tag reads + 1 shared tip read = 7 calls (was 9), and at most 8 when the tip read of one tab is already settled before another tab asks. This is a measured count of the fake API in the unit tests, not a latency or rate-limit measurement.
+
 The new memo keys on owner/repo (lowercased) plus the first path segment and serves every file on the branch. Conditional requests (If-None-Match, 304) are not in the model: they do not save budget.
 
 ## 8. Dedup: trailing coalescing
 
-A worker-level coalescer keyed by request URL (`/repositories/<id>/git/matching-refs/heads/<first>`) with a SEQUENCE counter, not a clock. Each caller takes `ticket = ++seq` on arrival; each read records `issued = ++seq`. A caller joins a read only if `issued > ticket`; otherwise it waits for the single follow-up read. At most 2 calls per burst for any number of tabs. A completed read is never reused. The existing in-flight join (`routeBound.ts:152-153`) is disabled for branch routes and kept for SHA routes.
+Status: IMPLEMENTED in `apps/extension/src/sw/tipReads.ts` (PR 4a), not yet exercised in real Chrome (NOT_VERIFIED). A worker-level coalescer keyed by the repository id and the prefix (the request path `/repositories/<id>/git/matching-refs/heads/<first>`; the id is learned from the wrapper's own `repoId` answer or `pin`, and a read with no known id passes through) with a SEQUENCE counter, not a clock. Each caller takes `ticket = ++seq` on arrival; each read records `issued = ++seq`. A caller joins a read only if `issued > ticket`; otherwise it waits for the single follow-up read. At most 2 calls per burst for any number of tabs. A completed read is never reused. The ticket is taken when the request reaches `handleShardQuery`, before its first await, so a read issued after arrival but before the request's own read call (for example while it waits for the repository-id read) still qualifies. The follow-up read is issued only after the read in flight has settled, so a waiter waits for one in-flight read plus its own follow-up read (no latency number is claimed). A tip read has a deadline (10 s, `DEFAULT_READ_DEADLINE_MS`) armed only while it is in flight and cancelled when it settles; there is no idle timer or polling. A read that misses it is abandoned: its holders fail closed (`unavailable`, no URL text), the key is freed, waiters share one fresh follow-up read, and a late settle of the abandoned fetch is dropped. The fetch itself cannot be aborted from the coalescer (the adapter owns it) and stays charged to the budget because the call was made. A hung read therefore gives `unavailable`, and that answer is memoised for the 60 s route-memo window for that (tab, route). The 10 s value is a design choice, not a measurement (NOT_VERIFIED against real latency). The existing in-flight join (`routeBound.ts:152-153`) is disabled for branch routes and kept for SHA routes.
 
 ## 9. Budgets (best effort per worker lifetime)
 
-Counted in API-call units by a gate the GitHub adapter calls before each fetch (joined calls are not charged): per tab at most 12 calls per 60 s; worker at most 24 per window and 55 per hour. At exhaustion the reply is `too-many-requests`. When the API answers rate-limited, or `X-RateLimit-Remaining` is 2 or less, the worker cools down until min(`X-RateLimit-Reset`, now + 1 h) and replies `rate-limited`. There is never an `indexed` answer at exhaustion. No polling and no timers: time is read only on request arrival. The worker does not abort requests (aborting refunds nothing and the worker keeps no tip state). Interim behaviour after PR 3 and before PR 4: one API call per branch request (section 7), bounded only by the existing hourly start cap; no per-tab or aggregate call budget exists yet. "Per window" for the 24-call cap is the memo window `DEFAULT_WINDOW_MS` (value to be fixed in PR 4; OPEN). This slice (PR 4) may be DEFERRED; the trigger to stop deferring is PR 3 merging before the content client.
+Status: IMPLEMENTED in `apps/extension/src/sw/callBudget.ts` and `tipReads.ts` (`coalescedApi`, PR 4b), not yet exercised against real GitHub rate-limit headers or in real Chrome (NOT_VERIFIED). Unit of account: one API call (one fetch), not one request. A gate in the per-request adapter wrapper reserves one unit before every call that would reach the network; a call that joins a tip read in flight, or is answered from the facts memo or the SHA-route memo, is not charged. The creator of a follow-up read pays when it schedules it, not the tabs that later join it.
+
+- Per tab: at most 12 calls per 60 s. Worker aggregate: at most 24 per 60 s and 55 per hour. The "window" is 60 s (`BUDGET_WINDOW_MS`, closing the earlier OPEN value: it equals the memo window `DEFAULT_WINDOW_MS`). A spend frees exactly one window (or one hour) after it was made. A request is charged one unit per call it makes, so a cold branch request is 3 units, a warm one 1, a SHA URL 4. The checks are all or nothing.
+- At exhaustion the reply is `too-many-requests` and no call is made. This replaces the earlier start-count caps in `routeBound.ts` (12 resolution starts per window, 40 per hour, 6 distinct routes per tab, fixed 5 minute cool-down), which counted a 1-call warm request like a 4-call one. The hourly cap went from 40 starts to 55 calls; it does not raise the ceiling of the unauthenticated 60 per hour, it makes the accounting match the calls actually made. A user who navigates more than 55 branch pages an hour from one IP still gets `too-many-requests` (fail closed, by design).
+- Cool-down. The adapter reports every api.github.com response as numbers (`RateSignal`: limited, remaining, reset in epoch ms, retry-after in ms; no URL, no header text). A 429, a 403 that names the limit, or `X-RateLimit-Remaining` of 2 or less starts a cool-down in which no call is made and every request is refused `rate-limited`. It ends at the LARGER of `Retry-After` and `X-RateLimit-Reset` when both are present (not `Retry-After` else reset), capped at one hour from now. Only a `Retry-After` made of digits (seconds) is parsed; an HTTP-date `Retry-After` is ignored. With no usable time (no usable reset header, malformed, or a reset already in the past) it lasts the 5 minute fallback, and that fallback never replaces or shortens a cool-down that is already running. A successful response with remaining 2 or less is still served; the following calls are refused. The follow-up of a tip read re-checks the cool-down when it is issued, so nothing is sent after a response started one. The worker never polls GitHub to learn the reset. Refusals (`too-many-requests`, cool-down `rate-limited`) are not remembered by the route memo, so they end with the budget or the cool-down and not a window later; a real API failure of a route is remembered as before.
+- No polling and no timers in the budget code: time is read only when a call is charged or a response is observed. (The only timer on this path is the 10 s tip-read deadline of section 8, armed only while a read is in flight.) The worker does not abort requests (aborting refunds nothing and the worker keeps no tip state).
+- Residuals: state is per worker lifetime and lost when Chrome stops the worker (loosens the bound). A wall-clock step, in either direction, distorts the accounting: a step back makes old spends look expired and ends a running cool-down (loosens); a step forward expires spends early and ends a cool-down early (also loosens). The quota is shared with every other use of the IP, so a budget is not a guarantee that GitHub answers. Calls of the legacy `defShard` path (`swHandler.ts`) are neither charged nor refused; its responses do feed the cool-down, so a 429 there stops the shard path too. The id and tag reads of concurrently cold tabs are not coalesced (section 7).
 
 ## 10. Open founder items (OPEN, not decided)
 
@@ -118,6 +126,8 @@ All tests use a fake clock and a fake API that records calls, and assert call co
 
 Mutations, each of which must turn a test red: remove the H === T check; serve the tip from a memo with any TTL above 0; drop the no-hint refusal; accept an uppercase hint; drop `no-store`; join a read whose `issued <= ticket`; set the memo `at` to completion time.
 
+PR 4 mutations (mapping derived by reading the tests, not executed): join a read with `issued <= ticket` or answer N late requests from the pre-arrival read (`tipReads.test.ts`, the "arrives after a tip read was issued" tests in `shardQuery.test.ts`); budget off by one, `>` written as `>=` or the window edge `<` as `<=` (`callBudget.test.ts` exact-cap tests, `requestBudgets.test.ts`); ignore Retry-After (`callBudget.test.ts` and `requestBudgets.test.ts` end the cool-down at 10 s, not 5 minutes); use the aggregate for the per-tab check or the per-tab for the aggregate (asymmetric 3 and 5 limits in `callBudget.test.ts`, per-tab buckets in `requestBudgets.test.ts`); charge a joiner (`tipReads.test.ts`, `requestBudgets.test.ts` five-tab test); skip the cool-down re-check when the follow-up read is issued (`tipReads.test.ts`); remember a refusal in the route memo (`routeBound.test.ts`).
+
 The KNOWN-RISK characterisation tests merged in #169 (`identityMatrix.test.ts` about lines 351-445, which import `BRANCH_TTL_MS` at line 16 and use it at about lines 362, 402 and 426-442) are flipped to assert the new behaviour and the `BRANCH_TTL_MS` import is removed; the test at about line 497 ("advanced branch") is rewritten. `routeBound.test.ts` has no such import. Line numbers are as of origin/main c1b5fb9 and drift.
 
 Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and SHA blob views; whether the embedded data stays fresh across soft navigation (tree to blob, blob to blob via the file tree, back and forward); that `no-store` bypasses the HTTP cache from the extension worker; `JSON.parse` cost on a large file. End-to-end push-during-session needs a writable fixture repository: NOT_RUN unless provisioned.
@@ -127,7 +137,7 @@ Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and 
 1. PR 1 (this): ADR-0013, ADR-0007 and ADR-0009 addenda, threat model T2/T3, founder record D7. Docs only.
 2. PR 2 (MERGED, #172, merge commit c4d470b9): `cache: "no-store"` for repoId and matching-refs in `githubApi.ts`, test in a separate commit.
 3. PR 3, split in two. PR 3a (MERGED, #174, merge commit 8303cbdb): schema, reply `sha` (inseparable for the strict parser), comment fixes, parser tests. PR 3b (MERGED, #175, merge commit adda1635): policy (delete `BRANCH_TTL_MS`, `sw/refMemo.ts`, `resolveRoute(route, api, known?, learned?)` with adapter `pin`, `shardQuery.ts` order), then each test suite.
-4. PR 4: coalescer, call-unit gate, header-driven cool-down (may be DEFERRED, section 9).
+4. PR 4, split by size. PR 4a (coalescer, `tipReads.ts`, PR #185): section 8. PR 4b (call-unit budgets and header-driven cool-down, `callBudget.ts`, stacked on 4a): section 9. Both implemented in code; neither is verified in real Chrome.
 5. PR 5: content client (BLOCKED on #153). PR 6: real-Chrome evidence.
 
 Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defShard` schema (`swHandler.ts:84` still indexes the current tip; a stale page stays unindexed for H, which gives `stale`). Adding the hint to `defShard` is DEFERRED.
@@ -138,8 +148,65 @@ Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defS
 - The same-tip rename and the in-window tag cases depend on the content-side exact path check; the worker alone is not self-sufficient for P3. There is no consumer until PR 5, so no exposure meanwhile.
 - The 304 measurement is one sample. Budgets are best effort per worker lifetime.
 - UX regression: pages loaded before the latest push lose navigation until reload.
-- Everything in this ADR is design only: no code, test or browser run backs any number or behaviour here.
+- Everything in this ADR is design only except what sections 8 and 9 mark IMPLEMENTED; no browser run backs any number or behaviour here, and the call counts are counts of fake-API calls in unit tests, not measurements of GitHub or of latency. NOT_VERIFIED for PR 4: how real api.github.com spells `x-ratelimit-*` and `retry-after` on a real 403 or 429 (the adapter reads them as plain decimal numbers and ignores anything else), whether those headers are readable from the extension worker in every case, and real-Chrome behaviour.
 
 ## 14. Follow-up deliverables
 
 - Update the CIB-25 acceptance criteria and the protocol contracts to match this ADR (requested by the founder's Option A decision). The Jira edit is done by the coordinator, not by this repository's PRs.
+
+## Addendum (2026-12-04): stale-page default resolved; soft-navigation spike and selection
+
+This section is appended on its own so it does not overlap edits to the numbered sections above (for example a later fix of the hint's real payload shape in section 5). Where the two differ, the numbered section is the text to correct, and this addendum records the evidence and the decision.
+
+### A1. Open founder items of section 10
+
+- **Item 1 (navigation on stale branch pages, H != T): RESOLVED** by the founder's second packet, item P2-4 (`docs/discovery/FOUNDER-DECISIONS-2026-12-04.md`, "Second decision packet (P2)"). Fail closed by default: never navigate with an index for a different commit or file. The user sees a lightweight, non-intrusive stale indication with a refresh action; no automatic reload; the reading position is not disturbed. A later exact-SHA historical navigation may be evaluated separately if its correctness is demonstrated. This confirms the design default ("refuse with `stale`").
+- **Item 2 (additional DOM source or permalink flow): not authorized.** The spike below shows the embedded data does not update on a soft navigation. The fail-closed default stands (P2-5 delegates the technical choice to engineering). No extension of the founder's Option A authorization was granted.
+
+### A2. Spike: `react-app.embeddedData` across hard load and soft navigation
+
+Status: Proposed (docs only; no code change implied by this text). Delegated by P2-5.
+
+Method and provenance: read-only navigation of public pages, Playwright with a fresh anonymous browser context (no login, no user profile), about 12 page loads, Chromium only, 2026-12-04, one machine. A document-wide MutationObserver, Navigation API listeners, `history.pushState` and `replaceState` wrappers and capture-phase listeners for turbo, soft-nav and popstate events were injected. No page HTML was saved. Everything below is hand-measured and OBSERVED on that run; it is not a CI result, and every variant not listed is NOT_VERIFIED. The session report is not committed.
+
+**Payload shape (corrects the brief).** The JSON is route-keyed. `payload.refInfo` and `payload.path` do not exist at the top level. Top-level keys: `payload`, `title`, `appPayload`, `meta`. On a blob page `payload` held `codeViewBlobRoute`, `codeViewLayoutRoute`, `codeViewFileTreeLayoutRoute`, `codeViewBlobLayoutRoute` and `codeViewBlobLayoutRoute.StyledBlob`.
+
+- `payload.codeViewLayoutRoute`: `path` and `refInfo = {name, listCacheKey, canEdit, currentOid}`.
+- `payload.codeViewBlobLayoutRoute`: `path` and `refInfo = {name, listCacheKey, canEdit, refType, currentOid, canEditOnDefaultBranch, fileExistsOnDefault}`.
+- `refType` observed: `branch`, `tag`, and `tree` for a SHA URL (then `name` is the full 40-hex SHA).
+- `listCacheKey` is not a commit identifier; do not use it.
+- Exactly one matching script node per document in the five routes checked.
+
+**Observations.**
+
+| Question | Result |
+|---|---|
+| Present and correct on hard load | OBSERVED yes, 5 pages (plus one more public repository): layout and blob routes agree on name, `currentOid` and path. A `facebook/react` URL redirects to `react/react`. |
+| Updated after a soft navigation (tree click) | OBSERVED NOT updated. After a click from `README.md` to `package.json` the URL and document title changed, but the node kept the same id and size and still reported `path = README.md`, the same `name` and the same `currentOid`. A marker on `window` survived, so there was no document reload. Back navigation (popstate) behaved the same. No MutationObserver record for the node in any soft navigation. |
+| Updated after a branch or tag switch | OBSERVED yes, through a FULL document load (new node, `turbo:load`, `pageshow`, marker lost), tested with a tag. A branch switch was not exercised separately (same picker): NOT_VERIFIED, inferred. |
+| Updated when a branch tip advances in a long-lived tab | NOT_VERIFIED (no way to move a tip in a read-only run). Inference only: the oid is a snapshot taken at document load. |
+| Signals on a soft navigation | Fired: GitHub-internal `soft-nav:*` events, `history.pushState`, Navigation API `navigate`, `currententrychange` and `navigatesuccess`, and `popstate` on back. Did not fire: any `turbo:*` event and any `react-app:*` event (listeners registered, never called). Only a hard load fires `turbo:load`, `pageshow` and the node's addition. `soft-nav:*` are undocumented internals. |
+| Cost on large files | Payload up to about 2.0 MB (about 90% is the rendered file body in `StyledBlob`); the needed `codeViewLayoutRoute` part is about 0.7 to 0.8 KB. `JSON.parse` took about 0.1 to 8 ms, about 6 to 8 ms for 2 MB. Indicative only. |
+
+Not studied (NOT_VERIFIED): non-Chromium browsers (the Navigation API is Chromium-first), logged-in and private-repository pages, other rollout variants (A/B), bfcache restore, and an unexplained truncated payload seen once.
+
+### A3. Decision (proposed for owner review): stateless re-read per intent, with a URL-consistency guard
+
+Keep re-reading the embedded payload at each lookup. Accept a hint only when its `path` and `refInfo.name` equal the path and ref derived from the CURRENT location (the final location after redirects, not a typed URL) and `currentOid` is a 40-hex SHA. Otherwise treat the hint as absent and use the non-hint path. Read `codeViewLayoutRoute` first and fall back to `codeViewBlobLayoutRoute`; require both oid and name. Key the guard off the URL-derived ref text, not `refType`. Do not add a MutationObserver, a Navigation API listener, turbo or soft-nav listeners, or timers. Do not retain the parsed payload (parse, pick the three fields, drop).
+
+Why: the signal that something is wrong is not a mutation; it is a mismatch between the payload and the location. A lookup-time check is stateless, adds no lifetime and is a pure function that fixture tests can cover.
+
+If the content-script reader of the hint (the pageHint code) trusts the payload without comparing `path` and `refInfo.name` to the URL, then after one in-app tree click it attributes the previous file's commit oid to the new file (observed above). Whether the shipped code does so is NOT_VERIFIED here and belongs to the code PR.
+
+### A4. Rejected alternatives
+
+- **MutationObserver on the script node:** no mutation occurs on a soft navigation, the only case where the payload is invalid. On a hard load the content script restarts anyway. It would add an idle observer lifetime and lazy-chunk bytes, and give false assurance.
+- **Navigation API plus turbo events:** `turbo:*` does not fire on a soft navigation; `soft-nav:*` are undocumented GitHub internals; Navigation API support outside Chromium is NOT_VERIFIED; it adds listeners and bytes, and the lookup-time validation covers the same cases.
+- **Hybrid (guard plus observer or navigation invalidation):** no scenario found where the extra signals add correctness beyond the guard; it adds lifecycle surface and bytes.
+
+### A5. Consequences and residual risks
+
+- **Same-URL commit change inside one document cannot be detected from this payload.** A changed commit arrives only with a new document (the content script and its held state restart). The hint means "ref state at document load", never "current tip", and freshness is never claimed from it. After a tip advance in a long-lived tab the oid is the load-time tip (NOT_VERIFIED how github.com's own displayed content behaves); the server-side H != T check of section 4 still returns `stale`.
+- The payload shape is private and may change (routes renamed, or an updating payload on soft navigation). The reader must fail closed to the non-hint path and be covered by a contract test on a captured fixture; a periodic live canary is outside this addendum.
+- Lazy chunk budget: the guard replaces comparison logic and is expected to be byte-neutral; the headroom was recorded as 8 B (4088 of 4096). Any overrun needs an ADR-0009 budget note. Bootstrap size and idle memory are unchanged. Parse cost is about 8 ms worst case per intent; read only when the guard needs it.
+- Test outline for the code PR: fixtures for branch, tag and SHA URL (`refType = tree`), a soft-navigation mismatch (README versus package.json), malformed JSON, a missing route, multiple nodes, and a regression test for the stale oid after a tree click. Live-site behaviour stays NOT_VERIFIED in CI and is an owner-run canary. Out of scope: tip-advance freshness, non-Chromium behaviour, private repositories.
