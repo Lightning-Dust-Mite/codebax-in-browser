@@ -158,6 +158,21 @@ describe("numeric caps: defaults that are not exported, pinned by behaviour", ()
   });
 });
 
+describe("numeric caps: the two compressed-size defaults are deliberately different (CIB-26 follow-up 2)", () => {
+  // The loader always passes its own cap, so the fetcher default (200,000,000) is reached only by a caller of `fetchSnapshotTar`
+  // that passes none (tests today). It is a looser backstop for the lower-level primitive, not a second production limit.
+  it("the loader's production cap is never looser than the fetcher's own default", () => {
+    expect(NOT_EXPORTED.DEFAULT_MAX_COMPRESSED).toBeLessThanOrEqual(NOT_EXPORTED.DEFAULT_FETCH_MAX_COMPRESSED);
+  });
+
+  it("through the loader a declared size between the two defaults is refused: the fetcher default does not apply", async () => {
+    const between = NOT_EXPORTED.DEFAULT_MAX_COMPRESSED + 1;
+    expect(between).toBeLessThan(NOT_EXPORTED.DEFAULT_FETCH_MAX_COMPRESSED);
+    const out = await loadSnapshot(id, { fetch: { fetchFn: declaring(between, new Uint8Array(8)) } });
+    expect(out).toEqual({ ok: false, reason: "too-large" });
+  });
+});
+
 describe("numeric caps: the recorded values in docs/engineering/SNAPSHOT-CAPS.md equal the code", () => {
   it("every capped constant has a row with the same value, and the doc has no row the code lacks", () => {
     expect(docValues()).toEqual(codeValues());
