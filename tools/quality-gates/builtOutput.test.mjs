@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -90,7 +99,7 @@ test("SPDX markers: an allowlisted licence passes; MPL-2.0, an unknown licence a
 });
 
 test("@license markers: allowlisted passes (also on the next comment line); none, unknown or MPL-2.0 fails", () => {
-  // Mutation: change `!tokens.some(allowed)` to `false` -> the no-id/unknown cases go green (red); drop the `blocked` clause -> the MIT+MPL case green (red).
+  // Mutation: change `!tokens.some(allowed)` to `false` -> the no-id/unknown cases go green (red); the MIT+MPL case fails because `MIT, MPL-2.0` does not parse and MPL-2.0 is not an allowlisted id (no separate blocked set exists).
   const f = (t) => checkText("a.js", t, ".js", ALLOW);
   assert.deepEqual(f("/** @license MIT */"), []);
   assert.deepEqual(f("/**\n * @license\n * Apache-2.0\n */ var a;"), []);
@@ -102,7 +111,9 @@ test("@license markers: allowlisted passes (also on the next comment line); none
 
 test("a marker with no closing and a long body is still found (window, not a regex that may miss)", () => {
   // Mutation: replace the window scan with a regex requiring `*/` within 300 chars -> this unterminated marker is missed (red).
-  assert.equal(checkText("a.js", `@license ${"x".repeat(2000)}`, ".js", ALLOW).length, 1);
+  // Allowlisted ids only: the result must come from the window rule, not from an unknown id.
+  const long = `/** @license ${"MIT AND ".repeat(80)}MIT */`;
+  assert.match(checkText("a.js", long, ".js", ALLOW)[0], /@license expression not terminated within 300 chars/);
 });
 
 test("markers are only checked in JS/CSS; .html and .json are not marker-scanned", () => {
@@ -217,8 +228,8 @@ test("a symlinked root and a symlinked directory are rejected, not followed", ()
   }
 });
 
-test("a FIFO (special file) is reported and never opened", (t) => {
-  // Mutation: delete the `!st.isFile()` branch -> the FIFO is opened (hangs or a different problem) (red). Skipped where mkfifo is unavailable (e.g. Windows).
+test("a FIFO (special file) is reported and never opened", { timeout: 20000 }, (t) => {
+  // Mutation: delete the `!st.isFile()` branch -> the FIFO is opened (the injected open spy throws, so the problem list differs: red, without a real blocking open). Skipped where mkfifo is unavailable (e.g. Windows).
   const dir = mkdtempSync(path.join(tmpdir(), "built-output-fifo-"));
   try {
     writeFileSync(path.join(dir, "a.js"), "1");
@@ -228,7 +239,14 @@ test("a FIFO (special file) is reported and never opened", (t) => {
       t.skip("mkfifo unavailable");
       return;
     }
-    assert.deepEqual(scanBuiltOutput(dir, ALLOW).problems, ["p.js: not a regular file"]);
+    const opened = [];
+    const open = (f, flags) => {
+      opened.push(path.basename(f));
+      if (path.basename(f) === "p.js") throw new Error("FIFO must not be opened"); // a real open would block forever
+      return openSync(f, flags);
+    };
+    assert.deepEqual(scanBuiltOutput(dir, ALLOW, LIMITS, { open }).problems, ["p.js: not a regular file"]);
+    assert.deepEqual(opened, ["a.js"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -252,4 +270,65 @@ test("problem order is deterministic (sorted) regardless of creation order", () 
   const r = scan(files, { ...ALLOW, packages: [ALLOW.packages[0]] });
   const names = r.problems.map((p) => p.split(":")[0]);
   assert.deepEqual(names, [...names].sort());
+});
+
+test("an id hidden past the window is not judged on the cut text: @license and SPDX fail closed", () => {
+  // Mutation: set `complete: true` / `complete: !(truncated && ...)` to always true -> the cut text `MIT AND MIT ...` passes (red).
+  const hidden = `/** @license ${"MIT AND ".repeat(37)}MIT AND GPL-3.0 */`;
+  assert.equal(checkText("a.js", hidden, ".js", ALLOW).length, 1);
+  assert.match(checkText("a.js", hidden, ".js", ALLOW)[0], /not terminated/);
+  const spdx = `// SPDX-License-Identifier: ${"MIT AND ".repeat(40)}GPL-3.0\n`;
+  assert.match(checkText("a.js", spdx, ".js", ALLOW)[0], /SPDX marker not terminated/);
+  // A marker near the end of the file with no terminator is complete (end of file ends it).
+  assert.deepEqual(checkText("a.js", "// @license MIT", ".js", ALLOW), []);
+  assert.deepEqual(checkText("a.js", "// SPDX-License-Identifier: MIT", ".js", ALLOW), []);
+  // A long block comment is fine when the expression line ends inside the window.
+  assert.deepEqual(checkText("a.js", `/** @license MIT\n * ${"text ".repeat(200)}\n */`, ".js", ALLOW), []);
+});
+
+test("a // inside a string before a block marker is not a line comment; MPL-2.0 markers fail", () => {
+  // Mutation: `lineComment = prefix.includes("//")` (old rule) -> the multi-line block after `'http://x'` is cut at its first line end and fails (red). Dropping the MPL-2.0 cases' REAL allowlist cannot turn them green: MPL-2.0 is simply not an allowlisted id.
+  const f = (t, a = ALLOW) => checkText("a.js", t, ".js", a);
+  assert.deepEqual(f("var u='http://x'; /** @license\n * MIT */"), []);
+  assert.equal(f("// @license\nMIT").length, 1);
+  assert.equal(f("/** @license MPL-2.0 */", REAL).length, 1);
+  assert.equal(f("// SPDX-License-Identifier: MPL-2.0\n", REAL).length, 1);
+});
+
+test("@license accepts `: ISC` and OR/AND between allowed ids; markers are checked in .mjs and .cjs", () => {
+  // Mutation: drop `:` from the decoration strip -> `: ISC` fails (red); remove ".mjs"/".cjs" from MARKER_EXTENSIONS -> that case red.
+  const f = (t, ext = ".js") => checkText(`a${ext}`, t, ext, REAL);
+  assert.deepEqual(f("/** @license: ISC */"), []);
+  assert.deepEqual(f("/** @license MIT OR Apache-2.0 */"), []);
+  assert.equal(f("/** @license GPL-3.0 */", ".mjs").length, 1);
+  assert.equal(f("/** @license GPL-3.0 */", ".cjs").length, 1);
+});
+
+test("duplicate allowlist names give one needle and one problem", () => {
+  // Mutation: remove the `new Set(...)` in buildTimeNeedles -> two needles, two problems (red).
+  const dup = { ...ALLOW, packages: [ALLOW.packages[0], { ...ALLOW.packages[0], version: "9.9.9" }] };
+  assert.deepEqual(buildTimeNeedles(dup), ["lightningcss"]);
+  assert.equal(checkText("a.js", "lightningcss", ".js", dup).length, 1);
+});
+
+test("an unreadable file is reported (injected open failure); entry order is sorted even if readdir is not", () => {
+  // Mutation: drop the try/catch around open -> the scan throws (red); drop `.sort()` in the walk -> reversed order (red).
+  const dir = mkdtempSync(path.join(tmpdir(), "built-output-ops-"));
+  try {
+    for (const n of ["a", "b", "c"]) writeFileSync(path.join(dir, `${n}.js`), "lightningcss");
+    const failing = scanBuiltOutput(dir, ALLOW, LIMITS, {
+      open: () => {
+        throw new Error("EACCES");
+      },
+    });
+    assert.deepEqual(failing.problems.slice(0, 3), ["a.js: not readable", "b.js: not readable", "c.js: not readable"]);
+    const reversed = (d) => readdirSync(d).sort().reverse();
+    const r = scanBuiltOutput(dir, ALLOW, LIMITS, { readdir: reversed });
+    assert.deepEqual(
+      r.problems.map((p) => p.split(":")[0]),
+      ["a.js", "b.js", "c.js"],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
