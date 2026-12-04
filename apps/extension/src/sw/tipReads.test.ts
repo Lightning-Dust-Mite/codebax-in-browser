@@ -261,6 +261,31 @@ describe("coalescedApi", () => {
     expect(other.heads()).toBe(1);
   });
 
+  it("does not share a read between the same NAME with different repository ids (rename and name reuse)", async () => {
+    const c = createTipCoalescer();
+    const before = fake(42);
+    const reused = fake(43); // the name "o/r" now belongs to another repository
+    const a = coalescedApi(before.api, c, c.arrive());
+    const b = coalescedApi(reused.api, c, c.arrive());
+    await Promise.all([a.repoId("o", "r"), b.repoId("o", "r")]);
+    await Promise.all([a.matchingHeads("o", "r", "main"), b.matchingHeads("o", "r", "main")]);
+    expect(before.heads()).toBe(1);
+    expect(reused.heads()).toBe(1); // keyed by the name alone, b would have taken a's read and this would be 0
+  });
+
+  it("shares a read between two different names of the same repository id", async () => {
+    const c = createTipCoalescer();
+    const f = fake(42);
+    const a = coalescedApi(f.api, c, c.arrive());
+    const b = coalescedApi(f.api, c, c.arrive());
+    await Promise.all([a.repoId("old-owner", "old-name"), b.repoId("new-owner", "new-name")]);
+    await Promise.all([
+      a.matchingHeads("old-owner", "old-name", "main"),
+      b.matchingHeads("new-owner", "new-name", "main"),
+    ]);
+    expect(f.heads()).toBe(1); // keyed by the name, this would be 2
+  });
+
   it("keys on the exact prefix and learns the id from pin; with no known id the read passes through untouched", async () => {
     const c = createTipCoalescer();
     const f = fake(42);
