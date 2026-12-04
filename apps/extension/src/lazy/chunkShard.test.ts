@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
-import { indexedReply, sampleShard } from "../../tests/shard-fixtures";
+import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
 import { createChunk } from "./chunk";
 import type { CaretResolver } from "./domHit";
@@ -17,7 +17,7 @@ function setup(reply: () => unknown) {
   const port: RuntimePort & { sendMessage: ReturnType<typeof vi.fn> } = {
     sendMessage: vi.fn(() => Promise.resolve(reply())),
   };
-  const client = createShardClient((href) => requestShard(port, href));
+  const client = createShardClient((href) => requestShard(port, href, { sha: REPLY_SHA, path: "a.py" }));
   return { chunk: createChunk({ root: d, resolver, client, getHref: () => HREF }), port, client };
 }
 

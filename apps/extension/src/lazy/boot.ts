@@ -9,6 +9,7 @@ import { watchRoute } from "../routeWatch";
 import { type Chunk, createChunk } from "./chunk";
 import type { CaretResolver } from "./domHit";
 import { createShardClient } from "./lookup";
+import { readPageHint } from "./pageHint";
 import { type RuntimePort, requestShard } from "./transport";
 
 declare const chrome: { runtime: { sendMessage(message: unknown): Promise<unknown> } };
@@ -24,7 +25,7 @@ const browserResolver: CaretResolver = {
 const runtimePort: RuntimePort = { sendMessage: (message) => chrome.runtime.sendMessage(message) };
 
 export function bootChunk(): Chunk {
-  const client = createShardClient((href) => requestShard(runtimePort, href));
+  const client = createShardClient((href) => requestShard(runtimePort, href, readPageHint(document, href)));
   let trigger: IntentTrigger | null = null;
   let first = true;
   const nav = (window as unknown as { navigation?: Parameters<typeof watchRoute>[0] }).navigation;
