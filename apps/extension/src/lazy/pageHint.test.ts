@@ -85,6 +85,25 @@ describe("readPageHint", () => {
     expect(readPageHint(root(text), BRANCH)).toBeNull();
   });
 
+  it("a missing or non-string refInfo.name is no hint, even on a branch literally named like its rendering", () => {
+    for (const [branch, name] of [
+      ["undefined", undefined],
+      ["null", null],
+      ["7", 7],
+      ["true", true],
+    ] as const) {
+      const href = `https://github.com/o/r/blob/${branch}/src/a.py`;
+      expect(readPageHint(root(embedded(SHA, name, "src/a.py")), href)).toBeNull();
+    }
+    // the same pages with a real string name are fine
+    expect(
+      readPageHint(root(embedded(SHA, "undefined", "src/a.py")), "https://github.com/o/r/blob/undefined/src/a.py"),
+    ).toEqual({
+      sha: SHA,
+      path: "src/a.py",
+    });
+  });
+
   it("a hint that disagrees with the URL route is no hint", () => {
     // branch route: name + path must be the URL's ref-and-path
     expect(readPageHint(root(embedded(SHA, "other", "src/a.py")), BRANCH)).toBeNull();

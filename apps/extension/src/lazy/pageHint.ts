@@ -41,7 +41,8 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     const info = payload?.refInfo;
     const oid = info?.currentOid;
     const path = payload?.path;
-    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string") return null;
+    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string" || typeof info?.name !== "string")
+      return null;
     // Self-consistency with the URL: the page must display the file the URL names, at the commit the URL names (SHA route) or on the
     // branch the URL names (branch route). A SHA-named branch is a SHA route here too: the SW verifies the claim.
     if (
