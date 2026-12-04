@@ -176,6 +176,18 @@ jobs:
                 echo "|---|---|---|---|---|"
                 jq -r '.egress.probes[] | "| " + .id + " | " + .directive + " | " + (.serverHits|tostring) + " | " + (.cspSignalCount|tostring) + " | " + .verdict + " |"' "$OUT_DIR/report.json"
                 echo
+                echo "Same 127.0.0.1 fetch from the service worker and the offscreen document (expected blocked):"
+                echo
+                echo "| context | server hits | rejected | CSP signals | verdict inputs |"
+                echo "|---|---|---|---|---|"
+                jq -r '.egress.contexts[]? | "| " + .context + " (" + .id + ") | " + (.serverHits|tostring) + " | " + (.rejected|tostring) + " | " + (.cspSignalCount|tostring) + " | " + .outcome + " |"' "$OUT_DIR/report.json"
+                echo
+                echo "Allowlisted GitHub hosts (residual: PERMITTED by the policy; failed here only by the resolver rule; real fetch NOT_VERIFIED):"
+                echo
+                echo "| context | host | loadingFailed | CSP signals | verdict |"
+                echo "|---|---|---|---|---|"
+                jq -r '.egress.allowlistedResidual.results[]? | "| " + .context + " | " + .host + " | " + (.loadingFailedErrorText // "none") + " | " + (.cspSignalCount|tostring) + " | " + .verdict + " |"' "$OUT_DIR/report.json"
+                echo
               fi
               echo "Hosted numbers are informational only: not acceptance evidence for the 30 MiB budget or Mac performance."
             } >> "$GITHUB_STEP_SUMMARY"
