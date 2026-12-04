@@ -22,6 +22,10 @@ on:
       - "apps/extension/scripts/pyBuildChecks.ts"
       - "apps/extension/src/gates/py-engine-state.ts"
       - "apps/extension/src/indexer/py/pyWorkerFiles.ts"
+      - "apps/extension/src/indexer/py/**"
+      - "apps/extension/entrypoints/**"
+      - "apps/extension/src/analyzer/**"
+      - "tools/chrome-e2e/**"
   workflow_dispatch:
 
 permissions:
@@ -427,3 +431,171 @@ jobs:
         env:
           SMOKE_RC: ${{ steps.smoke.outputs.rc }}
         run: test "$SMOKE_RC" = "0"
+
+  # Real-Chrome verification of the Python worker (CIB-29 PR I2), in a fresh VM, with the CI-built engine. It builds the extension exactly as
+  # engine-build-gate does (engine required, sha256 equal to the lock and to this run's build job), loads it into the pinned Chrome for Testing
+  # (tools/chrome-e2e/chrome-for-testing.json), headed under Xvfb, and the chrome-e2e harness sends Python through the production client into
+  # the real offscreen document and the real worker. The shipped routing switch stays off: nothing here enables Python in the extension.
+  # Same security properties as chrome-e2e.yml: contents: read, no secrets, no persisted credentials, pinned actions, frozen lockfile with
+  # install scripts off. The downloaded engine is untrusted DATA: it is copied, hashed and loaded by the browser the harness starts, whose only
+  # reachable address is the local fixture server (every other name fails to resolve and any request to one fails the run).
+  # On pull_request this job tests the MERGE commit (the default checkout, like engine-build-gate); the exact-head evidence is the
+  # workflow_dispatch run on the branch, where github.sha is the head. The path filter above re-runs this workflow for harness, worker and
+  # entrypoint changes only: a change elsewhere in the extension does not re-run it. Evidence: docs/engineering/HOSTED-CHROME-E2E.md.
+  chrome-e2e-python:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Evidence directory
+        run: echo "OUT_DIR=$RUNNER_TEMP/chrome-e2e-python-out" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.20.0"
+
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+        with:
+          version: 12.25.1
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Harness unit tests (decoder, classifiers, Python expectations)
+        run: node --test tools/chrome-e2e/*.test.mjs
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pyright-overlay-build
+          path: ${{ runner.temp }}/overlay
+
+      - name: Build the extension with the CI-built engine (engine required)
+        env:
+          CODEBAX_REQUIRE_PY_ENGINE: "1"
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          test "$(git rev-parse HEAD)" = "$BUILD_HEAD"
+          engine_dir="$RUNNER_TEMP/overlay/a/bundle/dist/codebax"
+          test -f "$engine_dir/codebaxEngine.js" && test -f "$engine_dir/typeshed-stdlib.js"
+          pnpm --filter @codebax/extension exec wxt prepare
+          set +e
+          CODEBAX_PY_ENGINE_DIR="$engine_dir" pnpm --filter @codebax/extension build 2>&1 | tee "$OUT_DIR/engine-build.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          test "$rc" -eq 0
+          grep -F 'py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)' "$OUT_DIR/engine-build.log"
+          if grep -E 'NOT_INCLUDED|content NOT_VERIFIED|py engine: FAIL' "$OUT_DIR/engine-build.log"; then
+            echo "::error::the engine build log holds a NOT_INCLUDED, NOT_VERIFIED or FAIL line"
+            exit 1
+          fi
+          out=apps/extension/.output/chrome-mv3
+          test "$(sha256sum "$out/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
+          test "$(sha256sum "$out/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "$STDLIB_SHA256"
+          test -f "$out/pyWorker.js" && test -f "$out/offscreen.html"
+
+      - name: Record provenance
+        env:
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg sha "$GITHUB_SHA" --arg prHead "$PR_HEAD" --arg buildHead "$BUILD_HEAD" --arg checkoutHead "$(git rev-parse HEAD)" \
+            --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg repo "$GITHUB_REPOSITORY" --arg runner "$(uname -srm)" --arg image "${ImageOS:-}-${ImageVersion:-}" \
+            --arg engine "$ENGINE_SHA256" --arg stdlib "$STDLIB_SHA256" --arg ext "$(git rev-parse HEAD:apps/extension)" \
+            '{githubSha:$sha, pullRequestHead:$prHead, buildJobHead:$buildHead, checkoutHead:$checkoutHead, event:$event, ref:$ref, runId:$run,
+              runAttempt:$attempt, repository:$repo, runner:$runner, runnerImage:$image, engineSha256:$engine, stdlibSha256:$stdlib,
+              extensionGitTree:$ext,
+              note:"githubSha is the merge commit on pull_request events and the branch head on workflow_dispatch; checkoutHead is what was tested."}' \
+            > "$OUT_DIR/provenance.json"
+          cat "$OUT_DIR/provenance.json"
+
+      - name: Bundle the service-worker harness (same pinned vite as WXT)
+        run: node tools/chrome-e2e/bundle.mjs "$RUNNER_TEMP/sw-harness/sw-harness.js"
+
+      - name: Fetch pinned Chrome for Testing and verify its checksum
+        run: |
+          set -euo pipefail
+          cfg=tools/chrome-e2e/chrome-for-testing.json
+          url="$(jq -r .url "$cfg")"; sha="$(jq -r .sha256 "$cfg")"; ver="$(jq -r .version "$cfg")"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/chrome.zip" "$url"
+          echo "$sha  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/cft" && unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP/cft"
+          bin="$RUNNER_TEMP/cft/chrome-linux64/chrome"
+          "$bin" --version | tee "$OUT_DIR/chrome-version.txt"
+          grep -q "$ver" "$OUT_DIR/chrome-version.txt"
+          echo "CHROME_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Allow Chrome's user-namespace sandbox, or record that it is off
+        run: |
+          if sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; then
+            echo "sandbox: on (AppArmor userns restriction lifted for this ephemeral VM)"
+          else
+            echo "::warning::could not lift the userns restriction; Chrome would run with --no-sandbox, which fails the run"
+            echo "CHROME_NO_SANDBOX=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check Xvfb
+        run: command -v xvfb-run || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; }
+
+      - name: Real Chrome verification of the Python worker (headed, under Xvfb)
+        env:
+          PY_VERIFY: "1"
+          EXT_DIR: apps/extension/.output/chrome-mv3
+          SW_BUNDLE: ${{ runner.temp }}/sw-harness/sw-harness.js
+          PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-python-out/provenance.json
+        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Hosted real-Chrome Python verification (observed behaviour, no Python support claim)"
+            if [ -f "$OUT_DIR/report.json" ]; then
+              jq -r '"Verdict: **" + .verdict + "**  (" + (.assertions|length|tostring) + " assertions)  |  Chrome: " + (.chrome.product // "unknown")' "$OUT_DIR/report.json"
+              echo
+              echo "| assertion | result |"
+              echo "|---|---|"
+              jq -r '.assertions[] | select(.id | startswith("python-")) | "| `" + .id + "` | " + .result + " |"' "$OUT_DIR/report.json"
+              echo
+              echo "Failed anywhere in the run: $(jq -r '.failedAssertions | if length == 0 then "none" else join(", ") end' "$OUT_DIR/report.json")"
+            else
+              echo "No report.json was written."
+            fi
+            if [ -f "$OUT_DIR/python-evidence.json" ]; then
+              echo
+              echo "Not asserted (NOT_VERIFIED, REPORTED, NOT_RUN):"
+              jq -r '.states | to_entries[] | "- `" + .key + "`: **" + .value.status + "**"' "$OUT_DIR/python-evidence.json"
+              echo
+              jq -r '"Cancel with the worker held inside the job: client outcome **" + (.cancelPaused.cancel.outcome // "n/a") + "**, ack " + ((.cancelPaused.cancel.ackMs // null) | tostring) + " ms (budget 250), worker detached " + ((.cancelPaused.workerDetachedAfterCancelMs // null) | tostring) + " ms after the cancel (budget 30000), harness resumed the debugger: " + ((.cancelPaused.harnessResumedDebuggerBeforeTermination // null) | tostring)' "$OUT_DIR/python-evidence.json"
+              jq -r '"Worker isolation observed: " + (.workerIsolation | tostring)' "$OUT_DIR/python-evidence.json"
+              jq -r '"Worker heap (post-GC used bytes) after analyses 1, 2, 3: " + ([.workerHeap.samples[].usedBytes] | tostring) + "; fresh worker after cancel: " + ((.workerHeap.respawnedWorker.usedBytes // null) | tostring)' "$OUT_DIR/python-evidence.json"
+            fi
+            echo
+            echo "Hosted Linux numbers are informational only: not acceptance evidence for the 30 MiB budget, Mac performance, or Python support."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence (retained 7 days)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-e2e-python-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/chrome-e2e-python-out
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
