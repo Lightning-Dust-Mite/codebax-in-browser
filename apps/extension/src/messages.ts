@@ -1,6 +1,8 @@
-// Content-script to service-worker messages (threat model T2). The content script sends ONLY the page href; the service worker
-// parses it, resolves the commit itself and builds the snapshot key itself. A request that carries a key, a SHA or any
-// other field is rejected, so a compromised page cannot choose which snapshot is answered. Pure and dependency-light.
+// Content-script to service-worker messages (threat model T2). The content script sends the page href and, for the shard query, ONE
+// optional hint: the commit SHA the page itself displays (`observed`). The service worker parses the href, resolves the commit itself
+// and builds the snapshot key itself. A request that carries a key, an analyzer, a path or any other field is rejected, so a
+// compromised page cannot choose which snapshot is answered. The hint is untrusted and can only make the worker REFUSE: it never
+// selects the commit (CIB-25). Pure and dependency-light.
 
 import { type BlobRoute, parseGithubUrl } from "./route";
 
@@ -9,41 +11,65 @@ export type ParsedRequest = { request: DefShardRequest; route: BlobRoute };
 
 const MAX_HREF = 2048;
 
-function parseHrefRequest(x: unknown, wanted: string): { href: string; route: BlobRoute } | null {
+/** A full lower-case commit SHA, matched exactly: no case folding, no trimming, no abbreviation. */
+const SHA40 = /^[0-9a-f]{40}$/;
+
+type ParsedHref = { href: string; route: BlobRoute; observed?: string };
+
+/**
+ * The key set is exact: `{kind, href}`, or `{kind, href, observed}` only when `allowObserved` (the shard query). `observed` must be a
+ * full lower-case SHA; a present but malformed `observed` makes the whole request unparseable, it is never treated as absent.
+ */
+function parseHrefRequest(x: unknown, wanted: string, allowObserved: boolean): ParsedHref | null {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
   const keys = Object.keys(x);
-  if (keys.length !== 2 || !keys.includes("kind") || !keys.includes("href")) return null;
-  const { kind, href } = x as Record<string, unknown>;
+  const hasObserved = allowObserved && keys.includes("observed");
+  if (keys.length !== (hasObserved ? 3 : 2) || !keys.includes("kind") || !keys.includes("href")) return null;
+  const { kind, href, observed } = x as Record<string, unknown>;
   if (kind !== wanted || typeof href !== "string" || href.length > MAX_HREF) return null;
+  if (hasObserved && (typeof observed !== "string" || !SHA40.test(observed))) return null;
   const route = parseGithubUrl(href);
-  return route === null ? null : { href, route };
+  if (route === null) return null;
+  return hasObserved ? { href, route, observed: observed as string } : { href, route };
 }
 
 /** Accept exactly `{kind: "defShard", href}` where `href` is a supported GitHub blob URL; anything else is null. */
 export function parseRequest(x: unknown): ParsedRequest | null {
-  const parsed = parseHrefRequest(x, "defShard");
+  const parsed = parseHrefRequest(x, "defShard", false);
   return parsed === null ? null : { request: { kind: "defShard", href: parsed.href }, route: parsed.route };
 }
 
 // ---- Store-only shard query (CIB-27 S1) ------------------------------------------------------------------------------
 //
-// `{kind: "shard", href}` asks the service worker for the definition shard of the page's own file. It is answered from the shard
-// store ONLY: it never downloads, never analyses and never starts the offscreen document (an unindexed snapshot is `unindexed`; indexing
-// stays the `defShard` request's job). It resolves the commit at most once per request. The request carries only the href, like
-// `defShard`: no key, SHA, analyzer or path, so the page cannot choose which snapshot or which shard is answered.
+// `{kind: "shard", href, observed?}` asks the service worker for the definition shard of the page's own file. It is answered from the
+// shard store ONLY: it never downloads, never analyses and never starts the offscreen document (an unindexed snapshot is `unindexed`;
+// indexing stays the `defShard` request's job). It resolves the commit at most once per request. The request carries the href and the
+// optional `observed` hint: no key, analyzer or path, so the page cannot choose which snapshot or which shard is answered.
+//
+// `observed` is the full lower-case commit SHA the page displays, read by the content script from the page (untrusted, forgeable by
+// the page). It can only make the service worker refuse: an answer requires `observed` to equal the commit the service worker itself
+// resolved from the repository API (never a remembered or cached tip), so a stale or forged hint yields `stale`, never another commit.
+// A request without the hint is `identity-unverifiable`. A hint that is present but not exactly 40 lower-case hex characters is a
+// parse failure (`bad-href`), not a missing hint.
 //
 // Reply, one of:
-//   { ok: true, status: "indexed", path, size, data }  the shard of `path` (the file in the href) from a COMPLETE snapshot of the
-//                                                        commit the service worker resolved. `data` is the shard's `size` bytes as
-//                                                        standard base64 (Chromium JSON-serialises extension messages, so a
-//                                                        Uint8Array cannot travel). Decode with `decodeShardData`; the bytes are a
-//                                                        defShard.ts shard and must still go through `decodeShard(bytes, path)`.
+//   { ok: true, status: "indexed", sha, path, size, data }  the shard of `path` (the file in the href) from a COMPLETE snapshot of the
+//                                                        commit `sha`, which equals the request's `observed`. The client accepts it
+//                                                        only if `sha` equals the SHA it displayed and `path` equals the path it
+//                                                        displayed exactly. `data` is the shard's `size` bytes as standard base64
+//                                                        (Chromium JSON-serialises extension messages, so a Uint8Array cannot
+//                                                        travel). Decode with `decodeShardData`; the bytes are a defShard.ts shard and
+//                                                        must still go through `decodeShard(bytes, path)`.
 //   { ok: true, status: "unindexed" }                  no complete snapshot for this commit and analyzer, or none holds this
 //                                                        file. Not an error: the caller may ask for indexing (`defShard`) if the user
 //                                                        did.
 //   { ok: false, reason }                              a typed refusal; never a URL, path or free text.
-//     "bad-href"              the request is not exactly `{kind: "shard", href}` for a supported GitHub blob URL
+//     "bad-href"              the request is not `{kind: "shard", href}` or `{kind: "shard", href, observed}` with a supported GitHub blob
+//                             URL and, when present, a 40 lower-case hex `observed`
 //     "forbidden"             the sender is not this extension's top-frame content script on the page the href names
+//     "identity-unverifiable" the request carries no `observed` hint, so the answer cannot be tied to the displayed commit
+//     "stale"                 the displayed commit differs from the commit the service worker resolved (the page is out of date, or
+//                             the hint is wrong); a client maps it to "page out of date, reload to navigate" and does not retry per click
 //     "unsupported-language"  the file is not TypeScript/JavaScript (Python while PYTHON_ANALYSIS_ENABLED is false)
 //     "too-large"             the stored shard exceeds MAX_SHARD_BYTES and is not sent
 //     "rate-limited"          the repository API refused the commit resolution; retry later, not per click
@@ -57,19 +83,21 @@ export const MAX_SHARD_BYTES = 2 * 1024 * 1024;
 /** Longest `data` a reply may carry: the base64 length of MAX_SHARD_BYTES (checked before any decoding). */
 const MAX_SHARD_DATA_CHARS = 4 * Math.ceil(MAX_SHARD_BYTES / 3);
 
-export type ShardRequest = { kind: "shard"; href: string };
+export type ShardRequest = { kind: "shard"; href: string; observed?: string };
 export type ParsedShardRequest = { request: ShardRequest; route: BlobRoute };
 
 export type ShardQueryFailure =
   | "bad-href"
   | "forbidden"
+  | "identity-unverifiable"
+  | "stale"
   | "unsupported-language"
   | "too-large"
   | "rate-limited"
   | "too-many-requests"
   | "unavailable";
 export type ShardReply =
-  | { ok: true; status: "indexed"; path: string; size: number; data: string }
+  | { ok: true; status: "indexed"; sha: string; path: string; size: number; data: string }
   | { ok: true; status: "unindexed" }
   | { ok: false; reason: ShardQueryFailure };
 
@@ -78,15 +106,25 @@ export function isShardQuery(x: unknown): boolean {
   return typeof x === "object" && x !== null && !Array.isArray(x) && (x as { kind?: unknown }).kind === "shard";
 }
 
-/** Accept exactly `{kind: "shard", href}` where `href` is a supported GitHub blob URL; anything else is null. */
+/**
+ * Accept exactly `{kind: "shard", href}` or `{kind: "shard", href, observed}` where `href` is a supported GitHub blob URL and
+ * `observed` is a 40 lower-case hex SHA; anything else is null.
+ */
 export function parseShardRequest(x: unknown): ParsedShardRequest | null {
-  const parsed = parseHrefRequest(x, "shard");
-  return parsed === null ? null : { request: { kind: "shard", href: parsed.href }, route: parsed.route };
+  const parsed = parseHrefRequest(x, "shard", true);
+  if (parsed === null) return null;
+  const request: ShardRequest =
+    parsed.observed === undefined
+      ? { kind: "shard", href: parsed.href }
+      : { kind: "shard", href: parsed.href, observed: parsed.observed };
+  return { request, route: parsed.route };
 }
 
 const FAILURES: readonly string[] = [
   "bad-href",
   "forbidden",
+  "identity-unverifiable",
+  "stale",
   "unsupported-language",
   "too-large",
   "rate-limited",
@@ -108,7 +146,9 @@ export function parseShardReply(x: unknown): ShardReply | null {
   if (o.status === "unindexed") return only("ok", "status") ? { ok: true, status: "unindexed" } : null;
   if (
     o.status === "indexed" &&
-    only("ok", "status", "path", "size", "data") &&
+    only("ok", "status", "sha", "path", "size", "data") &&
+    typeof o.sha === "string" &&
+    SHA40.test(o.sha) &&
     typeof o.path === "string" &&
     o.path !== "" &&
     typeof o.size === "number" &&
@@ -118,7 +158,7 @@ export function parseShardReply(x: unknown): ShardReply | null {
     typeof o.data === "string" &&
     o.data.length <= MAX_SHARD_DATA_CHARS
   )
-    return { ok: true, status: "indexed", path: o.path, size: o.size, data: o.data };
+    return { ok: true, status: "indexed", sha: o.sha, path: o.path, size: o.size, data: o.data };
   return null;
 }
 

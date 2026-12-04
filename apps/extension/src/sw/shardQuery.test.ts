@@ -112,6 +112,7 @@ describe("handleShardQuery: answers", () => {
     const reply = await handleShardQuery(deps(), msg(), sender());
     const parsed = parseShardReply(reply);
     if (parsed === null || !parsed.ok || parsed.status !== "indexed") throw new Error(JSON.stringify(reply));
+    expect(parsed.sha).toBe(SHA_A); // the commit the worker answered for is echoed
     expect(parsed.path).toBe("src/x.ts");
     expect(parsed.size).toBe(mine.byteLength);
     expect(Array.from(decodeShardData(parsed) ?? [])).toEqual(Array.from(mine));
