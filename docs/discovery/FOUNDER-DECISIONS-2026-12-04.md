@@ -52,3 +52,87 @@ Result vocabulary as in the other packets: PASS, FAIL, BLOCKED, NOT_RUN, DEFERRE
 - **OPEN founder items (not decided):** (1) navigation on stale branch pages (H != T): default refuse with `stale`, confirmation or alternative open. (2) Conditional on the PR 6 real-Chrome spike: if the embedded data is stale after soft navigation, accept fail-closed (default) or authorize an additional DOM source or permalink flow.
 - **Design:** `docs/discovery/adr/0013-displayed-snapshot-identity.md` (PROPOSED). Nothing is implemented; all behaviour is NOT_VERIFIED.
 - **Who may change it:** founder only.
+
+---
+
+## Second decision packet (P2)
+
+Durable record of the founder's second packet of 2026-12-04. To avoid a clash with the existing entries D1 to D7 above (which are other decisions), the items of this packet are numbered **P2-1 to P2-9**. The existing entries are unchanged.
+
+- **Source:** the founder's message in the coordinating session on 2026-12-04, an interactive instruction relayed to the author agents by the campaign coordinator. The message itself is not stored in the repository; this file is the durable record, and the quoted sentences below are the key wording as relayed. Where a row says "paraphrase" the wording is the author's summary of the relayed text.
+- **Status vocabulary:** as above (PASS, FAIL, BLOCKED, NOT_RUN, DEFERRED, WAIVED, NOT_VERIFIED). Nothing in this packet changes a result; no item here marks any criterion PASS.
+- **Who may change it:** the founder only, unless an item says an engineering team decides.
+
+### Mapping: P2 item, packet label, Jira
+
+The founder's packet used its own labels D1 to D9. They collide with the D1 to D7 of this file, so this file uses P2-n. Jira tickets CIB-77 to CIB-80 refer to the packet labels D3 to D6.
+
+| P2 item | Packet label | Subject | Jira |
+|---|---|---|---|
+| P2-1 | D1 | Conditional ASK design for the merge gate | CIB-76 (the ADR-0014 work) |
+| P2-2 | D2 | Manual authorization validation | CIB-76 follow-up |
+| P2-3 | D3 | Runtime messaging (narrow architecture; `lintChunk` host authorization) | CIB-77 |
+| P2-4 | D4 | Stale page behaviour | CIB-78 |
+| P2-5 | D5 | Soft navigation | CIB-79 |
+| P2-6 | D6 | Source text retention | CIB-80 |
+| P2-7 | D7 | Shared configuration coordination | none (coordination) |
+| P2-8 | D8 | Product development continues | none (campaign) |
+| P2-9 | D9 | Jira reconciliation | none (campaign) |
+
+The order of the four tickets against D3 to D6 follows the dispatch (CIB-77 to CIB-80 in ascending order); the coordinator confirms the pairing in Jira. The Jira links for P2-1, P2-2, P2-7, P2-8 and P2-9 are the author's best placement, not stated by the founder.
+
+### P2-1 (packet D1). Conditional ASK design for the merge gate
+
+- **Decision:** APPROVED as a design decision. It is NOT approval to deploy to production, and validation and shared-configuration review come first.
+- **Cases:** Case A, routine and eligible: the native classifier decides. Case B, sensitive and eligible: a genuine native ASK. Case C, mandatory engineering conditions unsatisfied (red CI, missing or stale independent review, incorrect head SHA, missing mandatory evidence, invalid gate results, operations that cannot be bound): DENY.
+- **Key wording (relayed):** case C is a DENY and "never a human-overridable approval"; the hook never returns allow.
+- **Not decided here:** deployment, the exact shared configuration, and every interactive behaviour (NOT_VERIFIED, see ADR-0014 section 13).
+- **Where recorded:** `docs/discovery/adr/0014-human-authorization-workflow.md` section 13 (13.6).
+
+### P2-2 (packet D2). Manual authorization validation
+
+- **Decision:** automate first; then run ONE consolidated, concise manual session using harmless, isolated operations.
+- **Priorities (in the founder's order of emphasis):** mobile and Remote Control delivery; subagent authorization; single-operation approval; rejection; exact-head binding; automatic continuation after approval.
+- **Status:** NOT_RUN. The procedure is ADR-0014 section 13.5 (M1 to M6 essential, M7 optional) and section 9.
+
+### P2-3 (packet D3). Runtime messaging
+
+- **Decision:** the narrow runtime-messaging architecture remains valid and is not to be re-asked.
+- **The `lintChunk` edit** remains an outstanding host-authorization issue. Respect the denial; no workaround. Keep the integration task open with the shared-configuration owner.
+- **Containment:** keep the temporary containment (#181) until the integration, negative controls, security review and real-browser verification are all complete.
+- **Status:** BLOCKED on the host authorization of the `lintChunk` edit; the integration is NOT_VERIFIED.
+
+### P2-4 (packet D4). Stale page behaviour
+
+- **Decision:** fail closed by default. The extension never navigates with an index for a different commit or a different file. A stale page gets a lightweight, non-intrusive stale indication with a refresh action. No automatic reload, and the reading position is not disturbed.
+- **Future option:** a later exact-SHA historical navigation may be evaluated separately, if its correctness is demonstrated.
+- **Effect on the open items of ADR-0013:** this RESOLVES open founder item 1 of ADR-0013 section 10 (navigation on stale branch pages, H != T): refuse with `stale`. Item 2 (an additional DOM source or permalink flow) is not authorized by this packet; fail-closed stays (see the ADR-0013 addendum of 2026-12-04). The D7 row above is not edited; this entry supersedes its "OPEN founder items" line by reference.
+
+### P2-5 (packet D5). Soft navigation
+
+- **Decision:** the technical choice is delegated to the engineering team, using measured spike evidence.
+- **Must preserve:** SPA navigation correctness, same-URL commit-change detection, stale-response rejection, and resource lifecycle.
+- **Must document:** the selected approach and the rejected alternatives. Ask the founder only for a genuinely material product trade-off.
+- **Outcome so far:** the spike and the selection are recorded in the ADR-0013 addendum of 2026-12-04 (PROPOSED there; observed facts are from one anonymous Chromium run).
+
+### P2-6 (packet D6). Source text retention
+
+- **Decision:** data minimisation is the default. Do not persist raw source-line text for convenience. Persist only the semantic index, snapshot identity, symbol metadata and navigation locations.
+- **Allowed:** bounded temporary source material for indexing, with an explicit lifecycle, cleanup, quota and privacy guarantees. Prefer on-demand retrieval for previews and hover.
+- **Future:** any persistent source-text feature needs explicit justification, a documented retention policy, deletion controls and a separate approval.
+- **Effect:** this RESOLVES the open line-context retention item of ADR-0012 section 8 (store the line text or not): do not store it.
+- **Policy text:** `docs/engineering/DATA-RETENTION.md`, which also records an open compliance item about CBXH hover strings.
+
+### P2-7 (packet D7). Shared configuration coordination
+
+- **Decision:** continue coordinating with the shared-configuration owner; verify ownership and receipt independently. The founder is not the messenger. Keep CIB product work separate from the shared authorization infrastructure.
+
+### P2-8 (packet D8). Product development
+
+- **Decision:** continue the whole CIB roadmap: MVP 0.0, 1.0, 1.1, mobile feasibility and candidate 1.2, 2.0, 2.1 and 3.0. Managed cloud SaaS remains parked.
+- **Preserve:** correctness, latency, memory, bundle size, security, privacy, maintainability, accessibility and quality.
+
+### P2-9 (packet D9). Jira reconciliation
+
+- **Decision:** audit Jira against the implementation and the evidence. Do not close a ticket because a PR merged. Distinguish implementation complete, integration complete, verification complete, blocked and release-ready. Report by capability and by release criteria.
+- **`READY_FOR_RELEASE` stays false.**
