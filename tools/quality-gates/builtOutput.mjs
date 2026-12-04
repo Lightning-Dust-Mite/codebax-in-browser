@@ -32,47 +32,49 @@ export function buildTimeNeedles(allow) {
   return [...new Set(names.map((p) => p.name))].sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
 }
 
-/** Licence ids admitted only through a scoped package exception: a marker naming one of them is never acceptable. */
-function blockedLicences(allow) {
-  return new Set((allow?.packages ?? []).map((p) => p?.licence).filter((l) => typeof l === "string" && l !== ""));
-}
-
-/** Text after each occurrence of `needle` (lower-case search), up to the end marker or WINDOW chars. */
+/** Text after each occurrence of `needle` (lower-case search), cut at the first `stop` within WINDOW chars. `complete` is false when no stop was found and the window ended before the end of the file: the rest was not read. */
 function windows(text, lower, needle, stop) {
   const out = [];
   for (let i = lower.indexOf(needle); i !== -1; i = lower.indexOf(needle, i + needle.length)) {
-    let w = text.slice(i + needle.length, i + needle.length + WINDOW);
+    const start = i + needle.length;
+    let w = text.slice(start, start + WINDOW);
     const cut = stop.map((s) => w.indexOf(s)).filter((n) => n !== -1);
+    const atEnd = start + WINDOW >= text.length;
     if (cut.length > 0) w = w.slice(0, Math.min(...cut));
-    out.push(w);
+    out.push({ w, complete: cut.length > 0 || atEnd });
   }
   return out;
 }
 
-/** True unless `expr` parses and EVERY identifier in it is allowlisted and none is admitted only through a package exception. */
-function badExpression(expr, allowed, blocked) {
+/** True unless `expr` parses and EVERY identifier in it is on the allowlist (MPL-2.0 is not, so it never passes). */
+function badExpression(expr, allowed) {
   if (!evaluateExpression(expr, allowed).ok) return true;
   const ids = expr.split(/[\s()]+/).filter((t) => t !== "" && t !== "AND" && t !== "OR");
-  return ids.some((t) => !allowed.has(t) || blocked.has(t));
+  return ids.some((t) => !allowed.has(t));
 }
 
 /**
  * The licence expression after each `@license`: in a `//` comment the rest of that line, in a block comment the first non-empty
  * line (decoration `*` and `:` stripped) before `*\/`. Nothing after it is read, so text that follows the comment cannot count.
+ * `complete` is false when that line runs to the end of the WINDOW without a line end or `*\/` (a longer expression would be cut).
+ * A marker counts as a `//` comment when the nearest `//` before it on its line has no `/*` between it and the marker; a
+ * `//` inside a string earlier on the line (`'http://x'; /** @license MIT *\/`) is thereby not mistaken for one, and a wrong guess
+ * either way ends in a failure rather than a pass.
  */
 function licenceExpressions(text, lower) {
   const out = [];
   for (let i = lower.indexOf("@license"); i !== -1; i = lower.indexOf("@license", i + 8)) {
-    const lineStart = text.lastIndexOf("\n", i) + 1;
-    const lineComment = text.slice(lineStart, i).includes("//");
-    let w = text.slice(i + 8, i + 8 + WINDOW);
+    const prefix = text.slice(text.lastIndexOf("\n", i) + 1, i);
+    const slashes = prefix.lastIndexOf("//");
+    const lineComment = slashes !== -1 && !prefix.slice(slashes).includes("/*");
+    const start = i + 8;
+    let w = text.slice(start, start + WINDOW);
     const cut = (lineComment ? ["\n", "\r"] : ["*/"]).map((c) => w.indexOf(c)).filter((n) => n !== -1);
+    const truncated = cut.length === 0 && start + WINDOW < text.length;
     if (cut.length > 0) w = w.slice(0, Math.min(...cut));
-    const line = w
-      .split(/\r?\n|\r/)
-      .map((l) => l.replace(/^[\s*:]+/, "").trim())
-      .find((l) => l !== "");
-    out.push(line ?? "");
+    const lines = w.split(/\r?\n|\r/).map((l) => l.replace(/^[\s*:]+/, "").trim());
+    const idx = lines.findIndex((l) => l !== "");
+    out.push({ expr: idx === -1 ? "" : (lines[idx] ?? ""), complete: !(truncated && idx >= lines.length - 1) });
   }
   return out;
 }
@@ -87,13 +89,14 @@ export function checkText(rel, text, ext, allow) {
   }
   if (!MARKER_EXTENSIONS.has(ext)) return problems;
   const allowed = new Set((allow?.licences ?? []).map((l) => l?.id).filter((i) => typeof i === "string"));
-  const blocked = blockedLicences(allow);
-  for (const w of windows(text, lower, "spdx-license-identifier", ["\n", "\r", "*/"])) {
+  for (const { w, complete } of windows(text, lower, "spdx-license-identifier", ["\n", "\r", "*/"])) {
     const expr = w.replace(/^\s*:/, "").trim();
-    if (badExpression(expr, allowed, blocked)) problems.push(`${rel}: unexpected SPDX marker ${show(expr)}`);
+    if (!complete) problems.push(`${rel}: SPDX marker not terminated within ${WINDOW} chars ${show(expr)}`);
+    else if (badExpression(expr, allowed)) problems.push(`${rel}: unexpected SPDX marker ${show(expr)}`);
   }
-  for (const expr of licenceExpressions(text, lower)) {
-    if (badExpression(expr, allowed, blocked)) problems.push(`${rel}: unexpected @license marker ${show(expr)}`);
+  for (const { expr, complete } of licenceExpressions(text, lower)) {
+    if (!complete) problems.push(`${rel}: @license expression not terminated within ${WINDOW} chars ${show(expr)}`);
+    else if (badExpression(expr, allowed)) problems.push(`${rel}: unexpected @license marker ${show(expr)}`);
   }
   return problems;
 }
@@ -102,7 +105,9 @@ export function checkText(rel, text, ext, allow) {
  * Scans the directory `dir` against `allow` (parsed licence-allowlist.json). Returns `{ problems, scanned }`.
  * Fails closed: missing/non-directory root, symlink or special entry, depth/entry/size caps, or no JS/CSS file found.
  */
-export function scanBuiltOutput(dir, allow, limits = LIMITS) {
+export function scanBuiltOutput(dir, allow, limits = LIMITS, ops = {}) {
+  const readdir = ops.readdir ?? readdirSync;
+  const open = ops.open ?? openSync;
   const problems = [];
   let scanned = 0;
   let entries = 0;
@@ -122,7 +127,7 @@ export function scanBuiltOutput(dir, allow, limits = LIMITS) {
     }
     let names;
     try {
-      names = readdirSync(abs).sort();
+      names = [...readdir(abs)].sort();
     } catch {
       problems.push(`${rel || "."}: directory not readable`);
       return;
@@ -161,7 +166,7 @@ export function scanBuiltOutput(dir, allow, limits = LIMITS) {
         }
         let text;
         try {
-          const fd = openSync(a, "r");
+          const fd = open(a, "r");
           try {
             const buf = Buffer.alloc(st.size);
             const n = readSync(fd, buf, 0, st.size, 0);
