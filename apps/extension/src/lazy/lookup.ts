@@ -1,6 +1,7 @@
 import { lookup as shardLookup } from "../defShard";
 import { parseGithubUrl } from "../route";
 import { routeKey } from "../routeWatch";
+import type { PageHint } from "./pageHint";
 import type { ShardResult } from "./transport";
 
 // Lookup contract between the lazy chunk and the shard client below (the transport is transport.ts).
@@ -36,7 +37,10 @@ export const unavailableClient: LookupClient = {
 };
 
 /** Where the shard of a page comes from: asked once per route. Never rejects in practice; a rejection is treated as `unavailable`. */
-export type ShardSource = (href: string) => Promise<ShardResult>;
+export type ShardSource = (href: string, hint?: PageHint | null) => Promise<ShardResult>;
+
+/** Reads the page-observed hint NOW (every lookup): the held shard is valid only for the (route, hint) it was requested with. */
+export type HintReader = (href: string) => PageHint | null;
 
 export interface ShardClient extends LookupClient {
   /** Starts the one request for the route of `href` (user intent). A no-op when this route already has a request or a shard. */
@@ -53,13 +57,13 @@ const UNAVAILABLE: LookupReply = { ok: false, reason: "unavailable" };
  * arrives after its route was dropped is never used for another route. Failure and `unindexed` are held for the route too, so
  * a failed channel is not retried per click.
  */
-export function createShardClient(source: ShardSource): ShardClient {
+export function createShardClient(source: ShardSource, readHint?: HintReader): ShardClient {
   type Held = { readonly key: string; readonly result: Promise<ShardResult> };
   let held: Held | null = null;
 
-  async function ask(href: string): Promise<ShardResult> {
+  async function ask(href: string, hint: PageHint | null | undefined): Promise<ShardResult> {
     try {
-      return await source(href);
+      return await (hint === undefined ? source(href) : source(href, hint));
     } catch {
       return { status: "unavailable" };
     }
@@ -71,7 +75,12 @@ export function createShardClient(source: ShardSource): ShardClient {
       held = null;
       return null;
     }
-    if (held === null || held.key !== key) held = { key, result: ask(href) };
+    // The hint is re-read on every call. The held entry is keyed by (route, observed sha, displayed path): when the page re-renders the
+    // same URL at another commit (a push, then a same-URL navigation) the old shard is dropped and the page is asked again, so a shard
+    // is never answered for a commit the page no longer shows. A hint that is now absent or inconsistent is a key of its own.
+    const hint = readHint === undefined ? undefined : readHint(href);
+    const full = hint === undefined ? key : `${key}\n${hint === null ? "-" : `${hint.sha}\n${hint.path}`}`;
+    if (held === null || held.key !== full) held = { key: full, result: ask(href, hint) };
     return held;
   }
 

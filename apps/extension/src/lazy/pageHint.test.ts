@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type HintRoot, MAX_EMBEDDED_CHARS, readPageHint } from "./pageHint";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -47,6 +47,28 @@ describe("readPageHint", () => {
     expect(readPageHint(root(`${embedded(SHA, "main", "src/a.py")}${pad}`), BRANCH)).toBeNull();
     const atCap = embedded(SHA, "main", "src/a.py");
     expect(readPageHint(root(atCap + " ".repeat(MAX_EMBEDDED_CHARS - atCap.length)), BRANCH)).not.toBeNull();
+  });
+
+  it("an oversized text node is refused before its text is copied", () => {
+    const node = {
+      firstChild: { length: MAX_EMBEDDED_CHARS + 1 },
+      get textContent(): string {
+        throw new Error("textContent must not be read");
+      },
+    };
+    expect(readPageHint({ querySelectorAll: () => [node] }, BRANCH)).toBeNull();
+  });
+
+  it("an unchanged text is parsed once, and a changed text is parsed again", () => {
+    const spy = vi.spyOn(JSON, "parse");
+    const a = embedded(SHA, "main", "src/a.py");
+    readPageHint(root(a), BRANCH);
+    const afterFirst = spy.mock.calls.length;
+    readPageHint(root(a), BRANCH);
+    expect(spy.mock.calls.length).toBe(afterFirst); // memoized: no second parse of the same text
+    readPageHint(root(embedded("f".repeat(40), "main", "src/a.py")), BRANCH);
+    expect(spy.mock.calls.length).toBe(afterFirst + 1);
+    spy.mockRestore();
   });
 
   it.each([

@@ -11,9 +11,12 @@ import { parseGithubUrl } from "../route";
 
 export type PageHint = { readonly sha: string; readonly path: string };
 
+/** A script element: `firstChild.length` (its text node's length) is read before `textContent` so an oversized text is never copied. */
+export type HintNode = { textContent: string | null; firstChild?: { length?: number } | null };
+
 /** The part of a Document the reader uses; the real `document` satisfies it, tests pass a fake. */
 export interface HintRoot {
-  querySelectorAll(selector: string): ArrayLike<{ textContent: string | null }>;
+  querySelectorAll(selector: string): ArrayLike<HintNode>;
 }
 
 const SELECTOR = 'script[type="application/json"][data-target="react-app.embeddedData"]';
@@ -27,21 +30,50 @@ function record(x: unknown): Record<string, unknown> | null {
   return typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
 }
 
+type Embedded = { currentOid: string; name: string; path: string };
+
+// The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
+let last: { text: string; parsed: Embedded | null } | null = null;
+
+function parseEmbedded(text: string): Embedded | null {
+  if (last !== null && last.text === text) return last.parsed;
+  let parsed: Embedded | null = null;
+  try {
+    const payload = record(record(JSON.parse(text))?.payload);
+    const refInfo = record(payload?.refInfo);
+    const currentOid = refInfo?.currentOid;
+    const name = refInfo?.name;
+    const path = payload?.path;
+    if (
+      typeof currentOid === "string" &&
+      SHA40.test(currentOid) &&
+      typeof name === "string" &&
+      name !== "" &&
+      typeof path === "string" &&
+      path !== ""
+    )
+      parsed = { currentOid, name, path };
+  } catch {
+    parsed = null;
+  }
+  last = { text, parsed };
+  return parsed;
+}
+
 export function readPageHint(root: HintRoot, href: string): PageHint | null {
   try {
     const route = parseGithubUrl(href);
     if (route === null) return null;
     const nodes = root.querySelectorAll(SELECTOR);
     if (nodes.length !== 1) return null; // none: no hint; several: ambiguous, so none
-    const text = nodes[0]?.textContent;
+    const node = nodes[0];
+    const declared = node?.firstChild?.length;
+    if (typeof declared === "number" && declared > MAX_EMBEDDED_CHARS) return null; // checked before the text is copied
+    const text = node?.textContent;
     if (typeof text !== "string" || text.length === 0 || text.length > MAX_EMBEDDED_CHARS) return null;
-    const payload = record(record(JSON.parse(text))?.payload);
-    const refInfo = record(payload?.refInfo);
-    if (payload === null || refInfo === null) return null;
-    const { currentOid, name } = refInfo;
-    const { path } = payload;
-    if (typeof currentOid !== "string" || !SHA40.test(currentOid)) return null;
-    if (typeof name !== "string" || name === "" || typeof path !== "string" || path === "") return null;
+    const parsed = parseEmbedded(text);
+    if (parsed === null) return null;
+    const { currentOid, name, path } = parsed;
     // Self-consistency with the URL: the page must display the file the URL names, at the commit the URL names (SHA route) or on the
     // branch the URL names (branch route). A SHA-named branch is a SHA route here too: the SW verifies the claim.
     if (route.sha !== undefined) {

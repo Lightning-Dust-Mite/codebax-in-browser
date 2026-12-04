@@ -32,7 +32,10 @@ function wire(p: ReturnType<typeof page>, reply: (sent: unknown) => unknown) {
       return Promise.resolve(reply(m));
     }),
   };
-  const client = createShardClient((href) => requestShard(port, href, readPageHint(p.root, href)));
+  const client = createShardClient(
+    (href, hint) => requestShard(port, href, hint ?? null),
+    (href) => readPageHint(p.root, href),
+  );
   return { client, sent };
 }
 
@@ -55,14 +58,62 @@ describe("hint per route epoch", () => {
     ]);
   });
 
-  it("clicks on the same route do not re-read the page or send again", async () => {
+  it("clicks on an unchanged route and hint send nothing more and are answered from memory", async () => {
     const p = page();
     p.show(SHA1, "a.py");
     const { client, sent } = wire(p, () => indexedReply(encodeShard(sampleShard()), "a.py", undefined, SHA1));
-    for (let i = 0; i < 5; i++) await client.lookup(req(A));
-    p.show(SHA2, "a.py"); // the DOM changed under the same route: the held answer is not silently swapped
-    await client.lookup(req(A));
+    for (let i = 0; i < 5; i++)
+      expect(await client.lookup(req(A))).toMatchObject({ ok: true, target: { path: "b.py" } });
     expect(sent).toHaveLength(1);
+  });
+
+  it("same URL, page now shows another commit: the old shard is not used, the page is asked again with the new observed", async () => {
+    const p = page();
+    p.show(SHA1, "a.py");
+    const { client, sent } = wire(p, (m) => {
+      const observed = (m as { observed?: string }).observed;
+      return observed === SHA1
+        ? indexedReply(encodeShard(sampleShard()), "a.py", undefined, SHA1)
+        : { ok: false, reason: "stale" };
+    });
+    expect(await client.lookup(req(A))).toMatchObject({ ok: true, target: { path: "b.py" } }); // commit 1 answered
+    p.show(SHA2, "a.py"); // the branch advanced; a same-URL React navigation re-rendered the file at commit 2
+    expect(await client.lookup(req(A))).toEqual({ ok: false, reason: "stale" }); // never commit 1's shard for commit 2
+    expect(sent).toEqual([
+      { kind: "shard", href: A, observed: SHA1 },
+      { kind: "shard", href: A, observed: SHA2 },
+    ]);
+  });
+
+  it("same URL, the hint disappears or turns inconsistent: the old answer is dropped and nothing is answered", async () => {
+    const p = page();
+    p.show(SHA1, "a.py");
+    const { client, sent } = wire(p, (m) =>
+      (m as { observed?: string }).observed === SHA1
+        ? indexedReply(encodeShard(sampleShard()), "a.py", undefined, SHA1)
+        : { ok: false, reason: "identity-unverifiable" },
+    );
+    expect(await client.lookup(req(A))).toMatchObject({ ok: true });
+    p.show(SHA2, "other.py"); // inconsistent with the URL: no hint
+    expect(await client.lookup(req(A))).toEqual({ ok: false, reason: "unavailable" });
+    expect(sent[1]).toEqual({ kind: "shard", href: A });
+  });
+
+  it("an in-flight reply for the old (route, hint) is discarded when the hint changes under the same route", async () => {
+    const p = page();
+    p.show(SHA1, "a.py");
+    const resolvers: Array<(r: ShardResult) => void> = [];
+    const client = createShardClient(
+      () => new Promise<ShardResult>((res) => resolvers.push(res)),
+      (href) => readPageHint(p.root, href),
+    );
+    const early = client.lookup(req(A));
+    p.show(SHA2, "a.py");
+    const late = client.lookup(req(A));
+    resolvers[1]?.({ status: "unindexed" });
+    resolvers[0]?.({ status: "indexed", shard: sampleShard() });
+    expect(await late).toEqual({ ok: true, status: "unindexed" });
+    expect(await early).toEqual({ ok: false, reason: "unavailable" });
   });
 
   it("embedded data that has not caught up with the new URL sends no observed and is never answered", async () => {

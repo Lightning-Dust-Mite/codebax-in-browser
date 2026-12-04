@@ -29,7 +29,10 @@ const runtimePort: RuntimePort = {
 };
 
 export function bootChunk(): Chunk {
-  const client = createShardClient((href) => requestShard(runtimePort, href, readPageHint(document, href)));
+  const client = createShardClient(
+    (href, hint) => requestShard(runtimePort, href, hint ?? null),
+    (href) => readPageHint(document, href),
+  );
   let trigger: IntentTrigger | null = null;
   let first = true;
   const nav = (window as unknown as { navigation?: Parameters<typeof watchRoute>[0] }).navigation;
