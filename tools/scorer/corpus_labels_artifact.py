@@ -21,7 +21,7 @@ FORMAT = "corpus-labels/1"
 LANGUAGES = ("Python", "TypeScript")
 SPLITS = ("dev", "heldout")
 # audit fields copied from a merged record when present; their absence is not an error (older merges did not record them)
-OPTIONAL_FIELDS = ("rationale_first_pass", "resolved_by_third_pass", "def_alternatives_conflicts", "category", "adjudicators")
+OPTIONAL_FIELDS = ("rationale_first_pass", "resolved_by_third_pass", "def_alternatives_conflicts", "category", "adjudicators", "kind")
 _DOC_KEYS = frozenset({"format", "language", "split", "labelled_by", "repos", "symbols", "content_hash"})
 _REQUIRED = ("packet_id", "repo", "sha", "def", "labels", "def_alternatives", "undecidable", "constructor_sites", "passes")
 _SYMBOL_KEYS = frozenset({*_REQUIRED, "split", "provenance", "undecidable_conflicts", *OPTIONAL_FIELDS}) - {"passes"}
@@ -248,6 +248,8 @@ def _audit_problems(sid: str, s: Mapping[str, Any], labels: Mapping[str, Any]) -
         out.append(f"{sid}: rationale_first_pass must be a string")
     if "category" in s and (not isinstance(s["category"], str) or not s["category"]):
         out.append(f"{sid}: category must be a non-empty string")
+    if "kind" in s and (not isinstance(s["kind"], str) or not s["kind"]):
+        out.append(f"{sid}: kind must be a non-empty string")
     if "adjudicators" in s:
         adj = s["adjudicators"]
         if not isinstance(adj, list) or not adj or not all(isinstance(a, str) and a for a in adj):
