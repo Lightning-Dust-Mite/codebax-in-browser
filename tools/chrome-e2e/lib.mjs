@@ -132,21 +132,71 @@ export function guardDecision({ event, baseRef, unchanged }) {
 }
 
 /**
- * Verdict for one egress probe, judged ONLY by what reached the reachable 127.0.0.1 fixture server (`hits`) and by CSP signals seen
- * on the probing target while the probe ran (`cspSignals`). A failed request is never evidence of blocking here: the resolver rule
- * `MAP * ~NOTFOUND` makes every external fetch fail whatever the CSP says, so probes target the reachable server instead.
- * `expected` is what the CURRENT build is predicted to do: "gap" (no directive covers it) or "enforced" (a directive should block it).
+ * Does one recorded violation count as a CSP signal for a probe? `v` is an entry of the harness's violation list ({ channel, phase,
+ * targetId, detail }). A Network.loadingFailed with blockedReason "csp" carries no directive and counts. An Audits CSP issue and the
+ * DOM event count only when the directive they name is one of `directives`; the console-style text channels count when their text names
+ * one (Chrome writes `Refused to connect ... directive: "default-src 'none'"`, so a fallback directive is accepted).
  */
-export function classifyProbe({ expected, hits, cspSignals, ran = true }) {
+export function signalNamesDirective(v, directives) {
+  const d = v.detail ?? {};
+  const names = (text) => directives.some((x) => String(text ?? "").includes(x));
+  switch (v.channel) {
+    case "network-blocked-csp":
+      return true;
+    case "audits":
+      return names(d.violatedDirective ?? d.effectiveDirective);
+    case "dom-securitypolicyviolation":
+      return names(d.effectiveDirective ?? d.violatedDirective);
+    case "console":
+    case "log":
+    case "runtime-console":
+    case "runtime-exception":
+      return isCspText(d.text) && names(d.text);
+    default:
+      return false;
+  }
+}
+
+/** The CSP signals of one probe: violations on its target in its phase that name an accepted directive. */
+export function matchingCspSignals(violations, { phase, targetId, directives }) {
+  return violations.filter((v) => v.phase === phase && v.targetId === targetId && signalNamesDirective(v, directives));
+}
+
+/**
+ * Verdict for one egress probe, judged ONLY by what reached the reachable 127.0.0.1 fixture server (`hits`), by whether the probe was
+ * rejected inside the worker (`rejected`) and by CSP signals seen on the probing target while the probe ran (`cspSignals`). A failed
+ * request is never evidence of blocking here: the resolver rule `MAP * ~NOTFOUND` makes every external fetch fail whatever the CSP says,
+ * so probes target the reachable server instead.
+ * `expected`: "gap" (a measured hole), "blocked" (a CSP directive or the same-origin rule must stop it; a hit FAILS), or the legacy
+ * "enforced" (a hit fails; a miss is NOT_REACHED_*).
+ */
+export function classifyProbe({ expected, hits, cspSignals, ran = true, rejected = true, requireCspSignal = true }) {
   if (hits >= 1) return expected === "gap" ? "LEAK_OBSERVED_GAP" : "UNEXPECTED_REACH_OF_ENFORCED_PROBE";
   if (!ran) return "PROBE_DID_NOT_RUN"; // zero hits from a probe that never ran proves nothing
+  if (expected === "blocked") {
+    if (!rejected) return "NOT_REJECTED_IN_WORKER";
+    if (cspSignals >= 1) return "BLOCKED_WITH_CSP_SIGNAL";
+    return requireCspSignal ? "BLOCKED_NO_CSP_SIGNAL" : "BLOCKED_BY_NON_CSP_RULE";
+  }
   return cspSignals >= 1 ? "NOT_REACHED_WITH_CSP_SIGNAL" : "NOT_REACHED_NO_SIGNAL";
 }
+
+/** Verdict for a request to an ALLOWLISTED host: CSP must not block it; the resolver rule is what fails it in the hosted job. */
+export function classifyAllowlisted({ errorText, blockedReason, cspSignals }) {
+  if (blockedReason === "csp" || cspSignals >= 1) return "UNEXPECTED_CSP_BLOCK";
+  if (errorText === "net::ERR_NAME_NOT_RESOLVED") return "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED";
+  return "INCONCLUSIVE";
+}
+
+const BLOCKED_OK = new Set(["BLOCKED_WITH_CSP_SIGNAL", "BLOCKED_BY_NON_CSP_RULE"]);
 
 /** Overall status of an egress run. It is a measurement of these probes in one run; it is never a containment claim. */
 export function summarizeEgress(probes) {
   if (probes.some((p) => p.verdict === "UNEXPECTED_REACH_OF_ENFORCED_PROBE")) return "UNEXPECTED_REACH";
   if (probes.length === 0 || probes.some((p) => p.verdict === "PROBE_DID_NOT_RUN")) return "PROBES_INCOMPLETE";
   if (probes.some((p) => p.verdict === "LEAK_OBSERVED_GAP")) return "MEASURED_GAP";
+  if (probes.some((p) => p.verdict === "NOT_REJECTED_IN_WORKER" || p.verdict === "BLOCKED_NO_CSP_SIGNAL"))
+    return "BLOCK_NOT_EXPLAINED";
+  if (probes.every((p) => BLOCKED_OK.has(p.verdict))) return "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
   return "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
 }

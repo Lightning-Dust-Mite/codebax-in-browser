@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import { LAZY_CHUNK_WAR_RESOURCE, lintManifest, lintOffscreen, lintOffscreenDocument } from "./manifest-lint.ts";
 import { BUDGET_GZ_BYTES, evaluateSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
@@ -8,6 +9,7 @@ const good = {
   manifest_version: 3,
   permissions: ["offscreen"],
   host_permissions: ["https://codeload.github.com/*"],
+  content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
   content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
   web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
 };
@@ -17,6 +19,81 @@ const cs = (extra: Record<string, unknown>) => ({
 });
 const read = (src: string) => () => src;
 const lint = (m: unknown, src = GOOD_BUNDLE) => lintManifest(m, read(src));
+
+const GOOD_CSP =
+  "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com";
+const withCsp = (content_security_policy: unknown) => ({ ...good, content_security_policy });
+const withPages = (extension_pages: unknown) => withCsp({ extension_pages });
+
+describe("lintManifest content_security_policy (CIB-29 E2: exact equality, no variants)", () => {
+  it("pins the literal founder-directed string (the constant cannot drift silently)", () => {
+    expect(EXPECTED_CONTENT_SECURITY_POLICY).toEqual({ extension_pages: GOOD_CSP });
+    expect(lint(withPages(GOOD_CSP))).toEqual([]);
+  });
+  it.each([
+    ["absent", { ...good, content_security_policy: undefined }],
+    ["null", withCsp(null)],
+    ["the old default (script-src only)", withPages("script-src 'self';")],
+    [
+      "the WXT/MV3 default with wasm-unsafe-eval",
+      withPages("script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"),
+    ],
+    ["a permissive policy", withPages("script-src *")],
+    ["a string-form policy (MV2 shape)", withCsp(GOOD_CSP)],
+    ["an empty extension_pages", withPages("")],
+    ["a non-string extension_pages", withPages(["x"])],
+    ["extension_pages absent", withCsp({})],
+    ["connect-src missing", withPages("default-src 'none'; script-src 'self'; object-src 'self'")],
+    ["connect-src empty (none)", withPages(`${GOOD_CSP.split("; connect-src")[0]}; connect-src 'none'`)],
+    ["default-src missing", withPages(GOOD_CSP.replace("default-src 'none'; ", ""))],
+    ["an extra host", withPages(`${GOOD_CSP} https://raw.githubusercontent.com`)],
+    ["an extra https wildcard", withPages(`${GOOD_CSP} https:`)],
+    ["a wildcard host in place of the allowlist", withPages(GOOD_CSP.replace("https://api.github.com", "https://*"))],
+    ["a localhost host", withPages(`${GOOD_CSP} http://127.0.0.1`)],
+    ["the api host dropped", withPages(GOOD_CSP.replace(" https://api.github.com", ""))],
+    ["the codeload host dropped", withPages(GOOD_CSP.replace(" https://codeload.github.com", ""))],
+    [
+      "wasm-unsafe-eval added",
+      withPages(GOOD_CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")),
+    ],
+    ["unsafe-eval added", withPages(GOOD_CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'"))],
+    ["unsafe-inline added", withPages(GOOD_CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"))],
+    ["self added to connect-src", withPages(`${GOOD_CSP} 'self'`)],
+    ["a worker-src directive added", withPages(`${GOOD_CSP}; worker-src 'self'`)],
+    ["a doubled space", withPages(GOOD_CSP.replace("script-src 'self'", "script-src  'self'"))],
+    ["a trailing semicolon", withPages(`${GOOD_CSP};`)],
+    ["a trailing space", withPages(`${GOOD_CSP} `)],
+    ["a leading space", withPages(` ${GOOD_CSP}`)],
+    ["a trailing newline", withPages(`${GOOD_CSP}\n`)],
+    [
+      "directives reordered",
+      withPages(
+        `connect-src https://codeload.github.com https://api.github.com; ${GOOD_CSP.split("; connect-src")[0]}`,
+      ),
+    ],
+    [
+      "hosts swapped",
+      withPages(
+        GOOD_CSP.replace(
+          "https://codeload.github.com https://api.github.com",
+          "https://api.github.com https://codeload.github.com",
+        ),
+      ),
+    ],
+    ["upper-cased", withPages(GOOD_CSP.toUpperCase())],
+    ["a path on a host", withPages(GOOD_CSP.replace("https://api.github.com", "https://api.github.com/"))],
+    [
+      "a CSP-level sandbox key",
+      withCsp({ extension_pages: GOOD_CSP, sandbox: "sandbox allow-scripts; script-src 'self'" }),
+    ],
+    ["an unknown CSP-level key", withCsp({ extension_pages: GOOD_CSP, other: "x" })],
+  ])("rejects %s", (_name, m) => {
+    expect(lint(m).join("\n")).toContain("content_security_policy must be exactly");
+  });
+  it("names a top-level sandbox key as its own error as well", () => {
+    expect(lint({ ...withPages(GOOD_CSP), sandbox: { pages: ["a.html"] } }).join("\n")).toContain('key "sandbox"');
+  });
+});
 
 describe("lintManifest", () => {
   it("accepts the expected manifest and bundle", () => {
@@ -87,11 +164,6 @@ describe("lintManifest", () => {
   it.each([
     ["optional_permissions (non-empty)", { ...good, optional_permissions: ["tabs"] }, "optional_permissions"],
     ["optional_permissions (empty)", { ...good, optional_permissions: [] }, "optional_permissions"],
-    [
-      "content_security_policy",
-      { ...good, content_security_policy: { extension_pages: "script-src *" } },
-      "content_security_policy",
-    ],
     [
       "declarative_net_request",
       { ...good, declarative_net_request: { rule_resources: [] } },

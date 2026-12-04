@@ -1,5 +1,6 @@
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../indexer/py/pyWorkerFiles.ts";
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import { scanImports } from "./import-scan.ts";
 
 // Manifest/bundle lint (threat model T6, T11): the built extension must request exactly what ADR-0002 allows.
@@ -11,8 +12,9 @@ const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Top-level manifest keys the build may emit. Everything else (CSP, declarative_net_request, sandbox, side_panel, action, commands,
- * options_page, ...) fails closed. `options_ui` (CIB-33, ADR-0011) is the one UI surface, shape-checked by `optionsUiErrors`.
+ * Top-level manifest keys the build may emit. Everything else (declarative_net_request, sandbox, side_panel, action, commands,
+ * options_page, ...) fails closed. `content_security_policy` is allowed only with exactly the value in extensionPagesCsp.ts (checked in
+ * lintManifest). `options_ui` (CIB-33, ADR-0011) is the one UI surface, shape-checked by `optionsUiErrors`.
  */
 export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "manifest_version",
@@ -24,6 +26,7 @@ export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "content_scripts",
   "permissions",
   "host_permissions",
+  "content_security_policy",
   "web_accessible_resources",
   "options_ui",
 ];
@@ -175,8 +178,12 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
   for (const key of Object.keys(manifest))
     if (!ALLOWED_TOP_LEVEL_KEYS.includes(key)) errors.push(`manifest key "${key}" is not on the allowlist`);
-  if (manifest["content_security_policy"] !== undefined)
-    errors.push("content_security_policy must be absent (the default MV3 policy applies)");
+  // Exact JSON equality: one key (`extension_pages`), the exact string. No normalisation, so whitespace, ordering and case variants, an
+  // added `sandbox` key and a string-form policy all fail. This is a static check of the manifest text; the browser enforces the policy.
+  if (!sameJson(manifest["content_security_policy"], EXPECTED_CONTENT_SECURITY_POLICY))
+    errors.push(
+      `content_security_policy must be exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}, got ${JSON.stringify(manifest["content_security_policy"])}`,
+    );
   errors.push(...warErrors(manifest));
   errors.push(...optionsUiErrors(manifest));
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");

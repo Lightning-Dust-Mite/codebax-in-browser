@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import { contentImportProblems, lazyImportCount, lintChunk, lintManifest } from "./manifest-lint.ts";
 import { CHUNK_BUDGET_GZ_BYTES, evaluateChunkSize, LAZY_CHUNK_FILE } from "./size-gate.ts";
 
@@ -189,6 +190,7 @@ describe("content bundle import() rule (ADR-0009)", () => {
       manifest_version: 3,
       permissions: ["offscreen"],
       host_permissions: ["https://codeload.github.com/*"],
+      content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
       content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
       web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
     };
@@ -205,6 +207,7 @@ describe("lazy.js is the only web-accessible file", () => {
     manifest_version: 3,
     permissions: ["offscreen"],
     host_permissions: ["https://codeload.github.com/*"],
+    content_security_policy: EXPECTED_CONTENT_SECURITY_POLICY,
     content_scripts: [{ matches: ["https://github.com/*"], js: ["content-scripts/content.js"] }],
   };
   const bundle = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.postMessage("x","*");';

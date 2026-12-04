@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { evaluateBuilt } from "../src/gates/built-gate.ts";
+import { EXPECTED_CONTENT_SECURITY_POLICY } from "../src/gates/extensionPagesCsp.ts";
 import {
   buildEntryProblems,
   lintOffscreenDocument,
@@ -75,6 +76,15 @@ const offscreenErrors: string[] = fs.existsSync(offscreenFile)
     )
   : ["offscreen.html is missing from the build"];
 offscreenErrors.push(...binding.problems);
+// CIB-29 E2: the BUILT manifest must carry exactly the extension_pages CSP of src/gates/extensionPagesCsp.ts (lintManifest checks it too,
+// through evaluateBuilt; this is the explicit, logged assertion on the file Chrome loads). A static check of the manifest text, not proof of
+// what the browser enforces: the hosted chrome-e2e job observes that.
+const builtCsp = (manifest as { content_security_policy?: unknown } | null)?.content_security_policy;
+console.log(`built manifest CSP: ${JSON.stringify(builtCsp)}`);
+if (JSON.stringify(builtCsp) !== JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY))
+  offscreenErrors.push(
+    `built manifest content_security_policy is not exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}`,
+  );
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
 // The options page (ADR-0011) is covered by its own gate below; its scripts are passed here so only a shared or stray file is reported.
 const optionsFile = path.join(outDir, "options.html");
