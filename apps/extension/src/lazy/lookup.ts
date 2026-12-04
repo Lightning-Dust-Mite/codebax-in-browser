@@ -1,4 +1,9 @@
-// Lookup contract between the lazy chunk and whatever transport the later task provides (CIB-27 defines only the interface).
+import { lookup as shardLookup } from "../defShard";
+import { parseGithubUrl } from "../route";
+import { routeKey } from "../routeWatch";
+import type { ShardResult } from "./transport";
+
+// Lookup contract between the lazy chunk and the shard client below (the transport is transport.ts).
 // A request carries the page href and the token POSITION only: never a key, a path or text read from the page (threat model T2/T3).
 // The one authorized exception is the shard query's `observed` field, the commit SHA the page displays: an untrusted hint that can
 // only make the service worker refuse (see messages.ts). The service worker re-parses the href and resolves the commit itself.
@@ -12,8 +17,12 @@ export type LookupRequest = {
 
 export type DefinitionTarget = { readonly path: string; readonly line: number; readonly start: number };
 
+/** Answers that are not a definition: no navigation target, but the UI may say why. */
+export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol";
+
 export type LookupReply =
   | { readonly ok: true; readonly target: DefinitionTarget | null }
+  | { readonly ok: true; readonly status: LookupStatus }
   | { readonly ok: false; readonly reason: "unavailable" | "refused" };
 
 export interface LookupClient {
@@ -25,3 +34,65 @@ export interface LookupClient {
 export const unavailableClient: LookupClient = {
   lookup: () => Promise.resolve({ ok: false, reason: "unavailable" }),
 };
+
+/** Where the shard of a page comes from: asked once per route. Never rejects in practice; a rejection is treated as `unavailable`. */
+export type ShardSource = (href: string) => Promise<ShardResult>;
+
+export interface ShardClient extends LookupClient {
+  /** Starts the one request for the route of `href` (user intent). A no-op when this route already has a request or a shard. */
+  prime(href: string): void;
+  /** Releases the held shard and forgets the route (called on navigation). */
+  drop(): void;
+}
+
+const UNAVAILABLE: LookupReply = { ok: false, reason: "unavailable" };
+
+/**
+ * In-memory shard client: ONE source call per route; every lookup after that is a local binary search with no message. The shard
+ * is keyed by the route (owner/repo/ref-and-path, fragment ignored); a lookup for another route drops it first. A reply that
+ * arrives after its route was dropped is never used for another route. Failure and `unindexed` are held for the route too, so
+ * a failed channel is not retried per click.
+ */
+export function createShardClient(source: ShardSource): ShardClient {
+  type Held = { readonly key: string; readonly result: Promise<ShardResult> };
+  let held: Held | null = null;
+
+  async function ask(href: string): Promise<ShardResult> {
+    try {
+      return await source(href);
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  function ensure(href: string): Held | null {
+    const key = routeKey(parseGithubUrl(href));
+    if (key === null) {
+      held = null;
+      return null;
+    }
+    if (held === null || held.key !== key) held = { key, result: ask(href) };
+    return held;
+  }
+
+  return {
+    prime(href) {
+      ensure(href);
+    },
+    drop() {
+      held = null;
+    },
+    async lookup(request) {
+      const mine = ensure(request.href);
+      if (mine === null) return UNAVAILABLE;
+      const r = await mine.result;
+      if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
+      if (r.status === "unindexed") return { ok: true, status: "unindexed" };
+      if (r.status !== "indexed") return UNAVAILABLE;
+      const hit = shardLookup(r.shard, request.line, request.start);
+      if (hit === null) return { ok: true, status: "no-symbol" };
+      if (hit.kind === "definition") return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start } };
+      return { ok: true, status: hit.kind };
+    },
+  };
+}
