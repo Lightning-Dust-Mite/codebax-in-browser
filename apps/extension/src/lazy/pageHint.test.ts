@@ -6,9 +6,27 @@ const BRANCH = "https://github.com/o/r/blob/main/src/a.py#L3";
 const NESTED = "https://github.com/o/r/blob/feature/x/src/a.py";
 const BY_SHA = `https://github.com/o/r/blob/${SHA}/src/a.py`;
 
+// Sanitized minimal copies of the real route-keyed structure (spike 2026-12-04): fields only, no page content. A real page also
+// carries codeViewBlobRoute, codeViewFileTreeLayoutRoute and a very large StyledBlob; none of them is read.
+const layout = (currentOid: unknown, name: unknown, path: unknown) => ({
+  path,
+  refInfo: { name, listCacheKey: "v0:1", canEdit: false, currentOid },
+});
+const blobLayout = (currentOid: unknown, name: unknown, path: unknown, refType = "branch") => ({
+  path,
+  refInfo: { name, listCacheKey: "v0:1", canEdit: false, refType, currentOid, canEditOnDefaultBranch: false },
+});
 function embedded(currentOid: unknown, name: unknown, path: unknown): string {
-  return JSON.stringify({ payload: { path, refInfo: { currentOid, name } } });
+  return JSON.stringify({
+    payload: {
+      codeViewLayoutRoute: layout(currentOid, name, path),
+      codeViewBlobLayoutRoute: blobLayout(currentOid, name, path),
+    },
+    title: "t",
+    meta: {},
+  });
 }
+const wrap = (payload: object) => JSON.stringify({ payload });
 const root = (...texts: Array<string | null>): HintRoot => ({
   querySelectorAll: () => texts.map((textContent) => ({ textContent })),
 });
@@ -104,6 +122,61 @@ describe("readPageHint", () => {
     });
   });
 
+  it("the old assumed top-level shape (payload.refInfo, payload.path) is no hint", () => {
+    const legacy = JSON.stringify({ payload: { path: "src/a.py", refInfo: { currentOid: SHA, name: "main" } } });
+    expect(readPageHint(root(legacy), BRANCH)).toBeNull();
+  });
+
+  it("reads the layout route only; the blob layout mirror alone is no hint", () => {
+    const layoutOnly = wrap({ codeViewLayoutRoute: layout(SHA, "main", "src/a.py") });
+    expect(readPageHint(root(layoutOnly), BRANCH)).toEqual({ sha: SHA, path: "src/a.py" });
+    const blobOnly = wrap({ codeViewBlobLayoutRoute: blobLayout(SHA, "main", "src/a.py") });
+    expect(readPageHint(root(blobOnly), BRANCH)).toBeNull();
+    expect(readPageHint(root(wrap({})), BRANCH)).toBeNull();
+  });
+
+  it("branch, tag and SHA URL variants (the URL text decides, never refType)", () => {
+    const tag = "https://github.com/o/r/blob/v1.2.3/package.json";
+    const tagPage = wrap({
+      codeViewLayoutRoute: layout(SHA, "v1.2.3", "package.json"),
+      codeViewBlobLayoutRoute: blobLayout(SHA, "v1.2.3", "package.json", "tag"),
+    });
+    expect(readPageHint(root(tagPage), tag)).toEqual({ sha: SHA, path: "package.json" });
+    const shaPage = wrap({
+      codeViewLayoutRoute: layout(SHA, SHA, "package.json"),
+      codeViewBlobLayoutRoute: blobLayout(SHA, SHA, "package.json", "tree"),
+    });
+    expect(readPageHint(root(shaPage), `https://github.com/o/r/blob/${SHA}/package.json`)).toEqual({
+      sha: SHA,
+      path: "package.json",
+    });
+    // a SHA URL whose name is not the SHA (a branch page, refType branch) is no hint
+    const notSha = wrap({ codeViewLayoutRoute: layout(SHA, "main", "package.json") });
+    expect(readPageHint(root(notSha), `https://github.com/o/r/blob/${SHA}/package.json`)).toBeNull();
+    // a tag page read under a branch URL of the same text path is fine only when the ref text equals
+    expect(readPageHint(root(tagPage), "https://github.com/o/r/blob/v1.2.4/package.json")).toBeNull();
+  });
+
+  it("a stale payload after an in-app soft navigation (URL moved to another file) is no hint", () => {
+    const readme = embedded(SHA, "main", "README.md"); // the document-load payload never changes in a soft navigation
+    expect(readPageHint(root(readme), "https://github.com/o/r/blob/main/README.md")).toEqual({
+      sha: SHA,
+      path: "README.md",
+    });
+    expect(readPageHint(root(readme), "https://github.com/o/r/blob/main/package.json")).toBeNull();
+    expect(readPageHint(root(readme), "https://github.com/o/r/blob/dev/README.md")).toBeNull();
+  });
+
+  it("unicode and percent-encoded path segments compare by their decoded text", () => {
+    const href = "https://github.com/o/r/blob/main/%E6%97%A5%E6%9C%AC/caf%C3%A9%20x.py";
+    expect(readPageHint(root(embedded(SHA, "main", "日本/café x.py")), href)).toEqual({
+      sha: SHA,
+      path: "日本/café x.py",
+    });
+    expect(readPageHint(root(embedded(SHA, "main", "%E6%97%A5%E6%9C%AC/caf%C3%A9%20x.py")), href)).toBeNull();
+    expect(readPageHint(root(embedded(SHA, "main", "日本/cafe x.py")), href)).toBeNull();
+  });
+
   it("a hint that disagrees with the URL route is no hint", () => {
     // branch route: name + path must be the URL's ref-and-path
     expect(readPageHint(root(embedded(SHA, "other", "src/a.py")), BRANCH)).toBeNull();
@@ -118,6 +191,10 @@ describe("readPageHint", () => {
     const other = "f".repeat(40);
     expect(readPageHint(root(embedded(other, SHA, "src/a.py")), BY_SHA)).toBeNull();
     expect(readPageHint(root(embedded(SHA, SHA, "src/b.py")), BY_SHA)).toBeNull();
+    // each SHA-route condition alone: oid must equal the URL sha (name equal to oid does not save it) and name must equal the oid
+    expect(readPageHint(root(embedded(other, other, "src/a.py")), BY_SHA)).toBeNull();
+    expect(readPageHint(root(embedded(SHA, other, "src/a.py")), BY_SHA)).toBeNull();
+    expect(readPageHint(root(embedded(SHA, "main", "src/a.py")), BY_SHA)).toBeNull();
   });
 
   it("a page that is not a blob route has no hint", () => {
