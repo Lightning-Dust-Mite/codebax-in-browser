@@ -17,8 +17,9 @@
 // polls GitHub to learn the reset.
 //
 // WHAT THIS IS NOT: a guarantee. State is in memory for ONE worker lifetime and is lost when Chrome stops the worker (which only
-// loosens the bound), the quota is shared with every other use of the IP and with other worker lifetimes, and a clock that steps back
-// makes old spends look expired (loosens) and ends a running cool-down. Calls of the legacy `defShard` path are not charged here
+// loosens the bound), the quota is shared with every other use of the IP and with other worker lifetimes, and a wall-clock step
+// (either direction) distorts the accounting: a step back makes old spends look expired and ends a running cool-down, a step
+// forward expires spends early (both loosen). Calls of the legacy `defShard` path are not charged here
 // (see ADR-0013 section 9), though its responses feed the cool-down. Time is read only when a call is charged or a response is
 // observed; there are no timers, alarms or polling.
 
