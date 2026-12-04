@@ -185,8 +185,10 @@ export function validateAllowlist(allow) {
     if (!nonEmpty(e?.name) || !nonEmpty(e?.version) || !nonEmpty(e?.licence))
       problems.push(`package entry ${id}: name, version and licence are required`);
     if (!nonEmpty(e?.rationale)) problems.push(`package entry ${id}: rationale is required`);
-    if (e?.scope !== undefined && e.scope !== "build-time-only")
-      problems.push(`package entry ${id}: unknown scope "${e.scope}" (only "build-time-only" exists)`);
+    if (e?.scope !== "build-time-only")
+      problems.push(
+        `package entry ${id}: scope is required and must be "build-time-only" (got ${JSON.stringify(e?.scope)})`,
+      );
     if (pk.has(id)) problems.push(`duplicate package entry ${id}`);
     pk.add(id);
   }
