@@ -14,10 +14,16 @@ export function zoneOf(file) {
   return file.startsWith("apps/extension/scripts/") ? "apps/extension/scripts" : null;
 }
 
+/** This gate's own test holds seeded violations as string fixtures; scanning it would report them as real. */
+export const SELF_TEST = "tools/quality-gates/tool-boundaries.test.mjs";
+
 /** Files that are scanned. pyright-browser/overlay is copied INTO the pyright source tree, so its `../analyzer/...` imports do not resolve here. */
 export function inScope(file) {
   return (
-    /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/.test(file) && zoneOf(file) !== null && !/(^|\/)(fixtures|overlay)\//.test(file)
+    /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/.test(file) &&
+    zoneOf(file) !== null &&
+    file !== SELF_TEST &&
+    !/(^|\/)(fixtures|overlay)\//.test(file)
   );
 }
 

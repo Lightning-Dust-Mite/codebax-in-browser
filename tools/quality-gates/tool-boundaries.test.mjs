@@ -26,6 +26,7 @@ test("zones and scope: tools/<name>, extension build scripts; overlay and fixtur
   assert.equal(inScope("tools/bench/README.md"), false);
   assert.equal(inScope("tools/pyright-browser/overlay/codebaxEngine.ts"), false);
   assert.equal(inScope("tools/scorer/tests/fixtures/x.ts"), false);
+  assert.equal(inScope("tools/quality-gates/tool-boundaries.test.mjs"), false);
   assert.equal(inScope("apps/extension/src/a.ts"), false);
 });
 
