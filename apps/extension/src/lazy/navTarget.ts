@@ -5,8 +5,23 @@
 export const MAX_LINE = 1_000_000;
 
 const SHA = /^[0-9a-f]{40}$/;
-const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+/** GitHub login shape: 1..39 characters, alphanumeric or hyphen, no leading or trailing hyphen. */
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+/** 1..100 characters of `[A-Za-z0-9._-]`; a name made only of dots is refused (dot-segment lookalike). */
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+const DOTS_ONLY = /^\.+$/;
+
+/** Upper bound on the whole repository path in UTF-16 code units; longer paths are refused, not truncated. */
+export const MAX_PATH = 4096;
+
+/** True if the text holds a C0 control character (including NUL) or DEL. */
+function hasControl(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
 
 export type CommitRef = {
   readonly owner: string;
@@ -26,7 +41,7 @@ function validLine(line: unknown): line is number {
 
 /** Percent-encode every segment of a repository path; null for an empty, `.` or `..` segment or text that cannot be encoded. */
 function encodePath(path: unknown): string | null {
-  if (typeof path !== "string" || path === "") return null;
+  if (typeof path !== "string" || path === "" || path.length > MAX_PATH || hasControl(path)) return null;
   const segments = path.split("/");
   if (segments.some((s) => s === "" || s === "." || s === "..")) return null;
   try {
@@ -41,7 +56,7 @@ export function sameCommitUrl(ref: CommitRef): string | null {
   if (typeof ref !== "object" || ref === null) return null;
   const { owner, repo, sha, path, line } = ref;
   if (typeof owner !== "string" || !OWNER.test(owner)) return null;
-  if (typeof repo !== "string" || !REPO.test(repo) || repo === "." || repo === "..") return null;
+  if (typeof repo !== "string" || !REPO.test(repo) || DOTS_ONLY.test(repo)) return null;
   if (typeof sha !== "string" || !SHA.test(sha)) return null;
   if (!validLine(line)) return null;
   const encoded = encodePath(path);
