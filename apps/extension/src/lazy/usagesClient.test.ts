@@ -104,6 +104,8 @@ describe("usages client", () => {
     ["a prefix of the target", "src/decl.t"],
     ["a case-folded target", "SRC/decl.ts"],
     ["the displayed file instead of the declaring one", "src/use.ts"],
+    ["longer than the target with the target as a prefix (.tsx)", "src/decl.tsx"],
+    ["longer than the target with the target as a prefix (.bak)", "src/decl.ts.bak"],
   ])("[mock port] refuses a reply whose path is %s", async (_n, p) => {
     const port = mockChunkPort(() => reply({ path: p }));
     expect(await run(port)).toEqual(UNAVAILABLE);
@@ -112,6 +114,11 @@ describe("usages client", () => {
   it("[mock port] refuses a reply echoing another page index", async () => {
     const port = mockChunkPort(() => reply({ page: 0, total: 25, rows: rows(USAGES_PAGE_SIZE) }));
     expect(await run(port, args({ page: 1 }))).toEqual(UNAVAILABLE);
+  });
+
+  it("[mock port] refuses a reply echoing a later page than the one asked (request 0, reply 1)", async () => {
+    const port = mockChunkPort(() => reply({ page: 1, total: 25, rows: rows(5, 20) }));
+    expect(await run(port, args({ page: 0 }))).toEqual(UNAVAILABLE);
   });
 
   it("[mock port] a `stale` failure is the non-navigating stale result", async () => {
@@ -243,5 +250,86 @@ describe("usages client", () => {
     expect(first.status).toBe("usages");
     expect(second).toEqual(UNAVAILABLE);
     expect((port.sent[1] as { observed: string }).observed).toBe(OTHER_SHA);
+  });
+
+  it("[mock port] compares against what was sent: hint.sha mutated in flight, reply echoing the new value is refused", async () => {
+    const a = args();
+    const port = mockChunkPort(() => {
+      (a.hint as { sha: string }).sha = OTHER_SHA;
+      return reply({ sha: OTHER_SHA });
+    });
+    expect(await run(port, a)).toEqual(UNAVAILABLE);
+    expect((port.sent[0] as { observed: string }).observed).toBe(SHA);
+  });
+
+  it("[mock port] hint.sha mutated in flight, a reply echoing the sent value is still accepted", async () => {
+    const a = args();
+    const port = mockChunkPort(() => {
+      (a.hint as { sha: string }).sha = OTHER_SHA;
+      return reply({ sha: SHA });
+    });
+    expect((await run(port, a)).status).toBe("usages");
+  });
+
+  it("[mock port] target.path mutated in flight, reply echoing the new path is refused; the sent path is accepted", async () => {
+    for (const [echo, status] of [
+      ["src/changed.ts", "unavailable"],
+      [DECL, "usages"],
+    ] as const) {
+      const a = args();
+      const port = mockChunkPort(() => {
+        a.target.path = "src/changed.ts";
+        return reply({ path: echo });
+      });
+      expect((await run(port, a)).status).toBe(status);
+      expect((port.sent[0] as { path: string }).path).toBe(DECL);
+    }
+  });
+
+  it("[mock port] a throwing currentRoute is unavailable, before and after the await", async () => {
+    const port = mockChunkPort(() => reply());
+    const boom = () => {
+      throw new Error("route reader failed");
+    };
+    expect(await run(port, args(), boom)).toEqual(UNAVAILABLE);
+    expect(port.sent).toEqual([]);
+    let calls = 0;
+    const port2 = mockChunkPort(() => reply());
+    expect(
+      await run(port2, args(), () => {
+        if (++calls > 1) throw new Error("late");
+        return ROUTE;
+      }),
+    ).toEqual(UNAVAILABLE);
+  });
+
+  it("[mock port] a throwing getter on the arguments, or a null hint, is unavailable and sends nothing", async () => {
+    const port = mockChunkPort(() => reply());
+    const bad = args();
+    Object.defineProperty(bad.target, "path", {
+      get() {
+        throw new Error("getter");
+      },
+    });
+    expect(await run(port, bad)).toEqual(UNAVAILABLE);
+    expect(await run(port, { ...args(), hint: null } as unknown as UsagesArgs)).toEqual(UNAVAILABLE);
+    expect(await requestUsages(port, null as unknown as UsagesArgs, same)).toEqual(UNAVAILABLE);
+    expect(port.sent).toEqual([]);
+  });
+
+  it("[mock port] a reply whose getters throw (Proxy) is unavailable", async () => {
+    const hostile = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error("hostile");
+        },
+        ownKeys() {
+          throw new Error("hostile");
+        },
+      },
+    );
+    const port = mockChunkPort(() => hostile);
+    expect(await run(port)).toEqual(UNAVAILABLE);
   });
 });
