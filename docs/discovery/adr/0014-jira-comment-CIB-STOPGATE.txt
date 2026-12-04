@@ -1,0 +1,23 @@
+CIB-STOPGATE: human authorization workflow for gated operations (ADR-0014, PROPOSED). Not posted automatically; paste after review.
+
+Outcome
+The merge was classified instead of prompted because nothing on this account resolves a merge before the Auto Mode classifier. The live user settings hold one allow rule (mcp__codegraph__*) and zero ask, deny or merge rules; no owner-merge-runner, allowlist or runner audit log exists here. The ASK-first and trusted-allow deployments in the acceptance ledger were recorded under a different home directory; nothing found here shows they were applied on this account.
+
+Proposal (needs founder approval; nothing applied)
+1. Apply the existing ASK-first candidate (37 ask rules, 0 allow) with scripts/ask-first-apply.sh. An ask rule resolves before the classifier and the classifier cannot auto-approve it (docs: permission-modes, auto-mode-config).
+2. Issue the pinned merge from one background lane; the founder answers the native prompt; the lane continues; then owner-merge-gate verify. Gate, review and CI stay in front of the prompt.
+3. No hook that answers the prompt (allow) and no PermissionDenied retry:true. Observation-only hooks only.
+4. AskUserQuestion or chat approval is conversation input, not tool authorization.
+
+Evidence (isolated lab, own settings file, claude -p --permission-mode auto --setting-sources project,local, Claude Code 2.1.309, 10 runs, nonexistent target repo so nothing could merge)
+- PASS: ask rule honoured in auto mode (PermissionRequest fired, call did not run, no classifier denial).
+- PASS: pinned rule matches the exact merge shape; compound commands containing it also stop.
+- FAIL (finding): the pinned rule does not match "gh --repo R pr merge ..."; that spelling ran with no prompt. The full spelling set is required.
+- PASS: with no rule the classifier allowed the same shape (so an unprompted merge says nothing about rules).
+- PASS (lab only): a PermissionRequest hook returning allow turns an ask into execution with no human; --permission-prompt-tool deny and allow were applied exactly.
+
+NOT_VERIFIED
+Native interactive prompt on this account, Remote Control prompt, background-lane continuation, rtk-rewrite vs ask-rule matching order, PermissionDenied capture (no classifier denial could be provoked headless), why the rules are absent here, server-side protection on the base branch. Manual script M1-M6 is in the ADR section 9.
+
+Rollback
+scripts/ask-first-apply.sh --rollback (exact original bytes); the ADR itself reverts as a plain PR revert.
