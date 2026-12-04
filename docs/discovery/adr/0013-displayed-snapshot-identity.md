@@ -30,7 +30,7 @@ H equal to a memoized tip is not proof: both can be stale together after a soft 
 **H can only make the service worker refuse. It never selects the commit.** The worker returns `indexed` only when all of these hold:
 
 1. Branch URL: H === T, where T comes from a ref read that STARTED AFTER this request arrived. A memoized or HTTP-cached tip never counts.
-2. SHA URL: H === route.sha. No API call.
+2. SHA URL: H === route.sha. The equality check itself needs no API call (the commit resolution of section 7 still does).
 3. Store key: the key commit X equals H and T (branch) or H and route.sha (SHA URL), with the same repoId, analyzer and schema. The store key is unchanged (ADR-0007).
 
 Consequences:
@@ -59,7 +59,7 @@ DEFAULT (OPEN founder item 1, section 10): navigation on a stale branch page (H 
 - **Placement.** Lazy chunk only, never the bootstrap. Parse once per route, with a byte cap on `textContent`.
 - **Reply acceptance.** The client accepts only if `reply.sha === observed` AND `reply.path` equals `payload.path` exactly. This replaces the suffix check at `lazy/transport.ts:21-24` in #153, which is insufficient.
 - **Epoch and page memory.** A per-tab epoch is incremented on every `watchRoute` change; page memory is keyed `(routeKey, observed)`; replies from older epochs are discarded. Clicks are still answered from page memory (no service-worker round trip; warm P95 unchanged).
-- The comments at `chunk.ts:41` and `lookup.ts:2` ("never text read from the DOM") are updated to state the one authorized exception (ADR-0009 addendum).
+- The comments at `chunk.ts:37` ("never text or attributes read from the DOM"), `lookup.ts:2` ("never ... text read from the page") and the `lookup.ts` request-type comment are updated to state the one authorized exception (ADR-0009 addendum).
 
 ## 6. Closure of P1 to P5 and N7
 
@@ -90,7 +90,7 @@ A worker-level coalescer keyed by request URL (`/repositories/<id>/git/matching-
 
 ## 9. Budgets (best effort per worker lifetime)
 
-Counted in API-call units by a gate the GitHub adapter calls before each fetch (joined calls are not charged): per tab at most 12 calls per 60 s; worker at most 24 per window and 55 per hour. At exhaustion the reply is `too-many-requests`. When the API answers rate-limited, or `X-RateLimit-Remaining` is 2 or less, the worker cools down until min(`X-RateLimit-Reset`, now + 1 h) and replies `rate-limited`. There is never an `indexed` answer at exhaustion. No polling and no timers: time is read only on request arrival. The worker does not abort requests (aborting refunds nothing and the worker keeps no tip state). This slice (PR 4) may be DEFERRED; the trigger to stop deferring is PR 3 merging before the content client.
+Counted in API-call units by a gate the GitHub adapter calls before each fetch (joined calls are not charged): per tab at most 12 calls per 60 s; worker at most 24 per window and 55 per hour. At exhaustion the reply is `too-many-requests`. When the API answers rate-limited, or `X-RateLimit-Remaining` is 2 or less, the worker cools down until min(`X-RateLimit-Reset`, now + 1 h) and replies `rate-limited`. There is never an `indexed` answer at exhaustion. No polling and no timers: time is read only on request arrival. The worker does not abort requests (aborting refunds nothing and the worker keeps no tip state). Interim behaviour after PR 3 and before PR 4: one API call per branch request (section 7), bounded only by the existing hourly start cap; no per-tab or aggregate call budget exists yet. "Per window" for the 24-call cap is the memo window `DEFAULT_WINDOW_MS` (value to be fixed in PR 4; OPEN). This slice (PR 4) may be DEFERRED; the trigger to stop deferring is PR 3 merging before the content client.
 
 ## 10. Open founder items (OPEN, not decided)
 
@@ -116,7 +116,7 @@ All tests use a fake clock and a fake API that records calls, and assert call co
 
 Mutations, each of which must turn a test red: remove the H === T check; serve the tip from a memo with any TTL above 0; drop the no-hint refusal; accept an uppercase hint; drop `no-store`; join a read whose `issued <= ticket`; set the memo `at` to completion time.
 
-`identityMatrix.test.ts:238` (encodes the old "advanced branch" behaviour) is rewritten, and the KNOWN-RISK characterisation tests merged in #169 are flipped to assert the new behaviour; `BRANCH_TTL_MS` imports are removed from `routeBound.test.ts`.
+The KNOWN-RISK characterisation tests merged in #169 (`identityMatrix.test.ts` about lines 351-445, which import `BRANCH_TTL_MS` at line 16 and use it at about lines 362, 402 and 426-442) are flipped to assert the new behaviour and the `BRANCH_TTL_MS` import is removed; the test at about line 497 ("advanced branch") is rewritten. `routeBound.test.ts` has no such import. Line numbers are as of origin/main c1b5fb9 and drift.
 
 Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and SHA blob views; whether the embedded data stays fresh across soft navigation (tree to blob, blob to blob via the file tree, back and forward); that `no-store` bypasses the HTTP cache from the extension worker; `JSON.parse` cost on a large file. End-to-end push-during-session needs a writable fixture repository: NOT_RUN unless provisioned.
 
@@ -137,3 +137,7 @@ Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defS
 - The 304 measurement is one sample. Budgets are best effort per worker lifetime.
 - UX regression: pages loaded before the latest push lose navigation until reload.
 - Everything in this ADR is design only: no code, test or browser run backs any number or behaviour here.
+
+## 14. Follow-up deliverables
+
+- Update the CIB-25 acceptance criteria and the protocol contracts to match this ADR (requested by the founder's Option A decision). The Jira edit is done by the coordinator, not by this repository's PRs.
