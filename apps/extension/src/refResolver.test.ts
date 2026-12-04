@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type ApiResult, type GithubApi, type Head, pickLongestBranch, resolveRoute } from "./refResolver";
+import {
+  type ApiResult,
+  type GithubApi,
+  type Head,
+  pickLongestBranch,
+  type RefFacts,
+  resolveRoute,
+} from "./refResolver";
 import { type BlobRoute, parseGithubUrl } from "./route";
 import { identifyCommit } from "./snapshot";
 
@@ -32,6 +39,7 @@ function api(f: Fake): GithubApi {
         ok: true,
         value: { heads: (f.tags ?? []).filter((h) => h.name.startsWith(prefix)), complete: true },
       },
+    pin: () => undefined,
   };
 }
 
@@ -206,5 +214,111 @@ describe("resolveRoute", () => {
     // a branch route carries no sha; the only SHA in the result is the repository's own answer
     const out = await resolveRoute(route("main/a.ts"), api({ heads: [{ name: "main", sha: SHA_C }] }));
     expect(out).toEqual({ ok: true, repoId: 42, resolution: { kind: "branch", name: "main", sha: SHA_C } });
+  });
+});
+
+describe("resolveRoute with remembered facts", () => {
+  /** Records every adapter call in order, so a skipped read is visible as a missing entry (not as a guess). */
+  function logged(inner: GithubApi, log: string[]): GithubApi {
+    return {
+      repoId: async (o, r) => {
+        log.push("repoId");
+        return inner.repoId(o, r);
+      },
+      isCommit: async (o, r, sha) => {
+        log.push("isCommit");
+        return inner.isCommit(o, r, sha);
+      },
+      matchingHeads: async (o, r, prefix) => {
+        log.push(`heads:${prefix}`);
+        return inner.matchingHeads(o, r, prefix);
+      },
+      matchingTags: async (o, r, prefix) => {
+        log.push(`tags:${prefix}`);
+        return inner.matchingTags(o, r, prefix);
+      },
+      pin: (o, r, id) => {
+        log.push(`pin:${id}`);
+        inner.pin(o, r, id);
+      },
+    };
+  }
+  const MAIN_A: Fake = { heads: [{ name: "main", sha: SHA_A }], tags: [{ name: "mainline", sha: SHA_B }] };
+
+  it("a fresh resolution reads id, branches and tags, and reports the facts to memoize once", async () => {
+    const log: string[] = [];
+    const learned: RefFacts[] = [];
+    const out = await resolveRoute(route("main/a.ts"), logged(api(MAIN_A), log), undefined, (f) => learned.push(f));
+    expect(out).toEqual({ ok: true, repoId: 42, resolution: { kind: "branch", name: "main", sha: SHA_A } });
+    expect(log).toEqual(["repoId", "heads:main", "tags:main"]);
+    expect(learned).toEqual([{ repoId: 42, tagNames: ["mainline"] }]);
+  });
+
+  it("known facts skip the id and tag reads, pin the adapter to the known id, and still read the branch list", async () => {
+    const log: string[] = [];
+    const learned: RefFacts[] = [];
+    const known: RefFacts = { repoId: 7, tagNames: ["mainline"] };
+    const out = await resolveRoute(route("main/a.ts"), logged(api(MAIN_A), log), known, (f) => learned.push(f));
+    expect(out).toEqual({ ok: true, repoId: 7, resolution: { kind: "branch", name: "main", sha: SHA_A } });
+    expect(log).toEqual(["pin:7", "heads:main"]);
+    expect(learned).toEqual([]);
+  });
+
+  it("the tip is read on every resolution even with the same known facts: a moved branch is seen at once", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const log: string[] = [];
+    const known: RefFacts = { repoId: 7, tagNames: [] };
+    const first = await resolveRoute(route("main/a.ts"), logged(api(f), log), known);
+    f.heads = [{ name: "main", sha: SHA_B }];
+    const second = await resolveRoute(route("main/a.ts"), logged(api(f), log), known);
+    expect(first).toMatchObject({ resolution: { sha: SHA_A } });
+    expect(second).toMatchObject({ resolution: { sha: SHA_B } });
+    expect(log).toEqual(["pin:7", "heads:main", "pin:7", "heads:main"]);
+  });
+
+  it("a known tag name that could be the ref is refused as ambiguous, with no tag read", async () => {
+    const log: string[] = [];
+    const known: RefFacts = { repoId: 7, tagNames: ["main/src"] };
+    expect(await resolveRoute(route("main/src/x.ts"), logged(api(MAIN_A), log), known)).toEqual({
+      ok: false,
+      reason: "ambiguous",
+    });
+    expect(log).toEqual(["pin:7", "heads:main"]);
+    // a known tag that merely shares a string prefix is not the ref
+    const other: RefFacts = { repoId: 7, tagNames: ["mainline"] };
+    expect((await resolveRoute(route("main/src/x.ts"), api(MAIN_A), other)).ok).toBe(true);
+  });
+
+  it("reports no facts when the id read fails, the tag list is truncated or the tag read fails", async () => {
+    const learned: RefFacts[] = [];
+    const sink = (f: RefFacts) => learned.push(f);
+    const r = route("main/a.ts");
+    await resolveRoute(r, api({ ...MAIN_A, repoId: { ok: false, reason: "error" } }), undefined, sink);
+    const cut: ApiResult<{ heads: Head[]; complete: boolean }> = { ok: true, value: { heads: [], complete: false } };
+    await resolveRoute(r, api({ ...MAIN_A, tagsResult: cut }), undefined, sink);
+    await resolveRoute(r, api({ ...MAIN_A, tagsResult: { ok: false, reason: "rate-limited" } }), undefined, sink);
+    expect(learned).toEqual([]);
+  });
+
+  it("a SHA route with known facts still checks that the SHA is a commit", async () => {
+    const log: string[] = [];
+    const f: Fake = { commits: { [SHA_A]: true } };
+    const known: RefFacts = { repoId: 7, tagNames: [] };
+    const out = await resolveRoute(route(`${SHA_A}/a.ts`), logged(api(f), log), known);
+    expect(out).toEqual({ ok: true, repoId: 7, resolution: { kind: "commit", sha: SHA_A } });
+    expect(log).toEqual(["pin:7", `heads:${SHA_A}`, "isCommit"]);
+  });
+
+  it("maps a rejecting pin to unavailable without throwing", async () => {
+    const boom: GithubApi = {
+      ...api(MAIN_A),
+      pin: () => {
+        throw new TypeError("adapter bug");
+      },
+    };
+    expect(await resolveRoute(route("main/a.ts"), boom, { repoId: 7, tagNames: [] })).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
   });
 });

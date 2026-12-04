@@ -15,6 +15,7 @@ const api: GithubApi = {
   isCommit: async () => ({ ok: true, value: true }),
   matchingHeads: async () => ({ ok: true, value: { heads: [], complete: true } }),
   matchingTags: async () => ({ ok: true, value: { heads: [], complete: true } }),
+  pin: () => undefined,
 };
 
 function deps(body: Uint8Array, urls: string[]): SwDeps {
