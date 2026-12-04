@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideNavigation, MAX_LINE, sameCommitUrl } from "./navTarget";
+import { decideNavigation, MAX_LINE, MAX_PATH, sameCommitUrl } from "./navTarget";
 
 const SHA = "a".repeat(40);
 const base = { owner: "octo", repo: "hello.world", sha: SHA, path: "src/a.py", line: 3 };
@@ -61,6 +61,56 @@ describe("sameCommitUrl", () => {
     expect(sameCommitUrl({ ...base, [key]: value })).toBeNull();
   });
 
+  it.each(["o#x", "o?x", "o\\x", "o%41", "o@x", "é", "o.x", "o_x", "abc-", "-abc", "octo\n", "o x"])(
+    "refuses owner %j",
+    (owner) => {
+      expect(sameCommitUrl({ ...base, owner })).toBeNull();
+    },
+  );
+
+  it("owner length: 1 and 39 pass, 40 is refused", () => {
+    expect(sameCommitUrl({ ...base, owner: "a" })).toBe(`/a/hello.world/blob/${SHA}/src/a.py#L3`);
+    expect(sameCommitUrl({ ...base, owner: "a".repeat(39) })).not.toBeNull();
+    expect(sameCommitUrl({ ...base, owner: "a".repeat(40) })).toBeNull();
+    expect(sameCommitUrl({ ...base, owner: `a${"-".repeat(37)}a` })).not.toBeNull();
+  });
+
+  it.each(["r#x", "r?x", "r\\x", "r%41", "r@x", "é", "...", "....", "repo\n"])("refuses repo %j", (repo) => {
+    expect(sameCommitUrl({ ...base, repo })).toBeNull();
+  });
+
+  it("repo length: 100 passes, 101 is refused; dots inside a name are fine", () => {
+    expect(sameCommitUrl({ ...base, repo: "a".repeat(100) })).not.toBeNull();
+    expect(sameCommitUrl({ ...base, repo: "a".repeat(101) })).toBeNull();
+    expect(sameCommitUrl({ ...base, repo: ".github" })).not.toBeNull();
+    expect(sameCommitUrl({ ...base, repo: "a..b" })).not.toBeNull();
+  });
+
+  it("encodes a backslash and an astral character; refuses NUL and control characters", () => {
+    expect(sameCommitUrl({ ...base, path: "a\\b.py" })).toBe(`${at("a%5Cb.py")}#L3`);
+    expect(sameCommitUrl({ ...base, path: "\u{1F600}/a.py" })).toBe(`${at("%F0%9F%98%80/a.py")}#L3`);
+    for (const path of ["a\u0000b", "a\nb", "a\tb", "a\u001fb", "a\u007fb"]) {
+      expect(sameCommitUrl({ ...base, path })).toBeNull();
+    }
+  });
+
+  it("refuses a lone low surrogate and a lone high surrogate inside text", () => {
+    expect(sameCommitUrl({ ...base, path: "a\udc00b" })).toBeNull();
+    expect(sameCommitUrl({ ...base, path: "x\ud800" })).toBeNull();
+  });
+
+  it("path length cap: MAX_PATH passes, one more is refused", () => {
+    const ok = `${"a".repeat(MAX_PATH - 3)}.py`;
+    expect(ok).toHaveLength(MAX_PATH);
+    expect(sameCommitUrl({ ...base, path: ok })).toBe(`${at(ok)}#L3`);
+    expect(sameCommitUrl({ ...base, path: `${ok}x` })).toBeNull();
+  });
+
+  it("refuses a sha with a trailing newline or surrounding space", () => {
+    expect(sameCommitUrl({ ...base, sha: `${SHA}\n` })).toBeNull();
+    expect(sameCommitUrl({ ...base, sha: `${SHA} ` })).toBeNull();
+  });
+
   it("returns null for a non-object or non-string fields", () => {
     expect(sameCommitUrl(null as never)).toBeNull();
     expect(sameCommitUrl({ ...base, path: 5 as never })).toBeNull();
@@ -100,6 +150,12 @@ describe("decideNavigation", () => {
     expect(decideNavigation(current, { path: "../x.py", line: 1 })).toBeNull();
     expect(decideNavigation(current, { path: "a//b.py", line: 1 })).toBeNull();
     expect(decideNavigation({ ...current, path: "a/../b.py" }, { path: "src/a.py", line: 1 })).toBeNull();
+  });
+
+  it("returns null for a null or missing current or target", () => {
+    expect(decideNavigation(null as never, { path: "a.py", line: 1 })).toBeNull();
+    expect(decideNavigation(current, null as never)).toBeNull();
+    expect(decideNavigation(undefined as never, undefined as never)).toBeNull();
   });
 
   it("returns null when the cross-file url cannot be built (invalid owner)", () => {
