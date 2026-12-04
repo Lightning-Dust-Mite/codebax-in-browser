@@ -17,7 +17,10 @@ function setup(reply: () => unknown) {
   const port: RuntimePort & { sendMessage: ReturnType<typeof vi.fn> } = {
     sendMessage: vi.fn(() => Promise.resolve(reply())),
   };
-  const client = createShardClient((href) => requestShard(port, href, { sha: REPLY_SHA, path: "a.py" }));
+  const client = createShardClient(
+    (href, hint) => requestShard(port, href, hint),
+    () => ({ sha: REPLY_SHA, path: "a.py" }),
+  );
   return { chunk: createChunk({ root: d, resolver, client, getHref: () => HREF }), port, client };
 }
 

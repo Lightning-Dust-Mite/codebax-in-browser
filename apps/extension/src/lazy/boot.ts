@@ -30,7 +30,7 @@ const runtimePort: RuntimePort = {
 
 export function bootChunk(): Chunk {
   const client = createShardClient(
-    (href, hint) => requestShard(runtimePort, href, hint ?? null),
+    (href, hint) => requestShard(runtimePort, href, hint),
     (href) => readPageHint(document, href),
   );
   let trigger: IntentTrigger | null = null;

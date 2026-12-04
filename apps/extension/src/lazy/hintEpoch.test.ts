@@ -33,7 +33,7 @@ function wire(p: ReturnType<typeof page>, reply: (sent: unknown) => unknown) {
     }),
   };
   const client = createShardClient(
-    (href, hint) => requestShard(port, href, hint ?? null),
+    (href, hint) => requestShard(port, href, hint),
     (href) => readPageHint(p.root, href),
   );
   return { client, sent };
@@ -153,7 +153,7 @@ describe("hint per route epoch", () => {
   it("out of order: a slow reply of an earlier epoch of the SAME route never answers a click of the later epoch", async () => {
     const resolvers: Array<(r: ShardResult) => void> = [];
     const source = vi.fn(() => new Promise<ShardResult>((res) => resolvers.push(res)));
-    const client = createShardClient(source);
+    const client = createShardClient(source, () => null);
     const early = client.lookup(req(A)); // epoch 1: request 1 pending
     client.drop(); // soft navigation away and back
     const late = client.lookup(req(A)); // epoch 2: request 2 pending
