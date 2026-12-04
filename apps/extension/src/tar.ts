@@ -11,7 +11,9 @@
 //  - Hard caps bound the work: entries, bytes per file, total kept bytes, total bytes read from the stream, wall-clock time.
 //    Reaching one stops extraction with `complete: false` and a `stopReason`: a visible partial state, never a silent truncation.
 //  - Entries over the per-file cap are discarded while streaming (never buffered); skipped data is never held in memory.
-//  - An AbortSignal cancels a pending read immediately (cancel acknowledgement is bounded by the runtime, not by chunk size).
+//  - An AbortSignal cancels a pending read immediately when the caller passes one to `extractTar`. The production path passes only
+//    the polled `cancel` token, so there cancellation is acknowledged at the next stream-chunk boundary or, while a kept file is
+//    being scanned, at the next 64 KiB scan slice (`contentVerdictCooperative`), never later than one bounded step.
 
 export type TarLimits = {
   maxEntries: number;
