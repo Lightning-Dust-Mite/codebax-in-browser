@@ -26,7 +26,8 @@
 // import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
 import { isSafePath, LIMITS, type PartialReason } from "../../analyzer/protocol";
-import { decodeShard } from "../../defShard";
+import { type DefShard, decodeShard } from "../../defShard";
+import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
 import type { PyCoverage } from "./port";
 import { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, toWirePyVerdict } from "./wirePyVerdict";
 import { createPyWorkerRunner, type PyWorkerRunner, type WorkerLike } from "./workerRunner";
@@ -89,22 +90,46 @@ function pythonInput(request: PyAnalyzeRequest): Map<string, Uint8Array> | null 
 
 /**
  * The worker's reply checked against what was sent: complete accounting, shard count, every shard decodes under its own path and names
- * only sent files. `complete` additionally requires that nothing was skipped.
+ * only sent files. `complete` additionally requires that nothing was skipped. Returns the decoded shards, or null when the reply is not sound.
  */
-function replyIsSound(
+function checkedReply(
   status: "complete" | "partial",
   shards: ReadonlyMap<string, Uint8Array>,
   coverage: PyCoverage,
   sent: ReadonlyMap<string, Uint8Array>,
-): boolean {
+): Map<string, DefShard> | null {
   const { indexed, skipped } = coverage.files;
-  if (indexed + skipped !== sent.size || shards.size !== indexed) return false;
-  if (status === "complete" && skipped !== 0) return false;
+  if (indexed + skipped !== sent.size || shards.size !== indexed) return null;
+  if (status === "complete" && skipped !== 0) return null;
+  const defs = new Map<string, DefShard>();
   for (const [path, bytes] of shards) {
     const decoded = decodeShard(bytes, path);
-    if (!sent.has(path) || !decoded.ok || !decoded.shard.paths.every((p) => sent.has(p))) return false;
+    if (!sent.has(path) || !decoded.ok || !decoded.shard.paths.every((p) => sent.has(p))) return null;
+    defs.set(path, decoded.shard);
   }
-  return true;
+  return defs;
+}
+
+/**
+ * The CBXR set of a sound complete reply, or undefined when it would not fit the message's byte budget together with the shards, or
+ * when producing it throws (refs are then omitted; the analysis itself never fails because of them). The shards are never altered.
+ * Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it). The derivation runs synchronously after the
+ * job timer is cleared; its cost is bounded by the CBXR caps, acceptable while routing is off.
+ */
+export function refsOf(
+  defs: ReadonlyMap<string, DefShard>,
+  shards: ReadonlyMap<string, Uint8Array>,
+  maxTotal: number = LIMITS.maxTotalBytes,
+): Map<string, Uint8Array> | undefined {
+  try {
+    const refs = buildRefShards(defs, DEFAULT_REF_CAPS).shards;
+    let total = 0;
+    for (const b of shards.values()) total += b.byteLength;
+    for (const b of refs.values()) total += b.byteLength;
+    return refs.size <= LIMITS.maxFiles && total <= maxTotal ? refs : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -148,13 +173,21 @@ export function createPyAnalyzer(opts: PyAnalyzerOptions): PyAnalyzer {
       if (outcome.status === "unavailable") {
         return { status: "unavailable", reason: outcome.reason === "busy" ? "busy" : "analyzer-error" };
       }
-      if (!replyIsSound(outcome.status, outcome.shards, outcome.coverage, sent)) return failed;
+      const defs = checkedReply(outcome.status, outcome.shards, outcome.coverage, sent);
+      if (defs === null) return failed;
       const reasons: PartialReason[] = [];
       if (!request.inputComplete) reasons.push("input-incomplete");
       if (outcome.status === "partial") reasons.push("index-partial");
       if (outcome.coverage.files.skipped > 0) reasons.push("files-skipped");
+      const refs = reasons.length === 0 ? refsOf(defs, outcome.shards) : undefined;
       return reasons.length === 0
-        ? { status: "complete", cacheable: true, shards: outcome.shards, coverage: outcome.coverage }
+        ? {
+            status: "complete",
+            cacheable: true,
+            shards: outcome.shards,
+            ...(refs === undefined ? {} : { refs }),
+            coverage: outcome.coverage,
+          }
         : { status: "partial", cacheable: false, reasons, shards: outcome.shards, coverage: outcome.coverage };
     } catch {
       return failed; // timers.set threw, or the runner rejected (it never does): fail closed, never throw

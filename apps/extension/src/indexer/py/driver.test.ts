@@ -1,9 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { LIMITS } from "../../analyzer/protocol";
-import { encodeShard, FLAG_ABSTAIN } from "../../defShard";
-import { createPyAnalyzer, firstInvalidSnapshotKey, type PyAnalyzeVerdict, toWirePyVerdict } from "./driver";
+import { describe, expect, it, vi } from "vitest";
+
+import { LIMITS, parseOffscreenToSw, type WireVerdict, wrap } from "../../analyzer/protocol";
+import { createAssembler, encodeMessage } from "../../analyzer/wire";
+import { decodeShard, encodeShard, FLAG_ABSTAIN } from "../../defShard";
+import { decodeRefShard, usagesOf } from "../../refShard";
+import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
+import { createPyAnalyzer, firstInvalidSnapshotKey, type PyAnalyzeVerdict, refsOf, toWirePyVerdict } from "./driver";
 import type { PyCoverage, PyIndexOutcome } from "./port";
 import type { PyWorkerReply, PyWorkerRequest, WorkerLike } from "./workerRunner";
+
+vi.mock("../usages", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../usages")>();
+  return { ...actual, buildRefShards: vi.fn(actual.buildRefShards) };
+});
 
 class FakeWorker implements WorkerLike {
   onmessage: WorkerLike["onmessage"] = null;
@@ -678,5 +687,139 @@ describe("PyAnalyzer in-flight flag edges", () => {
     const next = analyzer.analyze("job-00003", request());
     workers[1]?.emit(reply(workers[1].token));
     expect((await next).status).toBe("complete");
+  });
+});
+
+describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing stored)", () => {
+  // a.py declares a symbol at 1:4; b.py uses it at 2:0-1 and also holds an abstained occurrence.
+  const declA = encodeShard({
+    paths: ["a.py"],
+    occ: Uint32Array.from([1, 4, 5]),
+    targets: Uint32Array.from([0, 1, 4]),
+    flags: Uint8Array.from([0]),
+  });
+  const useB = encodeShard({
+    paths: ["b.py", "a.py"],
+    occ: Uint32Array.from([2, 0, 1, 3, 0, 1]),
+    targets: Uint32Array.from([1, 1, 4, 0, 0, 0]),
+    flags: Uint8Array.from([0, FLAG_ABSTAIN]),
+  });
+  const fixtureShards = (): Map<string, Uint8Array> =>
+    new Map([
+      ["a.py", declA.slice()],
+      ["b.py", useB.slice()],
+    ]);
+  const run = async (inputComplete = true, shards = fixtureShards()): Promise<PyAnalyzeVerdict> => {
+    const { analyzer, workers } = setup();
+    const p = analyzer.analyze("job-00001", request(two(), inputComplete));
+    const w = workers[0] as FakeWorker;
+    w.emit(reply(w.token, { status: "complete", shards, coverage: cov(2, 0) }));
+    return p;
+  };
+  const complete = (v: PyAnalyzeVerdict) => {
+    if (v.status !== "complete") throw new Error(v.status);
+    return v;
+  };
+
+  it("adds one CBXR per declaring file that decodes to the usages of its symbols", async () => {
+    const v = complete(await run());
+    expect([...(v.refs ?? new Map()).keys()]).toEqual(["a.py"]);
+    const d = decodeRefShard(v.refs?.get("a.py") as Uint8Array, "a.py");
+    if (!d.ok) throw new Error(d.reason);
+    const u = usagesOf(d.shard, 1, 4);
+    expect(u?.partial).toBe(false);
+    expect([...(u?.rows ?? [])]).toEqual([1, 2, 0, 1]); // path index 1 = b.py, line 2, 0-1
+    expect(d.shard.paths).toEqual(["a.py", "b.py"]);
+  });
+
+  it("leaves the CBXS bytes exactly as the worker produced them", async () => {
+    const sent = fixtureShards();
+    const v = complete(await run(true, sent));
+    expect([...v.shards.keys()]).toEqual(["a.py", "b.py"]);
+    for (const [path, bytes] of v.shards)
+      expect(Buffer.from(bytes).equals(Buffer.from(path === "a.py" ? declA : useB))).toBe(true);
+    const { refs: _refs, ...withoutRefs } = v;
+    const wire = toWirePyVerdict(v);
+    const wireBare = toWirePyVerdict(withoutRefs);
+    expect(wireBare).not.toHaveProperty("refs");
+    expect(wire).toMatchObject({ shards: "shards" in wireBare ? wireBare.shards : [] });
+  });
+
+  it("is deterministic: the same reply gives byte-identical CBXR, equal to buildRefShards over the decoded CBXS", async () => {
+    const a = complete(await run());
+    const b = complete(await run());
+    const hex = (m: ReadonlyMap<string, Uint8Array> | undefined) =>
+      [...(m ?? new Map())].map(([k, x]) => [k, Buffer.from(x).toString("hex")]);
+    expect(hex(a.refs)).toEqual(hex(b.refs));
+    const defs = new Map(
+      [...fixtureShards()].map(([k, x]) => {
+        const d = decodeShard(x, k);
+        if (!d.ok) throw new Error(d.reason);
+        return [k, d.shard] as const;
+      }),
+    );
+    expect(hex(a.refs)).toEqual(hex(buildRefShards(defs, DEFAULT_REF_CAPS).shards));
+  });
+
+  it("carries an empty refs map when no symbol is answered (an answer, not a missing producer)", async () => {
+    const v = complete(await run(true, shardsOf("a.py", "b.py")));
+    expect(v.refs?.size).toBe(0);
+  });
+
+  it("produces no refs for a partial verdict", async () => {
+    const v = await run(false);
+    expect(v.status).toBe("partial");
+    expect(v).not.toHaveProperty("refs");
+  });
+
+  it("lists shards and refs separately on the wire verdict", async () => {
+    const v = complete(await run());
+    const wire = toWirePyVerdict(v);
+    expect(wire.status === "complete" && wire.shards.map((e) => e.path)).toEqual(["a.py", "b.py"]);
+    expect(wire.status === "complete" && wire.refs?.map((e) => e.path)).toEqual(["a.py"]);
+  });
+
+  it("round-trips through the wire framing and the verdict parser, shards and refs byte for byte", async () => {
+    const v = complete(await run());
+    const message = wrap({ type: "result", id: "req-00000001", verdict: toWirePyVerdict(v) });
+    const frames = [...encodeMessage(message)].map((f) => JSON.parse(JSON.stringify(f)));
+    const got: unknown[] = [];
+    const assembler = createAssembler((m) => got.push(m), "result");
+    for (const f of frames) assembler.accept(f);
+    expect(got).toHaveLength(1);
+    expect(parseOffscreenToSw(got[0]).ok).toBe(true);
+    const { shards, refs } = (got[0] as { verdict: Extract<WireVerdict, { status: "complete" }> }).verdict;
+    expect(shards.map((e) => [e.path, [...e.bytes]])).toEqual([...v.shards].map(([k, x]) => [k, [...x]]));
+    expect((refs ?? []).map((e) => [e.path, [...e.bytes]])).toEqual(
+      [...(v.refs ?? new Map())].map(([k, x]) => [k, [...x]]),
+    );
+  });
+
+  it("still answers complete with the CBXS shards and no refs when deriving refs throws", async () => {
+    vi.mocked(buildRefShards).mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const v = complete(await run());
+    expect(v).not.toHaveProperty("refs");
+    expect([...v.shards.keys()]).toEqual(["a.py", "b.py"]);
+  });
+
+  describe("refs over the total byte budget are omitted, never truncated", () => {
+    const defs = new Map(
+      [...fixtureShards()].map(([k, x]) => {
+        const d = decodeShard(x, k);
+        if (!d.ok) throw new Error(d.reason);
+        return [k, d.shard] as const;
+      }),
+    );
+    const shards = fixtureShards();
+    const used = [...shards.values()].reduce((n, b) => n + b.byteLength, 0);
+    const refBytes = [...buildRefShards(defs, DEFAULT_REF_CAPS).shards.values()].reduce((n, b) => n + b.byteLength, 0);
+
+    it("keeps refs at exactly the budget and omits them one byte under", () => {
+      expect(refBytes).toBeGreaterThan(0);
+      expect(refsOf(defs, shards, used + refBytes)?.size).toBe(1);
+      expect(refsOf(defs, shards, used + refBytes - 1)).toBeUndefined();
+    });
   });
 });

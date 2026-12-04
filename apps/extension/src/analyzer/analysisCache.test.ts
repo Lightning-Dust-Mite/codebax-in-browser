@@ -15,6 +15,13 @@ describe("cacheClientVerdict", () => {
     expect(s.putSnapshot).toHaveBeenCalledWith(key(), new Map([["src/a.ts", shard.bytes]]));
   });
 
+  it("publishes only the shards: refs on the verdict are never written (nothing stores CBXR yet)", async () => {
+    const s = store();
+    const refs = [{ path: "src/a.ts", bytes: Uint8Array.of(9) }];
+    await cacheClientVerdict(s, key(), { status: "complete", shards: [shard], refs, coverage });
+    expect(s.putSnapshot).toHaveBeenCalledWith(key(), new Map([["src/a.ts", shard.bytes]]));
+  });
+
   it.each<[string, ClientVerdict]>([
     ["partial", { status: "partial", reasons: ["input-incomplete"], shards: [shard], coverage }],
     ["unavailable", { status: "unavailable", reason: "busy" }],
