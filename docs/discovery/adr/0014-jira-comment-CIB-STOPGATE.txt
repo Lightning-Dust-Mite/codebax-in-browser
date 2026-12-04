@@ -1,0 +1,27 @@
+CIB-STOPGATE: human authorization workflow for gated operations (ADR-0014, PROPOSED). Record file only: the first version of this text was already posted to CIB-7 as a comment and the CIB-76 investigation lives on CIB-76. This version is updated to match ADR-0014 section 13. Nothing below is applied.
+
+Outcome
+The merge was classified instead of prompted because nothing on this account resolves a merge before the Auto Mode classifier: the live user settings hold one allow rule (mcp__codegraph__*) and no ask, deny or merge rules; no owner-merge-runner, allowlist or audit log exists here. The gate's "ASK / host_prompt" label therefore describes a prompt that never appears on this account. Classifier decisions for the same command shape are non-deterministic: about 3 denials in about 177 same-shape calls (agent estimate from the session transcript, not a log); merges #174-#177 were allowed after the denials. No local config changed between allowed and denied calls. The lintChunk Edit denials ([Undermining Oversight], background subagent) fit the Security Weaken rule and are a separate mechanism.
+
+Three-case model (ADR 13.2)
+A routine, gates satisfied: the classifier decides (no hook decision).
+B sensitive, gates satisfied: a host prompt forced by an ask.
+C gates not satisfied: ineligible, never human-overridable. A hook or ask rule is authorization UX, not the security boundary: an approved prompt would run a gate-failed merge, so C must be enforced by the gate check, the head pin and GitHub-side protection.
+
+Proposal (needs founder approval; nothing applied)
+1. Ask rules (existing ASK-first candidate, 37 asks, 0 allow, via scripts/ask-first-apply.sh). Expected to raise a native prompt before the classifier; native prompt NOT_VERIFIED here. Caveats: also prompts routine case A merges; cannot refuse case C.
+2. Conditional ask-only PreToolUse hook, revision 2 (candidate beside or instead of 1): never allow or updatedInput; A silent, B ask, C never asks. Headless lab: 89/89 cases passed. Open founder decision: for case C, default silent versus an optional deny switch (off by default). Silent let a red-CI merge run in the lab; deny blocked it before execution. Recommendation recorded: deny until the ruleset, the review-evidence check and runner re-validation exist.
+3. Host-timeout and missing-interpreter are fail-open to the classifier (hooks.md); onFailure "block" is a possible mitigation, NOT tested. Another hook mutating the command after the check bypassed the gate; allow from another hook cannot override ask; deny wins.
+4. AskUserQuestion or chat approval is conversation input, not tool authorization.
+
+Evidence (isolated headless labs, Claude Code 2.1.309, fake targets, nothing could merge)
+- PASS: ask rule honoured in auto mode (PermissionRequest fired, no classifier denial).
+- FINDING: the pinned rule does not match "gh --repo R pr merge ..." (ran unprompted); with the rtk rewrite active, ask rules match the REWRITTEN text, so the rtk spellings are the effective rules (N4 answered headless; interactive still NOT_VERIFIED).
+- N5: one classifier denial of an unruled merge ([Auto-Mode Bypass]) with a PermissionDenied event was observed in a later lab; capture-only hook content and safety remain unexercised.
+- Lab only: a PermissionRequest hook returning allow turned an ask into execution, so no deciding hook is proposed.
+
+NOT_VERIFIED
+Native interactive prompt (terminal, Remote Control, mobile), background-lane continuation, what "don't ask again" persists, GitHub-side head refusal and rulesets, GitHub MCP merge-tool matcher, the classifier's reasons for any denial, and whether headless behaviour matches the interactive host. Manual sessions: ADR section 9 (M1-M6 for the ask rules) and section 13.5 (the hook's M1-M6 essential, M7 optional).
+
+Rollback
+scripts/ask-first-apply.sh --rollback (exact original bytes); for the hook, remove its PreToolUse group and file; the ADR reverts as a plain PR revert.
