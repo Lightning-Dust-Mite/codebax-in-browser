@@ -818,13 +818,13 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
 
     it("counts a delivered, uncapped set as complete with no omission", async () => {
       const v = complete(await run());
-      expect(v.refCoverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1, abstained: 1 }); // b.py holds one abstained occurrence
+      expect(v.refCoverage).toEqual({ ...zero, multi: 0, shardsComplete: 1, symbols: 1, abstained: 1 }); // b.py holds one abstained occurrence
     });
 
     it("reports an empty but delivered set as all-zero counters with refs present (a genuine empty answer)", async () => {
       const v = complete(await run(true, shardsOf("a.py", "b.py")));
       expect(v.refs?.size).toBe(0);
-      expect(v.refCoverage).toEqual({ ...zero, abstained: 2 }); // every occurrence of both shards is abstained
+      expect(v.refCoverage).toEqual({ ...zero, multi: 0, abstained: 2 }); // every occurrence of both shards is abstained
     });
 
     it("names a derivation failure instead of swallowing it, and keeps refs absent", async () => {
@@ -833,7 +833,7 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       });
       const v = complete(await run());
       expect(v).not.toHaveProperty("refs");
-      expect(v.refCoverage).toEqual({ ...zero, omitted: "derivation-failed" });
+      expect(v.refCoverage).toEqual({ ...zero, multi: 0, omitted: "derivation-failed" });
     });
 
     it("counts a shard the codec refused as a derivation failure, not as a clean absence", async () => {
@@ -844,7 +844,7 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       }));
       const v = complete(await run());
       expect(v.refs?.size).toBe(0);
-      expect(v.refCoverage).toEqual({ ...zero, shardsOmittedCodec: 1 });
+      expect(v.refCoverage).toEqual({ ...zero, multi: 0, shardsOmittedCodec: 1 });
     });
 
     it("names an over-budget set with zero counters", async () => {
@@ -855,9 +855,9 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
           return [k, d.shard] as const;
         }),
       );
-      const out = refsOf(defs, fixtureShards(), 1);
+      const out = refsOf(defs, fixtureShards(), 0, 1);
       expect(out.refs).toBeUndefined();
-      expect(out.coverage).toEqual({ ...zero, omitted: "over-budget" }); // a withheld set carries zero counters
+      expect(out.coverage).toEqual({ ...zero, multi: 0, omitted: "over-budget" }); // a withheld set carries zero counters
     });
 
     it("counts abstentions on a complete verdict, and a consumer then cannot read a rowless symbol as no usages", async () => {
@@ -867,6 +867,39 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       if (!d.ok) throw new Error(d.reason);
       expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("unknown");
       expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 1, partial: false } })).toBe("partial");
+    });
+
+    it("carries the analyzer's multi-declaration count, and a consumer then cannot read a rowless symbol as no usages", async () => {
+      const { analyzer, workers } = setup();
+      const p = analyzer.analyze("job-00001", request(two(), true));
+      const w = workers[0] as FakeWorker;
+      const c = cov(2, 0);
+      w.emit(
+        reply(w.token, {
+          status: "complete",
+          shards: fixtureShards(),
+          coverage: { ...c, occurrences: { ...c.occurrences, multiDeclaration: 3 } },
+        }),
+      );
+      const v = complete(await p);
+      expect(v.refCoverage?.multi).toBe(3);
+      expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("unknown");
+      expect(parseOffscreenToSw(wrap({ type: "result", id: "req-00000001", verdict: toWirePyVerdict(v) })).ok).toBe(
+        true,
+      );
+    });
+
+    it("withholds the set with zero counters when the multi count is over the wire cap", () => {
+      const defs = new Map(
+        [...fixtureShards()].map(([k, x]) => {
+          const d = decodeShard(x, k);
+          if (!d.ok) throw new Error(d.reason);
+          return [k, d.shard] as const;
+        }),
+      );
+      const out = refsOf(defs, fixtureShards(), LIMITS.maxCount + 1);
+      expect(out.refs).toBeUndefined();
+      expect(out.coverage).toEqual({ ...zero, multi: 0, omitted: "over-budget" });
     });
 
     it("keeps a verdict parseable when the derivation yields counters over the wire caps (withheld, zero counters)", async () => {
@@ -881,7 +914,7 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
           coverage: cov,
         }));
         const v = complete(await run());
-        expect(v.refCoverage).toEqual({ ...zero, omitted: "over-budget" });
+        expect(v.refCoverage).toEqual({ ...zero, multi: 0, omitted: "over-budget" });
         expect(v).not.toHaveProperty("refs");
         const wire = toWirePyVerdict(v);
         const parsed = parseOffscreenToSw(wrap({ type: "result", id: "req-00000001", verdict: wire }));
@@ -949,8 +982,8 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
 
     it("keeps refs at exactly the budget and omits them one byte under", () => {
       expect(refBytes).toBeGreaterThan(0);
-      expect(refsOf(defs, shards, used + refBytes).refs?.size).toBe(1);
-      expect(refsOf(defs, shards, used + refBytes - 1).refs).toBeUndefined();
+      expect(refsOf(defs, shards, 0, used + refBytes).refs?.size).toBe(1);
+      expect(refsOf(defs, shards, 0, used + refBytes - 1).refs).toBeUndefined();
     });
   });
 });

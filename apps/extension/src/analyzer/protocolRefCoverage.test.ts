@@ -13,6 +13,7 @@ const counts = {
   symbols: 1,
   symbolsPartial: 0,
   abstained: 0,
+  multi: 0,
 };
 const verdict = (extra: Record<string, unknown>): Record<string, unknown> => ({
   status: "complete",
@@ -55,6 +56,9 @@ describe("refCoverage: accepted shapes", () => {
     expect(parse(withCounts({ abstained: 5 })).ok).toBe(true);
     expect(parse(withCounts({ abstained: 2 ** 31 })).ok).toBe(true);
   });
+  it("accepts a positive multi count", () => {
+    expect(parse(withCounts({ multi: 4 })).ok).toBe(true);
+  });
   it("still accepts refs without refCoverage (older producer) and neither key", () => {
     expect(parse(verdict({ refs: [entry("a.py")] })).ok).toBe(true);
     expect(parse(verdict({})).ok).toBe(true);
@@ -79,6 +83,7 @@ describe("refCoverage: rejected shapes", () => {
     "symbols",
     "symbolsPartial",
     "abstained",
+    "multi",
   ])("rejects a bad %s: negative, fractional, string, NaN, over the cap", (k) => {
     for (const bad of [-1, 1.5, "1", Number.NaN, 2 ** 31 + 1, null])
       expect(parse(verdict({ refs: [entry("a.py")], refCoverage: { ...counts, [k]: bad } })).ok).toBe(false);

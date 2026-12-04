@@ -11,6 +11,7 @@ const clean: RefCoverage = {
   symbols: 1,
   symbolsPartial: 0,
   abstained: 0,
+  multi: 0,
 };
 const sym = (rowCount: number, partial = false): RefLookup => ({ shard: true, symbol: { rowCount, partial } });
 const noShard: RefLookup = { shard: false };
@@ -62,6 +63,20 @@ describe("usagesState: abstentions block a provable no-usages", () => {
   });
 });
 
+describe("usagesState: multi-declaration bindings block a provable no-usages", () => {
+  it("zero rows with multi > 0 is unknown, not none", () => {
+    expect(usagesState({ ...clean, multi: 1 }, sym(0))).toBe("unknown");
+  });
+  it("rows with multi > 0 are partial: the other declarations' usages are not counted", () => {
+    expect(usagesState({ ...clean, multi: 2 }, sym(2))).toBe("partial");
+  });
+  it("an absent multi field at run time is treated as unknown", () => {
+    const { multi: _m, ...legacy } = clean;
+    expect(usagesState(legacy as RefCoverage, sym(0))).toBe("unknown");
+    expect(usagesState(legacy as RefCoverage, sym(2))).toBe("partial");
+  });
+});
+
 describe("usagesState: absence of coverage fails closed", () => {
   it("never reports none without coverage, even for a present symbol with zero rows", () => {
     expect(usagesState(undefined, sym(0))).toBe("unknown");
@@ -80,6 +95,8 @@ describe("usagesState: absence of coverage fails closed", () => {
       undefined,
       clean,
       { ...clean, abstained: 1 },
+      { ...clean, multi: 1 },
+      { ...clean, abstained: 1, multi: 1 },
       { ...clean, omitted: "over-budget" },
       { ...clean, omitted: "derivation-failed" },
     ];
