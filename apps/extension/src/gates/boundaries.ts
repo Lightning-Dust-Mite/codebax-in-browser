@@ -62,11 +62,14 @@ export function importSpecifiers(source: string): string[] {
 
 /** File extensions the scan can read. Anything else under `entrypoints/` must fail the scan, never be skipped silently. */
 export const SCANNABLE = /\.(ts|tsx|js|jsx|mjs|mts|cts)$/;
+/** The options page document (ADR-0011): the one allowed HTML outside the analyzer zone. Built output is linted by options-gate.ts. */
+export const OPTIONS_HTML = "entrypoints/options/index.html";
+
 /**
- * The only non-script shipped files the scan accepts: HTML documents inside the analyzer zone. Their `<script src>` targets are
+ * The only non-script shipped files the scan accepts: HTML documents inside the analyzer zone, and the options page. Their `<script src>` targets are
  * relative module files (scanned like any other entry) and they must carry no inline script or remote script.
  */
-export const ALLOWED_HTML: readonly string[] = ["entrypoints/offscreen/index.html"];
+export const ALLOWED_HTML: readonly string[] = ["entrypoints/offscreen/index.html", OPTIONS_HTML];
 
 /** Problems with an allowed HTML document: inline scripts, remote scripts, or no script reference at all. */
 export function htmlProblems(html: string): string[] {
@@ -177,7 +180,14 @@ export const NETWORK_MODULES: readonly string[] = ["src/fetcher.ts", "src/snapsh
  * Zone where network modules are banned: the analyzer zone, the Python indexer and the Python worker entrypoint (none of the last two
  * is in ANALYZER_ZONE: they must not gain the `typescript` allowance).
  */
-export const NETWORK_BAN_ZONE: readonly string[] = [...ANALYZER_ZONE, "src/indexer/py/", "entrypoints/pyWorker.ts"];
+export const NETWORK_BAN_ZONE: readonly string[] = [
+  ...ANALYZER_ZONE,
+  "src/indexer/py/",
+  "entrypoints/pyWorker.ts",
+  // ADR-0011: the options page manages the local store and must never reach a network module (it holds no host permission use).
+  "entrypoints/options/",
+  "src/options/",
+];
 
 /** Is this package-relative path inside the network-ban zone? */
 export function inNetworkBanZone(rel: string): boolean {

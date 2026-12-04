@@ -11,6 +11,7 @@ import {
   offscreenScriptSrcs,
   uncoveredScriptFiles,
 } from "../src/gates/manifest-lint.ts";
+import { optionsBuildProblems } from "../src/gates/options-gate.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
@@ -85,12 +86,16 @@ if (JSON.stringify(builtCsp) !== JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY
     `built manifest content_security_policy is not exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}`,
   );
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
+// The options page (ADR-0011) is covered by its own gate below; its scripts are passed here so only a shared or stray file is reported.
+const optionsFile = path.join(outDir, "options.html");
+const optionsScripts = fs.existsSync(optionsFile) ? offscreenScriptSrcs(fs.readFileSync(optionsFile, "utf8")) : [];
 offscreenErrors.push(
   ...buildEntryProblems(entries),
   ...uncoveredScriptFiles(
     manifest,
     fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
     allFiles,
+    optionsScripts,
   ),
 );
 // The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
@@ -154,6 +159,12 @@ const walk = (dir: string): string[] =>
   });
 for (const rel of walk(".").filter((f) => f.endsWith(".js") || f.endsWith(".html") || f.endsWith(".json")))
   console.log(`built file: ${rel} = ${fs.statSync(path.join(outDir, rel)).size} B raw, ${gzipOf(rel)} B gzip`);
+// The options page (ADR-0011, CIB-33): options_ui declared and exact, a static document, one self-contained script, no network or markup
+// injection, within its budget. Required: a build without it fails.
+const optionsErrors = optionsBuildProblems(manifest, { read: readOf, gzip: gzipOf });
+for (const e of optionsErrors) console.error(`options gate: ${e}`);
+if (optionsErrors.length === 0) console.log("options gate: ok");
+offscreenErrors.push(...optionsErrors);
 const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf });
 for (const l of built.lines) console.log(`size gate: ${l}`);
 for (const e of built.errors) console.error(`built gate: ${e}`);
