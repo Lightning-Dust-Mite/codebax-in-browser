@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -163,4 +164,92 @@ test("the real allowlist on a clean fixture passes, and a typescript-style Apach
   );
   assert.deepEqual(r.problems, []);
   assert.equal(scan({ ...CLEAN, "chunks/b.js": "lightningcss-win32-x64-msvc" }, REAL).problems.length, 2);
+});
+
+test("@license probes: OR with an unknown id, a bare unknown id before an allowed one, a line comment followed by code, AGPL all fail", () => {
+  // Mutation: restore the old rule (any allowed token passes) -> the first three go green (red); drop the line-comment cut (`lineComment ? [\"\\n\", ...]`) -> `// @license` followed by `MIT` on the next line passes (red); the `GPL-3.0` + `var x` probe is already caught by first-line extraction.
+  const f = (t) => checkText("a.js", t, ".js", ALLOW).length;
+  assert.equal(f("/** @license MIT OR GPL-3.0 */"), 1);
+  assert.equal(f("/** @license GPL-2.0-only MIT */"), 1);
+  assert.equal(f('// @license GPL-3.0\nvar x="MIT"'), 1);
+  assert.equal(f("/** @license AGPL-3.0-or-later */"), 1);
+  assert.equal(f("// @license\nMIT"), 1);
+  assert.equal(f("/** @license MIT OR MPL-2.0 */"), 1);
+});
+
+test("@license accepted forms: block, line comment, AND of allowed ids, text after the comment ignored", () => {
+  // Mutation: make badExpression always true -> red; read past the comment end (no cut) -> `GPL` after the comment breaks the block case (red).
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.deepEqual(f("/** @license MIT */ var g='GPL-3.0';"), []);
+  assert.deepEqual(f("// @license Apache-2.0\nvar g='GPL-3.0';"), []);
+  assert.deepEqual(f("/*!\n * @license\n * MIT AND Apache-2.0\n * Copyright notice text follows\n */"), []);
+});
+
+test("SPDX now also needs every identifier allowlisted: MIT OR GPL-3.0 fails", () => {
+  // Mutation: drop the `!allowed.has(t)` check in badExpression -> OR passes via evaluateExpression (red).
+  assert.equal(checkText("a.js", "// SPDX-License-Identifier: MIT OR GPL-3.0\n", ".js", ALLOW).length, 1);
+});
+
+test("boundaries: a file exactly at the size cap passes, cap+1 fails; N entries pass, N+1 fail", () => {
+  // Mutation: `st.size > limits.maxFileBytes` -> `>=` (cap case red); `entries > limits.maxEntries` -> `>=` (N case red).
+  const cap = { ...LIMITS, maxFileBytes: 10 };
+  assert.deepEqual(scan({ "a.js": "x".repeat(10) }, ALLOW, cap).problems, []);
+  assert.equal(scan({ "a.js": "x".repeat(11) }, ALLOW, cap).problems.length, 1);
+  const n = { ...LIMITS, maxEntries: 3 };
+  assert.deepEqual(scan({ "a.js": "1", "b.js": "1", "c.js": "1" }, ALLOW, n).problems, []);
+  assert.equal(scan({ "a.js": "1", "b.js": "1", "c.js": "1", "d.js": "1" }, ALLOW, n).problems.length, 1);
+  assert.deepEqual(scan({ "a.js": "1234", "b.js": "1234" }, ALLOW, { ...LIMITS, maxTotalBytes: 8 }).problems, []);
+});
+
+test("a symlinked root and a symlinked directory are rejected, not followed", () => {
+  // Mutation: use statSync for the root -> the symlinked root is scanned and passes (red); follow directory links -> inner text read (red).
+  const outside = mkdtempSync(path.join(tmpdir(), "built-output-outside-"));
+  const holder = mkdtempSync(path.join(tmpdir(), "built-output-holder-"));
+  try {
+    writeFileSync(path.join(outside, "t.js"), "lightningcss");
+    symlinkSync(outside, path.join(holder, "rootlink"));
+    assert.match(scanBuiltOutput(path.join(holder, "rootlink"), ALLOW).problems[0], /not a directory/);
+    const r = scan(CLEAN, ALLOW, LIMITS, (dir) => symlinkSync(outside, path.join(dir, "dirlink")));
+    assert.deepEqual(r.problems, ["dirlink: symlink in the built output is not followed"]);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+    rmSync(holder, { recursive: true, force: true });
+  }
+});
+
+test("a FIFO (special file) is reported and never opened", (t) => {
+  // Mutation: delete the `!st.isFile()` branch -> the FIFO is opened (hangs or a different problem) (red). Skipped where mkfifo is unavailable (e.g. Windows).
+  const dir = mkdtempSync(path.join(tmpdir(), "built-output-fifo-"));
+  try {
+    writeFileSync(path.join(dir, "a.js"), "1");
+    try {
+      execFileSync("mkfifo", [path.join(dir, "p.js")]);
+    } catch {
+      t.skip("mkfifo unavailable");
+      return;
+    }
+    assert.deepEqual(scanBuiltOutput(dir, ALLOW).problems, ["p.js: not a regular file"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("each of .mjs .cjs .html .map is scanned for build-time package names", () => {
+  // Mutation: remove any one extension from NEEDLE_EXTENSIONS -> that file stops reporting (red).
+  const files = { "ok.js": "1" };
+  for (const e of ["mjs", "cjs", "html", "map"]) files[`f.${e}`] = "lightningcss";
+  const r = scan(files, { ...ALLOW, packages: [ALLOW.packages[0]] });
+  assert.deepEqual(
+    r.problems.map((p) => p.split(":")[0]),
+    ["f.cjs", "f.html", "f.map", "f.mjs"],
+  );
+});
+
+test("problem order is deterministic (sorted) regardless of creation order", () => {
+  // Mutation: drop `.sort()` on readdirSync -> order follows the filesystem (red where creation order leaks, e.g. reverse here on some filesystems).
+  const files = { "ok.js": "1" };
+  for (const n of ["z", "y", "x", "c", "b", "a"]) files[`${n}.js`] = "lightningcss";
+  const r = scan(files, { ...ALLOW, packages: [ALLOW.packages[0]] });
+  const names = r.problems.map((p) => p.split(":")[0]);
+  assert.deepEqual(names, [...names].sort());
 });
