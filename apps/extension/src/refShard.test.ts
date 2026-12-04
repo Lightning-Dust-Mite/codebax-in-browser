@@ -245,7 +245,7 @@ describe("decode refusals (one per reason)", () => {
     expect(reason(patched(setByte(O.paths, 0xff)))).toBe("bad-paths");
     expect(reason(patched(setByte(O.paths + 5, 0x61)))).toBe("bad-paths"); // "a.ts\na.ts"
     expect(reason(patched(setByte(O.paths + 4, 0x2f)))).toBe("bad-paths"); // one path "a.ts/b.ts", count says 2
-    expect(reason(patched(setByte(O.paths + 4, 0x0a), setByte(O.paths, 0x0a)))).toBe("bad-paths"); // empty first path
+    expect(reason(patched(setByte(O.paths, 0x0a)))).toBe("bad-paths"); // "\n.ts\nb.ts": three entries, count says 2
     expect(reason(patched(setByte(O.paths, 0x5c)))).toBe("bad-paths"); // backslash
   });
 
@@ -504,5 +504,143 @@ describe("usagesOf", () => {
     if (!r.ok) return;
     expect(Array.from(usagesOf(r.shard, 3, 4)?.rows ?? [])).toEqual([0, 7, 1, 4, 1, 2, 5, 8]);
     expect(usagesOf(r.shard, 3, 5)).toBeNull();
+  });
+});
+
+/** A shard with no symbols whose path table is exactly `table` (raw bytes) and whose declared path count is `count`. */
+function rawShard(table: Uint8Array, count: number): Uint8Array {
+  const b = new Uint8Array(22 + table.length);
+  const v = new DataView(b.buffer);
+  b.set([0x43, 0x42, 0x58, 0x52, 1, 0], 0);
+  v.setUint32(6, count, true);
+  v.setUint32(10, table.length, true);
+  b.set(table, 22);
+  return b;
+}
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+
+describe("path validation", () => {
+  const empty = (paths: string[]): RefShard => ({
+    paths,
+    syms: new Uint32Array(0),
+    symFlags: new Uint8Array(0),
+    rows: new Uint32Array(0),
+  });
+
+  it("accepts a plain path and a path of exactly 1024 UTF-8 bytes", () => {
+    expect(reason(rawShard(utf8("a.ts"), 1))).toBe("ok");
+    const long = `${"a".repeat(1020)}.tsx`;
+    expect(reason(rawShard(utf8(long), 1), long)).toBe("ok");
+  });
+
+  const hostile: Array<[string, string]> = [
+    ["empty path", ""],
+    ["empty segment", "a//b.ts"],
+    ["dot segment", "a/./b.ts"],
+    ["dot-dot segment", "a/../b.ts"],
+    ["leading slash", "/a.ts"],
+    ["trailing slash", "a/"],
+    ["NUL", "a\0b.ts"],
+    ["BOM", "\uFEFFa.ts"],
+    ["backslash", "a\\b.ts"],
+    ["non-NFC", "e\u0301.ts"],
+    ["over-length (1025 bytes)", `${"a".repeat(1021)}.tsx`],
+  ];
+
+  for (const [name, p] of hostile) {
+    it(`refuses ${name} on decode and encode`, () => {
+      expect(reason(rawShard(utf8(p), 1), p)).toBe("bad-paths");
+      expect(() => encodeRefShard(empty([p]))).toThrow(RangeError);
+    });
+  }
+
+  it("refuses a lone surrogate (ED A0 80 is not UTF-8) on decode and encode", () => {
+    expect(reason(rawShard(Uint8Array.of(0xed, 0xa0, 0x80), 1), "\uFFFD")).toBe("bad-paths");
+    expect(() => encodeRefShard(empty(["\ud800.ts"]))).toThrow(RangeError);
+  });
+
+  it("refuses an empty path table (one declared path, zero bytes)", () => {
+    expect(reason(rawShard(new Uint8Array(0), 1), "")).toBe("bad-paths");
+  });
+});
+
+describe("row order is UTF-16 code-unit order", () => {
+  // U+10000 is the surrogate pair D800 DC00 in UTF-16 (sorts BEFORE U+FF61) but F0 90 80 80 in UTF-8 (sorts AFTER EF BD A1).
+  const astral = "\u{10000}.ts";
+  const fullwidth = "\uFF61.ts";
+  const make = (first: number, second: number): RefShard => ({
+    paths: ["d.ts", astral, fullwidth],
+    syms: Uint32Array.from([1, 0, 2]),
+    symFlags: Uint8Array.from([0]),
+    rows: Uint32Array.from([first, 1, 0, 1, second, 1, 0, 1]),
+  });
+
+  it("the two orderings really disagree", () => {
+    expect(astral < fullwidth).toBe(true);
+    const a = utf8(astral);
+    const b = utf8(fullwidth);
+    expect((a[0] as number) > (b[0] as number)).toBe(true);
+  });
+
+  it("encode and decode accept UTF-16 order and refuse UTF-8 byte order", () => {
+    const ok = encodeRefShard(make(1, 2));
+    expect(decodeRefShard(ok, "d.ts")).toEqual({ ok: true, shard: make(1, 2) });
+    expect(() => encodeRefShard(make(2, 1))).toThrow(RangeError);
+    // the same bytes as `ok` with the two row path indexes swapped are refused by decode
+    const swapped = ok.slice();
+    const v = new DataView(swapped.buffer);
+    const rows = swapped.length - 32;
+    v.setUint32(rows, 2, true);
+    v.setUint32(rows + 16, 1, true);
+    expect(reason(swapped, "d.ts")).toBe("bad-order");
+  });
+});
+
+describe("size cap", () => {
+  // 22 header + 13 path table ("a.ts\nbbbbb.ts") + 13 symbol + 16 per row: 524,285 rows is exactly 8 MiB.
+  const ROWS_AT_CAP = 524_285;
+
+  function atCap(rowCount: number): Uint8Array {
+    const table = utf8("a.ts\nbbbbb.ts");
+    const b = new Uint8Array(22 + table.length + 13 + 16 * rowCount);
+    const v = new DataView(b.buffer);
+    b.set([0x43, 0x42, 0x58, 0x52, 1, 0], 0);
+    v.setUint32(6, 2, true);
+    v.setUint32(10, table.length, true);
+    v.setUint32(14, 1, true);
+    v.setUint32(18, rowCount, true);
+    b.set(table, 22);
+    let at = 22 + table.length;
+    v.setUint32(at, 1, true); // symbol at 1:0
+    v.setUint32(at + 8, rowCount, true);
+    at += 13;
+    for (let j = 0; j < rowCount; j++, at += 16) {
+      v.setUint32(at, 1, true);
+      v.setUint32(at + 4, j + 1, true);
+      v.setUint32(at + 8, 0, true);
+      v.setUint32(at + 12, 1, true);
+    }
+    return b;
+  }
+
+  it("accepts exactly 8 MiB and refuses 8 MiB + 16 bytes (one more row)", () => {
+    const exact = atCap(ROWS_AT_CAP);
+    expect(exact.length).toBe(MAX_REF_SHARD_BYTES);
+    const r = decodeRefShard(exact, "a.ts");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(encodeRefShard(r.shard).length).toBe(MAX_REF_SHARD_BYTES);
+    expect(reason(atCap(ROWS_AT_CAP + 1))).toBe("too-large");
+  });
+
+  it("encode refuses a shard over the cap before building it", () => {
+    const rows = new Uint32Array(4 * (ROWS_AT_CAP + 1));
+    const s: RefShard = {
+      paths: ["a.ts", "bbbbb.ts"],
+      syms: Uint32Array.from([1, 0, ROWS_AT_CAP + 1]),
+      symFlags: Uint8Array.from([0]),
+      rows,
+    };
+    expect(() => encodeRefShard(s)).toThrow("shard too large");
   });
 });

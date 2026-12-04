@@ -101,7 +101,7 @@ export function decodeRefShard(bytes: Uint8Array, expectedPath: string): RefDeco
   const symCount = v.getUint32(14, true);
   const rowCount = v.getUint32(18, true);
   if (pathCount === 0 || pathCount > MAX_REF_PATHS) return { ok: false, reason: "too-large" };
-  const need = HEADER + pathLen + symCount * SYM_BYTES + rowCount * ROW_BYTES; // exact in a double: at most about 2^36
+  const need = HEADER + pathLen + symCount * SYM_BYTES + rowCount * ROW_BYTES; // exact in a double: at most about 2^37
   if (need > MAX_REF_SHARD_BYTES) return { ok: false, reason: "too-large" };
   if (bytes.length < need) return { ok: false, reason: "truncated" };
   if (bytes.length > need) return { ok: false, reason: "trailing-bytes" };
