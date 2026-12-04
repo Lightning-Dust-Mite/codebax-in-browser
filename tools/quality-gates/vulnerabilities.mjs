@@ -57,8 +57,12 @@ export function parseReport(report) {
   throw new Error("audit report has neither `advisories` nor `vulnerabilities`");
 }
 
-const isDate = (v) =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+/** A real calendar date: the round trip rejects values V8 would roll over (2026-02-30 -> 2026-03-02). */
+const isDate = (v) => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v);
+};
 
 /** Problems with waiver entries that make them unusable (all fields required; bounded, dated; not already expired). */
 export function validateWaivers(doc, now) {
