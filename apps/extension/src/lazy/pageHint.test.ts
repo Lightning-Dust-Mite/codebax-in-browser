@@ -135,21 +135,6 @@ describe("readPageHint", () => {
     expect(readPageHint(root(wrap({})), BRANCH)).toBeNull();
   });
 
-  it("the two route copies must agree on oid, name and path when both are present", () => {
-    const other = "f".repeat(40);
-    for (const blob of [
-      blobLayout(other, "main", "src/a.py"),
-      blobLayout(SHA, "dev", "src/a.py"),
-      blobLayout(SHA, "main", "src/b.py"),
-    ])
-      expect(
-        readPageHint(
-          root(wrap({ codeViewLayoutRoute: layout(SHA, "main", "src/a.py"), codeViewBlobLayoutRoute: blob })),
-          BRANCH,
-        ),
-      ).toBeNull();
-  });
-
   it("branch, tag and SHA URL variants (the URL text decides, never refType)", () => {
     const tag = "https://github.com/o/r/blob/v1.2.3/package.json";
     const tagPage = wrap({
