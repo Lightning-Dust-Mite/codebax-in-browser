@@ -48,6 +48,11 @@ describe("lazy chunk", () => {
       kind: "refused",
     });
   });
+  it("a stale reply is its own outcome: page out of date, no target", async () => {
+    expect(await setup(() => Promise.resolve({ ok: false, reason: "stale" })).chunk.lookupAt(1, 1)).toEqual({
+      kind: "stale",
+    });
+  });
   it("does not ask the client on a non-blob page or when the DOM is unsupported", async () => {
     const off = setup(() => Promise.resolve({ ok: true, target: null }), "https://github.com/o/r");
     expect(await off.chunk.lookupAt(1, 1)).toEqual({ kind: "not-a-blob-route" });

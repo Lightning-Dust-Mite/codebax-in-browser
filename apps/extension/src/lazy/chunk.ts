@@ -22,6 +22,7 @@ export type ChunkOutcome =
   | { kind: "not-a-blob-route" }
   | { kind: "unsupported-dom"; reason: UnsupportedReason }
   | { kind: "refused" }
+  | { kind: "stale" } // the page shows a commit that is no longer current: say "page out of date", never navigate
   | { kind: "unavailable" }
   | { kind: "external" } // the definition is outside the snapshot (library, stdlib): never navigate
   | { kind: "abstain" } // the indexer knows the token but gives no answer (dynamic, unresolved)
@@ -38,9 +39,10 @@ export function createChunk(deps: ChunkDeps): Chunk {
       const hit = hitTestPoint(deps.root, deps.resolver, x, y);
       if (hit.kind !== "token") return hit;
       try {
-        // Only the href and the position leave the page script: never text or attributes read from the DOM.
+        // Only the href and the position go into the lookup request. The one DOM-derived value, the page-observed commit hint, is read
+        // by the transport (pageHint.ts) as an untrusted hint that can only make the service worker refuse.
         const reply = await deps.client.lookup({ href, line: hit.line, start: hit.start, end: hit.end });
-        if (!reply.ok) return reply.reason === "refused" ? { kind: "refused" } : { kind: "unavailable" };
+        if (!reply.ok) return { kind: reply.reason };
         if ("status" in reply) return { kind: reply.status };
         return {
           kind: "answer",
