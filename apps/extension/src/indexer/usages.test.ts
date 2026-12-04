@@ -256,22 +256,22 @@ describe("buildRefShards caps", () => {
     expect([...out.shards.keys()]).toEqual(["q.ts"]); // 22 + 4 + 13 = 39 <= 40 fits
   });
 
-  it("trims equal-sized symbols from the earliest position first", () => {
+  it("trims equal-sized symbols from the earliest position first, whatever order they were first seen in", () => {
+    // b.ts is listed first and references symbol 2:0 before symbol 1:0, so first-seen order is the reverse of position order.
     const defs = snap(
+      def("b.ts", [
+        ...Array.from({ length: 3 }, (_, i): Occ => [i + 1, 0, 1, ["a.ts", 2, 0]]),
+        ...Array.from({ length: 3 }, (_, i): Occ => [i + 4, 0, 1, ["a.ts", 1, 0]]),
+      ]),
       def("a.ts", [
         [1, 0, 1, ["a.ts", 1, 0]],
         [2, 0, 1, ["a.ts", 2, 0]],
       ]),
-      def("b.ts", [
-        ...Array.from({ length: 3 }, (_, i): Occ => [i + 1, 0, 1, ["a.ts", 1, 0]]),
-        ...Array.from({ length: 3 }, (_, i): Occ => [i + 4, 0, 1, ["a.ts", 2, 0]]),
-      ]),
     );
-    // 22 + 9 + 2 x 13 = 57; cap 121 leaves room for 4 of the 6 rows: the first symbol loses 2, the second none.
+    // 22 + 9 + 2 x 13 = 57; cap 121 leaves room for 4 of the 6 rows: the earlier symbol (1:0) loses 2, the other none.
     const a = refOf(buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes: 121 }).shards, "a.ts");
-    expect(usages(a, 1, 0)).toEqual({ rows: ["b.ts:1:0-1"], partial: true });
-    expect(usages(a, 2, 0)?.rows).toHaveLength(3);
-    expect(usages(a, 2, 0)?.partial).toBe(false);
+    expect(usages(a, 1, 0)).toEqual({ rows: ["b.ts:4:0-1"], partial: true });
+    expect(usages(a, 2, 0)).toEqual({ rows: ["b.ts:1:0-1", "b.ts:2:0-1", "b.ts:3:0-1"], partial: false });
   });
 
   it("keeps the declaring file's own rows when the path cap drops every other path", () => {
@@ -287,15 +287,17 @@ describe("buildRefShards caps", () => {
     expect(usages(a, 1, 0)).toEqual({ rows: ["a.ts:3:0-1"], partial: true });
   });
 
-  it("sorts symbols by declaration position, not by the order they are first referenced", () => {
+  it("sorts symbols by declaration position, not by the order they are first seen", () => {
+    // b.ts is listed first and references 9:0 before 2:0, so the symbols are created in the order 9:0, 2:0. Without the sort the
+    // codec refuses the shard (bad-order) and refOf throws.
     const defs = snap(
-      def("a.ts", [
-        [2, 0, 1, ["a.ts", 2, 0]],
-        [9, 0, 1, ["a.ts", 9, 0]],
-      ]),
       def("b.ts", [
         [1, 0, 1, ["a.ts", 9, 0]],
         [2, 0, 1, ["a.ts", 2, 0]],
+      ]),
+      def("a.ts", [
+        [2, 0, 1, ["a.ts", 2, 0]],
+        [9, 0, 1, ["a.ts", 9, 0]],
       ]),
     );
     const a = refOf(buildRefShards(defs, DEFAULT_REF_CAPS).shards, "a.ts");
