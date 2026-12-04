@@ -47,9 +47,9 @@ function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
 }
 
 /** A CBXR for `DECL` with one symbol at 1:0 and `n` rows in `src/u.ts` (lines 1..n). */
-function refsWith(n: number, partial = false, declaring = DECL): Uint8Array {
+function refsWith(n: number, partial = false, declaring = DECL, user = "src/u.ts"): Uint8Array {
   return encodeRefShard({
-    paths: n === 0 ? [declaring] : [declaring, "src/u.ts"],
+    paths: n === 0 ? [declaring] : [declaring, user],
     syms: Uint32Array.from([1, 0, n]),
     symFlags: Uint8Array.from([partial ? SYM_PARTIAL : 0]),
     rows: Uint32Array.from(Array.from({ length: n }, (_, i) => [1, i + 1, 2, 5]).flat()),
@@ -80,11 +80,20 @@ function api(f: Fake = {}): GithubApi & { calls: number } {
 const MAIN: Fake = { heads: [{ name: "main", sha: SHA_A }] };
 let factory: IDBFactory;
 
-type Seed = { n?: number; partial?: boolean; coverage?: RefCoverage | null; refs?: boolean; key?: SnapshotKey };
+type Seed = {
+  decl?: string;
+  user?: string;
+  n?: number;
+  partial?: boolean;
+  coverage?: RefCoverage | null;
+  refs?: boolean;
+  key?: SnapshotKey;
+};
 /** A complete snapshot: CBXS of the declaring file, its CBXR and the coverage record (each optional). */
 async function seed(s: Seed = {}): Promise<void> {
-  const shards = new Map<string, Uint8Array>([[DECL, Uint8Array.of(1)]]);
-  if (s.refs !== false) shards.set(refShardName(DECL), refsWith(s.n ?? 3, s.partial === true));
+  const decl = s.decl ?? DECL;
+  const shards = new Map<string, Uint8Array>([[decl, Uint8Array.of(1)]]);
+  if (s.refs !== false) shards.set(refShardName(decl), refsWith(s.n ?? 3, s.partial === true, decl, s.user));
   if (s.coverage !== null) shards.set(REF_COVERAGE_NAME, encodeCoverage(s.coverage ?? coverageOf()));
   const store = await openShardStore({ factory });
   expect((await store.putSnapshot(s.key ?? keyOf(), shards)).ok).toBe(true);
@@ -161,6 +170,21 @@ describe("handleUsagesQuery: the page file is not the declaring file", () => {
   });
 });
 
+describe("handleUsagesQuery: analyzer and wire guard", () => {
+  it("answers a Python declaring file from the Python snapshot only when Python is enabled", async () => {
+    await seed({ decl: "src/p.py", key: keyOf({ analyzer: { ...PY_ANALYZER } }), n: 2 });
+    const on = await ask(deps(MAIN, { pythonEnabled: true }), { path: "src/p.py" });
+    expect(on).toMatchObject({ ok: true, status: "usages", path: "src/p.py", total: 2 });
+    expect(await ask(deps(), { path: "src/p.py" })).toEqual({ ok: false, reason: "unsupported-language" });
+  });
+
+  it("answers unavailable, not a reply its client would refuse, when a stored row path is not a safe path", async () => {
+    await seed({ user: "src/a\u0001b.ts", n: 1 });
+    const reply = await handleUsagesQuery(deps(), req(), sender()); // not through `ask`: no pre-validation
+    expect(reply).toEqual({ ok: false, reason: "unavailable" });
+  });
+});
+
 describe("handleUsagesQuery: state is computed in the worker (ADR-0012 section 5a)", () => {
   const state = async (s: Seed, over: Record<string, unknown> = {}) => {
     factory = new IDBFactory();
@@ -199,6 +223,15 @@ describe("handleUsagesQuery: state is computed in the worker (ADR-0012 section 5
     expect(await state({ n: 2, partial: true })).toMatchObject({ state: "partial", total: 2 });
     expect(await state({ n: 2, coverage: null })).toMatchObject({ state: "partial", total: 2 });
     expect(await state({ n: 2, coverage: coverageOf({ abstained: 3 }) })).toMatchObject({ state: "partial", total: 2 });
+  });
+
+  it("pages the edges: the last page index, past the end of a partial symbol, and exactly one full partial page", async () => {
+    expect(await state({ n: 3 }, { page: 4095 })).toMatchObject({ state: "usages", total: 3, page: 4095, rows: [] });
+    const full = await state({ n: 20, partial: true });
+    expect(full).toMatchObject({ state: "partial", total: 20 });
+    expect(full.rows).toHaveLength(20);
+    expect(await state({ n: 20, partial: true }, { page: 1 })).toMatchObject({ state: "partial", total: 20, rows: [] });
+    expect(await state({ n: 21, partial: true }, { page: 2 })).toMatchObject({ state: "partial", total: 21, rows: [] });
   });
 
   it("sends no rows and no count when the state is unknown, even if the shard holds rows (omitted set)", async () => {
