@@ -9,11 +9,15 @@
 //
 // What is bounded: the commit RESOLUTION, the only step that touches the network. The store lookup after it is local and not bounded here.
 //  - Memo of resolution outcomes per (tab id, route key); a few scalars or a typed failure, never shard bytes.
-//      * a SUCCESSFUL BRANCH resolution is remembered for only BRANCH_TTL_MS (10 s): a push moves the branch, and a longer memo would
-//        serve the previous commit's definitions. Within those 10 s a moved branch can still be answered with the old commit.
-//      * a commit-SHA success, `missing` and every typed failure are remembered for one window. A transient `unavailable` is therefore
-//        remembered for a window too (so a failing API is not hammered); the client may retry after it.
-//  - Identical in-flight requests share one promise.
+//      * a BRANCH resolution that succeeded is NEVER remembered (CIB-25): a branch tip is read fresh for every request, because a
+//        remembered tip is a window in which a moved branch is answered with its old commit. Only a typed failure of a branch route is
+//        remembered. The facts that rarely change (repository id, tag names) are remembered elsewhere (sw/refMemo.ts).
+//      * a commit-SHA success, `missing` and every typed failure of a SHA route are remembered for one window. A transient
+//        `unavailable` is therefore remembered for a window too (so a failing API is not hammered); the client may retry after it.
+//      * the age of a memo entry starts when the request ARRIVED (before the resolution began), never when it finished, so a slow
+//        resolution cannot make its outcome look younger than it is.
+//  - Identical in-flight requests for a SHA route share one promise. Branch routes never join: a request that arrived after a read
+//    started must not take that read's tip, so each branch request runs its own resolution (a memo of failures still answers).
 //  - Budgets (a request answered by the memo or an in-flight promise spends none): per tab, DISTINCT routes per window (re-resolving a
 //    route already counted in the window does not count again, so reloading one branch page does not starve the tab); per worker, all
 //    resolution starts per window; per worker, all starts per hour. Past a budget the reason is `too-many-requests`.
@@ -33,7 +37,7 @@ export type BoundedResolution = Resolved | ResolveFailure | { ok: false; reason:
 export type RouteBoundOptions = {
   /** Clock; injected so tests can move time without timers. Defaults to `Date.now`. */
   now?: () => number;
-  /** Length of the window in which one (tab, route) is resolved at most once (branch successes: BRANCH_TTL_MS). */
+  /** Length of the window in which one (tab, route) outcome is remembered (SHA routes and failures; never a branch success). */
   windowMs?: number;
   /** Most memo entries kept in total (oldest evicted first). */
   maxEntries?: number;
@@ -50,7 +54,6 @@ export type RouteBoundOptions = {
 };
 
 export const DEFAULT_WINDOW_MS = 60_000;
-export const BRANCH_TTL_MS = 10_000;
 export const HOUR_MS = 3_600_000;
 export const DEFAULT_MAX_ENTRIES = 48;
 export const DEFAULT_MAX_ENTRIES_PER_TAB = 6;
@@ -85,12 +88,11 @@ export function routeKey(route: BlobRoute): string {
   return `${head}/${route.refAndPath}`;
 }
 
-type Entry = { tab: string; at: number; ttl: number; value: Resolved | ResolveFailure };
+type Entry = { tab: string; at: number; value: Resolved | ResolveFailure };
 
 export function createRouteBound(options: RouteBoundOptions = {}): RouteBound {
   const now = options.now ?? Date.now;
   const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
-  const branchTtl = Math.min(BRANCH_TTL_MS, windowMs);
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const maxEntriesPerTab = options.maxEntriesPerTab ?? DEFAULT_MAX_ENTRIES_PER_TAB;
   const maxRoutesPerTab = options.maxRoutesPerTab ?? DEFAULT_MAX_ROUTES_PER_TAB;
@@ -121,7 +123,7 @@ export function createRouteBound(options: RouteBoundOptions = {}): RouteBound {
   function remember(key: string, entry: Entry): void {
     memo.delete(key);
     memo.set(key, entry);
-    for (const [k, e] of memo) if (!within(entry.at, e.at, e.ttl)) memo.delete(k);
+    for (const [k, e] of memo) if (entry.at - e.at >= windowMs) memo.delete(k); // clearly expired; a newer entry is kept
     let own = 0;
     for (const e of memo.values()) if (e.tab === entry.tab) own++;
     for (; own > maxEntriesPerTab; own--) evictOldest(entry.tab);
@@ -147,9 +149,10 @@ export function createRouteBound(options: RouteBoundOptions = {}): RouteBound {
       const tab = tabName(tabId);
       const rk = routeKey(route);
       const key = `${tab}|${rk}`;
+      const branchRoute = route.sha === undefined;
       const known = memo.get(key);
-      if (known !== undefined && within(t, known.at, known.ttl)) return Promise.resolve(known.value);
-      const pending = inFlight.get(key);
+      if (known !== undefined && within(t, known.at, windowMs)) return Promise.resolve(known.value);
+      const pending = branchRoute ? undefined : inFlight.get(key);
       if (pending !== undefined) return pending;
       // A cool-down further away than its configured length means the clock stepped back: treat it as over.
       if (t < coolUntil && coolUntil - t <= cooldownMs) return Promise.resolve({ ok: false, reason: "rate-limited" });
@@ -180,8 +183,9 @@ export function createRouteBound(options: RouteBoundOptions = {}): RouteBound {
         // The tab was forgotten while this ran: answer this caller, remember nothing.
         if (inFlight.get(key) !== run) return value;
         inFlight.delete(key);
-        const branchHit = value.ok && value.resolution.kind === "branch";
-        remember(key, { tab, at: done, ttl: branchHit ? branchTtl : windowMs, value });
+        // A branch route's success carries a tip: it answers this caller only and is never remembered.
+        if (branchRoute && value.ok) return value;
+        remember(key, { tab, at: t, value });
         return value;
       })();
       inFlight.set(key, run);
