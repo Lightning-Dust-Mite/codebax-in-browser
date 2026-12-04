@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { indexedReply, sampleShard } from "../../tests/shard-fixtures";
+import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
 import { type RuntimePort, requestShard } from "./transport";
 
@@ -29,17 +29,24 @@ describe("requestShard", () => {
     ).toEqual({ status: "unindexed" });
   });
 
-  it.each(["bad-href", "forbidden", "unsupported-language", "too-large", "rate-limited", "unavailable"])(
-    "a refusal (%s) is unavailable",
-    async (reason) => {
-      expect(
-        await requestShard(
-          port(() => ({ ok: false, reason })),
-          HREF,
-        ),
-      ).toEqual({ status: "unavailable" });
-    },
-  );
+  it.each([
+    "bad-href",
+    "forbidden",
+    "identity-unverifiable",
+    "stale",
+    "unsupported-language",
+    "too-large",
+    "rate-limited",
+    "too-many-requests",
+    "unavailable",
+  ])("a refusal (%s) is unavailable", async (reason) => {
+    expect(
+      await requestShard(
+        port(() => ({ ok: false, reason })),
+        HREF,
+      ),
+    ).toEqual({ status: "unavailable" });
+  });
 
   it("negative control: malformed replies are unavailable, never trusted", async () => {
     const bytes = encodeShard(sampleShard());
@@ -61,6 +68,10 @@ describe("requestShard", () => {
       { ok: false, reason: "free text" },
       { ok: false, reason: "unavailable", extra: 1 },
       { ...good, extra: 1 },
+      { ok: true, status: "indexed", path: good.path, size: good.size, data: good.data }, // no sha
+      { ...good, sha: REPLY_SHA.toUpperCase() },
+      { ...good, sha: REPLY_SHA.slice(1) },
+      { ...good, sha: 7 },
       { ...good, size: -1 },
       { ...good, size: 1.5 },
       { ...good, size: 3 * 1024 * 1024 },
