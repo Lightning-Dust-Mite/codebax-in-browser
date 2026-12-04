@@ -6,6 +6,7 @@
 // repository, and a refusal is a typed failure that carries no files.
 
 import { type FetchOptions, fetchSnapshotTar } from "./fetcher";
+import { type Clock, DEFAULT_PHASE_BUDGETS, defaultClock, usableMillis } from "./phaseBudgets";
 import {
   type Coverage as ExtractCoverage,
   type ExtractLimits,
@@ -29,7 +30,10 @@ export type LoadFailure =
   | "http-error"
   | "network-error"
   | "aborted"
+  /** The download phase ran past its budget (`DEFAULT_PHASE_BUDGETS.downloadMillis`). */
   | "timeout"
+  /** The decompress/untar phase ran past its budget (`DEFAULT_PHASE_BUDGETS.extractMillis`). */
+  | "extract-timeout"
   /** The archive was refused by the verified extractor (wrong commit, hostile path, corrupt or bomb archive...). */
   | RefusalReason;
 
@@ -41,6 +45,8 @@ export type LoadOptions = {
   fetch?: Omit<FetchOptions, "signal" | "compressed">;
   limits?: Partial<ExtractLimits>;
   signal?: AbortSignal;
+  /** Monotonic millisecond clock for the phase budgets; tests inject one. Defaults to `performance.now`. */
+  now?: Clock;
 };
 
 /**
@@ -52,6 +58,7 @@ async function readAll(
   stream: ReadableStream<Uint8Array>,
   hint: number | undefined,
   signal: AbortSignal,
+  expired: () => boolean,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
   const onAbort = (): void => {
@@ -66,6 +73,11 @@ async function readAll(
     for (;;) {
       const next = await reader.read();
       if (next.done) break;
+      // The clock budget is checked per received chunk; the real timer (`AbortSignal.timeout`) still covers a stalled body.
+      if (expired()) {
+        void reader.cancel().catch(() => undefined);
+        throw new Error("download budget");
+      }
       if (chunks === undefined && filled + next.value.length <= buf.length) {
         buf.set(next.value, filled);
         filled += next.value.length;
@@ -90,16 +102,22 @@ async function readAll(
 
 /** Download-phase default cap on compressed bytes: bigger bodies would exceed the 256 MiB inflate cap anyway (`too-large`). */
 const DEFAULT_MAX_COMPRESSED = 64_000_000;
-const DEFAULT_DOWNLOAD_MILLIS = 120_000;
+const DEFAULT_DOWNLOAD_MILLIS = DEFAULT_PHASE_BUDGETS.downloadMillis;
 
 export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOptions = {}): Promise<LoadOutcome> {
   // The download is time-capped like the extraction: a stalled body must not hold the service worker forever.
-  const wanted = options.limits?.maxMillis;
-  const millis = wanted !== undefined && Number.isFinite(wanted) && wanted > 0 ? wanted : DEFAULT_DOWNLOAD_MILLIS;
+  const millis = usableMillis(options.limits?.maxMillis, DEFAULT_DOWNLOAD_MILLIS);
+  const now = options.now ?? defaultClock;
+  const startedAt = now();
+  let overBudget = false;
+  const expired = (): boolean => {
+    if (!overBudget && now() - startedAt > millis) overBudget = true;
+    return overBudget;
+  };
   const timeout = AbortSignal.timeout(millis);
   const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   const stopped = (): LoadFailure | null =>
-    options.signal?.aborted === true ? "aborted" : timeout.aborted ? "timeout" : null;
+    options.signal?.aborted === true ? "aborted" : timeout.aborted || overBudget ? "timeout" : null;
   const got = await fetchSnapshotTar(identity.owner, identity.repo, identity.sha, {
     maxCompressedBytes: DEFAULT_MAX_COMPRESSED,
     ...options.fetch,
@@ -122,7 +140,7 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   }
   let gz: Uint8Array;
   try {
-    gz = await readAll(got.tar, got.compressedBytes, signal);
+    gz = await readAll(got.tar, got.compressedBytes, signal, expired);
   } catch {
     // The download counter errors the stream past the compressed cap; anything else is a cut connection or a cancel.
     if (got.exceededCap()) return { ok: false, reason: "too-large" };
@@ -133,6 +151,7 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   const cancel = { isCancellationRequested: (): boolean => options.signal?.aborted === true };
   const out = await extractSnapshot(gz, identity, {
     cancel,
+    now,
     ...(options.limits === undefined ? {} : { limits: { ...options.limits, maxMillis: millis } }),
   });
   switch (out.status) {
@@ -142,7 +161,7 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
       return { ok: false, reason: out.reason };
     case "partial":
       // A stopped clock is a failed load (as before); every other cap stays visible as an incomplete read.
-      if (out.coverage.limits.timedOut) return { ok: false, reason: "timeout" };
+      if (out.coverage.limits.timedOut) return { ok: false, reason: "extract-timeout" };
       return { ok: true, files: out.files, coverage: { ...out.coverage, complete: false } };
     case "complete":
       return { ok: true, files: out.files, coverage: { ...out.coverage, complete: true } };

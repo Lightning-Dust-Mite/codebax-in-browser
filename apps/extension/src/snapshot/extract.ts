@@ -17,6 +17,7 @@
 //    was hit: usable but never presented as the whole repository), `refused` (nothing is returned), `cancelled`.
 
 import { MAX_PATH_BYTES } from "../defShard";
+import { type Clock, DEFAULT_PHASE_BUDGETS } from "../phaseBudgets";
 import { extractTar, type SkipReason, type TarLimits } from "../tar";
 import { isAllowlisted } from "./allowlist";
 import { DEFAULT_GUNZIP_LIMITS, gunzipBounded } from "./gunzip";
@@ -33,6 +34,8 @@ export type ExtractLimits = {
   maxDepth: number;
   maxPathBytes: number;
   maxMillis: number;
+  /** Milliseconds one kept file's content scan may take (`DEFAULT_PHASE_BUDGETS.fileScanMillis`). */
+  maxScanMillis: number;
   maxLineBytes: number;
 };
 
@@ -44,7 +47,8 @@ export const DEFAULT_EXTRACT_LIMITS: ExtractLimits = {
   maxRatio: DEFAULT_GUNZIP_LIMITS.maxRatio,
   maxDepth: 40,
   maxPathBytes: MAX_PATH_BYTES,
-  maxMillis: 120_000,
+  maxMillis: DEFAULT_PHASE_BUDGETS.extractMillis,
+  maxScanMillis: DEFAULT_PHASE_BUDGETS.fileScanMillis,
   maxLineBytes: 100_000,
 };
 
@@ -75,7 +79,9 @@ export type DropReason =
   | "binary"
   | "long-line"
   | "non-canonical-path"
-  | "hidden-char";
+  | "hidden-char"
+  /** The content scan of this one file ran past `maxScanMillis`. */
+  | "scan-timeout";
 
 /** Entries that were never source (not a loss): outside the allowlist, or a link that is not named like a source file. */
 export type IgnoreReason = "not-allowlisted" | "excluded-dir" | "hidden-char" | "symlink" | "hardlink" | "special-file";
@@ -102,7 +108,7 @@ export type ExtractOutcome =
   | { status: "refused"; identity: SnapshotIdentity; reason: RefusalReason; coverage: Coverage }
   | { status: "cancelled"; identity: SnapshotIdentity; coverage: Coverage };
 
-export type ExtractOptions = { limits?: Partial<ExtractLimits>; cancel?: CancellationToken };
+export type ExtractOptions = { limits?: Partial<ExtractLimits>; cancel?: CancellationToken; now?: Clock };
 
 const SKIPPED_LIST_CAP = 200;
 const HOSTILE: Partial<Record<SkipReason, RefusalReason>> = {
@@ -120,6 +126,7 @@ const DROPPED = new Set<SkipReason>([
   "case-collision",
   "binary",
   "long-line",
+  "scan-timeout",
 ]);
 // Invisible format characters (ZWSP/ZWNJ/ZWJ, LRM/RLM, word joiner, BOM, soft hyphen, Arabic letter mark, Mongolian vowel
 // separator). Legitimate in Persian and emoji names, so such an entry is dropped, never a reason to refuse the archive.
@@ -161,6 +168,9 @@ export async function extractSnapshot(
   for (const [key, value] of Object.entries(options.limits ?? {})) {
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) limits[key as keyof ExtractLimits] = value;
   }
+  // Same rule as `usableMillis`: a zero or negative time budget falls back to the default instead of expiring at once.
+  for (const key of ["maxMillis", "maxScanMillis"] as const)
+    if (!(limits[key] > 0)) limits[key] = DEFAULT_EXTRACT_LIMITS[key];
 
   const gunzip = gunzipBounded(
     gz,
@@ -234,6 +244,7 @@ export async function extractSnapshot(
     maxDepth: limits.maxDepth,
     maxPathBytes: limits.maxPathBytes,
     maxMillis: limits.maxMillis,
+    maxScanMillis: limits.maxScanMillis,
   };
   let rootSeen = false;
   let firstRoot: string | undefined;
@@ -250,6 +261,7 @@ export async function extractSnapshot(
       return root === firstRoot && rootMatchesSha(root, identity.sha);
     },
     ...(options.cancel === undefined ? {} : { cancel: options.cancel }),
+    ...(options.now === undefined ? {} : { now: options.now }),
   });
 
   coverage.entries = result.entries;
@@ -280,7 +292,8 @@ export async function extractSnapshot(
   if (result.stopReason !== undefined && !capped) return refused("corrupt-archive");
 
   // An archive that never showed a wrapper directory proved nothing about its commit (an empty or all-zero tar ends at once).
-  if (!rootSeen) return refused("missing-root");
+  // A run stopped by the clock before the first entry is a timeout (partial, nothing kept), not a missing wrapper.
+  if (!rootSeen && !coverage.limits.timedOut) return refused("missing-root");
 
   const files = new Map([...result.files].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
   const lost = Object.keys(coverage.droppedByReason).length > 0;
