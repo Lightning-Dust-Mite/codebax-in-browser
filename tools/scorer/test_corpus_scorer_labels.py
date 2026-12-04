@@ -82,7 +82,30 @@ class Mapping(unittest.TestCase):
     def test_constructor_targets_become_neutral(self) -> None:
         s = to_scorer_symbol(record(constructor_sites=["m.py:6:0"]), reader(SRC), "py")
         self.assertEqual([r["line"] for r in s["refs"]], [5, 7])
-        self.assertEqual(sorted(r["line"] for r in s["optional_refs"]), [6, 7])
+        self.assertEqual(sorted(r["line"] for r in s["optional_refs"]), [6, 7])  # unchanged: still neutral, pooled metrics ignore it
+        self.assertEqual([(r["line"], r["nth"]) for r in s["constructor_refs"]], [(6, 0)])  # additionally listed, separately countable
+
+    def test_no_constructor_sites_means_no_constructor_refs_key(self) -> None:
+        self.assertNotIn("constructor_refs", to_scorer_symbol(record(), reader(SRC), "py"))
+
+    def test_constructor_refs_is_a_subset_of_optional_refs_and_skips_not_target(self) -> None:
+        # 6:0 is target, 7:11 is optional, 2:11 is not_target: the first two are constructor sites the labels keep, the third is dropped
+        s = to_scorer_symbol(record(constructor_sites=["m.py:6:0", "m.py:7:11", "m.py:2:11"]), reader(SRC), "py")
+        optional = {(r["line"], r["nth"]) for r in s["optional_refs"]}
+        constructors = {(r["line"], r["nth"]) for r in s["constructor_refs"]}
+        self.assertEqual(constructors, {(6, 0), (7, 1)})
+        self.assertTrue(constructors <= optional)
+        self.assertEqual(optional, {(6, 0), (7, 1)})
+        self.assertFalse(constructors & {(r["line"], r["nth"]) for r in s["refs"]})
+
+    def test_kind_is_passed_through_only_when_present(self) -> None:
+        self.assertEqual(to_scorer_symbol(record(kind="function"), reader(SRC), "py")["kind"], "function")
+        self.assertNotIn("kind", to_scorer_symbol(record(), reader(SRC), "py"))  # never invented
+
+    def test_malformed_kind_fails_loudly(self) -> None:
+        for kind in ("", 3, ["class"], None):
+            with self.assertRaisesRegex(ValueError, "p1: kind must be a non-empty string"):
+                to_scorer_symbol(record(kind=kind), reader(SRC), "py")
 
     def test_def_alternatives_carry_over(self) -> None:
         s = to_scorer_symbol(record(def_alternatives=["m.py:2:11"]), reader(SRC), "py")
@@ -112,6 +135,7 @@ class Mapping(unittest.TestCase):
             d = resolve(root, labels["symbols"][0]["def"])
             refs = [resolve(root, r) for r in labels["symbols"][0]["refs"]]
             res = {"p1": {"definitions": {o: d for o in refs}, "references": refs}}
+            self.assertNotIn("constructor_refs", labels["symbols"][0])
             r = score(root, labels, res, split="heldout", lang="py")
             self.assertEqual((r["def_total"], r["def_correct"], r["ref_tp"], r["ref_fp"], r["ref_fn"]), (3, 3, 3, 0, 0))
 

@@ -51,6 +51,12 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(d["symbols"][0]["rationale_first_pass"], "why")
         self.assertIn("resolved_by_third_pass", d["symbols"][0])
         self.assertNotIn("category", d["symbols"][0])
+        self.assertNotIn("kind", d["symbols"][0])  # never defaulted
+
+    def test_kind_recorded_by_the_builder_is_carried(self) -> None:
+        d = doc([record(kind="class")])
+        self.assertEqual(d["symbols"][0]["kind"], "class")
+        self.assertEqual(art.problems(d), [])
 
     def test_undecidable_flag_on_a_site_decided_otherwise_becomes_a_conflict_record(self) -> None:
         d = doc([record(undecidable=["m.py:7:11", "m.py:6:0"])])
@@ -172,6 +178,7 @@ class StrictnessTest(unittest.TestCase):
             resolved_by_third_pass={"m.py:6:0": {"first": "optional", "second": "target", "third": "target"}},
             category="plain function and method call",
             adjudicators=["a1", "a2"],
+            kind="function",
         )
         return doc([r])
 
@@ -203,6 +210,8 @@ class StrictnessTest(unittest.TestCase):
         self.bad(lambda d: d["symbols"][0].update(resolved_by_third_pass={"m.py:6:0": 1.5}), "needs first, second, third")
         self.bad(lambda d: d["symbols"][0]["resolved_by_third_pass"]["m.py:6:0"].update(third="optional"), "differs from the final label")
         self.bad(lambda d: d["symbols"][0].update(category=""), "category must be")
+        self.bad(lambda d: d["symbols"][0].update(kind=""), "kind must be")
+        self.bad(lambda d: d["symbols"][0].update(kind=3), "kind must be")
         self.bad(lambda d: d["symbols"][0].update(adjudicators=[]), "adjudicators must be")
         self.bad(lambda d: d["symbols"][0].update(adjudicators=[1]), "adjudicators must be")
 
