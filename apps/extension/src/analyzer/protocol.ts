@@ -8,6 +8,7 @@
 
 import { MAX_PATH_BYTES } from "../defShard";
 import { isWellFormedKey, type SnapshotKey } from "../snapshot";
+import { REF_OMITTED, type RefCoverage, type RefsOmitted } from "./refCoverage";
 
 export const CHANNEL = "codebax-analyzer";
 export const PROTOCOL_VERSION = 1;
@@ -59,9 +60,11 @@ export type WireCoverage = { indexed: number; skipped: number };
 /**
  * `refs` (CBXR, ADR-0012) is a separate, optional entry array (complete verdicts only: on a partial snapshot a symbol with no rows would read as "no usages", ADR-0012 section 5.4) keyed by DECLARING path, so the names stay safe paths and `shards` is
  * unchanged. A verdict without `refs` is valid; only the Python producer sends it, and nothing stores it yet.
+ * `refCoverage` (refCoverage.ts, ADR-0012 section 5a) says what `refs` covers and, when `refs` is absent, why. It is optional for
+ * compatibility, and its absence means "unknown", never "no usages". A partial verdict carries neither.
  */
 export type WireVerdict =
-  | { status: "complete"; shards: FileEntry[]; refs?: FileEntry[]; coverage: WireCoverage }
+  | { status: "complete"; shards: FileEntry[]; refs?: FileEntry[]; refCoverage?: RefCoverage; coverage: WireCoverage }
   | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
   | { status: "unavailable"; reason: UnavailableReason };
 
@@ -231,8 +234,63 @@ function parseRefs(o: Record<string, unknown>, shards: FileEntry[]): { refs?: Fi
   return refs === null ? null : { refs };
 }
 
+const COUNT_KEYS = [
+  "shardsComplete",
+  "shardsPartial",
+  "shardsOmittedCap",
+  "shardsOmittedCodec",
+  "symbols",
+  "symbolsPartial",
+] as const;
+
+/** Exact keys, each counter a capped count (shard counters together within `maxFiles`), counters consistent with each other. */
+function parseRefCoverage(x: unknown): RefCoverage | null {
+  const hasOmitted = typeof x === "object" && x !== null && Object.hasOwn(x, "omitted");
+  const o = plainObject(x, hasOmitted ? [...COUNT_KEYS, "omitted"] : COUNT_KEYS);
+  if (o === null) return null;
+  const c = {
+    shardsComplete: o["shardsComplete"],
+    shardsPartial: o["shardsPartial"],
+    shardsOmittedCap: o["shardsOmittedCap"],
+    shardsOmittedCodec: o["shardsOmittedCodec"],
+    symbols: o["symbols"],
+    symbolsPartial: o["symbolsPartial"],
+  };
+  const omitted = o["omitted"];
+  if (!COUNT_KEYS.every((k) => isCount(c[k]))) return null;
+  const n = c as Record<(typeof COUNT_KEYS)[number], number>;
+  if (n.shardsComplete + n.shardsPartial + n.shardsOmittedCap + n.shardsOmittedCodec > LIMITS.maxFiles) return null;
+  // A partial shard has a partial symbol and the other way round; partial symbols are symbols; every emitted shard has a symbol.
+  if (
+    n.symbolsPartial > n.symbols ||
+    n.shardsPartial > n.symbolsPartial ||
+    n.symbolsPartial > 0 !== n.shardsPartial > 0
+  )
+    return null;
+  if (n.symbols < n.shardsComplete + n.shardsPartial) return null;
+  if (hasOmitted && !(typeof omitted === "string" && REF_OMITTED.has(omitted))) return null;
+  return hasOmitted ? { ...n, omitted: omitted as RefsOmitted } : n;
+}
+
+/** `refs` and `refCoverage` must tell the same story: delivered shards match the counters, and `omitted` means no `refs`. */
+function parseRefInfo(
+  o: Record<string, unknown>,
+  shards: FileEntry[],
+): { refs?: FileEntry[]; refCoverage?: RefCoverage } | null {
+  const refs = parseRefs(o, shards);
+  if (refs === null || !Object.hasOwn(o, "refCoverage")) return refs;
+  const refCoverage = parseRefCoverage(o["refCoverage"]);
+  if (refCoverage === null) return null;
+  if (refCoverage.omitted !== undefined) return refs.refs === undefined ? { ...refs, refCoverage } : null;
+  return refs.refs !== undefined && refs.refs.length === refCoverage.shardsComplete + refCoverage.shardsPartial
+    ? { ...refs, refCoverage }
+    : null;
+}
+
 const withRefs = (x: unknown, keys: readonly string[]): readonly string[] =>
-  typeof x === "object" && x !== null && Object.hasOwn(x, "refs") ? [...keys, "refs"] : keys;
+  typeof x === "object" && x !== null
+    ? [...keys, ...(["refs", "refCoverage"] as const).filter((k) => Object.hasOwn(x, k))]
+    : keys;
 
 function parseVerdict(x: unknown): WireVerdict | null {
   if (typeof x !== "object" || x === null) return null;
@@ -247,7 +305,7 @@ function parseVerdict(x: unknown): WireVerdict | null {
     const o = plainObject(x, withRefs(x, ["status", "shards", "coverage"]));
     const shards = o === null ? null : parseEntries(o["shards"]);
     const coverage = o === null ? null : parseCoverage(o["coverage"]);
-    const extra = o === null || shards === null ? null : parseRefs(o, shards);
+    const extra = o === null || shards === null ? null : parseRefInfo(o, shards);
     // A complete verdict that skipped a file, or that indexed nothing and carries no shards, is a contradiction (an empty success
     // could read as "no definitions"): reject instead of trusting it.
     return shards !== null &&

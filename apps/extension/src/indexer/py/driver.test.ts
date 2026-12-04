@@ -818,8 +818,8 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
 
     it("keeps refs at exactly the budget and omits them one byte under", () => {
       expect(refBytes).toBeGreaterThan(0);
-      expect(refsOf(defs, shards, used + refBytes)?.size).toBe(1);
-      expect(refsOf(defs, shards, used + refBytes - 1)).toBeUndefined();
+      expect(refsOf(defs, shards, used + refBytes).refs?.size).toBe(1);
+      expect(refsOf(defs, shards, used + refBytes - 1).refs).toBeUndefined();
     });
   });
 });
