@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildTimeNeedles, checkText, LIMITS, scanBuiltOutput } from "./builtOutput.mjs";
+
+// Each test names the one-line mutation of builtOutput.mjs that turns it red, derived by hand (not by running a mutation tool).
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REAL = JSON.parse(readFileSync(path.join(HERE, "licence-allowlist.json"), "utf8"));
+const ALLOW = {
+  licences: [
+    { id: "MIT", rationale: "r" },
+    { id: "Apache-2.0", rationale: "r" },
+  ],
+  packages: [
+    { name: "lightningcss", version: "1.33.0", licence: "MPL-2.0", scope: "build-time-only" },
+    { name: "lightningcss-linux-x64-gnu", version: "1.33.0", licence: "MPL-2.0", scope: "build-time-only" },
+    { name: "other-pkg", version: "1.0.0", licence: "BSD-3-Clause", scope: "runtime" },
+  ],
+};
+
+/** Creates a temp dir holding `files` (relative path -> text), runs scanBuiltOutput on it, always cleans up. */
+function scan(files, allow = ALLOW, limits = LIMITS, extra = () => {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "built-output-"));
+  try {
+    for (const [rel, text] of Object.entries(files)) {
+      const f = path.join(dir, rel);
+      mkdirSync(path.dirname(f), { recursive: true });
+      writeFileSync(f, text);
+    }
+    extra(dir);
+    return scanBuiltOutput(dir, allow, limits);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const CLEAN = { "background.js": "console.log(1);", "chunks/a.css": "a{color:red}", "manifest.json": '{"name":"x"}', "icon.png": "lightningcss" };
+
+test("a clean fixture passes; only text extensions are scanned (the .png mentioning lightningcss is ignored)", () => {
+  // Mutation: drop the NEEDLE_EXTENSIONS skip (`continue`) -> the .png is scanned and `problems` is non-empty, and scanned becomes 4.
+  const r = scan(CLEAN);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.scanned, 3);
+});
+
+test("a build-time-only package name in emitted JS fails, naming file and package", () => {
+  // Mutation: make buildTimeNeedles return [] (or never push the problem) -> red.
+  const r = scan({ ...CLEAN, "chunks/b.js": "require('lightningcss')" });
+  assert.deepEqual(r.problems, ['chunks/b.js: build-time-only package "lightningcss" appears in the built output']);
+});
+
+test("a platform package is reported by its own (longest) name; the match is case-insensitive; also in JSON", () => {
+  // Mutation: drop the longest-first sort -> reported as "lightningcss" (red); drop toLowerCase on `lower` -> red.
+  const r = scan({ ...CLEAN, "x.json": '{"d":"LightningCSS-Linux-X64-GNU"}' });
+  assert.deepEqual(r.problems, ['x.json: build-time-only package "lightningcss-linux-x64-gnu" appears in the built output', 'x.json: build-time-only package "lightningcss" appears in the built output']);
+});
+
+test("needles are exactly the build-time-only package names of the allowlist (real allowlist: 12)", () => {
+  // Mutation: remove the scope filter -> "other-pkg" becomes a needle (red); real list count changes if any entry is dropped.
+  assert.deepEqual(buildTimeNeedles(ALLOW), ["lightningcss-linux-x64-gnu", "lightningcss"]);
+  const real = buildTimeNeedles(REAL);
+  assert.equal(real.length, 12);
+  assert.ok(real.every((n) => n.startsWith("lightningcss")));
+  assert.deepEqual(buildTimeNeedles({}), []);
+});
+
+test("SPDX markers: an allowlisted licence passes; MPL-2.0, an unknown licence and an empty id fail", () => {
+  // Mutation: skip the SPDX loop -> the three failing cases go green (red tests); replace evaluateExpression with `ok: true` -> GPL case red.
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.deepEqual(f("// SPDX-License-Identifier: MIT\n"), []);
+  assert.deepEqual(f("/* SPDX-License-Identifier: Apache-2.0 */"), []);
+  assert.deepEqual(f("// SPDX-License-Identifier: MPL-2.0\n"), ['a.js: unexpected SPDX marker "MPL-2.0"']);
+  assert.deepEqual(f("// SPDX-License-Identifier: GPL-3.0-only\n"), ['a.js: unexpected SPDX marker "GPL-3.0-only"']);
+  assert.deepEqual(f("// SPDX-License-Identifier:\n"), ['a.js: unexpected SPDX marker ""']);
+  assert.deepEqual(f("// spdx-license-identifier: MIT AND MPL-2.0\n"), ['a.js: unexpected SPDX marker "MIT AND MPL-2.0"']);
+});
+
+test("@license markers: allowlisted passes (also on the next comment line); none, unknown or MPL-2.0 fails", () => {
+  // Mutation: change `!tokens.some(allowed)` to `false` -> the no-id/unknown cases go green (red); drop the `blocked` clause -> the MIT+MPL case green (red).
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.deepEqual(f("/** @license MIT */"), []);
+  assert.deepEqual(f("/**\n * @license\n * Apache-2.0\n */ var a;"), []);
+  assert.equal(f("/** @license */").length, 1);
+  assert.equal(f("/** @license Proprietary */").length, 1);
+  assert.equal(f("/** @license MIT, MPL-2.0 */").length, 1);
+  assert.equal(f("/* @LICENSE GPL-3.0 */").length, 1);
+});
+
+test("a marker with no closing and a long body is still found (window, not a regex that may miss)", () => {
+  // Mutation: replace the window scan with a regex requiring `*/` within 300 chars -> this unterminated marker is missed (red).
+  assert.equal(checkText("a.js", `@license ${"x".repeat(2000)}`, ".js", ALLOW).length, 1);
+});
+
+test("markers are only checked in JS/CSS; .html and .json are not marker-scanned", () => {
+  // Mutation: drop the MARKER_EXTENSIONS early return -> this .json marker is reported (red).
+  assert.deepEqual(checkText("a.json", '{"t":"@license GPL"}', ".json", ALLOW), []);
+  assert.equal(checkText("a.css", "/*! @license GPL */", ".css", ALLOW).length, 1);
+});
+
+test("fail closed: missing directory, a file path, and an output without any JS/CSS", () => {
+  // Mutation: remove the `sawCode` problem -> the empty case is green (red); make lstat failure return no problem -> missing case red.
+  assert.equal(scanBuiltOutput(path.join(tmpdir(), "built-output-does-not-exist-xyz"), ALLOW).problems.length, 1);
+  const dir = mkdtempSync(path.join(tmpdir(), "built-output-"));
+  try {
+    writeFileSync(path.join(dir, "f.js"), "1");
+    assert.match(scanBuiltOutput(path.join(dir, "f.js"), ALLOW).problems[0], /not a directory/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.deepEqual(scan({ "manifest.json": "{}" }).problems, ["no JS or CSS file found in the built output (empty or wrong directory)"]);
+});
+
+test("caps: per-file size, total size, entry count and depth each fail", () => {
+  // Mutation: change the matching `>` comparison (size / total / entries / depth) to `>=`+1 or remove it -> that case red.
+  const tiny = { ...LIMITS, maxFileBytes: 10 };
+  assert.match(scan({ "a.js": "x".repeat(11) }, ALLOW, tiny).problems[0], /exceeds the 10 byte per-file cap/);
+  const total = { ...LIMITS, maxTotalBytes: 5 };
+  assert.deepEqual(scan({ "a.js": "1234", "b.js": "1234", "c.js": "1234" }, ALLOW, total).problems, ["scanned files exceed the 5 byte total cap"]);
+  const few = { ...LIMITS, maxEntries: 2 };
+  assert.deepEqual(scan({ "a.js": "1", "b.js": "1", "c.js": "1" }, ALLOW, few).problems, ["more than 2 entries in the built output"]);
+  const shallow = { ...LIMITS, maxDepth: 1 };
+  assert.deepEqual(scan({ "a/b/c/d.js": "1", "ok.js": "1" }, ALLOW, shallow).problems, ["a/b: nested deeper than 1 levels"]);
+});
+
+test("a symlink is reported, not followed (the target's forbidden text is not read)", () => {
+  // Mutation: use statSync instead of lstatSync / follow the link -> the link target is read and a different problem appears (red).
+  const outside = mkdtempSync(path.join(tmpdir(), "built-output-outside-"));
+  try {
+    writeFileSync(path.join(outside, "t.js"), "lightningcss");
+    const r = scan(CLEAN, ALLOW, LIMITS, (dir) => symlinkSync(path.join(outside, "t.js"), path.join(dir, "link.js")));
+    assert.deepEqual(r.problems, ["link.js: symlink in the built output is not followed"]);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("the real allowlist on a clean fixture passes, and a typescript-style Apache notice without markers is fine", () => {
+  // Mutation: derive `allowed` from nothing (empty Set) -> the MIT marker below fails (red).
+  const r = scan({ ...CLEAN, "chunks/ts.js": "/*! Copyright (c) Microsoft. Apache License. */\n/** @license MIT */" }, REAL);
+  assert.deepEqual(r.problems, []);
+  assert.equal(scan({ ...CLEAN, "chunks/b.js": "lightningcss-win32-x64-msvc" }, REAL).problems.length, 2);
+});
