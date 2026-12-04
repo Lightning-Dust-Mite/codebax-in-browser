@@ -7,8 +7,10 @@ supplies a `run_evidence_id` (the id of a real corpus run); this module never cl
 Per group (overall, each language, each symbol kind where the labels carry `kind`):
 - definition precision = correct / (correct + wrong); abstentions (`null`) and symbols absent from the results are
   counted as `def_unresolved` and never as correct; they lower `def_coverage` only.
-- reference precision and recall over `target` sites only. Optional sites, alias sites and constructor sites are neutral and
-  only counted: `constructor_refs` (an optional label field listing locators that are also in `optional_refs`).
+- reference precision and recall over `target` sites only. Optional sites and constructor sites are neutral for both
+  metrics and only counted (`constructor_refs` is an optional label field listing locators that are also in `optional_refs`).
+  Alias sites (`alias_refs`) are scored in the definition metrics (the query must resolve through to the original
+  declaration) and are neutral for references only; their count is reported as `alias_sites`.
 - `ref_missing_symbols`: symbols whose reference list was `null` or absent (every labelled reference counts as a miss).
 """
 
