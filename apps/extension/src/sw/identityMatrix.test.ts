@@ -21,6 +21,7 @@ import { openShardStore } from "../store/shardStore";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
+import { createTipCoalescer } from "./tipReads";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -102,6 +103,7 @@ function deps(f: Fake, over: Partial<ShardQueryDeps> = {}): ShardQueryDeps {
     runtimeId: ID,
     bound: createRouteBound(),
     refMemo: createRefMemo(),
+    tips: createTipCoalescer(),
     ...over,
   };
 }
@@ -350,6 +352,7 @@ describe("a moved branch is refused for the old hint at once, and no tip is reme
     const over: Partial<ShardQueryDeps> = {
       bound,
       refMemo,
+      tips: createTipCoalescer(),
       createApi: () => {
         const inner = fakeApi(state);
         return {

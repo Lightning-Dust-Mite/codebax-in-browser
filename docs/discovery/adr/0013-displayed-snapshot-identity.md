@@ -82,11 +82,13 @@ Residual (threat model T3): a page-world actor that forges both the displayed co
 | Branch URL, cold (no `{repoId, tags}` memo for owner/repo plus first segment) | 3 |
 | Branch URL, warm | 1 (`matchingHeads`, `no-store`) |
 
+Concurrent requests (branch URL). Tip reads are coalesced (section 8): any number of requests that arrive while a tip read is in flight cost at most one follow-up read, so N concurrent warm requests for one repository and prefix cost at most 2 calls, not N. The repository id and tag reads are NOT coalesced (they are memoized per window, and joining a read that began before the request would date the memo too early), so 3 tabs that start cold at the same time cost 3 repository-id reads + 3 tag reads + 1 shared tip read = 7 calls (was 9), and at most 8 when the tip read of one tab is already settled before another tab asks. This is a measured count of the fake API in the unit tests, not a latency or rate-limit measurement.
+
 The new memo keys on owner/repo (lowercased) plus the first path segment and serves every file on the branch. Conditional requests (If-None-Match, 304) are not in the model: they do not save budget.
 
 ## 8. Dedup: trailing coalescing
 
-A worker-level coalescer keyed by request URL (`/repositories/<id>/git/matching-refs/heads/<first>`) with a SEQUENCE counter, not a clock. Each caller takes `ticket = ++seq` on arrival; each read records `issued = ++seq`. A caller joins a read only if `issued > ticket`; otherwise it waits for the single follow-up read. At most 2 calls per burst for any number of tabs. A completed read is never reused. The existing in-flight join (`routeBound.ts:152-153`) is disabled for branch routes and kept for SHA routes.
+Status: IMPLEMENTED in `apps/extension/src/sw/tipReads.ts` (PR 4a), not yet exercised in real Chrome (NOT_VERIFIED). A worker-level coalescer keyed by the repository id and the prefix (the request path `/repositories/<id>/git/matching-refs/heads/<first>`; the id is learned from the wrapper's own `repoId` answer or `pin`, and a read with no known id passes through) with a SEQUENCE counter, not a clock. Each caller takes `ticket = ++seq` on arrival; each read records `issued = ++seq`. A caller joins a read only if `issued > ticket`; otherwise it waits for the single follow-up read. At most 2 calls per burst for any number of tabs. A completed read is never reused. The ticket is taken when the request reaches `handleShardQuery`, before its first await, so a read issued after arrival but before the request's own read call (for example while it waits for the repository-id read) still qualifies. The follow-up read is issued only after the read in flight has settled, so a waiter waits for one in-flight read plus its own follow-up read (no latency number is claimed). The coalescer has no timer and no abort: a read that never settles holds back the follow-up of its key until the network stack ends it. The existing in-flight join (`routeBound.ts:152-153`) is disabled for branch routes and kept for SHA routes.
 
 ## 9. Budgets (best effort per worker lifetime)
 
@@ -125,7 +127,7 @@ Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and 
 1. PR 1 (this): ADR-0013, ADR-0007 and ADR-0009 addenda, threat model T2/T3, founder record D7. Docs only.
 2. PR 2 (MERGED, #172, merge commit c4d470b9): `cache: "no-store"` for repoId and matching-refs in `githubApi.ts`, test in a separate commit.
 3. PR 3, split in two. PR 3a (MERGED, #174, merge commit 8303cbdb): schema, reply `sha` (inseparable for the strict parser), comment fixes, parser tests. PR 3b (MERGED, #175, merge commit adda1635): policy (delete `BRANCH_TTL_MS`, `sw/refMemo.ts`, `resolveRoute(route, api, known?, learned?)` with adapter `pin`, `shardQuery.ts` order), then each test suite.
-4. PR 4: coalescer, call-unit gate, header-driven cool-down (may be DEFERRED, section 9).
+4. PR 4, split by size. PR 4a (coalescer, `tipReads.ts`): this section 8 behaviour. PR 4b (call-unit budgets, header-driven cool-down): section 9, see its status.
 5. PR 5: content client (BLOCKED on #153). PR 6: real-Chrome evidence.
 
 Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defShard` schema (`swHandler.ts:84` still indexes the current tip; a stale page stays unindexed for H, which gives `stale`). Adding the hint to `defShard` is DEFERRED.
