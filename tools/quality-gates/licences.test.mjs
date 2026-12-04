@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { declaredLicence } from "./licence-refresh.mjs";
-import { check, checkRepo, evaluateExpression, parseLockfile, validateAllowlist } from "./licences.mjs";
+import {
+  check,
+  checkRepo,
+  evaluateExpression,
+  loadJson,
+  parseLockfile,
+  productionClosure,
+  validateAllowlist,
+} from "./licences.mjs";
 
 // Each test names the one-line mutation of licences.mjs that turns it red, derived by hand (not by running a mutation tool).
 
@@ -210,13 +219,137 @@ test("declaredLicence normalises registry licence fields and returns null for an
   assert.equal(declaredLicence({ licenses: [{ url: "x" }] }), null);
 });
 
-test("real tree: lockfile, snapshot and allowlist are consistent; only licence decisions may be outstanding", () => {
+const MPL = (name, over = {}) => ({
+  name,
+  version: "1.0.0",
+  licence: "MPL-2.0",
+  scope: "build-time-only",
+  rationale: "founder conditional approval",
+  ...over,
+});
+const mplSnap = (...names) =>
+  snap(Object.fromEntries(names.map((n) => [`${n}@1.0.0`, { licence: "MPL-2.0", integrity: "i" }])));
+const mplLock = (...names) => lock(Object.fromEntries(names.map((n) => [`${n}@1.0.0`, "i"])));
+
+test("scoped MPL exception covers exactly the listed name@version and nothing else", () => {
+  const allow = { ...ALLOW, packages: [MPL("lightningcss")] };
+  assert.deepEqual(check(mplLock("lightningcss"), mplSnap("lightningcss"), allow).problems, []);
+  const wide = check(
+    mplLock("lightningcss", "lightningcss-darwin-x64", "other"),
+    mplSnap("lightningcss", "lightningcss-darwin-x64", "other"),
+    allow,
+  );
+  assert.equal(wide.problems.length, 2); // red if exceptions match by name prefix/includes or by licence alone (a second MPL-2.0 package would pass)
+  assert.match(wide.problems.join("\n"), /lightningcss-darwin-x64@1\.0\.0: licence "MPL-2\.0" not allowlisted/);
+  assert.match(wide.problems.join("\n"), /other@1\.0\.0: licence "MPL-2\.0" not allowlisted/);
+});
+
+test("build-time-only exception fails when the package is reachable from a production dependency", () => {
+  const allow = { ...ALLOW, packages: [MPL("lightningcss")] };
+  const l = mplLock("lightningcss");
+  const s = mplSnap("lightningcss");
+  assert.deepEqual(check(l, s, allow, new Set(["typescript@5.9.3"])).problems, []);
+  const r = check(l, s, allow, new Set(["lightningcss@1.0.0"]));
+  assert.match(
+    r.problems.join("\n"),
+    /lightningcss@1\.0\.0: exception is build-time-only but the package is reachable from a production dependency/,
+  ); // red if the scope check is removed
+  const unscoped = { ...ALLOW, packages: [MPL("lightningcss", { scope: undefined })] };
+  assert.deepEqual(check(l, s, unscoped, new Set(["lightningcss@1.0.0"])).problems, []); // pins that only the scope field turns the reachability check on
+});
+
+test("an exception with an unknown scope is rejected", () => {
+  assert.match(
+    validateAllowlist({ licences: [], packages: [MPL("x", { scope: "dev" })] }).join("\n"),
+    /unknown scope "dev"/,
+  );
+});
+
+const LOCK = [
+  "lockfileVersion: '9.0'",
+  "importers:",
+  "  .:",
+  "    devDependencies:",
+  "      tool:",
+  "        specifier: 1.0.0",
+  "        version: 1.0.0(peer@1.0.0)",
+  "  apps/a:",
+  "    dependencies:",
+  "      '@s/lib':",
+  "        specifier: 2.0.0",
+  "        version: 2.0.0",
+  "    devDependencies:",
+  "      other:",
+  "        specifier: 3.0.0",
+  "        version: 3.0.0",
+  "packages:",
+  "  tool@1.0.0:",
+  "    resolution: {integrity: x}",
+  "snapshots:",
+  "  tool@1.0.0(peer@1.0.0):",
+  "    dependencies:",
+  "      devonly: 1.0.0",
+  "  '@s/lib@2.0.0':",
+  "    dependencies:",
+  "      mid: 1.0.0(peer@1.0.0)",
+  "  mid@1.0.0(peer@1.0.0):",
+  "    optionalDependencies:",
+  "      leaf: 1.0.0",
+  "  leaf@1.0.0: {}",
+  "  devonly@1.0.0: {}",
+  "  other@3.0.0: {}",
+  "",
+].join("\n");
+
+test("productionClosure follows dependencies and optionalDependencies from importer dependencies, not devDependencies", () => {
+  assert.deepEqual([...productionClosure(LOCK)].sort(), ["@s/lib@2.0.0", "leaf@1.0.0", "mid@1.0.0"]);
+  // Red if: importer devDependencies become roots (tool/devonly/other appear), optionalDependencies edges are not followed
+  // (leaf missing), peer suffixes are not stripped (mid is lost), or the walk stops at the roots.
+});
+
+test("real tree: lightningcss is build-time only and every MPL-2.0 package is covered by a scoped exception", () => {
+  const text = readFileSync(`${ROOT}/pnpm-lock.yaml`, "utf8");
+  const prod = productionClosure(text);
+  assert.ok(
+    prod.size > 0 && prod.has("typescript@5.9.3"),
+    "the closure must find the production dependency (guards against an empty walk)",
+  );
+  assert.equal(prod.has("lightningcss@1.33.0"), false);
+  // The parser can reach lightningcss when devDependencies are promoted to roots, so the negative above is not a parsing blind spot.
+  assert.equal(
+    productionClosure(text.replaceAll("devDependencies:", "dependencies:")).has("lightningcss@1.33.0"),
+    true,
+  );
+  const dir = `${ROOT}/tools/quality-gates`;
+  const mpl = Object.entries(loadJson(`${dir}/licence-snapshot.json`).packages).filter(([, v]) =>
+    v.licence?.includes("MPL"),
+  );
+  const allow = loadJson(`${dir}/licence-allowlist.json`);
+  assert.ok(mpl.length >= 12);
+  assert.equal(
+    allow.licences.some((e) => e.id.includes("MPL")),
+    false,
+    "MPL-2.0 must never be on the general allowlist",
+  );
+  const covered = new Set(
+    allow.packages
+      .filter((e) => e.licence === "MPL-2.0" && e.scope === "build-time-only")
+      .map((e) => `${e.name}@${e.version}`),
+  );
+  assert.deepEqual(
+    mpl.map(([k]) => k).filter((k) => !covered.has(k)),
+    [],
+  );
+  assert.deepEqual(
+    [...covered].filter((k) => !k.startsWith("lightningcss")),
+    [],
+  );
+  for (const e of allow.packages) assert.match(e.rationale, /2026-12-04.*not owner-merge approval/);
+});
+
+test("real tree: lockfile, snapshot and allowlist are consistent and every licence is allowlisted", () => {
   const r = checkRepo(ROOT);
   assert.ok(r.count > 100, "the lockfile parser must find the packages (guards against parsing zero)");
-  // Structural problems (missing/stale/integrity/rationale/no-integrity) are always failures. A "not allowlisted" licence is a
-  // pending human decision: `node tools/quality-gates/licences.mjs` reports it and exits 1, but this test does not pin which
-  // licences those are, so recording a decision in licence-allowlist.json needs no test edit.
-  const structural = r.problems.filter((p) => !/: licence "[^"]+" not allowlisted/.test(p));
-  assert.deepEqual(structural, []);
+  assert.deepEqual(r.problems, []);
   assert.deepEqual(r.stale, []);
 });
