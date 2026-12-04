@@ -1,7 +1,7 @@
 // Store-only shard query (CIB-27 S1). Answers `{kind: "shard", href}` from the shard store and nothing else: this module has no
 // dependency on the snapshot loader, the analyzer or the offscreen document, so it cannot download, analyse or start anything. Order is
-// fixed and every step fails closed: parse, sender check (the same one `defShard` uses), ONE commit resolution through the rate-limit
-// aware repository API, then a store lookup bound to that commit and the analyzer chosen from the file path.
+// fixed and every step fails closed: parse, sender check (the same one `defShard` uses), the per-route request bound, ONE commit
+// resolution (at most one per tab and route per window, see routeBound.ts) through the rate-limit aware repository API, then a store lookup bound to that commit and the analyzer chosen from the file path.
 //
 // The store is opened for the request and closed after it; nothing is kept between calls and nothing runs on a timer.
 //
@@ -22,6 +22,7 @@ import {
 import { type GithubApi, resolveRoute } from "../refResolver";
 import { identifyCommit } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
+import type { RouteBound } from "./routeBound";
 
 export type ShardQueryDeps = {
   /** Fresh adapter per resolution: its repository-id pin must not outlive one request. */
@@ -29,6 +30,8 @@ export type ShardQueryDeps = {
   /** Opens the shard store for this request. The query closes it. */
   openStore: () => Promise<Pick<ShardStore, "list" | "getShard" | "close">>;
   runtimeId: string;
+  /** Per-route request bound; ONE instance for the worker lifetime (see routeBound.ts). Applied after the sender check. */
+  bound: RouteBound;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -53,8 +56,14 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     if (parsed === null) return fail("bad-href");
     if (!validateSender(sender, deps.runtimeId, parsed.request.href)) return fail("forbidden");
     const { route } = parsed;
-    const resolved = await resolveRoute(route, deps.createApi());
-    if (!resolved.ok) return fail(resolved.reason === "rate-limited" ? "rate-limited" : "unavailable");
+    const tabId = (sender.tab as { id?: unknown } | undefined)?.id;
+    const resolved = await deps.bound.resolve(typeof tabId === "number" ? tabId : undefined, route, () =>
+      resolveRoute(route, deps.createApi()),
+    );
+    if (!resolved.ok) {
+      if (resolved.reason === "too-many-requests") return fail("too-many-requests");
+      return fail(resolved.reason === "rate-limited" ? "rate-limited" : "unavailable");
+    }
     const identity = identifyCommit(route, resolved.resolution);
     if (!identity.ok) return fail("unavailable");
     const language = languageOfPath(identity.path);
