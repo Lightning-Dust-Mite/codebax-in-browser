@@ -33,7 +33,19 @@ export interface GithubApi {
   matchingHeads(owner: string, repo: string, prefix: string): Promise<ApiResult<{ heads: Head[]; complete: boolean }>>;
   /** Tags whose name starts with `prefix` (`git/matching-refs/tags/<prefix>`); same truncation contract as `matchingHeads`. */
   matchingTags(owner: string, repo: string, prefix: string): Promise<ApiResult<{ heads: Head[]; complete: boolean }>>;
+  /**
+   * Pin later calls for `owner/repo` to the numeric repository id `id` without asking the API, exactly as a successful `repoId` does.
+   * Used when the id is already known from a memo, so the repository-id read can be skipped.
+   */
+  pin(owner: string, repo: string, id: number): void;
 }
+
+/**
+ * Repository facts that change rarely and may be remembered for one window by the caller (see sw/refMemo.ts): the numeric repository
+ * id and the names of the tags that start with the route's first path segment. A branch TIP is never one of them: it is read fresh on
+ * every resolution.
+ */
+export type RefFacts = { repoId: number; tagNames: readonly string[] };
 
 export type ResolveFailure = { ok: false; reason: "missing" | "rate-limited" | "unavailable" | "ambiguous" };
 export type Resolved = { ok: true; repoId: number; resolution: RefResolution };
@@ -60,18 +72,41 @@ function failure(r: ApiFailure): ResolveFailure {
   };
 }
 
-/** Never rejects: an adapter rejection (a fetch TypeError, an adapter bug) is `unavailable`. */
-export async function resolveRoute(route: BlobRoute, api: GithubApi): Promise<Resolved | ResolveFailure> {
+/**
+ * Never rejects: an adapter rejection (a fetch TypeError, an adapter bug) is `unavailable`.
+ *
+ * `known` (facts the caller remembered for this owner/repo and first path segment) skips the repository-id and tag reads: the
+ * adapter is pinned to the known id and the known tag names take the place of the tag list. The branch list is ALWAYS read, so the
+ * tip never comes from memory. `learned` receives the facts of a fresh read (id and a complete tag list) for the caller to memoize.
+ */
+export async function resolveRoute(
+  route: BlobRoute,
+  api: GithubApi,
+  known?: RefFacts,
+  learned?: (facts: RefFacts) => void,
+): Promise<Resolved | ResolveFailure> {
   try {
-    return await resolveRouteUnchecked(route, api);
+    return await resolveRouteUnchecked(route, api, known, learned);
   } catch {
     return { ok: false, reason: "unavailable" };
   }
 }
 
-async function resolveRouteUnchecked(route: BlobRoute, api: GithubApi): Promise<Resolved | ResolveFailure> {
-  const id = await api.repoId(route.owner, route.repo);
-  if (!id.ok) return failure(id);
+async function resolveRouteUnchecked(
+  route: BlobRoute,
+  api: GithubApi,
+  known: RefFacts | undefined,
+  learned: ((facts: RefFacts) => void) | undefined,
+): Promise<Resolved | ResolveFailure> {
+  let repoId: number;
+  if (known === undefined) {
+    const id = await api.repoId(route.owner, route.repo);
+    if (!id.ok) return failure(id);
+    repoId = id.value;
+  } else {
+    api.pin(route.owner, route.repo, known.repoId);
+    repoId = known.repoId;
+  }
   // The first path segment is all a prefix query needs: every candidate branch starts with it.
   const first = route.sha ?? route.refAndPath.split("/")[0] ?? "";
   const heads = await api.matchingHeads(route.owner, route.repo, first);
@@ -79,25 +114,32 @@ async function resolveRouteUnchecked(route: BlobRoute, api: GithubApi): Promise<
   if (!heads.value.complete) return { ok: false, reason: "unavailable" }; // fail closed: the longest branch may be on the next page
   // GitHub resolves `blob/<ref>/<path>` against branches AND tags, and the URL alone cannot say which. Tags are not supported
   // in MVP1, and a tag that could be the ref (or a branch/tag collision) is refused, never guessed (wrong commit is release-blocking).
-  const tags = await api.matchingTags(route.owner, route.repo, first);
-  if (!tags.ok) return failure(tags);
-  if (!tags.value.complete) return { ok: false, reason: "unavailable" };
-  if (tags.value.heads.some((t) => couldBeRef(route.refAndPath, t.name))) return { ok: false, reason: "ambiguous" };
+  let tagNames: readonly string[];
+  if (known === undefined) {
+    const tags = await api.matchingTags(route.owner, route.repo, first);
+    if (!tags.ok) return failure(tags);
+    if (!tags.value.complete) return { ok: false, reason: "unavailable" };
+    tagNames = tags.value.heads.map((t) => t.name);
+    learned?.({ repoId, tagNames });
+  } else {
+    tagNames = known.tagNames;
+  }
+  if (tagNames.some((name) => couldBeRef(route.refAndPath, name))) return { ok: false, reason: "ambiguous" };
   if (route.sha !== undefined) {
     // The URL claims a commit. Any branch named like the SHA, or `<sha>/...` (the path would then be read as a branch path),
     // makes the claim ambiguous: report it as a branch so `identifyCommit` refuses it.
     const named = heads.value.heads.find((h) => h.name === route.sha || h.name.startsWith(`${route.sha}/`));
     if (named !== undefined)
-      return { ok: true, repoId: id.value, resolution: { kind: "branch", name: named.name, sha: named.sha } };
+      return { ok: true, repoId, resolution: { kind: "branch", name: named.name, sha: named.sha } };
     const commit = await api.isCommit(route.owner, route.repo, route.sha);
     if (!commit.ok) return failure(commit);
     return {
       ok: true,
-      repoId: id.value,
+      repoId,
       resolution: commit.value ? { kind: "commit", sha: route.sha } : { kind: "missing" },
     };
   }
   const best = pickLongestBranch(route.refAndPath, heads.value.heads);
-  if (best === null) return { ok: true, repoId: id.value, resolution: { kind: "missing" } };
-  return { ok: true, repoId: id.value, resolution: { kind: "branch", name: best.name, sha: best.sha } };
+  if (best === null) return { ok: true, repoId, resolution: { kind: "missing" } };
+  return { ok: true, repoId, resolution: { kind: "branch", name: best.name, sha: best.sha } };
 }

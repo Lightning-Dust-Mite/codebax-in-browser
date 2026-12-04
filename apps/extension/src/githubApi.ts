@@ -116,6 +116,10 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
       pinned.set(`${owner}/${repo}`.toLowerCase(), id);
       return { ok: true, value: id };
     },
+    pin(owner, repo, id) {
+      if (!validTarget(owner, repo) || !Number.isSafeInteger(id) || id <= 0) return; // ignored: later calls then use the names
+      pinned.set(`${owner}/${repo}`.toLowerCase(), id);
+    },
     async isCommit(owner, repo, sha) {
       if (!validTarget(owner, repo)) return fail("error");
       if (!SHA.test(sha)) return { ok: true, value: false };
