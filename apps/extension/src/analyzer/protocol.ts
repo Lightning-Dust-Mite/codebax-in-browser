@@ -31,6 +31,8 @@ export const LIMITS = {
   maxTotalBytes: 64 * 1024 * 1024,
   maxReasons: 8,
   maxCount: 2 ** 31,
+  /** One CBXR entry; equals `MAX_REF_SHARD_BYTES` in refShard.ts (not imported: this module ships in the service worker; a test pins it). */
+  maxRefBytes: 8 * 1024 * 1024,
 } as const;
 
 export type FileEntry = { path: string; bytes: Uint8Array };
@@ -54,9 +56,13 @@ export type AnalyzeRequestMsg = {
 export type CancelMsg = { type: "cancel"; id: string };
 
 export type WireCoverage = { indexed: number; skipped: number };
+/**
+ * `refs` (CBXR, ADR-0012) is a separate, optional entry array keyed by DECLARING path, so the names stay safe paths and `shards` is
+ * unchanged. A verdict without `refs` is valid; only the Python producer sends it, and nothing stores it yet.
+ */
 export type WireVerdict =
-  | { status: "complete"; shards: FileEntry[]; coverage: WireCoverage }
-  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
+  | { status: "complete"; shards: FileEntry[]; refs?: FileEntry[]; coverage: WireCoverage }
+  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; refs?: FileEntry[]; coverage: WireCoverage }
   | { status: "unavailable"; reason: UnavailableReason };
 
 export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase };
@@ -103,7 +109,7 @@ export function isSafePath(x: unknown): x is string {
   return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
 }
 
-function parseEntries(x: unknown): FileEntry[] | null {
+function parseEntries(x: unknown, budget: number = LIMITS.maxTotalBytes, maxEntry = budget): FileEntry[] | null {
   if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
   const seen = new Set<string>();
   const out: FileEntry[] = [];
@@ -119,7 +125,7 @@ function parseEntries(x: unknown): FileEntry[] | null {
     if (seen.has(folded)) return null; // duplicate or case-insensitive collision
     seen.add(folded);
     total += bytes.byteLength;
-    if (total > LIMITS.maxTotalBytes) return null;
+    if (bytes.byteLength > maxEntry || total > budget) return null;
     out.push({ path, bytes });
   }
   return out;
@@ -216,6 +222,18 @@ function parseCoverage(x: unknown): WireCoverage | null {
     : null;
 }
 
+const sizeOf = (entries: readonly FileEntry[]): number => entries.reduce((n, e) => n + e.bytes.byteLength, 0);
+
+/** `refs` is absent or an entry array whose bytes, together with the shards', stay within one message's total byte cap. */
+function parseRefs(o: Record<string, unknown>, shards: FileEntry[]): { refs?: FileEntry[] } | null {
+  if (!Object.hasOwn(o, "refs")) return {};
+  const refs = parseEntries(o["refs"], LIMITS.maxTotalBytes - sizeOf(shards), LIMITS.maxRefBytes);
+  return refs === null ? null : { refs };
+}
+
+const withRefs = (x: unknown, keys: readonly string[]): readonly string[] =>
+  typeof x === "object" && x !== null && Object.hasOwn(x, "refs") ? [...keys, "refs"] : keys;
+
 function parseVerdict(x: unknown): WireVerdict | null {
   if (typeof x !== "object" || x === null) return null;
   const status = (x as Record<string, unknown>)["status"];
@@ -226,17 +244,23 @@ function parseVerdict(x: unknown): WireVerdict | null {
       : null;
   }
   if (status === "complete") {
-    const o = plainObject(x, ["status", "shards", "coverage"]);
+    const o = plainObject(x, withRefs(x, ["status", "shards", "coverage"]));
     const shards = o === null ? null : parseEntries(o["shards"]);
     const coverage = o === null ? null : parseCoverage(o["coverage"]);
+    const extra = o === null || shards === null ? null : parseRefs(o, shards);
     // A complete verdict that skipped a file, or that indexed nothing and carries no shards, is a contradiction (an empty success
     // could read as "no definitions"): reject instead of trusting it.
-    return shards !== null && coverage !== null && coverage.skipped === 0 && coverage.indexed > 0 && shards.length > 0
-      ? { status, shards, coverage }
+    return shards !== null &&
+      extra !== null &&
+      coverage !== null &&
+      coverage.skipped === 0 &&
+      coverage.indexed > 0 &&
+      shards.length > 0
+      ? { status, shards, ...extra, coverage }
       : null;
   }
   if (status === "partial") {
-    const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
+    const o = plainObject(x, withRefs(x, ["status", "reasons", "shards", "coverage"]));
     if (o === null || !Array.isArray(o["reasons"])) return null;
     const reasons = o["reasons"] as unknown[];
     if (reasons.length === 0 || reasons.length > LIMITS.maxReasons) return null;
@@ -244,8 +268,9 @@ function parseVerdict(x: unknown): WireVerdict | null {
       return null;
     const shards = parseEntries(o["shards"]);
     const coverage = parseCoverage(o["coverage"]);
-    return shards !== null && coverage !== null
-      ? { status, reasons: reasons as PartialReason[], shards, coverage }
+    const extra = shards === null ? null : parseRefs(o, shards);
+    return shards !== null && extra !== null && coverage !== null
+      ? { status, reasons: reasons as PartialReason[], shards, ...extra, coverage }
       : null;
   }
   return null;
