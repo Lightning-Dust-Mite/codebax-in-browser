@@ -170,10 +170,6 @@ class ReportCase(unittest.TestCase):
         self.assertNotEqual(a, report.labels_artifact_id([changed]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ConvertedLabelsEndToEnd(unittest.TestCase):
     """Merged records -> corpus_scorer_labels -> report: the kind and constructor columns are filled, not `unspecified`/0."""
 
@@ -234,3 +230,7 @@ class ConvertedLabelsEndToEnd(unittest.TestCase):
     def test_without_a_recorded_kind_every_symbol_is_unspecified(self):
         rep = self.run_report([self.rec("pa", ("m.py", 1, 4), {"m.py:4:0": "target"})], {})
         self.assertEqual(sorted(rep["by_kind"]), ["unspecified"])
+
+
+if __name__ == "__main__":
+    unittest.main()
