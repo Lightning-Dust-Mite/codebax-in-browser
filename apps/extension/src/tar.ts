@@ -13,7 +13,8 @@
 //  - Entries over the per-file cap are discarded while streaming (never buffered); skipped data is never held in memory.
 //  - An AbortSignal cancels a pending read immediately when the caller passes one to `extractTar`. The production path passes only
 //    the polled `cancel` token, so there cancellation is acknowledged at the next stream-chunk boundary or, while a kept file is
-//    being scanned, at the next 64 KiB scan slice (`contentVerdictCooperative`), never later than one bounded step.
+//    being scanned, at the next 64 KiB scan slice (`contentVerdictCooperative`) once the runtime delivers the cancel message; delivery order
+//    and browser wall-clock latency are not guaranteed here (NOT_VERIFIED).
 
 export type TarLimits = {
   maxEntries: number;
