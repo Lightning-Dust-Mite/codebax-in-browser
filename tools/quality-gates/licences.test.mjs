@@ -340,10 +340,28 @@ test("real tree: lightningcss is build-time only and every MPL-2.0 package is co
     mpl.map(([k]) => k).filter((k) => !covered.has(k)),
     [],
   );
+  // The founder's decision is exactly these 12 packages at exactly 1.33.0: any widening (another name, another version, a
+  // 13th entry) fails here. Red if an entry is added, renamed or re-versioned in licence-allowlist.json.
   assert.deepEqual(
-    [...covered].filter((k) => !k.startsWith("lightningcss")),
-    [],
+    [...covered].sort(),
+    [
+      "lightningcss-android-arm64",
+      "lightningcss-darwin-arm64",
+      "lightningcss-darwin-x64",
+      "lightningcss-freebsd-x64",
+      "lightningcss-linux-arm-gnueabihf",
+      "lightningcss-linux-arm64-gnu",
+      "lightningcss-linux-arm64-musl",
+      "lightningcss-linux-x64-gnu",
+      "lightningcss-linux-x64-musl",
+      "lightningcss-win32-arm64-msvc",
+      "lightningcss-win32-x64-msvc",
+      "lightningcss",
+    ]
+      .map((n) => `${n}@1.33.0`)
+      .sort(),
   );
+  assert.equal(allow.packages.length, 12);
   for (const e of allow.packages) assert.match(e.rationale, /2026-12-04.*not owner-merge approval/);
 });
 
