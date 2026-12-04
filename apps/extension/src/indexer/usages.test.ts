@@ -123,7 +123,19 @@ describe("buildRefShards inversion", () => {
         [2, 0, 3, "abs"],
       ]),
     );
-    expect(buildRefShards(defs, DEFAULT_REF_CAPS)).toMatchObject({ shards: new Map(), partialSymbols: 0 });
+    expect(buildRefShards(defs, DEFAULT_REF_CAPS)).toEqual({
+      shards: new Map(),
+      partialSymbols: 0,
+      coverage: {
+        shardsComplete: 0,
+        shardsPartial: 0,
+        shardsOmittedCap: 0,
+        shardsOmittedCodec: 0,
+        symbols: 0,
+        symbolsPartial: 0,
+        abstained: 1,
+      },
+    });
   });
 
   it("orders referencing paths by UTF-16 code unit, not by UTF-8 byte", () => {
@@ -317,6 +329,7 @@ describe("buildRefShards coverage (ADR-0012 section 5a)", () => {
     shardsOmittedCodec: 0,
     symbols: 0,
     symbolsPartial: 0,
+    abstained: 0,
   };
   const decl = (): DefShard => def("a.ts", [[1, 0, 1, ["a.ts", 1, 0]]]);
   const uses = (file: string, n = 1): DefShard =>
@@ -330,7 +343,7 @@ describe("buildRefShards coverage (ADR-0012 section 5a)", () => {
     expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1 });
   });
 
-  it("is all zero when nothing is answered: abstained and external occurrences are not counted anywhere", () => {
+  it("has no shard counters when nothing is answered; abstained occurrences are counted, external ones are not", () => {
     const defs = snap(
       def("a.ts", [
         [1, 0, 1, "abs"],
@@ -339,11 +352,11 @@ describe("buildRefShards coverage (ADR-0012 section 5a)", () => {
     );
     const out = buildRefShards(defs, DEFAULT_REF_CAPS);
     expect(out.shards.size).toBe(0);
-    expect(out.coverage).toEqual(zero);
+    expect(out.coverage).toEqual({ ...zero, abstained: 1 });
     expect(buildRefShards(new Map(), DEFAULT_REF_CAPS).coverage).toEqual(zero);
   });
 
-  it("does not change when abstained occurrences are added (completeness against them stays with snapshot coverage)", () => {
+  it("changes only the abstained count when abstained occurrences are added (they mark no symbol partial)", () => {
     const plain = buildRefShards(snap(decl(), uses("b.ts")), DEFAULT_REF_CAPS);
     const withAbstain = buildRefShards(
       snap(
@@ -355,7 +368,8 @@ describe("buildRefShards coverage (ADR-0012 section 5a)", () => {
       ),
       DEFAULT_REF_CAPS,
     );
-    expect(withAbstain.coverage).toEqual(plain.coverage);
+    expect(plain.coverage.abstained).toBe(0);
+    expect(withAbstain.coverage).toEqual({ ...plain.coverage, abstained: 1 });
   });
 
   it("counts a shard whose referencing paths hit the path cap as partial, with the symbol that lost rows", () => {

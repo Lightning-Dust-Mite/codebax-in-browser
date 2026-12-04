@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { LIMITS, parseOffscreenToSw, type WireVerdict, wrap } from "../../analyzer/protocol";
+import { usagesState } from "../../analyzer/refCoverage";
 import { createAssembler, encodeMessage } from "../../analyzer/wire";
 import { decodeShard, encodeShard, FLAG_ABSTAIN } from "../../defShard";
 import { decodeRefShard, usagesOf } from "../../refShard";
@@ -812,17 +813,18 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       shardsOmittedCodec: 0,
       symbols: 0,
       symbolsPartial: 0,
+      abstained: 0,
     };
 
     it("counts a delivered, uncapped set as complete with no omission", async () => {
       const v = complete(await run());
-      expect(v.refCoverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1 });
+      expect(v.refCoverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1, abstained: 1 }); // b.py holds one abstained occurrence
     });
 
     it("reports an empty but delivered set as all-zero counters with refs present (a genuine empty answer)", async () => {
       const v = complete(await run(true, shardsOf("a.py", "b.py")));
       expect(v.refs?.size).toBe(0);
-      expect(v.refCoverage).toEqual(zero);
+      expect(v.refCoverage).toEqual({ ...zero, abstained: 2 }); // every occurrence of both shards is abstained
     });
 
     it("names a derivation failure instead of swallowing it, and keeps refs absent", async () => {
@@ -845,7 +847,7 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       expect(v.refCoverage).toEqual({ ...zero, shardsOmittedCodec: 1 });
     });
 
-    it("names an over-budget set and keeps the counters of what was derived", async () => {
+    it("names an over-budget set with zero counters", async () => {
       const defs = new Map(
         [...fixtureShards()].map(([k, x]) => {
           const d = decodeShard(x, k);
@@ -855,7 +857,36 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
       );
       const out = refsOf(defs, fixtureShards(), 1);
       expect(out.refs).toBeUndefined();
-      expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1, omitted: "over-budget" });
+      expect(out.coverage).toEqual({ ...zero, omitted: "over-budget" }); // a withheld set carries zero counters
+    });
+
+    it("counts abstentions on a complete verdict, and a consumer then cannot read a rowless symbol as no usages", async () => {
+      const v = complete(await run());
+      expect(v.refCoverage?.abstained).toBeGreaterThan(0);
+      const d = decodeRefShard(v.refs?.get("a.py") as Uint8Array, "a.py");
+      if (!d.ok) throw new Error(d.reason);
+      expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("unknown");
+      expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 1, partial: false } })).toBe("partial");
+    });
+
+    it("keeps a verdict parseable when the derivation yields counters over the wire caps (withheld, zero counters)", async () => {
+      for (const cov of [
+        { ...zero, shardsOmittedCap: LIMITS.maxFiles + 1 },
+        { ...zero, symbols: LIMITS.maxCount + 1 },
+        { ...zero, abstained: LIMITS.maxCount + 1 },
+      ]) {
+        vi.mocked(buildRefShards).mockImplementationOnce(() => ({
+          shards: new Map(),
+          partialSymbols: 0,
+          coverage: cov,
+        }));
+        const v = complete(await run());
+        expect(v.refCoverage).toEqual({ ...zero, omitted: "over-budget" });
+        expect(v).not.toHaveProperty("refs");
+        const wire = toWirePyVerdict(v);
+        const parsed = parseOffscreenToSw(wrap({ type: "result", id: "req-00000001", verdict: wire }));
+        expect(parsed.ok).toBe(true);
+      }
     });
 
     it("carries no refCoverage on a partial verdict (the status already says the analysis is incomplete)", async () => {

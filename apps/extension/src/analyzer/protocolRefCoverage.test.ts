@@ -12,6 +12,7 @@ const counts = {
   shardsOmittedCodec: 0,
   symbols: 1,
   symbolsPartial: 0,
+  abstained: 0,
 };
 const verdict = (extra: Record<string, unknown>): Record<string, unknown> => ({
   status: "complete",
@@ -50,6 +51,10 @@ describe("refCoverage: accepted shapes", () => {
   it.each(["derivation-failed", "over-budget"] as const)("accepts a withheld set that names why: %s", (omitted) => {
     expect(parse(verdict({ refCoverage: { ...counts, omitted } })).ok).toBe(true);
   });
+  it("accepts a positive abstained count (a complete verdict with abstentions)", () => {
+    expect(parse(withCounts({ abstained: 5 })).ok).toBe(true);
+    expect(parse(withCounts({ abstained: 2 ** 31 })).ok).toBe(true);
+  });
   it("still accepts refs without refCoverage (older producer) and neither key", () => {
     expect(parse(verdict({ refs: [entry("a.py")] })).ok).toBe(true);
     expect(parse(verdict({})).ok).toBe(true);
@@ -66,13 +71,18 @@ describe("refCoverage: rejected shapes", () => {
     );
     expect(parse(verdict({ refs: [entry("a.py")], refCoverage: polluted })).ok).toBe(false);
   });
-  it.each(["shardsComplete", "shardsPartial", "shardsOmittedCap", "shardsOmittedCodec", "symbols", "symbolsPartial"])(
-    "rejects a bad %s: negative, fractional, string, NaN, over the cap",
-    (k) => {
-      for (const bad of [-1, 1.5, "1", Number.NaN, 2 ** 31 + 1, null])
-        expect(parse(verdict({ refs: [entry("a.py")], refCoverage: { ...counts, [k]: bad } })).ok).toBe(false);
-    },
-  );
+  it.each([
+    "shardsComplete",
+    "shardsPartial",
+    "shardsOmittedCap",
+    "shardsOmittedCodec",
+    "symbols",
+    "symbolsPartial",
+    "abstained",
+  ])("rejects a bad %s: negative, fractional, string, NaN, over the cap", (k) => {
+    for (const bad of [-1, 1.5, "1", Number.NaN, 2 ** 31 + 1, null])
+      expect(parse(verdict({ refs: [entry("a.py")], refCoverage: { ...counts, [k]: bad } })).ok).toBe(false);
+  });
   it("rejects shard counters that together exceed the file cap", () => {
     expect(parse(withCounts({ shardsOmittedCap: LIMITS.maxFiles })).ok).toBe(false);
     expect(

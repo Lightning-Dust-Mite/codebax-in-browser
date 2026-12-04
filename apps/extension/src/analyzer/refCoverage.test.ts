@@ -10,6 +10,7 @@ const clean: RefCoverage = {
   shardsOmittedCodec: 0,
   symbols: 1,
   symbolsPartial: 0,
+  abstained: 0,
 };
 const sym = (rowCount: number, partial = false): RefLookup => ({ shard: true, symbol: { rowCount, partial } });
 const noShard: RefLookup = { shard: false };
@@ -44,6 +45,23 @@ describe("usagesState: the five states of ADR-0012 section 5a", () => {
   });
 });
 
+describe("usagesState: abstentions block a provable no-usages", () => {
+  it("zero rows with abstained > 0 is unknown, not none", () => {
+    expect(usagesState({ ...clean, abstained: 1 }, sym(0))).toBe("unknown");
+  });
+  it("rows with abstained > 0 are partial: more usages may sit in an abstained occurrence", () => {
+    expect(usagesState({ ...clean, abstained: 3 }, sym(2))).toBe("partial");
+  });
+  it("a capped symbol stays partial with or without abstentions", () => {
+    expect(usagesState({ ...clean, abstained: 1 }, sym(0, true))).toBe("partial");
+  });
+  it("an absent abstained field at run time (a record from before the field) is treated as unknown", () => {
+    const { abstained: _a, ...legacy } = clean;
+    expect(usagesState(legacy as RefCoverage, sym(0))).toBe("unknown");
+    expect(usagesState(legacy as RefCoverage, sym(2))).toBe("partial");
+  });
+});
+
 describe("usagesState: absence of coverage fails closed", () => {
   it("never reports none without coverage, even for a present symbol with zero rows", () => {
     expect(usagesState(undefined, sym(0))).toBe("unknown");
@@ -61,6 +79,7 @@ describe("usagesState: absence of coverage fails closed", () => {
     const covs: (RefCoverage | undefined)[] = [
       undefined,
       clean,
+      { ...clean, abstained: 1 },
       { ...clean, omitted: "over-budget" },
       { ...clean, omitted: "derivation-failed" },
     ];
