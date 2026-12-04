@@ -42,7 +42,7 @@ export type Carry = { key: string; page: number; rows: readonly UsageRow[] };
 export type ViewContext = {
   currentPath?: string;
   declaration?: { path: string; line: number };
-  carry?: Carry | null;
+  carry?: Carry | null | undefined;
 };
 /** `text` is both the visible text and the accessible name (WCAG 2.5.3 label in name). */
 export type RowView = { row: UsageRow; text: string };
