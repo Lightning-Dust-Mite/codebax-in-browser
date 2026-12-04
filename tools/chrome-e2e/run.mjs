@@ -42,6 +42,7 @@ import {
   summarizeEgress,
   tableOf,
 } from "./lib.mjs";
+import { flushPythonEvidence, pythonNotRun, runPythonPhase } from "./pyPhase.mjs";
 
 // The reviewed manifest policy, spelled out here independently of apps/extension/src/gates/extensionPagesCsp.ts: the build lint and this
 // harness each hold their own copy, so a drift in one is noticed by the other.
@@ -59,8 +60,11 @@ const SW_BUNDLE = path.resolve(need("SW_BUNDLE"));
 const OUT_DIR = path.resolve(need("OUT_DIR"));
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
+// PY_VERIFY=1 (the pyright-overlay-build workflow's chrome-e2e-python job only): the extension under test carries the CI-built Python
+// engine and the Python phase (pyPhase.mjs) runs between the network controls and the egress probes. Without it the run is unchanged.
+const PY_VERIFY = process.env.PY_VERIFY === "1";
 const started = Date.now();
-const DEADLINE_MS = 12 * 60 * 1000;
+const DEADLINE_MS = (PY_VERIFY ? 30 : 12) * 60 * 1000;
 const tally = (items, key) => {
   const out = {};
   for (const i of items) out[key(i)] = (out[key(i)] ?? 0) + 1;
@@ -124,6 +128,8 @@ const consoleLog = []; // everything Log / Runtime / Audits / securitypolicyviol
 const violations = []; // CSP violations, one entry per (channel, event)
 const network = []; // every request on every target
 const failures = []; // Network.loadingFailed on every target: requestId, errorText, blockedReason
+const attachLog = []; // every Target.attachedToTarget: which target, which script, and WHICH session attached it (its parent)
+const pausedLog = []; // every Debugger.paused (only the Python cancel check enables the Debugger domain)
 const responses = []; // Network.responseReceived of chrome-extension:// resources: the policy header Chrome actually served
 const fixtureLog = [];
 let extensionId = "";
@@ -154,7 +160,15 @@ function onEvent(msg) {
   const { method, params, sessionId } = msg;
   switch (method) {
     case "Target.attachedToTarget":
-      void setupSession(params.sessionId, params.targetInfo, params.waitingForDebugger).catch((e) =>
+      attachLog.push({
+        t: now(),
+        type: params.targetInfo.type,
+        url: params.targetInfo.url,
+        targetId: params.targetInfo.targetId,
+        sessionId: params.sessionId,
+        parentSessionId: sessionId ?? null,
+      });
+      void setupSession(params.sessionId, params.targetInfo, params.waitingForDebugger, sessionId ?? null).catch((e) =>
         consoleLog.push({
           seq: ++seq,
           t: now(),
@@ -170,6 +184,16 @@ function onEvent(msg) {
     case "Target.detachedFromTarget":
       sess(params.sessionId).detached = now();
       break;
+    case "Debugger.paused": {
+      const top = params.callFrames?.[0];
+      pausedLog.push({
+        sessionId,
+        t: now(),
+        reason: params.reason,
+        topFrame: top ? { functionName: top.functionName, url: top.url, line: top.location?.lineNumber } : null,
+      });
+      break;
+    }
     case "Runtime.bindingCalled": {
       if (params.name !== "__cbxReport") break;
       let detail;
@@ -265,8 +289,8 @@ function onEvent(msg) {
 }
 
 let cdp;
-async function setupSession(sessionId, info, waiting) {
-  const rec = { targetId: info.targetId, type: info.type, url: info.url, domains: {}, attachedAt: now() };
+async function setupSession(sessionId, info, waiting, parent = null) {
+  const rec = { targetId: info.targetId, type: info.type, url: info.url, domains: {}, attachedAt: now(), parent };
   sessions.set(sessionId, rec);
   const cmd = async (method, params = {}) => {
     try {
@@ -850,6 +874,50 @@ async function run() {
   );
   phase = "post-net-control";
 
+  // 6a. The Python phase (CIB-29 PR I2): the real offscreen document and the real worker, the CI-built engine, no production routing.
+  // It runs BEFORE 6b because 6b's probe worker loads the same pyWorker.js URL: afterwards the two could not be told apart by URL.
+  let pyState = null;
+  if (PY_VERIFY) {
+    pyState = await runPythonPhase({
+      cdp,
+      sleep,
+      now,
+      assertion,
+      report,
+      sess,
+      sessions,
+      violations,
+      network,
+      responses,
+      fixtureHits,
+      attachLog,
+      pausedLog,
+      evalIn,
+      waitFor,
+      setPhase: (p) => {
+        phase = p;
+      },
+      EXPECTED_BLOCK_PHASES,
+      swSession,
+      offSession,
+      extensionId,
+      fixtureOrigin,
+      extDir: EXT_DIR,
+      outDir: OUT_DIR,
+      repoRoot: path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", ".."),
+      lockPath: path.resolve(
+        path.dirname(new URL(import.meta.url).pathname),
+        "..",
+        "..",
+        "apps/extension/py-engine.lock.json",
+      ),
+      expectedCsp: EXPECTED_EXTENSION_PAGES_CSP,
+    });
+    phase = "post-net-control";
+  } else {
+    pythonNotRun(report);
+  }
+
   // 6b. Egress probes from a dedicated worker. No `new Worker` of this probe exists in extension code, so the HARNESS creates one from the
   // offscreen document (never extension code) from the real pyWorker.js and probes the REACHABLE 127.0.0.1 server from inside it.
   // External hosts cannot be used for the blocked probes: the resolver rule fails them whatever the CSP says. Each probe is judged by the
@@ -882,7 +950,13 @@ async function run() {
     workerSession = await waitFor(
       "probe worker session",
       () =>
-        sessionOf((x) => x.type === "worker" && x.url === `chrome-extension://${extensionId}/pyWorker.js` && x.ready),
+        sessionOf(
+          (x) =>
+            x.type === "worker" &&
+            x.url === `chrome-extension://${extensionId}/pyWorker.js` &&
+            x.ready &&
+            x.production !== true,
+        ),
       20_000,
     );
   } catch {
@@ -1024,11 +1098,16 @@ async function run() {
     closed,
     "chrome.runtime.getContexts reports no OFFSCREEN_DOCUMENT after the lease is released",
   );
+  await pyState?.afterClose();
 
   // Every CSP violation of the whole run must belong to a step that provokes one on purpose (the eval controls, the blocked controls and
   // the blocked probes) and sit on the service worker, the offscreen document or the probe worker. The allowlist and reach controls
   // are not on that list, so a violation there fails the run.
-  const knownTargets = new Set([swTarget.targetId, offTarget.targetId, workerTargetId].filter((x) => x !== null));
+  const knownTargets = new Set(
+    [swTarget.targetId, offTarget.targetId, workerTargetId, ...(pyState?.productionTargetIds ?? [])].filter(
+      (x) => x !== null,
+    ),
+  );
   const undeclared = violations.filter((v) => !EXPECTED_BLOCK_PHASES.has(v.phase));
   const misplaced = violations.filter((v) => EXPECTED_BLOCK_PHASES.has(v.phase) && !knownTargets.has(v.targetId));
   assertion("no-csp-violation-outside-declared-blocked-controls", undeclared.length === 0 && misplaced.length === 0, {
@@ -1069,6 +1148,11 @@ function finish(code) {
   finished = true;
   clearTimeout(watchdog);
   report.finishedMs = now();
+  try {
+    flushPythonEvidence();
+  } catch {
+    // best effort: the report still says what ran
+  }
   const failed = report.assertions.filter((a) => a.result !== "PASS");
   report.verdict = code === 0 && failed.length === 0 && report.assertions.length > 0 ? "PASS" : "FAIL";
   report.failedAssertions = failed.map((a) => a.id);
