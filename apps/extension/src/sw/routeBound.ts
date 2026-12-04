@@ -44,7 +44,11 @@ const MAX_TABS = 64;
 
 export interface RouteBound {
   /** Run `resolve` for this (tab, route) unless the memo, an in-flight request, the budget or the cool-down answers instead. */
-  resolve(tabId: number | undefined, route: BlobRoute, resolve: () => Promise<Resolved | ResolveFailure>): Promise<BoundedResolution>;
+  resolve(
+    tabId: number | undefined,
+    route: BlobRoute,
+    resolve: () => Promise<Resolved | ResolveFailure>,
+  ): Promise<BoundedResolution>;
   /** Drop everything remembered for a closed tab. */
   forgetTab(tabId: number): void;
 }
