@@ -168,6 +168,9 @@ export async function extractSnapshot(
   for (const [key, value] of Object.entries(options.limits ?? {})) {
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) limits[key as keyof ExtractLimits] = value;
   }
+  // Same rule as `usableMillis`: a zero or negative time budget falls back to the default instead of expiring at once.
+  for (const key of ["maxMillis", "maxScanMillis"] as const)
+    if (!(limits[key] > 0)) limits[key] = DEFAULT_EXTRACT_LIMITS[key];
 
   const gunzip = gunzipBounded(
     gz,

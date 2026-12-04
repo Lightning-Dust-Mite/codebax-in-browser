@@ -4,8 +4,9 @@ Status: values recorded from the code at `9b4f49d` (origin/main). Until this fil
 threat model T1 says the caps are "to be set by the fetcher/untar task" and T7 only names "size/file caps" and the
 250 ms cancel acknowledgement. This file is the written record; the main coordinator (the owner named by the ticket)
 still has to confirm the numbers are the intended ones. The values are PINNED by `src/snapshot/caps.test.ts`, which
-fails if the code or the value column below changes without the other, so neither can drift silently. Line numbers are
-as of `9b4f49d` and are not checked by any test (the constant names and values are).
+fails if the code or the value column below changes without the other, so neither can drift silently. Source locations are
+given by file and symbol name, not line number (line numbers go stale; the constant names and values are what the test checks).
+Line numbers that remain in the test columns are as of `9b4f49d` and are not checked.
 
 Every value below is a ceiling chosen by the implementation. NOT_VERIFIED on real repositories: no measurement shows
 that these caps admit the repositories users will open, or that they stop a hostile archive early enough on a real
@@ -15,27 +16,27 @@ device. The only evidence is synthetic fixtures run on Node.
 
 | Constant | Value | Unit and meaning | Defined at | Enforcement test (lowered cap, behaviour) | Status |
 | --- | --- | --- | --- | --- | --- |
-| `DEFAULT_MAX_COMPRESSED` | 64000000 | compressed bytes; larger `content-length` is `too-large`, a body streaming past it is cut | `snapshotLoader.ts:92` | `snapshotLoader.test.ts`, `fetcher.test.ts:187`; boundary pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
-| `DEFAULT_FETCH_MAX_COMPRESSED` | 200000000 | fetcher default when a caller passes no cap (the loader always passes 64000000, so this is unused in production; deliberately looser, see finding 3) | `fetcher.ts:127` | boundary pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
-| `DEFAULT_DOWNLOAD_MILLIS` | 120000 | milliseconds for the download phase (`AbortSignal.timeout`) | `snapshotLoader.ts:93` | `snapshotLoader.test.ts:185-215`; value pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
-| `DEFAULT_GUNZIP_LIMITS.maxOutputBytes` | 268435456 | inflated bytes (256 MiB); also `DEFAULT_EXTRACT_LIMITS.maxInflatedBytes` | `snapshot/gunzip.ts:18` | `snapshot/units.test.ts:130`, `extract.test.ts:460` | NOT_VERIFIED on real repos |
-| `DEFAULT_GUNZIP_LIMITS.maxRatio` | 200 | inflated bytes per compressed byte; above it `gzip-bomb` | `snapshot/gunzip.ts:19` | `snapshot/units.test.ts:118`, `extract.test.ts:452` | NOT_VERIFIED on real repos |
-| `DEFAULT_GUNZIP_LIMITS.ratioGraceBytes` | 4194304 | output (4 MiB) always allowed regardless of ratio, so tiny archives are not refused; written again as a literal at `extract.ts:167` | `snapshot/gunzip.ts:20` | `snapshot/units.test.ts:118` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxEntries` | 100000 | tar entries (metadata headers counted); above it `too-many-entries` | `snapshot/extract.ts:40` | `extract.test.ts:353` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxFileBytes` | 4194304 | bytes of one kept file (4 MiB); larger is dropped as `file-too-large`, partial | `snapshot/extract.ts:41` | `extract.test.ts:284`, `indexContract.test.ts:48` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxKeptBytes` | 134217728 | total kept bytes (128 MiB); reaching it stops extraction, partial | `snapshot/extract.ts:42` | `extract.test.ts:313` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxInflatedBytes` | 268435456 | same value as `DEFAULT_GUNZIP_LIMITS.maxOutputBytes` (derived) | `snapshot/extract.ts:43` | `extract.test.ts:460` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxRatio` | 200 | same value as `DEFAULT_GUNZIP_LIMITS.maxRatio` (derived) | `snapshot/extract.ts:44` | `extract.test.ts:452` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxDepth` | 40 | path segments below the wrapper directory; deeper is dropped as `too-deep` | `snapshot/extract.ts:45` | `extract.test.ts:332` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxPathBytes` | 1024 | UTF-8 bytes of the RAW archive path, wrapper directory name included (so the repository-relative room is 1024 minus the wrapper length minus one: 981 for repo `r`, fewer for a longer repo name); equals `MAX_PATH_BYTES` (`defShard.ts:14`) | `snapshot/extract.ts:46` | `extract.test.ts:332`, `defShard.test.ts:117` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxMillis` | 120000 | milliseconds for the extraction phase (decompress plus untar); equals `DEFAULT_PHASE_BUDGETS.extractMillis`; the download phase has its own, see the phase budgets section | `snapshot/extract.ts:47` | `tar.test.ts:231`, `snapshotLoader.test.ts:185` | NOT_VERIFIED on real repos |
+| `DEFAULT_MAX_COMPRESSED` | 64000000 | compressed bytes; larger `content-length` is `too-large`, a body streaming past it is cut | `snapshotLoader.ts` | `snapshotLoader.test.ts`, `fetcher.test.ts:187`; boundary pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_FETCH_MAX_COMPRESSED` | 200000000 | fetcher default when a caller passes no cap (the loader always passes 64000000, so this is unused in production; deliberately looser, see finding 3) | `fetcher.ts` | boundary pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_DOWNLOAD_MILLIS` | 120000 | milliseconds for the download phase (`AbortSignal.timeout`) | `snapshotLoader.ts` | `snapshotLoader.test.ts:185-215`; value pinned in `caps.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_GUNZIP_LIMITS.maxOutputBytes` | 268435456 | inflated bytes (256 MiB); also `DEFAULT_EXTRACT_LIMITS.maxInflatedBytes` | `snapshot/gunzip.ts` | `snapshot/units.test.ts:130`, `extract.test.ts:460` | NOT_VERIFIED on real repos |
+| `DEFAULT_GUNZIP_LIMITS.maxRatio` | 200 | inflated bytes per compressed byte; above it `gzip-bomb` | `snapshot/gunzip.ts` | `snapshot/units.test.ts:118`, `extract.test.ts:452` | NOT_VERIFIED on real repos |
+| `DEFAULT_GUNZIP_LIMITS.ratioGraceBytes` | 4194304 | output (4 MiB) always allowed regardless of ratio, so tiny archives are not refused; written again as a literal at `extract.ts` | `snapshot/gunzip.ts` | `snapshot/units.test.ts:118` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxEntries` | 100000 | tar entries (metadata headers counted); above it `too-many-entries` | `snapshot/extract.ts` | `extract.test.ts:353` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxFileBytes` | 4194304 | bytes of one kept file (4 MiB); larger is dropped as `file-too-large`, partial | `snapshot/extract.ts` | `extract.test.ts:284`, `indexContract.test.ts:48` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxKeptBytes` | 134217728 | total kept bytes (128 MiB); reaching it stops extraction, partial | `snapshot/extract.ts` | `extract.test.ts:313` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxInflatedBytes` | 268435456 | same value as `DEFAULT_GUNZIP_LIMITS.maxOutputBytes` (derived) | `snapshot/extract.ts` | `extract.test.ts:460` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxRatio` | 200 | same value as `DEFAULT_GUNZIP_LIMITS.maxRatio` (derived) | `snapshot/extract.ts` | `extract.test.ts:452` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxDepth` | 40 | path segments below the wrapper directory; deeper is dropped as `too-deep` | `snapshot/extract.ts` | `extract.test.ts:332` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxPathBytes` | 1024 | UTF-8 bytes of the RAW archive path, wrapper directory name included (so the repository-relative room is 1024 minus the wrapper length minus one: 981 for repo `r`, fewer for a longer repo name); equals `MAX_PATH_BYTES` (`defShard.ts`) | `snapshot/extract.ts` | `extract.test.ts:332`, `defShard.test.ts:117` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxMillis` | 120000 | milliseconds for the extraction phase (decompress plus untar); equals `DEFAULT_PHASE_BUDGETS.extractMillis`; the download phase has its own, see the phase budgets section | `snapshot/extract.ts` | `tar.test.ts:231`, `snapshotLoader.test.ts:185` | NOT_VERIFIED on real repos |
 | `DEFAULT_EXTRACT_LIMITS.maxScanMillis` | 2000 | milliseconds one kept file's content scan may take; past it the file is dropped as `scan-timeout`, partial (equals `DEFAULT_PHASE_BUDGETS.fileScanMillis`) | `snapshot/extract.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
-| `DEFAULT_EXTRACT_LIMITS.maxLineBytes` | 100000 | bytes of one line; a longer line drops the file as `long-line` (the "1M-token line" case) | `snapshot/extract.ts:48` | `extract.test.ts:374` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxLineBytes` | 100000 | bytes of one line; a longer line drops the file as `long-line` (the "1M-token line" case) | `snapshot/extract.ts` | `extract.test.ts:374` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.downloadMillis` | 120000 | milliseconds for the download phase (injected clock checked per received chunk, plus the real `AbortSignal.timeout` for a stalled body); equals `DEFAULT_DOWNLOAD_MILLIS`; refusal `timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts`, `snapshotLoader.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.extractMillis` | 120000 | milliseconds for decompress plus untar (`extractSnapshot`); equals `DEFAULT_EXTRACT_LIMITS.maxMillis`; refusal `extract-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.fileScanMillis` | 2000 | milliseconds for the content verdict of one kept file; per-file drop `scan-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.indexBuildMillis` | 300000 | milliseconds for one TypeScript index build, checked at the cooperative cancel points; the build stops `partial` with `coverage.limits.timedOut` | `phaseBudgets.ts` | `indexer/ts/indexBudget.test.ts` | NOT_VERIFIED on real repos |
-| `MAX_PATH_BYTES` | 1024 | shared path-length cap of the shard formats and the extractor | `defShard.ts:14` | `defShard.test.ts:117` | NOT_VERIFIED on real repos |
+| `MAX_PATH_BYTES` | 1024 | shared path-length cap of the shard formats and the extractor | `defShard.ts` | `defShard.test.ts:117` | NOT_VERIFIED on real repos |
 
 ## Phase time budgets (CIB-26 follow-up 1)
 
@@ -65,6 +66,11 @@ Behaviour notes:
   (`indexer/py/driver.ts`), not by this budget.
 - A file of at most 64 KiB is not time-checked inside its scan (about 3 ms on the host measured in finding 1). A file larger than
   one slice is now always scanned in slices with an event-loop turn between them, even when no cancel token was passed.
+- The scan budget is checked BEFORE each slice, so one scan can overrun it by up to one slice (about 3 ms of CPU on the measured
+  host, plus the yield). It is wall time, event-loop yields included, not CPU time: on a heavily contended event loop a large
+  file can exceed `fileScanMillis` without being slow to scan and be dropped as `scan-timeout`. That outcome is honest (the
+  file is reported dropped and the snapshot is `partial`, never silently incomplete), and the 2000 ms value leaves about 10x
+  headroom over the measured scan, but it is a possible false positive under load, NOT_VERIFIED in a real browser.
 - NEW numbers, not changes: `fileScanMillis` (2000 ms) is about 10 times the 205-216 ms measured for a worst-case 4 MiB file on one
   Node host, and `indexBuildMillis` (300000 ms) has no measurement behind it. Both are NOT_VERIFIED ceilings.
 
@@ -76,13 +82,13 @@ these differ from the production values above for entries, file bytes and kept b
 
 | Constant | Value | Unit and meaning | Defined at | Status |
 | --- | --- | --- | --- | --- |
-| `TAR_DEFAULT_LIMITS.maxEntries` | 200000 | entries | `tar.ts:28` | not production-effective |
-| `TAR_DEFAULT_LIMITS.maxFileBytes` | 5000000 | bytes of one file | `tar.ts:29` | not production-effective |
-| `TAR_DEFAULT_LIMITS.maxKeptBytes` | 300000000 | total kept bytes | `tar.ts:30` | not production-effective |
-| `TAR_DEFAULT_LIMITS.maxStreamBytes` | 1000000000 | bytes read from the gunzipped stream; `extractSnapshot` sets it to `Number.MAX_SAFE_INTEGER` and relies on the gunzip cap | `tar.ts:31` | not production-effective |
-| `TAR_DEFAULT_LIMITS.maxDepth` | 40 | path segments | `tar.ts:32` | equals production value |
-| `TAR_DEFAULT_LIMITS.maxPathBytes` | 1024 | path bytes | `tar.ts:33` | equals production value |
-| `TAR_DEFAULT_LIMITS.maxMillis` | 120000 | milliseconds | `tar.ts:34` | equals production value |
+| `TAR_DEFAULT_LIMITS.maxEntries` | 200000 | entries | `tar.ts` | not production-effective |
+| `TAR_DEFAULT_LIMITS.maxFileBytes` | 5000000 | bytes of one file | `tar.ts` | not production-effective |
+| `TAR_DEFAULT_LIMITS.maxKeptBytes` | 300000000 | total kept bytes | `tar.ts` | not production-effective |
+| `TAR_DEFAULT_LIMITS.maxStreamBytes` | 1000000000 | bytes read from the gunzipped stream; `extractSnapshot` sets it to `Number.MAX_SAFE_INTEGER` and relies on the gunzip cap | `tar.ts` | not production-effective |
+| `TAR_DEFAULT_LIMITS.maxDepth` | 40 | path segments | `tar.ts` | equals production value |
+| `TAR_DEFAULT_LIMITS.maxPathBytes` | 1024 | path bytes | `tar.ts` | equals production value |
+| `TAR_DEFAULT_LIMITS.maxMillis` | 120000 | milliseconds | `tar.ts` | equals production value |
 | `TAR_DEFAULT_LIMITS.maxScanMillis` | 2000 | milliseconds of one file's content scan | `tar.ts` | equals production value |
 
 The pinning test also asserts these, so a change to a divergent default is a visible, reviewed edit.
@@ -127,7 +133,7 @@ that stays NOT_VERIFIED (ADR-0006 lists the 250 ms acknowledgement as unmeasured
    kept as a looser backstop for the lower-level primitive; neither number was changed. `caps.test.ts` pins both, asserts the
    loader cap is no larger than the fetcher default, and asserts a size between them is refused through the loader. Whether 64 MB
    is the right production value is NOT_VERIFIED: the ratio cap, not 64 MB, binds below about 1.34 MB of compressed input.
-   `ratioGraceBytes` is repeated as a literal at `snapshot/extract.ts:167`.
+   `ratioGraceBytes` is repeated as a literal at `snapshot/extract.ts`.
 4. The path cap counts the raw path including the wrapper directory name (`normalizePath` compares the raw bytes), so the
    repository-relative room is 1024 - (wrapper length + 1). Kept as is (counting only the relative path would silently raise the
    effective cap); `phaseBudgets.test.ts` pins the boundary at 980, 981 and 982 bytes for a 42-byte wrapper.
