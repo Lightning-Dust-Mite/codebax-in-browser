@@ -249,9 +249,9 @@ describe("createRouteBound", () => {
   });
 
   it("does not remember a budget refusal or a cool-down refusal: repeating either costs no API call, and remembering it would outlive it", async () => {
-    const b = createRouteBound({ now: clock().now });
     for (const refusal of [{ ok: false, reason: "too-many-requests" } as const, LIMITED]) {
       for (const r of [shaRoute(), route()]) {
+        const b = createRouteBound({ now: clock().now }); // a fresh bound per case: the success below is remembered for a SHA route
         let n = 0;
         const refusing = async (): Promise<BoundedResolution> => {
           n++;
