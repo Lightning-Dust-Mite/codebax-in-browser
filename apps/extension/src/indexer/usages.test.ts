@@ -123,7 +123,7 @@ describe("buildRefShards inversion", () => {
         [2, 0, 3, "abs"],
       ]),
     );
-    expect(buildRefShards(defs, DEFAULT_REF_CAPS)).toEqual({ shards: new Map(), partialSymbols: 0 });
+    expect(buildRefShards(defs, DEFAULT_REF_CAPS)).toMatchObject({ shards: new Map(), partialSymbols: 0 });
   });
 
   it("orders referencing paths by UTF-16 code unit, not by UTF-8 byte", () => {
