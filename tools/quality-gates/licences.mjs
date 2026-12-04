@@ -102,6 +102,71 @@ export function evaluateExpression(expr, allowed) {
   }
 }
 
+const stripPeers = (v) => v.replace(/\(.*$/, "");
+const unquote = (v) => v.replace(/^(['"])(.*)\1$/, "$2");
+
+/**
+ * `name@version` of every package reachable from a production path of a pnpm lockfile: the `dependencies` and
+ * `optionalDependencies` of each importer (workspace package), followed through the `snapshots:` graph. `devDependencies` of
+ * importers are the only roots left out. Peer-suffixes are dropped, so the keys match parseLockfile's. This is the lockfile's
+ * claim about what an install of production dependencies would contain; it says nothing about what a bundler copies into an
+ * artifact.
+ */
+export function productionClosure(text) {
+  const roots = [];
+  const edges = new Map();
+  let doc = "";
+  let section = "";
+  let importerRoot = false; // inside dependencies/optionalDependencies of an importer
+  let pending = null; // importer dependency name waiting for its `version:`
+  let snap = null;
+  let inEdges = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("---")) {
+      section = "";
+      continue;
+    }
+    if (/^[^\s#-]/.test(line)) {
+      doc = line.replace(/:.*$/, "");
+      section = doc;
+      importerRoot = false;
+      snap = null;
+      continue;
+    }
+    if (section === "importers") {
+      if (/^ {4}(dependencies|optionalDependencies):\s*$/.test(line)) importerRoot = true;
+      else if (/^ {4}\S/.test(line) || /^ {2}\S/.test(line)) importerRoot = false;
+      const n = /^ {6}(\S[^:]*):\s*$/.exec(line);
+      if (importerRoot && n) pending = unquote(n[1] ?? "");
+      const v = /^ {8}version:\s*(\S+)\s*$/.exec(line);
+      if (importerRoot && v && pending !== null) roots.push(`${pending}@${stripPeers(unquote(v[1] ?? ""))}`);
+    } else if (section === "snapshots") {
+      const k = /^ {2}(?:'([^']+)'|"([^"]+)"|([^\s'"#][^:]*)):\s*(?:\{\})?\s*$/.exec(line);
+      if (k) {
+        const raw = stripPeers(k[1] ?? k[2] ?? k[3] ?? "");
+        snap = raw;
+        if (!edges.has(snap)) edges.set(snap, []);
+        inEdges = false;
+        continue;
+      }
+      if (/^ {4}(dependencies|optionalDependencies):\s*$/.test(line)) inEdges = true;
+      else if (/^ {4}\S/.test(line)) inEdges = false;
+      const d = /^ {6}(?:'([^']+)'|"([^"]+)"|([^\s'"#][^:]*)):\s*(\S.*)$/.exec(line);
+      if (inEdges && d && snap !== null)
+        edges.get(snap)?.push(`${d[1] ?? d[2] ?? d[3]}@${stripPeers(unquote((d[4] ?? "").trim()))}`);
+    }
+  }
+  const seen = new Set();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (cur === undefined || seen.has(cur)) continue;
+    seen.add(cur);
+    stack.push(...(edges.get(cur) ?? []));
+  }
+  return seen;
+}
+
 /** Problems with the shape of the allowlist (every entry needs a non-empty rationale). */
 export function validateAllowlist(allow) {
   const problems = [];
@@ -120,6 +185,8 @@ export function validateAllowlist(allow) {
     if (!nonEmpty(e?.name) || !nonEmpty(e?.version) || !nonEmpty(e?.licence))
       problems.push(`package entry ${id}: name, version and licence are required`);
     if (!nonEmpty(e?.rationale)) problems.push(`package entry ${id}: rationale is required`);
+    if (e?.scope !== undefined && e.scope !== "build-time-only")
+      problems.push(`package entry ${id}: unknown scope "${e.scope}" (only "build-time-only" exists)`);
     if (pk.has(id)) problems.push(`duplicate package entry ${id}`);
     pk.add(id);
   }
@@ -129,9 +196,10 @@ export function validateAllowlist(allow) {
 
 /**
  * Problems of the whole check, and the allowlist entries nothing used (stale). `lock` is a parseLockfile map, `snapshot` is
- * `{ packages: { "name@ver": { licence, integrity } } }`, `allow` is the allowlist document.
+ * `{ packages: { "name@ver": { licence, integrity } } }`, `allow` is the allowlist document, `production` is a
+ * productionClosure set. A package exception with `scope: "build-time-only"` fails when its package is in that set.
  */
-export function check(lock, snapshot, allow) {
+export function check(lock, snapshot, allow, production = new Set()) {
   const problems = validateAllowlist(allow);
   const snap = snapshot?.packages ?? {};
   const allowedIds = new Set((allow?.licences ?? []).map((e) => e.id));
@@ -155,6 +223,8 @@ export function check(lock, snapshot, allow) {
     const ex = exceptions.get(pkg);
     if (ex !== undefined && ex.licence === s.licence) {
       usedPackages.add(ex);
+      if (ex.scope === "build-time-only" && production.has(pkg))
+        problems.push(`${pkg}: exception is build-time-only but the package is reachable from a production dependency`);
       continue;
     }
     if (ex !== undefined) {
@@ -183,12 +253,14 @@ export function loadJson(file) {
 
 /** Runs the gate on a repository root; returns `{ problems, stale, count }`. */
 export function checkRepo(root) {
-  const lock = parseLockfile(readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8"));
+  const text = readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
+  const lock = parseLockfile(text);
   const gates = path.join(root, "tools/quality-gates");
   const r = check(
     lock,
     loadJson(path.join(gates, "licence-snapshot.json")),
     loadJson(path.join(gates, "licence-allowlist.json")),
+    productionClosure(text),
   );
   return { ...r, count: lock.size };
 }
