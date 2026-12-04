@@ -18,6 +18,9 @@ from typing import Any
 
 ReadLine = Callable[[str, int], str]  # (file, 1-based line) -> the line text without its line break
 
+# ticket CIB-23 negative test: a label set whose provenance is missing or names an analyzer must not enter the corpus.
+PROVENANCE_METHODS = frozenset({"blind_adjudication"})
+
 _IDENT = re.compile(r"[\w$]+")
 
 
@@ -58,12 +61,27 @@ def to_scorer_symbol(record: Mapping[str, Any], read_line: ReadLine, lang: str, 
         "split": split,
         "def": locator(read_line, f"{d['file']}:{d['line']}:{d['col_cp']}"),
         "refs": [locator(read_line, s) for s in sorted(refs)],
+        "provenance": {"method": "blind_adjudication", "passes": record["passes"]},
     }
     if optional:
         symbol["optional_refs"] = [locator(read_line, s) for s in sorted(optional)]
     if alternatives:
         symbol["def_alternatives"] = [locator(read_line, s) for s in sorted(alternatives)]
     return symbol
+
+
+def validate_provenance(labels: Mapping[str, Any]) -> None:
+    """Fail loudly unless every symbol records a non-analyzer provenance (method in PROVENANCE_METHODS, positive integer passes)."""
+    for sym in labels["symbols"]:
+        sid = sym["id"]
+        prov = sym.get("provenance")
+        if not isinstance(prov, Mapping):
+            raise ValueError(f"{sid}: provenance is required")
+        if prov.get("method") not in PROVENANCE_METHODS:
+            raise ValueError(f"{sid}: provenance method must be one of {sorted(PROVENANCE_METHODS)}, got {prov.get('method')!r}")
+        passes = prov.get("passes")
+        if not isinstance(passes, int) or isinstance(passes, bool) or passes < 1:
+            raise ValueError(f"{sid}: provenance passes must be a positive integer, got {passes!r}")
 
 
 def to_scorer_labels(
@@ -79,4 +97,7 @@ def to_scorer_labels(
     for record in records:
         reader = read_line_for(record["repo"], record["sha"])
         grouped[record["repo"]].append(to_scorer_symbol(record, reader, lang, split))
-    return {repo: {"symbols": symbols} for repo, symbols in sorted(grouped.items())}
+    out = {repo: {"symbols": symbols} for repo, symbols in sorted(grouped.items())}
+    for labels in out.values():
+        validate_provenance(labels)
+    return out
