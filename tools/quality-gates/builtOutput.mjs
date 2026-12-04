@@ -1,4 +1,4 @@
-import { lstatSync, openSync, closeSync, readSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { evaluateExpression } from "./licences.mjs";
@@ -13,7 +13,12 @@ import { evaluateExpression } from "./licences.mjs";
 // It fails closed: unreadable, symlinked, over-cap or empty output is a problem, never a pass. It is a text heuristic over emitted
 // bytes: a minifier that strips comments or obfuscates names defeats it, and it has not been run against a real build (NOT_VERIFIED).
 
-export const LIMITS = Object.freeze({ maxEntries: 500, maxDepth: 8, maxFileBytes: 8 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 });
+export const LIMITS = Object.freeze({
+  maxEntries: 500,
+  maxDepth: 8,
+  maxFileBytes: 8 * 1024 * 1024,
+  maxTotalBytes: 64 * 1024 * 1024,
+});
 const NEEDLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".css", ".html", ".json", ".map"]);
 const MARKER_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".css"]);
 const WINDOW = 300;
@@ -21,7 +26,9 @@ const show = (s) => JSON.stringify(s.length > 80 ? `${s.slice(0, 80)}...` : s);
 
 /** Package names with scope build-time-only, longest first (so a platform package is reported by its own name). */
 export function buildTimeNeedles(allow) {
-  const names = (allow?.packages ?? []).filter((p) => p?.scope === "build-time-only" && typeof p.name === "string" && p.name !== "");
+  const names = (allow?.packages ?? []).filter(
+    (p) => p?.scope === "build-time-only" && typeof p.name === "string" && p.name !== "",
+  );
   return [...new Set(names.map((p) => p.name))].sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
 }
 
@@ -47,7 +54,8 @@ export function checkText(rel, text, ext, allow) {
   const problems = [];
   const lower = text.toLowerCase();
   for (const n of buildTimeNeedles(allow)) {
-    if (lower.includes(n.toLowerCase())) problems.push(`${rel}: build-time-only package "${n}" appears in the built output`);
+    if (lower.includes(n.toLowerCase()))
+      problems.push(`${rel}: build-time-only package "${n}" appears in the built output`);
   }
   if (!MARKER_EXTENSIONS.has(ext)) return problems;
   const allowed = new Set((allow?.licences ?? []).map((l) => l?.id).filter((i) => typeof i === "string"));
@@ -97,7 +105,8 @@ export function scanBuiltOutput(dir, allow, limits = LIMITS) {
     }
     for (const name of names) {
       if (++entries > limits.maxEntries) {
-        if (entries === limits.maxEntries + 1) problems.push(`more than ${limits.maxEntries} entries in the built output`);
+        if (entries === limits.maxEntries + 1)
+          problems.push(`more than ${limits.maxEntries} entries in the built output`);
         return;
       }
       const a = path.join(abs, name);
@@ -122,7 +131,8 @@ export function scanBuiltOutput(dir, allow, limits = LIMITS) {
         }
         total += st.size;
         if (total > limits.maxTotalBytes) {
-          if (total - st.size <= limits.maxTotalBytes) problems.push(`scanned files exceed the ${limits.maxTotalBytes} byte total cap`);
+          if (total - st.size <= limits.maxTotalBytes)
+            problems.push(`scanned files exceed the ${limits.maxTotalBytes} byte total cap`);
           continue;
         }
         let text;

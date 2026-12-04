@@ -37,7 +37,12 @@ function scan(files, allow = ALLOW, limits = LIMITS, extra = () => {}) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-const CLEAN = { "background.js": "console.log(1);", "chunks/a.css": "a{color:red}", "manifest.json": '{"name":"x"}', "icon.png": "lightningcss" };
+const CLEAN = {
+  "background.js": "console.log(1);",
+  "chunks/a.css": "a{color:red}",
+  "manifest.json": '{"name":"x"}',
+  "icon.png": "lightningcss",
+};
 
 test("a clean fixture passes; only text extensions are scanned (the .png mentioning lightningcss is ignored)", () => {
   // Mutation: drop the NEEDLE_EXTENSIONS skip (`continue`) -> the .png is scanned and `problems` is non-empty, and scanned becomes 4.
@@ -55,7 +60,10 @@ test("a build-time-only package name in emitted JS fails, naming file and packag
 test("a platform package is reported by its own (longest) name; the match is case-insensitive; also in JSON", () => {
   // Mutation: drop the longest-first sort -> reported as "lightningcss" (red); drop toLowerCase on `lower` -> red.
   const r = scan({ ...CLEAN, "x.json": '{"d":"LightningCSS-Linux-X64-GNU"}' });
-  assert.deepEqual(r.problems, ['x.json: build-time-only package "lightningcss-linux-x64-gnu" appears in the built output', 'x.json: build-time-only package "lightningcss" appears in the built output']);
+  assert.deepEqual(r.problems, [
+    'x.json: build-time-only package "lightningcss-linux-x64-gnu" appears in the built output',
+    'x.json: build-time-only package "lightningcss" appears in the built output',
+  ]);
 });
 
 test("needles are exactly the build-time-only package names of the allowlist (real allowlist: 12)", () => {
@@ -75,7 +83,9 @@ test("SPDX markers: an allowlisted licence passes; MPL-2.0, an unknown licence a
   assert.deepEqual(f("// SPDX-License-Identifier: MPL-2.0\n"), ['a.js: unexpected SPDX marker "MPL-2.0"']);
   assert.deepEqual(f("// SPDX-License-Identifier: GPL-3.0-only\n"), ['a.js: unexpected SPDX marker "GPL-3.0-only"']);
   assert.deepEqual(f("// SPDX-License-Identifier:\n"), ['a.js: unexpected SPDX marker ""']);
-  assert.deepEqual(f("// spdx-license-identifier: MIT AND MPL-2.0\n"), ['a.js: unexpected SPDX marker "MIT AND MPL-2.0"']);
+  assert.deepEqual(f("// spdx-license-identifier: MIT AND MPL-2.0\n"), [
+    'a.js: unexpected SPDX marker "MIT AND MPL-2.0"',
+  ]);
 });
 
 test("@license markers: allowlisted passes (also on the next comment line); none, unknown or MPL-2.0 fails", () => {
@@ -110,7 +120,9 @@ test("fail closed: missing directory, a file path, and an output without any JS/
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  assert.deepEqual(scan({ "manifest.json": "{}" }).problems, ["no JS or CSS file found in the built output (empty or wrong directory)"]);
+  assert.deepEqual(scan({ "manifest.json": "{}" }).problems, [
+    "no JS or CSS file found in the built output (empty or wrong directory)",
+  ]);
 });
 
 test("caps: per-file size, total size, entry count and depth each fail", () => {
@@ -118,11 +130,17 @@ test("caps: per-file size, total size, entry count and depth each fail", () => {
   const tiny = { ...LIMITS, maxFileBytes: 10 };
   assert.match(scan({ "a.js": "x".repeat(11) }, ALLOW, tiny).problems[0], /exceeds the 10 byte per-file cap/);
   const total = { ...LIMITS, maxTotalBytes: 5 };
-  assert.deepEqual(scan({ "a.js": "1234", "b.js": "1234", "c.js": "1234" }, ALLOW, total).problems, ["scanned files exceed the 5 byte total cap"]);
+  assert.deepEqual(scan({ "a.js": "1234", "b.js": "1234", "c.js": "1234" }, ALLOW, total).problems, [
+    "scanned files exceed the 5 byte total cap",
+  ]);
   const few = { ...LIMITS, maxEntries: 2 };
-  assert.deepEqual(scan({ "a.js": "1", "b.js": "1", "c.js": "1" }, ALLOW, few).problems, ["more than 2 entries in the built output"]);
+  assert.deepEqual(scan({ "a.js": "1", "b.js": "1", "c.js": "1" }, ALLOW, few).problems, [
+    "more than 2 entries in the built output",
+  ]);
   const shallow = { ...LIMITS, maxDepth: 1 };
-  assert.deepEqual(scan({ "a/b/c/d.js": "1", "ok.js": "1" }, ALLOW, shallow).problems, ["a/b: nested deeper than 1 levels"]);
+  assert.deepEqual(scan({ "a/b/c/d.js": "1", "ok.js": "1" }, ALLOW, shallow).problems, [
+    "a/b: nested deeper than 1 levels",
+  ]);
 });
 
 test("a symlink is reported, not followed (the target's forbidden text is not read)", () => {
@@ -139,7 +157,10 @@ test("a symlink is reported, not followed (the target's forbidden text is not re
 
 test("the real allowlist on a clean fixture passes, and a typescript-style Apache notice without markers is fine", () => {
   // Mutation: derive `allowed` from nothing (empty Set) -> the MIT marker below fails (red).
-  const r = scan({ ...CLEAN, "chunks/ts.js": "/*! Copyright (c) Microsoft. Apache License. */\n/** @license MIT */" }, REAL);
+  const r = scan(
+    { ...CLEAN, "chunks/ts.js": "/*! Copyright (c) Microsoft. Apache License. */\n/** @license MIT */" },
+    REAL,
+  );
   assert.deepEqual(r.problems, []);
   assert.equal(scan({ ...CLEAN, "chunks/b.js": "lightningcss-win32-x64-msvc" }, REAL).problems.length, 2);
 });
