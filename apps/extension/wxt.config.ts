@@ -1,6 +1,7 @@
 import { defineConfig } from "wxt";
 import { offscreenLibsPlugin } from "./scripts/offscreenLibs.ts";
 import { typescriptSourceReportPlugin } from "./scripts/typescriptSourceReport.ts";
+import { EXTENSION_PAGES_CSP } from "./src/gates/extensionPagesCsp.ts";
 
 export default defineConfig({
   // Vite's modulepreload polyfill injects a `fetch` into every HTML entry chunk. The offscreen document must contain no network API
@@ -20,6 +21,11 @@ export default defineConfig({
     // src/gates/manifest-lint.ts fail the build on anything else. No scripting, no <all_urls>.
     permissions: ["offscreen"],
     host_permissions: ["https://codeload.github.com/*"],
+    // CIB-29 E2: a browser-enforced egress allowlist for every extension page and worker (service worker, offscreen document, the Python
+    // worker), exactly the string of src/gates/extensionPagesCsp.ts. It is NOT zero network and no containment claim (see that file). The
+    // lint requires exact equality in the build. `wxt dev` (command "serve") is the only case WXT rewrites it: it adds the dev server origin
+    // to script-src and a `sandbox` policy, so a dev manifest is not the production manifest and is never checked by check-built.
+    content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
     // ADR-0009 (founder packet B2): the only web-accessible file is the lazy chunk, built from entrypoints/lazy.ts. It is loaded
     // by the content script's import(browser.runtime.getURL("/lazy.js")) after the first user intent. Exactly this entry: WXT adds
     // no WAR of its own for an unlisted script (only for cssInjectionMode "ui"), and it passes a user MV3 entry through unchanged.
