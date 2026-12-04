@@ -8,6 +8,7 @@ import { decodeShardData, MAX_SHARD_BYTES, parseShardReply, type ShardReply } fr
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
+import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
@@ -16,6 +17,8 @@ import { createTipCoalescer } from "./tipReads";
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const ID = "ext-id";
+/** Budgets far above anything a test spends unless it asks for a tight one. */
+const GENEROUS = { maxCallsPerTab: 100_000, maxCallsPerWindow: 100_000, maxCallsPerHour: 100_000 };
 const PAGE = "https://github.com/o/r/blob/main/src/x.ts";
 const sender = (url = PAGE) => ({ id: ID, url, frameId: 0, tab: {} });
 /** A request carrying the hint; by default the hint is commit A, which `main` points at in `MAIN`. */
@@ -111,6 +114,7 @@ function deps(f: Fake = MAIN, over: Partial<ShardQueryDeps> = {}): ShardQueryDep
     bound: createRouteBound(),
     refMemo: createRefMemo(),
     tips: createTipCoalescer(),
+    budget: createCallBudget(GENEROUS),
     ...over,
   };
 }
@@ -453,15 +457,19 @@ describe("handleShardQuery: per-route request bound", () => {
     expect(d.api.calls).toBe(8);
   });
 
-  it("answers too-many-requests past the per-tab budget, spending no API calls", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now, maxRoutesPerTab: 1 }) });
-    await handleShardQuery(d, msg(), sender());
+  it("answers too-many-requests past the per-tab call budget, spending no API call, and an exact fit is allowed", async () => {
+    const c = clock();
+    const d = deps(MAIN, { budget: createCallBudget({ ...GENEROUS, now: c.now, maxCallsPerTab: 3 }) });
+    expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" }); // cold: exactly 3 calls fit
     expect(d.api.calls).toBe(3);
     const other = "https://github.com/o/r/blob/main/src/y.ts";
-    const reply = await handleShardQuery(d, msg(other), sender(other));
+    const reply = await handleShardQuery(d, msg(other), sender(other)); // warm: one more call would be the 4th
     expect(reply).toEqual({ ok: false, reason: "too-many-requests" });
     expect(parseShardReply(reply)).toEqual(reply);
     expect(d.api.calls).toBe(3);
+    c.advance(60_000); // the window has passed: the tab may spend again
+    expect(await handleShardQuery(d, msg(other), sender(other))).toEqual({ ok: true, status: "unindexed" });
+    expect(d.api.calls).toBe(4); // the facts memo is still warm: one call
   });
 
   it("after the API answers rate-limited, other routes fail fast with rate-limited and spend nothing", async () => {
@@ -478,7 +486,7 @@ describe("handleShardQuery: per-route request bound", () => {
   });
 
   it("a refused sender or malformed request neither spends budget nor populates the memo", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now, maxRoutesPerTab: 1 }) });
+    const d = deps(MAIN, { budget: createCallBudget({ ...GENEROUS, maxCallsPerTab: 3 }) });
     for (let i = 0; i < 5; i++) {
       expect(await handleShardQuery(d, msg(), { ...sender(), id: "evil" })).toEqual({ ok: false, reason: "forbidden" });
       expect(await handleShardQuery(d, msg(), { ...sender(), frameId: 1 })).toEqual({ ok: false, reason: "forbidden" });
@@ -508,7 +516,11 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
   function rig(heads: Head[] = [{ name: "main", sha: SHA_A }]) {
     let t = 7_000_000;
     const f: Fake = { heads };
-    const d = deps(f, { bound: createRouteBound({ now: () => t }), refMemo: createRefMemo({ now: () => t }) });
+    const d = deps(f, {
+      bound: createRouteBound({ now: () => t }),
+      refMemo: createRefMemo({ now: () => t }),
+      budget: createCallBudget({ ...GENEROUS, now: () => t }),
+    });
     return {
       f,
       d,

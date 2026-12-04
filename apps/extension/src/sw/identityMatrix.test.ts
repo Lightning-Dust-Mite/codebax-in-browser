@@ -18,6 +18,7 @@ import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongest
 import { type BlobRoute, parseGithubUrl } from "../route";
 import { identifyCommit, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
+import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
@@ -27,6 +28,8 @@ const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const SHA_C = "c".repeat(40);
 const ID = "ext-id";
+/** Budgets far above anything these tests spend, so no test here is ever refused by one. */
+const GENEROUS = { maxCallsPerTab: 100_000, maxCallsPerWindow: 100_000, maxCallsPerHour: 100_000 };
 const FILE = "src/x.ts";
 const REPO_ID = 42;
 
@@ -104,6 +107,7 @@ function deps(f: Fake, over: Partial<ShardQueryDeps> = {}): ShardQueryDeps {
     bound: createRouteBound(),
     refMemo: createRefMemo(),
     tips: createTipCoalescer(),
+    budget: createCallBudget(GENEROUS), // the budgets have their own tests; these tests count calls, not refusals
     ...over,
   };
 }
@@ -353,6 +357,7 @@ describe("a moved branch is refused for the old hint at once, and no tip is reme
       bound,
       refMemo,
       tips: createTipCoalescer(),
+      budget: createCallBudget({ ...GENEROUS, now: () => t }),
       createApi: () => {
         const inner = fakeApi(state);
         return {

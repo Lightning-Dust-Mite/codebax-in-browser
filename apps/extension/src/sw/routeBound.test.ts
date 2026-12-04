@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Resolved, ResolveFailure } from "../refResolver";
 import type { BlobRoute } from "../route";
-import { createRouteBound, DEFAULT_WINDOW_MS, routeKey } from "./routeBound";
+import { type BoundedResolution, createRouteBound, DEFAULT_WINDOW_MS, routeKey } from "./routeBound";
 
 const SHA = "a".repeat(40);
 const SHA2 = "b".repeat(40);
@@ -200,7 +200,7 @@ describe("createRouteBound: a branch tip is never remembered", () => {
 
   it("still remembers a branch route's typed failure for the window, dated from the request", async () => {
     const c = clock();
-    const b = createRouteBound({ now: c.now, cooldownMs: 0 });
+    const b = createRouteBound({ now: c.now });
     let n = 0;
     const failing = async (): Promise<ResolveFailure> => {
       n++;
@@ -216,17 +216,8 @@ describe("createRouteBound: a branch tip is never remembered", () => {
     expect(n).toBe(2);
   });
 
-  it("charges one resolution start per branch request against the worker budget (characterisation)", async () => {
-    // Without the branch memo every branch request is a start; metering by API calls instead is a later change.
-    const b = createRouteBound({ now: clock().now, maxResolutionsPerWindow: 3 });
-    const r = counted();
-    for (let i = 0; i < 3; i++) expect((await b.resolve(1, route(), r.fn)).ok).toBe(true);
-    expect(await b.resolve(1, route(), r.fn)).toEqual({ ok: false, reason: "too-many-requests" });
-    expect(r.calls()).toBe(3);
-  });
-
   it("forgetTab discards a late branch failure instead of remembering it for the closed tab", async () => {
-    const b = createRouteBound({ now: clock().now, cooldownMs: 0 });
+    const b = createRouteBound({ now: clock().now });
     const g = gate();
     const first = b.resolve(1, route(), g.fn);
     await g.started;
@@ -241,7 +232,7 @@ describe("createRouteBound: a branch tip is never remembered", () => {
 
 describe("createRouteBound", () => {
   it("memoizes failures too, so an unresolvable route cannot be retried at will", async () => {
-    const b = createRouteBound({ now: clock().now, cooldownMs: 0 });
+    const b = createRouteBound({ now: clock().now });
     const r = counted(MISSING);
     await b.resolve(1, route(), r.fn);
     expect(await b.resolve(1, route(), r.fn)).toEqual(MISSING);
@@ -257,37 +248,27 @@ describe("createRouteBound", () => {
     ).toEqual({ ok: false, reason: "unavailable" });
   });
 
-  it("refuses with too-many-requests past the per-tab route budget, and other tabs are unaffected", async () => {
-    const b = createRouteBound({ now: clock().now, maxRoutesPerTab: 3 });
-    const r = counted();
-    for (let i = 0; i < 3; i++) await b.resolve(1, route({ refAndPath: `b${i}/x.ts` }), r.fn);
-    expect(await b.resolve(1, route({ refAndPath: "b9/x.ts" }), r.fn)).toEqual({
-      ok: false,
-      reason: "too-many-requests",
-    });
-    expect(r.calls()).toBe(3);
-    expect((await b.resolve(2, route({ refAndPath: "b9/x.ts" }), r.fn)).ok).toBe(true);
-  });
-
-  it("refuses with too-many-requests past the worker-wide budget", async () => {
-    const b = createRouteBound({ now: clock().now, maxResolutionsPerWindow: 2 });
-    const r = counted();
-    await b.resolve(1, route(), r.fn);
-    await b.resolve(2, route(), r.fn);
-    expect(await b.resolve(3, route(), r.fn)).toEqual({ ok: false, reason: "too-many-requests" });
-    expect(r.calls()).toBe(2);
-  });
-
-  it("memo answers still work after the budget is spent", async () => {
-    const b = createRouteBound({ now: clock().now, maxRoutesPerTab: 1, maxResolutionsPerWindow: 1 });
-    const r = counted(COMMIT);
-    await b.resolve(1, shaRoute(), r.fn);
-    expect(await b.resolve(1, shaRoute(), r.fn)).toEqual(COMMIT);
-    expect(r.calls()).toBe(1);
+  it("does not remember a budget refusal or a cool-down refusal: repeating either costs no API call, and remembering it would outlive it", async () => {
+    const b = createRouteBound({ now: clock().now });
+    for (const refusal of [{ ok: false, reason: "too-many-requests" } as const, LIMITED]) {
+      for (const r of [shaRoute(), route()]) {
+        let n = 0;
+        const refusing = async (): Promise<BoundedResolution> => {
+          n++;
+          return refusal;
+        };
+        expect(await b.resolve(1, r, refusing)).toEqual(refusal);
+        expect(await b.resolve(1, r, refusing)).toEqual(refusal);
+        expect(n).toBe(2); // asked again each time: a memo would have answered the second
+        const ok = counted(COMMIT);
+        expect(await b.resolve(1, r, ok.fn)).toEqual(COMMIT); // and the budget coming back is seen at once
+        expect(ok.calls()).toBe(1);
+      }
+    }
   });
 
   it("bounds the memo: the oldest entry is evicted past maxEntries", async () => {
-    const b = createRouteBound({ now: clock().now, maxEntries: 2, maxRoutesPerTab: 99, maxResolutionsPerWindow: 99 });
+    const b = createRouteBound({ now: clock().now, maxEntries: 2 });
     const r = counted(COMMIT);
     for (const dir of ["a", "b", "c"]) await b.resolve(1, shaRoute(dir), r.fn);
     expect(r.calls()).toBe(3);
@@ -295,18 +276,6 @@ describe("createRouteBound", () => {
     expect(r.calls()).toBe(3);
     await b.resolve(1, shaRoute("a"), r.fn);
     expect(r.calls()).toBe(4);
-  });
-
-  it("starts a cool-down after rate-limited: new routes fail fast without resolving, until it ends", async () => {
-    const c = clock();
-    const b = createRouteBound({ now: c.now, cooldownMs: 5000 });
-    expect(await b.resolve(1, route(), counted(LIMITED).fn)).toEqual(LIMITED);
-    const other = counted();
-    expect(await b.resolve(2, route({ refAndPath: "dev/x.ts" }), other.fn)).toEqual(LIMITED);
-    expect(other.calls()).toBe(0);
-    c.advance(5001);
-    expect((await b.resolve(2, route({ refAndPath: "dev/x.ts" }), other.fn)).ok).toBe(true);
-    expect(other.calls()).toBe(1);
   });
 
   it("forgetTab drops that tab's memo and counters only", async () => {
@@ -326,35 +295,6 @@ describe("createRouteBound: clock skew and isolation", () => {
     expect(DEFAULT_WINDOW_MS).toBe(60_000);
   });
 
-  it("does not starve a tab that reloads one branch route: only distinct routes count against the tab", async () => {
-    const c = clock();
-    const b = createRouteBound({ now: c.now, maxRoutesPerTab: 2, maxResolutionsPerWindow: 99 });
-    const r = counted();
-    for (let i = 0; i < 5; i++) {
-      expect((await b.resolve(1, route(), r.fn)).ok).toBe(true);
-      c.advance(1);
-    }
-    expect(r.calls()).toBe(5);
-  });
-
-  it("enforces the hourly cap and recovers after the hour", async () => {
-    const c = clock();
-    const b = createRouteBound({
-      now: c.now,
-      maxResolutionsPerHour: 3,
-      maxRoutesPerTab: 99,
-      maxResolutionsPerWindow: 99,
-    });
-    const r = counted();
-    for (let i = 0; i < 3; i++) await b.resolve(1, route({ refAndPath: `b${i}/x.ts` }), r.fn);
-    expect(await b.resolve(1, route({ refAndPath: "b9/x.ts" }), r.fn)).toEqual({
-      ok: false,
-      reason: "too-many-requests",
-    });
-    c.advance(3_600_001);
-    expect((await b.resolve(1, route({ refAndPath: "b9/x.ts" }), r.fn)).ok).toBe(true);
-  });
-
   it("treats a clock stepped backwards as expiry, not as a fresh memo or an endless budget", async () => {
     const c = clock();
     const b = createRouteBound({ now: c.now });
@@ -365,35 +305,8 @@ describe("createRouteBound: clock skew and isolation", () => {
     expect(r.calls()).toBe(2);
   });
 
-  it("does not extend the cool-down when the clock steps back after rate-limited", async () => {
-    const c = clock();
-    const b = createRouteBound({ now: c.now, cooldownMs: 5000 });
-    await b.resolve(1, route(), counted(LIMITED).fn);
-    c.advance(-3_600_000);
-    const other = counted();
-    expect((await b.resolve(2, route({ refAndPath: "dev/x.ts" }), other.fn)).ok).toBe(true);
-    expect(other.calls()).toBe(1);
-  });
-
-  it("starves a third tab's new routes when two tabs have used the worker budget (designed), memo still answers", async () => {
-    const b = createRouteBound({ now: clock().now, maxRoutesPerTab: 3, maxResolutionsPerWindow: 6 });
-    const r = counted(COMMIT);
-    for (let i = 0; i < 3; i++) {
-      await b.resolve(1, shaRoute(`a${i}`), r.fn);
-      await b.resolve(2, shaRoute(`a${i}`), r.fn);
-    }
-    expect(await b.resolve(3, shaRoute("n"), r.fn)).toEqual({ ok: false, reason: "too-many-requests" });
-    expect((await b.resolve(1, shaRoute("a0"), r.fn)).ok).toBe(true);
-    expect(r.calls()).toBe(6);
-  });
-
   it("one tab cannot evict another tab's memo entries", async () => {
-    const b = createRouteBound({
-      now: clock().now,
-      maxEntriesPerTab: 2,
-      maxRoutesPerTab: 99,
-      maxResolutionsPerWindow: 99,
-    });
+    const b = createRouteBound({ now: clock().now, maxEntriesPerTab: 2 });
     const r = counted(COMMIT);
     await b.resolve(2, shaRoute("keep"), r.fn);
     for (let i = 0; i < 10; i++) await b.resolve(1, shaRoute(`f${i}`), r.fn);
