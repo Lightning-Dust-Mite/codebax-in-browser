@@ -283,6 +283,8 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
   for (const [key, value] of Object.entries(options.limits ?? {})) {
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) limits[key as keyof TarLimits] = value;
   }
+  // A zero time budget would expire at once and a negative one is meaningless: like `usableMillis`, fall back to the default.
+  for (const key of ["maxMillis", "maxScanMillis"] as const) if (!(limits[key] > 0)) limits[key] = DEFAULT_LIMITS[key];
   const now = options.now ?? (() => performance.now());
   const reader = stream.getReader();
   let timedOut = false;
