@@ -209,6 +209,45 @@ describe("atomicity: CBXS and CBXR commit or vanish together", () => {
   });
 });
 
+describe("failure paths", () => {
+  it("a put that throws mid-transaction leaves no unhandled rejection from the pending requests", async () => {
+    // Mutation: removing `observed()` in shardStore.putOnce leaves the earlier CBXS put requests rejecting with no handler.
+    const seen: unknown[] = [];
+    const listener = (reason: unknown): void => {
+      seen.push(reason);
+    };
+    process.on("unhandledRejection", listener);
+    try {
+      const store = await openStore();
+      failRefPuts("DataError");
+      await cacheClientVerdict(store, keyOf(1), verdictWithRefs());
+      await new Promise((r) => setTimeout(r, 50));
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("a malformed key is not retried without refs", async () => {
+    const store = await openStore();
+    const spy = vi.spyOn(store, "putSnapshot");
+    expect(await cacheClientVerdict(store, keyOf(1, { sha: "short" }), verdictWithRefs())).toEqual({
+      ok: false,
+      reason: "bad-key",
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unnamed shard is not retried without refs", async () => {
+    const store = await openStore();
+    const spy = vi.spyOn(store, "putSnapshot");
+    const v = verdictWithRefs();
+    const unnamed = verdictWithRefs({ shards: [{ path: "", bytes: Uint8Array.of(1) }, ...v.shards] });
+    expect(await cacheClientVerdict(store, keyOf(1), unnamed)).toEqual({ ok: false, reason: "bad-shard" });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("refs never decide whether go-to-definition is cached", () => {
   const budgetBetween = (v: ReturnType<typeof verdictWithRefs>): number => {
     const built = buildSnapshotShards(v);
@@ -292,6 +331,17 @@ describe("delete, eviction and accounting include CBXR", () => {
     expect((await store.list()).map((e) => e.key.sha).sort()).toEqual([keyOf(2).sha, keyOf(3).sha]);
     expect(await rawAll("shards")).toHaveLength(8);
     expect(await store.totalBytes()).toBe(size * 2);
+  });
+
+  it("evictTo removes whole snapshots, CBXR and coverage rows included", async () => {
+    const v = verdictWithRefs();
+    const size = sizeOf(buildSnapshotShards(v).shards);
+    const store = await openStore();
+    await cacheClientVerdict(store, keyOf(1), v);
+    await cacheClientVerdict(store, keyOf(2), v);
+    expect(await store.evictTo(size)).toEqual([expect.any(String)]);
+    expect(await rawAll("shards")).toHaveLength(4);
+    expect(await store.totalBytes()).toBe(size);
   });
 
   it("deleteSnapshot, deleteRepository and deleteAll leave no CBXR or coverage row", async () => {
