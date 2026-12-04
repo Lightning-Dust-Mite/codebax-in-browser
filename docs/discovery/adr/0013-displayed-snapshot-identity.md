@@ -143,3 +143,60 @@ Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defS
 ## 14. Follow-up deliverables
 
 - Update the CIB-25 acceptance criteria and the protocol contracts to match this ADR (requested by the founder's Option A decision). The Jira edit is done by the coordinator, not by this repository's PRs.
+
+## Addendum (2026-12-04): stale-page default resolved; soft-navigation spike and selection
+
+This section is appended on its own so it does not overlap edits to the numbered sections above (for example a later fix of the hint's real payload shape in section 5). Where the two differ, the numbered section is the text to correct, and this addendum records the evidence and the decision.
+
+### A1. Open founder items of section 10
+
+- **Item 1 (navigation on stale branch pages, H != T): RESOLVED** by the founder's second packet, item P2-4 (`docs/discovery/FOUNDER-DECISIONS-2026-12-04.md`, "Second decision packet (P2)"). Fail closed by default: never navigate with an index for a different commit or file. The user sees a lightweight, non-intrusive stale indication with a refresh action; no automatic reload; the reading position is not disturbed. A later exact-SHA historical navigation may be evaluated separately if its correctness is demonstrated. This confirms the design default ("refuse with `stale`").
+- **Item 2 (additional DOM source or permalink flow): not authorized.** The spike below shows the embedded data does not update on a soft navigation. The fail-closed default stands (P2-5 delegates the technical choice to engineering). No extension of the founder's Option A authorization was granted.
+
+### A2. Spike: `react-app.embeddedData` across hard load and soft navigation
+
+Status: Proposed (docs only; no code change implied by this text). Delegated by P2-5.
+
+Method and provenance: read-only navigation of public pages, Playwright with a fresh anonymous browser context (no login, no user profile), about 12 page loads, Chromium only, 2026-12-04, one machine. A document-wide MutationObserver, Navigation API listeners, `history.pushState` and `replaceState` wrappers and capture-phase listeners for turbo, soft-nav and popstate events were injected. No page HTML was saved. Everything below is hand-measured and OBSERVED on that run; it is not a CI result, and every variant not listed is NOT_VERIFIED. The session report is not committed.
+
+**Payload shape (corrects the brief).** The JSON is route-keyed. `payload.refInfo` and `payload.path` do not exist at the top level. Top-level keys: `payload`, `title`, `appPayload`, `meta`. On a blob page `payload` held `codeViewBlobRoute`, `codeViewLayoutRoute`, `codeViewFileTreeLayoutRoute`, `codeViewBlobLayoutRoute` and `codeViewBlobLayoutRoute.StyledBlob`.
+
+- `payload.codeViewLayoutRoute`: `path` and `refInfo = {name, listCacheKey, canEdit, currentOid}`.
+- `payload.codeViewBlobLayoutRoute`: `path` and `refInfo = {name, listCacheKey, canEdit, refType, currentOid, canEditOnDefaultBranch, fileExistsOnDefault}`.
+- `refType` observed: `branch`, `tag`, and `tree` for a SHA URL (then `name` is the full 40-hex SHA).
+- `listCacheKey` is not a commit identifier; do not use it.
+- Exactly one matching script node per document in the five routes checked.
+
+**Observations.**
+
+| Question | Result |
+|---|---|
+| Present and correct on hard load | OBSERVED yes, 5 pages (plus one more public repository): layout and blob routes agree on name, `currentOid` and path. A `facebook/react` URL redirects to `react/react`. |
+| Updated after a soft navigation (tree click) | OBSERVED NOT updated. After a click from `README.md` to `package.json` the URL and document title changed, but the node kept the same id and size and still reported `path = README.md`, the same `name` and the same `currentOid`. A marker on `window` survived, so there was no document reload. Back navigation (popstate) behaved the same. No MutationObserver record for the node in any soft navigation. |
+| Updated after a branch or tag switch | OBSERVED yes, through a FULL document load (new node, `turbo:load`, `pageshow`, marker lost), tested with a tag. A branch switch was not exercised separately (same picker): NOT_VERIFIED, inferred. |
+| Updated when a branch tip advances in a long-lived tab | NOT_VERIFIED (no way to move a tip in a read-only run). Inference only: the oid is a snapshot taken at document load. |
+| Signals on a soft navigation | Fired: GitHub-internal `soft-nav:*` events, `history.pushState`, Navigation API `navigate`, `currententrychange` and `navigatesuccess`, and `popstate` on back. Did not fire: any `turbo:*` event and any `react-app:*` event (listeners registered, never called). Only a hard load fires `turbo:load`, `pageshow` and the node's addition. `soft-nav:*` are undocumented internals. |
+| Cost on large files | Payload up to about 2.0 MB (about 90% is the rendered file body in `StyledBlob`); the needed `codeViewLayoutRoute` part is about 0.7 to 0.8 KB. `JSON.parse` took about 0.1 to 8 ms, about 6 to 8 ms for 2 MB. Indicative only. |
+
+Not studied (NOT_VERIFIED): non-Chromium browsers (the Navigation API is Chromium-first), logged-in and private-repository pages, other rollout variants (A/B), bfcache restore, and an unexplained truncated payload seen once.
+
+### A3. Decision (proposed for owner review): stateless re-read per intent, with a URL-consistency guard
+
+Keep re-reading the embedded payload at each lookup. Accept a hint only when its `path` and `refInfo.name` equal the path and ref derived from the CURRENT location (the final location after redirects, not a typed URL) and `currentOid` is a 40-hex SHA. Otherwise treat the hint as absent and use the non-hint path. Read `codeViewLayoutRoute` first and fall back to `codeViewBlobLayoutRoute`; require both oid and name. Key the guard off the URL-derived ref text, not `refType`. Do not add a MutationObserver, a Navigation API listener, turbo or soft-nav listeners, or timers. Do not retain the parsed payload (parse, pick the three fields, drop).
+
+Why: the signal that something is wrong is not a mutation; it is a mismatch between the payload and the location. A lookup-time check is stateless, adds no lifetime and is a pure function that fixture tests can cover.
+
+If the content-script reader of the hint (the pageHint code) trusts the payload without comparing `path` and `refInfo.name` to the URL, then after one in-app tree click it attributes the previous file's commit oid to the new file (observed above). Whether the shipped code does so is NOT_VERIFIED here and belongs to the code PR.
+
+### A4. Rejected alternatives
+
+- **MutationObserver on the script node:** no mutation occurs on a soft navigation, the only case where the payload is invalid. On a hard load the content script restarts anyway. It would add an idle observer lifetime and lazy-chunk bytes, and give false assurance.
+- **Navigation API plus turbo events:** `turbo:*` does not fire on a soft navigation; `soft-nav:*` are undocumented GitHub internals; Navigation API support outside Chromium is NOT_VERIFIED; it adds listeners and bytes, and the lookup-time validation covers the same cases.
+- **Hybrid (guard plus observer or navigation invalidation):** no scenario found where the extra signals add correctness beyond the guard; it adds lifecycle surface and bytes.
+
+### A5. Consequences and residual risks
+
+- **Same-URL commit change inside one document cannot be detected from this payload.** A changed commit arrives only with a new document (the content script and its held state restart). The hint means "ref state at document load", never "current tip", and freshness is never claimed from it. After a tip advance in a long-lived tab the oid is the load-time tip (NOT_VERIFIED how github.com's own displayed content behaves); the server-side H != T check of section 4 still returns `stale`.
+- The payload shape is private and may change (routes renamed, or an updating payload on soft navigation). The reader must fail closed to the non-hint path and be covered by a contract test on a captured fixture; a periodic live canary is outside this addendum.
+- Lazy chunk budget: the guard replaces comparison logic and is expected to be byte-neutral; the headroom was recorded as 8 B (4088 of 4096). Any overrun needs an ADR-0009 budget note. Bootstrap size and idle memory are unchanged. Parse cost is about 8 ms worst case per intent; read only when the guard needs it.
+- Test outline for the code PR: fixtures for branch, tag and SHA URL (`refType = tree`), a soft-navigation mismatch (README versus package.json), malformed JSON, a missing route, multiple nodes, and a regression test for the stale oid after a tree click. Live-site behaviour stays NOT_VERIFIED in CI and is an owner-run canary. Out of scope: tip-advance freshness, non-Chromium behaviour, private repositories.
