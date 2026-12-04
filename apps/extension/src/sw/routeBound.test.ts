@@ -85,6 +85,8 @@ describe("createRouteBound", () => {
       });
     };
     const all = Promise.all([b.resolve(1, route(), slow), b.resolve(1, route(), slow), b.resolve(1, route(), slow)]);
+    await Promise.resolve();
+    await Promise.resolve();
     release(OK);
     expect(await all).toEqual([OK, OK, OK]);
     expect(n).toBe(1);
