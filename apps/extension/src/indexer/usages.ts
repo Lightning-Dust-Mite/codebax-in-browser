@@ -87,6 +87,8 @@ function applyCaps(declaring: string, syms: Sym[], caps: RefCaps): string[] | nu
   const table = enc.encode([declaring, ...usedPaths(declaring, syms)].join("\n")).length;
   const base = HEADER + table + syms.length * SYM_BYTES;
   if (base > caps.maxShardBytes) return null;
+  // The drop order is computed once (most rows first, ties by earliest position), so equal-sized symbols are trimmed from the
+  // earliest positions rather than evenly: deterministic, not fair.
   let drop = Math.ceil((base + rowCount * ROW_BYTES - caps.maxShardBytes) / ROW_BYTES);
   for (const s of [...syms].sort((a, b) => b.rows.length - a.rows.length || byPos(a, b))) {
     if (drop <= 0) break;
