@@ -9,6 +9,7 @@ import { type IndexOutcome, indexSnapshot } from "./indexSnapshot";
 
 const libFiles = loadLibFiles();
 const LONG = "é".repeat(300); // 600 bytes of UTF-8: the header must be cut on a code-point boundary
+const BAD = "\u202e\u0000\ud800"; // bidi override, NUL, lone surrogate (the source bytes carry U+FFFD for the last)
 
 const FILES: Record<string, string> = {
   "a.ts": [
@@ -29,6 +30,19 @@ const FILES: Record<string, string> = {
     "export function o(x: any): any { return x; }",
     `export function ${LONG}() {}`,
     `${LONG}();`,
+  ].join("\n"),
+  "c.ts": [
+    `export function h(a: "<img onerror=alert(1)>", b: "</script>", c: "\${x}", d: "${BAD}"): void {}`,
+    `h("<img onerror=alert(1)>", "</script>", "\${x}", "${BAD}");`,
+    "export const arrow = (x: number): number => x * 2;",
+    "arrow(1);",
+    "export class K { constructor(public n: number) {} }",
+    "new K(1);",
+    "export class P { get v(): number { return 1; } }",
+    "const pv = new P().v;",
+    "export const { q, r: rr } = { q: 1, r: 2 };",
+    "q;",
+    "rr;",
   ].join("\n"),
   "b.ts": [
     'import { add, k, C, I, U, E, o } from "./a";',
@@ -88,6 +102,22 @@ describe("TS hover producer (CBXH)", () => {
     expect(h.endsWith("…")).toBe(true);
     expect(h).toContain("é");
     expect(out.coverage.hover?.truncated).toBeGreaterThanOrEqual(1);
+  });
+
+  it("returns hostile source text verbatim as inert plain text", () => {
+    const h = hoverOf(out, "c.ts", 2, "h");
+    expect(h).toBe(
+      `export function h(a: "<img onerror=alert(1)>", b: "</script>", c: "\${x}", d: "\u202e\u0000\ufffd"): void`,
+    );
+    expect(typeof h).toBe("string");
+  });
+
+  it("documents today's headers for an arrow-function const, new C(), an accessor and destructured bindings", () => {
+    expect(hoverOf(out, "c.ts", 4, "arrow")).toBe("const arrow"); // the initializer is not part of the header
+    expect(hoverOf(out, "c.ts", 6, "K")).toBe("export class K"); // `new K()` shows the class, not the constructor signature
+    expect(hoverOf(out, "c.ts", 8, "v")).toBe("get v(): number");
+    expect(hoverOf(out, "c.ts", 10, "q")).toBe("q");
+    expect(hoverOf(out, "c.ts", 11, "rr")).toBe("r: rr"); // a renamed binding element starts at its property name
   });
 
   it("stores each distinct string once", () => {
