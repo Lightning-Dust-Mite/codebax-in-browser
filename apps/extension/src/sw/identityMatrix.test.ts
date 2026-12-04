@@ -13,7 +13,7 @@ import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongest
 import { parseGithubUrl, type BlobRoute } from "../route";
 import { identifyCommit, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
-import { createRouteBound } from "./routeBound";
+import { BRANCH_TTL_MS, createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
 
 const SHA_A = "a".repeat(40);
@@ -310,6 +310,97 @@ describe("look-alike ref spellings fail closed", () => {
     expect(NFC).not.toBe(NFD);
     expect(await ask(everything([{ name: NFC, sha: SHA_A }]), blob(NFD))).toEqual(NO_ANSWER);
     expect(await ask(everything([{ name: NFD, sha: SHA_A }]), blob(NFC))).toEqual(NO_ANSWER);
+  });
+});
+
+describe("the route memo never serves a commit past its window", () => {
+  // ONE createRouteBound and ONE fake clock across every request, like the real worker lifetime. The fake API is mutable and
+  // counts adapter creations (one per resolution), so a memo hit and a re-resolution are told apart by calls, not by guesswork.
+  function rig() {
+    let t = 1_000_000;
+    const state: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    let resolutions = 0;
+    const bound = createRouteBound({ now: () => t });
+    const over: Partial<ShardQueryDeps> = {
+      bound,
+      createApi: () => {
+        resolutions++;
+        return fakeApi(state);
+      },
+    };
+    return {
+      state,
+      advance: (ms: number) => {
+        t += ms;
+      },
+      resolutions: () => resolutions,
+      ask: (href: string) => ask(state, href, over),
+      bytes: (href: string) => indexedBytes(state, href, over),
+    };
+  }
+
+  // KNOWN RISK (documented in routeBound.ts:12-13): inside BRANCH_TTL_MS a moved branch is answered with its OLD tip. The old
+  // commit is a real earlier commit of the branch, never another repository's or branch's, but it is NOT what the page shows.
+  // This test characterises that window exactly; it does not endorse it.
+  it("CHARACTERISES a stale-commit window: a push inside the 10 s branch memo is still answered with the previous tip", async () => {
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    const r = rig();
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // main = A, resolved and memoized at t0
+    r.state.heads = [{ name: "main", sha: SHA_C }]; // a push moves main to C (indexed)
+    r.advance(BRANCH_TTL_MS - 1);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // STALE: A, not C
+    expect(r.resolutions()).toBe(1);
+  });
+
+  it("rebinds to the new tip exactly at the branch TTL, and the new resolution is itself memoized for 10 s", async () => {
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    const r = rig();
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    r.state.heads = [{ name: "main", sha: SHA_C }];
+    r.advance(BRANCH_TTL_MS);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // C, never A, once the memo has expired
+    expect(r.resolutions()).toBe(2);
+    r.state.heads = [{ name: "main", sha: SHA_B }]; // moves again inside the new memo
+    r.advance(BRANCH_TTL_MS - 1);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // memo of C (second characterised window)
+    expect(r.resolutions()).toBe(2);
+    r.advance(1);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(2)); // B
+    expect(r.resolutions()).toBe(3);
+  });
+
+  it("after the TTL a moved branch whose new commit is not indexed answers `unindexed`, never the old commit's shard", async () => {
+    const r = rig();
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    r.state.heads = [{ name: "main", sha: "d".repeat(40) }];
+    r.advance(BRANCH_TTL_MS);
+    expect(await r.ask(blob("main"))).toEqual(UNINDEXED);
+  });
+
+  it("memoizes the resolution, not the store: a shard indexed inside the window is served without re-resolving", async () => {
+    const r = rig();
+    r.state.heads = [{ name: "main", sha: SHA_C }];
+    expect(await r.ask(blob("main"))).toEqual(UNINDEXED);
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    r.advance(1000);
+    expect(await r.bytes(blob("main"))).toEqual(bytes(8));
+    expect(r.resolutions()).toBe(1);
+  });
+
+  it("keeps a confirmed commit SHA for the 60 s window, no longer, and a branch memo never lends its commit to a SHA URL", async () => {
+    const r = rig();
+    r.state.commit = { ok: true, value: true };
+    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    r.state.commit = { ok: true, value: false }; // the repository now disowns it (e.g. garbage collected)
+    r.advance(DEFAULT_WINDOW_MS - 1);
+    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2)); // memoized: the SHA is immutable, one window is accepted
+    expect(r.resolutions()).toBe(1);
+    r.advance(1);
+    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER); // re-resolved at the window end: now refused
+    expect(r.resolutions()).toBe(2);
+    // a memoized `main` (tip A) does not answer a SHA URL for B, and vice versa
+    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER);
   });
 });
 
