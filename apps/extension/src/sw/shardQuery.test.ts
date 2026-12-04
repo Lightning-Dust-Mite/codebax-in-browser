@@ -659,6 +659,64 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     expect(base.calls).toBe(6);
   });
 
+  /** An API whose branch-list reads are held: each captures the branch list when ISSUED and settles only when the test releases it. */
+  function heldTips(f: Fake) {
+    const base = api(f);
+    const held: (() => void)[] = [];
+    const wrapped: GithubApi = {
+      ...base,
+      matchingHeads: (...a: Parameters<GithubApi["matchingHeads"]>) => {
+        const read = base.matchingHeads(...a); // the branch list is read HERE, at issue
+        return new Promise<ApiResult<Page>>((res) => {
+          held.push(() => res(read));
+        });
+      },
+    };
+    return { api: wrapped, reads: () => held.length, release: (i: number) => held[i]?.() };
+  }
+  const flush = async () => {
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+  };
+
+  it("a request that arrives after a tip read was issued never takes that read: old hint stale, new hint answered, 2 reads", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const tips = heldTips(f);
+    const d = deps(f, { createApi: () => tips.api });
+    const one = handleShardQuery(d, msg(PAGE, SHA_A), sender());
+    await flush();
+    expect(tips.reads()).toBe(1); // issued at tip A
+    f.heads = [{ name: "main", sha: SHA_B }]; // a push after that read was issued
+    const old = handleShardQuery(d, msg(PAGE, SHA_A), sender()); // a page that predates the push
+    const fresh = handleShardQuery(d, msg(PAGE, SHA_B), sender());
+    await flush();
+    expect(tips.reads()).toBe(1); // neither joined the read, and the follow-up waits for it
+    tips.release(0);
+    expect(bytesOf(await one)).toEqual(bytes(1)); // arrived before the push, read before it
+    await flush();
+    expect(tips.reads()).toBe(2);
+    tips.release(1);
+    expect(await old).toEqual({ ok: false, reason: "stale" }); // a join of the first read would have answered A
+    expect(bytesOf(await fresh)).toEqual(bytes(2));
+    expect(tips.reads()).toBe(2);
+  });
+
+  it("five tabs arriving after a tip read was issued cost one follow-up read and are all answered for the new tip", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const tips = heldTips(f);
+    const d = deps(f, { createApi: () => tips.api });
+    const one = handleShardQuery(d, msg(PAGE, SHA_A), tab(PAGE, 1));
+    await flush();
+    f.heads = [{ name: "main", sha: SHA_B }];
+    const many = [2, 3, 4, 5, 6].map((id) => handleShardQuery(d, msg(PAGE, SHA_B), tab(PAGE, id)));
+    await flush();
+    tips.release(0);
+    expect(bytesOf(await one)).toEqual(bytes(1));
+    await flush();
+    tips.release(1);
+    for (const reply of await Promise.all(many)) expect(bytesOf(reply)).toEqual(bytes(2));
+    expect(tips.reads()).toBe(2);
+  });
+
   it("an API refusal after a warm answer is a typed refusal, never an answer from the cached hint, and the cool-down spends nothing", async () => {
     const r = rig();
     expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1));
