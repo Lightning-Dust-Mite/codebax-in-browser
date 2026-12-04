@@ -75,3 +75,39 @@ describe("classifyGesture: never acts on", () => {
     expect(classifyGesture(ev({ defaultPrevented: undefined as never, metaKey: true }), true)).toBeNull();
   });
 });
+
+describe("classifyGesture: malformed fields in every branch", () => {
+  const bad = [1, "true", null, undefined, Number.NaN] as never[];
+  it("shiftKey", () => {
+    for (const shiftKey of bad) {
+      expect(classifyGesture(ev({ metaKey: true, shiftKey }), true)).toBeNull();
+      expect(classifyGesture(ev({ altKey: true, shiftKey }), true)).toBeNull();
+    }
+  });
+  it("ctrlKey and metaKey in the definition branch", () => {
+    for (const v of bad) {
+      expect(classifyGesture(ev({ metaKey: true, ctrlKey: v }), true)).toBeNull();
+      expect(classifyGesture(ev({ metaKey: v }), true)).toBeNull();
+      expect(classifyGesture(ev({ ctrlKey: true, metaKey: v }), false)).toBeNull();
+      expect(classifyGesture(ev({ ctrlKey: v }), false)).toBeNull();
+    }
+  });
+  it("ctrlKey and metaKey in the usages branch", () => {
+    for (const v of bad) {
+      expect(classifyGesture(ev({ altKey: true, ctrlKey: v }), false)).toBeNull();
+      expect(classifyGesture(ev({ altKey: true, metaKey: v }), true)).toBeNull();
+    }
+  });
+  it.each([undefined, -1, Number.NaN, "0", null, 0.5, 1])("button %j", (button) => {
+    expect(classifyGesture(ev({ metaKey: true, button: button as never }), true)).toBeNull();
+    expect(classifyGesture(ev({ altKey: true, button: button as never }), true)).toBeNull();
+  });
+  it.each([undefined, null, 1, 0, "mac"])("non-boolean isMac %j", (isMac) => {
+    expect(classifyGesture(ev({ metaKey: true }), isMac as never)).toBeNull();
+    expect(classifyGesture(ev({ ctrlKey: true }), isMac as never)).toBeNull();
+    expect(classifyGesture(ev({ altKey: true }), isMac as never)).toBeNull();
+  });
+  it("a null, undefined or non-object event returns null instead of throwing", () => {
+    for (const e of [null, undefined, 5, "x"] as never[]) expect(classifyGesture(e, true)).toBeNull();
+  });
+});
