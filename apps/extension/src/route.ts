@@ -1,5 +1,6 @@
 // Parse a GitHub file-view URL. Pure and dependency-free: runs in the content-script bootstrap, so it must stay tiny.
-// The commit SHA is taken ONLY from the URL path (never from page DOM text, which is untrusted; threat model T3).
+// The commit SHA of a route is taken ONLY from the URL path. A commit SHA the page displays is never read here: it travels separately
+// as an untrusted hint that can only make the service worker refuse and never selects a commit (threat model T3, CIB-25).
 // `new URL()` already normalizes dot segments (including %2e forms) and strips query/hash before we see the pathname.
 
 export type BlobRoute = {

@@ -1,6 +1,7 @@
 // Ref resolution for the service worker (threat model T3, CIB-25). Turns a parsed URL route into what the repository itself says:
-// the numeric repository id and a `RefResolution` that `identifyCommit` then checks. The page never supplies a SHA: only the URL
-// path (which may CLAIM one) and the answers of the injected API reach this module. Pure: the API is a parameter, so every
+// the numeric repository id and a `RefResolution` that `identifyCommit` then checks. The page never selects a commit: only the URL
+// path (which may CLAIM one) and the answers of the injected API reach this module; a page-observed SHA never does (the caller
+// compares it with the result). Pure: the API is a parameter, so every
 // failure mode is testable without a network.
 
 import type { BlobRoute } from "./route";
