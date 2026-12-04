@@ -10,7 +10,7 @@ import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
 import { type DefShard, encodeShard, VERSION } from "../defShard";
 import { decodeShardData, parseShardReply } from "../messages";
 import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongestBranch } from "../refResolver";
-import { parseGithubUrl, type BlobRoute } from "../route";
+import { type BlobRoute, parseGithubUrl } from "../route";
 import { identifyCommit, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
 import { BRANCH_TTL_MS, createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
