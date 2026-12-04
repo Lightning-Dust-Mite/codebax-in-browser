@@ -31,6 +31,8 @@ type Embedded = { payload?: { codeViewLayoutRoute?: Route; codeViewBlobLayoutRou
 // The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
 let last: [string, Embedded] | null = null;
 
+const id = (x?: Route) => `${x?.refInfo?.currentOid} ${x?.refInfo?.name} ${x?.path}`;
+
 export function readPageHint(root: HintRoot, href: string): PageHint | null {
   try {
     const route = parseGithubUrl(href);
@@ -47,11 +49,7 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     if (typeof oid !== "string" || !SHA40.test(oid) || typeof name !== "string" || typeof path !== "string")
       return null;
     // Both route copies, when both are present, must say the same thing.
-    if (
-      other !== undefined &&
-      (other.path !== path || other.refInfo?.name !== name || other.refInfo?.currentOid !== oid)
-    )
-      return null;
+    if (other !== undefined && id(other) !== id(r)) return null;
     // The payload is a snapshot taken at document load and is NOT refreshed by an in-app navigation: it must describe the file and the
     // ref the URL names now (text taken from the URL, never refType). Branch route: name/path === ref-and-path. SHA route: the commit,
     // the name (the SHA itself) and the path all equal the URL's. A stale payload (previous file) is therefore no hint.
