@@ -10,6 +10,7 @@ import {
 } from "./messages";
 
 const HREF = "https://github.com/o/r/blob/main/src/a.ts";
+const SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 const ID = "extension-id";
 const sender = { id: ID, url: HREF, frameId: 0, tab: { id: 1 } };
 
@@ -122,6 +123,45 @@ describe("parseShardRequest", () => {
     expect(parseShardRequest({ kind: "shard", href: `${HREF}?${"a".repeat(3000)}` })).toBeNull();
   });
 
+  it("accepts the optional observed hint only as a 40 lower-case hex SHA and echoes it on the request", () => {
+    const parsed = parseShardRequest({ kind: "shard", href: HREF, observed: SHA });
+    expect(parsed?.request).toEqual({ kind: "shard", href: HREF, observed: SHA });
+    expect(parsed?.route.owner).toBe("o");
+    expect(parseShardRequest({ kind: "shard", href: HREF })?.request).toEqual({ kind: "shard", href: HREF });
+  });
+
+  it("treats a present but malformed observed hint as unparseable, never as a missing hint", () => {
+    for (const observed of [
+      "",
+      SHA.slice(1),
+      `${SHA}0`,
+      SHA.toUpperCase(),
+      ` ${SHA}`,
+      `${SHA}\n`,
+      `${SHA.slice(0, 39)}g`,
+      "main",
+      1,
+      null,
+      undefined,
+      true,
+      [SHA],
+      { sha: SHA },
+    ]) {
+      expect(parseShardRequest({ kind: "shard", href: HREF, observed })).toBeNull();
+    }
+  });
+
+  it("keeps the key set exact with the hint: no extra key, no hint without an href, no hint on defShard", () => {
+    for (const extra of ["sha", "key", "path", "analyzer", "__proto__"]) {
+      const text = `{"kind":"shard","href":"${HREF}","observed":"${SHA}","${extra}":"x"}`;
+      expect(parseShardRequest(JSON.parse(text))).toBeNull();
+    }
+    expect(parseShardRequest({ kind: "shard", observed: SHA })).toBeNull();
+    expect(parseShardRequest({ kind: "shard", href: 3, observed: SHA })).toBeNull();
+    expect(parseRequest({ kind: "defShard", href: HREF, observed: SHA })).toBeNull();
+    expect(parseRequest({ kind: "defShard", href: HREF })?.request).toEqual({ kind: "defShard", href: HREF });
+  });
+
   it("isShardQuery routes by kind alone, so a malformed shard request is still answered by the shard handler", () => {
     expect(isShardQuery({ kind: "shard" })).toBe(true);
     expect(isShardQuery({ kind: "shard", href: HREF })).toBe(true);
@@ -133,7 +173,7 @@ describe("parseShardRequest", () => {
 
 describe("parseShardReply and decodeShardData", () => {
   const data = btoa("abc");
-  const indexed = { ok: true, status: "indexed", path: "src/a.ts", size: 3, data };
+  const indexed = { ok: true, status: "indexed", sha: SHA, path: "src/a.ts", size: 3, data };
 
   it("accepts exactly the three documented reply shapes", () => {
     expect(parseShardReply(indexed)).toEqual(indexed);
@@ -141,6 +181,8 @@ describe("parseShardReply and decodeShardData", () => {
     const reasons = [
       "bad-href",
       "forbidden",
+      "identity-unverifiable",
+      "stale",
       "unsupported-language",
       "too-large",
       "rate-limited",
@@ -166,6 +208,14 @@ describe("parseShardReply and decodeShardData", () => {
       { ok: false, reason: "unavailable", detail: "https://github.com/o/r" },
       { ...indexed, extra: 1 },
       { ...indexed, path: "" },
+      { ok: true, status: "indexed", path: "src/a.ts", size: 3, data },
+      { ...indexed, sha: undefined },
+      { ...indexed, sha: SHA.toUpperCase() },
+      { ...indexed, sha: SHA.slice(1) },
+      { ...indexed, sha: `${SHA}0` },
+      { ...indexed, sha: "" },
+      { ...indexed, sha: 1 },
+      { ...indexed, sha: null },
       { ...indexed, path: 1 },
       { ...indexed, size: -1 },
       { ...indexed, size: 1.5 },

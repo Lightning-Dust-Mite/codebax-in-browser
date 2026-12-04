@@ -4,10 +4,11 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
 import { type DefShard, encodeShard, VERSION } from "../defShard";
-import { decodeShardData, MAX_SHARD_BYTES, parseShardReply } from "../messages";
+import { decodeShardData, MAX_SHARD_BYTES, parseShardReply, type ShardReply } from "../messages";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
+import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
 
@@ -16,7 +17,9 @@ const SHA_B = "b".repeat(40);
 const ID = "ext-id";
 const PAGE = "https://github.com/o/r/blob/main/src/x.ts";
 const sender = (url = PAGE) => ({ id: ID, url, frameId: 0, tab: {} });
-const msg = (href = PAGE) => ({ kind: "shard", href });
+/** A request carrying the hint; by default the hint is commit A, which `main` points at in `MAIN`. */
+const msg = (href = PAGE, observed = SHA_A) => ({ kind: "shard", href, observed });
+const noHint = (href = PAGE) => ({ kind: "shard", href });
 
 function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
   return {
@@ -42,7 +45,14 @@ function shardFor(path: string, n = 1): Uint8Array {
   return encodeShard(shard);
 }
 
-type Fake = { heads?: Head[]; commit?: boolean; repoId?: ApiResult<number>; throws?: boolean };
+type Page = { heads: Head[]; complete: boolean };
+type Fake = {
+  heads?: Head[];
+  commit?: boolean;
+  repoId?: ApiResult<number>;
+  throws?: boolean;
+  headsResult?: ApiResult<Page> | undefined;
+};
 function api(f: Fake = {}): GithubApi & { calls: number } {
   const self = {
     calls: 0,
@@ -54,11 +64,14 @@ function api(f: Fake = {}): GithubApi & { calls: number } {
     repoId: async () => self.hit(f.repoId ?? { ok: true as const, value: 42 }),
     isCommit: async () => self.hit({ ok: true as const, value: f.commit === true }),
     matchingHeads: async (_o: string, _r: string, prefix: string) =>
-      self.hit({
-        ok: true as const,
-        value: { heads: (f.heads ?? []).filter((h) => h.name.startsWith(prefix)), complete: true },
-      }),
+      self.hit(
+        f.headsResult ?? {
+          ok: true as const,
+          value: { heads: (f.heads ?? []).filter((h) => h.name.startsWith(prefix)), complete: true },
+        },
+      ),
     matchingTags: async () => self.hit({ ok: true as const, value: { heads: [], complete: true } }),
+    pin: () => undefined,
   };
   return self;
 }
@@ -92,6 +105,7 @@ function deps(f: Fake = MAIN, over: Partial<ShardQueryDeps> = {}): ShardQueryDep
     },
     runtimeId: ID,
     bound: createRouteBound(),
+    refMemo: createRefMemo(),
     ...over,
   };
 }
@@ -112,6 +126,7 @@ describe("handleShardQuery: answers", () => {
     const reply = await handleShardQuery(deps(), msg(), sender());
     const parsed = parseShardReply(reply);
     if (parsed === null || !parsed.ok || parsed.status !== "indexed") throw new Error(JSON.stringify(reply));
+    expect(parsed.sha).toBe(SHA_A); // the commit the worker answered for is echoed
     expect(parsed.path).toBe("src/x.ts");
     expect(parsed.size).toBe(mine.byteLength);
     expect(Array.from(decodeShardData(parsed) ?? [])).toEqual(Array.from(mine));
@@ -119,25 +134,23 @@ describe("handleShardQuery: answers", () => {
 
   it("serves a commit-SHA URL and an indexed JavaScript file under the same analyzer", async () => {
     await seed(keyOf(), { "lib/a.js": shardFor("lib/a.js") });
-    const reply = await handleShardQuery(
-      deps({ commit: true, heads: [] }),
-      msg(`https://github.com/o/r/blob/${SHA_A}/lib/a.js`),
-      sender(`https://github.com/o/r/blob/${SHA_A}/lib/a.js`),
-    );
-    expect(reply).toMatchObject({ ok: true, status: "indexed", path: "lib/a.js" });
+    const d = deps({ commit: true, heads: [] });
+    const href = `https://github.com/o/r/blob/${SHA_A}/lib/a.js`;
+    const reply = await handleShardQuery(d, msg(href, SHA_A), sender(href));
+    expect(reply).toMatchObject({ ok: true, status: "indexed", sha: SHA_A, path: "lib/a.js" });
+    expect(d.api.calls).toBe(4); // repoId, heads, tags, isCommit
   });
 
   it("opens and closes the store once per request and keeps nothing between requests", async () => {
     await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
     let t = 0;
-    const d = deps(MAIN, { bound: createRouteBound({ now: () => t }) });
+    const d = deps(MAIN, { bound: createRouteBound({ now: () => t }), refMemo: createRefMemo({ now: () => t }) });
     await handleShardQuery(d, msg(), sender());
-    const perRequest = d.api.calls;
-    expect(perRequest).toBeGreaterThan(0);
+    expect(d.api.calls).toBe(3); // cold: repoId, heads, tags
     expect([opened.length, closes]).toEqual([1, 1]);
-    t += 61_000; // past the memo, so the second request resolves again
+    t += 61_000; // past the facts memo, so the second request reads everything again
     await handleShardQuery(d, msg(), sender());
-    expect(d.api.calls).toBe(2 * perRequest);
+    expect(d.api.calls).toBe(6);
     expect([opened.length, closes]).toEqual([2, 2]);
   });
 });
@@ -224,9 +237,16 @@ describe("handleShardQuery: refusals", () => {
       { kind: "shard" },
       { kind: "shard", href: 3 },
       { kind: "shard", href: PAGE, sha: SHA_B },
+      { kind: "shard", href: PAGE, observed: SHA_A, sha: SHA_B },
+      { kind: "shard", href: PAGE, observed: SHA_A.toUpperCase() },
+      { kind: "shard", href: PAGE, observed: SHA_A.slice(1) },
+      { kind: "shard", href: PAGE, observed: "" },
+      { kind: "shard", href: PAGE, observed: 5 },
+      { kind: "shard", href: PAGE, observed: null },
       { kind: "shard", href: "https://evil.example/o/r/blob/main/a.ts" },
       { kind: "shard", href: "https://github.com/o/r/tree/main" },
       { kind: "defShard", href: PAGE },
+      { kind: "defShard", href: PAGE, observed: SHA_A },
     ]) {
       expect(await handleShardQuery(d, m, sender())).toEqual({ ok: false, reason: "bad-href" });
     }
@@ -309,7 +329,7 @@ describe("handleShardQuery: refusals", () => {
       expect(miss.api.calls).toBe(3);
       const bySha = deps({ commit: true, heads: [] });
       const s = `https://github.com/o/r/blob/${SHA_B}/src/x.ts`;
-      expect(await handleShardQuery(bySha, msg(s), sender(s))).toEqual({ ok: true, status: "unindexed" });
+      expect(await handleShardQuery(bySha, msg(s, SHA_B), sender(s))).toEqual({ ok: true, status: "unindexed" });
       expect(bySha.api.calls).toBe(4);
     } finally {
       vi.unstubAllGlobals();
@@ -364,66 +384,77 @@ describe("handleShardQuery: per-route request bound", () => {
       },
     };
   };
+  const shaHref = `https://github.com/o/r/blob/${SHA_B}/src/x.ts`;
 
-  it("repeated requests for one route cost exactly one resolution and still answer from the store", async () => {
+  it("repeated requests for one branch route read the tip every time: 3 calls cold, then exactly 1 each", async () => {
     await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now }) });
+    const c = clock();
+    const d = deps(MAIN, { bound: createRouteBound({ now: c.now }), refMemo: createRefMemo({ now: c.now }) });
     await handleShardQuery(d, msg(), sender());
-    const once = d.api.calls;
-    expect(once).toBeGreaterThan(0);
-    for (let i = 0; i < 10; i++) {
+    expect(d.api.calls).toBe(3);
+    for (let i = 1; i <= 5; i++) {
       expect(await handleShardQuery(d, msg(), sender())).toMatchObject({ ok: true, status: "indexed" });
+      expect(d.api.calls).toBe(3 + i);
     }
-    expect(d.api.calls).toBe(once);
   });
 
-  it("an unindexed route repeated within the window costs one resolution", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now }) });
+  it("an unindexed SHA route repeated within the window costs one resolution (4 calls)", async () => {
+    const c = clock();
+    const d = deps({ commit: true, heads: [] }, { bound: createRouteBound({ now: c.now }) });
     for (let i = 0; i < 5; i++)
-      expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
-    const once = d.api.calls;
-    await handleShardQuery(d, msg(), sender());
-    expect(d.api.calls).toBe(once);
-    expect(once).toBeLessThanOrEqual(4);
+      expect(await handleShardQuery(d, msg(shaHref, SHA_B), sender(shaHref))).toEqual({
+        ok: true,
+        status: "unindexed",
+      });
+    expect(d.api.calls).toBe(4);
   });
 
-  it("different routes are independent and each is resolved", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now }) });
+  it("an unindexed branch route is not remembered: 3 calls cold, 1 per repeat", async () => {
+    const c = clock();
+    const d = deps(MAIN, { bound: createRouteBound({ now: c.now }), refMemo: createRefMemo({ now: c.now }) });
+    for (let i = 0; i < 3; i++)
+      expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
+    expect(d.api.calls).toBe(5);
+  });
+
+  it("different files of one branch share the remembered id and tags: the second file costs 1 call", async () => {
+    const c = clock();
+    const d = deps(MAIN, { bound: createRouteBound({ now: c.now }), refMemo: createRefMemo({ now: c.now }) });
     await handleShardQuery(d, msg(), sender());
-    const one = d.api.calls;
+    expect(d.api.calls).toBe(3);
     const other = "https://github.com/o/r/blob/main/src/y.ts";
     await handleShardQuery(d, msg(other), sender(other));
-    expect(d.api.calls).toBeGreaterThan(one);
+    expect(d.api.calls).toBe(4);
   });
 
-  it("concurrent identical requests share one resolution", async () => {
-    const d = deps(MAIN, { bound: createRouteBound({ now: clock().now }) });
-    const probe = deps(MAIN);
-    await handleShardQuery(probe, msg(), sender());
-    const replies = await Promise.all([1, 2, 3, 4].map(() => handleShardQuery(d, msg(), sender())));
+  it("concurrent identical SHA requests share one resolution", async () => {
+    const d = deps({ commit: true, heads: [] }, { bound: createRouteBound({ now: clock().now }) });
+    const replies = await Promise.all(
+      [1, 2, 3, 4].map(() => handleShardQuery(d, msg(shaHref, SHA_B), sender(shaHref))),
+    );
     expect(replies.every((r) => r.ok)).toBe(true);
-    expect(d.api.calls).toBe(probe.api.calls);
+    expect(d.api.calls).toBe(4);
   });
 
-  it("resolves again after the window has passed", async () => {
+  it("resolves a SHA route again after the window has passed", async () => {
     const c = clock();
-    const d = deps(MAIN, { bound: createRouteBound({ now: c.now, windowMs: 1000 }) });
-    await handleShardQuery(d, msg(), sender());
-    const once = d.api.calls;
+    const d = deps({ commit: true, heads: [] }, { bound: createRouteBound({ now: c.now, windowMs: 1000 }) });
+    await handleShardQuery(d, msg(shaHref, SHA_B), sender(shaHref));
+    expect(d.api.calls).toBe(4);
     c.advance(1001);
-    await handleShardQuery(d, msg(), sender());
-    expect(d.api.calls).toBe(2 * once);
+    await handleShardQuery(d, msg(shaHref, SHA_B), sender(shaHref));
+    expect(d.api.calls).toBe(8);
   });
 
   it("answers too-many-requests past the per-tab budget, spending no API calls", async () => {
     const d = deps(MAIN, { bound: createRouteBound({ now: clock().now, maxRoutesPerTab: 1 }) });
     await handleShardQuery(d, msg(), sender());
-    const spent = d.api.calls;
+    expect(d.api.calls).toBe(3);
     const other = "https://github.com/o/r/blob/main/src/y.ts";
     const reply = await handleShardQuery(d, msg(other), sender(other));
     expect(reply).toEqual({ ok: false, reason: "too-many-requests" });
     expect(parseShardReply(reply)).toEqual(reply);
-    expect(d.api.calls).toBe(spent);
+    expect(d.api.calls).toBe(3);
   });
 
   it("after the API answers rate-limited, other routes fail fast with rate-limited and spend nothing", async () => {
@@ -433,10 +464,10 @@ describe("handleShardQuery: per-route request bound", () => {
       { bound: createRouteBound({ now: c.now }) },
     );
     expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: false, reason: "rate-limited" });
-    const spent = d.api.calls;
+    expect(d.api.calls).toBe(1);
     const other = "https://github.com/o/r/blob/dev/src/y.ts";
     expect(await handleShardQuery(d, msg(other), sender(other))).toEqual({ ok: false, reason: "rate-limited" });
-    expect(d.api.calls).toBe(spent);
+    expect(d.api.calls).toBe(1);
   });
 
   it("a refused sender or malformed request neither spends budget nor populates the memo", async () => {
@@ -445,20 +476,226 @@ describe("handleShardQuery: per-route request bound", () => {
       expect(await handleShardQuery(d, msg(), { ...sender(), id: "evil" })).toEqual({ ok: false, reason: "forbidden" });
       expect(await handleShardQuery(d, msg(), { ...sender(), frameId: 1 })).toEqual({ ok: false, reason: "forbidden" });
       expect(await handleShardQuery(d, { kind: "shard" }, sender())).toEqual({ ok: false, reason: "bad-href" });
+      expect(await handleShardQuery(d, noHint(), sender())).toEqual({ ok: false, reason: "identity-unverifiable" });
     }
     expect(d.api.calls).toBe(0);
     expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
-    expect(d.api.calls).toBeGreaterThan(0);
+    expect(d.api.calls).toBe(3);
+  });
+});
+
+describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
+  const SHA_C = "c".repeat(40);
+  const SHA_D = "d".repeat(40);
+  const FILE = "src/x.ts";
+  const bytes = (n: number, path = FILE) => Array.from(shardFor(path, n));
+  const tab = (url: string, id: number) => ({ ...sender(url), tab: { id } });
+
+  function bytesOf(reply: ShardReply): number[] {
+    const parsed = parseShardReply(reply);
+    if (parsed === null || !parsed.ok || parsed.status !== "indexed") throw new Error(JSON.stringify(reply));
+    return Array.from(decodeShardData(parsed) ?? []);
+  }
+
+  /** One worker lifetime: a fake clock shared by the bound and the facts memo, a mutable branch list, a call-counting API. */
+  function rig(heads: Head[] = [{ name: "main", sha: SHA_A }]) {
+    let t = 7_000_000;
+    const f: Fake = { heads };
+    const d = deps(f, { bound: createRouteBound({ now: () => t }), refMemo: createRefMemo({ now: () => t }) });
+    return {
+      f,
+      d,
+      advance: (ms: number) => {
+        t += ms;
+      },
+      ask: (observed: string, href = PAGE, from = sender(href)) => handleShardQuery(d, msg(href, observed), from),
+    };
+  }
+
+  beforeEach(async () => {
+    await seed(keyOf({ sha: SHA_A }), { [FILE]: shardFor(FILE, 1) });
+    await seed(keyOf({ sha: SHA_B }), { [FILE]: shardFor(FILE, 2) });
   });
 
-  it("after a push moves the branch, a repeat past the branch TTL looks up the NEW commit, never the old one", async () => {
-    await seed(keyOf({ sha: SHA_A }), { "src/x.ts": shardFor("src/x.ts", 1) });
-    let t = 0;
-    const heads = [{ name: "main", sha: SHA_A }];
-    const d = deps({ heads }, { bound: createRouteBound({ now: () => t }) });
-    expect(await handleShardQuery(d, msg(), sender())).toMatchObject({ ok: true, status: "indexed" });
-    heads[0] = { name: "main", sha: SHA_B };
-    t += 11_000;
-    expect(await handleShardQuery(d, msg(), sender())).toEqual({ ok: true, status: "unindexed" });
+  it("refuses a request without the hint as identity-unverifiable for every route type, before any API call or store open", async () => {
+    const d = deps({ heads: [{ name: "main", sha: SHA_A }], commit: true });
+    const open = vi.spyOn(d, "openStore");
+    const sha = `https://github.com/o/r/blob/${SHA_B}/src/x.ts`;
+    for (const href of [PAGE, sha, "https://github.com/o/r/blob/main/a.py"]) {
+      expect(await handleShardQuery(d, noHint(href), sender(href))).toEqual({
+        ok: false,
+        reason: "identity-unverifiable",
+      });
+    }
+    expect(d.api.calls).toBe(0);
+    expect(open).not.toHaveBeenCalled();
+    // the sender check still comes first
+    expect(await handleShardQuery(d, noHint(), { ...sender(), id: "evil" })).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(d.api.calls).toBe(0);
+  });
+
+  it("a SHA URL answers only when the hint is the URL's own SHA; any other hint is stale with no API call", async () => {
+    const href = `https://github.com/o/r/blob/${SHA_B}/src/x.ts`;
+    const d = deps({ commit: true, heads: [] });
+    // the store holds a shard for the hinted commit A and for the URL's commit B: neither may be served for a mismatching hint
+    for (const hint of [SHA_A, SHA_C, SHA_B.replace(/b/g, "c")])
+      expect(await handleShardQuery(d, msg(href, hint), sender(href))).toEqual({ ok: false, reason: "stale" });
+    expect(d.api.calls).toBe(0);
+    expect(bytesOf(await handleShardQuery(d, msg(href, SHA_B), sender(href)))).toEqual(bytes(2)); // control
+    expect(d.api.calls).toBe(4);
+  });
+
+  it("a branch update inside the former 10 s memo: the new hint gets the new commit with one more call, the old hint is stale", async () => {
+    const r = rig();
+    expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1));
+    expect(r.d.api.calls).toBe(3);
+    r.f.heads = [{ name: "main", sha: SHA_B }]; // a push
+    r.advance(1);
+    expect(bytesOf(await r.ask(SHA_B))).toEqual(bytes(2));
+    expect(r.d.api.calls).toBe(4);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(r.d.api.calls).toBe(5);
+  });
+
+  it("a force push to an unrelated commit: the old hint is stale and the old commit's shard is never served", async () => {
+    const r = rig();
+    expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1));
+    r.f.heads = [{ name: "main", sha: SHA_C }]; // history rewritten; C is not indexed
+    r.advance(1);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(await r.ask(SHA_C)).toEqual({ ok: true, status: "unindexed" });
+    expect(r.d.api.calls).toBe(5);
+  });
+
+  it("a page loaded an hour ago shows A while the tip is B: stale, and B is never served for it", async () => {
+    const r = rig([{ name: "main", sha: SHA_B }]);
+    r.advance(3_600_000);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(r.d.api.calls).toBe(3);
+  });
+
+  it("a forged hint matching a stale cache is refused: A resolved, a push to B, then the hint A again", async () => {
+    const r = rig();
+    expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1));
+    r.f.heads = [{ name: "main", sha: SHA_B }];
+    r.advance(1);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(r.d.api.calls).toBe(4); // a fresh tip read, not a memo
+    // a random but well-formed hint, and the indexed commit of ANOTHER repository, are refused too
+    await seed(keyOf({ repoId: 99, sha: SHA_D }), { [FILE]: shardFor(FILE, 5) });
+    for (const forged of ["1234567890abcdef1234567890abcdef12345678", SHA_D])
+      expect(await r.ask(forged)).toEqual({ ok: false, reason: "stale" });
+    expect(r.d.api.calls).toBe(6);
+  });
+
+  it("SPA navigation in one tab: each route's reply is bound to its own hint and tip, and back again", async () => {
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 3) });
+    const r = rig([
+      { name: "main", sha: SHA_A },
+      { name: "dev", sha: SHA_C },
+    ]);
+    const dev = "https://github.com/o/r/blob/dev/src/x.ts";
+    expect(bytesOf(await r.ask(SHA_A, PAGE, tab(PAGE, 5)))).toEqual(bytes(1));
+    expect(bytesOf(await r.ask(SHA_C, dev, tab(dev, 5)))).toEqual(bytes(3));
+    expect(await r.ask(SHA_C, PAGE, tab(PAGE, 5))).toEqual({ ok: false, reason: "stale" }); // dev's hint on main's page
+    expect(bytesOf(await r.ask(SHA_A, PAGE, tab(PAGE, 5)))).toEqual(bytes(1));
+    expect(r.d.api.calls).toBe(3 + 3 + 1 + 1);
+  });
+
+  it("concurrent tabs each read their own tip (no coalescing yet); a tab arriving after a push gets the new commit", async () => {
+    const r = rig();
+    const replies = await Promise.all([1, 2, 3].map((id) => r.ask(SHA_A, PAGE, tab(PAGE, id))));
+    for (const reply of replies) expect(bytesOf(reply)).toEqual(bytes(1));
+    expect(r.d.api.calls).toBe(9); // all three began before any saved the facts: 3 cold reads
+    r.f.heads = [{ name: "main", sha: SHA_B }];
+    r.advance(1);
+    expect(await r.ask(SHA_A, PAGE, tab(PAGE, 1))).toEqual({ ok: false, reason: "stale" });
+    expect(bytesOf(await r.ask(SHA_B, PAGE, tab(PAGE, 4)))).toEqual(bytes(2));
+    expect(r.d.api.calls).toBe(11);
+  });
+
+  it("out of order: a slow read for hint A and a fast read for hint B each answer only for their own hint", async () => {
+    const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
+    const base = api(f);
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((res) => {
+      release = res;
+    });
+    let signal: () => void = () => undefined;
+    const started = new Promise<void>((res) => {
+      signal = res;
+    });
+    let first = true;
+    const slow: GithubApi = {
+      ...base,
+      matchingHeads: async (...a: Parameters<GithubApi["matchingHeads"]>) => {
+        const read = await base.matchingHeads(...a); // the tip as of NOW
+        if (first) {
+          first = false;
+          signal();
+          await hold; // the network is slow after the tip was read
+        }
+        return read;
+      },
+    };
+    const d = deps(f, { createApi: () => slow });
+    const one = handleShardQuery(d, msg(PAGE, SHA_A), sender());
+    await started;
+    f.heads = [{ name: "main", sha: SHA_B }]; // a push while the first read is in flight
+    expect(bytesOf(await handleShardQuery(d, msg(PAGE, SHA_B), sender()))).toEqual(bytes(2));
+    release();
+    expect(bytesOf(await one)).toEqual(bytes(1)); // answered for its own read of tip A and hint A, not for B
+    expect(base.calls).toBe(6);
+  });
+
+  it("an API refusal after a warm answer is a typed refusal, never an answer from the cached hint, and the cool-down spends nothing", async () => {
+    const r = rig();
+    expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1));
+    r.f.headsResult = { ok: false, reason: "rate-limited" };
+    r.advance(1);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "rate-limited" });
+    expect(r.d.api.calls).toBe(4);
+    expect(await r.ask(SHA_A)).toEqual({ ok: false, reason: "rate-limited" }); // cool-down: no call
+    expect(r.d.api.calls).toBe(4);
+    r.f.headsResult = undefined;
+    r.advance(5 * 60_000 + 1);
+    expect(bytesOf(await r.ask(SHA_A))).toEqual(bytes(1)); // facts memo expired: cold again
+    expect(r.d.api.calls).toBe(7);
+  });
+
+  it("a longer branch created at another tip refuses the old hint; a deleted branch is never answered", async () => {
+    await seed(keyOf({ sha: SHA_C }), { "x/src/x.ts": shardFor("x/src/x.ts", 3) });
+    const href = "https://github.com/o/r/blob/feature/x/src/x.ts";
+    const r = rig([{ name: "feature", sha: SHA_C }]);
+    const reply = await r.ask(SHA_C, href);
+    expect(reply).toMatchObject({ status: "indexed", sha: SHA_C, path: "x/src/x.ts" });
+    r.f.heads = [
+      { name: "feature", sha: SHA_C },
+      { name: "feature/x", sha: SHA_B },
+    ];
+    r.advance(1);
+    expect(await r.ask(SHA_C, href)).toEqual({ ok: false, reason: "stale" });
+    expect(r.d.api.calls).toBe(4);
+    r.f.heads = [];
+    r.advance(1);
+    expect(await r.ask(SHA_C, href)).toEqual({ ok: false, reason: "unavailable" });
+    expect(r.d.api.calls).toBe(5);
+  });
+
+  it("a rename at the same tip changes the split the reply reports; only the path comparison on the page can catch it", async () => {
+    await seed(keyOf({ sha: SHA_C }), { "x/src/x.ts": shardFor("x/src/x.ts", 3), [FILE]: shardFor(FILE, 4) });
+    const href = "https://github.com/o/r/blob/feature/x/src/x.ts";
+    const r = rig([{ name: "feature", sha: SHA_C }]);
+    expect(await r.ask(SHA_C, href)).toMatchObject({ status: "indexed", sha: SHA_C, path: "x/src/x.ts" });
+    r.f.heads = [
+      { name: "feature", sha: SHA_C },
+      { name: "feature/x", sha: SHA_C },
+    ];
+    r.advance(1);
+    expect(await r.ask(SHA_C, href)).toMatchObject({ status: "indexed", sha: SHA_C, path: FILE });
+    expect(r.d.api.calls).toBe(4);
   });
 });

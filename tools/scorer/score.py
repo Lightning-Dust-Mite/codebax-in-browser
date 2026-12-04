@@ -169,11 +169,35 @@ if __name__ == "__main__":
     ap.add_argument("--lang")
     ap.add_argument("--split", choices=sorted(SPLITS))
     ap.add_argument("--detail", action="store_true")
+    ap.add_argument("--report-json", help="write the v3 per-feature report (JSON) to this path")
+    ap.add_argument("--report-md", help="write the v3 per-feature report (Markdown table) to this path")
+    ap.add_argument("--engine-id")
+    ap.add_argument("--generated-at", help="timestamp to record (never read from the clock)")
+    ap.add_argument("--labels-artifact-id", help="corpus-labels artifact id, e.g. corpus-labels/1:<corpus_hash>")
+    ap.add_argument("--run-evidence-id", help="id of a real corpus run; without it the report says NOT_VERIFIED")
     a = ap.parse_args()
     fx = Path(a.fixtures)
     labels = json.loads((fx / "labels.json").read_text(encoding="utf-8"))
     results = json.loads(Path(a.results).read_text(encoding="utf-8"))
     r = score(fx, labels, results, a.split, a.lang)
+    if a.report_json or a.report_md:
+        import report
+
+        doc = report.build_report(
+            fx,
+            labels,
+            results,
+            generated_at=a.generated_at or "",
+            engine_id=a.engine_id or "",
+            labels_artifact_id=a.labels_artifact_id or "",
+            split=a.split,
+            lang=a.lang,
+            run_evidence_id=a.run_evidence_id,
+        )
+        if a.report_json:
+            Path(a.report_json).write_text(report.to_json(doc), encoding="utf-8")
+        if a.report_md:
+            Path(a.report_md).write_text(report.to_markdown(doc), encoding="utf-8")
     if not a.detail:
         r.pop("per_symbol")
     print(json.dumps(r, indent=1, ensure_ascii=False))

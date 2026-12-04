@@ -2,6 +2,11 @@
 // shard (one a careless resolver or handler would serve) and asserts the reply is the refusal, never `indexed`. Each refusal
 // group has a positive control: the same store answers `indexed` when only the guarded condition is benign, so the store is
 // known to be reachable. Where two guards overlap, the case says so and each guard is pinned alone ("guards pinned at their own layer"). No network: the repository API is a fake.
+//
+// Option A (CIB-25): every request carries the commit SHA the page displays (`observed`). Unless a test passes one explicitly, the
+// helpers send what a faithful page would show (the tip of the branch the URL names, or the SHA in the URL), so the refusal cases
+// stay about their own guard. The "route memo" group holds the tests that used to CHARACTERISE stale-commit windows (#169); they
+// now assert the fail-closed behaviour: a moved branch is `stale` for the old hint at once, and no tip is remembered.
 
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
@@ -13,7 +18,8 @@ import { type ApiFailure, type ApiResult, type GithubApi, type Head, pickLongest
 import { type BlobRoute, parseGithubUrl } from "../route";
 import { identifyCommit, type SnapshotKey } from "../snapshot";
 import { openShardStore } from "../store/shardStore";
-import { BRANCH_TTL_MS, createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
+import { createRefMemo } from "./refMemo";
+import { createRouteBound, DEFAULT_WINDOW_MS } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
 
 const SHA_A = "a".repeat(40);
@@ -76,6 +82,7 @@ function fakeApi(f: Fake): GithubApi {
     isCommit: async () => f.commit ?? { ok: true, value: false },
     matchingHeads: async (_o, _r, prefix) => f.headsResult ?? page(f.heads, prefix),
     matchingTags: async (_o, _r, prefix) => f.tagsResult ?? page(f.tags, prefix),
+    pin: () => undefined,
   };
 }
 
@@ -94,16 +101,34 @@ function deps(f: Fake, over: Partial<ShardQueryDeps> = {}): ShardQueryDeps {
     openStore: () => openShardStore({ factory }),
     runtimeId: ID,
     bound: createRouteBound(),
+    refMemo: createRefMemo(),
     ...over,
   };
 }
 
-const ask = (f: Fake, href: string, over: Partial<ShardQueryDeps> = {}) =>
-  handleShardQuery(deps(f, over), { kind: "shard", href }, sender(href));
+const SHA40 = /^[0-9a-f]{40}$/;
+
+/** What a faithful page shows: the URL's SHA, or the tip of the longest branch the URL names (A when there is none or it is malformed). */
+function hintFor(f: Fake, href: string): string {
+  const r = parseGithubUrl(href);
+  if (r === null) return SHA_A;
+  if (r.sha !== undefined) return r.sha;
+  const heads = f.heads ?? (f.headsResult?.ok === true ? f.headsResult.value.heads : []);
+  const sha = pickLongestBranch(r.refAndPath, heads)?.sha ?? SHA_A;
+  return SHA40.test(sha) ? sha : SHA_A;
+}
+
+const ask = (f: Fake, href: string, over: Partial<ShardQueryDeps> = {}, observed?: string) =>
+  handleShardQuery(deps(f, over), { kind: "shard", href, observed: observed ?? hintFor(f, href) }, sender(href));
 
 /** The shard bytes of an `indexed` reply, or a thrown description of what came back instead. */
-async function indexedBytes(f: Fake, href: string, over: Partial<ShardQueryDeps> = {}): Promise<number[]> {
-  const reply = await ask(f, href, over);
+async function indexedBytes(
+  f: Fake,
+  href: string,
+  over: Partial<ShardQueryDeps> = {},
+  observed?: string,
+): Promise<number[]> {
+  const reply = await ask(f, href, over, observed);
   const parsed = parseShardReply(reply);
   if (parsed === null || !parsed.ok || parsed.status !== "indexed") throw new Error(JSON.stringify(reply));
   return Array.from(decodeShardData(parsed) ?? []);
@@ -313,27 +338,40 @@ describe("look-alike ref spellings fail closed", () => {
   });
 });
 
-describe("the route memo never serves a commit past its window", () => {
-  // ONE createRouteBound and ONE fake clock across every request, like the real worker lifetime. The fake API is mutable and
-  // counts adapter creations (one per resolution), so a memo hit and a re-resolution are told apart by calls, not by guesswork.
+describe("a moved branch is refused for the old hint at once, and no tip is remembered", () => {
+  // ONE createRouteBound, ONE createRefMemo and ONE fake clock across every request, like the real worker lifetime. The fake API is
+  // mutable and counts every adapter call, so a re-read and a memo hit are told apart by calls, not by guesswork.
   function rig(slowTagsMs = 0) {
     let t = 1_000_000;
     const state: Fake = { heads: [{ name: "main", sha: SHA_A }] };
-    let resolutions = 0;
+    let calls = 0;
     const bound = createRouteBound({ now: () => t });
+    const refMemo = createRefMemo({ now: () => t });
     const over: Partial<ShardQueryDeps> = {
       bound,
+      refMemo,
       createApi: () => {
-        resolutions++;
         const inner = fakeApi(state);
-        // The branch tip is read by matchingHeads, BEFORE this call; the clock then moves while "the network is slow".
         return {
-          ...inner,
+          repoId: async (...a: Parameters<GithubApi["repoId"]>) => {
+            calls++;
+            return inner.repoId(...a);
+          },
+          isCommit: async (...a: Parameters<GithubApi["isCommit"]>) => {
+            calls++;
+            return inner.isCommit(...a);
+          },
+          matchingHeads: async (...a: Parameters<GithubApi["matchingHeads"]>) => {
+            calls++;
+            return inner.matchingHeads(...a); // the tip is read HERE, at the start of the resolution
+          },
           matchingTags: async (...a: Parameters<GithubApi["matchingTags"]>) => {
+            calls++;
             const res = await inner.matchingTags(...a);
-            t += slowTagsMs;
+            t += slowTagsMs; // the clock then moves while "the network is slow"
             return res;
           },
+          pin: inner.pin,
         };
       },
     };
@@ -342,133 +380,139 @@ describe("the route memo never serves a commit past its window", () => {
       advance: (ms: number) => {
         t += ms;
       },
-      resolutions: () => resolutions,
-      ask: (href: string) => ask(state, href, over),
-      bytes: (href: string) => indexedBytes(state, href, over),
+      calls: () => calls,
+      ask: (href: string, observed: string) => ask(state, href, over, observed),
+      bytes: (href: string, observed: string) => indexedBytes(state, href, over, observed),
     };
   }
 
-  // KNOWN RISK (documented in routeBound.ts:12-13): inside BRANCH_TTL_MS a moved branch is answered with its OLD tip. That is a
-  // PAST tip of the ref, and it is NOT what the page shows. It is not guaranteed to be a commit that still belongs to the
-  // branch: a force-push or a branch delete can leave it ORPHANED (unreachable from any branch), and a SHORTER branch's tip can
-  // be served for a URL that now names a LONGER branch (see the `feature/x` test below). The memo key is the raw ref-and-path
-  // (routeBound.ts:85) and a memoized branch outcome carries its branch name (:183-184), so nothing in the window notices.
-  // These tests characterise the windows exactly; they do not endorse them. Only the owner can accept or close them.
-  it("CHARACTERISES a stale-commit window: a push inside the 10 s branch memo is still answered with the previous tip", async () => {
+  // Flipped from the #169 KNOWN-RISK characterisation (a push inside the 10 s branch memo was answered with the PREVIOUS tip). The
+  // memo is gone: the old hint is refused (`stale`), the new hint is answered from a fresh read, and neither costs more than one call.
+  it("a push inside the former 10 s window: the old hint is stale, the new tip is answered at once", async () => {
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     const r = rig();
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // main = A, resolved and memoized at t0
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1)); // main = A
+    expect(r.calls()).toBe(3);
     r.state.heads = [{ name: "main", sha: SHA_C }]; // a push moves main to C (indexed)
-    r.advance(BRANCH_TTL_MS - 1);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // STALE: A, not C
-    expect(r.resolutions()).toBe(1);
+    r.advance(9_999);
+    expect(await r.ask(blob("main"), SHA_A)).toEqual({ ok: false, reason: "stale" }); // was: A answered
+    expect(r.calls()).toBe(4);
+    expect(await r.bytes(blob("main"), SHA_C)).toEqual(bytes(8)); // C, not A
+    expect(r.calls()).toBe(5);
   });
 
-  // KNOWN RISK, same family: the branch the URL names can CHANGE inside the window, not just its tip. `feature` is memoized as the
-  // branch for `feature/x/src/x.ts`; a longer branch `feature/x` is then created and the URL (on GitHub) names it, but the memo
-  // keeps binding the shorter `feature`, so the page's file `src/x.ts` of `feature/x` is answered as `x/src/x.ts` of `feature`.
-  it("CHARACTERISES a wrong-branch window: a longer branch created inside the memo is still answered from the shorter one", async () => {
+  // Flipped from the KNOWN-RISK wrong-branch window: the longer branch `feature/x` created inside the memo used to keep binding the
+  // shorter `feature`. The branch list is read fresh, so the longest split is re-derived on every request.
+  it("a longer branch created inside the former window is bound at once; the hint of the shorter branch is stale", async () => {
     await seed(keyOf({ sha: SHA_C }), { "x/src/x.ts": shardFor("x/src/x.ts", 3) });
     const r = rig();
     r.state.heads = [{ name: "feature", sha: SHA_C }];
     const href = blob("feature/x");
-    expect(await r.bytes(href)).toEqual(bytes(3, "x/src/x.ts")); // `feature` at C, path `x/src/x.ts`
+    expect(await r.bytes(href, SHA_C)).toEqual(bytes(3, "x/src/x.ts")); // `feature` at C, path `x/src/x.ts`
     r.state.heads = [
       { name: "feature", sha: SHA_C },
       { name: "feature/x", sha: SHA_B },
     ];
     r.advance(9_999);
-    expect(await r.bytes(href)).toEqual(bytes(3, "x/src/x.ts")); // STALE: should now be `feature/x` at B, path `src/x.ts`
-    expect(r.resolutions()).toBe(1);
-    r.advance(1);
-    expect(await r.bytes(href)).toEqual(bytes(2)); // rebound to the longer branch once the memo expires
+    expect(await r.ask(href, SHA_C)).toEqual({ ok: false, reason: "stale" }); // was: answered as `x/src/x.ts` of `feature`
+    expect(await r.bytes(href, SHA_B)).toEqual(bytes(2)); // `feature/x` at B, path `src/x.ts`, no waiting for a window
+    expect(r.calls()).toBe(5);
   });
 
-  // KNOWN RISK: the memo's age starts at COMPLETION of the resolution (routeBound.ts:178/:184 `at = done`), but the branch tip is
-  // read at the START (refResolver.ts:76, before the tag lookup). The real window is 10 s PLUS the resolution time.
-  it("CHARACTERISES a window longer than 10 s from the tip read: a slow resolution extends staleness by its own duration", async () => {
+  // Flipped from the KNOWN-RISK `at = done` window (memo age started when the resolution FINISHED). Nothing about the tip is
+  // remembered now, so a slow resolution cannot lengthen any staleness window.
+  it("a slow resolution does not extend a window: the tip read is never reused", async () => {
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     const r = rig(9_000); // the tag lookup takes 9 s after the tip was read
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // tip A read at t0, memoized at t0 + 9 s
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1));
     r.state.heads = [{ name: "main", sha: SHA_C }]; // pushed right after the tip read
     r.advance(9_999);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // STALE at 9 + 9.999 = 18.999 s after the tip was read
-    expect(r.resolutions()).toBe(1);
-    r.advance(1);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // only 19 s after the tip read
+    expect(await r.ask(blob("main"), SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(await r.bytes(blob("main"), SHA_C)).toEqual(bytes(8));
+    expect(r.calls()).toBe(5);
   });
 
-  it("pins the numeric windows: 10 s for a branch, 60 s for a commit SHA", async () => {
-    expect(BRANCH_TTL_MS).toBe(10_000);
+  it("pins the numeric windows: a SHA success lives 60 s, a branch tip lives 0 s", async () => {
     expect(DEFAULT_WINDOW_MS).toBe(60_000);
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     const r = rig();
     r.state.commit = { ok: true, value: true };
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
-    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1));
+    expect(await r.bytes(blob(SHA_B), SHA_B)).toEqual(bytes(2));
+    expect(r.calls()).toBe(7); // 3 for the branch, 4 for the SHA route
     r.state.heads = [{ name: "main", sha: SHA_C }];
     r.advance(9_999);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1)); // still memoized
-    r.advance(1);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // branch memo gone at 10 000 ms
+    expect(await r.ask(blob("main"), SHA_A)).toEqual({ ok: false, reason: "stale" }); // no branch memo
+    expect(await r.bytes(blob("main"), SHA_C)).toEqual(bytes(8));
+    expect(r.calls()).toBe(9);
     r.state.commit = { ok: true, value: false };
-    r.advance(49_999); // 59 999 ms since the SHA was memoized
-    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    r.advance(50_000); // 59 999 ms since the SHA was memoized
+    expect(await r.bytes(blob(SHA_B), SHA_B)).toEqual(bytes(2));
+    expect(r.calls()).toBe(9); // memoized, no calls
     r.advance(1);
-    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER); // SHA memo gone at 60 000 ms
+    expect(await r.ask(blob(SHA_B), SHA_B)).toEqual(NO_ANSWER); // SHA memo gone at 60 000 ms
+    expect(r.calls()).toBe(13);
   });
 
-  it("rebinds to the new tip exactly at the branch TTL, and the new resolution is itself memoized for 10 s", async () => {
+  it("a moved branch is never answered from the old hint, then rebinds to each new tip with one call", async () => {
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     const r = rig();
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1));
     r.state.heads = [{ name: "main", sha: SHA_C }];
-    r.advance(BRANCH_TTL_MS);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // C, never A, once the memo has expired
-    expect(r.resolutions()).toBe(2);
-    r.state.heads = [{ name: "main", sha: SHA_B }]; // moves again inside the new memo
-    r.advance(BRANCH_TTL_MS - 1);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(8)); // memo of C (second characterised window)
-    expect(r.resolutions()).toBe(2);
     r.advance(1);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(2)); // B
-    expect(r.resolutions()).toBe(3);
+    expect(await r.bytes(blob("main"), SHA_C)).toEqual(bytes(8)); // C, never A
+    r.state.heads = [{ name: "main", sha: SHA_B }]; // moves again
+    r.advance(1);
+    expect(await r.ask(blob("main"), SHA_C)).toEqual({ ok: false, reason: "stale" });
+    expect(await r.bytes(blob("main"), SHA_B)).toEqual(bytes(2));
+    expect(r.calls()).toBe(3 + 1 + 1 + 1);
   });
 
-  it("after the TTL a moved branch whose new commit is not indexed answers `unindexed`, never the old commit's shard", async () => {
+  it("a moved branch whose new commit is not indexed answers `unindexed` for its own hint and `stale` for the old one", async () => {
     const r = rig();
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1));
     r.state.heads = [{ name: "main", sha: "d".repeat(40) }];
-    r.advance(BRANCH_TTL_MS);
-    expect(await r.ask(blob("main"))).toEqual(UNINDEXED);
+    r.advance(1);
+    expect(await r.ask(blob("main"), SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(await r.ask(blob("main"), "d".repeat(40))).toEqual(UNINDEXED);
+    expect(r.calls()).toBe(5);
   });
 
-  it("memoizes the resolution, not the store: a shard indexed inside the window is served without re-resolving", async () => {
+  it("the store is read per request: a shard indexed after an `unindexed` answer is served next time, for 1 call", async () => {
     const r = rig();
     r.state.heads = [{ name: "main", sha: SHA_C }];
-    expect(await r.ask(blob("main"))).toEqual(UNINDEXED);
+    expect(await r.ask(blob("main"), SHA_C)).toEqual(UNINDEXED);
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     r.advance(1000);
-    expect(await r.bytes(blob("main"))).toEqual(bytes(8));
-    expect(r.resolutions()).toBe(1);
+    expect(await r.bytes(blob("main"), SHA_C)).toEqual(bytes(8));
+    expect(r.calls()).toBe(4);
   });
 
-  it("keeps a confirmed commit SHA for the 60 s window, no longer, and a branch memo never lends its commit to a SHA URL", async () => {
+  it("keeps a confirmed commit SHA for the 60 s window, no longer, and a branch read never lends its commit to a SHA URL", async () => {
     const r = rig();
     r.state.commit = { ok: true, value: true };
-    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2));
+    expect(await r.bytes(blob(SHA_B), SHA_B)).toEqual(bytes(2));
     r.state.commit = { ok: true, value: false }; // the repository now disowns it (e.g. garbage collected)
     r.advance(DEFAULT_WINDOW_MS - 1);
-    expect(await r.bytes(blob(SHA_B))).toEqual(bytes(2)); // memoized: the SHA is immutable, one window is accepted
-    expect(r.resolutions()).toBe(1);
+    expect(await r.bytes(blob(SHA_B), SHA_B)).toEqual(bytes(2)); // memoized: the SHA is immutable, one window is accepted
+    expect(r.calls()).toBe(4);
     r.advance(1);
-    expect(await r.ask(blob(SHA_B))).toEqual(NO_ANSWER); // re-resolved at the window end: now refused
-    expect(r.resolutions()).toBe(2);
-    // a memoized `main` (tip A) is not lent to a FRESH SHA URL (C), which answers from its own commit
+    expect(await r.ask(blob(SHA_B), SHA_B)).toEqual(NO_ANSWER); // re-resolved at the window end: now refused
+    expect(r.calls()).toBe(8);
+    // a read of `main` (tip A) is not lent to a FRESH SHA URL (C), which answers from its own commit
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 9) });
-    expect(await r.bytes(blob("main"))).toEqual(bytes(1));
+    expect(await r.bytes(blob("main"), SHA_A)).toEqual(bytes(1));
+    expect(r.calls()).toBe(11);
     r.state.commit = { ok: true, value: true };
-    expect(await r.bytes(blob(SHA_C))).toEqual(bytes(9));
+    expect(await r.bytes(blob(SHA_C), SHA_C)).toEqual(bytes(9));
+    expect(r.calls()).toBe(15);
+  });
+
+  it("a SHA URL is never answered for a hint that is another commit, even one that is indexed, and costs no call", async () => {
+    const r = rig();
+    r.state.commit = { ok: true, value: true };
+    expect(await r.ask(blob(SHA_B), SHA_A)).toEqual({ ok: false, reason: "stale" });
+    expect(r.calls()).toBe(0);
   });
 });
 
@@ -499,5 +543,7 @@ describe("identity fields isolate the store", () => {
     expect(await ask({ heads: moved }, blob("main"))).toEqual(UNINDEXED);
     await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
     expect(await indexedBytes({ heads: moved }, blob("main"))).toEqual(bytes(8));
+    // a page that still shows the commit the branch was indexed at is refused, not answered with A's shard
+    expect(await ask({ heads: moved }, blob("main"), {}, SHA_A)).toEqual({ ok: false, reason: "stale" });
   });
 });

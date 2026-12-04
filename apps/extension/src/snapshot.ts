@@ -3,8 +3,9 @@
 // from a shard whose key equals the key the page resolves to. Pure and dependency-free.
 //
 // The commit comes ONLY from the page URL path (checked against the repository by the service worker) or from the service
-// worker's own resolution of a branch name. No function here accepts a SHA read from page DOM text, so a spoofed DOM SHA has
-// no way in: callers hand over the parsed route and the service worker's verdict, nothing else.
+// worker's own resolution of a branch name. No function here accepts a page-observed SHA: the hint the page sends is compared by the
+// caller with the commit this module returns and can only make it refuse (CIB-25), so a spoofed DOM SHA cannot select a commit:
+// callers hand over the parsed route and the service worker's verdict, nothing else.
 
 import type { BlobRoute } from "./route";
 

@@ -1,0 +1,111 @@
+{
+  "comment": "Licences a human has accepted for dependencies. An unlisted, missing or unparseable licence FAILS tools/quality-gates/licences.mjs; nothing is added automatically. Every entry needs a rationale; an entry no package uses fails the tests. The permissive licence entries are acceptable in principle per the founder (2026-12-04, subject to normal compliance checks). MPL-2.0 is allowed ONLY through the exact name@version package exceptions below (lightningcss 1.33.0 and its 11 platform packages), each with scope build-time-only, which the gate enforces against the lockfile's production dependency closure.",
+  "licences": [
+    {
+      "id": "MIT",
+      "rationale": "Permissive; compatible with Apache-2.0 distribution; attribution only."
+    },
+    {
+      "id": "ISC",
+      "rationale": "Permissive, functionally equivalent to MIT."
+    },
+    {
+      "id": "Apache-2.0",
+      "rationale": "Same licence as this repository; includes a patent grant."
+    },
+    {
+      "id": "BSD-2-Clause",
+      "rationale": "Permissive; attribution only."
+    },
+    {
+      "id": "BSD-3-Clause",
+      "rationale": "Permissive; attribution plus a no-endorsement clause."
+    }
+  ],
+  "packages": [
+    {
+      "name": "lightningcss",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-android-arm64",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-darwin-arm64",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-darwin-x64",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-freebsd-x64",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-linux-arm-gnueabihf",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-linux-arm64-gnu",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-linux-arm64-musl",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-linux-x64-gnu",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-linux-x64-musl",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-win32-arm64-msvc",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    },
+    {
+      "name": "lightningcss-win32-x64-msvc",
+      "version": "1.33.0",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), build-time toolchain only: vite -> lightningcss, devDependency path from wxt/vite/vitest; not in the production dependency closure and not in the distributed extension artifacts (evidence in docs/engineering/QUALITY-GATES.md). Founder conditional approval 2026-12-04 via coordinating session; not owner-merge approval. Exact name and version only; MPL-2.0 is NOT approved globally or for any runtime dependency."
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
+import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
 import { handleMessage } from "../src/swHandler";
@@ -23,6 +24,7 @@ export default defineBackground(() => {
   });
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
+  const refMemo = createRefMemo();
   browser.tabs?.onRemoved?.addListener((tabId: number) => bound.forgetTab(tabId));
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
@@ -35,6 +37,7 @@ export default defineBackground(() => {
           openStore: () => openShardStore(),
           runtimeId: browser.runtime.id,
           bound,
+          refMemo,
           pythonEnabled: PYTHON_ANALYSIS_ENABLED,
         },
         message,
