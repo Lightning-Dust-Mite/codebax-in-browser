@@ -80,7 +80,7 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
     // is never answered for a commit the page no longer shows. A hint that is now absent or inconsistent is a key of its own.
     const hint = readHint(href);
     const full = `${key}\n${hint?.sha}\n${hint?.path}`;
-    if (held === null || held.key !== full) held = { key: full, result: ask(href, hint) };
+    if (held?.key !== full) held = { key: full, result: ask(href, hint) };
     return held;
   }
 
