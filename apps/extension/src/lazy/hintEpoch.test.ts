@@ -19,7 +19,7 @@ function page() {
   return {
     root,
     show(sha: string, path: string, name = "main") {
-      text = JSON.stringify({ payload: { path, refInfo: { currentOid: sha, name } } });
+      text = JSON.stringify({ payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name } } } });
     },
   };
 }
