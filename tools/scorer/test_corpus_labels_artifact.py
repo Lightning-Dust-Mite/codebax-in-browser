@@ -40,7 +40,14 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(list(d["symbols"][0]["labels"]), sorted(d["symbols"][0]["labels"]))
 
     def test_optional_audit_fields_are_carried_when_present(self) -> None:
-        d = doc([record(rationale_first_pass="why", resolved_by_third_pass={"m.py:6:0": {"first": "optional", "second": "target", "third": "target"}})])
+        d = doc(
+            [
+                record(
+                    rationale_first_pass="why",
+                    resolved_by_third_pass={"m.py:6:0": {"first": "optional", "second": "target", "third": "target"}},
+                )
+            ]
+        )
         self.assertEqual(d["symbols"][0]["rationale_first_pass"], "why")
         self.assertIn("resolved_by_third_pass", d["symbols"][0])
         self.assertNotIn("category", d["symbols"][0])
@@ -133,11 +140,16 @@ class ValidateTest(unittest.TestCase):
         got = self.broken(lambda d: d["symbols"][0]["provenance"].update(method="analyzer"))
         self.assertTrue(any("provenance method" in p for p in got), got)
 
-    def test_symbols_must_be_sorted_and_unique(self) -> None:
+    def test_symbols_must_be_unique(self) -> None:
         def mutate(d: dict[str, Any]) -> None:
             d["symbols"].append({**copy.deepcopy(d["symbols"][0]), "packet_id": "p1"})
 
         self.assertTrue(any("unique" in p for p in self.broken(mutate)))
+
+    def test_symbols_must_be_sorted(self) -> None:
+        d = doc([record("p1"), record("p2")])
+        d["symbols"].reverse()
+        self.assertIn("symbols must be sorted by packet_id", art.problems(rehash(d)))
 
     def test_repos_index_must_match_symbols(self) -> None:
         self.assertTrue(any("repos" in p for p in self.broken(lambda d: d["repos"].update({"x/y": SHA_A}))))
@@ -147,6 +159,86 @@ class ValidateTest(unittest.TestCase):
         d["format"] = "corpus-labels/0"
         with self.assertRaisesRegex(ValueError, "format must be"):
             art.validate(d)
+
+
+class StrictnessTest(unittest.TestCase):
+    """Each check below fails if the corresponding validator rule is removed: documents are built, mutated, then re-hashed."""
+
+    def with_audit(self) -> dict[str, Any]:
+        r = record(
+            undecidable=["m.py:7:11", "m.py:6:0"],
+            def_alternatives=["m.py:2:11"],
+            rationale_first_pass="why",
+            resolved_by_third_pass={"m.py:6:0": {"first": "optional", "second": "target", "third": "target"}},
+            category="plain function and method call",
+            adjudicators=["a1", "a2"],
+        )
+        return doc([r])
+
+    def bad(self, mutate: Any, needle: str) -> None:
+        d = self.with_audit()
+        self.assertEqual(art.problems(d), [])
+        mutate(d)
+        got = art.problems(rehash(d))
+        self.assertTrue(any(needle in p for p in got), got)
+
+    def test_unknown_keys_everywhere(self) -> None:
+        self.bad(lambda d: d.update(extra=1), "unknown document keys")
+        self.bad(lambda d: d["symbols"][0].update(extra=1), "unknown keys")
+        self.bad(lambda d: d["symbols"][0]["def"].update(extra=1), "def needs exactly")
+        self.bad(lambda d: d["symbols"][0]["provenance"].update(extra=1), "provenance needs exactly")
+
+    def test_def_field_types(self) -> None:
+        for key, value in (("line", True), ("line", 1.5), ("line", "x"), ("line", 0), ("col_cp", False), ("col_cp", 2.0), ("col_cp", -1)):
+            self.bad(lambda d, k=key, v=value: d["symbols"][0]["def"].update({k: v}), f"def.{key}")
+        self.bad(lambda d: d["symbols"][0]["def"].update(file=3), "def.file")
+        self.bad(lambda d: d["symbols"][0]["def"].update(token=""), "def.token")
+
+    def test_audit_fields_are_checked(self) -> None:
+        self.bad(lambda d: d["symbols"][0].update(rationale_first_pass=5), "rationale_first_pass must be a string")
+        self.bad(
+            lambda d: d["symbols"][0].update(resolved_by_third_pass={"zz:1:1": {"first": "target", "second": "target", "third": "target"}}),
+            "not a labelled",
+        )
+        self.bad(lambda d: d["symbols"][0].update(resolved_by_third_pass={"m.py:6:0": 1.5}), "needs first, second, third")
+        self.bad(lambda d: d["symbols"][0]["resolved_by_third_pass"]["m.py:6:0"].update(third="optional"), "differs from the final label")
+        self.bad(lambda d: d["symbols"][0].update(category=""), "category must be")
+        self.bad(lambda d: d["symbols"][0].update(adjudicators=[]), "adjudicators must be")
+        self.bad(lambda d: d["symbols"][0].update(adjudicators=[1]), "adjudicators must be")
+
+    def test_undecidable_conflicts_are_checked(self) -> None:
+        self.bad(lambda d: d["symbols"][0].update(undecidable_conflicts={"zz:1:1": "target"}), "not a labelled site")
+        self.bad(lambda d: d["symbols"][0].update(undecidable_conflicts={"m.py:6:0": "not_target"}), "final label")
+        self.bad(lambda d: d["symbols"][0].update(undecidable_conflicts={"m.py:7:11": "optional"}), "must not be optional")
+        self.bad(lambda d: d["symbols"][0].update(undecidable_conflicts={}), "non-empty object")
+        self.bad(lambda d: d["symbols"][0].update(undecidable_conflicts={"m.py:6:0": "bogus"}), "final label")
+
+    def test_def_alternatives_conflicts_are_checked(self) -> None:
+        self.bad(lambda d: d["symbols"][0].update(def_alternatives_conflicts={"m.py:6:0": "optional"}), "final label")
+        self.bad(lambda d: d["symbols"][0].update(def_alternatives_conflicts={"m.py:2:11": "not_target"}), "must not be not_target")
+
+    def test_language_labels_passes_and_constructors(self) -> None:
+        self.bad(lambda d: d.update(language="Go"), "language must be")
+        self.bad(lambda d: d["symbols"][0].update(labels={}), "labels must be a non-empty object")
+        for passes in (0, 4, True):
+            self.bad(lambda d, n=passes: d["symbols"][0]["provenance"].update(passes=n), "passes")
+        self.bad(lambda d: d["symbols"][0].update(constructor_sites=["m.py:9:9"]), "constructor_sites entry")
+        self.bad(lambda d: d["symbols"][0].update(constructor_sites=["m.py:6:0", "m.py:5:0"]), "constructor_sites must be sorted")
+        self.bad(lambda d: d["symbols"][0].update(constructor_sites="m.py:5:0"), "constructor_sites must be a list")
+
+    def test_build_raises_value_error_not_key_error(self) -> None:
+        incomplete = record()
+        del incomplete["def"]["col_cp"]
+        with self.assertRaisesRegex(ValueError, "def needs"):
+            doc([incomplete])
+        missing = record()
+        del missing["labels"]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            doc([missing])
+
+    def test_build_rejects_an_undecidable_site_that_is_not_labelled(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not labelled"):
+            doc([record(undecidable=["m.py:7:11", "zz.py:1:1"])])
 
 
 class CorpusTest(unittest.TestCase):
