@@ -152,8 +152,10 @@ def to_markdown(report: Mapping[str, Any]) -> str:
             f"| {_pct(m['ref_recall'])} | {m['def_abstained']} | {m['symbols_unanswered']} | {m['optional_sites']} "
             f"| {m['alias_sites']} | {m['constructor_sites']} |"
         )
-    g = report["overall"]["gates"]
-    lines += ["", f"Gate floors (def>=99%, ref prec>=99%, ref recall>=95%) on these numbers: {g} [{report['verification']}]"]
+    gates = report["overall"]["gates"]
+    lines += ["", f"Gate floors on the overall numbers [{report['verification']}]:", "", "| gate | floor | status |", "|---|---|---|"]
+    for name, floor in report["gate_thresholds"].items():
+        lines.append(f"| {name} | >= {floor * 100:.0f}% | {gates[name]} |")
     return "\n".join(lines) + "\n"
 
 
