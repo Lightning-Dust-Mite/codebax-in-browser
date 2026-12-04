@@ -196,4 +196,63 @@ describe("requestShard", () => {
     expect(await ask(p, "https://evil.example/o/r/blob/main/a.py")).toEqual({ status: "unavailable" });
     expect(p.sendMessage).not.toHaveBeenCalled();
   });
+
+  it("sends observed only when the page gave a hint; without one no reply is ever accepted", async () => {
+    const bytes = encodeShard(sampleShard());
+    const p = port(() => indexedReply(bytes));
+    expect(await ask(p, HREF, null)).toEqual({ status: "unavailable" });
+    expect(p.sendMessage).toHaveBeenCalledWith({ kind: "shard", href: HREF });
+    // even an indexed or unindexed reply is not used when there was no hint to bind it to
+    expect(
+      await ask(
+        port(() => ({ ok: true, status: "unindexed" })),
+        HREF,
+        null,
+      ),
+    ).toEqual({ status: "unavailable" });
+  });
+
+  it("a reply for another commit than the page displays is unavailable (forged or stale hint, wrong sha)", async () => {
+    const bytes = encodeShard(sampleShard());
+    const other = "f".repeat(40);
+    // the worker answered for another commit than the hint
+    expect(
+      await ask(
+        port(() => indexedReply(bytes, "a.py", bytes.length, other)),
+        HREF,
+      ),
+    ).toEqual({
+      status: "unavailable",
+    });
+    // a hint equal to a stale cached commit gets no answer for the tip either
+    expect(
+      await ask(
+        port(() => indexedReply(bytes)),
+        HREF,
+        { sha: other, path: "a.py" },
+      ),
+    ).toEqual({ status: "unavailable" });
+  });
+
+  it("a branch reply path must equal the displayed path exactly, not be a suffix of it (same-tip rename)", async () => {
+    // page: branch `feature` + path `x/src/a.py`; the branch was renamed to `feature/x`, so the worker splits it as `src/a.py`
+    const href = "https://github.com/o/r/blob/feature/x/src/a.py";
+    const bytes = encodeShard(sampleShard("src/a.py"));
+    expect(
+      await ask(
+        port(() => indexedReply(bytes, "src/a.py")),
+        href,
+        { sha: REPLY_SHA, path: "x/src/a.py" },
+      ),
+    ).toEqual({ status: "unavailable" });
+    // and the other way: a reply path longer than the displayed one
+    const longer = encodeShard(sampleShard("x/src/a.py"));
+    expect(
+      await ask(
+        port(() => indexedReply(longer, "x/src/a.py")),
+        href,
+        { sha: REPLY_SHA, path: "src/a.py" },
+      ),
+    ).toEqual({ status: "unavailable" });
+  });
 });
