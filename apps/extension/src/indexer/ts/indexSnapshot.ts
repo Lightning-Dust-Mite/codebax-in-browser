@@ -15,6 +15,7 @@
 
 import ts from "typescript";
 import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
+import { encodeHoverShard, MAX_HOVER_STRING_BYTES } from "../../hoverShard";
 import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
 import { type ProjectPlan, planProjects } from "./projects";
 
@@ -29,6 +30,12 @@ export type IndexOptions = {
   cancel?: CancellationToken;
   /** Lib files for files no config owns; defaults to ES2022 + DOM. */
   inferredLib?: readonly string[];
+  /**
+   * Also write hover shards (CBXH, ADR-0012): per referencing file, the declaration header of every occurrence whose target has
+   * source text, as plain strings cut from the AST (no checker-rendered types). Off by default; the CBXS output is byte-identical
+   * either way. Absent from the outcome unless set.
+   */
+  hover?: boolean;
 };
 
 export type FileSkip =
@@ -61,17 +68,40 @@ export type IndexCoverage = {
   limits: { configsDropped: number; programsDropped: number; programsFailed: number; aborted: boolean };
   missingLibs: string[];
   cancelled: boolean;
+  /** Present only when `IndexOptions.hover` was set. */
+  hover?: {
+    /** Occurrences given a hover entry. */
+    entries: number;
+    /** Answered or external occurrences whose declaration has no header text (abstentions are in `occurrences.abstained`). */
+    withoutHeader: number;
+    /** Entries whose header was cut to the 512 B bound. */
+    truncated: number;
+    shards: number;
+    /** Hover shards the codec refused (for example over its size bound): that file has no hover. */
+    shardsDropped: number;
+  };
 };
 
 export type IndexOutcome =
-  | { status: "complete"; shards: Map<string, Uint8Array>; coverage: IndexCoverage }
+  | {
+      status: "complete";
+      shards: Map<string, Uint8Array>;
+      hoverShards?: Map<string, Uint8Array>;
+      coverage: IndexCoverage;
+    }
   | { status: "cancelled"; coverage: IndexCoverage }
   /** The job hit a bound or an unexpected exception (`coverage.limits`, a `pattern-limit` config): `shards` holds what was built. Never publish as complete. */
-  | { status: "partial"; shards: Map<string, Uint8Array>; coverage: IndexCoverage };
+  | {
+      status: "partial";
+      shards: Map<string, Uint8Array>;
+      hoverShards?: Map<string, Uint8Array>;
+      coverage: IndexCoverage;
+    };
 
+type Header = { text: string; truncated: boolean } | null;
 type Target =
-  | { kind: "definition"; file: string; line: number; col: number; multi: boolean }
-  | { kind: "external" }
+  | { kind: "definition"; file: string; line: number; col: number; multi: boolean; header: Header }
+  | { kind: "external"; header: Header }
   | { kind: "abstain"; reason: AbstainReason };
 
 const lineStartsCache = new WeakMap<ts.SourceFile, number[]>();
@@ -114,7 +144,63 @@ function pickDeclaration(symbol: ts.Symbol, decls: readonly ts.Declaration[]): t
   return decls[0] as ts.Declaration;
 }
 
-function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.PrivateIdentifier): Target {
+const headerCache = new WeakMap<ts.Declaration, Header>();
+
+/** Whitespace-collapsed, well-formed `text` of at most MAX_HOVER_STRING_BYTES UTF-8 bytes, cut on a code-point boundary with "…". */
+function clampHeader(raw: string): Header {
+  const text = raw.replace(/\s+/g, " ").trim().toWellFormed();
+  if (text === "") return null;
+  if (encoder.encode(text).length <= MAX_HOVER_STRING_BYTES) return { text, truncated: false };
+  let out = "";
+  let bytes = 0;
+  for (const ch of text) {
+    const n = encoder.encode(ch).length;
+    if (bytes + n > MAX_HOVER_STRING_BYTES - 3) break; // "…" is 3 bytes
+    out += ch;
+    bytes += n;
+  }
+  return { text: `${out}…`, truncated: true };
+}
+
+/** The declaration's header cut from the source: no body, no initializer, no checker output. null when it has no usable text. */
+function headerOf(decl: ts.Declaration): Header {
+  if (headerCache.has(decl)) return headerCache.get(decl) as Header;
+  const sf = decl.getSourceFile();
+  const start = decl.getStart(sf);
+  let end: number | undefined;
+  let prefix = "";
+  if (ts.isFunctionLike(decl)) {
+    end = (decl as ts.FunctionLikeDeclaration).body?.getStart(sf) ?? decl.end;
+  } else if (ts.isClassLike(decl) || ts.isInterfaceDeclaration(decl) || ts.isEnumDeclaration(decl)) {
+    end =
+      decl
+        .getChildren(sf)
+        .find((c) => c.kind === ts.SyntaxKind.OpenBraceToken)
+        ?.getStart(sf) ?? decl.end;
+  } else if (ts.isModuleDeclaration(decl)) {
+    end = decl.body?.getStart(sf) ?? decl.end;
+  } else if (ts.isTypeAliasDeclaration(decl) || ts.isTypeParameterDeclaration(decl)) {
+    end = decl.end;
+  } else if (
+    ts.isVariableDeclaration(decl) ||
+    ts.isParameter(decl) ||
+    ts.isPropertySignature(decl) ||
+    ts.isPropertyDeclaration(decl)
+  ) {
+    end = (decl.type ?? decl.name).end;
+    if (ts.isVariableDeclaration(decl) && ts.isVariableDeclarationList(decl.parent)) {
+      const f = decl.parent.flags;
+      prefix = f & ts.NodeFlags.Const ? "const " : f & ts.NodeFlags.Let ? "let " : "var ";
+    }
+  } else {
+    end = ts.getNameOfDeclaration(decl)?.end; // enum member, property assignment, binding element, ...
+  }
+  const header = end === undefined || end <= start ? null : clampHeader(prefix + sf.text.slice(start, end));
+  headerCache.set(decl, header);
+  return header;
+}
+
+function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.PrivateIdentifier, hover: boolean): Target {
   let symbol: ts.Symbol | undefined;
   const parent = id.parent;
   if (parent !== undefined && ts.isShorthandPropertyAssignment(parent) && parent.name === id)
@@ -131,10 +217,11 @@ function resolveIdentifier(checker: ts.TypeChecker, id: ts.Identifier | ts.Priva
   if (decls === undefined || decls.length === 0) return { kind: "abstain", reason: "no-declaration" };
   const decl = pickDeclaration(symbol, decls);
   const sf = decl.getSourceFile();
-  if (isLibFile(sf)) return { kind: "external" };
+  const header = hover ? headerOf(decl) : null;
+  if (isLibFile(sf)) return { kind: "external", header };
   const name = ts.getNameOfDeclaration(decl) ?? decl;
   const { line, col } = lineCol(sf, name.getStart(sf));
-  return { kind: "definition", file: sf.fileName.slice(1), line, col, multi: decls.length > 1 };
+  return { kind: "definition", file: sf.fileName.slice(1), line, col, multi: decls.length > 1, header };
 }
 
 function specifierKind(spec: string, options: ts.CompilerOptions): "package" | "relative" | "paths" {
@@ -174,6 +261,7 @@ type Counters = {
   abstained: Partial<Record<AbstainReason, number>>;
   multi: number;
   unresolved: { package: number; relative: number; paths: number };
+  hover: { entries: number; withoutHeader: number; truncated: number; shards: number; shardsDropped: number };
 };
 
 function indexFile(
@@ -182,6 +270,7 @@ function indexFile(
   key: string,
   options: ts.CompilerOptions,
   c: Counters,
+  hover: Map<string, Uint8Array> | null,
 ): Uint8Array | null {
   const paths: string[] = [key];
   const pathIndex = new Map<string, number>([[key, 0]]);
@@ -189,6 +278,11 @@ function indexFile(
   const occ: number[] = [];
   const targets: number[] = [];
   const flags: number[] = [];
+  const hoverEntries: number[] = [];
+  const hoverStrings: string[] = [];
+  const hoverIndex = new Map<string, number>();
+  let hoverTruncated = 0;
+  let hoverMissing = 0;
   let prevLine = 0;
   let prevEnd = 0;
   let total = 0;
@@ -217,7 +311,7 @@ function indexFile(
       const { line, col } = lineCol(sf, start);
       const end = col + (node.end - start);
       if (line > prevLine || col >= prevEnd) {
-        let target = resolveIdentifier(checker, node);
+        let target = resolveIdentifier(checker, node, hover !== null);
         let index = 0;
         if (target.kind === "definition") {
           const idx = tableIndex(target.file);
@@ -225,6 +319,20 @@ function indexFile(
           else index = idx;
         }
         total++;
+        if (hover !== null && (target.kind === "definition" || target.kind === "external")) {
+          const h = target.header;
+          if (h === null) hoverMissing++;
+          else {
+            let k = hoverIndex.get(h.text);
+            if (k === undefined) {
+              k = hoverStrings.length;
+              hoverStrings.push(h.text);
+              hoverIndex.set(h.text, k);
+            }
+            hoverEntries.push(line, col, k);
+            if (h.truncated) hoverTruncated++;
+          }
+        }
         occ.push(line, col, end);
         if (target.kind === "definition") {
           answered++;
@@ -267,6 +375,26 @@ function indexFile(
     c.skipped["shard-invalid"] = (c.skipped["shard-invalid"] ?? 0) + 1;
     return null;
   }
+  if (hover !== null && hoverEntries.length > 0) {
+    const parts = hoverStrings.map((t) => encoder.encode(t));
+    const offsets = new Uint32Array(parts.length + 1);
+    parts.forEach((b, i) => {
+      offsets[i + 1] = (offsets[i] as number) + b.length;
+    });
+    const strings = new Uint8Array(offsets[parts.length] as number);
+    parts.forEach((b, i) => {
+      strings.set(b, offsets[i] as number);
+    });
+    try {
+      hover.set(key, encodeHoverShard({ path: key, entries: Uint32Array.from(hoverEntries), offsets, strings }));
+      c.hover.shards++;
+      c.hover.entries += hoverEntries.length / 3;
+      c.hover.truncated += hoverTruncated;
+    } catch {
+      c.hover.shardsDropped++;
+    }
+  }
+  c.hover.withoutHeader += hoverMissing;
   c.indexed++;
   c.total += total;
   c.answered += answered;
@@ -302,8 +430,10 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     abstained: {},
     multi: 0,
     unresolved: { package: 0, relative: 0, paths: 0 },
+    hover: { entries: 0, withoutHeader: 0, truncated: 0, shards: 0, shardsDropped: 0 },
   };
   const shards = new Map<string, Uint8Array>();
+  const hoverShards = options.hover === true ? new Map<string, Uint8Array>() : null;
   const ownedBy = new Map<string, string[]>();
   let programsDropped = 0;
   let programsFailed = 0;
@@ -365,7 +495,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
         }
         let bytes: Uint8Array | null;
         try {
-          bytes = indexFile(checker, sf, key, g.options, c);
+          bytes = indexFile(checker, sf, key, g.options, c, hoverShards);
         } catch {
           skip("checker-error");
           continue;
@@ -401,10 +531,16 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed, aborted },
     missingLibs: vfs.missingLibs(),
     cancelled,
+    ...(hoverShards === null ? {} : { hover: c.hover }),
   };
   if (cancelled) return { status: "cancelled", coverage };
   const l = coverage.limits;
   const refused = coverage.configs.some((x) => x.partial); // any partial config: a publisher must not treat the index as complete
   const incomplete = aborted || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
-  return { status: incomplete ? "partial" : "complete", shards, coverage };
+  return {
+    status: incomplete ? "partial" : "complete",
+    shards,
+    ...(hoverShards === null ? {} : { hoverShards }),
+    coverage,
+  };
 }
