@@ -1,0 +1,139 @@
+# ADR-0013: Displayed-snapshot identity: page-observed SHA validation (CIB-25; status: PROPOSED; nothing here is implemented; every behaviour below is NOT_VERIFIED until the later PRs and the real-Chrome run)
+
+Status: PROPOSED
+
+Founder decision 2026-12-04: Option A approved (record: `docs/discovery/FOUNDER-DECISIONS-2026-12-04.md` D7). Wrong-commit navigation stays strictly release-blocking; there is no waiver. The design below is the approved design plan (CIB-25, 2026-12-04); the code lands in later PRs (section 12).
+
+## 1. Context
+
+The service worker answers a shard request for the commit it resolves from the URL (a SHA URL) or from a branch name (a ref read). The review of PR #169 found that the answer can belong to a different commit than the one the user is looking at. Findings, with the code as of that review:
+
+- **P1. Memo timestamp is set at completion.** `routeBound.ts:178,184` sets the memo `at` when the read finishes (`done`), not when it started, so a branch tip is served for longer than the intended window after a slow read.
+- **P2. Resolution time versus render time.** `shardQuery.ts:58-62` resolves the tip when the request arrives; the page may have been rendered earlier, at an older commit. Nothing ties the answer to the commit on screen.
+- **P3. Branch/path split.** The branch name and the file path are one string (`refAndPath`) and are split using the raw ref list. A longer branch created later, a force push, a delete, a rename (`feature` to `feature/x` at the same tip) or a tag `<branch>/<dir>` created in-window changes the split and so the displayed path.
+- **P4. SHA URL shadowed by a SHA-named branch.** GitHub renders the branch when a branch has a 40-hex name; the SHA URL then does not show the SHA commit.
+- **P5. HTTP cache.** `api.github.com` sends `cache-control: public, max-age=60` on `git/ref` and `git/matching-refs` (measured 2026-12-04). `githubApi.ts:42` fetches with the default cache mode, so the browser can serve a tip up to 60 s old even with no memo. This is a bug on main today and also affects `defShard` (`swHandler.ts:84`).
+- **N7.** A fixed `BRANCH_TTL_MS` (10 s) makes tests depend on a clock constant and permits a stale answer inside the window.
+
+Related measured facts: a conditional request answered with 304 did not save rate budget (remaining still dropped; one sample); `ShardReply` carries no SHA today (`messages.ts:72`); `X-RateLimit-Remaining` and `X-RateLimit-Reset` are readable cross-origin; `handleShardQuery` and `createRouteBound` are not wired in production yet (tests only; the content client is draft PR #153).
+
+## 2. Identity model
+
+- **H**: the commit SHA the page claims to display. Read from the page DOM; UNTRUSTED.
+- **T**: the branch tip, from the GitHub API pinned to `/repositories/<id>`. Trusted.
+- **X**: the commit SHA in the shard store key. Trusted.
+
+H equal to a memoized tip is not proof: both can be stale together after a soft navigation. A fresh tip alone is not proof: a page loaded before a push still shows the older commit. Only H equal to a fresh T binds the answer to the displayed commit.
+
+## 3. Decision
+
+**H can only make the service worker refuse. It never selects the commit.** The worker returns `indexed` only when all of these hold:
+
+1. Branch URL: H === T, where T comes from a ref read that STARTED AFTER this request arrived. A memoized or HTTP-cached tip never counts.
+2. SHA URL: H === route.sha. No API call.
+3. Store key: the key commit X equals H and T (branch) or H and route.sha (SHA URL), with the same repoId, analyzer and schema. The store key is unchanged (ADR-0007).
+
+Consequences:
+
+- A missing hint gives `identity-unverifiable` for EVERY route type, checked before the bound or budget, with 0 API calls. A malformed hint is a parse failure (`bad-href`), never silently treated as no hint.
+- H != T gives `stale`. The worker does NOT answer for H after checking that H is a commit: that would let the hint select the commit.
+- The tip is never memoized. `BRANCH_TTL_MS` is deleted. Only `{repoId, tag names}` is memoized for one window, with the timestamp taken when the read STARTS.
+- Ref reads (repoId and matching-refs) use `cache: "no-store"`. `git/commits/<sha>` keeps the default mode (immutable).
+- Reply and acceptance are exact (section 5).
+
+DEFAULT (OPEN founder item 1, section 10): navigation on a stale branch page (H != T) is refused with `stale`; the user reloads.
+
+## 4. Message schema delta (`messages.ts`)
+
+- Request `ShardRequest = { kind: "shard"; href: string; observed?: string }`. Exact key set `{kind, href}` or `{kind, href, observed}`. `observed` must match `/^[0-9a-f]{40}$/` exactly (no case fold, no trim). Anything else (number, null, empty string, 39 or 41 characters, uppercase, an extra key) makes the parse return null and the worker answers `bad-href`, before the sender check and before any API call. Size bounded by `MAX_HREF` (2048) plus 40.
+- `parseHrefRequest` (`messages.ts:12-20`) is generalized with an `allowObserved` flag so `defShard` stays exactly two keys.
+- Reply: `indexed = {ok: true, status: "indexed", sha, path, size, data}`; `parseShardReply` requires `sha` as 40-hex and the exact key set. `stale` and `identity-unverifiable` are added to `ShardQueryFailure` and `FAILURES` (`messages.ts:63-95`).
+- Client mapping: `stale` shows "page out of date, reload to navigate"; `identity-unverifiable` maps to unavailable. Neither is retried per click.
+
+`handleShardQuery` order (`shardQuery.ts:53-103`): 1 parse (`bad-href`); 2 sender (`forbidden`); 3 observed absent (`identity-unverifiable`); 4 SHA route with observed !== route.sha (`stale`); 5 resolve through the bound and the coalescer; 6 `identifyCommit`; 7 identity.sha !== observed (`stale`); 8 language, then store lookup on `e.key.sha === observed` (equal to identity.sha); 9 reply with `sha`.
+
+## 5. Content side (blocked on PR #153)
+
+- **Hint source.** `script[type="application/json"][data-target="react-app.embeddedData"]`, field `payload.refInfo.currentOid`, read together with `payload.refInfo.name` and `payload.path`. Confirmed in the server HTML of a branch blob view (2026-12-04); no `data-` attribute or meta tag carries the commit SHA. The `react-partial.embeddedData` copies are ignored. The "latest commit" SHA is NEVER used.
+- **Self-consistency gate.** Branch route: `refInfo.name + "/" + path` must equal `route.refAndPath`. SHA route: `currentOid` must equal `route.sha`. On failure the client sends nothing (no hint, no request, no cost).
+- **Placement.** Lazy chunk only, never the bootstrap. Parse once per route, with a byte cap on `textContent`.
+- **Reply acceptance.** The client accepts only if `reply.sha === observed` AND `reply.path` equals `payload.path` exactly. This replaces the suffix check at `lazy/transport.ts:21-24` in #153, which is insufficient.
+- **Epoch and page memory.** A per-tab epoch is incremented on every `watchRoute` change; page memory is keyed `(routeKey, observed)`; replies from older epochs are discarded. Clicks are still answered from page memory (no service-worker round trip; warm P95 unchanged).
+- The comments at `chunk.ts:41` and `lookup.ts:2` ("never text read from the DOM") are updated to state the one authorized exception (ADR-0009 addendum).
+
+## 6. Closure of P1 to P5 and N7
+
+- P1: the tip is never memoized; the remaining memos (SHA-route success, failures, `{repoId, tags}`) take `at` = start time (`routeBound.ts:146`).
+- P2: the hint is required and must equal a fresh T.
+- P3: `matchingHeads(first)` runs fresh on every branch request and re-derives the longest-branch split. Force push or delete gives `stale`. GAP the worker cannot close: a branch renamed `feature` to `feature/x` at the same tip, or a tag `<branch>/<dir>` created in-window at the same commit, shifts the path split while H === T. Only the content side catches it, by comparing `reply.path` exactly with the page's `payload.path` (section 5).
+- P4: GitHub would render the SHA-named branch, so `refInfo.currentOid` differs from `route.sha` and the request is refused with 0 calls. The same-commit case is caught by the content-side path check.
+- P5: `no-store` on ref reads.
+- N7: `BRANCH_TTL_MS` deleted; tests use literal times and assert API call counts.
+
+Residual (threat model T3): a page-world actor that forges both the displayed code and the hint controls what the user sees anyway. Worst case the extension answers for a real tip commit of the same repository: no cross-repository answer, no escalation.
+
+## 7. Cost model (API calls per request)
+
+| Case | Calls |
+|---|---|
+| Missing or malformed hint | 0 |
+| SHA URL, hint mismatching | 0 |
+| SHA URL, cold | 4 (unchanged; memoized one window per tab and route) |
+| Branch URL, cold (no `{repoId, tags}` memo for owner/repo plus first segment) | 3 |
+| Branch URL, warm | 1 (`matchingHeads`, `no-store`) |
+
+The new memo keys on owner/repo (lowercased) plus the first path segment and serves every file on the branch. Conditional requests (If-None-Match, 304) are not in the model: they do not save budget.
+
+## 8. Dedup: trailing coalescing
+
+A worker-level coalescer keyed by request URL (`/repositories/<id>/git/matching-refs/heads/<first>`) with a SEQUENCE counter, not a clock. Each caller takes `ticket = ++seq` on arrival; each read records `issued = ++seq`. A caller joins a read only if `issued > ticket`; otherwise it waits for the single follow-up read. At most 2 calls per burst for any number of tabs. A completed read is never reused. The existing in-flight join (`routeBound.ts:152-153`) is disabled for branch routes and kept for SHA routes.
+
+## 9. Budgets (best effort per worker lifetime)
+
+Counted in API-call units by a gate the GitHub adapter calls before each fetch (joined calls are not charged): per tab at most 12 calls per 60 s; worker at most 24 per window and 55 per hour. At exhaustion the reply is `too-many-requests`. When the API answers rate-limited, or `X-RateLimit-Remaining` is 2 or less, the worker cools down until min(`X-RateLimit-Reset`, now + 1 h) and replies `rate-limited`. There is never an `indexed` answer at exhaustion. No polling and no timers: time is read only on request arrival. The worker does not abort requests (aborting refunds nothing and the worker keeps no tip state). This slice (PR 4) may be DEFERRED; the trigger to stop deferring is PR 3 merging before the content client.
+
+## 10. Open founder items (OPEN, not decided)
+
+1. Navigation on stale branch pages (H != T). Design default: refuse with `stale`. Confirmation or an alternative is OPEN.
+2. Conditional on the PR 6 spike: if the embedded data is stale after a soft navigation, either accept fail-closed (default) or authorize an additional DOM source or permalink flow (which extends the founder's authorization). OPEN.
+
+Requiring the hint for SHA URLs is NOT a founder item.
+
+## 11. Test and mutation plan
+
+All tests use a fake clock and a fake API that records calls, and assert call counts.
+
+- Branch update inside the former 10 s window: hint A, tip A gives indexed A; push B; at +1 ms hint B costs 1 more call and gives B; hint A gives `stale`.
+- Force push: tip A to unrelated A'; hint A gives `stale`; A's shard is never served for A'.
+- Stale browser page: hint A at +1 h, tip B gives `stale`, never B.
+- Forged hint matching stale cache: A resolved, push B, hint A at +1 ms gives a fresh read and `stale`; also a random valid hex hint, and a hint equal to another repository's indexed commit.
+- SPA navigation (worker side): two routes back to back in one tab; a late completion of one never affects the other's reply or memo. The epoch test is in the content PR.
+- Concurrent tabs: deferred fake API, N tabs gives at most 2 calls; a tab arriving after the push gets B; a tab arriving before a read was issued joins that read.
+- Out of order: slow read for hint A, fast for hint B; each reply bound to its own hint.
+- Rate limiting: 403 with remaining 0, 429, remaining 2 or less gives `rate-limited`, cool-down, 0 calls during it; exhausted budget gives `too-many-requests`; never `indexed`.
+- Missing hint: `identity-unverifiable` with 0 calls; each malformed variant gives `bad-href` with 0 calls.
+- P1: the SHA-route memo expires at start + window. P3: branch delete or a longer-branch create at a different tip gives `stale`; a rename at the same tip makes the reply carry the new split (the content PR rejects on path). P4: SHA route with hint != sha gives `stale` with 0 calls. P5: `githubApi.test.ts` asserts `init.cache === "no-store"` for repoId and matching-refs and that `git/commits` leaves it unset.
+
+Mutations, each of which must turn a test red: remove the H === T check; serve the tip from a memo with any TTL above 0; drop the no-hint refusal; accept an uppercase hint; drop `no-store`; join a read whose `issued <= ticket`; set the memo `at` to completion time.
+
+`identityMatrix.test.ts:238` (encodes the old "advanced branch" behaviour) is rewritten, and the KNOWN-RISK characterisation tests merged in #169 are flipped to assert the new behaviour; `BRANCH_TTL_MS` imports are removed from `routeBound.test.ts`.
+
+Real Chrome (hosted job, content PR): hint extraction on hard-loaded branch and SHA blob views; whether the embedded data stays fresh across soft navigation (tree to blob, blob to blob via the file tree, back and forward); that `no-store` bypasses the HTTP cache from the extension worker; `JSON.parse` cost on a large file. End-to-end push-during-session needs a writable fixture repository: NOT_RUN unless provisioned.
+
+## 12. Slices
+
+1. PR 1 (this): ADR-0013, ADR-0007 and ADR-0009 addenda, threat model T2/T3, founder record D7. Docs only.
+2. PR 2: `cache: "no-store"` for repoId and matching-refs (`githubApi.ts:42`), test in a separate commit.
+3. PR 3: schema and reply `sha` (inseparable for the strict parser), then policy (delete `BRANCH_TTL_MS`, `sw/refMemo.ts`, `resolveRoute(route, api, known?)`, `shardQuery.ts` order), comment fixes, then each test suite.
+4. PR 4: coalescer, call-unit gate, header-driven cool-down (may be DEFERRED, section 9).
+5. PR 5: content client (BLOCKED on #153). PR 6: real-Chrome evidence.
+
+Not changing: the store key, `checkShard`, `identifyCommit` semantics, the `defShard` schema (`swHandler.ts:84` still indexes the current tip; a stale page stays unindexed for H, which gives `stale`). Adding the hint to `defShard` is DEFERRED.
+
+## 13. Residuals and NOT_VERIFIED
+
+- Hint source fragility: the embedded data is undocumented GitHub internals. NOT_VERIFIED whether it updates on a React soft navigation; if it does not, the self-consistency gate fails closed after most in-app navigation. That is correct but a large loss of coverage (open founder item 2).
+- The same-tip rename and the in-window tag cases depend on the content-side exact path check; the worker alone is not self-sufficient for P3. There is no consumer until PR 5, so no exposure meanwhile.
+- The 304 measurement is one sample. Budgets are best effort per worker lifetime.
+- UX regression: pages loaded before the latest push lose navigation until reload.
+- Everything in this ADR is design only: no code, test or browser run backs any number or behaviour here.
