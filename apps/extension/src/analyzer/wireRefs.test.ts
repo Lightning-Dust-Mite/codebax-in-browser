@@ -46,8 +46,8 @@ describe("wire framing of verdict refs", () => {
     { path: "empty.py", bytes: new Uint8Array(0) },
   ];
 
-  it.each(["complete", "partial"] as const)("round-trips %s shards and refs byte for byte through JSON", (status) => {
-    const m = result(shards, refs, status);
+  it("round-trips complete shards and refs byte for byte through JSON", () => {
+    const m = result(shards, refs);
     const fs = frames(m);
     expect(fs[0]?.["kind"]).toBe("begin");
     expect(fs.filter((f) => f["kind"] === "chunk")).toHaveLength(2 + 1 + 3); // shards 2+1, refs 3 (the empty one has none)
@@ -101,6 +101,17 @@ describe("wire framing of verdict refs", () => {
       ],
     ])("%s", (_n, make) => {
       expect(deliver(make() as unknown[])).toEqual([poison]);
+    });
+
+    it("poisons a begin whose declared shards plus refs exceed the total budget, before any buffer exists", () => {
+      const f = base();
+      const body = (f[0] as { body: { verdict: Record<string, unknown> } }).body;
+      body.verdict = {
+        ...body.verdict,
+        shards: [{ path: "a.py", bytes: LIMITS.maxTotalBytes - 5 }],
+        refs: [{ path: "a.py", bytes: 6 }],
+      };
+      expect(deliver([f[0]])).toEqual([poison]);
     });
 
     it("never delivers a sequence missing its last (refs) chunk", () => {

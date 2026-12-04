@@ -30,14 +30,11 @@ describe("verdict refs: accepted shapes", () => {
     expect(r.ok && r.value.type === "result" && Object.hasOwn(r.value.verdict, "refs")).toBe(false);
   });
 
-  it.each([
-    ["complete", complete],
-    ["partial", partial],
-  ])("accepts %s with refs, including an empty array, and returns them", (_n, make) => {
+  it("accepts complete with refs, including an empty array, and returns them", () => {
     const refs = [entry("a.py"), entry("b/c.py")];
-    const r = parse(make({ refs }));
+    const r = parse(complete({ refs }));
     expect(r.ok && r.value.type === "result" && "refs" in r.value.verdict && r.value.verdict.refs).toEqual(refs);
-    expect(parse(make({ refs: [] })).ok).toBe(true);
+    expect(parse(complete({ refs: [] })).ok).toBe(true);
   });
 
   it("allows a ref name that is also a shard name (separate name spaces)", () => {
@@ -61,7 +58,12 @@ describe("verdict refs: rejected shapes", () => {
   ] as const;
   it.each(unsafe)("rejects an unsafe ref path: %s", (_n, p) => {
     expect(parse(complete({ refs: [entry(p)] })).ok).toBe(false);
-    expect(parse(partial({ refs: [entry(p)] })).ok).toBe(false);
+  });
+
+  it("rejects refs on a partial verdict (a symbol with no rows would read as no usages), even an empty array", () => {
+    expect(parse(partial()).ok).toBe(true); // positive control
+    expect(parse(partial({ refs: [entry("a.py")] })).ok).toBe(false);
+    expect(parse(partial({ refs: [] })).ok).toBe(false);
   });
 
   it("rejects a duplicate or case-colliding ref path", () => {

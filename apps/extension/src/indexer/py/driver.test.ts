@@ -1,12 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
 import { LIMITS, parseOffscreenToSw, type WireVerdict, wrap } from "../../analyzer/protocol";
 import { createAssembler, encodeMessage } from "../../analyzer/wire";
 import { decodeShard, encodeShard, FLAG_ABSTAIN } from "../../defShard";
 import { decodeRefShard, usagesOf } from "../../refShard";
 import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
-import { createPyAnalyzer, firstInvalidSnapshotKey, type PyAnalyzeVerdict, toWirePyVerdict } from "./driver";
+import { createPyAnalyzer, firstInvalidSnapshotKey, type PyAnalyzeVerdict, refsOf, toWirePyVerdict } from "./driver";
 import type { PyCoverage, PyIndexOutcome } from "./port";
 import type { PyWorkerReply, PyWorkerRequest, WorkerLike } from "./workerRunner";
+
+vi.mock("../usages", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../usages")>();
+  return { ...actual, buildRefShards: vi.fn(actual.buildRefShards) };
+});
 
 class FakeWorker implements WorkerLike {
   onmessage: WorkerLike["onmessage"] = null;
@@ -787,5 +793,33 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
     expect((refs ?? []).map((e) => [e.path, [...e.bytes]])).toEqual(
       [...(v.refs ?? new Map())].map(([k, x]) => [k, [...x]]),
     );
+  });
+
+  it("still answers complete with the CBXS shards and no refs when deriving refs throws", async () => {
+    vi.mocked(buildRefShards).mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const v = complete(await run());
+    expect(v).not.toHaveProperty("refs");
+    expect([...v.shards.keys()]).toEqual(["a.py", "b.py"]);
+  });
+
+  describe("refs over the total byte budget are omitted, never truncated", () => {
+    const defs = new Map(
+      [...fixtureShards()].map(([k, x]) => {
+        const d = decodeShard(x, k);
+        if (!d.ok) throw new Error(d.reason);
+        return [k, d.shard] as const;
+      }),
+    );
+    const shards = fixtureShards();
+    const used = [...shards.values()].reduce((n, b) => n + b.byteLength, 0);
+    const refBytes = [...buildRefShards(defs, DEFAULT_REF_CAPS).shards.values()].reduce((n, b) => n + b.byteLength, 0);
+
+    it("keeps refs at exactly the budget and omits them one byte under", () => {
+      expect(refBytes).toBeGreaterThan(0);
+      expect(refsOf(defs, shards, used + refBytes)?.size).toBe(1);
+      expect(refsOf(defs, shards, used + refBytes - 1)).toBeUndefined();
+    });
   });
 });
