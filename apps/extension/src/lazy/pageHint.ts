@@ -25,11 +25,10 @@ export const MAX_EMBEDDED_CHARS = 4 * 1024 * 1024;
 
 const SHA40 = /^[0-9a-f]{40}$/;
 
-type Rec = Record<string, unknown> | undefined;
-const rec = (x: unknown): Rec => (typeof x === "object" && x !== null ? (x as Rec) : undefined);
+type Embedded = { payload?: { path?: unknown; refInfo?: { currentOid?: unknown; name?: unknown } } } | null;
 
 // The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
-let last: [string, unknown] | null = null;
+let last: [string, Embedded] | null = null;
 
 export function readPageHint(root: HintRoot, href: string): PageHint | null {
   try {
@@ -38,8 +37,8 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
     const text = nodes[0]?.textContent as string; // null or undefined: JSON.parse("null") is no hint
     if (route === null || nodes.length !== 1 || (text?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint
     if (last?.[0] !== text) last = [text, JSON.parse(text)];
-    const payload = rec(rec(last[1])?.payload);
-    const info = rec(payload?.refInfo);
+    const payload = last[1]?.payload; // optional chaining is total over any parsed JSON value
+    const info = payload?.refInfo;
     const oid = info?.currentOid;
     const path = payload?.path;
     if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string") return null;
