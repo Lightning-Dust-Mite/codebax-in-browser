@@ -11,7 +11,9 @@ import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
 import { createTipCoalescer } from "../src/sw/tipReads";
+import { handleUsagesQuery } from "../src/sw/usagesQuery";
 import { handleMessage } from "../src/swHandler";
+import { isUsagesQuery } from "../src/usagesMessages";
 
 // Stateless control plane (ADR-0002 decision 3): the service worker holds no state and tolerates a cold start on every message.
 // Listeners are registered synchronously at top level so a cold-started worker receives the message that woke it.
@@ -36,22 +38,22 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
-    // Store-only shard query: never loads or analyses (its deps have no load or analyze).
-    if (isShardQuery(message)) {
-      void handleShardQuery(
-        {
-          createApi: () => createGithubApi({ onRateSignal: budget.observe }),
-          openStore: () => openShardStore(),
-          runtimeId: browser.runtime.id,
-          bound,
-          refMemo,
-          tips,
-          budget,
-          pythonEnabled: PYTHON_ANALYSIS_ENABLED,
-        },
-        message,
-        sender,
-      ).then(sendResponse, () => undefined);
+    // Store-only queries (shard, usages): never load or analyse (their deps have no load or analyze).
+    if (isShardQuery(message) || isUsagesQuery(message)) {
+      const deps = {
+        createApi: () => createGithubApi({ onRateSignal: budget.observe }),
+        openStore: () => openShardStore(),
+        runtimeId: browser.runtime.id,
+        bound,
+        refMemo,
+        tips,
+        budget,
+        pythonEnabled: PYTHON_ANALYSIS_ENABLED,
+      };
+      void (isShardQuery(message) ? handleShardQuery : handleUsagesQuery)(deps, message, sender).then(
+        sendResponse,
+        () => undefined,
+      );
       return true;
     }
     void handleMessage(
