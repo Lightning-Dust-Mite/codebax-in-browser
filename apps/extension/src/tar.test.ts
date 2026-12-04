@@ -437,30 +437,53 @@ describe("contentVerdictCooperative: identical verdicts to the whole-buffer scan
       }
     }
   });
-  it("agrees at the default 64 KiB slice size on randomised lines straddling the slice boundary", async () => {
+  it("agrees at the default 64 KiB slice size on lines hugging the limit, with runs straddling the slice boundary", async () => {
     let seed = 99;
     const next = (n: number): number => {
       seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
       return seed % n;
     };
+    const BOUNDARY = 65_536;
+    let okCases = 0;
+    let longLineCrossing = 0;
     for (let k = 0; k < 60; k++) {
       const max = 50 + next(950);
-      const bytes = new Uint8Array(2 * 65_536 + next(300));
+      const bytes = new Uint8Array(2 * BOUNDARY + next(300));
       let at = 0;
       while (at < bytes.length) {
-        // line lengths hug maxLineBytes (max-3 .. max+2) so a run crossing the boundary decides the verdict
-        const len = Math.max(0, max - 3 + next(6));
+        // lines hug the limit WITHOUT exceeding it (content <= max-1, plus an optional CR counted in the run): the scan runs on
+        const len = max - 4 + next(4);
         for (let i = 0; i < len && at < bytes.length; i++) bytes[at++] = next(7) === 0 ? 0xc3 : 0x78;
-        if (at < bytes.length) bytes[at++] = next(4) === 0 ? 0x0d : 0x0a;
-        if (at < bytes.length && bytes[at - 1] === 0x0d) bytes[at++] = 0x0a;
+        if (at < bytes.length && next(4) === 0) bytes[at++] = 0x0d;
+        if (at < bytes.length) bytes[at++] = 0x0a;
       }
-      const near = 65_536 - 2 + next(5); // force a newline just before/after the boundary on some files
-      if (k % 2 === 0) bytes[near] = 0x0a;
       if (k % 5 === 0) bytes[8192 + next(60_000)] = 0; // NUL beyond the 8 KiB head: not binary
-      expect(await contentVerdictCooperative(bytes, max, never), `case ${k} max=${max}`).toBe(
-        contentVerdict(bytes, max),
-      );
+      const start = BOUNDARY - 1 - next(max - 1); // a run starting here covers byte 65,535 and 65,536
+      if (k % 3 === 1) {
+        bytes[start - 1] = 0x0a;
+        bytes.fill(0x78, start, start + max + 1); // one over-limit run (max+1) straddling the boundary
+      }
+      if (k % 3 === 2) {
+        bytes[start - 1] = 0x0a; // exactly max bytes between two newlines, straddling the boundary: still ok
+        bytes.fill(0x78, start, start + max);
+        bytes[start + max] = 0x0a;
+      }
+      const whole = contentVerdict(bytes, max);
+      expect(await contentVerdictCooperative(bytes, max, never), `case ${k} max=${max}`).toBe(whole);
+      if (whole === "ok") okCases += 1;
+      if (whole === "long-line") {
+        let run = 0;
+        let position = 0;
+        for (; position < bytes.length; position++) {
+          run = bytes[position] === 0x0a ? 0 : run + 1;
+          if (run > max) break;
+        }
+        if (position >= BOUNDARY) longLineCrossing += 1;
+      }
     }
+    // guard against a vacuous generator: the scans must run past the slice boundary and reach both verdicts there
+    expect(okCases).toBeGreaterThanOrEqual(15);
+    expect(longLineCrossing).toBeGreaterThanOrEqual(15);
   });
   it("agrees on a 200 KiB file across the default slice size", async () => {
     const lines = `${"y".repeat(99)}\n`.repeat(2048);
