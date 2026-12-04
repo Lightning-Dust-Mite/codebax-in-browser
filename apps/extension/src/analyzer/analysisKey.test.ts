@@ -115,7 +115,7 @@ describe("TypeScript identity is unchanged (pinned)", () => {
       sha: A,
       configFingerprint: "b30fcdcacf48708f056abc4b188194f66dc131cfc713ed6ae67411847db765d5",
       analyzer: { id: "codebax-ts", version: "5.9.3" },
-      schemaVersion: 1,
+      schemaVersion: 2,
     };
     expect(snapshotKeyFor(ident(A), fp, "typescript")).toEqual(expected);
     expect(snapshotKeyFor(ident(A), fp, "javascript")).toEqual(expected);

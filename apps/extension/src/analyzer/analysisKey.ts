@@ -2,8 +2,7 @@
 // service worker pairs with every verdict (a verdict carries no identity of its own, see analyzerHost.ts). Pure, no TypeScript import:
 // this module ships in the service worker, which must never reach the compiler (boundaries.ts).
 
-import { VERSION as SHARD_SCHEMA_VERSION } from "../defShard";
-import type { SnapshotKey } from "../snapshot";
+import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import { PY_ENGINE_SHA256, PYRIGHT_VERSION } from "./pyEngineIdentity";
 
@@ -97,6 +96,6 @@ export function snapshotKeyFor(
     sha: identity.sha,
     configFingerprint: fingerprint,
     analyzer: { id: analyzer.id, version: analyzer.version },
-    schemaVersion: SHARD_SCHEMA_VERSION,
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
   };
 }
