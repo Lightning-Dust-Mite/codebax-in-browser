@@ -61,26 +61,31 @@ What the repository can show today, and what it cannot:
 | Service worker to loader | none: `entrypoints/background.ts` derives no `AbortSignal` (a one-shot `runtime.onMessage` request has no disconnect event); `SwDeps.signal` stays unset | none | NOT_VERIFIED, and a known gap: a closed page does not cancel a download or extraction |
 | Download (`loadSnapshot`, `readAll`) | `AbortSignal` aborts the fetch and cancels the pending body read | `snapshotLoader.test.ts:129-221`; logic bound in `snapshot/cancelLatency.test.ts` | the abort is observed with no timer, and no body chunk is pulled after it |
 | Gunzip (`gunzipBounded`) | the `cancel` token is polled before every read of the inflated stream | `snapshot/cancelLatency.test.ts` | after the token turns true the stream errors with `cancelled`; at most one further inflated chunk is produced |
-| Tar parse (`extractTar`) | the `cancel` token is polled before every entry and every stream chunk; the `signal` form also cancels a pending read | `tar.test.ts:335-389`, `extract.test.ts:469-485`, `snapshot/cancelLatency.test.ts` | extraction stops at the next chunk boundary, no chunk received after the flip is counted or consumed, no file from the cancelled entry is kept |
+| Tar parse (`extractTar`) | the `cancel` token is polled before every entry, every stream chunk and every 64 KiB content-scan slice; the `signal` form also cancels a pending read | `tar.test.ts:335-389`, `extract.test.ts:469-485`, `snapshot/cancelLatency.test.ts` | extraction stops at the next chunk boundary, no chunk received after the flip is counted or consumed, no file from the cancelled entry is kept |
 | Real wall clock | `tar.test.ts:335` asserts `< 250 ms` on a stalled stream with a real timer, on Node only | that one test | a Node smoke check, not a browser measurement |
 
 `snapshot/cancelLatency.test.ts` states a LOGIC BOUND: with fake timers that are never advanced, cancellation
 completes with no timer and no further chunk consumed. It is NOT a measurement of wall-clock latency in a real browser;
 that stays NOT_VERIFIED (ADR-0006 lists the 250 ms acknowledgement as unmeasured).
 
-## Findings (reported, not changed in this PR)
+## Findings (F1 and 5 addressed in CIB-26 follow-up; the rest reported, not changed)
 
-1. Longest synchronous stretch. Per-chunk work at the configured chunk sizes (16 KiB inflated chunks from Node's
-   `DecompressionStream`, 64 KiB input feed) is negligible. The long stretch is per file: `contentVerdict` (`tar.ts:466`)
-   scans a whole kept file with no cancel polling. A copy of the function run in Node 24.20 on a worst-case 4 MiB file
-   (every line just under `maxLineBytes`, so the scan cannot exit early) took 205-216 ms over five runs, about 85% of
-   the 250 ms budget on one Node host. At `TAR_DEFAULT_LIMITS.maxFileBytes` (5 MB) it would exceed 250 ms. A browser, a
-   slower device or a mobile CPU will differ: NOT_VERIFIED. A possible fix (poll between slices, or scan fewer bytes) is
-   a separate code change and is not made here.
+1. Longest synchronous stretch (F1, closed by the slice bound; wall clock NOT_VERIFIED). `contentVerdict` (`tar.ts`) used to
+   scan a whole kept file with no cancel polling. A copy run in Node 24.20 on a worst-case 4 MiB file (every line just
+   under `maxLineBytes`, so the scan cannot exit early) took 205-216 ms over five runs on a single Node host, about 85% of
+   the 250 ms budget; at `TAR_DEFAULT_LIMITS.maxFileBytes` (5 MB) it would exceed 250 ms. `extractTar` now calls
+   `contentVerdictCooperative`: a file longer than `SCAN_SLICE_BYTES` (64 KiB) is scanned in slices, the cancel token or
+   abort signal is polled before each slice and one event-loop turn is yielded between slices, so a cancel delivered as
+   a message can be observed. The line run carries across slice boundaries and the verdicts are identical (differential
+   test in `tar.test.ts`). The unpolled stretch is now one slice, 1/64 of the 4 MiB file, which is roughly 3 ms of the
+   measured Node scan; that figure is scaled from one host, not measured. Logic bound: `snapshot/cancelLatency.test.ts`
+   case (iv). Real browser, slower device and mobile wall-clock latency stays NOT_VERIFIED. A file of at most one slice,
+   or a run with no token, takes the unchanged path (no extra poll or yield).
 2. Time cap is per phase. The download timeout signal does not reach extraction, which starts its own 120 s timer, so
    one load can take about 240 s before the time cap fires.
 3. Two default sets exist (see the second table), and the fetcher default (200 MB) differs from the loader's (64 MB).
    `ratioGraceBytes` is repeated as a literal at `snapshot/extract.ts:167`.
 4. The path cap counts the raw path including the wrapper directory name (`normalizePath` compares the raw bytes).
-5. The `tar.ts` header comment says an `AbortSignal` cancels a pending read immediately; the production path passes only
-   the polled `cancel` token to `extractSnapshot`, so there the acknowledgement is at the next chunk boundary.
+5. The `tar.ts` header comment used to say an `AbortSignal` cancels a pending read immediately; the production path passes
+   only the polled `cancel` token to `extractSnapshot`, so there the acknowledgement is at the next chunk boundary or, in
+   a file scan, the next 64 KiB slice. The header comment now says so.
