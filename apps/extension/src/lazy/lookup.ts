@@ -80,7 +80,7 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
     // is never answered for a commit the page no longer shows. A hint that is now absent or inconsistent is a key of its own.
     const hint = readHint(href);
     const full = `${key}\n${hint?.sha}\n${hint?.path}`;
-    if (held === null || held.key !== full) held = { key: full, result: ask(href, hint) };
+    if (held?.key !== full) held = { key: full, result: ask(href, hint) };
     return held;
   }
 
@@ -96,9 +96,8 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
       if (mine === null) return UNAVAILABLE;
       const r = await mine.result;
       if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
-      if (r.status === "unindexed") return { ok: true, status: "unindexed" };
-      if (r.status === "stale") return { ok: false, reason: "stale" };
-      if (r.status !== "indexed") return UNAVAILABLE;
+      if (r.status !== "indexed")
+        return r.status === "unindexed" ? { ok: true, status: r.status } : { ok: false, reason: r.status };
       const hit = shardLookup(r.shard, request.line, request.start);
       if (hit === null) return { ok: true, status: "no-symbol" };
       if (hit.kind === "definition") return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start } };
