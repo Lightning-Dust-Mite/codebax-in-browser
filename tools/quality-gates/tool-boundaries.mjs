@@ -1,0 +1,99 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+// Import boundaries for tooling code (CIB-38, follow-up of CIB-40): the extension's runtime boundary lives in
+// apps/extension/src/gates/boundaries.ts; this module covers the two zones that file does not scan, `tools/<name>/` and
+// `apps/extension/scripts/`. Relative imports only (bare packages are governed by package.json). Lint-level: specifiers built
+// at runtime are not seen. The specifier regex mirrors boundaries.ts (that file is TypeScript, not importable from plain node).
+
+/** `tools/<name>` of a tools file, `apps/extension/scripts` for build scripts, else null (file is out of scope). */
+export function zoneOf(file) {
+  const t = /^tools\/([^/]+)\//.exec(file);
+  if (t) return `tools/${t[1]}`;
+  return file.startsWith("apps/extension/scripts/") ? "apps/extension/scripts" : null;
+}
+
+/** Files that are scanned. pyright-browser/overlay is copied INTO the pyright source tree, so its `../analyzer/...` imports do not resolve here. */
+export function inScope(file) {
+  return (
+    /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/.test(file) && zoneOf(file) !== null && !/(^|\/)(fixtures|overlay)\//.test(file)
+  );
+}
+
+/**
+ * Reviewed exceptions: `from` (a file) may import targets starting with one of `to`. Every entry must be used by the real tree
+ * (a stale entry fails the test), so the list can only shrink or be consciously extended.
+ */
+export const ALLOW = [
+  {
+    from: "tools/chrome-e2e/swHarness.ts",
+    to: ["apps/extension/src/analyzer/", "apps/extension/src/snapshot", "apps/extension/src/store/"],
+    reason: "the service-worker harness drives the real analyzer client/port against a fixture runtime",
+  },
+  {
+    from: "tools/panel-driver/run.mjs",
+    to: ["tools/chrome-e2e/cdp.mjs"],
+    reason: "shares the CDP client; cdp.mjs is the one module exported across tools",
+  },
+];
+
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
+
+export function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
+export function relativeSpecifiers(source) {
+  return [...stripComments(source).matchAll(SPECIFIER)].map((m) => m[1]).filter((s) => s.startsWith("."));
+}
+
+/** Repo-relative target of a relative specifier, or null when it escapes the repository. */
+export function resolveTarget(file, specifier) {
+  const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+  return target.startsWith("..") ? null : target;
+}
+
+/** Problem for one import, or null. `allow` entries have the shape of ALLOW; `used` (optional Set) records the entries that matched. */
+export function importProblem(file, specifier, allow = ALLOW, used = new Set()) {
+  const zone = zoneOf(file);
+  const target = resolveTarget(file, specifier);
+  if (target === null) return `"${specifier}" escapes the repository`;
+  if (target === zone || target.startsWith(`${zone}/`)) return null;
+  const entry = allow.find((a) => a.from === file && a.to.some((p) => target.startsWith(p)));
+  if (entry) {
+    used.add(entry);
+    return null;
+  }
+  if (zone === "apps/extension/scripts") {
+    return target.startsWith("apps/extension/src/")
+      ? null
+      : `build script imports "${specifier}" (${target}); scripts may use only apps/extension/src and scripts`;
+  }
+  if (target.startsWith("apps/"))
+    return `tool imports extension code "${specifier}" (${target}) outside the allow-list`;
+  if (target.startsWith("tools/")) return `tool imports another tool's internals "${specifier}" (${target})`;
+  if (target.startsWith("benchmarks/")) return `tool imports archived benchmark code "${specifier}" (${target})`;
+  return null;
+}
+
+/** Problems in `files` (repo-relative paths; `read(file)` returns source) and the allow entries no import used. */
+export function scan(files, read, allow = ALLOW) {
+  const problems = [];
+  const used = new Set();
+  for (const file of files.filter(inScope)) {
+    for (const spec of new Set(relativeSpecifiers(read(file)))) {
+      const p = importProblem(file, spec, allow, used);
+      if (p !== null) problems.push(`${file}: ${p}`);
+    }
+  }
+  return { problems, unused: allow.filter((a) => !used.has(a)).map((a) => a.from) };
+}
+
+export function loadRepo(root) {
+  return execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+}
+
+export function readRepoFile(root, file) {
+  return readFileSync(path.join(root, file), "utf8");
+}
