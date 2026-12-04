@@ -90,6 +90,7 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
       return {
         ok: true,
         status: "indexed",
+        sha: identity.sha,
         path: identity.path,
         size: got.bytes.byteLength,
         data: toBase64(got.bytes),

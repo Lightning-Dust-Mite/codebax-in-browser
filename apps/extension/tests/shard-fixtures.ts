@@ -10,6 +10,9 @@ export function sampleShard(own = "a.py"): DefShard {
   };
 }
 
-export function indexedReply(bytes: Uint8Array, path = "a.py", size = bytes.length) {
-  return { ok: true, status: "indexed", path, size, data: Buffer.from(bytes).toString("base64") };
+/** The commit a fixture reply claims to answer for (a reply must name it: 40 lower-case hex). */
+export const REPLY_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+export function indexedReply(bytes: Uint8Array, path = "a.py", size = bytes.length, sha = REPLY_SHA) {
+  return { ok: true, status: "indexed", sha, path, size, data: Buffer.from(bytes).toString("base64") };
 }
