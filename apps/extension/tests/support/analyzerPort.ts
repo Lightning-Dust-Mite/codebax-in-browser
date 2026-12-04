@@ -2,7 +2,7 @@
 // arbitrary sender, plus builders for valid keys and requests.
 
 import type { AnalyzerPort, MessageSender } from "../../src/analyzer/protocol";
-import type { SnapshotKey } from "../../src/snapshot";
+import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../../src/snapshot";
 
 export const RUNTIME_ID = "abcdefghijklmnopabcdefghijklmnop";
 export const OFFSCREEN_URL = `chrome-extension://${RUNTIME_ID}/offscreen.html`;
@@ -51,6 +51,6 @@ export function key(sha = "a".repeat(40)): SnapshotKey {
     sha,
     configFingerprint: "cfg1",
     analyzer: { id: "ts", version: "1" },
-    schemaVersion: 1,
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
   };
 }
