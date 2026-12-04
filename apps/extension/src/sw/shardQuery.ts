@@ -1,7 +1,16 @@
-// Store-only shard query (CIB-27 S1). Answers `{kind: "shard", href}` from the shard store and nothing else: this module has no
+// Store-only shard query (CIB-27 S1). Answers `{kind: "shard", href, observed?}` from the shard store and nothing else: this module has no
 // dependency on the snapshot loader, the analyzer or the offscreen document, so it cannot download, analyse or start anything. Order is
-// fixed and every step fails closed: parse, sender check (the same one `defShard` uses), the per-route request bound, ONE commit
-// resolution (at most one per tab and route per window, see routeBound.ts) through the rate-limit aware repository API, then a store lookup bound to that commit and the analyzer chosen from the file path.
+// fixed and every step fails closed (CIB-25 Option A):
+//   1 parse (a malformed `observed` is `bad-href`), 2 sender check (the same one `defShard` uses),
+//   3 no `observed` hint -> `identity-unverifiable` (any route type; no API call),
+//   4 SHA URL whose `observed` is not the URL's SHA -> `stale` (no API call),
+//   5 the per-route request bound and ONE commit resolution through the rate-limit aware repository API (a branch tip is read fresh for
+//     every request, never remembered, see routeBound.ts and refMemo.ts),
+//   6 `identifyCommit`, 7 the resolved commit is not `observed` -> `stale`,
+//   8 language, then a store lookup bound to that commit (which equals `observed`) and the analyzer chosen from the file path,
+//   9 the reply echoes the commit `sha` and the `path`.
+// The hint only ever makes this module REFUSE: it never selects the commit. An answer needs the displayed commit to equal the commit
+// the repository reports now, so a page loaded before a push, a force-pushed branch and a forged hint all end in `stale`.
 //
 // The store is opened for the request and closed after it; nothing is kept between calls and nothing runs on a timer.
 //
@@ -20,8 +29,10 @@ import {
   validateSender,
 } from "../messages";
 import { type GithubApi, resolveRoute } from "../refResolver";
+import type { BlobRoute } from "../route";
 import { identifyCommit } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
+import type { RefMemo } from "./refMemo";
 import type { RouteBound } from "./routeBound";
 
 export type ShardQueryDeps = {
@@ -32,6 +43,8 @@ export type ShardQueryDeps = {
   runtimeId: string;
   /** Per-route request bound; ONE instance for the worker lifetime (see routeBound.ts). Applied after the sender check. */
   bound: RouteBound;
+  /** Window memo of the repository id and tag names of a branch route (never a tip); ONE instance for the worker lifetime. */
+  refMemo: RefMemo;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -49,6 +62,17 @@ function analyzerFor(language: AnalyzerLanguage): { id: string; version: string 
   return language === "python" ? PY_ANALYZER : TS_ANALYZER;
 }
 
+/**
+ * One resolution. A branch route reads its tip fresh and may reuse the remembered repository id and tag names; a SHA route resolves
+ * from scratch (its outcome is remembered by the route bound).
+ */
+function resolveFresh(deps: ShardQueryDeps, route: BlobRoute): ReturnType<typeof resolveRoute> {
+  const api = deps.createApi();
+  if (route.sha !== undefined) return resolveRoute(route, api);
+  const read = deps.refMemo.begin(route);
+  return resolveRoute(route, api, read.known, read.save);
+}
+
 /** Never rejects: an unexpected failure of any dependency is `unavailable`. */
 export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, sender: Sender): Promise<ShardReply> {
   try {
@@ -56,9 +80,12 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     if (parsed === null) return fail("bad-href");
     if (!validateSender(sender, deps.runtimeId, parsed.request.href)) return fail("forbidden");
     const { route } = parsed;
+    const observed = parsed.request.observed;
+    if (observed === undefined) return fail("identity-unverifiable");
+    if (route.sha !== undefined && observed !== route.sha) return fail("stale");
     const tabId = (sender.tab as { id?: unknown } | undefined)?.id;
     const resolved = await deps.bound.resolve(typeof tabId === "number" ? tabId : undefined, route, () =>
-      resolveRoute(route, deps.createApi()),
+      resolveFresh(deps, route),
     );
     if (!resolved.ok) {
       if (resolved.reason === "too-many-requests") return fail("too-many-requests");
@@ -66,6 +93,7 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     }
     const identity = identifyCommit(route, resolved.resolution);
     if (!identity.ok) return fail("unavailable");
+    if (identity.sha !== observed) return fail("stale");
     const language = languageOfPath(identity.path);
     if (language === null || (language === "python" && deps.pythonEnabled !== true))
       return fail("unsupported-language");
@@ -77,6 +105,7 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
           e.key.host === "github.com" &&
           e.key.repoId === resolved.repoId &&
           e.key.sha === identity.sha &&
+          e.key.sha === observed &&
           e.key.analyzer.id === analyzer.id &&
           e.key.analyzer.version === analyzer.version &&
           e.key.schemaVersion === SHARD_SCHEMA_VERSION,
