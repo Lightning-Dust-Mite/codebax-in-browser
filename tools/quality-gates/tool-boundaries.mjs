@@ -17,13 +17,20 @@ export function zoneOf(file) {
 /** This gate's own test holds seeded violations as string fixtures; scanning it would report them as real. */
 export const SELF_TEST = "tools/quality-gates/tool-boundaries.test.mjs";
 
-/** Files that are scanned. pyright-browser/overlay is copied INTO the pyright source tree, so its `../analyzer/...` imports do not resolve here. */
+/**
+ * Exact directories skipped, each with its reason. pyright-browser/overlay is copied INTO the pyright source tree, so its
+ * `../analyzer/...` imports do not resolve here. It is the only tracked JS/TS directory that needs a skip (no tracked
+ * `fixtures/` holds JS/TS under tools/ or apps/extension/scripts/); the real-tree test fails if an entry goes stale.
+ */
+export const SKIP_DIRS = ["tools/pyright-browser/overlay/"];
+
+/** Files that are scanned. */
 export function inScope(file) {
   return (
     /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/.test(file) &&
     zoneOf(file) !== null &&
     file !== SELF_TEST &&
-    !/(^|\/)(fixtures|overlay)\//.test(file)
+    !SKIP_DIRS.some((d) => file.startsWith(d))
   );
 }
 
