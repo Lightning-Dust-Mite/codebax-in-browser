@@ -4,8 +4,9 @@
 //
 // WHAT IS NEVER HERE: a branch TIP. The tip is read fresh from the API on every branch request (see shardQuery.ts); a remembered tip
 // is exactly the stale-commit window this design removes. Remembering the id and the tag names loosens one thing: a tag created
-// inside the window that makes the branch ref ambiguous is noticed one window later (an answer still needs the displayed SHA to
-// equal a fresh tip, so this can only cost a missed ambiguity refusal for at most one window).
+// inside the window is noticed one window later. An answer still needs the displayed SHA to equal a fresh tip, but a missed tag is not
+// only a missed ambiguity refusal: a tag `<branch>/<dir>` at the same commit as the tip can also shift the path split while the
+// displayed SHA still equals the tip. Only the content side's exact comparison of `reply.path` with the page's own path closes that.
 //
 // The age of an entry is taken when its read STARTED, not when it finished: a slow read must not make its facts look younger than they
 // are. A negative age (clock stepped back) is expired. Time is read only when a request begins; there are no timers.

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { repoTarball } from "../../tests/support/tarWriter";
 import { MAX_PATH_BYTES } from "../defShard";
 import { fetchSnapshotTar } from "../fetcher";
+import { DEFAULT_PHASE_BUDGETS } from "../phaseBudgets";
 import { loadSnapshot } from "../snapshotLoader";
 import { DEFAULT_LIMITS as TAR_DEFAULT_LIMITS } from "../tar";
 import { DEFAULT_EXTRACT_LIMITS } from "./extract";
@@ -46,6 +47,7 @@ function codeValues(): Record<string, number> {
   const out: Record<string, number> = { ...NOT_EXPORTED, MAX_PATH_BYTES };
   for (const [k, v] of Object.entries(DEFAULT_GUNZIP_LIMITS)) out[`DEFAULT_GUNZIP_LIMITS.${k}`] = v;
   for (const [k, v] of Object.entries(DEFAULT_EXTRACT_LIMITS)) out[`DEFAULT_EXTRACT_LIMITS.${k}`] = v;
+  for (const [k, v] of Object.entries(DEFAULT_PHASE_BUDGETS)) out[`DEFAULT_PHASE_BUDGETS.${k}`] = v;
   for (const [k, v] of Object.entries(TAR_DEFAULT_LIMITS)) out[`TAR_DEFAULT_LIMITS.${k}`] = v;
   return out;
 }
@@ -78,6 +80,7 @@ describe("numeric caps: exact default values", () => {
       maxDepth: 40,
       maxPathBytes: 1024,
       maxMillis: 120_000,
+      maxScanMillis: 2_000,
       maxLineBytes: 100_000,
     });
   });
@@ -106,7 +109,22 @@ describe("numeric caps: exact default values", () => {
       maxDepth: 40,
       maxPathBytes: 1024,
       maxMillis: 120_000,
+      maxScanMillis: 2_000,
     });
+  });
+
+  it("DEFAULT_PHASE_BUDGETS (the per-phase time budgets) and the defaults derived from it", () => {
+    expect(DEFAULT_PHASE_BUDGETS).toEqual({
+      downloadMillis: 120_000,
+      extractMillis: 120_000,
+      fileScanMillis: 2_000,
+      indexBuildMillis: 300_000,
+    });
+    expect(NOT_EXPORTED.DEFAULT_DOWNLOAD_MILLIS).toBe(DEFAULT_PHASE_BUDGETS.downloadMillis);
+    expect(DEFAULT_EXTRACT_LIMITS.maxMillis).toBe(DEFAULT_PHASE_BUDGETS.extractMillis);
+    expect(TAR_DEFAULT_LIMITS.maxMillis).toBe(DEFAULT_PHASE_BUDGETS.extractMillis);
+    expect(DEFAULT_EXTRACT_LIMITS.maxScanMillis).toBe(DEFAULT_PHASE_BUDGETS.fileScanMillis);
+    expect(TAR_DEFAULT_LIMITS.maxScanMillis).toBe(DEFAULT_PHASE_BUDGETS.fileScanMillis);
   });
 });
 
@@ -138,6 +156,21 @@ describe("numeric caps: defaults that are not exported, pinned by behaviour", ()
     expect(timeout).toHaveBeenLastCalledWith(NOT_EXPORTED.DEFAULT_DOWNLOAD_MILLIS);
     await loadSnapshot(id, { fetch: { fetchFn: notFound }, limits: { maxMillis: 5000 } });
     expect(timeout).toHaveBeenLastCalledWith(5000);
+  });
+});
+
+describe("numeric caps: the two compressed-size defaults are deliberately different (CIB-26 follow-up 2)", () => {
+  // The loader always passes its own cap, so the fetcher default (200,000,000) is reached only by a caller of `fetchSnapshotTar`
+  // that passes none (tests today). It is a looser backstop for the lower-level primitive, not a second production limit.
+  it("the loader's production cap is never looser than the fetcher's own default", () => {
+    expect(NOT_EXPORTED.DEFAULT_MAX_COMPRESSED).toBeLessThanOrEqual(NOT_EXPORTED.DEFAULT_FETCH_MAX_COMPRESSED);
+  });
+
+  it("through the loader a declared size between the two defaults is refused: the fetcher default does not apply", async () => {
+    const between = NOT_EXPORTED.DEFAULT_MAX_COMPRESSED + 1;
+    expect(between).toBeLessThan(NOT_EXPORTED.DEFAULT_FETCH_MAX_COMPRESSED);
+    const out = await loadSnapshot(id, { fetch: { fetchFn: declaring(between, new Uint8Array(8)) } });
+    expect(out).toEqual({ ok: false, reason: "too-large" });
   });
 });
 

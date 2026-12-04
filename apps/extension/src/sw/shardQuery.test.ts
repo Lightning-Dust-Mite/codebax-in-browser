@@ -53,9 +53,10 @@ type Fake = {
   throws?: boolean;
   headsResult?: ApiResult<Page> | undefined;
 };
-function api(f: Fake = {}): GithubApi & { calls: number } {
+function api(f: Fake = {}): GithubApi & { calls: number; pins: number[] } {
   const self = {
     calls: 0,
+    pins: [] as number[],
     hit<T>(v: T): T {
       self.calls++;
       if (f.throws === true) throw new Error("boom");
@@ -71,7 +72,9 @@ function api(f: Fake = {}): GithubApi & { calls: number } {
         },
       ),
     matchingTags: async () => self.hit({ ok: true as const, value: { heads: [], complete: true } }),
-    pin: () => undefined,
+    pin: (_o: string, _r: string, id: number) => {
+      self.pins.push(id);
+    },
   };
   return self;
 }
@@ -422,9 +425,11 @@ describe("handleShardQuery: per-route request bound", () => {
     const d = deps(MAIN, { bound: createRouteBound({ now: c.now }), refMemo: createRefMemo({ now: c.now }) });
     await handleShardQuery(d, msg(), sender());
     expect(d.api.calls).toBe(3);
+    expect(d.api.pins).toEqual([]); // cold: the id came from the API, nothing to pin
     const other = "https://github.com/o/r/blob/main/src/y.ts";
     await handleShardQuery(d, msg(other), sender(other));
     expect(d.api.calls).toBe(4);
+    expect(d.api.pins).toEqual([42]); // warm: the remembered id was pinned, so the tip read went to /repositories/42
   });
 
   it("concurrent identical SHA requests share one resolution", async () => {
