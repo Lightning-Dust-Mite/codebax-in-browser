@@ -5,7 +5,7 @@
 // IndexedDB shard store are the real ones. Bundled by bundle.mjs into one IIFE; never part of the shipped extension.
 
 import { configFingerprint, languageOfPath, snapshotKeyFor } from "../../apps/extension/src/analyzer/analysisKey";
-import { createAnalyzerClient } from "../../apps/extension/src/analyzer/client";
+import { type ClientVerdict, createAnalyzerClient } from "../../apps/extension/src/analyzer/client";
 import {
   type ChromeOffscreenLike,
   chromeOffscreenApi,
@@ -13,8 +13,9 @@ import {
   type Lease,
 } from "../../apps/extension/src/analyzer/offscreenLifecycle";
 import type { RuntimeLike } from "../../apps/extension/src/analyzer/runtimePort";
-import { createAnalysis } from "../../apps/extension/src/analyzer/swAnalysis";
+import { createAnalysis, payloadOf } from "../../apps/extension/src/analyzer/swAnalysis";
 import { createSwPort, offscreenUrlOf } from "../../apps/extension/src/analyzer/swPort";
+import type { SnapshotKey } from "../../apps/extension/src/snapshot";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
 
@@ -31,15 +32,35 @@ const lifecycle = createOffscreenLifecycle({
   api: chromeOffscreenApi(chrome as ChromeOffscreenLike),
   url: offscreenUrl,
 });
+// The only change to the production wiring below: a counter on `forceRelease`, so the Python cancel check can report whether the client had
+// to force the offscreen document down (it does that only when a cancelled job did not release in time).
+let forceReleases = 0;
 const client = createAnalyzerClient({
   port: createSwPort({ runtime, offscreen: lifecycle }),
   runtimeId: runtime.id,
   offscreenUrl,
-  forceRelease: () => void lifecycle.recycle(),
+  forceRelease: () => {
+    forceReleases++;
+    void lifecycle.recycle();
+  },
 });
 const analyze = createAnalysis({ client: () => client, openStore: () => openShardStore() });
 
 let held: Lease | null = null;
+
+// Timestamps of every analyzer message the offscreen document sends back (the harness's own listener beside the production port's): the
+// cancel-ack latency is measured from the `client.cancel` call to the ack's arrival here, on one clock (this worker's performance.now()).
+type TapEntry = { t: number; channel: unknown; type: unknown; kind: unknown };
+const tap: TapEntry[] = [];
+(
+  runtime as unknown as { onMessage: { addListener(fn: (m: unknown, sender: { url?: string }) => void): void } }
+).onMessage.addListener((message, sender) => {
+  if (sender.url !== offscreenUrl || typeof message !== "object" || message === null) return;
+  const m = message as { channel?: unknown; type?: unknown; kind?: unknown; body?: { type?: unknown } };
+  tap.push({ t: performance.now(), channel: m.channel, type: m.type ?? m.body?.type, kind: m.kind });
+});
+
+let pyJob: { key: SnapshotKey; pending: Promise<ClientVerdict> } | null = null;
 
 const enc = new TextEncoder();
 function b64(bytes: Uint8Array): string {
@@ -87,6 +108,72 @@ const harness = {
     } finally {
       store.close();
     }
+  },
+  /**
+   * Python through the PRODUCTION client, port and analysis step (swAnalysis.createAnalysis) with `language: "python"`. The service worker's
+   * routing switch (PYTHON_ANALYSIS_ENABLED, swHandler) is not involved: this calls the analysis step directly, so the shipped routing stays
+   * as it is. Shards are read back from the real IndexedDB store for the `.py` paths and for every path in `probePaths` (a non-Python file
+   * that must have no shard).
+   */
+  async analyzePython(input: Input & { probePaths: string[] }) {
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("py fixture identity rejected");
+    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const t0 = performance.now();
+    const reply = await analyze({ identity, language: "python", files, coverage: { complete: true } });
+    const ms = performance.now() - t0;
+    const key = snapshotKeyFor(identity, await configFingerprint(files, "python"), "python");
+    const store = await openShardStore();
+    const shards: Record<string, string> = {};
+    const absent: string[] = [];
+    try {
+      const entries = await store.list();
+      for (const path of [...Object.keys(input.files).filter((p) => /\.pyi?$/.test(p)), ...input.probePaths]) {
+        const got = await store.getShard(key, path);
+        if (got.ok) shards[path] = b64(got.bytes);
+        else absent.push(path);
+      }
+      return { reply, shards, absent, storeEntries: entries.length, ms, analyzer: key.analyzer };
+    } finally {
+      store.close();
+    }
+  },
+  /** Start a Python job and do NOT wait for it: the caller cancels it. Resolves once the request was handed to the production client. */
+  async startPython(input: Input) {
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("py fixture identity rejected");
+    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const payload = payloadOf(files);
+    if (payload === null) throw new Error("py fixture payload too large");
+    const key = snapshotKeyFor(identity, await configFingerprint(files, "python"), "python");
+    pyJob = { key, pending: client.analyze({ key, language: "python", files: payload, inputComplete: true }) };
+    return { started: true, tapAt: tap.length };
+  },
+  /** Cancel the job started by startPython through the production client and report the outcome, both clocks and what came back. */
+  async cancelPython() {
+    if (pyJob === null) throw new Error("no python job started");
+    const job = pyJob;
+    const from = tap.length;
+    const forceBefore = forceReleases;
+    const t0 = performance.now();
+    const outcome = await client.cancel(job.key);
+    const clientMs = performance.now() - t0;
+    // The client resolves `ack-timeout` at 250 ms whether or not an ack follows; keep looking for the ack for a while after that.
+    const end = performance.now() + 3000;
+    while (performance.now() < end && !tap.slice(from).some((m) => m.type === "cancel-ack"))
+      await new Promise((r) => setTimeout(r, 20));
+    const since = tap.slice(from);
+    const ack = since.find((m) => m.type === "cancel-ack");
+    const verdict = await job.pending;
+    return {
+      outcome,
+      clientMs,
+      ackMs: ack === undefined ? null : ack.t - t0,
+      jobVerdict: verdict.status === "unavailable" ? `unavailable/${verdict.reason}` : verdict.status,
+      resultMessagesAfterCancel: since.filter((m) => m.type === "result").length,
+      forceReleasedByClient: forceReleases - forceBefore,
+      tapSinceCancel: since.map((m) => ({ dtMs: m.t - t0, type: m.type, kind: m.kind })),
+    };
   },
   /** A fetch from the service worker to a URL the harness chose, to prove the Network channel records this target. */
   async probeFetch(url: string): Promise<string> {
