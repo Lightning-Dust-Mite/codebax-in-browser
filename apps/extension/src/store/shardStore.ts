@@ -115,6 +115,13 @@ function idOf(key: SnapshotKey): string | null {
   }
 }
 
+/** The writing record was deleted (or replaced) by another handle before this put could publish it. */
+class WriteSupersededError extends Error {
+  constructor() {
+    super("snapshot write superseded by a delete");
+  }
+}
+
 function shardRange(id: string): IDBKeyRange {
   return IDBKeyRange.bound([id], [id, []]); // arrays sort after strings, so [id, []] bounds every [id, name]
 }
@@ -224,13 +231,25 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     try {
       const complete: ManifestRecord = { ...writing, state: "complete" };
       await inTransaction(db, MANIFESTS, "readwrite", async (tx) => {
+        // Publish only if OUR writing record is still there: another handle on the same database (the options page) may have deleted
+        // it, with its shards, between the two transactions. Publishing then would leave a complete record without shards.
+        const current: unknown = await request(tx.objectStore(MANIFESTS).get(id));
+        if (!isManifest(current) || current.state !== "writing" || current.createdAt !== created)
+          throw new WriteSupersededError();
         await request(tx.objectStore(MANIFESTS).put(complete)); // the completion marker, written last
       });
     } catch (e) {
-      await deleteIds([id]).catch(() => undefined); // best effort; an invisible "writing" record is swept later anyway
+      if (!(e instanceof WriteSupersededError)) await deleteIds([id]).catch(() => undefined); // best effort; swept later anyway
       throw e;
     }
     return { ok: true, evicted: plan.evict.length };
+  }
+
+  async function shardsIntact(m: ManifestRecord): Promise<boolean> {
+    const n = await inTransaction(db, SHARDS, "readonly", (tx) =>
+      request(tx.objectStore(SHARDS).count(shardRange(m.id))),
+    );
+    return n === m.shardCount;
   }
 
   async function putSnapshot(key: SnapshotKey, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult> {
@@ -246,7 +265,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     if (size > budget) return { ok: false, reason: "too-large" };
     return exclusive(async () => {
       try {
-        const existing = (await allManifests()).find((m) => m.id === id && m.state === "complete");
+        const found = (await allManifests()).find((m) => m.id === id && m.state === "complete");
+        // A complete record whose shards are gone (deleted by another handle) is treated as absent and rewritten.
+        const existing = found !== undefined && (await shardsIntact(found)) ? found : undefined;
         if (existing !== undefined) {
           await touch(id);
           return { ok: true, deduped: true, evicted: 0 };

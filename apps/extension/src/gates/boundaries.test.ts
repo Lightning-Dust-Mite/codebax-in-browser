@@ -15,6 +15,7 @@ import {
   LAZY_IMPORT_FILE,
   NETWORK_MODULES,
   networkModulesReachable,
+  OPTIONS_HTML,
   reachableFiles,
   resolveRelative,
   SCANNABLE,
@@ -124,8 +125,8 @@ describe("shipped extension sources", () => {
   it("has no shipped file the scanner cannot read (new file types must be handled, not skipped)", () => {
     expect(all.filter((f) => !SCANNABLE.test(f) && !ALLOWED_HTML.includes(f))).toEqual([]);
   });
-  it("accepts HTML only for allowlisted analyzer-zone documents with a clean script reference", () => {
-    expect(ALLOWED_HTML.every(inAnalyzerZone)).toBe(true);
+  it("accepts HTML only for the allowlisted analyzer-zone documents and the options page, with a clean script reference", () => {
+    expect(ALLOWED_HTML.filter((f) => !inAnalyzerZone(f))).toEqual([OPTIONS_HTML]);
     for (const rel of ALLOWED_HTML) expect(htmlProblems(fs.readFileSync(path.join(pkg, rel), "utf8"))).toEqual([]);
   });
   it.each(all.filter((f) => SCANNABLE.test(f)))("%s respects the runtime boundaries", (rel) => {
