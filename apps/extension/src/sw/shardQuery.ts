@@ -65,7 +65,7 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-function analyzerFor(language: AnalyzerLanguage): { id: string; version: string } {
+export function analyzerFor(language: AnalyzerLanguage): { id: string; version: string } {
   return language === "python" ? PY_ANALYZER : TS_ANALYZER;
 }
 
@@ -85,6 +85,70 @@ function resolveFresh(
   return resolveRoute(route, api, read.known, read.save);
 }
 
+type Displayed =
+  | { ok: true; repoId: number; identity: { sha: string; path: string } }
+  | { ok: false; reason: Exclude<ShardQueryFailure, "too-large"> };
+
+/**
+ * Steps 4 to 7 of the order above, shared with the `usages` query (usagesQuery.ts): a SHA URL whose `observed` is not the URL's SHA is
+ * `stale` with no API call; then the per-route bound and ONE budgeted commit resolution (a branch tip is read fresh, after `ticket`
+ * was taken); then `identifyCommit`; a resolved commit that is not `observed` is `stale`. The hint only ever makes this refuse.
+ */
+export async function resolveDisplayed(
+  deps: ShardQueryDeps,
+  route: BlobRoute,
+  observed: string,
+  sender: Sender,
+  ticket: number,
+): Promise<Displayed> {
+  if (route.sha !== undefined && observed !== route.sha) return { ok: false, reason: "stale" };
+  const rawTab = (sender.tab as { id?: unknown } | undefined)?.id;
+  const tabId = typeof rawTab === "number" ? rawTab : undefined;
+  let refusal: CallRefusal | undefined;
+  const gate: CallGate = {
+    budget: deps.budget,
+    tab: tabBucket(tabId),
+    refused: (reason) => {
+      refusal = reason;
+    },
+  };
+  const resolved = await deps.bound.resolve(tabId, route, async () => {
+    const result = await resolveFresh(deps, route, ticket, gate);
+    // A call refused by the budget reaches the resolver as `rate-limited`; the real reason is kept here.
+    return refusal === "too-many-requests" ? { ok: false as const, reason: "too-many-requests" as const } : result;
+  });
+  if (!resolved.ok) {
+    if (resolved.reason === "too-many-requests") return { ok: false, reason: "too-many-requests" };
+    return { ok: false, reason: resolved.reason === "rate-limited" ? "rate-limited" : "unavailable" };
+  }
+  const identity = identifyCommit(route, resolved.resolution);
+  if (!identity.ok) return { ok: false, reason: "unavailable" };
+  if (identity.sha !== observed) return { ok: false, reason: "stale" };
+  return { ok: true, repoId: resolved.repoId, identity };
+}
+
+/**
+ * The ONE complete snapshot whose key equals host, repository id, commit, analyzer id and version and schema version. Zero or several
+ * matches (different fingerprints for one commit) are `undefined`: never a guess.
+ */
+export async function exactSnapshot(
+  store: Pick<ShardStore, "list">,
+  repoId: number,
+  sha: string,
+  analyzer: { id: string; version: string },
+): Promise<Awaited<ReturnType<ShardStore["list"]>>[number] | undefined> {
+  const matches = (await store.list()).filter(
+    (e) =>
+      e.key.host === "github.com" &&
+      e.key.repoId === repoId &&
+      e.key.sha === sha &&
+      e.key.analyzer.id === analyzer.id &&
+      e.key.analyzer.version === analyzer.version &&
+      e.key.schemaVersion === SNAPSHOT_SCHEMA_VERSION,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /** Never rejects: an unexpected failure of any dependency is `unavailable`. */
 export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, sender: Sender): Promise<ShardReply> {
   try {
@@ -95,47 +159,17 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     const { route } = parsed;
     const observed = parsed.request.observed;
     if (observed === undefined) return fail("identity-unverifiable");
-    if (route.sha !== undefined && observed !== route.sha) return fail("stale");
-    const rawTab = (sender.tab as { id?: unknown } | undefined)?.id;
-    const tabId = typeof rawTab === "number" ? rawTab : undefined;
-    let refusal: CallRefusal | undefined;
-    const gate: CallGate = {
-      budget: deps.budget,
-      tab: tabBucket(tabId),
-      refused: (reason) => {
-        refusal = reason;
-      },
-    };
-    const resolved = await deps.bound.resolve(tabId, route, async () => {
-      const result = await resolveFresh(deps, route, ticket, gate);
-      // A call refused by the budget reaches the resolver as `rate-limited`; the real reason is kept here.
-      return refusal === "too-many-requests" ? { ok: false as const, reason: "too-many-requests" as const } : result;
-    });
-    if (!resolved.ok) {
-      if (resolved.reason === "too-many-requests") return fail("too-many-requests");
-      return fail(resolved.reason === "rate-limited" ? "rate-limited" : "unavailable");
-    }
-    const identity = identifyCommit(route, resolved.resolution);
-    if (!identity.ok) return fail("unavailable");
-    if (identity.sha !== observed) return fail("stale");
+    const displayed = await resolveDisplayed(deps, route, observed, sender, ticket);
+    if (!displayed.ok) return fail(displayed.reason);
+    const { repoId, identity } = displayed;
     const language = languageOfPath(identity.path);
     if (language === null || (language === "python" && deps.pythonEnabled !== true))
       return fail("unsupported-language");
     const analyzer = analyzerFor(language);
     const store = await deps.openStore();
     try {
-      const matches = (await store.list()).filter(
-        (e) =>
-          e.key.host === "github.com" &&
-          e.key.repoId === resolved.repoId &&
-          e.key.sha === identity.sha &&
-          e.key.sha === observed &&
-          e.key.analyzer.id === analyzer.id &&
-          e.key.analyzer.version === analyzer.version &&
-          e.key.schemaVersion === SNAPSHOT_SCHEMA_VERSION,
-      );
-      const [entry] = matches;
-      if (entry === undefined || matches.length > 1) return { ok: true, status: "unindexed" };
+      const entry = await exactSnapshot(store, repoId, identity.sha, analyzer);
+      if (entry === undefined) return { ok: true, status: "unindexed" };
       const got = await store.getShard(entry.key, identity.path);
       if (!got.ok) return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
       if (got.bytes.byteLength > MAX_SHARD_BYTES) return fail("too-large");
