@@ -804,6 +804,106 @@ describe("PyAnalyzer derives CBXR from the validated CBXS (additive, nothing sto
     expect([...v.shards.keys()]).toEqual(["a.py", "b.py"]);
   });
 
+  describe("refCoverage tells apart every way refs can be absent or incomplete (ADR-0012 section 5a)", () => {
+    const zero = {
+      shardsComplete: 0,
+      shardsPartial: 0,
+      shardsOmittedCap: 0,
+      shardsOmittedCodec: 0,
+      symbols: 0,
+      symbolsPartial: 0,
+    };
+
+    it("counts a delivered, uncapped set as complete with no omission", async () => {
+      const v = complete(await run());
+      expect(v.refCoverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1 });
+    });
+
+    it("reports an empty but delivered set as all-zero counters with refs present (a genuine empty answer)", async () => {
+      const v = complete(await run(true, shardsOf("a.py", "b.py")));
+      expect(v.refs?.size).toBe(0);
+      expect(v.refCoverage).toEqual(zero);
+    });
+
+    it("names a derivation failure instead of swallowing it, and keeps refs absent", async () => {
+      vi.mocked(buildRefShards).mockImplementationOnce(() => {
+        throw new Error("boom");
+      });
+      const v = complete(await run());
+      expect(v).not.toHaveProperty("refs");
+      expect(v.refCoverage).toEqual({ ...zero, omitted: "derivation-failed" });
+    });
+
+    it("counts a shard the codec refused as a derivation failure, not as a clean absence", async () => {
+      vi.mocked(buildRefShards).mockImplementationOnce(() => ({
+        shards: new Map(),
+        partialSymbols: 1,
+        coverage: { ...zero, shardsOmittedCodec: 1 },
+      }));
+      const v = complete(await run());
+      expect(v.refs?.size).toBe(0);
+      expect(v.refCoverage).toEqual({ ...zero, shardsOmittedCodec: 1 });
+    });
+
+    it("names an over-budget set and keeps the counters of what was derived", async () => {
+      const defs = new Map(
+        [...fixtureShards()].map(([k, x]) => {
+          const d = decodeShard(x, k);
+          if (!d.ok) throw new Error(d.reason);
+          return [k, d.shard] as const;
+        }),
+      );
+      const out = refsOf(defs, fixtureShards(), 1);
+      expect(out.refs).toBeUndefined();
+      expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1, omitted: "over-budget" });
+    });
+
+    it("carries no refCoverage on a partial verdict (the status already says the analysis is incomplete)", async () => {
+      const v = await run(false);
+      expect(v.status).toBe("partial");
+      expect(v).not.toHaveProperty("refCoverage");
+      expect(toWirePyVerdict(v as Exclude<PyAnalyzeVerdict, { status: "cancelled" }>)).not.toHaveProperty(
+        "refCoverage",
+      );
+    });
+
+    it("is part of the wire verdict and survives framing and the verdict parser", async () => {
+      const v = complete(await run());
+      const wire = toWirePyVerdict(v);
+      expect(wire.status === "complete" && wire.refCoverage).toEqual(v.refCoverage);
+      const message = wrap({ type: "result", id: "req-00000001", verdict: wire });
+      const frames = [...encodeMessage(message)].map((f) => JSON.parse(JSON.stringify(f)));
+      const got: unknown[] = [];
+      const assembler = createAssembler((m) => got.push(m), "result");
+      for (const f of frames) assembler.accept(f);
+      const parsed = parseOffscreenToSw(got[0]);
+      expect(parsed.ok && parsed.value.type === "result" && "refCoverage" in parsed.value.verdict).toBe(true);
+      expect(
+        parsed.ok &&
+          parsed.value.type === "result" &&
+          "refCoverage" in parsed.value.verdict &&
+          parsed.value.verdict.refCoverage,
+      ).toEqual(v.refCoverage);
+    });
+
+    it("round-trips an omitted verdict (no refs, coverage names why)", async () => {
+      vi.mocked(buildRefShards).mockImplementationOnce(() => {
+        throw new Error("boom");
+      });
+      const v = complete(await run());
+      const message = wrap({ type: "result", id: "req-00000001", verdict: toWirePyVerdict(v) });
+      const frames = [...encodeMessage(message)].map((f) => JSON.parse(JSON.stringify(f)));
+      const got: unknown[] = [];
+      const assembler = createAssembler((m) => got.push(m), "result");
+      for (const f of frames) assembler.accept(f);
+      const parsed = parseOffscreenToSw(got[0]);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok && parsed.value.type === "result" && parsed.value.verdict).toMatchObject({
+        refCoverage: { omitted: "derivation-failed" },
+      });
+    });
+  });
+
   describe("refs over the total byte budget are omitted, never truncated", () => {
     const defs = new Map(
       [...fixtureShards()].map(([k, x]) => {
