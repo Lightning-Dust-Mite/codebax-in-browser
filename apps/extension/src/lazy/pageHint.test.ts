@@ -49,16 +49,6 @@ describe("readPageHint", () => {
     expect(readPageHint(root(atCap + " ".repeat(MAX_EMBEDDED_CHARS - atCap.length)), BRANCH)).not.toBeNull();
   });
 
-  it("an oversized text node is refused before its text is copied", () => {
-    const node = {
-      firstChild: { length: MAX_EMBEDDED_CHARS + 1 },
-      get textContent(): string {
-        throw new Error("textContent must not be read");
-      },
-    };
-    expect(readPageHint({ querySelectorAll: () => [node] }, BRANCH)).toBeNull();
-  });
-
   it("an unchanged text is parsed once, and a changed text is parsed again", () => {
     const spy = vi.spyOn(JSON, "parse");
     const a = embedded(SHA, "main", "src/a.py");

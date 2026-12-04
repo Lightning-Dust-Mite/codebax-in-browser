@@ -11,8 +11,7 @@ import { parseGithubUrl } from "../route";
 
 export type PageHint = { readonly sha: string; readonly path: string };
 
-/** A script element: `firstChild.length` (its text node's length) is read before `textContent` so an oversized text is never copied. */
-export type HintNode = { textContent: string | null; firstChild?: { length?: number } | null };
+export type HintNode = { textContent: string | null };
 
 /** The part of a Document the reader uses; the real `document` satisfies it, tests pass a fake. */
 export interface HintRoot {
@@ -36,10 +35,8 @@ export function readPageHint(root: HintRoot, href: string): PageHint | null {
   try {
     const route = parseGithubUrl(href);
     const nodes = root.querySelectorAll(SELECTOR);
-    const node = nodes[0];
-    if (route === null || nodes.length !== 1 || (node?.firstChild?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint; cap before the copy
-    const text = node?.textContent;
-    if (typeof text !== "string" || text.length > MAX_EMBEDDED_CHARS) return null;
+    const text = nodes[0]?.textContent as string; // null or undefined: JSON.parse("null") is no hint
+    if (route === null || nodes.length !== 1 || (text?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint
     if (last?.[0] !== text) last = [text, JSON.parse(text)];
     const payload = rec(rec(last[1])?.payload);
     const info = rec(payload?.refInfo);
