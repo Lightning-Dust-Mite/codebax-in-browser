@@ -45,6 +45,23 @@ test("parseReport rejects shapes it does not know instead of reading them as emp
   // Red if the final `throw` is replaced by `return out`: an unrecognised report would pass as "no advisories".
 });
 
+test("report counts that no listed advisory backs fail closed (truncated or misread report)", () => {
+  const counted = (total, extra = {}) => ({ advisories: {}, metadata: { vulnerabilities: { total, ...extra } } });
+  assert.throws(() => evaluate(counted(3), docOf(), NOW), /counts 3 total vulnerabilities but lists none/); // red if the cross-check is removed: empty list would pass
+  assert.throws(() => evaluate(counted(0, { high: 2 }), docOf(), NOW), /counts 2 high vulnerabilities but lists none/);
+  assert.throws(
+    () => evaluate({ vulnerabilities: {}, metadata: { vulnerabilities: { critical: 1 } } }, docOf(), NOW),
+    /critical/,
+  );
+  assert.throws(() => evaluate(counted("3"), docOf(), NOW), /not a count/);
+  assert.throws(() => evaluate({ advisories: {}, metadata: { vulnerabilities: 5 } }, docOf(), NOW), /not an object/);
+  assert.deepEqual(evaluate(counted(0, { high: 0, low: 0 }), docOf(), NOW).problems, []);
+  const backed = { ...pnpmReport("high"), metadata: { vulnerabilities: { total: 1, high: 1 } } };
+  assert.equal(evaluate(backed, docOf(), NOW).problems.length, 1); // still reports the advisory when counts agree
+  const moreCounted = { ...pnpmReport("high"), metadata: { vulnerabilities: { total: 4, high: 1, low: 0 } } };
+  assert.equal(evaluate(moreCounted, docOf(), NOW).problems.length, 1); // npm v7+ counts may exceed the listing; only "none listed" fails
+});
+
 test("an empty but recognised report passes", () => {
   assert.deepEqual(evaluate({ advisories: {} }, docOf(), NOW).problems, []);
   assert.deepEqual(evaluate({ vulnerabilities: {} }, docOf(), NOW).problems, []);
