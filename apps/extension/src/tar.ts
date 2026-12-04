@@ -16,6 +16,8 @@
 //    being scanned, at the next 64 KiB scan slice (`contentVerdictCooperative`) once the runtime delivers the cancel message; delivery order
 //    and browser wall-clock latency are not guaranteed here (NOT_VERIFIED).
 
+import { type Clock, DEFAULT_PHASE_BUDGETS } from "./phaseBudgets";
+
 export type TarLimits = {
   maxEntries: number;
   maxFileBytes: number;
@@ -25,6 +27,8 @@ export type TarLimits = {
   maxDepth: number;
   maxPathBytes: number;
   maxMillis: number;
+  /** Milliseconds the content scan of ONE kept file may take; past it the file is dropped as `scan-timeout`. */
+  maxScanMillis: number;
 };
 
 export const DEFAULT_LIMITS: TarLimits = {
@@ -34,7 +38,8 @@ export const DEFAULT_LIMITS: TarLimits = {
   maxStreamBytes: 1_000_000_000,
   maxDepth: 40,
   maxPathBytes: 1024,
-  maxMillis: 120_000,
+  maxMillis: DEFAULT_PHASE_BUDGETS.extractMillis,
+  maxScanMillis: DEFAULT_PHASE_BUDGETS.fileScanMillis,
 };
 
 export type SkipReason =
@@ -52,6 +57,7 @@ export type SkipReason =
   | "case-collision"
   | "binary"
   | "long-line"
+  | "scan-timeout"
   | "filtered";
 
 export type StopReason =
@@ -85,7 +91,7 @@ export type TarOptions = {
   accept?: (path: string) => boolean;
   /** A kept file with a NUL in its first 8 KiB or a line over this many bytes is reported (`binary`, `long-line`) and not kept. */
   maxLineBytes?: number;
-  now?: () => number;
+  now?: Clock;
   /**
    * Called with the wrapper directory name of every entry that has one. Returning false stops extraction with
    * `root-mismatch` (nothing after it is read), so an archive whose wrapper directory is not the expected one is never trusted.
@@ -435,6 +441,8 @@ export async function extractTar(stream: ReadableStream<Uint8Array>, options: Ta
         options.signal !== undefined || options.cancel !== undefined
           ? () => options.signal?.aborted === true || options.cancel?.isCancellationRequested() === true
           : undefined,
+        SCAN_SLICE_BYTES,
+        { now, millis: limits.maxScanMillis },
       );
       if (verdictOfContent === "aborted") throw new Stop("aborted");
       if (verdictOfContent !== "ok") {
@@ -467,6 +475,9 @@ function callOnRoot(onRoot: (root: string) => boolean, root: string): boolean {
 }
 
 export type ContentVerdict = "ok" | "binary" | "long-line";
+
+/** The per-file scan budget: elapsed time past `millis` on `now` stops the scan. */
+export type ScanBudget = { now: Clock; millis: number };
 
 /**
  * Whether a kept file is worth analysing: a NUL byte in the first 8 KiB marks it binary, and a line longer than
@@ -503,21 +514,27 @@ function yieldToEventLoop(): Promise<void> {
  * `sliceBytes` steps. Before each slice the `stop` predicate is polled and, between slices, one event-loop turn is yielded so a
  * cancel delivered as a message can flip the token (a synchronous loop could never observe it). The line run carries across
  * slice boundaries, so the result cannot differ from the whole-buffer scan. Returns `aborted` as soon as `stop` is true.
- * A file of at most one slice, or no `stop`, is exactly `contentVerdict`: no extra poll or yield.
+ * With a `budget`, the elapsed time since the scan began is checked before each slice (after the cancel poll) and past
+ * `budget.millis` the scan returns `scan-timeout`; the whole-file time of a file of at most one slice is not checked (about
+ * 3 ms, see SNAPSHOT-CAPS.md). A file of at most one slice, or neither `stop` nor `budget`, is exactly `contentVerdict`.
  */
 export async function contentVerdictCooperative(
   bytes: Uint8Array,
   maxLineBytes: number | undefined,
   stop: (() => boolean) | undefined,
   sliceBytes = SCAN_SLICE_BYTES,
-): Promise<ContentVerdict | "aborted"> {
-  if (stop === undefined || bytes.length <= sliceBytes) return contentVerdict(bytes, maxLineBytes); // one slice or nothing to poll
+  budget?: ScanBudget,
+): Promise<ContentVerdict | "scan-timeout" | "aborted"> {
+  if ((stop === undefined && budget === undefined) || bytes.length <= sliceBytes)
+    return contentVerdict(bytes, maxLineBytes); // one slice or nothing to poll
   const limit = maxLineBytes ?? 100_000;
   if (bytes.subarray(0, 8192).includes(0)) return "binary";
   let run = 0;
+  const startedAt = budget?.now() ?? 0;
   for (let start = 0; start < bytes.length; start += sliceBytes) {
     if (start > 0) await yieldToEventLoop();
-    if (stop()) return "aborted";
+    if (stop?.() === true) return "aborted";
+    if (budget !== undefined && budget.now() - startedAt > budget.millis) return "scan-timeout";
     const end = Math.min(start + sliceBytes, bytes.length);
     for (let i = start; i < end; i++) {
       run = bytes[i] === 0x0a ? 0 : run + 1;

@@ -29,7 +29,11 @@ device. The only evidence is synthetic fixtures run on Node.
 | `DEFAULT_EXTRACT_LIMITS.maxDepth` | 40 | path segments below the wrapper directory; deeper is dropped as `too-deep` | `snapshot/extract.ts:45` | `extract.test.ts:332` | NOT_VERIFIED on real repos |
 | `DEFAULT_EXTRACT_LIMITS.maxPathBytes` | 1024 | UTF-8 bytes of a path; equals `MAX_PATH_BYTES` (`defShard.ts:14`) | `snapshot/extract.ts:46` | `extract.test.ts:332`, `defShard.test.ts:117` | NOT_VERIFIED on real repos |
 | `DEFAULT_EXTRACT_LIMITS.maxMillis` | 120000 | milliseconds for the extraction phase; the download phase has its own, see the finding below | `snapshot/extract.ts:47` | `tar.test.ts:231`, `snapshotLoader.test.ts:185` | NOT_VERIFIED on real repos |
+| `DEFAULT_EXTRACT_LIMITS.maxScanMillis` | 2000 | milliseconds one kept file's content scan may take; past it the file is dropped as `scan-timeout`, partial (equals `DEFAULT_PHASE_BUDGETS.fileScanMillis`) | `snapshot/extract.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_EXTRACT_LIMITS.maxLineBytes` | 100000 | bytes of one line; a longer line drops the file as `long-line` (the "1M-token line" case) | `snapshot/extract.ts:48` | `extract.test.ts:374` | NOT_VERIFIED on real repos |
+| `DEFAULT_PHASE_BUDGETS.downloadMillis` | 120000 | milliseconds for the download phase (injected clock checked per received chunk, plus the real `AbortSignal.timeout` for a stalled body); equals `DEFAULT_DOWNLOAD_MILLIS`; refusal `timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts`, `snapshotLoader.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_PHASE_BUDGETS.extractMillis` | 120000 | milliseconds for decompress plus untar (`extractSnapshot`); equals `DEFAULT_EXTRACT_LIMITS.maxMillis`; refusal `extract-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_PHASE_BUDGETS.fileScanMillis` | 2000 | milliseconds for the content verdict of one kept file; per-file drop `scan-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `MAX_PATH_BYTES` | 1024 | shared path-length cap of the shard formats and the extractor | `defShard.ts:14` | `defShard.test.ts:117` | NOT_VERIFIED on real repos |
 
 ## Defaults of `extractTar` called directly (NOT the production values)
@@ -47,6 +51,7 @@ these differ from the production values above for entries, file bytes and kept b
 | `TAR_DEFAULT_LIMITS.maxDepth` | 40 | path segments | `tar.ts:32` | equals production value |
 | `TAR_DEFAULT_LIMITS.maxPathBytes` | 1024 | path bytes | `tar.ts:33` | equals production value |
 | `TAR_DEFAULT_LIMITS.maxMillis` | 120000 | milliseconds | `tar.ts:34` | equals production value |
+| `TAR_DEFAULT_LIMITS.maxScanMillis` | 2000 | milliseconds of one file's content scan | `tar.ts` | equals production value |
 
 The pinning test also asserts these, so a change to a divergent default is a visible, reviewed edit.
 

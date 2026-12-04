@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { repoTarball } from "../../tests/support/tarWriter";
 import { MAX_PATH_BYTES } from "../defShard";
 import { fetchSnapshotTar } from "../fetcher";
+import { DEFAULT_PHASE_BUDGETS } from "../phaseBudgets";
 import { loadSnapshot } from "../snapshotLoader";
 import { DEFAULT_LIMITS as TAR_DEFAULT_LIMITS } from "../tar";
 import { DEFAULT_EXTRACT_LIMITS } from "./extract";
@@ -46,6 +47,7 @@ function codeValues(): Record<string, number> {
   const out: Record<string, number> = { ...NOT_EXPORTED, MAX_PATH_BYTES };
   for (const [k, v] of Object.entries(DEFAULT_GUNZIP_LIMITS)) out[`DEFAULT_GUNZIP_LIMITS.${k}`] = v;
   for (const [k, v] of Object.entries(DEFAULT_EXTRACT_LIMITS)) out[`DEFAULT_EXTRACT_LIMITS.${k}`] = v;
+  for (const [k, v] of Object.entries(DEFAULT_PHASE_BUDGETS)) out[`DEFAULT_PHASE_BUDGETS.${k}`] = v;
   for (const [k, v] of Object.entries(TAR_DEFAULT_LIMITS)) out[`TAR_DEFAULT_LIMITS.${k}`] = v;
   return out;
 }
@@ -78,6 +80,7 @@ describe("numeric caps: exact default values", () => {
       maxDepth: 40,
       maxPathBytes: 1024,
       maxMillis: 120_000,
+      maxScanMillis: 2_000,
       maxLineBytes: 100_000,
     });
   });
@@ -106,7 +109,21 @@ describe("numeric caps: exact default values", () => {
       maxDepth: 40,
       maxPathBytes: 1024,
       maxMillis: 120_000,
+      maxScanMillis: 2_000,
     });
+  });
+
+  it("DEFAULT_PHASE_BUDGETS (the per-phase time budgets) and the defaults derived from it", () => {
+    expect(DEFAULT_PHASE_BUDGETS).toEqual({
+      downloadMillis: 120_000,
+      extractMillis: 120_000,
+      fileScanMillis: 2_000,
+    });
+    expect(NOT_EXPORTED.DEFAULT_DOWNLOAD_MILLIS).toBe(DEFAULT_PHASE_BUDGETS.downloadMillis);
+    expect(DEFAULT_EXTRACT_LIMITS.maxMillis).toBe(DEFAULT_PHASE_BUDGETS.extractMillis);
+    expect(TAR_DEFAULT_LIMITS.maxMillis).toBe(DEFAULT_PHASE_BUDGETS.extractMillis);
+    expect(DEFAULT_EXTRACT_LIMITS.maxScanMillis).toBe(DEFAULT_PHASE_BUDGETS.fileScanMillis);
+    expect(TAR_DEFAULT_LIMITS.maxScanMillis).toBe(DEFAULT_PHASE_BUDGETS.fileScanMillis);
   });
 });
 
