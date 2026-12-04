@@ -158,7 +158,13 @@ test("check: a lockfile package without integrity (git/tarball) fails even with 
 });
 
 test("check: a package exception applies only to the exact version and declared licence, and must be used", () => {
-  const exception = { name: "x", version: "1.0.0", licence: "MPL-2.0", rationale: "reviewed by owner" };
+  const exception = {
+    name: "x",
+    version: "1.0.0",
+    licence: "MPL-2.0",
+    scope: "build-time-only",
+    rationale: "reviewed by owner",
+  };
   const allow = { ...ALLOW, packages: [exception] };
   const ok = check(lock({ "x@1.0.0": "i" }), snap({ "x@1.0.0": { licence: "MPL-2.0", integrity: "i" } }), allow);
   assert.deepEqual(ok.problems, []);
@@ -255,13 +261,13 @@ test("build-time-only exception fails when the package is reachable from a produ
     /lightningcss@1\.0\.0: exception is build-time-only but the package is reachable from a production dependency/,
   ); // red if the scope check is removed
   const unscoped = { ...ALLOW, packages: [MPL("lightningcss", { scope: undefined })] };
-  assert.deepEqual(check(l, s, unscoped, new Set(["lightningcss@1.0.0"])).problems, []); // pins that only the scope field turns the reachability check on
+  assert.match(check(l, s, unscoped, new Set(["lightningcss@1.0.0"])).problems.join("\n"), /scope is required/); // red if scope becomes optional again: an unscoped exception would skip the reachability check
 });
 
 test("an exception with an unknown scope is rejected", () => {
   assert.match(
     validateAllowlist({ licences: [], packages: [MPL("x", { scope: "dev" })] }).join("\n"),
-    /unknown scope "dev"/,
+    /scope is required and must be "build-time-only" \(got "dev"\)/,
   );
 });
 
