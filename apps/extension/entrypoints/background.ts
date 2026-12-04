@@ -9,6 +9,7 @@ import { openShardStore } from "../src/store/shardStore";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
+import { createTipCoalescer } from "../src/sw/tipReads";
 import { handleMessage } from "../src/swHandler";
 
 // Stateless control plane (ADR-0002 decision 3): the service worker holds no state and tolerates a cold start on every message.
@@ -25,6 +26,7 @@ export default defineBackground(() => {
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
   const refMemo = createRefMemo();
+  const tips = createTipCoalescer();
   browser.tabs?.onRemoved?.addListener((tabId: number) => bound.forgetTab(tabId));
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
@@ -38,6 +40,7 @@ export default defineBackground(() => {
           runtimeId: browser.runtime.id,
           bound,
           refMemo,
+          tips,
           pythonEnabled: PYTHON_ANALYSIS_ENABLED,
         },
         message,

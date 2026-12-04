@@ -11,6 +11,7 @@ import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shard
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery, type ShardQueryDeps } from "./shardQuery";
+import { createTipCoalescer } from "./tipReads";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -109,6 +110,7 @@ function deps(f: Fake = MAIN, over: Partial<ShardQueryDeps> = {}): ShardQueryDep
     runtimeId: ID,
     bound: createRouteBound(),
     refMemo: createRefMemo(),
+    tips: createTipCoalescer(),
     ...over,
   };
 }
@@ -610,19 +612,19 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     expect(r.d.api.calls).toBe(3 + 3 + 1 + 1);
   });
 
-  it("concurrent tabs each read their own tip (no coalescing yet); a tab arriving after a push gets the new commit", async () => {
+  it("concurrent cold tabs share ONE tip read (it began after all of them arrived); a tab arriving after a push gets the new commit", async () => {
     const r = rig();
     const replies = await Promise.all([1, 2, 3].map((id) => r.ask(SHA_A, PAGE, tab(PAGE, id))));
     for (const reply of replies) expect(bytesOf(reply)).toEqual(bytes(1));
-    expect(r.d.api.calls).toBe(9); // all three began before any saved the facts: 3 cold reads
+    expect(r.d.api.calls).toBe(7); // 3 repository ids and 3 tag lists (all began before any saved the facts) + 1 shared tip read
     r.f.heads = [{ name: "main", sha: SHA_B }];
     r.advance(1);
     expect(await r.ask(SHA_A, PAGE, tab(PAGE, 1))).toEqual({ ok: false, reason: "stale" });
     expect(bytesOf(await r.ask(SHA_B, PAGE, tab(PAGE, 4)))).toEqual(bytes(2));
-    expect(r.d.api.calls).toBe(11);
+    expect(r.d.api.calls).toBe(9);
   });
 
-  it("out of order: a slow read for hint A and a fast read for hint B each answer only for their own hint", async () => {
+  it("out of order: a slow read for hint A and a later read for hint B each answer only for their own hint", async () => {
     const f: Fake = { heads: [{ name: "main", sha: SHA_A }] };
     const base = api(f);
     let release: () => void = () => undefined;
@@ -650,9 +652,10 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     const one = handleShardQuery(d, msg(PAGE, SHA_A), sender());
     await started;
     f.heads = [{ name: "main", sha: SHA_B }]; // a push while the first read is in flight
-    expect(bytesOf(await handleShardQuery(d, msg(PAGE, SHA_B), sender()))).toEqual(bytes(2));
+    const two = handleShardQuery(d, msg(PAGE, SHA_B), sender()); // arrived after the slow read was issued: it must not take that read
     release();
     expect(bytesOf(await one)).toEqual(bytes(1)); // answered for its own read of tip A and hint A, not for B
+    expect(bytesOf(await two)).toEqual(bytes(2)); // answered from the follow-up read of tip B
     expect(base.calls).toBe(6);
   });
 

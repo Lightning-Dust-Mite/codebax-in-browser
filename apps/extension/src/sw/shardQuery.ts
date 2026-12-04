@@ -34,6 +34,7 @@ import { identifyCommit } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
 import type { RefMemo } from "./refMemo";
 import type { RouteBound } from "./routeBound";
+import { coalescedApi, type TipCoalescer } from "./tipReads";
 
 export type ShardQueryDeps = {
   /** Fresh adapter per resolution: its repository-id pin must not outlive one request. */
@@ -45,6 +46,8 @@ export type ShardQueryDeps = {
   bound: RouteBound;
   /** Window memo of the repository id and tag names of a branch route (never a tip); ONE instance for the worker lifetime. */
   refMemo: RefMemo;
+  /** Single flight of branch-tip reads across requests and tabs; ONE instance for the worker lifetime (see tipReads.ts). */
+  tips: TipCoalescer;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -66,8 +69,8 @@ function analyzerFor(language: AnalyzerLanguage): { id: string; version: string 
  * One resolution. A branch route reads its tip fresh and may reuse the remembered repository id and tag names; a SHA route resolves
  * from scratch (its outcome is remembered by the route bound).
  */
-function resolveFresh(deps: ShardQueryDeps, route: BlobRoute): ReturnType<typeof resolveRoute> {
-  const api = deps.createApi();
+function resolveFresh(deps: ShardQueryDeps, route: BlobRoute, ticket: number): ReturnType<typeof resolveRoute> {
+  const api = coalescedApi(deps.createApi(), deps.tips, ticket);
   if (route.sha !== undefined) return resolveRoute(route, api);
   const read = deps.refMemo.begin(route);
   return resolveRoute(route, api, read.known, read.save);
@@ -76,6 +79,7 @@ function resolveFresh(deps: ShardQueryDeps, route: BlobRoute): ReturnType<typeof
 /** Never rejects: an unexpected failure of any dependency is `unavailable`. */
 export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, sender: Sender): Promise<ShardReply> {
   try {
+    const ticket = deps.tips.arrive(); // arrival order for the tip single flight: before any await
     const parsed = parseShardRequest(message);
     if (parsed === null) return fail("bad-href");
     if (!validateSender(sender, deps.runtimeId, parsed.request.href)) return fail("forbidden");
@@ -85,7 +89,7 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     if (route.sha !== undefined && observed !== route.sha) return fail("stale");
     const tabId = (sender.tab as { id?: unknown } | undefined)?.id;
     const resolved = await deps.bound.resolve(typeof tabId === "number" ? tabId : undefined, route, () =>
-      resolveFresh(deps, route),
+      resolveFresh(deps, route, ticket),
     );
     if (!resolved.ok) {
       if (resolved.reason === "too-many-requests") return fail("too-many-requests");
