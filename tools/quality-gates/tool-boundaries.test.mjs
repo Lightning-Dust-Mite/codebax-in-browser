@@ -9,6 +9,7 @@ import {
   readRepoFile,
   relativeSpecifiers,
   resolveTarget,
+  SKIP_DIRS,
   scan,
   zoneOf,
 } from "./tool-boundaries.mjs";
@@ -25,7 +26,8 @@ test("zones and scope: tools/<name>, extension build scripts; overlay and fixtur
   assert.equal(inScope("tools/bench/src/a.ts"), true);
   assert.equal(inScope("tools/bench/README.md"), false);
   assert.equal(inScope("tools/pyright-browser/overlay/codebaxEngine.ts"), false);
-  assert.equal(inScope("tools/scorer/tests/fixtures/x.ts"), false);
+  assert.equal(inScope("tools/foo/fixtures/x.mjs"), true);
+  assert.equal(inScope("apps/extension/scripts/overlay/y.ts"), true);
   assert.equal(inScope("tools/quality-gates/tool-boundaries.test.mjs"), false);
   assert.equal(inScope("apps/extension/src/a.ts"), false);
 });
@@ -86,6 +88,14 @@ test("rule 4: extension build scripts may use src/ and scripts/ only (seeded)", 
   assert.ok(r.problems.some((p) => p.startsWith("apps/extension/scripts/bad2.ts")));
 });
 
+test("a violation under a same-named fixtures/ or overlay/ directory is still reported (seeded)", () => {
+  const r = run({
+    "tools/foo/fixtures/x.mjs": 'import a from "../../../apps/extension/src/route.ts";',
+    "apps/extension/scripts/overlay/y.ts": 'import a from "../../../../tools/bench/src/proc.ts";',
+  });
+  assert.equal(r.problems.length, 2);
+});
+
 test("rule 5: imports escaping the repository fail (seeded)", () => {
   const r = run({ "tools/bench/x.ts": 'import a from "../../../elsewhere/a.ts";' });
   assert.match(r.problems[0], /escapes the repository/);
@@ -114,4 +124,13 @@ test("real tree: every allow-list file exists and the exceptions are the documen
 test("importProblem direct: in-zone relative import is allowed", () => {
   assert.equal(importProblem("tools/bench/src/a.ts", "./b.js", []), null);
   assert.equal(importProblem("tools/bench/test/a.test.ts", "../src/a.js", []), null);
+});
+
+test("real tree: every skipped directory exists and holds tracked source, so skips cannot go stale", () => {
+  const files = loadRepo(ROOT);
+  for (const d of SKIP_DIRS)
+    assert.ok(
+      files.some((f) => f.startsWith(d) && /\.[cm]?[jt]sx?$/.test(f)),
+      `${d} is stale`,
+    );
 });
