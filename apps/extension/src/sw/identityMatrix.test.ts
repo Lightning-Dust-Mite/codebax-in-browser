@@ -285,6 +285,34 @@ describe("branch binding picks the right commit", () => {
   });
 });
 
+describe("look-alike ref spellings fail closed", () => {
+  // The adapter is made to ignore the prefix query and return `main`/`café` whatever was asked, so the refusal comes from the
+  // resolver's own exact, case- and normalization-sensitive match (refResolver.ts pickLongestBranch), not from the fake's filter.
+  const everything = (heads: Head[]): Fake => ({ headsResult: { ok: true, value: { heads, complete: true } } });
+  const NFC = "caf\u00e9";
+  const NFD = "cafe\u0301";
+
+  it("control: the exact spelling binds the branch", async () => {
+    expect(await indexedBytes(everything(MAIN), blob("main"))).toEqual(bytes(1));
+    expect(await indexedBytes(everything([{ name: NFC, sha: SHA_A }]), blob(NFC))).toEqual(bytes(1));
+  });
+
+  it("refuses a `refs/heads/`-prefixed URL: the adapter returns bare names, and the URL ref is never rewritten", async () => {
+    expect(await ask(everything(MAIN), blob("refs/heads/main"))).toEqual(NO_ANSWER);
+  });
+
+  it("refuses a branch spelled with a trailing dot", async () => {
+    expect(await ask(everything(MAIN), blob("main."))).toEqual(NO_ANSWER);
+    expect(await ask(everything(MAIN), blob("main./src", "x.ts"))).toEqual(NO_ANSWER);
+  });
+
+  it("refuses a Unicode-normalization variant of an existing branch name (NFD URL, NFC branch, and the reverse)", async () => {
+    expect(NFC).not.toBe(NFD);
+    expect(await ask(everything([{ name: NFC, sha: SHA_A }]), blob(NFD))).toEqual(NO_ANSWER);
+    expect(await ask(everything([{ name: NFD, sha: SHA_A }]), blob(NFC))).toEqual(NO_ANSWER);
+  });
+});
+
 describe("identity fields isolate the store", () => {
   it("answers for a repository with the same name but another id only from its own shards", async () => {
     // The fork shares commit A and its name pattern, but the API says it is repository 99: no shard of 42 may answer.
