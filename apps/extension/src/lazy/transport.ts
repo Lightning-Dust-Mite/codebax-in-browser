@@ -1,37 +1,43 @@
-// Shard transport (CIB-27 S2): ONE `{kind: "shard", href}` message per route, and a strict validation of whatever comes back. The
+// Shard transport (CIB-27 S2): ONE `{kind: "shard", href, observed?}` message per route, and a strict validation of whatever comes back. The
 // service worker is not trusted: a reply is used only after parseShardReply (exact shape), decodeShardData (exactly `size` bytes of
-// base64), a check that the reply's file is the file in the page's own URL, and decodeShard (bounds-checked, wrong-file refused).
+// base64), a check that the reply names the commit (sha) and the file (exact path) the page displays, and decodeShard (bounds-checked, wrong-file refused).
 // Every failure, including a rejected, throwing or malformed channel, is `unavailable`: no retry, no timer. A channel that never
 // settles stays pending (no timeout: timers are forbidden); the caller's click then stays pending, never answered.
 
 import { type DefShard, decodeShard } from "../defShard";
 import { decodeShardData, parseShardReply, type ShardRequest } from "../messages";
-import { type BlobRoute, parseGithubUrl } from "../route";
+import { parseGithubUrl } from "../route";
+import type { PageHint } from "./pageHint";
 
 /** The only extension capability the chunk uses: a one-shot request to the service worker. Injected so tests use a fake. */
 export interface RuntimePort {
   sendMessage(message: unknown): Promise<unknown>;
 }
 
-export type ShardResult = { status: "indexed"; shard: DefShard } | { status: "unindexed" } | { status: "unavailable" };
+export type ShardResult =
+  | { status: "indexed"; shard: DefShard }
+  | { status: "unindexed" }
+  | { status: "stale" }
+  | { status: "unavailable" };
 
 const UNAVAILABLE: ShardResult = { status: "unavailable" };
+const STALE: ShardResult = { status: "stale" }; // the page shows an out-of-date commit: no answer, no navigation
 
-/** Is `path` the file the page URL names? A SHA route states its path; a branch route can only be matched by suffix. */
-function pathMatches(route: BlobRoute, path: string): boolean {
-  if (route.sha !== undefined) return route.path === path;
-  return route.refAndPath.endsWith(`/${path}`);
-}
-
-export async function requestShard(port: RuntimePort, href: string): Promise<ShardResult> {
+/**
+ * `hint` is the page-observed commit (pageHint.ts), read by the caller for THIS request; null when the page gave none, in which case
+ * the request omits `observed` and no reply can be accepted. An indexed reply is accepted only if it names exactly the commit the
+ * page displays (`sha` equals the hint) and exactly the path the page displays (`path` equals the hint path, no suffix match).
+ */
+export async function requestShard(port: RuntimePort, href: string, hint: PageHint | null): Promise<ShardResult> {
   const route = parseGithubUrl(href);
   if (route === null) return UNAVAILABLE; // nothing is sent for a page that is not a blob route
   try {
-    const request: ShardRequest = { kind: "shard", href };
+    const request: ShardRequest = hint === null ? { kind: "shard", href } : { kind: "shard", href, observed: hint.sha };
     const reply = parseShardReply(await port.sendMessage(request));
-    if (reply === null || !reply.ok) return UNAVAILABLE;
+    if (reply === null || hint === null) return UNAVAILABLE; // no hint: no answer is bound to the displayed commit
+    if (!reply.ok) return reply.reason === "stale" ? STALE : UNAVAILABLE;
     if (reply.status === "unindexed") return { status: "unindexed" };
-    if (!pathMatches(route, reply.path)) return UNAVAILABLE;
+    if (reply.sha !== hint.sha || reply.path !== hint.path) return UNAVAILABLE;
     const bytes = decodeShardData(reply);
     if (bytes === null) return UNAVAILABLE;
     const decoded = decodeShard(bytes, reply.path);

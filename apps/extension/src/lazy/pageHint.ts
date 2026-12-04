@@ -1,0 +1,56 @@
+// Page-observed commit hint (CIB-25, ADR-0013): the ONE text the lazy chunk reads from the page DOM. It is the commit SHA GitHub's own
+// embedded data says the page shows. It is an untrusted hint: it can only make the service worker REFUSE, it never selects a commit.
+// Read per request (never cached across routes), never throws, never evaluates anything: JSON.parse on a size-capped string.
+//
+// Source: the single `script[type="application/json"][data-target="react-app.embeddedData"]` element, `payload.refInfo.currentOid`
+// with `payload.refInfo.name` and `payload.path`. Any anomaly (no element, several elements, too large, unparseable, wrong shape, a SHA
+// that is not 40 lower-case hex, a name/path that disagrees with the URL route) yields NO hint, and the request then carries no
+// `observed`, so the service worker answers `identity-unverifiable`.
+
+import { parseGithubUrl } from "../route";
+
+export type PageHint = { readonly sha: string; readonly path: string };
+
+export type HintNode = { textContent: string | null };
+
+/** The part of a Document the reader uses; the real `document` satisfies it, tests pass a fake. */
+export interface HintRoot {
+  querySelectorAll(selector: string): ArrayLike<HintNode>;
+}
+
+const SELECTOR = 'script[type="application/json"][data-target="react-app.embeddedData"]';
+
+/** Longest embedded JSON text read (UTF-16 units). A bigger page has no hint: it is never truncated or partially parsed. */
+export const MAX_EMBEDDED_CHARS = 4 * 1024 * 1024;
+
+const SHA40 = /^[0-9a-f]{40}$/;
+
+type Embedded = { payload?: { path?: unknown; refInfo?: { currentOid?: unknown; name?: unknown } } } | null;
+
+// The hint is read on every lookup, so the JSON.parse of an unchanged text is memoized (one entry, compared by string equality).
+let last: [string, Embedded] | null = null;
+
+export function readPageHint(root: HintRoot, href: string): PageHint | null {
+  try {
+    const route = parseGithubUrl(href);
+    const nodes = root.querySelectorAll(SELECTOR);
+    const text = nodes[0]?.textContent as string; // null or undefined: JSON.parse("null") is no hint
+    if (route === null || nodes.length !== 1 || (text?.length ?? 0) > MAX_EMBEDDED_CHARS) return null; // none or several: no hint
+    if (last?.[0] !== text) last = [text, JSON.parse(text)];
+    const payload = last[1]?.payload; // optional chaining is total over any parsed JSON value
+    const info = payload?.refInfo;
+    const oid = info?.currentOid;
+    const path = payload?.path;
+    if (typeof oid !== "string" || !SHA40.test(oid) || typeof path !== "string" || typeof info?.name !== "string")
+      return null;
+    // Self-consistency with the URL: the page must display the file the URL names, at the commit the URL names (SHA route) or on the
+    // branch the URL names (branch route). A SHA-named branch is a SHA route here too: the SW verifies the claim.
+    if (
+      route.sha === undefined ? `${info?.name}/${path}` !== route.refAndPath : oid !== route.sha || path !== route.path
+    )
+      return null;
+    return { sha: oid, path };
+  } catch {
+    return null;
+  }
+}
