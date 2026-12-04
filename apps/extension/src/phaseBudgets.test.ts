@@ -260,6 +260,39 @@ describe("path cap and the wrapper directory name (recorded behaviour, not a cha
   }
 });
 
+describe("a non-positive time budget never disables or instantly expires a phase (same rule as usableMillis)", () => {
+  const ticking = (): Clock => {
+    let n = 0;
+    return () => ++n;
+  };
+  const big = new TextEncoder().encode("ab\n".repeat((SCAN_SLICE_BYTES * 4) / 3 + 1)).subarray(0, SCAN_SLICE_BYTES * 4);
+  const archive = tarball([entry({ name: `${ROOT}/big.py`, body: big })]);
+  const stream = (): ReadableStream<Uint8Array> =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(archive);
+        controller.close();
+      },
+    });
+
+  for (const bad of [0, -1]) {
+    it(`extractTar: maxMillis ${bad} and maxScanMillis ${bad} fall back to the defaults`, async () => {
+      const r = await extractTar(stream(), { limits: { maxMillis: bad, maxScanMillis: bad }, now: ticking() });
+      expect(r.stopReason).toBeUndefined();
+      expect(r.skippedCounts["scan-timeout"]).toBeUndefined();
+      expect(r.files.has("big.py")).toBe(true);
+    });
+
+    it(`extractSnapshot: maxMillis ${bad} and maxScanMillis ${bad} fall back to the defaults`, async () => {
+      const out = await extractSnapshot(gzip(archive), id, {
+        limits: { maxMillis: bad, maxScanMillis: bad },
+        now: ticking(),
+      });
+      expect(out.status).toBe("complete");
+    });
+  }
+});
+
 describe("default budgets are explicit finite positive numbers", () => {
   it("every phase has a budget", () => {
     expect(Object.keys(DEFAULT_PHASE_BUDGETS).sort()).toEqual(["downloadMillis", "extractMillis", "fileScanMillis"]);
