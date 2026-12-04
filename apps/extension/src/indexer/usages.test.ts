@@ -308,3 +308,125 @@ describe("buildRefShards caps", () => {
     expect(DEFAULT_REF_CAPS).toEqual({ maxShardBytes: MAX_REF_SHARD_BYTES, maxPaths: MAX_REF_PATHS });
   });
 });
+
+describe("buildRefShards coverage (ADR-0012 section 5a)", () => {
+  const zero = {
+    shardsComplete: 0,
+    shardsPartial: 0,
+    shardsOmittedCap: 0,
+    shardsOmittedCodec: 0,
+    symbols: 0,
+    symbolsPartial: 0,
+  };
+  const decl = (): DefShard => def("a.ts", [[1, 0, 1, ["a.ts", 1, 0]]]);
+  const uses = (file: string, n = 1): DefShard =>
+    def(
+      file,
+      Array.from({ length: n }, (_, i): Occ => [i + 1, 0, 1, ["a.ts", 1, 0]]),
+    );
+
+  it("counts a symbol with no usages as an emitted complete symbol, not as an omission", () => {
+    const out = buildRefShards(snap(decl()), DEFAULT_REF_CAPS);
+    expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, symbols: 1 });
+  });
+
+  it("is all zero when nothing is answered: abstained and external occurrences are not counted anywhere", () => {
+    const defs = snap(
+      def("a.ts", [
+        [1, 0, 1, "abs"],
+        [2, 0, 1, "ext"],
+      ]),
+    );
+    const out = buildRefShards(defs, DEFAULT_REF_CAPS);
+    expect(out.shards.size).toBe(0);
+    expect(out.coverage).toEqual(zero);
+    expect(buildRefShards(new Map(), DEFAULT_REF_CAPS).coverage).toEqual(zero);
+  });
+
+  it("does not change when abstained occurrences are added (completeness against them stays with snapshot coverage)", () => {
+    const plain = buildRefShards(snap(decl(), uses("b.ts")), DEFAULT_REF_CAPS);
+    const withAbstain = buildRefShards(
+      snap(
+        decl(),
+        def("b.ts", [
+          [1, 0, 1, ["a.ts", 1, 0]],
+          [2, 0, 1, "abs"],
+        ]),
+      ),
+      DEFAULT_REF_CAPS,
+    );
+    expect(withAbstain.coverage).toEqual(plain.coverage);
+  });
+
+  it("counts a shard whose referencing paths hit the path cap as partial, with the symbol that lost rows", () => {
+    const defs = snap(decl(), uses("b.ts"), uses("c.ts"), uses("d.ts"));
+    const out = buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxPaths: 3 });
+    expect(out.coverage).toEqual({ ...zero, shardsPartial: 1, symbols: 1, symbolsPartial: 1 });
+  });
+
+  it("counts a shard whose rows were dropped for size as partial, and one that fits exactly as complete", () => {
+    const defs = snap(decl(), uses("b.ts", 4));
+    const fit = 22 + 9 + 13 + 4 * 16;
+    expect(buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes: fit }).coverage).toEqual({
+      ...zero,
+      shardsComplete: 1,
+      symbols: 1,
+    });
+    expect(buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes: fit - 1 }).coverage).toEqual({
+      ...zero,
+      shardsPartial: 1,
+      symbols: 1,
+      symbolsPartial: 1,
+    });
+  });
+
+  it("separates partial symbols from complete ones inside the same partial shard", () => {
+    const big = def("b.ts", [
+      ...Array.from({ length: 6 }, (_, i): Occ => [i + 1, 0, 1, ["a.ts", 1, 0]]),
+      [7, 0, 1, ["a.ts", 2, 0]],
+    ]);
+    const a = def("a.ts", [
+      [1, 0, 1, ["a.ts", 1, 0]],
+      [2, 0, 1, ["a.ts", 2, 0]],
+    ]);
+    const out = buildRefShards(snap(a, big), { ...DEFAULT_REF_CAPS, maxShardBytes: 137 });
+    expect(out.coverage).toEqual({ ...zero, shardsPartial: 1, symbols: 2, symbolsPartial: 1 });
+    expect(out.partialSymbols).toBe(1);
+  });
+
+  it("counts a shard that cannot fit even without rows as omitted for size, and keeps the others counted", () => {
+    const defs = snap(decl(), uses("b.ts", 2), def("q.ts", [[1, 0, 1, ["q.ts", 1, 0]]]));
+    const out = buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes: 40 });
+    expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, shardsOmittedCap: 1, symbols: 1 });
+    expect(out.partialSymbols).toBe(1);
+  });
+
+  it("counts a shard the codec refuses as a codec omission, apart from the size omission, and still builds the rest", () => {
+    // Hand-made (no CBXS round trip): a declaring path with a backslash is something encodeRefShard refuses.
+    const hostile: DefShard = {
+      paths: ["bad\\x.ts"],
+      occ: Uint32Array.from([1, 0, 1]),
+      targets: Uint32Array.from([0, 1, 0]),
+      flags: Uint8Array.from([0]),
+    };
+    const out = buildRefShards(snap(hostile, decl()), DEFAULT_REF_CAPS);
+    expect([...out.shards.keys()]).toEqual(["a.ts"]);
+    expect(out.coverage).toEqual({ ...zero, shardsComplete: 1, shardsOmittedCodec: 1, symbols: 1 });
+    expect(out.partialSymbols).toBe(1);
+  });
+
+  it("accounts for every declaring file exactly once: emitted shards equal complete plus partial", () => {
+    const defs = snap(
+      decl(),
+      uses("b.ts", 3),
+      def("q.ts", [[1, 0, 1, ["q.ts", 1, 0]]]),
+      def("r.ts", [[1, 0, 1, ["r.ts", 1, 0]]]),
+    );
+    for (const maxShardBytes of [10_000, 62, 61, 40, 10]) {
+      const out = buildRefShards(defs, { ...DEFAULT_REF_CAPS, maxShardBytes });
+      const c = out.coverage;
+      expect(c.shardsComplete + c.shardsPartial).toBe(out.shards.size);
+      expect(c.shardsComplete + c.shardsPartial + c.shardsOmittedCap + c.shardsOmittedCodec).toBe(3);
+    }
+  });
+});
