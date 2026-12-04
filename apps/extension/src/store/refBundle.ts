@@ -13,7 +13,7 @@
 // published with its CBXS and an `omitted` coverage record. Go-to-definition is never lost because of refs. Pure: no storage access.
 
 import { type FileEntry, parseRefCoverage } from "../analyzer/protocol";
-import type { RefCoverage } from "../analyzer/refCoverage";
+import type { RefCoverage, RefsOmitted } from "../analyzer/refCoverage";
 import { decodeRefShard, SYM_PARTIAL } from "../refShard";
 
 export const REF_SHARD_PREFIX = "/r/";
@@ -26,8 +26,8 @@ export const refShardName = (declaringPath: string): string => `${REF_SHARD_PREF
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** Counters of an `omitted` record are all zero (ADR-0012 section 5a): a withheld set never reports a size-dependent number. */
-const WITHHELD: RefCoverage = {
+/** An `omitted` record always carries all-zero counters (ADR-0012 section 5a): a withheld set never reports a size-dependent number. */
+const withheldRecord = (omitted: RefsOmitted): RefCoverage => ({
   shardsComplete: 0,
   shardsPartial: 0,
   shardsOmittedCap: 0,
@@ -36,8 +36,8 @@ const WITHHELD: RefCoverage = {
   symbolsPartial: 0,
   abstained: 0,
   multi: 0,
-  omitted: "over-budget",
-};
+  omitted,
+});
 
 /** Deterministic JSON of a validated record: counters in a fixed order, then `omitted` when present. */
 export function encodeCoverage(c: RefCoverage): Uint8Array {
@@ -111,12 +111,16 @@ export function buildSnapshotShards(verdict: Verdict): SnapshotShards {
   if (refs === undefined && refCoverage === undefined) return defsOnly("none");
   const coverage = refCoverage === undefined ? null : parseRefCoverage(refCoverage);
   if (coverage === null) return defsOnly("invalid");
-  const withheld = new Map(defs).set(REF_COVERAGE_NAME, encodeCoverage(WITHHELD));
+  const withheld = new Map(defs).set(REF_COVERAGE_NAME, encodeCoverage(withheldRecord("over-budget")));
   if (refs === undefined) {
     // An `omitted` record means "refs were not delivered": that is the only coverage a verdict without refs may carry.
     return coverage.omitted === undefined
       ? defsOnly("invalid")
-      : { shards: new Map(defs).set(REF_COVERAGE_NAME, encodeCoverage(coverage)), withheld, refs: "omitted" };
+      : {
+          shards: new Map(defs).set(REF_COVERAGE_NAME, encodeCoverage(withheldRecord(coverage.omitted))),
+          withheld,
+          refs: "omitted",
+        };
   }
   if (!consistent(new Set(defs.keys()), refs, coverage)) return defsOnly("invalid");
   const shards = new Map(defs);

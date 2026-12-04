@@ -2,7 +2,7 @@ import type tsType from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { locate } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
-import type { SnapshotKey } from "../../snapshot";
+import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../../snapshot";
 import { type AnalyzeRequest, analyze, answerDefinition, cacheVerdict } from "./analyzerHost";
 
 const hooks = vi.hoisted(() => ({ createProgram: false }));
@@ -28,7 +28,7 @@ const KEY: SnapshotKey = {
   sha: "a".repeat(40),
   configFingerprint: "f",
   analyzer: { id: "ts", version: "1" },
-  schemaVersion: 1,
+  schemaVersion: SNAPSHOT_SCHEMA_VERSION,
 };
 
 function req(over: Partial<AnalyzeRequest> = {}): AnalyzeRequest {

@@ -89,12 +89,15 @@ describe("buildSnapshotShards", () => {
     expect(names(built.shards)).toEqual(["/c/refs", "a.ts", "b.ts"]);
   });
 
-  it("keeps the omitted record of a verdict without refs, and withholds nothing more", () => {
-    const omitted = coverageOf({ shardsComplete: 0, symbols: 0, omitted: "derivation-failed" });
+  it("keeps the producer's omitted reason but normalises the counters to zero", () => {
+    // Mutation: storing the producer's record as is lets a size-dependent counter reach the consumer (ADR-0012 section 5a).
+    const noisy = coverageOf({ abstained: 5, multi: 2, shardsOmittedCap: 3, omitted: "derivation-failed" });
     const { refs: _unused, ...rest } = verdictWithRefs();
-    const built = buildSnapshotShards({ ...rest, refCoverage: omitted });
+    const built = buildSnapshotShards({ ...rest, refCoverage: noisy });
     expect(built.refs).toBe("omitted");
-    expect(decodeCoverage(built.shards.get(REF_COVERAGE_NAME) as Uint8Array)).toEqual(omitted);
+    expect(decodeCoverage(built.shards.get(REF_COVERAGE_NAME) as Uint8Array)).toEqual(
+      coverageOf({ shardsComplete: 0, symbols: 0, omitted: "derivation-failed" }),
+    );
   });
 
   it("the withheld map is CBXS plus an over-budget record with all-zero counters, and no CBXR", () => {
