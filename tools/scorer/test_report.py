@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import report
+from corpus_scorer_labels import to_scorer_labels
 from test_corpus_labels_artifact import doc
 
 PY = "def f(x):\n    return x\n\nf(1)\nf(2)\nf(3)\nf(4)\ng = f\nclass C: pass\nC()\n"
@@ -167,6 +168,68 @@ class ReportCase(unittest.TestCase):
 
         changed["content_hash"] = content_hash(changed)
         self.assertNotEqual(a, report.labels_artifact_id([changed]))
+
+
+class ConvertedLabelsEndToEnd(unittest.TestCase):
+    """Merged records -> corpus_scorer_labels -> report: the kind and constructor columns are filled, not `unspecified`/0."""
+
+    @staticmethod
+    def rec(pid, def_site, labels, **over):
+        file, line, col = def_site
+        base = {
+            "packet_id": pid,
+            "repo": "o/r",
+            "sha": "abc",
+            "def": {"file": file, "line": line, "col_cp": col, "token": PY.split("\n")[line - 1][col : col + 1]},
+            "labels": labels,
+            "def_alternatives": [],
+            "undecidable": [],
+            "constructor_sites": [],
+            "passes": 1,
+        }
+        return base | over
+
+    def run_report(self, records, results):
+        lines = PY.split("\n")
+        labels = to_scorer_labels(records, lambda _r, _s: (lambda _f, n: lines[n - 1]), "py")["o/r"]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "m.py").write_text(PY, encoding="utf-8")
+            return report.build_report(Path(tmp), labels, results, **KW)
+
+    def test_kind_and_constructor_counts_reach_the_report(self):
+        f_sites = {f"m.py:{n}:0": "target" for n in (4, 5, 6, 7)}
+        records = [
+            self.rec("pa", ("m.py", 1, 4), f_sites, kind="function"),
+            self.rec("pb", ("m.py", 9, 6), {"m.py:10:0": "target"}, constructor_sites=["m.py:10:0"], kind="class"),
+            self.rec("pc", ("m.py", 1, 4), {"m.py:4:0": "target"}),  # no kind recorded
+        ]
+        d_a = "m.py:1:4"
+        results = {
+            "pa": {"definitions": {s: d_a for s in f_sites}, "references": sorted(f_sites)},
+            "pb": {"definitions": {"m.py:10:0": "m.py:9:6"}, "references": []},
+            # pc: unanswered
+        }
+        rep = self.run_report(records, results)
+        kinds = rep["by_kind"]
+        self.assertEqual(sorted(kinds), ["class", "function", "unspecified"])
+        # function: 4 target refs, all answered correctly; no neutral sites
+        fn = kinds["function"]
+        self.assertEqual((fn["symbols"], fn["def_total"], fn["def_correct"], fn["ref_tp"], fn["ref_fn"]), (1, 4, 4, 4, 0))
+        self.assertEqual((fn["optional_sites"], fn["constructor_sites"]), (0, 0))
+        # class: its only site is a constructor call, neutral for pooled metrics but counted separately
+        cls = kinds["class"]
+        self.assertEqual((cls["symbols"], cls["def_total"], cls["ref_tp"], cls["ref_fn"], cls["ref_fp"]), (1, 0, 0, 0, 0))
+        self.assertEqual((cls["optional_sites"], cls["constructor_sites"]), (1, 1))
+        # no kind recorded: one unanswered symbol with one target ref
+        un = kinds["unspecified"]
+        self.assertEqual((un["symbols"], un["symbols_unanswered"], un["def_total"], un["def_unresolved"], un["ref_fn"]), (1, 1, 1, 1, 1))
+        o = rep["overall"]
+        self.assertEqual((o["symbols"], o["optional_sites"], o["constructor_sites"]), (3, 1, 1))
+        self.assertEqual((o["def_total"], o["ref_tp"], o["ref_fn"]), (5, 4, 1))
+
+    def test_without_a_recorded_kind_every_symbol_is_unspecified(self):
+        rep = self.run_report([self.rec("pa", ("m.py", 1, 4), {"m.py:4:0": "target"})], {})
+        self.assertEqual(sorted(rep["by_kind"]), ["unspecified"])
 
 
 if __name__ == "__main__":

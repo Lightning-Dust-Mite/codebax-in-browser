@@ -7,6 +7,10 @@ Mapping: `target` becomes `refs`; `optional` becomes `optional_refs`; `not_targe
 `def_alternatives`, which carry over as accepted extra definitions. A `target` site listed in `constructor_sites` becomes
 `optional_refs` (neutral): ADR-0004 row 26 counts a constructor call as a usage of the class but the class reading and the
 `__init__` reading cannot yet be scored consistently (A6 item 7), so constructor sites leave pooled recall and precision.
+Every constructor site that is labelled `target` or `optional` is also listed in `constructor_refs`, a SUBSET of `optional_refs`
+(`report.py` counts it separately and raises when the subset rule is broken); a constructor site labelled `not_target` is in neither.
+A record `kind` (the symbol kind, recorded by the corpus builder, never shown to the adjudicator) is passed through as the symbol
+`kind` when present; the records of the current merges carry none, and then no `kind` is emitted and `report.py` says `unspecified`.
 Alias-derived `optional` sites stay `optional_refs`: deriving `alias_refs` from import/export specifier syntax is DEFERRED
 (A9). Nothing here reads a repository directly or runs an analyzer: source lines come from a caller-supplied reader.
 """
@@ -54,6 +58,7 @@ def to_scorer_symbol(record: Mapping[str, Any], read_line: ReadLine, lang: str, 
         raise ValueError(f"packet {record['packet_id']}: def_alternatives must be labelled not_target: {clash}")
     refs = [s for s, label in labels.items() if label == "target" and s not in constructors]
     optional = [s for s, label in labels.items() if label == "optional" or (label == "target" and s in constructors)]
+    constructor_refs = [s for s in labels if s in constructors and labels[s] in ("target", "optional")]
     d = record["def"]
     symbol: dict[str, Any] = {
         "id": record["packet_id"],
@@ -63,8 +68,15 @@ def to_scorer_symbol(record: Mapping[str, Any], read_line: ReadLine, lang: str, 
         "refs": [locator(read_line, s) for s in sorted(refs)],
         "provenance": {"method": "blind_adjudication", "passes": record["passes"]},
     }
+    if "kind" in record:
+        kind = record["kind"]
+        if not isinstance(kind, str) or not kind:
+            raise ValueError(f"packet {record['packet_id']}: kind must be a non-empty string, got {kind!r}")
+        symbol["kind"] = kind
     if optional:
         symbol["optional_refs"] = [locator(read_line, s) for s in sorted(optional)]
+    if constructor_refs:
+        symbol["constructor_refs"] = [locator(read_line, s) for s in sorted(constructor_refs)]
     if alternatives:
         symbol["def_alternatives"] = [locator(read_line, s) for s in sorted(alternatives)]
     return symbol
