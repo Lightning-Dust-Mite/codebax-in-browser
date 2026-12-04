@@ -22,6 +22,10 @@ LANGUAGES = ("Python", "TypeScript")
 SPLITS = ("dev", "heldout")
 # audit fields copied from a merged record when present; their absence is not an error (older merges did not record them)
 OPTIONAL_FIELDS = ("rationale_first_pass", "resolved_by_third_pass", "def_alternatives_conflicts", "category", "adjudicators")
+_DOC_KEYS = frozenset({"format", "language", "split", "labelled_by", "repos", "symbols", "content_hash"})
+_REQUIRED = ("packet_id", "repo", "sha", "def", "labels", "def_alternatives", "undecidable", "constructor_sites", "passes")
+_SYMBOL_KEYS = frozenset({*_REQUIRED, "split", "provenance", "undecidable_conflicts", *OPTIONAL_FIELDS}) - {"passes"}
+_PASS_KEYS = ("first", "second", "third")
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _SITE = re.compile(r".+:[0-9]+:[0-9]+")
@@ -32,6 +36,7 @@ def build(records: Sequence[Mapping[str, Any]], language: str, split: str, label
     """The document for merged `records` of one language and split; raises ValueError unless the result validates."""
     symbols: list[dict[str, Any]] = []
     for r in records:
+        _check_record(r)
         symbol: dict[str, Any] = {
             "packet_id": r["packet_id"],
             "repo": r["repo"],
@@ -67,6 +72,25 @@ def build(records: Sequence[Mapping[str, Any]], language: str, split: str, label
     return doc
 
 
+def _check_record(r: Mapping[str, Any]) -> None:
+    """ValueError (never KeyError) for a merged record that lacks what `build` reads or lists a site it never labelled."""
+    pid = r.get("packet_id")
+    missing = [k for k in _REQUIRED if k not in r]
+    if missing:
+        raise ValueError(f"record {pid!r}: missing {missing}")
+    d, labels = r["def"], r["labels"]
+    if not isinstance(d, Mapping) or any(k not in d for k in _DEF_KEYS):
+        raise ValueError(f"record {pid!r}: def needs {list(_DEF_KEYS)}")
+    if not isinstance(labels, Mapping):
+        raise ValueError(f"record {pid!r}: labels must be an object")
+    for field in ("def_alternatives", "undecidable", "constructor_sites"):
+        if not isinstance(r[field], list):
+            raise ValueError(f"record {pid!r}: {field} must be a list")
+    stray = sorted(s for s in r["undecidable"] if s not in labels)
+    if stray:
+        raise ValueError(f"record {pid!r}: undecidable sites that are not labelled: {stray}")
+
+
 def canonical_bytes(doc: Mapping[str, Any]) -> bytes:
     """Deterministic UTF-8 bytes: sorted keys, ASCII-escaped, one-space indent, trailing newline."""
     return (json.dumps(doc, sort_keys=True, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
@@ -86,6 +110,9 @@ def corpus_hash(docs: Sequence[Mapping[str, Any]]) -> str:
 def problems(doc: Mapping[str, Any]) -> list[str]:
     """Every way `doc` breaks the `corpus-labels/1` contract (empty when valid)."""
     out: list[str] = []
+    unknown = sorted(set(doc) - _DOC_KEYS)
+    if unknown:
+        out.append(f"unknown document keys: {unknown}")
     if doc.get("format") != FORMAT:
         out.append(f"format must be {FORMAT!r}, got {doc.get('format')!r}")
     if doc.get("language") not in LANGUAGES:
@@ -138,9 +165,19 @@ def _symbol_problems(s: Mapping[str, Any], split: Any, shas: dict[str, str]) -> 
             out.append(f"{sid}: repo {repo} is pinned to more than one sha")
     if s.get("split") != split:
         out.append(f"{sid}: split {s.get('split')!r} differs from the document split {split!r}")
+    unknown = sorted(set(s) - _SYMBOL_KEYS)
+    if unknown:
+        out.append(f"{sid}: unknown keys {unknown}")
     d = s.get("def")
-    if not isinstance(d, Mapping) or any(k not in d for k in _DEF_KEYS):
-        out.append(f"{sid}: def needs {list(_DEF_KEYS)}")
+    if not isinstance(d, Mapping) or set(d) != set(_DEF_KEYS):
+        out.append(f"{sid}: def needs exactly {list(_DEF_KEYS)}")
+    else:
+        for key in ("file", "token"):
+            if not isinstance(d[key], str) or not d[key]:
+                out.append(f"{sid}: def.{key} must be a non-empty string")
+        for key in ("line", "col_cp"):
+            if not _is_int(d[key]) or d[key] < (1 if key == "line" else 0):
+                out.append(f"{sid}: def.{key} must be an integer >= {1 if key == 'line' else 0}")
     labels = s.get("labels")
     if not isinstance(labels, Mapping) or not labels:
         return [*out, f"{sid}: labels must be a non-empty object"]
@@ -162,8 +199,59 @@ def _symbol_problems(s: Mapping[str, Any], split: Any, shas: dict[str, str]) -> 
             elif wanted is not None and labels[site] != wanted:
                 out.append(f"{sid}: {field} entry {site} must be labelled {wanted}")
     prov = s.get("provenance")
-    if isinstance(prov, Mapping) and isinstance(prov.get("passes"), int) and not 1 <= prov["passes"] <= 3:
-        out.append(f"{sid}: provenance passes must be 1 to 3")
+    if isinstance(prov, Mapping):
+        if set(prov) != {"method", "passes"}:
+            out.append(f"{sid}: provenance needs exactly method and passes")
+        if _is_int(prov.get("passes")) and not 1 <= prov["passes"] <= 3:
+            out.append(f"{sid}: provenance passes must be 1 to 3")
+    return out + _audit_problems(sid, s, labels)
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _site_labels(sid: str, field: str, value: Any, labels: Mapping[str, Any]) -> list[str]:
+    """`{site: label}` records: each site is labelled and carries that label (so `undecidable_conflicts` can never relabel)."""
+    if not isinstance(value, Mapping) or not value:
+        return [f"{sid}: {field} must be a non-empty object"]
+    out: list[str] = []
+    for site, label in value.items():
+        if site not in labels:
+            out.append(f"{sid}: {field} entry {site} is not a labelled site")
+        elif label != labels[site]:
+            out.append(f"{sid}: {field} entry {site} says {label!r} but the final label is {labels[site]!r}")
+    return out
+
+
+def _audit_problems(sid: str, s: Mapping[str, Any], labels: Mapping[str, Any]) -> list[str]:
+    out: list[str] = []
+    for field, excluded in (("undecidable_conflicts", "optional"), ("def_alternatives_conflicts", "not_target")):
+        if field in s:
+            found = _site_labels(sid, field, s[field], labels)
+            out += found
+            if not found:
+                out += [f"{sid}: {field} entry {k} must not be {excluded}" for k, v in s[field].items() if v == excluded]
+    if "resolved_by_third_pass" in s:
+        value = s["resolved_by_third_pass"]
+        if not isinstance(value, Mapping) or not value:
+            out.append(f"{sid}: resolved_by_third_pass must be a non-empty object")
+        else:
+            for site, passes in value.items():
+                if site not in labels:
+                    out.append(f"{sid}: resolved_by_third_pass entry {site} is not a labelled site")
+                elif not isinstance(passes, Mapping) or set(passes) != set(_PASS_KEYS) or any(v not in LABELS for v in passes.values()):
+                    out.append(f"{sid}: resolved_by_third_pass entry {site} needs first, second, third labels")
+                elif passes["third"] != labels[site]:
+                    out.append(f"{sid}: resolved_by_third_pass entry {site}: third pass differs from the final label")
+    if "rationale_first_pass" in s and not isinstance(s["rationale_first_pass"], str):
+        out.append(f"{sid}: rationale_first_pass must be a string")
+    if "category" in s and (not isinstance(s["category"], str) or not s["category"]):
+        out.append(f"{sid}: category must be a non-empty string")
+    if "adjudicators" in s:
+        adj = s["adjudicators"]
+        if not isinstance(adj, list) or not adj or not all(isinstance(a, str) and a for a in adj):
+            out.append(f"{sid}: adjudicators must be a non-empty list of non-empty strings")
     return out
 
 

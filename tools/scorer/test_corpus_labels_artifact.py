@@ -40,7 +40,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(list(d["symbols"][0]["labels"]), sorted(d["symbols"][0]["labels"]))
 
     def test_optional_audit_fields_are_carried_when_present(self) -> None:
-        d = doc([record(rationale_first_pass="why", resolved_by_third_pass={"m.py:6:0": {"first": "target"}})])
+        d = doc([record(rationale_first_pass="why", resolved_by_third_pass={"m.py:6:0": {"first": "optional", "second": "target", "third": "target"}})])
         self.assertEqual(d["symbols"][0]["rationale_first_pass"], "why")
         self.assertIn("resolved_by_third_pass", d["symbols"][0])
         self.assertNotIn("category", d["symbols"][0])
