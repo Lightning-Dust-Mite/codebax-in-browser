@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentVerdict, DEFAULT_LIMITS, extractTar } from "./tar";
+import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
 const BLOCK = 512;
@@ -357,6 +357,96 @@ describe("contentVerdict", () => {
     expect(contentVerdict(new Uint8Array([0x50, 0x4b, 0x00, 0x01]))).toBe("binary");
     expect(contentVerdict(enc.encode("x".repeat(1_000_001)))).toBe("long-line");
     expect(contentVerdict(enc.encode(`${"x".repeat(50)}\n`.repeat(100_000)))).toBe("ok");
+  });
+});
+
+describe("contentVerdictCooperative: identical verdicts to the whole-buffer scan", () => {
+  const never = (): boolean => false;
+  const cases = (): Array<{ name: string; bytes: Uint8Array }> => {
+    const out: Array<{ name: string; bytes: Uint8Array }> = [];
+    const pieces = [
+      [0x61],
+      [0x0a],
+      [0x0d, 0x0a],
+      [0x0d],
+      [0xc3, 0xa9],
+      [0xe2, 0x82, 0xac],
+      [0xf0, 0x9f, 0x98, 0x80],
+      [0x00],
+    ];
+    let seed = 12345;
+    const next = (n: number): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    for (let k = 0; k < 300; k++) {
+      const bytes: number[] = [];
+      const len = next(120);
+      while (bytes.length < len)
+        bytes.push(...(pieces[next(k % 3 === 0 ? pieces.length : pieces.length - 1)] as number[]));
+      out.push({ name: `random-${k}`, bytes: Uint8Array.from(bytes) });
+    }
+    const rep = (n: number, b: number, tail: number[] = []): Uint8Array =>
+      Uint8Array.from([...new Array<number>(n).fill(b), ...tail]);
+    out.push(
+      { name: "empty", bytes: new Uint8Array(0) },
+      { name: "line of exactly max", bytes: rep(10, 0x78, [0x0a, 0x78]) },
+      { name: "line of max+1", bytes: rep(11, 0x78, [0x0a]) },
+      { name: "CRLF pair split", bytes: Uint8Array.from([0x78, 0x78, 0x78, 0x0d, 0x0a, 0x78, 0x78, 0x78, 0x0d, 0x0a]) },
+      {
+        name: "multi-byte split, long",
+        bytes: Uint8Array.from([...new Array<number>(8).fill(0x78), 0xe2, 0x82, 0xac, 0xe2, 0x82, 0xac, 0x0a]),
+      },
+      {
+        name: "NUL at index 8191",
+        bytes: ((): Uint8Array => {
+          const b = rep(9000, 0x61);
+          b[8191] = 0;
+          return b;
+        })(),
+      },
+      {
+        name: "NUL at index 8192",
+        bytes: ((): Uint8Array => {
+          const b = rep(9000, 0x61);
+          b[8192] = 0;
+          return b;
+        })(),
+      },
+      {
+        name: "NUL late, newline-broken lines",
+        bytes: ((): Uint8Array => {
+          const b = rep(9000, 0x61);
+          b[8500] = 0;
+          b[100] = 0x0a;
+          return b;
+        })(),
+      },
+    );
+    return out;
+  };
+  it("agrees with contentVerdict for every slice size, including 1-byte slices and boundaries inside UTF-8, CRLF, NUL and a long line", async () => {
+    for (const { name, bytes } of cases()) {
+      for (const max of [1, 4, 10, 100_000]) {
+        const whole = contentVerdict(bytes, max);
+        for (const slice of [1, 2, 3, 5, 7, 8, 64, 8191, 8192]) {
+          expect(await contentVerdictCooperative(bytes, max, never, slice), `${name} max=${max} slice=${slice}`).toBe(
+            whole,
+          );
+        }
+      }
+    }
+  });
+  it("agrees on a 200 KiB file across the default slice size", async () => {
+    const lines = `${"y".repeat(99)}\n`.repeat(2048);
+    const bytes = enc.encode(lines);
+    expect(await contentVerdictCooperative(bytes, 100_000, never)).toBe("ok");
+    const bad = enc.encode(`${lines}${"z".repeat(100_001)}`);
+    expect(await contentVerdictCooperative(bad, 100_000, never)).toBe(contentVerdict(bad, 100_000));
+    expect(contentVerdict(bad, 100_000)).toBe("long-line");
+  });
+  it("without a stop predicate is the plain contentVerdict", async () => {
+    expect(await contentVerdictCooperative(enc.encode("a\n"), undefined, undefined)).toBe("ok");
   });
 });
 
