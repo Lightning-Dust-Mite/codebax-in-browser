@@ -16,11 +16,41 @@ const PAGE = 100;
 const MAX_BODY_BYTES = 5_000_000;
 const SHA = /^[0-9a-f]{40}$/;
 
-export type GithubApiOptions = { fetchFn?: typeof fetch; signal?: AbortSignal };
+/**
+ * What a response says about the unauthenticated rate limit, as numbers only (no URL, no header text). Every field but `limited` is
+ * present only when the header was a plain decimal number. `resetAtMs` is epoch milliseconds (`x-ratelimit-reset` is in seconds),
+ * `retryAfterMs` is a duration (`retry-after` in seconds; the HTTP-date form is not read).
+ */
+export type RateSignal = { limited: boolean; remaining?: number; resetAtMs?: number; retryAfterMs?: number };
+
+export type GithubApiOptions = {
+  fetchFn?: typeof fetch;
+  signal?: AbortSignal;
+  /** Called once per response from api.github.com, before the status is interpreted. Never called with a URL. */
+  onRateSignal?: (signal: RateSignal) => void;
+};
 
 type Reply = { ok: true; json: unknown; hasNext: boolean } | ApiFailure;
 
 const fail = (reason: ApiFailure["reason"]): ApiFailure => ({ ok: false, reason });
+
+/** A header that is a plain decimal integer of at most `digits` digits, else undefined. */
+function headerNumber(res: Response, name: string, digits: number): number | undefined {
+  const raw = res.headers.get(name)?.trim();
+  return raw !== undefined && raw.length <= digits && /^\d+$/.test(raw) ? Number(raw) : undefined;
+}
+
+function rateSignal(res: Response, limited: boolean): RateSignal {
+  const remaining = headerNumber(res, "x-ratelimit-remaining", 9);
+  const reset = headerNumber(res, "x-ratelimit-reset", 12);
+  const retry = headerNumber(res, "retry-after", 7);
+  return {
+    limited,
+    ...(remaining === undefined ? {} : { remaining }),
+    ...(reset === undefined ? {} : { resetAtMs: reset * 1000 }),
+    ...(retry === undefined ? {} : { retryAfterMs: retry * 1000 }),
+  };
+}
 
 function validTarget(owner: string, repo: string): boolean {
   return codeloadUrl(owner, repo, "0".repeat(40)) !== null; // the same owner/repo grammar as the tarball URL
@@ -59,13 +89,14 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
       drop();
       return fail("error");
     }
+    const limited403 =
+      res.status === 403 &&
+      (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null);
+    options.onRateSignal?.(rateSignal(res, res.status === 429 || limited403));
     if (res.status === 404 || res.status === 410) {
       drop();
       return fail("not-found");
     }
-    const limited403 =
-      res.status === 403 &&
-      (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null);
     if (res.status === 429 || limited403) {
       drop();
       return fail("rate-limited");
