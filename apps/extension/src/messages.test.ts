@@ -138,7 +138,15 @@ describe("parseShardReply and decodeShardData", () => {
   it("accepts exactly the three documented reply shapes", () => {
     expect(parseShardReply(indexed)).toEqual(indexed);
     expect(parseShardReply({ ok: true, status: "unindexed" })).toEqual({ ok: true, status: "unindexed" });
-    const reasons = ["bad-href", "forbidden", "unsupported-language", "too-large", "rate-limited", "unavailable"];
+    const reasons = [
+      "bad-href",
+      "forbidden",
+      "unsupported-language",
+      "too-large",
+      "rate-limited",
+      "too-many-requests",
+      "unavailable",
+    ];
     for (const reason of reasons) {
       expect(parseShardReply({ ok: false, reason })).toEqual({ ok: false, reason });
     }
