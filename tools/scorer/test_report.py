@@ -151,6 +151,11 @@ class ReportCase(unittest.TestCase):
         self.assertIn("NOT_VERIFIED", md)
         self.assertIn("| overall | 3 | 80.00% | 83.33% | 80.00% | 66.67% | 1 | 1 | 2 | 0 | 1 |", md)
         self.assertIn("| lang:py | 2 | 66.67% | 75.00% | 66.67% | 50.00% | 1 | 1 | 2 | 0 | 1 |", md)
+        self.assertIn("| gate | floor | status |", md)
+        self.assertIn("| def_precision | >= 99% | FAIL |", md)  # overall def precision is 4/5
+        self.assertIn("| ref_precision | >= 99% | FAIL |", md)
+        self.assertIn("| ref_recall | >= 95% | FAIL |", md)  # 4/6
+        self.assertNotIn("{'", md)
         self.assertIn("| kind:class | 1 | n/a | n/a | n/a | n/a | 0 | 1 | 1 | 0 | 1 |", md)
 
     def test_labels_artifact_id_tracks_the_content(self):
