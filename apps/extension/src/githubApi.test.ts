@@ -39,6 +39,24 @@ describe("request shape", () => {
     expect(calls[0]?.init).toMatchObject({ method: "GET", credentials: "omit", referrerPolicy: "no-referrer" });
   });
 
+  it("bypasses the HTTP cache for repoId and both matching-refs reads, never for git/commits", async () => {
+    const { fetchFn, calls } = fake({ body: { id: 7, sha: SHA } });
+    const api = createGithubApi({ fetchFn });
+    await api.repoId("o", "r");
+    await api.matchingHeads("o", "r", "main");
+    await api.matchingTags("o", "r", "v1");
+    await api.isCommit("o", "r", SHA);
+    expect(calls.map((c) => c.url.replace("https://api.github.com", "").replace(/\?.*/, ""))).toEqual([
+      "/repos/o/r",
+      "/repositories/7/git/matching-refs/heads/main",
+      "/repositories/7/git/matching-refs/tags/v1",
+      "/repositories/7/git/commits/" + SHA,
+    ]);
+    expect(calls.slice(0, 3).map((c) => c.init?.cache)).toEqual(["no-store", "no-store", "no-store"]);
+    expect(calls[3]?.init?.cache).toBeUndefined();
+    expect(calls[3]?.init).not.toHaveProperty("cache");
+  });
+
   it("passes the abort signal on", async () => {
     const { fetchFn, calls } = fake({ body: { id: 7 } });
     const signal = new AbortController().signal;
