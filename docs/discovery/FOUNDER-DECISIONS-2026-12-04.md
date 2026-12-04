@@ -42,3 +42,13 @@ Result vocabulary as in the other packets: PASS, FAIL, BLOCKED, NOT_RUN, DEFERRE
 - Execute other independent tasks while waiting.
 - Report only on a meaningful state change, new evidence, completion or failure, a genuine blocker, or a required founder decision.
 - Reconcile task states and deduplicate waiters.
+
+## D7. CIB-25 Option A: page-observed SHA validation
+
+- **Source:** the founder's answer to an interactive question in the coordinating session, 2026-12-04, relayed by the coordinator. The file is the repository's durable record; the founder message itself is not stored in the repository. D6 (narrow `chrome.runtime.sendMessage` in `lazy.js` for the validated shard request only) is not recorded here: it belongs to the PR that is blocked on it (#153).
+- **Decision:** Option A APPROVED, with strict identity guarantees: an optional UNTRUSTED page-observed commit SHA hint; never authoritative; hint plus cached SHA alone is not proof; fail closed; bounded revalidation, dedup, per-tab and aggregate budgets; no polling; handle missing, malformed, forged, mismatched and stale hints; invalidate stale in-flight and cached state; regression and mutation tests (TTL branch update, force push, stale page, forged hint matching stale cache, SPA navigation, concurrent tabs, out-of-order, rate limit, missing hint); update the ADRs, threat model, protocol contracts and CIB-25 criteria; rate-limit-aware management; preserve the branch-resolution cache where safe; verify repository, commit, file and index identity; preserve latency, memory, bundle and security properties.
+- **Release gate:** wrong-commit navigation stays strictly release-blocking. No waiver.
+- **Design default (not founder-decided):** H != T (hint differs from the fresh branch tip) refuses with `stale`.
+- **OPEN founder items (not decided):** (1) navigation on stale branch pages (H != T): default refuse with `stale`, confirmation or alternative open. (2) Conditional on the PR 6 real-Chrome spike: if the embedded data is stale after soft navigation, accept fail-closed (default) or authorize an additional DOM source or permalink flow.
+- **Design:** `docs/discovery/adr/0013-displayed-snapshot-identity.md` (PROPOSED). Nothing is implemented; all behaviour is NOT_VERIFIED.
+- **Who may change it:** founder only.
