@@ -437,6 +437,31 @@ describe("contentVerdictCooperative: identical verdicts to the whole-buffer scan
       }
     }
   });
+  it("agrees at the default 64 KiB slice size on randomised lines straddling the slice boundary", async () => {
+    let seed = 99;
+    const next = (n: number): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    for (let k = 0; k < 60; k++) {
+      const max = 50 + next(950);
+      const bytes = new Uint8Array(2 * 65_536 + next(300));
+      let at = 0;
+      while (at < bytes.length) {
+        // line lengths hug maxLineBytes (max-3 .. max+2) so a run crossing the boundary decides the verdict
+        const len = Math.max(0, max - 3 + next(6));
+        for (let i = 0; i < len && at < bytes.length; i++) bytes[at++] = next(7) === 0 ? 0xc3 : 0x78;
+        if (at < bytes.length) bytes[at++] = next(4) === 0 ? 0x0d : 0x0a;
+        if (at < bytes.length && bytes[at - 1] === 0x0d) bytes[at++] = 0x0a;
+      }
+      const near = 65_536 - 2 + next(5); // force a newline just before/after the boundary on some files
+      if (k % 2 === 0) bytes[near] = 0x0a;
+      if (k % 5 === 0) bytes[8192 + next(60_000)] = 0; // NUL beyond the 8 KiB head: not binary
+      expect(await contentVerdictCooperative(bytes, max, never), `case ${k} max=${max}`).toBe(
+        contentVerdict(bytes, max),
+      );
+    }
+  });
   it("agrees on a 200 KiB file across the default slice size", async () => {
     const lines = `${"y".repeat(99)}\n`.repeat(2048);
     const bytes = enc.encode(lines);
