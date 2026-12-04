@@ -16,6 +16,7 @@
 import ts from "typescript";
 import { encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
 import { encodeHoverShard, MAX_HOVER_STRING_BYTES } from "../../hoverShard";
+import { type Clock, DEFAULT_PHASE_BUDGETS, defaultClock, usableMillis } from "../../phaseBudgets";
 import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
 import { type ProjectPlan, planProjects } from "./projects";
 
@@ -28,6 +29,10 @@ export type IndexOptions = {
   /** Lib .d.ts texts by base name. Missing libs make dependent symbols abstain (listed in `coverage.missingLibs`). */
   libFiles: LibFiles;
   cancel?: CancellationToken;
+  /** Whole-build time budget in milliseconds (default `DEFAULT_PHASE_BUDGETS.indexBuildMillis`); past it the build stops with `partial`. */
+  maxMillis?: number;
+  /** Monotonic millisecond clock for the budget; tests inject one. Defaults to `performance.now`. */
+  now?: Clock;
   /** Lib files for files no config owns; defaults to ES2022 + DOM. */
   inferredLib?: readonly string[];
   /**
@@ -65,7 +70,14 @@ export type IndexCoverage = {
   unresolvedSpecifiers: { package: number; relative: number; paths: number };
   configs: { path: string; kind: "tsconfig" | "jsconfig"; partial: boolean; partialReasons: string[]; files: number }[];
   /** Bounds that were hit: configs not parsed, programs not built (limit) or that threw (failed). */
-  limits: { configsDropped: number; programsDropped: number; programsFailed: number; aborted: boolean };
+  limits: {
+    configsDropped: number;
+    programsDropped: number;
+    programsFailed: number;
+    aborted: boolean;
+    /** Present (true) only when the index-build time budget stopped the build. */
+    timedOut?: true;
+  };
   missingLibs: string[];
   cancelled: boolean;
   /** Present only when `IndexOptions.hover` was set. */
@@ -414,9 +426,14 @@ function indexFile(
  */
 export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): IndexOutcome {
   let cancelled = false;
+  let timedOut = false;
+  const now = options.now ?? defaultClock;
+  const budgetMillis = usableMillis(options.maxMillis, DEFAULT_PHASE_BUDGETS.indexBuildMillis);
+  const startedAt = now();
   const cancel = (): boolean => {
     if (options.cancel?.isCancellationRequested()) cancelled = true;
-    return cancelled;
+    if (!timedOut && now() - startedAt > budgetMillis) timedOut = true;
+    return cancelled || timedOut;
   };
   const vfs = createSnapshotVfs(files, options.libFiles, cancel);
   let plan: ProjectPlan = { configs: [], owner: new Map(), inferred: [], inferredOptions: {}, configsDropped: 0 };
@@ -528,7 +545,13 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       partialReasons: p.partialReasons,
       files: ownedBy.get(p.path)?.length ?? 0,
     })),
-    limits: { configsDropped: plan.configsDropped, programsDropped, programsFailed, aborted },
+    limits: {
+      configsDropped: plan.configsDropped,
+      programsDropped,
+      programsFailed,
+      aborted,
+      ...(timedOut ? { timedOut: true as const } : {}),
+    },
     missingLibs: vfs.missingLibs(),
     cancelled,
     ...(hoverShards === null ? {} : { hover: c.hover }),
@@ -536,7 +559,8 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
   if (cancelled) return { status: "cancelled", coverage };
   const l = coverage.limits;
   const refused = coverage.configs.some((x) => x.partial); // any partial config: a publisher must not treat the index as complete
-  const incomplete = aborted || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
+  const incomplete =
+    aborted || timedOut || l.programsFailed > 0 || l.programsDropped > 0 || l.configsDropped > 0 || refused;
   return {
     status: incomplete ? "partial" : "complete",
     shards,

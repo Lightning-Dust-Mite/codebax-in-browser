@@ -34,6 +34,7 @@ device. The only evidence is synthetic fixtures run on Node.
 | `DEFAULT_PHASE_BUDGETS.downloadMillis` | 120000 | milliseconds for the download phase (injected clock checked per received chunk, plus the real `AbortSignal.timeout` for a stalled body); equals `DEFAULT_DOWNLOAD_MILLIS`; refusal `timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts`, `snapshotLoader.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.extractMillis` | 120000 | milliseconds for decompress plus untar (`extractSnapshot`); equals `DEFAULT_EXTRACT_LIMITS.maxMillis`; refusal `extract-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
 | `DEFAULT_PHASE_BUDGETS.fileScanMillis` | 2000 | milliseconds for the content verdict of one kept file; per-file drop `scan-timeout` | `phaseBudgets.ts` | `phaseBudgets.test.ts` | NOT_VERIFIED on real repos |
+| `DEFAULT_PHASE_BUDGETS.indexBuildMillis` | 300000 | milliseconds for one TypeScript index build, checked at the cooperative cancel points; the build stops `partial` with `coverage.limits.timedOut` | `phaseBudgets.ts` | `indexer/ts/indexBudget.test.ts` | NOT_VERIFIED on real repos |
 | `MAX_PATH_BYTES` | 1024 | shared path-length cap of the shard formats and the extractor | `defShard.ts:14` | `defShard.test.ts:117` | NOT_VERIFIED on real repos |
 
 ## Phase time budgets (CIB-26 follow-up 1)

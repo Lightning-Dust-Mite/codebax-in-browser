@@ -118,6 +118,7 @@ describe("numeric caps: exact default values", () => {
       downloadMillis: 120_000,
       extractMillis: 120_000,
       fileScanMillis: 2_000,
+      indexBuildMillis: 300_000,
     });
     expect(NOT_EXPORTED.DEFAULT_DOWNLOAD_MILLIS).toBe(DEFAULT_PHASE_BUDGETS.downloadMillis);
     expect(DEFAULT_EXTRACT_LIMITS.maxMillis).toBe(DEFAULT_PHASE_BUDGETS.extractMillis);
