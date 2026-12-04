@@ -1,6 +1,7 @@
 // Lookup contract between the lazy chunk and whatever transport the later task provides (CIB-27 defines only the interface).
-// A request carries the page href and the token POSITION only: never a SHA, never text read from the page (threat model T2/T3).
-// The service worker re-parses the href and resolves the commit itself.
+// A request carries the page href and the token POSITION only: never a key, a path or text read from the page (threat model T2/T3).
+// The one authorized exception is the shard query's `observed` field, the commit SHA the page displays: an untrusted hint that can
+// only make the service worker refuse (see messages.ts). The service worker re-parses the href and resolves the commit itself.
 
 export type LookupRequest = {
   readonly href: string;
