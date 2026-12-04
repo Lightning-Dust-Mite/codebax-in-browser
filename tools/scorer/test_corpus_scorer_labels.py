@@ -103,7 +103,7 @@ class Mapping(unittest.TestCase):
         self.assertNotIn("kind", to_scorer_symbol(record(), reader(SRC), "py"))  # never invented
 
     def test_malformed_kind_fails_loudly(self) -> None:
-        for kind in ("", 3, ["class"]):
+        for kind in ("", 3, ["class"], None):
             with self.assertRaisesRegex(ValueError, "p1: kind must be a non-empty string"):
                 to_scorer_symbol(record(kind=kind), reader(SRC), "py")
 
