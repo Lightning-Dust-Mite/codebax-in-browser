@@ -289,7 +289,8 @@ export async function extractSnapshot(
   if (result.stopReason !== undefined && !capped) return refused("corrupt-archive");
 
   // An archive that never showed a wrapper directory proved nothing about its commit (an empty or all-zero tar ends at once).
-  if (!rootSeen) return refused("missing-root");
+  // A run stopped by the clock before the first entry is a timeout (partial, nothing kept), not a missing wrapper.
+  if (!rootSeen && !coverage.limits.timedOut) return refused("missing-root");
 
   const files = new Map([...result.files].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
   const lost = Object.keys(coverage.droppedByReason).length > 0;
