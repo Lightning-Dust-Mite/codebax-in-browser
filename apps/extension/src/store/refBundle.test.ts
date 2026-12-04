@@ -34,7 +34,8 @@ describe("coverage record", () => {
       omitted: "derivation-failed",
     });
     expect(decodeCoverage(encodeCoverage(omitted))).toEqual(omitted);
-    const reordered = { multi: 0, abstained: 0, ...coverageOf() };
+    const { multi, abstained, ...rest } = coverageOf();
+    const reordered = { multi, abstained, ...rest };
     expect(encodeCoverage(reordered)).toEqual(encodeCoverage(coverageOf()));
   });
 
