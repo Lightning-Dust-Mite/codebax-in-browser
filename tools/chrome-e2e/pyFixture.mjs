@@ -110,3 +110,21 @@ export const PY_EXPECTED_REFERENCES = {
  * `__all__` (column 0) may be an occurrence; nothing may start inside the list. It is a recorded gap, never a claimed feature.
  */
 export const PY_ALL_STRING_LINE = { file: "pkg/__init__.py", line: 1, firstStringColumn: 10 };
+
+/**
+ * Generated filler for the busy-engine cancel check ONLY (not the semantic fixture): `n` small modules, each importing the previous one,
+ * so one job keeps the engine busy for longer than a CDP round trip. Deterministic; the semantic expectations never refer to it.
+ */
+export function pyBusyFiles(n = 250) {
+  const files = {};
+  for (let i = 0; i < n; i++) {
+    const prev = i > 0 ? `from busy.mod${i - 1} import make${i - 1}\n\n` : "";
+    const chain = i > 0 ? `    return make${i - 1}().get() + self_value(${i})\n` : `    return self_value(${i})\n`;
+    files[`busy/mod${i}.py`] =
+      `${prev}class Thing${i}:\n    def __init__(self) -> None:\n        self.v = ${i}\n\n    def get(self) -> int:\n        return self.v\n\n\n` +
+      `def self_value(x: int) -> int:\n    return x * 2\n\n\ndef make${i}() -> Thing${i}:\n    return Thing${i}()\n\n\n` +
+      `def chain${i}() -> int:\n${chain}`;
+  }
+  files["busy/__init__.py"] = "";
+  return files;
+}

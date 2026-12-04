@@ -207,3 +207,13 @@ test("heap growth is a table of deltas with no verdict", () => {
     4,
   );
 });
+
+test("the busy-cancel filler is deterministic, unique and made of safe python paths", async () => {
+  const { pyBusyFiles } = await import("./pyFixture.mjs");
+  const a = pyBusyFiles(5);
+  assert.deepEqual(a, pyBusyFiles(5));
+  assert.equal(Object.keys(a).length, 6);
+  assert.ok(Object.keys(a).every((p) => /^busy\/[\w]+\.py$/.test(p)));
+  assert.match(a["busy/mod1.py"], /from busy\.mod0 import make0/);
+  assert.equal(Object.keys(pyBusyFiles()).length, 251);
+});
