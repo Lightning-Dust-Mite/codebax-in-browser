@@ -50,7 +50,7 @@ export function isUsagesQuery(x: unknown): boolean {
 }
 
 const isInt = (x: unknown, lo: number, hi: number): x is number =>
-  typeof x === "number" && Number.isSafeInteger(x) && x >= lo && x <= hi;
+  typeof x === "number" && Number.isSafeInteger(x) && !Object.is(x, -0) && x >= lo && x <= hi;
 
 function exactKeys(x: unknown, names: readonly string[]): x is Record<string, unknown> {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
@@ -109,6 +109,7 @@ function parseRow(x: unknown): UsageRow | null {
   const { path, line, start, end } = x;
   if (!isSafePath(path) || !isInt(line, 1, MAX_LINE) || !isInt(start, 0, MAX_COLUMN) || !isInt(end, 0, MAX_COLUMN))
     return null;
+  if (end < start) return null;
   return { path, line, start, end };
 }
 
@@ -135,6 +136,7 @@ export function parseUsagesReply(x: unknown): UsagesReply | null {
   // The page is exactly the slice of `total` the page index names; `none` and `unknown` carry no rows and no count.
   const expected = withRows ? Math.min(USAGES_PAGE_SIZE, Math.max(0, total - page * USAGES_PAGE_SIZE)) : 0;
   if (rows.length !== expected || (!withRows && total !== 0)) return null;
+  if (state === "usages" && total === 0) return null; // only `none` may mean "no usages"
   const parsed: UsageRow[] = [];
   for (const r of rows) {
     const row = parseRow(r);
