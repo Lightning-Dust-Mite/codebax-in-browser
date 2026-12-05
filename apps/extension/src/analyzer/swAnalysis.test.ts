@@ -61,6 +61,17 @@ describe("createAnalysis", () => {
     expect(JSON.stringify(reply)).not.toContain("src/a.ts");
   });
 
+  it("hands the job's onProgress to the client on every attempt and adds none when absent", async () => {
+    const onProgress = vi.fn();
+    const h = harness([busy, complete]);
+    await h.run(job({ onProgress }));
+    expect(h.calls).toHaveLength(2);
+    expect(h.calls.every((c) => c.onProgress === onProgress)).toBe(true);
+    const bare = harness([complete]);
+    await bare.run(job());
+    expect(bare.calls[0]).not.toHaveProperty("onProgress");
+  });
+
   it("passes inputComplete=false through and never caches a partial verdict", async () => {
     const partial: ClientVerdict = {
       status: "partial",
