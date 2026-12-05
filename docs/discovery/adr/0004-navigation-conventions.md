@@ -46,3 +46,18 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 
 ## Note 2026-12-06 (CIB-77): external targets stay external
 Founder decision 2026-12-06 (`FOUNDER-DECISIONS-2026-12-04.md`, P4-3) preserves these conventions unchanged. A target outside the snapshot (stdlib, site-packages, typeshed, `node_modules`, `lib.d.ts`) is shown honestly as external or unresolved (general rule 5) and is never mapped to an invented repository location, for either language. Navigation into external libraries is a separate future enhancement, not part of MVP 1.0.
+
+## Note 2026-12-06 (CIB-24): stdlib stub versus "external, not indexed"
+A symbol whose declaration lives in a bundled stub (typeshed `*.pyi`, `lib.d.ts`) or any other file outside the snapshot
+is EXTERNAL, whether or not the analyzer can locate that stub. Convention, consistent with general rules 2 and 5 and
+founder decision P4-3 (D7):
+- **Product answer:** D shows an explicit "external, not indexed" label (the same unresolved indication used for missing
+  dependencies); U lists only in-repo usages. The stub's file path or line is never turned into a repository location,
+  never linked, and never shown as a definition candidate, even when the analyzer returns one.
+- **Hover:** may show a signature only if the snapshot index already holds it (rule 5); a stub is not fetched for it.
+- **Scoring:** an engine answer that points outside the snapshot root is recorded as `EXTERNAL:<file>:<line>:<col>` and
+  scores as a wrong definition (labels never accept such a target), whereas abstaining scores as unresolved and lowers
+  coverage only. An engine must therefore abstain for external symbols rather than return the stub location.
+  Gate B targets (definition and reference precision >= 99%, reference recall >= 95%) are unchanged.
+- **Not decided here:** navigation into stubs or dependencies (a separate future enhancement) and the case-variant,
+  `__all__` string, multi-declaration, unresolved-import and constructor follow-ups, which stay open or as recorded above.
