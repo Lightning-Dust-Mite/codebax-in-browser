@@ -525,6 +525,77 @@ jobs:
             > "$OUT_DIR/provenance.json"
           cat "$OUT_DIR/provenance.json"
 
+      # D5: a commit-bound, Python-capable DEVELOPMENT artifact (class `py-dev`). Packaged from the build exactly as tested (before the browser run
+      # touches anything; the runner-path scan fails closed, so legitimate engine strings that embed build paths would fail the first run). Packaging always runs and is verified; the upload (last step) is owner-gated, default off. NOT a release: no publication step, no signing, not for distribution
+      # (licence audit pending). Distinct from the TS-only zip of chrome-e2e.yml (class `ts-only`, name codebax-extension-chrome-mv3.zip).
+      - name: Package Python-capable development artifact (py-dev, not for distribution)
+        env:
+          BUILD_HEAD: ${{ needs.build.outputs.build_head }}
+          ENGINE_SHA256: ${{ needs.build.outputs.engine_sha256 }}
+          STDLIB_SHA256: ${{ needs.build.outputs.stdlib_sha256 }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          src="apps/extension/.output/chrome-mv3"
+          report="apps/extension/.output-report/py-flag.json"
+          lock="apps/extension/py-engine.lock.json"
+          head="$(git rev-parse HEAD)"; short="$(git rev-parse --short=12 HEAD)"
+          # Class gate: py-dev only when the routing flag is ON, the engine is INCLUDED (lock-verified) and the built engine bytes equal this run's build job.
+          test "$(jq -r '[.schema, .enabled] | @json' "$report")" = '[1,true]'
+          grep -qF 'py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)' "$OUT_DIR/engine-build.log"
+          test "$(jq -r '.files["codebaxEngine.js"].sha256' "$lock")" = "$ENGINE_SHA256"
+          test "$(sha256sum "$src/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
+          test "$(sha256sum "$src/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "$STDLIB_SHA256"
+          for f in manifest.json pyWorker.js offscreen.html; do test -f "$src/$f"; done
+          pkg="$RUNNER_TEMP/py-dev-artifact"; stage="$RUNNER_TEMP/py-dev-stage"
+          rm -rf "$pkg" "$stage" && mkdir -p "$pkg" && cp -a "$src" "$stage"
+          # Nothing from the report directory or this runner's paths may ship.
+          test -z "$(find "$stage" -name '.output-report' -o -name 'py-flag.json' | head -1)"
+          # grep -a (binary files included), fixed strings. Status 0 = leak found (fail), 1 = none, >=2 = grep error (fail).
+          rc=0
+          grep -rlaF -e "$RUNNER_TEMP" -e "$GITHUB_WORKSPACE" -e "/home/runner" -e "$HOME" "$stage" || rc=$?
+          case "$rc" in
+            1) ;;
+            0) echo "::error::the extension output names a runner path or home prefix (see files above)"; exit 1 ;;
+            *) echo "::error::runner-path scan failed (grep exit $rc)"; exit 1 ;;
+          esac
+          find "$stage" -exec touch -h -d '2020-01-01T00:00:00Z' {} +
+          zipname="codebax-extension-py-dev-$short.zip"
+          (cd "$stage" && find . -type f | LC_ALL=C sort | zip -X -q -@ "$pkg/$zipname")
+          zsha="$(sha256sum "$pkg/$zipname" | cut -d' ' -f1)"
+          echo "$zsha  $zipname" > "$pkg/$zipname.sha256"
+          bootstrap="$(sed -nE 's/.*built gate: ok \(bootstrap ([0-9]+) B gzip, lazy chunk ([0-9]+) B gzip\).*/\1/p' "$OUT_DIR/engine-build.log" | tail -1)"
+          lazy="$(sed -nE 's/.*built gate: ok \(bootstrap ([0-9]+) B gzip, lazy chunk ([0-9]+) B gzip\).*/\2/p' "$OUT_DIR/engine-build.log" | tail -1)"
+          jq -n \
+            --arg class "python-capable-development" --arg artifactClass "py-dev" --arg zip "$zipname" --arg zsha "$zsha" \
+            --arg commit "$head" --arg short "$short" --arg githubSha "$GITHUB_SHA" --arg prHead "$PR_HEAD" --arg run "$GITHUB_RUN_ID" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --arg repo "$GITHUB_REPOSITORY" --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" \
+            --arg engine "$ENGINE_SHA256" --arg stdlib "$STDLIB_SHA256" \
+            --arg pyright "$(jq -r .pyright.version "$lock")" --arg pyrightCommit "$(jq -r .pyright.commit "$lock")" \
+            --argjson flag "$(jq -c '.enabled' "$report")" --arg boot "$bootstrap" --arg lazy "$lazy" \
+            '{class:$class, artifactClass:$artifactClass, "not-for-distribution":"licence audit pending", zip:$zip, zipSha256:$zsha,
+              commit:$commit, shortCommit:$short, githubSha:$githubSha, pullRequestHead:$prHead, event:$event, ref:$ref, repository:$repo,
+              workflowRunId:$run, runAttempt:$attempt,
+              engine:{state:"INCLUDED", lockFile:"apps/extension/py-engine.lock.json", engineSha256:$engine, typeshedStdlibSha256:$stdlib,
+                      pyrightVersion:$pyright, pyrightCommit:$pyrightCommit},
+              analyzerVersion:($pyright + "+" + $engine[0:12]),
+              pyAnalysisFlag:{enabled:$flag, source:"apps/extension/.output-report/py-flag.json"},
+              sizesGzipBytes:{bootstrap:(if $boot == "" then null else ($boot|tonumber) end), lazyChunk:(if $lazy == "" then null else ($lazy|tonumber) end)},
+              note:"Development build for verification only. Not signed, not published, not for distribution. On pull_request events commit equals githubSha (the synthetic merge commit) and the PR head is in pullRequestHead. analyzerVersion is a project-defined identifier (pyright version + first 12 hex of the engine sha256), not an upstream version string."}' \
+            > "$pkg/py-dev-build-metadata.json"
+          cat "$pkg/py-dev-build-metadata.json"
+          echo "PY_DEV_NAME=py-dev-$short-r$GITHUB_RUN_ID-a$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          # Packaging is verified without any public artifact: name, sha256 and metadata go to the log and the job summary only.
+          {
+            echo "### py-dev packaging (verified; zip upload is gated by vars.PY_DEV_ARTIFACT_PUBLISH, default off)"
+            echo "- zip: \`$zipname\`"
+            echo "- sha256: \`$zsha\`"
+            echo "- metadata:"
+            echo '```json'
+            cat "$pkg/py-dev-build-metadata.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Bundle the service-worker harness (same pinned vite as WXT)
         run: node tools/chrome-e2e/bundle.mjs "$RUNNER_TEMP/sw-harness/sw-harness.js"
 
@@ -598,4 +669,17 @@ jobs:
           path: ${{ runner.temp }}/chrome-e2e-python-out
           retention-days: 7
           overwrite: true
+          if-no-files-found: error
+
+      # Upload eligibility is SEPARATE from packaging verification and FALSE by default: the repository is public and the engine licence audit is
+      # incomplete, so the zip is uploaded only when the owner sets the repository variable PY_DEV_ARTIFACT_PUBLISH to "true" (after the audit and a
+      # separate authorization record). An unset variable is the empty string, so the condition is false. Short retention, no release step.
+      - name: Upload py-dev development artifact (only if owner-enabled; retained 7 days, not for distribution)
+        if: ${{ success() && vars.PY_DEV_ARTIFACT_PUBLISH == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.PY_DEV_NAME }}
+          path: ${{ runner.temp }}/py-dev-artifact
+          retention-days: 7
+          overwrite: false
           if-no-files-found: error
