@@ -70,6 +70,13 @@ export type AdvancedDeps = {
 
 export interface AdvancedController {
   /**
+   * Open Find Usages for the token at a viewport point, as the Alt-click does. The host calls it only after ITS OWN qualifying-tap check
+   * (a trusted touch or pen tap in Navigate mode): this controller does not classify a gesture for it and never prevents a default.
+   */
+  openUsagesAt(x: number, y: number): void;
+  /** Close the usages panel (and forget what it was asked for). The indexing view is a separate surface and stays. */
+  closePanel(): void;
+  /**
    * Mount the "Index this version" view (idempotent). The host calls it only from an explicit, trusted user action on its own offer
    * (the Go to Definition notice); nothing is sent until the user presses Start in the mounted view.
    */
@@ -415,7 +422,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     }
   }
 
-  async function run(snap: Frozen): Promise<void> {
+  async function run(snap: { clientX: number; clientY: number }): Promise<void> {
     busy = true;
     try {
       const hint = h.readHint();
@@ -481,6 +488,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   }
 
   return {
+    openUsagesAt(x, y) {
+      if (destroyed || busy || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      void run({ clientX: x, clientY: y }).catch(() => {
+        busy = false;
+      });
+    },
+    closePanel,
     offerIndex,
     destroy() {
       if (destroyed) return;

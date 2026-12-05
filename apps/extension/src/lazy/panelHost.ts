@@ -46,7 +46,8 @@ const CSS = `:host{display:block}
 [role=region]{font:14px/1.4 system-ui,sans-serif;padding:8px}
 button{display:block;width:100%;min-width:48px;min-height:48px;text-align:start;font:inherit;cursor:pointer}
 .h{font-weight:600;margin-top:8px}
-@media (forced-colors:active){button:focus{outline:2px solid CanvasText}}`;
+@media (forced-colors:active){button:focus{outline:2px solid CanvasText}}
+@media (max-width:600px){:host{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:60vh;overflow:auto;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);background:Canvas;color:CanvasText;border-top:1px solid CanvasText;box-shadow:0 -2px 8px rgba(0,0,0,.25)}}`;
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, text?: string, cls?: string) {
   const e = doc.createElement(tag);

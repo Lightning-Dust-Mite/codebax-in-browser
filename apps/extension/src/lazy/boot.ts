@@ -102,6 +102,8 @@ export function bootChunk(): Chunk {
     userActive,
     refresh: refreshPage,
     getHref: () => location.href,
+    coarse: () =>
+      (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || navigator.maxTouchPoints > 0,
   });
   let controller: DefinitionController | null = null;
   let trigger: IntentTrigger | null = null;

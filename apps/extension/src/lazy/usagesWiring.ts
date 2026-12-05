@@ -18,6 +18,7 @@ import type { Handle } from "./definitionController";
 import type { GestureEvent } from "./gesture";
 import { type CoreHandle, HANDLE_VERSION, type HandleRequest, type NavigateRequest } from "./handle";
 import { commit, mint, type RouteView } from "./navigate";
+import { type NavigateToggle, showNavigateToggle } from "./navigateToggle";
 import type { PageHint } from "./pageHint";
 import { scrollToLine } from "./scroll";
 import { assignSink } from "./sink";
@@ -40,7 +41,12 @@ export type UsagesWiringDeps = {
   /** The guarded page reload for the stale chip (trusted click and user activation are checked by its caller and the chip). */
   refresh(): void;
   getHref(): string;
+  /** Does this device use touch as its primary input (coarse pointer or touch points)? Only then is the Navigate toggle offered. */
+  coarse(): boolean;
 };
+
+/** A tap that moved further than this (CSS px) is a scroll or a drag, not a tap. */
+export const TAP_SLOP_PX = 10;
 
 export interface UsagesWiring {
   /** Same-file position the user jumped FROM (Go to Definition or a usages row). */
@@ -72,6 +78,9 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   let back: BackChip | null = null;
   let stale: Handle | null = null;
   const subscribers = new Set<(key: string) => void>();
+  let toggle: NavigateToggle | null = null;
+  let down: { id: number; x: number; y: number } | null = null;
+  let pointers = 0; // pointers currently down: a second finger makes the gesture a pinch or a scroll, never a tap
 
   // ---- the core's own capture of the user's activation ---------------------------------------------------------------------
   function capture(e: Event): void {
@@ -152,6 +161,47 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     },
   };
 
+  // ---- Navigate mode (touch): an opt-in toggle, then a qualifying tap opens the same usages lookup as the Alt-click ----------------
+  const touchLike = (e: PointerEvent): boolean => e.pointerType === "touch" || e.pointerType === "pen";
+  function onPointerDown(e: PointerEvent): void {
+    if (e.isTrusted !== true) return;
+    pointers += 1;
+    down = pointers === 1 && e.isPrimary && touchLike(e) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  }
+  function onPointerUp(e: PointerEvent): void {
+    if (e.isTrusted !== true) return;
+    const d = down;
+    down = null;
+    pointers = Math.max(0, pointers - 1);
+    if (d === null || d.id !== e.pointerId || !touchLike(e)) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP_PX) return;
+    if (!isCodeRegionTarget(e.target) || inLink(e.target)) return;
+    const selection = document.getSelection();
+    if (selection !== null && !selection.isCollapsed) return; // a long press that selected a word is the user's selection, not a tap
+    advanced?.openUsagesAt(e.clientX, e.clientY); // no preventDefault: the page keeps its own touch behaviour
+  }
+  function onPointerCancel(): void {
+    down = null;
+    pointers = 0;
+  }
+  function setNavigateMode(on: boolean): void {
+    const act = on ? "addEventListener" : "removeEventListener";
+    document[act]("pointerdown", onPointerDown as EventListener, true);
+    document[act]("pointerup", onPointerUp as EventListener, true);
+    document[act]("pointercancel", onPointerCancel, true);
+    down = null;
+    pointers = 0;
+    if (!on) advanced?.closePanel();
+  }
+  function syncToggle(routeShown: boolean): void {
+    if (routeShown && toggle === null && d.coarse()) toggle = showNavigateToggle(document.body, setNavigateMode);
+    else if (!routeShown && toggle !== null) {
+      if (toggle.on) setNavigateMode(false);
+      toggle.destroy();
+      toggle = null;
+    }
+  }
+
   const advanced: AdvancedController | null = createAdvancedController({
     handle,
     root: document,
@@ -165,6 +215,8 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     },
   });
 
+  syncToggle(d.readRoute() !== null);
+
   return {
     pushJump,
     offerIndex: () => advanced?.offerIndex(),
@@ -175,11 +227,15 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
       syncBack();
       stale?.destroy();
       stale = null;
+      syncToggle(key !== "");
       for (const s of [...subscribers]) s(key);
     },
     destroy() {
       document.removeEventListener("click", capture, true);
       document.removeEventListener("keydown", capture, true);
+      if (toggle?.on) setNavigateMode(false);
+      toggle?.destroy();
+      toggle = null;
       advanced?.destroy();
       back?.destroy();
       stale?.destroy();
