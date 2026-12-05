@@ -115,6 +115,24 @@ export function isLazyUrl(url) {
 }
 
 /**
+ * The lazy chunk's network REQUESTS, one per requestId. Hosted Chrome reports ONE request twice with the same requestId: first with the
+ * use_dynamic_url host, then with the extension's real id (observed in the first hosted run, 47481018380), so events are not requests.
+ * The first event of a request is kept.
+ */
+export function lazyNetworkRequests(network) {
+  const seen = new Set();
+  const out = [];
+  for (const n of network) {
+    if (!isLazyUrl(n.url)) continue;
+    const key = n.requestId ?? `${n.seq}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(n);
+  }
+  return out;
+}
+
+/**
  * Observations of the lazy chunk, each { channel, stage }, stage "pre" (before the trusted intent) or "post". Returns per-channel counts.
  * Channels: network (Network.requestWillBeSent), script (Debugger.scriptParsed), response/failure may be added by the caller.
  */

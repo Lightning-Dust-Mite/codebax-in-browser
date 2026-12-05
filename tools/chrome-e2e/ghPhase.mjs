@@ -25,6 +25,7 @@ import {
   evaluateDelivery,
   evaluateDormancy,
   isLazyUrl,
+  lazyNetworkRequests,
   pickIsolatedContext,
   unhandledGithubRequests,
   violationNamesLazy,
@@ -247,9 +248,12 @@ export async function runGithubPhase(ctx) {
   // 4. DORMANCY window, with negative controls. Each is a single deterministic action followed by a bounded observation window.
   let intentAt = Number.POSITIVE_INFINITY; // harness clock (ms) of the first trusted intent; set below
   const lazyObservations = () => [
-    ...network
-      .filter((n) => isLazyUrl(n.url))
-      .map((n) => ({ channel: "network", url: n.url, stage: n.t < intentAt ? "pre" : "post" })),
+    ...lazyNetworkRequests(network).map((n) => ({
+      channel: "network",
+      url: n.url,
+      requestId: n.requestId,
+      stage: n.t < intentAt ? "pre" : "post",
+    })),
     ...scripts
       .filter((s) => isLazyUrl(s.url))
       .map((s) => ({ channel: "script", url: s.url, stage: s.t < intentAt ? "pre" : "post" })),
