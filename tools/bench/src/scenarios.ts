@@ -42,7 +42,7 @@ const result = (scenario: string, violations: string[]): ScenarioResult => ({
 
 /** Pure budget check: an unreliable (null) reading is a violation, never zero. */
 export function checkIdleBudget(label: string, mib: number | null, budget = BUDGETS.idleMiBPerTab): string[] {
-  if (mib === null) return [`${label}: idle footprint unreliable`];
+  if (mib === null || !Number.isFinite(mib) || mib < 0) return [`${label}: idle footprint unreliable`];
   return mib > budget ? [`${label}: idle ${mib} MiB exceeds ${budget} MiB`] : [];
 }
 
@@ -62,12 +62,20 @@ export function isAllowedRequest(url: string): boolean {
 
 const TELEMETRY = /(telemetry|analytics|beacon|sentry|segment|mixpanel|posthog|gtag|collect)/i;
 
+/** Telemetry is judged on external requests only: in-package URLs (e.g. a bundled segment.js) are not egress. */
+const isTelemetry = (url: string): boolean => !isAllowedRequest(url) && TELEMETRY.test(url);
+
 export function checkNetworkIsolation(requests: readonly NetworkRequest[]): string[] {
+  if (requests.length === 0) return ["no network observations (observer inactive)"];
   const out: string[] = [];
+  let telemetry = 0;
   for (const r of requests) {
-    if (TELEMETRY.test(r.url)) out.push(`telemetry request: ${r.url}`);
-    else if (!isAllowedRequest(r.url)) out.push(`external request: ${r.url}`);
+    if (isTelemetry(r.url)) {
+      telemetry += 1;
+      out.push(`telemetry request: ${r.url}`);
+    } else if (!isAllowedRequest(r.url)) out.push(`external request: ${r.url}`);
   }
+  if (telemetry > BUDGETS.telemetryRequests) out.push(`telemetry requests ${telemetry} exceed ${BUDGETS.telemetryRequests}`);
   return out;
 }
 
@@ -96,6 +104,7 @@ export async function concurrentTabsScenario(host: ScenarioHost, tabs = 3): Prom
   for (const t of ids) analyses.add((await host.startAnalysis(t, "shared-key")).analysisId);
   if (analyses.size !== tabs) v.push(`tabs shared analyses: ${analyses.size} distinct for ${tabs} tabs`);
   if (host.offscreenCount() !== tabs) v.push(`expected ${tabs} offscreen documents, saw ${host.offscreenCount()}`);
+  for (const t of ids) v.push(...checkIdleBudget(`tab ${t}`, await host.idleMiB(t)));
   for (const t of ids) {
     await host.closeTab(t);
     v.push(...(await checkReleased(host, t, `tab ${t}`)));
@@ -138,13 +147,14 @@ export async function closeDuringInitScenario(host: ScenarioHost): Promise<Scena
   const tab = await host.openTab();
   await host.startAnalysis(tab, "init");
   const { ackMs } = await host.closeDuringInit(tab);
-  if (ackMs > BUDGETS.cancelAckMs) v.push(`cancel ack ${ackMs} ms exceeds ${BUDGETS.cancelAckMs} ms`);
+  if (!Number.isFinite(ackMs) || ackMs < 0) v.push(`cancel ack ${ackMs} ms is not a valid measurement`);
+  else if (ackMs > BUDGETS.cancelAckMs) v.push(`cancel ack ${ackMs} ms exceeds ${BUDGETS.cancelAckMs} ms`);
   v.push(...(await checkReleased(host, tab, "close during init")));
   if (host.offscreenCount() !== 0) v.push(`${host.offscreenCount()} offscreen document(s) left`);
   return result("close-during-init", v);
 }
 
-/** Idle budget: a settled tab with a finished analysis stays within the per-tab footprint and does not poll. */
+/** Idle budget: a tab with an analysis started stays within the per-tab footprint and does not poll. */
 export async function idleBudgetScenario(host: ScenarioHost): Promise<ScenarioResult> {
   const tab = await host.openTab();
   await host.startAnalysis(tab, "idle");
