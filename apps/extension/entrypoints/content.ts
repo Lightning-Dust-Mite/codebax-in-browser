@@ -17,6 +17,9 @@ export default defineContentScript({
   // Accepted residual: WXT still dispatches a document CustomEvent whose name embeds the runtime id; it has no opt-out.
   noScriptStartedPostMessage: true,
   main() {
+    // MEASUREMENT DRAFT (variant B): the loader the core calls for the advanced half, a second literal import().
+    (globalThis as unknown as { __cbxAdvance?: () => unknown }).__cbxAdvance = () =>
+      import(/* @vite-ignore */ browser.runtime.getURL("/advanced.js"));
     const trigger = createIntentTrigger({
       target: document,
       isCodeRegion: isCodeRegionTarget,

@@ -45,6 +45,8 @@ export default defineConfig({
     // by the content script's import(browser.runtime.getURL("/lazy.js")) after the first user intent. Exactly this entry: WXT adds
     // no WAR of its own for an unlisted script (only for cssInjectionMode "ui"), and it passes a user MV3 entry through unchanged.
     // `use_dynamic_url` is spelled out because WXT sets it only on the entries it generates itself.
-    web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
+    web_accessible_resources: [
+      { resources: ["lazy.js", "advanced.js"], matches: ["https://github.com/*"], use_dynamic_url: true },
+    ],
   },
 });
