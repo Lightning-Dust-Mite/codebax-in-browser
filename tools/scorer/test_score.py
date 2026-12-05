@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import report
+from engine_results import EngineLocation, ScriptedEngine, collect_results, report_run_evidence_id, to_engine_location, to_site
 from lsp_eval import from_u16, u16
 from score import resolve, score, validate_labels
 
@@ -227,6 +229,98 @@ class RealCorpus(unittest.TestCase):
         self.assertEqual(r["ref_recall"], 1.0)
         self.assertEqual(r["ref_fp"], 0)
         self.assertEqual(r["decl_echo_correct"], 0)
+
+
+class EngineResultsAdapter(unittest.TestCase):
+    """engine_results: fake-engine plumbing tests. A fake engine is NOT accuracy evidence (Gate B stays NOT_RUN)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "m.py").write_text(SRC, encoding="utf-8")
+        (self.root / "n.ts").write_text("function g(x) {\n  return x;\n}\n", encoding="utf-8")
+        (self.root / "u.py").write_text("s = '\U0001f600'; f = 1\nf\n", encoding="utf-8")  # a non-BMP character before `f`
+        self.addCleanup(self.tmp.cleanup)
+
+    def loc(self, line, character, file="m.py"):
+        return EngineLocation(file, line, character)
+
+    def engine(self, definitions, references, engine_id="FAKE:unit"):
+        return ScriptedEngine(engine_id, definitions, references)
+
+    def test_columns_convert_between_utf16_and_code_points(self):
+        # `f` in line 1 of u.py is code point 8 but UTF-16 unit 9 (the emoji is a surrogate pair)
+        self.assertEqual(to_engine_location(self.root, "u.py:1:8"), EngineLocation("u.py", 1, 9))
+        self.assertEqual(to_site(self.root, EngineLocation("u.py", 1, 9)), "u.py:1:8")
+
+    def test_single_candidate_several_candidates_and_abstention(self):
+        engine = self.engine(
+            {
+                ("m.py", 5, 0): [self.loc(1, 4)],
+                ("m.py", 6, 0): [self.loc(1, 4), self.loc(1, 4), self.loc(7, 0)],  # a duplicate is deduplicated
+                ("m.py", 7, 0): [],
+            },
+            {("m.py", 1, 4): [self.loc(5, 0)]},
+        )
+        res = collect_results(self.root, LABELS, engine, lang="py")["s.f"]
+        self.assertEqual(res["definitions"][R5], D)
+        self.assertEqual(res["definitions"][R6], [D, R7])
+        self.assertIsNone(res["definitions"][R7])
+        self.assertEqual(res["references"], [R5])
+
+    def test_scoring_adapted_output_matches_hand_computed_counts(self):
+        engine = self.engine(
+            {("m.py", 5, 0): [self.loc(1, 4)], ("m.py", 6, 0): [self.loc(1, 4)], ("m.py", 7, 0): [self.loc(5, 0)]},
+            {("m.py", 1, 4): [self.loc(5, 0), self.loc(6, 0), self.loc(3, 0)]},
+        )
+        r = score(self.root, LABELS, collect_results(self.root, LABELS, engine, lang="py"), lang="py")
+        self.assertEqual((r["def_correct"], r["def_wrong"], r["def_unresolved"]), (2, 1, 0))
+        self.assertEqual((r["ref_tp"], r["ref_fp"], r["ref_fn"]), (2, 1, 1))
+
+    def test_unanswered_references_are_null_and_count_as_missing(self):
+        res = collect_results(self.root, LABELS, self.engine({}, {}), lang="py")
+        self.assertIsNone(res["s.f"]["references"])
+        r = score(self.root, LABELS, res, lang="py")
+        self.assertEqual((r["ref_missing_symbols"], r["ref_fn"], r["def_unresolved"]), (1, 3, 3))
+
+    def test_split_and_lang_select_symbols(self):
+        engine = self.engine({}, {})
+        self.assertEqual(set(collect_results(self.root, LABELS, engine)), {"s.f", "s.x"})
+        self.assertEqual(set(collect_results(self.root, LABELS, engine, split="heldout")), {"s.x"})
+        self.assertEqual(set(collect_results(self.root, LABELS, engine, lang="py")), {"s.f"})
+        with self.assertRaises(ValueError):
+            collect_results(self.root, LABELS, engine, split="train")
+
+    def test_a_location_outside_the_root_scores_as_wrong_not_as_an_abort(self):
+        engine = self.engine({("m.py", 5, 0): [EngineLocation("../typeshed/builtins.pyi", 3, 0)]}, {})
+        res = collect_results(self.root, LABELS, engine, lang="py")
+        self.assertEqual(res["s.f"]["definitions"][R5], "EXTERNAL:../typeshed/builtins.pyi:3:0")
+        self.assertEqual(score(self.root, LABELS, res, lang="py")["def_wrong"], 1)
+
+    def test_a_line_outside_an_in_root_file_is_an_error(self):
+        with self.assertRaises(ValueError):
+            to_site(self.root, EngineLocation("m.py", 99, 0))
+
+    def test_a_fake_engine_id_must_say_so(self):
+        with self.assertRaises(ValueError):
+            ScriptedEngine("pyright-overlay", {}, {})
+
+    def test_a_fake_run_cannot_carry_run_evidence_and_its_report_is_not_verified(self):
+        engine = self.engine({}, {})
+        with self.assertRaises(ValueError):
+            report_run_evidence_id(engine, "run-123")
+        evidence = report_run_evidence_id(engine, None)
+        doc = report.build_report(
+            self.root,
+            LABELS,
+            collect_results(self.root, LABELS, engine),
+            generated_at="2026-12-05T00:00:00Z",
+            engine_id=engine.engine_id,
+            labels_artifact_id="test-labels",
+            run_evidence_id=evidence,
+        )
+        self.assertEqual(doc["verification"], "NOT_VERIFIED")
+        self.assertTrue(doc["provenance"]["engine_id"].startswith("FAKE:"))
 
 
 if __name__ == "__main__":
