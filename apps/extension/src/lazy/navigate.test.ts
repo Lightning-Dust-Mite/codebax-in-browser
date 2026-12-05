@@ -407,11 +407,16 @@ describe("source containment", () => {
     expect(lintChunk(src).filter((e) => e.includes("extension APIs") || e.includes("navigate"))).toEqual([]);
   });
 
-  it("is not imported by any other non-test lazy file (unwired)", () => {
+  it("is imported by no other non-test lazy file than the chunk wiring (boot.ts)", () => {
     const importers = fs
       .readdirSync(LAZY)
       .filter(
-        (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "navigate.ts" && f !== "definitionController.ts",
+        (f) =>
+          f.endsWith(".ts") &&
+          !f.endsWith(".test.ts") &&
+          f !== "navigate.ts" &&
+          f !== "definitionController.ts" &&
+          f !== "boot.ts",
       )
       .filter((f) => /from\s+["']\.\/navigate["']/.test(fs.readFileSync(path.join(LAZY, f), "utf8")));
     expect(importers).toEqual([]);

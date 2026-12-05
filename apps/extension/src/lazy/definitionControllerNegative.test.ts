@@ -396,10 +396,12 @@ describe("definition controller: unwired", () => {
       return e.isDirectory() ? walk(p) : [p];
     });
 
-  it("no other production file imports the controller", () => {
+  it("only the chunk wiring (lazy/boot.ts, plus a type import in notice.ts) imports the controller", () => {
     const importers = [...walk(SRC), ...walk(path.join(SRC, "..", "entrypoints"))]
       .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith("definitionController.ts"))
-      .filter((f) => /definitionController/.test(fs.readFileSync(f, "utf8")));
-    expect(importers).toEqual([]);
+      .filter((f) => /definitionController/.test(fs.readFileSync(f, "utf8")))
+      .map((f) => path.relative(SRC, f).split(path.sep).join("/"));
+    // notice.ts imports only the Notice and Handle TYPES (erased at build); boot.ts is the one runtime importer.
+    expect(importers).toEqual(["lazy/boot.ts", "lazy/notice.ts"]);
   });
 });

@@ -35,6 +35,7 @@ const ANSWER: ChunkOutcome = {
   kind: "answer",
   token: { line: 1, start: 0, end: 3, text: "foo" },
   target: { path: DECL, line: 7, start: 9 },
+  identity: { sha: SHA, path: PATH },
 };
 
 function defer<T>() {
