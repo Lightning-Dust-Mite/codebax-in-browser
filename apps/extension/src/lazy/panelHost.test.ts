@@ -124,19 +124,17 @@ describe("panel states and ARIA", () => {
   });
 
   it("gives groups with an equal display string distinct accessible names, from the view's labels", () => {
-    const { root, panel } = setup();
+    const { root, panel, calls, rowBtns } = setup();
     const mk = (mid: string) => `${"x".repeat(99)}${mid}${"y".repeat(100)}`;
     const shown = `${"x".repeat(99)}\u2026${"y".repeat(100)}`;
-    const jumped: string[] = [];
-    const s = setup({ onJump: (r) => jumped.push(r.path) });
-    s.panel.render(U("usages", 2, 0, [...rows(1, 1, mk("AB")), ...rows(1, 2, mk("CB"))]));
-    const groups = [...s.root.querySelectorAll("[role=group]")];
+    panel.render(U("usages", 2, 0, [...rows(1, 1, mk("AB")), ...rows(1, 2, mk("CB"))]));
+    const groups = [...root.querySelectorAll("[role=group]")];
     expect(groups.map((g) => [g.getAttribute("aria-label"), g.querySelector(".h")?.textContent])).toEqual([
       [shown, `${shown} (1 shown)`],
       [`${shown} (2)`, `${shown} (2) (1 shown)`],
     ]);
-    s.rowBtns()[1]?.click();
-    expect(jumped).toEqual([mk("CB")]);
+    rowBtns()[1]?.click();
+    expect(calls.jump.map((r) => r.path)).toEqual([mk("CB")]);
     panel.render(U("usages", 1, 0, rows(1)));
     expect(root.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("a.py");
   });
