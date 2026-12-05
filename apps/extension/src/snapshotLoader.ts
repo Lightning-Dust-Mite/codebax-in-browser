@@ -41,10 +41,19 @@ export type LoadOutcome =
   | ({ ok: true } & SnapshotFiles)
   | { ok: false; reason: LoadFailure; retryAfterMs?: number; status?: number };
 
+/**
+ * What the loader can say about its own progress, and nothing it cannot measure: `done` counts compressed bytes received; `total` is
+ * the response's Content-Length and is absent when the header is missing or untrusted. Extraction reports the phase only (the
+ * extractor has no entry counter yet).
+ */
+export type LoadProgress = { phase: "downloading"; done: number; total?: number } | { phase: "extracting" };
+
 export type LoadOptions = {
   fetch?: Omit<FetchOptions, "signal" | "compressed">;
   limits?: Partial<ExtractLimits>;
   signal?: AbortSignal;
+  /** Optional observer; a throwing observer is ignored and never changes the outcome. */
+  onProgress?: (progress: LoadProgress) => void;
   /** Monotonic millisecond clock for the phase budgets; tests inject one. Defaults to `performance.now`. */
   now?: Clock;
 };
@@ -59,6 +68,7 @@ async function readAll(
   hint: number | undefined,
   signal: AbortSignal,
   expired: () => boolean,
+  onBytes?: (received: number) => void,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
   const onAbort = (): void => {
@@ -70,6 +80,7 @@ async function readAll(
     let buf: Uint8Array = new Uint8Array(hint ?? 0);
     let filled = 0;
     let chunks: Uint8Array[] | undefined;
+    let received = 0;
     for (;;) {
       const next = await reader.read();
       if (next.done) break;
@@ -78,6 +89,8 @@ async function readAll(
         void reader.cancel().catch(() => undefined);
         throw new Error("download budget");
       }
+      received += next.value.length;
+      onBytes?.(received);
       if (chunks === undefined && filled + next.value.length <= buf.length) {
         buf.set(next.value, filled);
         filled += next.value.length;
@@ -118,6 +131,14 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   const stopped = (): LoadFailure | null =>
     options.signal?.aborted === true ? "aborted" : timeout.aborted || overBudget ? "timeout" : null;
+  const report = (p: LoadProgress): void => {
+    try {
+      options.onProgress?.(p);
+    } catch {
+      // an observer must not change the load
+    }
+  };
+  report({ phase: "downloading", done: 0 });
   const got = await fetchSnapshotTar(identity.owner, identity.repo, identity.sha, {
     maxCompressedBytes: DEFAULT_MAX_COMPRESSED,
     ...options.fetch,
@@ -140,7 +161,13 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   }
   let gz: Uint8Array;
   try {
-    gz = await readAll(got.tar, got.compressedBytes, signal, expired);
+    gz = await readAll(got.tar, got.compressedBytes, signal, expired, (done) =>
+      report(
+        got.compressedBytes === undefined
+          ? { phase: "downloading", done }
+          : { phase: "downloading", done, total: got.compressedBytes },
+      ),
+    );
   } catch {
     // The download counter errors the stream past the compressed cap; anything else is a cut connection or a cancel.
     if (got.exceededCap()) return { ok: false, reason: "too-large" };
@@ -148,6 +175,7 @@ export async function loadSnapshot(identity: SnapshotIdentity, options: LoadOpti
   }
   const halted = stopped();
   if (halted !== null) return { ok: false, reason: halted };
+  report({ phase: "extracting" });
   const cancel = { isCancellationRequested: (): boolean => options.signal?.aborted === true };
   const out = await extractSnapshot(gz, identity, {
     cancel,
