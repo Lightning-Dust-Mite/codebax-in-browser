@@ -301,15 +301,12 @@ describe("cancel", () => {
     { status: "acked" }, // the old envelope
     { ...ack("acked"), x: 1 },
     null,
-  ])(
-    "unconfirmed cancel %j stays cancelling, flagged",
-    async (reply) => {
-      const { port, c } = await running();
-      const p = c.cancel();
-      port.last().resolve(reply);
-      expect(await p).toEqual({ status: "cancelling", cancelUnconfirmed: true });
-    },
-  );
+  ])("unconfirmed cancel %j stays cancelling, flagged", async (reply) => {
+    const { port, c } = await running();
+    const p = c.cancel();
+    port.last().resolve(reply);
+    expect(await p).toEqual({ status: "cancelling", cancelUnconfirmed: true });
+  });
 
   it("a rejected cancel is unconfirmed; a later poll can still finish it, a running poll never reverts it", async () => {
     const { port, c } = await running();

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  createIndexClient,
-  type IndexRequest,
   parseCancelReply as clientCancel,
   parseStartReply as clientStart,
   parseStatusReply as clientStatus,
+  createIndexClient,
+  type IndexRequest,
 } from "../lazy/indexClient";
 import { FAILURES } from "../messages";
 import { handleIndexMessage, type IndexDeps } from "./indexJobs";
