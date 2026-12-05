@@ -5,6 +5,8 @@ import { createChunk } from "./chunk";
 import type { CaretResolver } from "./domHit";
 import type { LookupClient, LookupReply, LookupRequest } from "./lookup";
 
+const IDENTITY = { sha: "a".repeat(40), path: "a.py" };
+
 const HREF = "https://github.com/o/r/blob/main/a.py#L3";
 
 function setup(lookup: (r: LookupRequest) => Promise<LookupReply>, href = HREF) {
@@ -17,16 +19,21 @@ function setup(lookup: (r: LookupRequest) => Promise<LookupReply>, href = HREF) 
 
 describe("lazy chunk", () => {
   it("sends only the page href and the token position, never text or DOM-derived values", async () => {
-    const { chunk, client } = setup(() => Promise.resolve({ ok: true, target: null }));
+    const { chunk, client } = setup(() => Promise.resolve({ ok: true, target: null, identity: IDENTITY }));
     const out = await chunk.lookupAt(1, 1);
     expect(client.lookup).toHaveBeenCalledTimes(1);
     expect(vi.mocked(client.lookup).mock.calls[0]?.[0]).toEqual({ href: HREF, line: 2, start: 4, end: 9 });
     expect(JSON.stringify(vi.mocked(client.lookup).mock.calls)).not.toContain(PLANTED_SHA);
-    expect(out).toEqual({ kind: "answer", token: { line: 2, start: 4, end: 9, text: "total" }, target: null });
+    expect(out).toEqual({
+      kind: "answer",
+      token: { line: 2, start: 4, end: 9, text: "total" },
+      target: null,
+      identity: IDENTITY,
+    });
   });
   it("passes a definition target through", async () => {
     const target = { path: "b.py", line: 7, start: 4 };
-    const { chunk } = setup(() => Promise.resolve({ ok: true, target }));
+    const { chunk } = setup(() => Promise.resolve({ ok: true, target, identity: IDENTITY }));
     expect(await chunk.lookupAt(1, 1)).toMatchObject({ kind: "answer", target });
   });
   it("a rejecting or throwing client is unavailable, never an answer", async () => {
@@ -54,11 +61,11 @@ describe("lazy chunk", () => {
     });
   });
   it("does not ask the client on a non-blob page or when the DOM is unsupported", async () => {
-    const off = setup(() => Promise.resolve({ ok: true, target: null }), "https://github.com/o/r");
+    const off = setup(() => Promise.resolve({ ok: true, target: null, identity: IDENTITY }), "https://github.com/o/r");
     expect(await off.chunk.lookupAt(1, 1)).toEqual({ kind: "not-a-blob-route" });
     expect(off.client.lookup).not.toHaveBeenCalled();
 
-    const drift = setup(() => Promise.resolve({ ok: true, target: null }));
+    const drift = setup(() => Promise.resolve({ ok: true, target: null, identity: IDENTITY }));
     document.body.querySelector(".react-code-lines")?.setAttribute("class", "renamed");
     expect(await drift.chunk.lookupAt(1, 1)).toEqual({ kind: "unsupported-dom", reason: "no-code-view" });
     expect(drift.client.lookup).not.toHaveBeenCalled();

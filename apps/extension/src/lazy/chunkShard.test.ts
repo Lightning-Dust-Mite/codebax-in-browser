@@ -31,7 +31,8 @@ describe("chunk with the in-memory shard client", () => {
     const first = await chunk.lookupAt(1, 1);
     const second = await chunk.lookupAt(1, 1);
     const target = { path: "b.py", line: 7, start: 4 };
-    expect(first).toEqual({ kind: "answer", token: { line: 2, start: 4, end: 9, text: "total" }, target });
+    const identity = { sha: REPLY_SHA, path: "a.py" };
+    expect(first).toEqual({ kind: "answer", token: { line: 2, start: 4, end: 9, text: "total" }, target, identity });
     expect(second).toEqual(first);
     expect(port.sendMessage).toHaveBeenCalledTimes(1);
   });
@@ -46,10 +47,16 @@ describe("chunk with the in-memory shard client", () => {
         flags: Uint8Array.of(flags),
       });
     };
-    expect(await setup(() => indexedReply(at(2, 4, 9, "abstain"))).chunk.lookupAt(1, 1)).toEqual({ kind: "abstain" });
-    expect(await setup(() => indexedReply(at(2, 4, 9, "external"))).chunk.lookupAt(1, 1)).toEqual({ kind: "external" });
+    expect(await setup(() => indexedReply(at(2, 4, 9, "abstain"))).chunk.lookupAt(1, 1)).toMatchObject({
+      kind: "abstain",
+    });
+    expect(await setup(() => indexedReply(at(2, 4, 9, "external"))).chunk.lookupAt(1, 1)).toMatchObject({
+      kind: "external",
+    });
     expect(await setup(() => ({ ok: true, status: "unindexed" })).chunk.lookupAt(1, 1)).toEqual({ kind: "unindexed" });
-    expect(await setup(() => indexedReply(at(9, 0, 3, "abstain"))).chunk.lookupAt(1, 1)).toEqual({ kind: "no-symbol" });
+    expect(await setup(() => indexedReply(at(9, 0, 3, "abstain"))).chunk.lookupAt(1, 1)).toMatchObject({
+      kind: "no-symbol",
+    });
   });
 
   it("a hostile or failed reply is unavailable, never an answer", async () => {
