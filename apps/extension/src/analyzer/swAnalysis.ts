@@ -10,7 +10,7 @@ import type { Coverage } from "../snapshotLoader";
 import type { ShardStore } from "../store/shardStore";
 import { cacheClientVerdict } from "./analysisCache";
 import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor } from "./analysisKey";
-import type { AnalyzerClient, ClientUnavailableReason, ClientVerdict } from "./client";
+import type { AnalyzerClient, CancelOutcome, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
 /** `internal-error`: this module failed before or around the client (e.g. the client could not be constructed); never a wire fault. */
@@ -29,6 +29,11 @@ export type AnalysisJob = {
   coverage: Pick<Coverage, "complete">;
   /** Cancels this request's pending analysis and retry sleeps; overrides `AnalysisDeps.signal`. */
   signal?: AbortSignal;
+  /**
+   * Called with the offscreen client's cancel outcome each time an abort of `signal` makes this job cancel an analysis, so the caller
+   * can report `acked` / `ack-timeout` honestly. Absent: the outcome is dropped, as before. A throwing hook is ignored.
+   */
+  onCancel?: (outcome: Promise<CancelOutcome>) => void;
 };
 
 /** Never rejects. */
@@ -103,7 +108,14 @@ async function run(
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (signal?.aborted === true) return { status: "unavailable", reason: "cancelled" };
     const client = deps.client();
-    const onAbort = (): void => void client.cancel(key);
+    const onAbort = (): void => {
+      const outcome = client.cancel(key);
+      try {
+        job.onCancel?.(outcome);
+      } catch {
+        // an observer must not change the cancel
+      }
+    };
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
       verdict = await client.analyze({ key, language: job.language, files, inputComplete });
