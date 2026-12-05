@@ -8,11 +8,18 @@
 // second read, or a later mutation of the published object, changes nothing.
 
 import type { IndexRequest } from "./indexClient";
-import type { RouteView } from "./navigate";
 import type { PageHint } from "./pageHint";
 import type { ChunkRequest } from "./port";
 
 export const HANDLE_VERSION = 1;
+
+/** The current page route as the core reads it: the same shape as navigate.ts's RouteView, restated so this file imports nothing from it. */
+export type HandleRoute = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly key: string;
+  readonly sha?: string;
+};
 
 /** Every request the advanced half may pass to the core's single send. */
 export type HandleRequest = ChunkRequest | IndexRequest;
@@ -35,7 +42,7 @@ export interface CoreHandle {
   readonly v: typeof HANDLE_VERSION;
   send(m: HandleRequest): Promise<unknown>;
   readHint(): PageHint | null;
-  readRoute(): RouteView | null;
+  readRoute(): HandleRoute | null;
   readonly session: CoreSession;
   navigate(request: NavigateRequest): boolean;
   /** Show the core's stale chip (its Refresh action is the core's own). */
@@ -60,7 +67,7 @@ export function parseCoreHandle(raw: unknown): CoreHandle | null {
       v: HANDLE_VERSION,
       send: (m: HandleRequest) => send.call(raw, m) as Promise<unknown>,
       readHint: () => readHint.call(raw) as PageHint | null,
-      readRoute: () => readRoute.call(raw) as RouteView | null,
+      readRoute: () => readRoute.call(raw) as HandleRoute | null,
       session: Object.freeze({
         subscribe: (l: (routeKey: string) => void) => subscribe.call(s, l) as () => void,
       }),
