@@ -10,6 +10,15 @@
 // Paging: a result carries a caller-chosen identity `key` (for example `${sha}:${path}:${line}:${start}`). Pages merge only when the key
 // is equal AND the page is the previous page (or a replay of it, de-duplicated by row position). A page above 0 without such a carry
 // is shown as `earlier-not-loaded` (its own rows, an honest banner, no "Usages in this snapshot", no more).
+//
+// KEY CONTRACT (the caller's duty, not checkable here): the key must encode everything that makes two pages of one listing comparable,
+// i.e. the snapshot sha, the declaring path and position of the symbol, AND the completeness class the worker answered with (`usages`
+// or `partial`). A key reused across snapshots or completeness classes would let unrelated pages merge and read as one complete list.
+//
+// Bounds and display: a page of more than PAGE rows, an accumulated list above MAX_LISTED rows, a path above MAX_PATH, and any row or
+// carry that is not well formed are `unknown` (the size check runs BEFORE any row is read, so a huge array costs nothing). Displayed
+// paths (headings, group labels, row text, declaration) are escaped for control and bidi characters and cut to DISPLAY_PATH characters
+// with a middle ellipsis; the original path stays only in the `row` object handed to the caller's jump callback.
 
 export type UsageRow = { path: string; line: number; start: number; end: number };
 export type UsagesResult =
@@ -46,9 +55,11 @@ export type ViewContext = {
 };
 /** `text` is both the visible text and the accessible name (WCAG 2.5.3 label in name). */
 export type RowView = { row: UsageRow; text: string };
-export type GroupView = { path: string; heading: string; rows: RowView[] };
+export type GroupView = { path: string; label: string; heading: string; rows: RowView[] };
 export type View = {
   state: ViewState;
+  /** Changes whenever the announcement must be repeated even if its text is equal: the listing key and page, else the state. */
+  id: string;
   banner: string;
   /** Replaces (never appends to) the polite live region. */
   announce: string;
@@ -65,6 +76,9 @@ export type View = {
 
 /** Page size of ADR-0012 section 11 (a local copy: this file imports nothing). */
 export const PAGE = 20;
+export const MAX_LISTED = 10_000;
+export const MAX_PATH = 4096;
+export const DISPLAY_PATH = 200;
 
 const TEXT: Record<Exclude<ViewState, "usages">, [banner: string, announce: string]> = {
   loading: ["Looking up usages", "Looking up usages"],
@@ -84,11 +98,56 @@ const TEXT: Record<Exclude<ViewState, "usages">, [banner: string, announce: stri
 const SIMPLE = ["loading", "unavailable", "stale", "needs-reload", "unindexed", "unsupported-language"] as const;
 const isSimple = (s: unknown): s is (typeof SIMPLE)[number] => SIMPLE.some((x) => x === s);
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+const isRow = (r: unknown): r is UsageRow => {
+  const o = r as Record<string, unknown> | null;
+  return (
+    typeof o === "object" &&
+    o !== null &&
+    typeof o.path === "string" &&
+    o.path.length <= MAX_PATH &&
+    isCount(o.line) &&
+    isCount(o.start) &&
+    isCount(o.end)
+  );
+};
+const validCarry = (c: unknown): c is Carry => {
+  const o = c as Record<string, unknown> | null;
+  return (
+    typeof o === "object" &&
+    o !== null &&
+    typeof o.key === "string" &&
+    isCount(o.page) &&
+    Array.isArray(o.rows) &&
+    o.rows.length <= MAX_LISTED &&
+    Array.from(o.rows).every(isRow)
+  );
+};
+const isControl = (c: number) =>
+  c <= 0x1f ||
+  (c >= 0x7f && c <= 0x9f) ||
+  c === 0x61c ||
+  c === 0x200e ||
+  c === 0x200f ||
+  c === 0x2028 ||
+  c === 0x2029 ||
+  (c >= 0x202a && c <= 0x202e) ||
+  (c >= 0x2066 && c <= 0x2069);
+
+/** Path text for display: control and bidi characters become visible `\uXXXX` escapes; long paths keep head and tail. */
+export function displayPath(path: string): string {
+  let s = "";
+  for (let i = 0; i < path.length; i++) {
+    const c = path.charCodeAt(i);
+    s += isControl(c) ? `\\u${c.toString(16).padStart(4, "0")}` : path[i];
+  }
+  return s.length <= DISPLAY_PATH ? s : `${s.slice(0, 99)}\u2026${s.slice(-100)}`;
+}
 
 function plain(state: Exclude<ViewState, "usages" | "partial">, extra: Partial<View> = {}): View {
   const [banner, announce] = TEXT[state];
   return {
     state,
+    id: state,
     banner,
     announce,
     busy: state === "loading",
@@ -113,10 +172,12 @@ function group(rows: readonly UsageRow[], currentPath: string | undefined): Grou
     paths.unshift(...paths.splice(paths.indexOf(currentPath), 1));
   return paths.map((path) => {
     const rs = byPath.get(path) ?? [];
+    const shown = displayPath(path);
     return {
       path,
-      heading: `${path} (${rs.length} shown)`,
-      rows: rs.map((row) => ({ row, text: `${path} line ${row.line}` })),
+      label: shown,
+      heading: `${shown} (${rs.length} shown)`,
+      rows: rs.map((row) => ({ row, text: `${shown} line ${row.line}` })),
     };
   });
 }
@@ -142,15 +203,21 @@ export function viewOf(result: UsagesResult, ctx: ViewContext = {}): View {
   const u = result as Extract<UsagesResult, { status: "usages" }>;
   if (!Array.isArray(u.rows) || typeof u.key !== "string" || !isCount(u.total) || !isCount(u.page))
     return plain("unknown");
+  if (u.rows.length > PAGE || !Array.from(u.rows).every(isRow)) return plain("unknown");
   const d = ctx.declaration;
-  const declaration = d ? `Declaration: ${d.path}:${d.line}` : null;
+  const declaration =
+    d && typeof d.path === "string" && d.path.length <= MAX_PATH && isCount(d.line)
+      ? `Declaration: ${displayPath(d.path)}:${d.line}`
+      : null;
   if (u.state === "none")
     return u.total === 0 && u.rows.length === 0 && u.page === 0 ? plain("none", { declaration }) : plain("unknown");
   if ((u.state !== "usages" && u.state !== "partial") || u.rows.length === 0) return plain("unknown");
 
   const c = ctx.carry;
+  if (c !== null && c !== undefined && !validCarry(c)) return plain("unknown");
   const link = c && c.key === u.key && (u.page === c.page || u.page === c.page + 1) ? c : null;
   const rows = unique(link && u.page > 0 ? [...link.rows, ...u.rows] : u.rows);
+  if (rows.length > MAX_LISTED) return plain("unknown");
   if (u.page > 0 && !link)
     return plain("earlier-not-loaded", { groups: group(rows, ctx.currentPath), shown: rows.length });
 
@@ -166,6 +233,7 @@ export function viewOf(result: UsagesResult, ctx: ViewContext = {}): View {
     : `${rows.length}${more ? ` of ${u.total}` : ""} usages shown${more ? `, ${remaining} more available` : ""}`;
   return {
     state: u.state,
+    id: `${u.key}|${u.page}`,
     banner,
     announce,
     busy: false,
