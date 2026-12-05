@@ -7,6 +7,8 @@ import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openShardStore } from "../src/store/shardStore";
 import { createCallBudget, tabBucket } from "../src/sw/callBudget";
+import { createIndexJobs, handleIndexMessage } from "../src/sw/indexJobs";
+import { isIndexMessage } from "../src/sw/indexMessages";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
@@ -31,15 +33,19 @@ export default defineBackground(() => {
   const refMemo = createRefMemo();
   const tips = createTipCoalescer();
   const budget = createCallBudget();
+  // One index job at a time, per worker lifetime; after a worker restart its status answers `unknown` (the UI shows "interrupted").
+  const indexJobs = createIndexJobs();
   browser.tabs?.onRemoved?.addListener((tabId: number) => {
     bound.forgetTab(tabId);
     budget.forgetTab(tabBucket(tabId));
+    indexJobs.onTabRemoved(tabId);
   });
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
-    // Store-only queries (shard, usages): never load or analyse (their deps have no load or analyze).
-    if (isShardQuery(message) || isUsagesQuery(message)) {
+    // Store-only queries (shard, usages) never load or analyse (their deps have no load or analyze); the index messages are the one
+    // branch that does, and only for an `index` request that passed the identity checks (sw/indexJobs.ts).
+    if (isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
       const deps = {
         createApi: () => createGithubApi({ onRateSignal: budget.observe }),
         openStore: () => openShardStore(),
@@ -51,7 +57,14 @@ export default defineBackground(() => {
         pythonEnabled: PYTHON_ANALYSIS_ENABLED,
       };
       if (isShardQuery(message)) void handleShardQuery(deps, message, sender).then(sendResponse, () => undefined);
-      else void handleUsagesQuery(deps, message, sender).then(sendResponse, () => undefined);
+      else if (isUsagesQuery(message))
+        void handleUsagesQuery(deps, message, sender).then(sendResponse, () => undefined);
+      else
+        void handleIndexMessage(
+          { ...deps, load: loadSnapshot, analyze: analyzer.analyze, jobs: indexJobs },
+          message,
+          sender,
+        ).then(sendResponse, () => undefined);
       return true;
     }
     void handleMessage(
