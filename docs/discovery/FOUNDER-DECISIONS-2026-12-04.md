@@ -136,3 +136,100 @@ The order of the four tickets against D3 to D6 follows the dispatch (CIB-77 to C
 
 - **Decision:** audit Jira against the implementation and the evidence. Do not close a ticket because a PR merged. Distinguish implementation complete, integration complete, verification complete, blocked and release-ready. Report by capability and by release criteria.
 - **`READY_FOR_RELEASE` stays false.**
+
+## Third decision packet (P3, 2026-12-05)
+
+Durable record of the founder's third packet, dated 2026-12-05, appended to this file (the P2 packet above is the convention: one dated section, items numbered by packet). The items are numbered **P3-1 to P3-9**. Earlier entries (D1 to D7, P2-1 to P2-9) are unchanged.
+
+- **Source:** the founder's message of 2026-12-05 in the coordinating session, relayed to the author agents by the campaign coordinator. The message itself is not stored in the repository; this file is the durable record and summarises it without adding to or softening it.
+- **Status vocabulary:** as above (PASS, FAIL, BLOCKED, NOT_RUN, DEFERRED, WAIVED, NOT_VERIFIED). Nothing in this packet changes a result; no item here marks any criterion PASS.
+- **Who may change it:** the founder only, unless an item says an engineering team decides.
+
+### Mapping: P3 item, subject, Jira
+
+| P3 item | Subject | Jira |
+|---|---|---|
+| P3-1 | Runtime messaging and cross-file navigation design | CIB-77 |
+| P3-2 | Lazy-chunk budget candidate | none stated (ADR-0009) |
+| P3-3 | Indexing progress and cancellation | none stated |
+| P3-4 | Soft navigation | CIB-79 |
+| P3-5 | Find Usages latency | none stated |
+| P3-6 | Built-output licence check in CI | none stated (PR #195 follows) |
+| P3-7 | Shared authorization infrastructure | none (coordination) |
+| P3-8 | Priority: a working developer build | none (campaign) |
+| P3-9 | Resource admission and continuation | none (campaign) |
+
+Only the P3-1 to CIB-77 and P3-4 to CIB-79 pairings follow from the task that requested this record (CIB-77 to CIB-80); the other Jira links are not stated by the founder.
+
+### P3-1. Runtime messaging and cross-file navigation design
+
+- **Decision:** the previously approved narrow runtime-messaging architecture remains approved. ALSO approved: a narrowly scoped cross-file navigation design using `location.assign`.
+- **Requirements:** only the approved typed messaging capability; only validated same-repository, exact-commit GitHub navigation targets; no arbitrary URL navigation; no external redirects or untrusted protocols; validate repository, commit SHA, file path and line; reject stale, malformed, ambiguous or unverified results; require the intended trusted user interaction; preserve all other security restrictions; add negative controls and an independent security review.
+- **Proof:** a static call-count restriction alone is not sufficient proof of runtime safety.
+- **Scope of the approval:** this is product-design approval, NOT host-level Edit authorization. Respect existing classifier denials; do not bypass, disguise or reroute denied operations.
+
+### P3-2. Lazy-chunk budget
+
+- **Decision:** CONDITIONALLY approved: 8192 B gzip as the CANDIDATE deferred lazy-chunk budget. It is a candidate, not an applied budget.
+- **Before applying any change:** verify the actual build size; compare the 4096 B budget, the 8192 B candidate and a second on-demand chunk; measure loading latency, memory and runtime costs; evaluate maintainability and complexity.
+- **Preserve:** all bootstrap and dormant-runtime budgets and the desktop and mobile acceptance criteria. Prefer the simplest maintainable design supported by measured evidence. Do not arbitrarily increase other budgets.
+- **Record and authorization:** document the final decision in ADR-0009. Obtain operation-specific authorization before modifying protected gates.
+
+### P3-3. Indexing progress and cancellation (REQUIRED)
+
+- **Decision:** REQUIRED. A minimal functional UI is acceptable for a developer preview.
+- **Requirements:** show state and phase; real progress when measurable, never invented percentages; support cancellation and preserve the cancellation-responsiveness requirements; release resources after completion, cancellation and failure; show honest partial coverage and unavailable indexes.
+- **Not required:** a polished UI before developer-preview integration.
+- **Preview fixtures:** a preview using prebuilt fixtures may be used for early interaction testing but must be labelled accordingly.
+
+### P3-4. Soft navigation
+
+- **Decision:** the technical decision is delegated to engineering: the safest, lightest, most maintainable solution supported by executable evidence.
+- **Must preserve:** SPA navigation correctness, same-URL commit-change detection, stale-response rejection, resource cleanup, navigation history and reading position, and exact snapshot identity.
+- **Waiver:** there is no wrong-commit navigation waiver.
+
+### P3-5. Find Usages latency
+
+- **Decision:** preserve the existing requirements. Distinguish and measure independently: cold resolution, indexed navigation, first-page usages retrieval and subsequent pagination.
+- **Means:** use lazy loading, pagination, local caching and request coalescing where correctness permits. Never sacrifice snapshot identity or semantic correctness.
+- **Trade-offs:** if a material trade-off remains, present measured alternatives with exact proposed acceptance thresholds.
+
+### P3-6. Licence check in CI
+
+- **Decision:** APPROVED to integrate the merged built-output licence check (#195) into CI.
+- **Conditions:** first validate it against actual built artifacts; positive and negative controls; preserve every existing CI step, security requirement, permission, trigger and secret-handling policy; do not weaken the check to obtain green CI.
+- **Scope of the approval:** the CI integration only. It is not blanket workflow authorization and not PR merge approval.
+
+### P3-7. Shared authorization infrastructure
+
+- **Decision:** continue coordinating with New Config Common. Preserve the Case C DENY and the approved conditional ASK design (P2-1). Complete the automated validation and consolidate the essential manual tests.
+- **Not approved:** production hook deployment.
+- **Process:** do not repeatedly request the same unresolved authorization.
+
+### P3-8. Priority: a genuinely working developer build
+
+- **Decision:** the priority is a genuinely working developer build: TypeScript Go to Definition, Python Go to Definition, Find Usages, modifier-click navigation, usages panel integration, indexing progress and cancellation, real-browser verification, and an installable developer build for founder testing.
+- **Not to be prioritized:** do not indefinitely prioritize peripheral mock-only enhancements. Continue useful integration preparation while respecting blocked-operation boundaries.
+
+### P3-9. Resource admission and continuation
+
+- **Decision:** respect host-resource admission limits and use free hosted CI. Do not override heavy-work admission or terminate unrelated processes.
+- **Hardware:** record real-device verification as pending when hardware is unavailable.
+- **Continuation:** continue independent work; automatically consume completed results and resume dependent work when legitimately unblocked.
+- **`READY_FOR_RELEASE` stays false** until all mandatory release criteria genuinely pass.
+
+### Status of each P3 item at 2026-12-05
+
+Verified against `origin/main` at `3748262` (merge of PR #201) and the repository's PR and branch list on 2026-12-05. A status is not a result; none of these is PASS.
+
+| P3 item | Status at 2026-12-05 | Evidence checked |
+|---|---|---|
+| P3-1 | Approved at design level; gate edits NOT authorized and NOT applied; integration NOT_VERIFIED | `chunk-gate.test.ts` on main still treats `location.assign` as `navigate`; the chunk containment of ADR-0009 (2026-12-04) is unchanged |
+| P3-2 | Candidate only; 4096 B stays in force; no measurement recorded; ADR-0009 decision pending | `LAZY_CHUNK_BUDGET_GZ_BYTES = 4 * 1024` in `size-gate.ts` on main |
+| P3-3 | Not started on main (no progress or cancellation UI found); in progress is not claimed | not found on main |
+| P3-4 | In progress as an engineering decision; the ADR-0013 addendum of 2026-12-04 is PROPOSED | see P2-5 |
+| P3-5 | In progress / NOT_RUN: the four latencies are not measured separately on main | no such measurement recorded |
+| P3-6 | CI step in progress, PR pending: #195 is merged, but no licence step is in the workflows on main and no PR for it is open | no licence reference under `.github` on main; branches `mvp1/CIB-38/config/licence_ci` and `mvp1/CIB-38/feat/licence_gate` exist; the only open PR is #203 |
+| P3-7 | In progress (coordination); production deployment NOT approved; manual validation NOT_RUN | see P2-1, P2-2, P2-7 |
+| P3-8 | In progress; installable developer build and real-browser verification NOT_VERIFIED | no real-browser result recorded on main |
+| P3-9 | Standing rule; real-device verification pending; `READY_FOR_RELEASE` is false | no device result recorded |
