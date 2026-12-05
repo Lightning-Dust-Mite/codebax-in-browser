@@ -67,14 +67,18 @@ export interface AdvancedController {
   destroy(): void;
 }
 
-type Slot = { arm(ms: number, fn: () => void): void; clear(): void };
+type Slot = { arm(ms: number, fn: () => void): number; clear(owner?: number): void };
 
-/** One timer at most: arming replaces whatever the slot held. */
+/**
+ * One timer at most: arming replaces whatever the slot held and returns the owner id of the new timer. `clear(owner)` clears only the
+ * timer that owner armed (a late settle can never clear a timer a newer stage armed); `clear()` clears whatever is armed.
+ */
 function createSlot(s: Scheduler): Slot {
   let token: unknown;
   let armed = false;
-  const clear = (): void => {
-    if (!armed) return;
+  let id = 0;
+  const clear = (owner?: number): void => {
+    if (!armed || (owner !== undefined && owner !== id)) return;
     armed = false;
     const t = token;
     token = undefined;
@@ -85,32 +89,42 @@ function createSlot(s: Scheduler): Slot {
     arm(ms, fn) {
       clear();
       armed = true;
+      const mine = ++id;
       token = s.set(() => {
+        if (id !== mine) return;
         armed = false;
         token = undefined;
         fn();
       }, ms);
+      return mine;
     },
   };
 }
 
 const TIMED_OUT = Symbol("timed-out");
 
-/** `p` or `fallback` if the slot's bound fires first. The slot is cleared when `p` settles first; a late `p` touches nothing. */
-function bounded<T>(slot: Slot, p: Promise<T>, fallback: T): Promise<T> {
+/**
+ * `p` or `fallback` if the slot's bound fires first (or `signal` aborts). The bound is cleared when `p` settles first, and only the
+ * timer this call armed is ever cleared: a late `p` touches nothing.
+ */
+function bounded<T>(slot: Slot, p: Promise<T>, fallback: T, signal?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve) => {
     let settled = false;
-    const finish = (v: T, byTimer: boolean): void => {
+    let owner = 0;
+    function finish(v: T): void {
       if (settled) return;
       settled = true;
-      if (!byTimer) slot.clear();
+      slot.clear(owner);
+      signal?.removeEventListener("abort", onAbort);
       resolve(v);
-    };
-    slot.arm(BOUND_MS, () => finish(fallback, true));
-    p.then(
-      (v) => finish(v, false),
-      () => finish(fallback, false),
-    );
+    }
+    function onAbort(): void {
+      finish(fallback);
+    }
+    owner = slot.arm(BOUND_MS, () => finish(fallback));
+    if (signal?.aborted) return finish(fallback);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    p.then(finish, () => finish(fallback));
   });
 }
 
@@ -153,6 +167,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   let failedPolls = 0;
   let cancelInFlight = false;
   let startInFlight = false;
+  let epoch = 0; // bumped by every index stage that takes the index slot over: a poll that settles later drops its result
 
   const routeKey = (): string | null => h.readRoute()?.key ?? null;
   let currentRoute = routeKey() ?? "";
@@ -167,8 +182,19 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   };
 
   const stopIndexTimers = (): void => indexSlot.clear();
+  // A throwing core or view must not become an unhandled rejection: the stage is abandoned and unavailable is shown.
+  const guard = (p: Promise<void>): void => {
+    p.catch(() => {
+      try {
+        giveUpIndex();
+      } catch {
+        // nothing more can be done
+      }
+    });
+  };
 
   function tearDownIndex(): void {
+    epoch++;
     stopIndexTimers();
     jobHeld = false;
     failedPolls = 0;
@@ -184,6 +210,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
 
   function giveUpIndex(): void {
     // The bound expired: abandon the client (a job that did start is cancelled best-effort) and say so.
+    epoch++;
     stopIndexTimers();
     jobHeld = false;
     cancelInFlight = false;
@@ -196,7 +223,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     const s = indexClient?.state.status;
     if (!jobHeld || cancelInFlight || failedPolls >= MAX_FAILED_POLLS) return;
     if (s !== "running" && s !== "cancelling" && s !== "unavailable") return;
-    indexSlot.arm(POLL_MS, () => void pollOnce());
+    indexSlot.arm(POLL_MS, () => guard(pollOnce()));
   }
 
   function afterIndexState(): void {
@@ -213,8 +240,9 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   async function pollOnce(): Promise<void> {
     const c = indexClient;
     if (destroyed || c === null || !jobHeld || cancelInFlight) return;
+    const ep = epoch;
     const r = await bounded<IndexClient["state"] | typeof TIMED_OUT>(indexSlot, c.poll(), TIMED_OUT);
-    if (destroyed || c !== indexClient) return;
+    if (destroyed || c !== indexClient || ep !== epoch) return; // a start or cancel took the slot over meanwhile: its stage owns the state
     const failed = r === TIMED_OUT || c.state.status === "unavailable";
     failedPolls = failed ? failedPolls + 1 : 0;
     if (failed && failedPolls >= MAX_FAILED_POLLS) {
@@ -230,6 +258,8 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   async function startIndex(): Promise<void> {
     const c = indexClient;
     if (destroyed || c === null || startInFlight || cancelInFlight) return;
+    const busyStatus = c.state.status;
+    if (busyStatus === "starting" || busyStatus === "running" || busyStatus === "cancelling") return; // a job is already shown
     const hint = h.readHint();
     if (hint === null) {
       h.showStale();
@@ -237,6 +267,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     }
     startInFlight = true;
     failedPolls = 0;
+    epoch++;
     stopIndexTimers();
     const p = c.start({ href: deps.getHref(), observed: hint.sha });
     renderIndex(); // `starting` is set by the client synchronously
@@ -260,6 +291,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     }
     if (!jobHeld) return;
     cancelInFlight = true;
+    epoch++;
     stopIndexTimers(); // the poll timer gives way to the ack timer
     const p = c.cancel();
     renderIndex(); // `cancelling`
@@ -287,8 +319,8 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     if (destroyed || indexView !== null) return;
     indexClient = createIndexClient({ port: { sendMessage: (m) => h.send(m) } });
     indexView = mountIndexProgress(parent(), {
-      onStart: () => void startIndex(),
-      onCancel: () => void cancelIndex(),
+      onStart: () => guard(startIndex()),
+      onCancel: () => guard(cancelIndex()),
       fixture: false,
     });
     renderIndex({ status: "idle" });
@@ -332,24 +364,17 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       const route = routeKey();
       if (route === null) return { status: "unavailable" };
       const unavailable: ClientResult = { status: "unavailable" };
-      let onAbort = (): void => {};
-      const aborted = new Promise<ClientResult>((resolve) => {
-        onAbort = () => resolve(unavailable);
-        signal.addEventListener("abort", onAbort, { once: true });
-      });
+      const a = ask;
+      // A later page must be for the page the panel was opened for: a fresh hint that differs shows nothing (the stale chip).
+      if (a === null || !samePage(hint, a)) return { status: "stale" };
       const request = requestUsages(
         { sendMessage: (m) => h.send(m) },
         { href: deps.getHref(), hint, target, page, route },
         () => routeKey() ?? "\u0000", // no route never equals a real route key
       );
-      try {
-        const result = await Promise.race([bounded(usageSlot, request, unavailable), aborted]);
-        // The page must still display the commit and file the request was made for, or nothing from the reply is shown.
-        return samePage(h.readHint(), hint) ? result : { status: "stale" };
-      } finally {
-        signal.removeEventListener("abort", onAbort);
-        usageSlot.clear();
-      }
+      const result = await bounded(usageSlot, request, unavailable, signal);
+      // The page must still display the commit and file the request was made for, or nothing from the reply is shown.
+      return samePage(h.readHint(), hint) ? result : { status: "stale" };
     },
   };
   const session: Session = createSession({ route: currentRoute, panel: panelPort, client });
