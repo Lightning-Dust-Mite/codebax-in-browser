@@ -219,7 +219,8 @@ describe("cancel", () => {
     expect(port.last().m).toEqual({ kind: "indexCancel", jobId: "j1" });
     port.last().resolve({ status: "acked" });
     expect((await p).status).toBe("cancelled");
-    expect((await again).status).toBe("cancelled");
+    expect((await again).status).toBe("cancelling"); // an idempotent repeat returns the state at call time
+    expect(c.state.status).toBe("cancelled");
     await c.cancel();
     expect(port.calls.filter((x) => x.m.kind === "indexCancel")).toHaveLength(1);
   });
