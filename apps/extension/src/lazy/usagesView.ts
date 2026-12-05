@@ -25,6 +25,10 @@
 // a no-break space is indistinguishable from a space on screen. A path of at most DISPLAY_PATH units is shown whole; a longer one keeps
 // its first 99 units, an ellipsis and its last 100 units, so a cut never splits a surrogate pair or an escape. The ORIGINAL path is
 // still held in `GroupView.path`, `RowView.row` and `Carry.rows`; callers must show `label` and `text`, never those fields.
+//
+// Groups are keyed by the RAW path, so two paths whose display strings are equal stay two groups. For a screen-reader user the second
+// and later groups of one list that share a display string get a suffix ` (2)`, ` (3)` (group order) in `label`, `heading` and row
+// `text`; a label that is unique in its list is never changed.
 
 export type UsageRow = { path: string; line: number; start: number; end: number };
 export type UsagesResult =
@@ -187,6 +191,18 @@ function plain(state: Exclude<ViewState, "usages" | "partial">, extra: Partial<V
   };
 }
 
+// Two groups can share one display string only when both paths were cut (a shorter display is injective), and a suffixed label is
+// then longer than any display, so the suffix cannot collide with another label. Group keys stay the raw paths.
+function labels(paths: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return paths.map((path) => {
+    const s = displayPath(path);
+    const n = (seen.get(s) ?? 0) + 1;
+    seen.set(s, n);
+    return n === 1 ? s : `${s} (${n})`;
+  });
+}
+
 function group(rows: readonly UsageRow[], currentPath: string | undefined): GroupView[] {
   const byPath = new Map<string, UsageRow[]>();
   for (const r of rows) {
@@ -197,9 +213,10 @@ function group(rows: readonly UsageRow[], currentPath: string | undefined): Grou
   const paths = [...byPath.keys()];
   if (currentPath !== undefined && byPath.has(currentPath))
     paths.unshift(...paths.splice(paths.indexOf(currentPath), 1));
-  return paths.map((path) => {
+  const names = labels(paths);
+  return paths.map((path, i) => {
     const rs = byPath.get(path) ?? [];
-    const shown = displayPath(path);
+    const shown = names[i] ?? displayPath(path);
     return {
       path,
       label: shown,
