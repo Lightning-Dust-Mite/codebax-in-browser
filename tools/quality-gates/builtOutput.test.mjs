@@ -99,7 +99,7 @@ test("SPDX markers: an allowlisted licence passes; MPL-2.0, an unknown licence a
 });
 
 test("@license markers: allowlisted passes (also on the next comment line); none, unknown or MPL-2.0 fails", () => {
-  // Mutation: change `!tokens.some(allowed)` to `false` -> the no-id/unknown cases go green (red); the MIT+MPL case fails because `MIT, MPL-2.0` does not parse and MPL-2.0 is not an allowlisted id (no separate blocked set exists).
+  // Mutation: make `badExpression` return false -> the no-id/unknown cases go green (red). `MIT, MPL-2.0` fails because it does not parse and MPL-2.0 is not an allowlisted id.
   const f = (t) => checkText("a.js", t, ".js", ALLOW);
   assert.deepEqual(f("/** @license MIT */"), []);
   assert.deepEqual(f("/**\n * @license\n * Apache-2.0\n */ var a;"), []);
@@ -263,8 +263,8 @@ test("each of .mjs .cjs .html .map is scanned for build-time package names", () 
   );
 });
 
-test("problem order is deterministic (sorted) regardless of creation order", () => {
-  // Mutation: drop `.sort()` on readdirSync -> order follows the filesystem (red where creation order leaks, e.g. reverse here on some filesystems).
+test("problems come out in file-name order for files created in reverse order", () => {
+  // No mutation turns this red on a filesystem that already lists sorted (APFS, ext4 with dir_index may not); the `.sort()` guard is the reversed-readdir test below.
   const files = { "ok.js": "1" };
   for (const n of ["z", "y", "x", "c", "b", "a"]) files[`${n}.js`] = "lightningcss";
   const r = scan(files, { ...ALLOW, packages: [ALLOW.packages[0]] });
@@ -331,4 +331,51 @@ test("an unreadable file is reported (injected open failure); entry order is sor
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("window boundary at 299/300/301 chars after the marker, for @license and SPDX", () => {
+  // Mutation: `start + WINDOW < text.length` -> `<=` makes the 300 @license case fail; `start + WINDOW >= text.length` -> `>` makes the 300 SPDX case fail (red).
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  for (const [n, ok] of [
+    [295, true],
+    [296, true],
+    [297, false],
+  ]) {
+    const r = f(`// @license MIT${" ".repeat(n)}`); // chars after the marker: 4 + n = 299, 300, 301
+    assert.equal(r.length, ok ? 0 : 1, `@license n=${n}`);
+  }
+  for (const [n, ok] of [
+    [294, true],
+    [295, true],
+    [296, false],
+  ]) {
+    const r = f(`// SPDX-License-Identifier: MIT${" ".repeat(n)}`); // chars after the needle: 5 + n = 299, 300, 301
+    assert.equal(r.length, ok ? 0 : 1, `SPDX n=${n}`);
+  }
+});
+
+test("two // before a marker: the nearest one decides; CR-only and */ terminators; the earliest terminator wins", () => {
+  // Mutation: `prefix.lastIndexOf` -> first `//` (indexOf) -> case 1 passes (red); drop "\r" from the SPDX stops -> case 2 fails (red);
+  // `Math.min` -> `Math.max` over cuts -> case 3 fails (red).
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.equal(f("// x /* y */ // @license\nMIT").length, 1);
+  assert.deepEqual(f('// SPDX-License-Identifier: MIT\rvar x="GPL-3.0"'), []);
+  assert.deepEqual(f("/* SPDX-License-Identifier: MIT */ // x\nfoo"), []);
+});
+
+test("parenthesised expressions pass in @license and SPDX; an unknown id inside parentheses fails", () => {
+  // Mutation: drop `()` from the id split in badExpression -> `(MIT` is an unknown token (red).
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.deepEqual(f("/** @license (MIT AND Apache-2.0) */"), []);
+  assert.deepEqual(f("// SPDX-License-Identifier: (MIT AND Apache-2.0)\n"), []);
+  assert.equal(f("/** @license (MIT AND GPL-3.0) */").length, 1);
+});
+
+test("20000 markers on one line are scanned in linear time", () => {
+  // Mutation: restore per-marker `text.slice(lineStart, i)` + `lastIndexOf("//")` -> several seconds, over the 2 s bound (red). Timing bound is generous.
+  const text = "@license ".repeat(20000);
+  const t0 = Date.now();
+  const r = checkText("a.js", text, ".js", ALLOW);
+  assert.equal(r.length, 20000);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
 });
