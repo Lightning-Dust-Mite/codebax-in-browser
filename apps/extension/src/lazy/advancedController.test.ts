@@ -477,3 +477,132 @@ describe("advanced controller: indexing", () => {
     expect(t.scheduler.maxArmed).toBeLessThanOrEqual(2);
   });
 });
+
+describe("advanced controller: stage interleavings", () => {
+  const ack = () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" });
+  async function running(net: Net = {}) {
+    const t = setup(net);
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    indexButton("Start indexing")?.click();
+    await flush();
+    return t;
+  }
+
+  it("negative control: cancel while a poll is in flight keeps its own ack and bound timers when the poll settles", async () => {
+    const poll = defer<unknown>();
+    const t = await running({ indexStatus: () => poll.promise, indexCancel: () => new Promise(() => {}) });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    indexButton("Cancel")?.click();
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
+    poll.resolve(job({ phase: "indexing", unit: "files", done: 1, total: 4 }));
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]); // the late poll cleared nothing and armed nothing
+    t.scheduler.fire(ACK_MS);
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS - ACK_MS]);
+    t.scheduler.fire(BOUND_MS - ACK_MS);
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(indexText()).toContain("isn't available");
+  });
+
+  it("negative control: a poll reporting the job over while a cancel is in flight does not clear the cancel's timers", async () => {
+    const poll = defer<unknown>();
+    const cancelReply = defer<unknown>();
+    const t = await running({ indexStatus: () => poll.promise, indexCancel: () => cancelReply.promise });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    indexButton("Cancel")?.click();
+    await flush();
+    poll.resolve(job({ phase: "complete", unit: "none" }));
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
+    cancelReply.resolve(ack());
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("negative control: Start during a poll or while running is ignored and takes no timer over", async () => {
+    const poll = defer<unknown>();
+    const t = await running({ indexStatus: () => poll.promise });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    indexButton("Start indexing")?.click();
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index", "indexStatus"]);
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    poll.resolve(job({ phase: "indexing", unit: "files", done: 1, total: 4 }));
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
+  });
+
+  it("negative control: a double Start click sends one index request", async () => {
+    const gate = defer<unknown>();
+    const t = setup({ index: () => gate.promise });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    indexButton("Start indexing")?.click();
+    indexButton("Start indexing")?.click();
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index"]);
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    gate.resolve(started);
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
+  });
+
+  it("cancel while starting keeps the start's bound, then cancels the job when the start answers", async () => {
+    const gate = defer<unknown>();
+    const t = setup({ index: () => gate.promise, indexCancel: ack });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    indexButton("Start indexing")?.click();
+    await flush();
+    indexButton("Cancel")?.click();
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    gate.resolve(started);
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index", "indexCancel"]);
+    expect(indexText()).toContain("cancelled");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("negative control: a throwing core during Start is contained: unavailable, no unhandled rejection, no timer", async () => {
+    const t = setup();
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    Object.defineProperty(t.state, "hint", {
+      get() {
+        throw new Error("core gone");
+      },
+    });
+    indexButton("Start indexing")?.click();
+    await flush();
+    expect(indexText()).toContain("isn't available");
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(kinds(t.sent)).toEqual([]);
+  });
+
+  it("negative control: Show more after the page identity changed sends nothing and asks for the stale chip", async () => {
+    const t = setup({ usages: () => usagesReply({ total: 25, rows: rowsOf(20) }) });
+    t.gesture();
+    await flush();
+    expect(rowButtons()).toHaveLength(20);
+    t.state.hint = { sha: OTHER, path: PATH };
+    moreButton()?.click();
+    await flush();
+    expect(t.sent).toHaveLength(1);
+    expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+    expect(usagesRoot()).toBeUndefined();
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+});
