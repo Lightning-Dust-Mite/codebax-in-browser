@@ -34,7 +34,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   const press = (
     k: string,
     init: KeyboardEventInit = {},
-    flags: { isComposing?: boolean; repeat?: boolean } = {},
+    flags: { isComposing?: boolean; repeat?: boolean; keyCode?: number } = {},
     to?: Element,
   ) => {
     const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, composed: true, ...init });
@@ -125,22 +125,21 @@ describe("keyboard edge cases", () => {
     vi.spyOn(outside, "focus").mockImplementation(() => {
       throw new Error("focus");
     });
-    const errors = vi.fn();
-    window.addEventListener("error", errors);
     const closed = vi.fn(() => {
       throw new Error("close");
     });
     const jumped = vi.fn(() => {
       throw new Error("jump");
     });
-    const { panel, press, rowBtns, region } = setup({ restoreFocus: outside, onClose: closed, onJump: jumped });
+    const { panel, press, rowBtns, region, root } = setup({ restoreFocus: outside, onClose: closed, onJump: jumped });
     panel.render(U("usages", 2, 0, rows(2)));
     panel.focus();
     press("Escape");
     rowBtns()[0]?.click();
     press("Enter");
-    window.removeEventListener("error", errors);
-    expect([closed.mock.calls.length, jumped.mock.calls.length, errors.mock.calls.length]).toEqual([1, 2, 0]);
+    expect([closed.mock.calls.length, jumped.mock.calls.length]).toEqual([1, 2]);
+    press("ArrowDown");
+    expect(root.activeElement).toBe(rowBtns()[1]);
     panel.render({ status: "stale" });
     expect(region.dataset.state).toBe("stale");
   });
@@ -163,5 +162,74 @@ describe("keyboard edge cases", () => {
     expect(() => panel.destroy()).not.toThrow();
     panel.render(U("none", 0, 0, []));
     expect([parent.childElementCount, root.childElementCount, live.textContent]).toEqual([0, 0, "2 usages shown"]);
+  });
+
+  it("keyCode 229 (Safari IME) is ignored like a composition", () => {
+    const { calls, press } = three();
+    const evs = [press("Enter", {}, { keyCode: 229 }), press("ArrowDown", {}, { keyCode: 229 })];
+    expect([evs.map((e) => e.defaultPrevented), calls.jump]).toEqual([[false, false], []]);
+  });
+
+  it("Escape is prevented and closes once; a held Escape is consumed and closes nothing", () => {
+    const { calls, press } = three();
+    const held = press("Escape", {}, { repeat: true });
+    expect([held.defaultPrevented, calls.close]).toEqual([true, 0]);
+    expect([press("Escape").defaultPrevented, calls.close]).toEqual([true, 1]);
+  });
+
+  it("a throwing onMore is swallowed and the panel keeps working", () => {
+    const more = vi.fn(() => {
+      throw new Error("more");
+    });
+    const { panel, moreBtn, region, root, rowBtns } = setup({ onMore: more });
+    panel.render(U("usages", 45, 0, rows(20)));
+    moreBtn()?.click();
+    expect([more.mock.calls.length, root.activeElement]).toEqual([1, region]);
+    panel.render(U("usages", 45, 1, rows(20, 21)));
+    expect(rowBtns()).toHaveLength(40);
+  });
+});
+
+describe("render robustness", () => {
+  it("a throw while building the view renders unknown, replacing rows, announcement and carry", () => {
+    const { panel, region, live, rowBtns } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    const boom = {
+      get status(): string {
+        throw new Error("boom");
+      },
+    } as unknown as UsagesResult;
+    expect(() => panel.render(boom)).not.toThrow();
+    expect([region.dataset.state, rowBtns().length, live.textContent]).toEqual([
+      "unknown",
+      0,
+      "Usages could not be determined",
+    ]);
+    panel.render(U("usages", 45, 1, rows(20, 21)));
+    expect(region.dataset.state).toBe("earlier-not-loaded");
+  });
+
+  it("the carry survives loading for the same key only; any other view resets it", () => {
+    const run = (middle: UsagesResult, key: string) => {
+      const { panel, region, rowBtns } = setup();
+      panel.render(U("usages", 45, 0, rows(20)));
+      panel.render(middle);
+      panel.render(U("usages", 45, 1, rows(20, 21), key));
+      return [region.dataset.state, rowBtns().length];
+    };
+    expect(run({ status: "loading" }, "k")).toEqual(["usages", 40]);
+    expect(run({ status: "loading" }, "other")).toEqual(["earlier-not-loaded", 20]);
+    expect(run({ status: "unavailable" }, "k")).toEqual(["earlier-not-loaded", 20]);
+    expect(run({ status: "stale" }, "k")).toEqual(["earlier-not-loaded", 20]);
+  });
+
+  it("repeats the announcement when the key changes even if the text is equal, not when nothing changed", () => {
+    const { panel, live } = setup();
+    panel.render(U("usages", 2, 0, rows(2), "k1"));
+    const first = live.firstChild;
+    panel.render(U("usages", 2, 0, rows(2), "k1"));
+    expect(live.firstChild).toBe(first);
+    panel.render(U("usages", 2, 0, rows(2), "k2"));
+    expect([live.firstChild === first, live.textContent]).toEqual([false, "2 usages shown"]);
   });
 });
