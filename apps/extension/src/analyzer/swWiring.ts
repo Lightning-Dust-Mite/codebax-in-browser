@@ -10,12 +10,17 @@ import type { RuntimeLike } from "./runtimePort";
 import { type AnalyzeSnapshot, createAnalysis } from "./swAnalysis";
 import { createSwPort, offscreenUrlOf } from "./swPort";
 
+/** Replaced by the bundler with a boolean literal (wxt.config.ts `define`, scripts/pyFlag.ts); not defined in unit tests. */
+declare const __CODEBAX_PY_ANALYSIS__: boolean | undefined;
+
 /**
- * Python routing switch handed to `SwDeps.pythonEnabled` by the background entry (CIB-29, ADR-0010 decision 8). Stays false until the
- * offscreen Python worker is wired (PR G): with it on and no worker, a Python page would download a snapshot only to be told
- * `unavailable`. Flipping it is its own reviewed change.
+ * Python routing switch handed to `SwDeps.pythonEnabled` by the background entry (CIB-29, ADR-0010 decision 8). Derived from the build
+ * (CIB-26): on only when the build names an engine directory (CODEBAX_PY_ENGINE_DIR), default false. With it on and no engine, a
+ * Python page would download a snapshot only to be told `unavailable`, so check-built fails any build whose flag differs from the
+ * engine state being INCLUDED.
  */
-export const PYTHON_ANALYSIS_ENABLED = false;
+export const PYTHON_ANALYSIS_ENABLED: boolean =
+  typeof __CODEBAX_PY_ANALYSIS__ === "undefined" ? false : __CODEBAX_PY_ANALYSIS__;
 
 export type SwAnalyzerEnv = {
   runtime: RuntimeLike;
