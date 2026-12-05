@@ -10,7 +10,7 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 2. **Abstain over wrong.** Unresolved, dynamic or external targets return "no answer" (UI: nothing, or an "external /
    unresolved" label), never a best guess. Abstention lowers coverage, never precision (scorer rule).
 3. **Usages exclude the declaration site** and are reported per file with line context; the declaration itself is shown
-   separately. Shadowed same-name symbols are distinct symbols.
+   separately. Shadowed same-name symbols are distinct symbols. Line context is deferred and on demand (founder decision P2-6, packet D6, `FOUNDER-DECISIONS-2026-12-04.md`): no stored shard or persisted record carries source-line text; any line text is fetched on demand and not persisted; usages are reported per file with locations only until an on-demand fetch exists.
 4. **Everything is snapshot-scoped**: a result is valid only for the snapshot id it was computed from (CIB-25).
 5. **External = outside the repo snapshot** (stdlib, site-packages, node_modules, typeshed, lib.d.ts): D/U return no
    in-repo target; H may show a signature only if the snapshot index already holds it. No dependency fetching.
