@@ -17,6 +17,7 @@ import {
   GITHUB_CSP,
   isLazyUrl,
   jsonForScript,
+  lazyNetworkRequests,
   pickIsolatedContext,
   sourceLines,
   unhandledGithubRequests,
@@ -228,4 +229,17 @@ test("every deferred step names a reason, so a later PR flips a status instead o
     "advanced-chunk-not-loaded-until-needed",
   ])
     assert.ok(ids.includes(need));
+});
+
+test("lazyNetworkRequests counts requests, not events: one requestId reported with the dynamic and the real host is one request", () => {
+  const net = [
+    { seq: 1, requestId: "A.1", url: "chrome-extension://11111111-2222-3333-4444-555555555555/lazy.js" },
+    { seq: 2, requestId: "A.1", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js" },
+    { seq: 3, requestId: "A.2", url: "https://github.com/x" },
+    { seq: 4, requestId: "A.9", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js" },
+  ];
+  assert.deepEqual(
+    lazyNetworkRequests(net).map((n) => n.seq),
+    [1, 4],
+  ); // a second REQUEST is still counted
 });
