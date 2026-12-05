@@ -5,7 +5,14 @@
 // branch name. Every caller has already passed the identity checks (observed-SHA hint equal to a freshly resolved tip, echo of sha and
 // path) and found the exact snapshot in the store BEFORE this module is asked; the cache cannot weaken those and is never consulted
 // earlier. A hit needs ALL of: the exact snapshot key (host, repository id, 40-hex commit, config fingerprint, analyzer id and version,
-// schema version), the kind (definition shard or CBXR), the shard name, and the same byte length as the bytes just read.
+// schema version), the kind (definition shard or CBXR), the shard name, and the same CONTENT as the bytes just read: equal byte length
+// AND equal digest. The digest is two independent 32-bit FNV-1a style passes over the bytes (64 bits, NOT cryptographic: it guards against
+// a store that returns other bytes under an immutable key by accident or corruption, not against an adversary). It is one linear pass
+// over at most `maxEntryBytes` (1 MiB), far cheaper than a decode, and larger inputs skip the cache and are never hashed. A mismatch drops
+// the old entry and decodes afresh.
+//
+// Callers MUST treat a returned structure as read-only: typed arrays cannot be frozen, so this is a contract (the one reader, `usagesOf`,
+// only slices rows; the harness test asserts the cached structure still equals a fresh decode after many reads).
 //
 // Memory: at most `maxEntries` entries (default 2) and `maxTotalBytes` of ESTIMATED size, least recently used evicted first. The
 // estimate is the encoded byte length of the shard: an ESTIMATE, not a measurement. The decoded typed arrays are the same order of
@@ -38,7 +45,7 @@ export interface DecodedCache {
 
 export type DecodedCacheOptions = { maxEntries?: number; maxEntryBytes?: number; maxTotalBytes?: number };
 
-type Entry = { size: number; value: object };
+type Entry = { size: number; digest: string; value: object };
 
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -55,6 +62,17 @@ function cacheKey(kind: DecodedKind, key: SnapshotKey, name: string): string | u
     kind,
     name,
   ]);
+}
+
+function digest(bytes: Uint8Array): string {
+  let a = 0x811c9dc5;
+  let b = 0x9747b28c;
+  for (let i = 0; i < bytes.length; i++) {
+    const v = bytes[i] as number;
+    a = Math.imul(a ^ v, 0x01000193);
+    b = Math.imul(b ^ (v + 0x9b), 0x85ebca6b) ^ (b >>> 13);
+  }
+  return `${(a >>> 0).toString(16)}:${(b >>> 0).toString(16)}`;
 }
 
 export function createDecodedCache(options: DecodedCacheOptions = {}): DecodedCache {
@@ -75,16 +93,18 @@ export function createDecodedCache(options: DecodedCacheOptions = {}): DecodedCa
     const k = cacheKey(kind, key, name);
     if (k === undefined) return run();
     const size = bytes.byteLength;
+    if (size > maxEntryBytes) return run(); // never admitted, so never looked up or hashed
+    const sum = digest(bytes);
     const hit = entries.get(k);
-    if (hit !== undefined && hit.size === size) {
+    if (hit !== undefined && hit.size === size && hit.digest === sum) {
       entries.delete(k);
       entries.set(k, hit); // most recently used
       return { ok: true, shard: hit.value } as unknown as ReturnType<typeof run>;
     }
-    if (hit !== undefined) drop(k); // same key, different bytes: never trust it
+    if (hit !== undefined) drop(k); // same key, different content: never trust it
     const result = run();
-    if (result.ok && size <= maxEntryBytes) {
-      entries.set(k, { size, value: result.shard });
+    if (result.ok) {
+      entries.set(k, { size, digest: sum, value: result.shard });
       total += size;
       while (entries.size > maxEntries || total > maxTotalBytes) {
         const oldest = entries.keys().next();
