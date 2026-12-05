@@ -154,7 +154,7 @@ Durable record of the founder's third packet, dated 2026-12-05, appended to this
 | P3-3 | Indexing progress and cancellation | none stated |
 | P3-4 | Soft navigation | CIB-79 |
 | P3-5 | Find Usages latency | none stated |
-| P3-6 | Built-output licence check in CI | none stated (PR #195 follows) |
+| P3-6 | Built-output licence check in CI | none stated (the check module merged in PR #195; the CI step is PR #205) |
 | P3-7 | Shared authorization infrastructure | none (coordination) |
 | P3-8 | Priority: a working developer build | none (campaign) |
 | P3-9 | Resource admission and continuation | none (campaign) |
@@ -226,10 +226,10 @@ Verified against `origin/main` at `6a436c3` (merge of PR #203) and the repositor
 |---|---|---|
 | P3-1 | Approved at design level; gate edits NOT authorized and NOT applied; integration NOT_VERIFIED | `chunk-gate.test.ts` on main still treats `location.assign` as `navigate`; the chunk containment of ADR-0009 (2026-12-04) is unchanged |
 | P3-2 | Candidate only; 4096 B stays in force; no measurement recorded; ADR-0009 decision pending | `LAZY_CHUNK_BUDGET_GZ_BYTES = 4 * 1024` in `size-gate.ts` on main |
-| P3-3 | Not started on main (no progress or cancellation UI found) | not found on main |
+| P3-3 | No user-facing progress or cancel UI on main (engine-level cancellation code exists); the UI is not started | not found on main |
 | P3-4 | In progress as an engineering decision; the ADR-0013 addendum of 2026-12-04 is PROPOSED | see P2-5 |
 | P3-5 | In progress / NOT_RUN: the four latencies are not measured separately on main | no such measurement recorded |
-| P3-6 | CI step in progress, PR pending: #195 is merged, but no licence step is in the workflows on main and no PR for it is open | no licence reference under `.github` on main; branches `mvp1/CIB-38/config/licence_ci` and `mvp1/CIB-38/feat/licence_gate` exist; no PR was open at the time of writing |
+| P3-6 | CI step PR #205 open, not merged (independent review and merge gate pending); see PR #205 | PR #195 (the licence-check module) is merged; no licence step was in the workflows on main when checked; see PR #205 for the CI step |
 | P3-7 | In progress (coordination); production deployment NOT approved; manual validation NOT_RUN | see P2-1, P2-2, P2-7 |
 | P3-8 | In progress; installable developer build and real-browser verification NOT_VERIFIED | no real-browser result recorded on main |
 | P3-9 | Standing rule; real-device verification pending; `READY_FOR_RELEASE` is false | no device result recorded |
