@@ -114,7 +114,7 @@ describe("controls and accessibility", () => {
     const vis = (b: HTMLButtonElement) => !b.hidden;
     const cases: [string, boolean, boolean, boolean][] = [
       ["idle", true, false, false],
-      ["starting", false, true, true],
+      ["starting", false, true, false],
       ["running", false, true, false],
       ["cancelling", false, true, true],
       ["cancelled", true, false, false],
@@ -126,6 +126,8 @@ describe("controls and accessibility", () => {
       ["needs-reload", false, false, false],
       ["unavailable", true, false, false],
     ];
+    t.view.render(S({ status: "cancelling", cancelUnconfirmed: true }));
+    expect([vis(t.cancel()), t.cancel().disabled]).toEqual([true, false]);
     for (const [status, start, cancel, cancelDisabled] of cases) {
       t.view.render(S({ status }));
       expect([status, vis(t.start()), vis(t.cancel())]).toEqual([status, start, cancel]);

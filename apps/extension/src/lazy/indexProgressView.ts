@@ -10,6 +10,7 @@
 // FAILS TOWARD SHOWING the PREBUILT FIXTURE PREVIEW label.
 //
 // All text is set with textContent (hostile strings are inert). No timers, observers or storage. A throw in a callback is swallowed.
+// Cancel is enabled while running, starting and when a cancel is unconfirmed; disabled only in plain cancelling (a request is in flight).
 // Exactly the two click listeners added in mount are removed in destroy; render after destroy is a no-op. The status node is a SIBLING
 // of the aria-busy region (a live region inside a busy region is not announced) and is updated only when status or phase changes,
 // never for a count, so a poll every 500 ms does not flood a screen reader.
@@ -191,7 +192,13 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       fixture.hidden = opts.fixture === false && s.fixture === false;
       start.hidden = !STARTABLE.includes(d.status);
       cancel.hidden = !ACTIVE.includes(d.status);
-      cancel.disabled = d.status !== "running";
+      // Cancel rule (matches the client): enabled while running, while starting (the client sends the cancel when the job id arrives) and
+      // when a cancel is unconfirmed (it can be retried); disabled only in plain `cancelling`, where a request is already in flight.
+      cancel.disabled = !(
+        d.status === "running" ||
+        d.status === "starting" ||
+        (d.status === "cancelling" && s.cancelUnconfirmed === true)
+      );
       if (d.key !== lastKey) {
         lastKey = d.key;
         live.textContent = d.text;
