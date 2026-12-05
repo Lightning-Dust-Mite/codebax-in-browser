@@ -80,7 +80,9 @@ describe("check-built flag assertion (pyBuildProblems)", () => {
     ]);
   });
   it("is skipped when no flag observation is given (existing callers)", () => {
-    expect(pyBuildProblems(without, () => "", () => {})).toEqual([]);
+    const noRead = (): string => "";
+    const noLog = (): void => undefined;
+    expect(pyBuildProblems(without, noRead, noLog)).toEqual([]);
   });
 });
 
