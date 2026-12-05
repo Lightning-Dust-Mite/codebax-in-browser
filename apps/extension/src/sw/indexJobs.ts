@@ -7,8 +7,9 @@
 // The hint only ever makes this module REFUSE (ADR-0013). The job runs detached: the reply does not wait for it. Status and cancel
 // carry no href: own content script, top frame, github.com page, numeric tab, then tab equality with the job (registry).
 //
-// Progress is real or absent: download bytes (total only with Content-Length), the extracting phase, and for TypeScript indexing the
-// indexer's own `done` of `total` files (first the kept-file count as `total` with no `done`, until the first count arrives).
+// Progress is real or absent: download bytes (total only with Content-Length), the extracting phase, and for indexing the
+// indexer's own `done` of `total` files (first the kept-file count as `total` with no `done`, until the first count arrives; for
+// Python that count is the kept .py/.pyi files only).
 
 import { languageOfPath } from "../analyzer/analysisKey";
 import type { AnalyzeSnapshot } from "../analyzer/swAnalysis";
@@ -42,6 +43,13 @@ export type IndexDeps = ShardQueryDeps & {
 /** A machine reason that passes the wire parser; anything else is the generic one. */
 const reasonOf = (r: string): string => (/^[a-z][a-z0-9-]{0,39}$/.test(r) ? r : "unavailable");
 
+const PY_SOURCE = /\.pyi?$/;
+const pythonFileCount = (files: ReadonlyMap<string, unknown>): number => {
+  let n = 0;
+  for (const k of files.keys()) if (PY_SOURCE.test(k)) n++;
+  return n;
+};
+
 /** The job body: download and extract, then analyse. Real progress only; every exit is a terminal status. */
 async function runIndex(
   deps: IndexDeps,
@@ -61,12 +69,12 @@ async function runIndex(
   });
   if (!loaded.ok) return signal.aborted || loaded.reason === "aborted" ? cancelled : failed(reasonOf(loaded.reason));
   if (signal.aborted) return cancelled;
-  // N is the kept-file count (real); `done` is absent until the offscreen indexer reports counts. Python: phase only.
-  control.set(
-    language === "python"
-      ? { phase: "indexing", unit: "none" }
-      : { phase: "indexing", unit: "files", total: loaded.files.size },
-  );
+  // N is the kept-file count (real; for Python the .py/.pyi files only); `done` is absent until the offscreen indexer reports counts.
+  control.set({
+    phase: "indexing",
+    unit: "files",
+    total: language === "python" ? pythonFileCount(loaded.files) : loaded.files.size,
+  });
   const analysis = await deps.analyze({
     identity,
     language,
@@ -74,9 +82,7 @@ async function runIndex(
     coverage: loaded.coverage,
     signal,
     onCancel: control.onCancel,
-    ...(language === "python"
-      ? {}
-      : { onProgress: (done, total) => control.set({ phase: "indexing", unit: "files", done, total }) }),
+    onProgress: (done, total) => control.set({ phase: "indexing", unit: "files", done, total }),
   });
   switch (analysis.status) {
     case "complete":
