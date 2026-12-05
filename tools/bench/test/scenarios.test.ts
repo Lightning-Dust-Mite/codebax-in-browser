@@ -7,9 +7,9 @@ import {
   concurrentTabsScenario,
   duplicateAnalysisScenario,
   idleBudgetScenario,
+  type NetworkRequest,
   navCyclesScenario,
   networkIsolationScenario,
-  type NetworkRequest,
   type ScenarioHost,
   type TabId,
   V2_SCENARIOS,
@@ -82,7 +82,9 @@ describe("checkIdleBudget", () => {
 
 describe("checkNetworkIsolation", () => {
   it("allows only in-package requests", () => {
-    expect(checkNetworkIsolation([{ url: "chrome-extension://x/a.js" }, { url: "blob:chrome-extension://x/1" }])).toEqual([]);
+    expect(
+      checkNetworkIsolation([{ url: "chrome-extension://x/a.js" }, { url: "blob:chrome-extension://x/1" }]),
+    ).toEqual([]);
   });
   it("flags external requests and telemetry separately", () => {
     const v = checkNetworkIsolation([{ url: "https://example.com/x" }, { url: "https://t.example/analytics" }]);
