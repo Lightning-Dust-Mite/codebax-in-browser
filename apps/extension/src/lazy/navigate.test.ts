@@ -410,7 +410,9 @@ describe("source containment", () => {
   it("is not imported by any other non-test lazy file (unwired)", () => {
     const importers = fs
       .readdirSync(LAZY)
-      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "navigate.ts" && f !== "definitionController.ts")
+      .filter(
+        (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "navigate.ts" && f !== "definitionController.ts",
+      )
       .filter((f) => /from\s+["']\.\/navigate["']/.test(fs.readFileSync(path.join(LAZY, f), "utf8")));
     expect(importers).toEqual([]);
   });
