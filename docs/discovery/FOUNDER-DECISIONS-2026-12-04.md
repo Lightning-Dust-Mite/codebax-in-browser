@@ -220,16 +220,16 @@ Only the P3-1 to CIB-77 and P3-4 to CIB-79 pairings follow from the task that re
 
 ### Status of each P3 item at 2026-12-05
 
-Verified against `origin/main` at `3748262` (merge of PR #201) and the repository's PR and branch list on 2026-12-05. A status is not a result; none of these is PASS.
+Verified against `origin/main` at `6a436c3` (merge of PR #203) and the repository's PR and branch list on 2026-12-05. A status is not a result; none of these is PASS.
 
 | P3 item | Status at 2026-12-05 | Evidence checked |
 |---|---|---|
 | P3-1 | Approved at design level; gate edits NOT authorized and NOT applied; integration NOT_VERIFIED | `chunk-gate.test.ts` on main still treats `location.assign` as `navigate`; the chunk containment of ADR-0009 (2026-12-04) is unchanged |
 | P3-2 | Candidate only; 4096 B stays in force; no measurement recorded; ADR-0009 decision pending | `LAZY_CHUNK_BUDGET_GZ_BYTES = 4 * 1024` in `size-gate.ts` on main |
-| P3-3 | Not started on main (no progress or cancellation UI found); in progress is not claimed | not found on main |
+| P3-3 | Not started on main (no progress or cancellation UI found) | not found on main |
 | P3-4 | In progress as an engineering decision; the ADR-0013 addendum of 2026-12-04 is PROPOSED | see P2-5 |
 | P3-5 | In progress / NOT_RUN: the four latencies are not measured separately on main | no such measurement recorded |
-| P3-6 | CI step in progress, PR pending: #195 is merged, but no licence step is in the workflows on main and no PR for it is open | no licence reference under `.github` on main; branches `mvp1/CIB-38/config/licence_ci` and `mvp1/CIB-38/feat/licence_gate` exist; the only open PR is #203 |
+| P3-6 | CI step in progress, PR pending: #195 is merged, but no licence step is in the workflows on main and no PR for it is open | no licence reference under `.github` on main; branches `mvp1/CIB-38/config/licence_ci` and `mvp1/CIB-38/feat/licence_gate` exist; no PR was open at the time of writing |
 | P3-7 | In progress (coordination); production deployment NOT approved; manual validation NOT_RUN | see P2-1, P2-2, P2-7 |
 | P3-8 | In progress; installable developer build and real-browser verification NOT_VERIFIED | no real-browser result recorded on main |
 | P3-9 | Standing rule; real-device verification pending; `READY_FOR_RELEASE` is false | no device result recorded |
