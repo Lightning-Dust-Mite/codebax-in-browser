@@ -379,3 +379,13 @@ test("20000 markers on one line are scanned in linear time", () => {
   assert.equal(r.length, 20000);
   assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
 });
+
+test("cursor edges: // or /* ending exactly at the marker, and a // on an earlier line", () => {
+  // Mutation: `nextSlash + 2 <= i` -> `< i` makes case 1 pass (red); `nextStar + 2 <= i` -> `< i` makes case 2 fail (red);
+  // `lastSlash >= lineStart` -> `>= 0` makes case 3 fail (red). Case 4 must fail under every variant: a GPL marker never passes.
+  const f = (t) => checkText("a.js", t, ".js", ALLOW);
+  assert.equal(f("//@license\nMIT").length, 1); // `//` ends at the marker: a line comment, so the next line is not read
+  assert.deepEqual(f("// /*@license\nMIT*/"), []); // `/*` ends at the marker and follows the `//`: a block comment
+  assert.deepEqual(f("/* a // b\n @license\nMIT */"), []); // the `//` is on an earlier line (inside a block comment): not a line comment
+  assert.equal(f("/* a // b\n @license\nGPL-3.0 */").length, 1);
+});
