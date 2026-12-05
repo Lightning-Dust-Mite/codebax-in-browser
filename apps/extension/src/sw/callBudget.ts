@@ -11,7 +11,7 @@
 // Cool-down. The unauthenticated quota is shared with everything else on the same IP, so the budgets above are not a guarantee that
 // GitHub will answer. The adapter reports what each response says (`observe`): a 429, a 403 that names the limit, or
 // `x-ratelimit-remaining` of 2 or less starts a cool-down in which no call is made at all and every request is refused as
-// `rate-limited`. Its end is read from the response: `retry-after`, else `x-ratelimit-reset`, never beyond one hour from now. When the
+// `rate-limited`. Its end is read from the response: the LARGER of `retry-after` and `x-ratelimit-reset` when both are present, never beyond one hour from now. When the
 // response gives no usable time the cool-down is a fixed fallback (5 minutes), and a fallback never shortens or replaces a cool-down
 // that is already running. A response that succeeds with remaining <= 2 is still served; the NEXT calls are refused. The worker never
 // polls GitHub to learn the reset.

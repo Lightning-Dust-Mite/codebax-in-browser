@@ -61,7 +61,7 @@
       },
       "pass_rule": "deterministic byte comparison; no statistics",
       "checkable_in_ci_today": "PARTIAL",
-      "ci_detail": "pnpm build runs check-built.ts in CI step 'Build and content-script size gate': bootstrap content scripts <= 5 KiB gz (stricter than 30 KiB, so B2 holds if 'initial' means the bootstrap) and bootstrap + lazy.js <= 50 KiB gz. The lazy-chunk gate is documented in size-gate.ts as vacuous until delivery is truly lazy (lazy.js is not loaded; its bytes sit inside content.js). If B2 is read as bootstrap + lazy chunk, 30 KiB is NOT enforced (the gate is 50 KiB); enforcing it is a code change outside CIB-65.",
+      "ci_detail": "pnpm build runs check-built.ts in CI step 'Build and content-script size gate': bootstrap content scripts <= 5 KiB gz (stricter than 30 KiB, so B2 holds if 'initial' means the bootstrap) and bootstrap + lazy.js <= 50 KiB gz. Delivery has been truly lazy since ADR-0009 (CIB-29), so the lazy-chunk gate is real: lazy.js is gated on its own at 4 KiB gzip (`LAZY_CHUNK_BUDGET_GZ_BYTES`, size-gate.ts), and the bootstrap + lazy.js 50 KiB gate is a loose outer bound. If B2 is read as bootstrap + lazy chunk, 30 KiB is NOT enforced as such (the gates are 5 KiB bootstrap, 4 KiB chunk, 50 KiB combined).",
       "checkable_where": "CI today (bootstrap reading); device for execution cost"
     },
     {
@@ -195,7 +195,7 @@
   ],
   "ci_checkable_today_summary": {
     "ci_step": ".github/workflows/ci.yml 'Build and content-script size gate' (pnpm build -> apps/extension/scripts/check-built.ts)",
-    "enforced": ["bootstrap content scripts <= 5 KiB gzip", "bootstrap + lazy.js <= 50 KiB gzip (vacuous until delivery is truly lazy)", "exact manifest permissions/host lint", "offscreen document inert skeleton lint (substring lint, not a security control)"],
+    "enforced": ["bootstrap content scripts <= 5 KiB gzip", "lazy.js alone <= 4 KiB gzip (real gate since ADR-0009)", "bootstrap + lazy.js <= 50 KiB gzip", "exact manifest permissions/host lint", "offscreen document inert skeleton lint (substring lint, not a security control)"],
     "device_only": ["B1", "B3", "B5", "B6", "B7", "B8", "B10 lifecycle", "B9 lifecycle", "B4 verdict"]
   },
   "never_claimed": [
