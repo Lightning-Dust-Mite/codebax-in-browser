@@ -3,6 +3,7 @@
 
 import { MAX_PATH_BYTES } from "./defShard";
 
+const LIMITS = { maxPath: MAX_PATH_BYTES };
 const utf8 = new TextEncoder();
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -12,8 +13,8 @@ const DRIVE_LETTER = /^[A-Za-z]:/;
 
 /** The extractor's path rules: repo-relative, NFC, well-formed, within the byte cap, no traversal, backslash or control chars. */
 export function isSafePath(x: unknown): x is string {
-  if (typeof x !== "string" || x.length === 0 || x.length > MAX_PATH_BYTES) return false;
-  if (utf8.encode(x).length > MAX_PATH_BYTES) return false;
+  if (typeof x !== "string" || x.length === 0 || x.length > LIMITS.maxPath) return false;
+  if (utf8.encode(x).length > LIMITS.maxPath) return false;
   if (x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
   if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x) || FORMAT_CHARS.test(x) || DRIVE_LETTER.test(x))
     return false;

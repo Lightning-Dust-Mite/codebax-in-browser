@@ -1,4 +1,4 @@
-// Parity with the extension's snapshot extractor (apps/extension/src/analyzer/protocol.ts `isSafePath`). The tool's tsconfig cannot import
+// Parity with the extension's snapshot extractor (apps/extension/src/pathSafety.ts `isSafePath`). The tool's tsconfig cannot import
 // the extension (it pulls in sibling modules with extensionless imports), so the rules are vendored verbatim below and a test asserts that
 // the vendored text is byte-identical to the source. The classifier may be STRICTER than isSafePath, never looser.
 import fs from "node:fs";
@@ -50,23 +50,23 @@ describe("vendored isSafePath is the extension's", () => {
     "// END-" + "VERBATIM",
   );
   const source = block(
-    read("../../../apps/extension/src/analyzer/protocol.ts"),
+    `${read("../../../apps/extension/src/pathSafety.ts")}\n// END-OF-FILE`,
     "// biome-ignore lint/suspicious/noControlCharactersInRegex",
-    "\nfunction parseEntries",
+    "\n// END-OF-FILE",
   );
-  it("is byte-identical to protocol.ts from the CONTROL regex to the end of isSafePath", () => {
+  it("is byte-identical to pathSafety.ts from the CONTROL regex to the end of isSafePath", () => {
     expect(vendored.trimEnd()).toBe(source.trimEnd());
   });
-  it("uses the same length cap as the classifier (MAX_PATH_BYTES in defShard.ts, LIMITS.maxPath in protocol.ts)", () => {
+  it("uses the same length cap as the classifier (MAX_PATH_BYTES in defShard.ts, LIMITS.maxPath in pathSafety.ts)", () => {
     expect(read("../../../apps/extension/src/defShard.ts")).toMatch(
       new RegExp(`export const MAX_PATH_BYTES = ${MAX_KEY_LENGTH};`),
     );
-    expect(read("../../../apps/extension/src/analyzer/protocol.ts")).toMatch(/maxPath: MAX_PATH_BYTES,/);
+    expect(read("../../../apps/extension/src/pathSafety.ts")).toMatch(/maxPath: MAX_PATH_BYTES/);
     expect(LIMITS.maxPath).toBe(MAX_KEY_LENGTH);
   });
   it("the classifier's format-character set is the extension's", () => {
     const mine = read("../overlay/paths.ts").match(/const FORMAT_CLASS = "(.*)";/)?.[1];
-    const theirs = read("../../../apps/extension/src/analyzer/protocol.ts").match(
+    const theirs = read("../../../apps/extension/src/pathSafety.ts").match(
       /const FORMAT_CHARS = \/\[(.*)\]\/;/,
     )?.[1];
     expect(mine).toBeDefined();
