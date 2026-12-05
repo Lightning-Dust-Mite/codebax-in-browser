@@ -1,0 +1,212 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
+import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
+import { encodeShard } from "../defShard";
+import { BOOTED, bootChunk } from "./boot";
+import { BACK_ACTION } from "./backChip";
+import { STALE_CHIP_TEXT } from "./staleChip";
+
+// MOCK/UNIT ONLY (happy-dom): Alt-click -> panel -> row -> hard load, through the real boot, core handle, advanced controller, panel,
+// navigate guard and sink, with recording fakes of location, navigator and the extension channel. No real browser, layout or worker.
+
+const A = "https://github.com/o/r/blob/main/a.py";
+const OTHER_SHA = "f".repeat(40);
+
+const usagesReply = (rows: { path: string; line: number }[], sha = REPLY_SHA) => ({
+  ok: true,
+  status: "usages",
+  sha,
+  path: "b.py", // the declaring file the token resolved to (sampleShard: b.py line 7)
+  state: "usages",
+  total: rows.length,
+  page: 0,
+  rows: rows.map((r) => ({ ...r, start: 2, end: 5 })),
+});
+
+function world(over: { active?: boolean; rows?: { path: string; line: number }[]; usages?: () => unknown } = {}) {
+  const url = new URL(A);
+  const assign = vi.fn();
+  const reload = vi.fn();
+  vi.stubGlobal("location", { href: A, pathname: url.pathname, assign, reload });
+  vi.stubGlobal("navigator", { platform: "Linux", userActivation: { isActive: over.active ?? true } });
+  const rows = over.rows ?? [{ path: "c.py", line: 2 }];
+  const send = vi.fn((m: { kind: string }) =>
+    Promise.resolve(
+      m.kind === "usages" ? (over.usages ?? (() => usagesReply(rows)))() : indexedReply(encodeShard(sampleShard())),
+    ),
+  );
+  vi.stubGlobal("chrome", { runtime: { sendMessage: send } });
+  const d = loadFixture("blob-python.html");
+  const s = document.createElement("script");
+  s.setAttribute("type", "application/json");
+  s.setAttribute("data-target", "react-app.embeddedData");
+  const embed = (sha: string) =>
+    (s.textContent = JSON.stringify({
+      payload: { codeViewLayoutRoute: { path: "a.py", refInfo: { currentOid: sha, name: "main" } } },
+    }));
+  embed(REPLY_SHA);
+  document.head.appendChild(s);
+  const node = textNodeWith(d.querySelector("#LC2") as Element, "total");
+  Object.defineProperty(document, "caretPositionFromPoint", {
+    value: () => ({ offsetNode: node, offset: 1 }),
+    configurable: true,
+  });
+  const scrolled: string[] = [];
+  for (const el of Array.from(d.querySelectorAll(".react-file-line[data-line-number]")))
+    el.scrollIntoView = () => {
+      scrolled.push(el.getAttribute("data-line-number") ?? "");
+    };
+  return { assign, reload, send, token: node.parentElement as Element, embed, scrolled };
+}
+
+function mouse(target: Element, init: MouseEventInit, trusted = true): MouseEvent {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, button: 0, ...init });
+  if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+  target.dispatchEvent(e);
+  return e;
+}
+const alt = (target: Element, trusted = true) => mouse(target, { altKey: true }, trusted);
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+const shadows = () => [...document.body.children].map((c) => c.shadowRoot).filter((r): r is ShadowRoot => r !== null);
+const panel = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
+const rowButtons = () => [...(panel()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
+const chipHost = (text: string) => [...document.body.children].find((c) => c.shadowRoot?.textContent?.includes(text));
+
+const installed: [string, EventListenerOrEventListenerObject, boolean | undefined][] = [];
+beforeEach(() => {
+  document.head.replaceChildren();
+  const add = document.addEventListener.bind(document);
+  vi.spyOn(document, "addEventListener").mockImplementation(((type: string, l: EventListener, c?: boolean) => {
+    installed.push([type, l, c]);
+    add(type, l, c);
+  }) as typeof document.addEventListener);
+});
+afterEach(() => {
+  for (const [type, l, c] of installed.splice(0)) document.removeEventListener(type, l, c);
+  Reflect.deleteProperty(document, BOOTED);
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "caretPositionFromPoint");
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+describe("Find Usages through boot", () => {
+  it("is dormant until the first Alt-click: no usages request, no panel, no timer", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const w = world();
+    bootChunk();
+    await flush();
+    expect(w.send.mock.calls.map((c) => c[0].kind)).toEqual(["shard"]);
+    expect(panel()).toBeUndefined();
+    expect(timers).not.toHaveBeenCalledWith(expect.any(Function), 8000);
+  });
+
+  it("a trusted Alt-click opens the panel with one usages request for the displayed commit", async () => {
+    const w = world();
+    bootChunk();
+    const e = alt(w.token);
+    await flush();
+    expect(e.defaultPrevented).toBe(true);
+    expect(rowButtons()).toHaveLength(1);
+    const usages = w.send.mock.calls.map((c) => c[0]).filter((m) => m.kind === "usages");
+    expect(usages).toHaveLength(1);
+    expect(usages[0]).toMatchObject({ observed: REPLY_SHA, path: "b.py", line: 7, start: 4, page: 0 });
+  });
+
+  it("a trusted click on a row does one hard load to the permalink at the displayed commit", async () => {
+    const w = world();
+    bootChunk();
+    alt(w.token);
+    await flush();
+    mouse(rowButtons()[0] as Element, {});
+    expect(w.assign).toHaveBeenCalledTimes(1);
+    expect(w.assign).toHaveBeenCalledWith(`/o/r/blob/${REPLY_SHA}/c.py#L2`);
+  });
+
+  it("a script-made row click, a click without user activation and a second use of one click never navigate", async () => {
+    const w = world();
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const row = rowButtons()[0] as HTMLButtonElement;
+    row.click(); // untrusted: the core captured no plain trusted activation
+    mouse(row, {}, false);
+    expect(w.assign).not.toHaveBeenCalled();
+    mouse(row, {}); // one trusted click: one load
+    mouse(row, {}, false); // a replay without a fresh trusted event: refused
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("no user activation: a trusted row click does nothing", async () => {
+    const w = world();
+    bootChunk();
+    alt(w.token);
+    await flush();
+    vi.stubGlobal("navigator", { platform: "Linux", userActivation: { isActive: false } });
+    mouse(rowButtons()[0] as Element, {});
+    expect(w.assign).not.toHaveBeenCalled();
+  });
+
+  it("when the page no longer shows the commit, a row click shows the stale chip and never navigates", async () => {
+    const w = world();
+    bootChunk();
+    alt(w.token);
+    await flush();
+    w.embed(OTHER_SHA);
+    mouse(rowButtons()[0] as Element, {});
+    expect(w.assign).not.toHaveBeenCalled();
+    expect(chipHost(STALE_CHIP_TEXT)).toBeDefined();
+  });
+
+  it("a reply for another commit shows no rows and never navigates", async () => {
+    const w = world({ usages: () => usagesReply([{ path: "c.py", line: 2 }], OTHER_SHA) });
+    bootChunk();
+    alt(w.token);
+    await flush();
+    expect(rowButtons()).toHaveLength(0);
+    expect(w.assign).not.toHaveBeenCalled();
+  });
+
+  it("a same-file row scrolls, leaves a Back chip, and Back scrolls to where the user came from", async () => {
+    const w = world({ rows: [{ path: "a.py", line: 3 }] });
+    bootChunk();
+    alt(w.token);
+    await flush();
+    mouse(rowButtons()[0] as Element, {});
+    expect(w.assign).not.toHaveBeenCalled();
+    expect(w.scrolled).toEqual(["3"]);
+    const host = chipHost(BACK_ACTION);
+    expect(host?.shadowRoot?.textContent).toContain("Back to line 2");
+    const back = host?.shadowRoot?.querySelector("button") as HTMLButtonElement;
+    back.click(); // script click: ignored
+    expect(w.scrolled).toEqual(["3"]);
+    mouse(back, {});
+    expect(w.scrolled).toEqual(["3", "2"]);
+    expect(chipHost(BACK_ACTION)).toBeUndefined();
+  });
+
+  it("an Alt-click on a link or outside the code lines is not prevented and starts nothing", async () => {
+    const w = world();
+    const link = document.createElement("a");
+    const other = document.createElement("div");
+    document.body.append(link, other);
+    bootChunk();
+    expect(alt(link).defaultPrevented).toBe(false);
+    expect(alt(other).defaultPrevented).toBe(false);
+    await flush();
+    expect(w.send.mock.calls.map((c) => c[0].kind)).toEqual(["shard"]);
+  });
+
+  it("an untrusted Alt-click does nothing", async () => {
+    const w = world();
+    bootChunk();
+    expect(alt(w.token, false).defaultPrevented).toBe(false);
+    await flush();
+    expect(panel()).toBeUndefined();
+  });
+});
