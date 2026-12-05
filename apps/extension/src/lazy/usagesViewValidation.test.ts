@@ -156,6 +156,39 @@ describe("viewOf row and carry validation, bounds, display", () => {
     expect(displayPath(`${x(98)}\u{1F600}\ud800${x(200)}`)).toBe(`${x(98)}\u{1F600}\u2026${x(100)}`);
   });
 
+  it("paths with an equal display stay separate groups and get a stable ordinal only when shared", () => {
+    const mk = (mid: string) => `${"x".repeat(99)}${mid}${"y".repeat(100)}`;
+    const [a, b, c] = [mk("AB"), mk("CB"), mk("DB")];
+    const shown = `${"x".repeat(99)}\u2026${"y".repeat(100)}`;
+    expect([displayPath(a), displayPath(b)]).toEqual([shown, shown]);
+    const v = viewOf(U("usages", 6, 0, [row(a, 1), row("u.py", 2), row(b, 3), row(a, 4), row(c, 5), row(b, 6)]));
+    expect(
+      v.groups.map((g) => [g.path === a ? "a" : g.path === b ? "b" : g.path === c ? "c" : g.path, g.rows.length]),
+    ).toEqual([
+      ["a", 2],
+      ["u.py", 1],
+      ["b", 2],
+      ["c", 1],
+    ]);
+    expect(v.groups.map((g) => g.label)).toEqual([shown, "u.py", `${shown} (2)`, `${shown} (3)`]);
+    expect(v.groups.map((g) => g.heading)).toEqual([
+      `${shown} (2 shown)`,
+      "u.py (1 shown)",
+      `${shown} (2) (2 shown)`,
+      `${shown} (3) (1 shown)`,
+    ]);
+    expect(v.groups[2]?.rows.map((r) => r.text)).toEqual([`${shown} (2) line 3`, `${shown} (2) line 6`]);
+    expect(v.groups[2]?.rows[0]?.row.path).toBe(b);
+  });
+
+  it("leaves labels unchanged when every display is unique", () => {
+    const v = viewOf(U("usages", 2, 0, [row("a.py", 1), row("b.py", 2)]));
+    expect(v.groups.map((g) => g.label)).toEqual(["a.py", "b.py"]);
+    const mk = (mid: string) => `${"x".repeat(99)}${mid}${"y".repeat(100)}`;
+    const w = viewOf(U("usages", 3, 0, [row(mk("AB"), 1), row("a.py", 2), row("b.py", 3)]));
+    expect(w.groups.map((g) => g.label.length)).toEqual([200, 4, 4]);
+  });
+
   it("pages link only within one completeness class", () => {
     const p0 = viewOf(U("partial", 45, 0, rows(20)));
     const asUsages = viewOf(U("usages", 45, 1, rows(20, 21)), { carry: p0.carry });
