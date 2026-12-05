@@ -232,4 +232,62 @@ describe("render robustness", () => {
     panel.render(U("usages", 2, 0, rows(2), "k2"));
     expect([live.firstChild === first, live.textContent]).toEqual([false, "2 usages shown"]);
   });
+
+  describe("host contract", () => {
+    const ownerOf = (name: string) => {
+      let proto: object | null = Object.getPrototypeOf(document.createElement("div"));
+      while (proto && !Object.hasOwn(proto, name)) proto = Object.getPrototypeOf(proto);
+      return proto as EventTarget;
+    };
+
+    it("registers exactly two listeners and destroy removes those same two", () => {
+      const add = vi.spyOn(ownerOf("addEventListener"), "addEventListener");
+      const rem = vi.spyOn(ownerOf("removeEventListener"), "removeEventListener");
+      try {
+        const { panel } = setup();
+        panel.render(U("usages", 45, 0, rows(20)));
+        panel.render({ status: "loading" });
+        panel.destroy();
+        const pairs = (calls: unknown[][]) => calls.map((c) => [c[0], c[1]]);
+        expect(add.mock.calls.map((c) => c[0])).toEqual(["keydown", "click"]);
+        expect(pairs(rem.mock.calls)).toEqual(pairs(add.mock.calls));
+      } finally {
+        add.mockRestore();
+        rem.mockRestore();
+      }
+    });
+
+    it("restores focus before calling onClose", () => {
+      const log: string[] = [];
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      vi.spyOn(outside, "focus").mockImplementation(() => {
+        log.push("focus");
+      });
+      const { panel, press } = setup({
+        restoreFocus: outside,
+        onClose: () => {
+          log.push("close");
+        },
+      });
+      panel.render(U("usages", 1, 0, rows(1)));
+      panel.focus();
+      press("Escape");
+      expect(log).toEqual(["focus", "close"]);
+    });
+
+    it("onJump receives a fresh plain copy of the row each time", () => {
+      const rs = rows(2);
+      const got: UsageRow[] = [];
+      const { panel, rowBtns } = setup({ onJump: (r) => got.push(r) });
+      panel.render(U("usages", 2, 0, rs));
+      rowBtns()[0]?.click();
+      rowBtns()[0]?.click();
+      const [a, b] = got as [UsageRow, UsageRow];
+      expect([a === rs[0], a === b, a]).toEqual([false, false, rs[0]]);
+      a.path = "evil";
+      rowBtns()[0]?.click();
+      expect(got[2]).toEqual(rs[0]);
+    });
+  });
 });
