@@ -49,7 +49,7 @@ export async function handleUsagesQuery(deps: UsagesQueryDeps, message: unknown,
     try {
       const entry = await exactSnapshot(store, displayed.repoId, displayed.identity.sha, analyzerFor(language));
       if (entry === undefined) return { ok: true, status: "unindexed" };
-      const read = await readRefs(store, entry.key, path);
+      const read = await readRefs(store, entry.key, path, deps.decoded?.decode);
       const hit = read.shard === undefined ? null : usagesOf(read.shard, line, start);
       const count = hit === null ? 0 : hit.rows.length / 4;
       const lookup: RefLookup =
