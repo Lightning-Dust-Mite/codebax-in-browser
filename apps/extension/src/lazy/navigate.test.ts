@@ -370,6 +370,22 @@ describe("commit", () => {
   });
 });
 
+describe("commit refuses a URL the load would resolve elsewhere", () => {
+  it("a literal percent in the target path becomes %25 in the URL and is refused at commit (sink not called)", () => {
+    const w = world();
+    const nav = mintNav(w, { target: { path: "src/100%.py", line: 7 } });
+    expect(nav.url).toContain("%25");
+    expect(commit(nav, commitDeps(w))).toBe(false);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("the same call with an ordinary path commits, so the refusal above is the percent rule and nothing else", () => {
+    const w = world();
+    expect(commit(mintNav(w), commitDeps(w))).toBe(true);
+    expect(w.calls).toEqual([URL_B]);
+  });
+});
+
 describe("mint with a macOS gesture", () => {
   const macDeps = (w: World): MintDeps => ({ ...mintDeps(w), isMac: true });
   it("mints for Meta+click", () => {
