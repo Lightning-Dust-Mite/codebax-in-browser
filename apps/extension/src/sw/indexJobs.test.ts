@@ -274,6 +274,24 @@ describe("index: start, progress and completion", () => {
     expect(await status(d, uuid(1))).toMatchObject({ phase: "complete" });
   });
 
+  it("Python: totals only the .py/.pyi files, then reports the analyzer's counts (no invented done)", async () => {
+    const files = new Map([
+      ["a.py", Uint8Array.of(1)],
+      ["pkg/b.pyi", Uint8Array.of(2)],
+      ["README.md", Uint8Array.of(3)],
+    ]);
+    const { d, ld, an } = setup({ pythonEnabled: true });
+    const href = "https://github.com/o/r/blob/main/a.py";
+    await send(d, idx({ href }), sender(1, href));
+    ld.finish({ ok: true, files, coverage: { complete: true } } as unknown as LoadOutcome);
+    await flush();
+    const first = await status(d, uuid(1));
+    expect(first).toMatchObject({ phase: "indexing", unit: "files", total: 2 });
+    expect(first).not.toHaveProperty("done");
+    an.jobs[0]?.onProgress?.(1, 2);
+    expect(await status(d, uuid(1))).toMatchObject({ phase: "indexing", unit: "files", done: 1, total: 2 });
+  });
+
   it("reports a partial analysis as partial with its counts, never as complete", async () => {
     const { d, ld, an } = setup();
     await start(d);
