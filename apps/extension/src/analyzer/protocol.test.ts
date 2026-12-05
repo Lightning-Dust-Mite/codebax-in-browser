@@ -138,6 +138,15 @@ describe("parseSwToOffscreen negative corpus", () => {
   it.each(cases)("rejects %s", (_name, msg) => {
     expect(parseSwToOffscreen(msg).ok).toBe(false);
   });
+  it("refuses a counted progress carrying an own __proto__ key", () => {
+    const r = parseOffscreenToSw(
+      JSON.parse(
+        `{"channel":"${CHANNEL}","v":1,"type":"progress","id":"${ID}","phase":"indexing","done":1,"total":2,"__proto__":{"polluted":1}}`,
+      ),
+    );
+    expect(r.ok).toBe(false);
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+  });
   it("does not pollute Object.prototype", () => {
     parseSwToOffscreen(
       JSON.parse(`{"channel":"${CHANNEL}","v":1,"type":"cancel","id":"${ID}","__proto__":{"polluted":1}}`),
@@ -150,6 +159,7 @@ describe("parseOffscreenToSw", () => {
   it.each([
     ["progress", reply("progress", { phase: "indexing" })],
     ["counted progress", reply("progress", { phase: "indexing", done: 3, total: 10 })],
+    ["count at the cap", reply("progress", { phase: "indexing", done: 2 ** 31 - 1, total: 2 ** 31 - 1 })],
     ["finished counted progress", reply("progress", { phase: "indexing", done: 0, total: 0 })],
     ["cancel-ack", reply("cancel-ack")],
     ["error", reply("error", { code: "internal" })],
@@ -175,6 +185,11 @@ describe("parseOffscreenToSw", () => {
     ["progress fractional total", reply("progress", { phase: "indexing", done: 1, total: 2.5 })],
     ["progress string count", reply("progress", { phase: "indexing", done: "1", total: 3 })],
     ["progress count above the limit", reply("progress", { phase: "indexing", done: 1, total: 2 ** 31 + 1 })],
+    ["progress count exactly 2 ** 31", reply("progress", { phase: "indexing", done: 1, total: 2 ** 31 })],
+    ["progress negative zero done", reply("progress", { phase: "indexing", done: -0, total: 3 })],
+    ["progress negative zero total", reply("progress", { phase: "indexing", done: 0, total: -0 })],
+    ["progress NaN done", reply("progress", { phase: "indexing", done: Number.NaN, total: 3 })],
+    ["progress Infinity total", reply("progress", { phase: "indexing", done: 1, total: Number.POSITIVE_INFINITY })],
     ["queued progress with counts", reply("progress", { phase: "queued", done: 0, total: 3 })],
     ["progress with a percentage", reply("progress", { phase: "indexing", done: 1, total: 3, percent: 33 })],
     ["error bad code", reply("error", { code: "oops" })],
