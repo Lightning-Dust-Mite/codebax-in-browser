@@ -31,7 +31,7 @@ export const LIMITS = {
   maxFiles: 20_000,
   maxTotalBytes: 64 * 1024 * 1024,
   maxReasons: 8,
-  maxCount: 2 ** 31,
+  maxCount: 2 ** 31 - 1,
   /** One CBXR entry; equals `MAX_REF_SHARD_BYTES` in refShard.ts (not imported: this module ships in the service worker; a test pins it). */
   maxRefBytes: 8 * 1024 * 1024,
 } as const;

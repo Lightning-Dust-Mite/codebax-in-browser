@@ -54,7 +54,7 @@ describe("refCoverage: accepted shapes", () => {
   });
   it("accepts a positive abstained count (a complete verdict with abstentions)", () => {
     expect(parse(withCounts({ abstained: 5 })).ok).toBe(true);
-    expect(parse(withCounts({ abstained: 2 ** 31 })).ok).toBe(true);
+    expect(parse(withCounts({ abstained: 2 ** 31 - 1 })).ok).toBe(true);
   });
   it("accepts a positive multi count", () => {
     expect(parse(withCounts({ multi: 4 })).ok).toBe(true);
