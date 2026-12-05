@@ -12,7 +12,7 @@
 
 import { isCodeRegionTarget } from "../githubDom";
 import { type AdvancedController, createAdvancedController, type Scheduler } from "./advancedController";
-import { showBackChip, type BackChip } from "./backChip";
+import { type BackChip, showBackChip } from "./backChip";
 import type { Chunk } from "./chunk";
 import type { Handle } from "./definitionController";
 import type { GestureEvent } from "./gesture";

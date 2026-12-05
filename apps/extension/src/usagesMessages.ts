@@ -17,10 +17,10 @@
 //   { ok: true, status: "unindexed" }
 //   { ok: false, reason }  the shard reasons except `too-large`, which this query never produces.
 
-import { isSafePath } from "./pathSafety";
 import type { UsagesState } from "./analyzer/refCoverage";
 import { MAX_COLUMN, MAX_LINE } from "./defShard";
 import { FAILURES, MAX_HREF, SHA40, type ShardQueryFailure } from "./messages";
+import { isSafePath } from "./pathSafety";
 import { type BlobRoute, parseGithubUrl } from "./route";
 
 export const USAGES_PAGE_SIZE = 20;

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
 import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
-import { BOOTED, bootChunk } from "./boot";
 import { BACK_ACTION } from "./backChip";
+import { BOOTED, bootChunk } from "./boot";
 import { STALE_CHIP_TEXT } from "./staleChip";
 
 // MOCK/UNIT ONLY (happy-dom): Alt-click -> panel -> row -> hard load, through the real boot, core handle, advanced controller, panel,
