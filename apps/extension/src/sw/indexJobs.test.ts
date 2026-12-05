@@ -132,6 +132,7 @@ describe("index: identity rules (ADR-0013) refuse before any download", () => {
       "a file with no supported language",
       idx({ href: "https://github.com/o/r/blob/main/README.md" }),
       "unsupported-language",
+      3,
     ],
     [
       "Python while its switch is off",
