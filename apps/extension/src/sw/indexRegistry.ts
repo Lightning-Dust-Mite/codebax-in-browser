@@ -100,7 +100,11 @@ export function createIndexJobs(options: IndexJobsOptions = {}): IndexJobs {
         set: (status) => {
           if (active === job) job.status = status;
         },
-        onCancel: (outcome) => void job.outcomes.push(outcome),
+        onCancel: (outcome) => {
+          // No cancel may ever be requested, so nothing else would observe a rejection: keep it from going unhandled.
+          outcome.catch(() => undefined);
+          job.outcomes.push(outcome);
+        },
       };
       job.done = (async () => {
         let final: JobStatus;
