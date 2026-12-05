@@ -86,4 +86,26 @@ describe("background control plane and analyzer traffic", () => {
     expect(listener({ kind: "shard" }, FROM_OFFSCREEN, bad)).toBe(true);
     await vi.waitFor(() => expect(bad).toHaveBeenCalledWith({ ok: false, reason: "bad-href" }));
   });
+
+  it("routes the index messages to the index handler (own reply shapes, sender checked), not to handleMessage", async () => {
+    const listener = await installed();
+    const href = "https://github.com/o/r/blob/main/src/x.ts";
+    const job = "00000000-0000-4000-8000-000000000001";
+    const cases: [unknown, typeof FROM_OFFSCREEN, unknown][] = [
+      [
+        { kind: "index", href },
+        { ...FROM_OFFSCREEN, id: "other" },
+        { ok: false, reason: "forbidden" },
+      ],
+      [{ kind: "index" }, FROM_OFFSCREEN, { ok: false, reason: "bad-href" }],
+      [{ kind: "indexStatus" }, FROM_OFFSCREEN, { ok: false, reason: "bad-href" }],
+      [{ kind: "indexStatus", jobId: job }, FROM_OFFSCREEN, { ok: false, reason: "forbidden" }],
+      [{ kind: "indexCancel", jobId: job }, FROM_OFFSCREEN, { ok: false, reason: "forbidden" }],
+    ];
+    for (const [message, from, reply] of cases) {
+      const send = vi.fn();
+      expect(listener(message, from, send)).toBe(true);
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(reply));
+    }
+  });
 });
