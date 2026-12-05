@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { entry, gzip, repoTarball, tarball } from "../tests/support/tarWriter";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "./snapshot/identity";
-import { loadSnapshot } from "./snapshotLoader";
+import { type LoadProgress, loadSnapshot } from "./snapshotLoader";
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
@@ -249,5 +249,61 @@ describe("loadSnapshot (production path = verified extraction)", () => {
       }) as typeof fetch;
       expect(await loadSnapshot(id, { fetch: { fetchFn: big } })).toEqual({ ok: false, reason: "too-large" });
     });
+  });
+});
+
+describe("loadSnapshot progress (optional observer)", () => {
+  const withHeader = (gz: Uint8Array, length: string | null): typeof fetch =>
+    (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(gz as BlobPart, {
+        status: 200,
+        ...(length === null ? {} : { headers: { "content-length": length } }),
+      });
+      Object.defineProperty(res, "url", { value: String(input) });
+      return res;
+    }) as typeof fetch;
+
+  it("reports bytes received with the Content-Length as total, then the extracting phase, and the outcome is unchanged", async () => {
+    const gz = repoTarball(ROOT, { "a.py": "1" });
+    const seen: LoadProgress[] = [];
+    const out = await loadSnapshot(id, {
+      fetch: { fetchFn: withHeader(gz, String(gz.length)) },
+      onProgress: (p) => void seen.push(p),
+    });
+    expect(out.ok).toBe(true);
+    expect(seen[0]).toEqual({ phase: "downloading", done: 0 });
+    expect(seen.at(-1)).toEqual({ phase: "extracting" });
+    const middle = seen.slice(1, -1);
+    expect(middle.length).toBeGreaterThan(0);
+    for (const p of middle) expect(p).toMatchObject({ phase: "downloading", total: gz.length });
+    expect(middle.at(-1)).toEqual({ phase: "downloading", done: gz.length, total: gz.length });
+  });
+
+  it("omits total when there is no Content-Length: no invented total", async () => {
+    const gz = repoTarball(ROOT, { "a.py": "1" });
+    const seen: LoadProgress[] = [];
+    await loadSnapshot(id, { fetch: { fetchFn: withHeader(gz, null) }, onProgress: (p) => void seen.push(p) });
+    const bytes = seen.filter((p) => p.phase === "downloading" && p.done > 0);
+    expect(bytes.length).toBeGreaterThan(0);
+    for (const p of bytes) expect(p).not.toHaveProperty("total");
+    expect(bytes.at(-1)).toEqual({ phase: "downloading", done: gz.length });
+  });
+
+  it("a throwing observer never changes the outcome", async () => {
+    const gz = repoTarball(ROOT, { "a.py": "1" });
+    const out = await loadSnapshot(id, {
+      fetch: { fetchFn: reply(gz) },
+      onProgress: () => {
+        throw new Error("observer");
+      },
+    });
+    expect(out.ok).toBe(true);
+  });
+
+  it("a failed download reports no extracting phase", async () => {
+    const seen: LoadProgress[] = [];
+    const out = await loadSnapshot(id, { fetch: { fetchFn: reply(null, 404) }, onProgress: (p) => void seen.push(p) });
+    expect(out).toEqual({ ok: false, reason: "not-found" });
+    expect(seen).toEqual([{ phase: "downloading", done: 0 }]);
   });
 });
