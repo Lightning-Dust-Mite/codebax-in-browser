@@ -182,6 +182,77 @@ describe("createAnalysis", () => {
     expect(cancels).toHaveLength(1);
   });
 
+  it("hands the client's cancel outcome to onCancel when an abort cancels the running job", async () => {
+    const ac = new AbortController();
+    const seen: Promise<string>[] = [];
+    let settle: (v: ClientVerdict) => void = () => undefined;
+    let started = false;
+    const run = createAnalysis({
+      client: () => ({
+        analyze: () =>
+          new Promise<ClientVerdict>((r) => {
+            started = true;
+            settle = r;
+          }),
+        cancel: async () => {
+          settle({ status: "unavailable", reason: "cancelled" });
+          return "ack-timeout";
+        },
+        dispose: () => undefined,
+      }),
+      openStore: async () => {
+        throw new Error("not expected");
+      },
+    });
+    const pending = run(job({ signal: ac.signal, onCancel: (o) => void seen.push(o) }));
+    await vi.waitFor(() => expect(started).toBe(true));
+    ac.abort();
+    expect(await pending).toEqual({ status: "unavailable", reason: "cancelled" });
+    expect(seen).toHaveLength(1);
+    expect(await seen[0]).toBe("ack-timeout");
+  });
+
+  it("a throwing onCancel does not change the cancelled verdict", async () => {
+    const ac = new AbortController();
+    let settle: (v: ClientVerdict) => void = () => undefined;
+    let started = false;
+    const run = createAnalysis({
+      client: () => ({
+        analyze: () =>
+          new Promise<ClientVerdict>((r) => {
+            started = true;
+            settle = r;
+          }),
+        cancel: async () => {
+          settle({ status: "unavailable", reason: "cancelled" });
+          return "acked";
+        },
+        dispose: () => undefined,
+      }),
+      openStore: async () => {
+        throw new Error("not expected");
+      },
+    });
+    const pending = run(
+      job({
+        signal: ac.signal,
+        onCancel: () => {
+          throw new Error("observer");
+        },
+      }),
+    );
+    await vi.waitFor(() => expect(started).toBe(true));
+    ac.abort();
+    expect(await pending).toEqual({ status: "unavailable", reason: "cancelled" });
+  });
+
+  it("does not call onCancel when the job finishes without an abort", async () => {
+    const h = harness([complete]);
+    const onCancel = vi.fn();
+    expect((await h.run(job({ signal: new AbortController().signal, onCancel }))).status).toBe("complete");
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it("never rejects: a throwing client becomes unavailable", async () => {
     const h = harness([complete], {
       client: () => {
