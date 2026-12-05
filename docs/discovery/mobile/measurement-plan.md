@@ -145,7 +145,7 @@ Ask nothing to be bought. The owner records, in a table appended to this file by
 Resolved by founder packet B, 2026-12-03 (`../FOUNDER-DECISIONS-2026-12-03b.md` B6); the questions are kept as asked and the resolutions follow the list. Budget numbers in this plan are unchanged and no budget is weakened.
 - OQ-1 Does the founder want a battery or thermal acceptance number, or only B3/B4 and "no sustained thermal escalation during indexing"?
 - OQ-2 Which iPhone/iPad and which Android phone/tablet does the owner already have, with OS versions and RAM?
-- OQ-3 Does the 30 KiB initial-content budget cover the bootstrap only (the 5 KiB gate already enforces it) or bootstrap + lazy chunk (the gate is 50 KiB and vacuous today)?
+- OQ-3 Does the 30 KiB initial-content budget cover the bootstrap only (the 5 KiB gate already enforces it) or bootstrap + lazy chunk (the lazy chunk has its own real 4 KiB gate since ADR-0009; the combined gate is 50 KiB)?
 - OQ-4 May Xcode be installed (needs licence acceptance and a multi-GB download, CIB-61) to unblock macOS Safari and simulator functional tests and Instruments? May Firefox, `web-ext`, `adb`, an Android system image be installed (CIB-62)?
 - OQ-5 Can an Apple Developer Personal Team (free, 7-day profiles per CIB-61 reading, unconfirmed) install on the owner's device, or is a membership needed? That is a spend decision for the founder; it is not requested here.
 - OQ-6 What is "first page" of references (count of rows)?
@@ -178,7 +178,7 @@ C6 Recalibrate: budgets whose floor or observed distribution show the candidate 
 
 | Budget | CI today | Device |
 |---|---|---|
-| B2 initial content JS | **Yes, partially.** `pnpm build` (CI step "Build and content-script size gate") runs `apps/extension/scripts/check-built.ts`: bootstrap content scripts <= 5 KiB gzip (level 9), bootstrap + `lazy.js` <= 50 KiB gzip. The lazy gate is vacuous until delivery is truly lazy (`size-gate.ts` says so). 30 KiB itself is not enforced | execution cost on REAL_DEVICE |
+| B2 initial content JS | **Yes, partially.** `pnpm build` (CI step "Build and content-script size gate") runs `apps/extension/scripts/check-built.ts`: bootstrap content scripts <= 5 KiB gzip (level 9), bootstrap + `lazy.js` <= 50 KiB gzip. Delivery has been truly lazy since ADR-0009 (CIB-29), so the lazy gate is real (`lazy.js` <= 4 KiB gzip on its own, `LAZY_CHUNK_BUDGET_GZ_BYTES` in `size-gate.ts`). 30 KiB itself is not enforced | execution cost on REAL_DEVICE |
 | B4 | supporting only: exact manifest permission/host lint, offscreen bundle substring lint (not a security control; obfuscation undetected) | idle capture on REAL_DEVICE; no network capture exists yet |
 | B10 | supporting only: inert offscreen skeleton lint | lifecycle/reclamation on REAL_DEVICE |
 | B9 | no component to test on main yet; a deterministic dedupe unit test is possible later (logic, not performance) | restart/kill scenarios on REAL_DEVICE |
