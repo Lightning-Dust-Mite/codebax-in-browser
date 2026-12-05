@@ -297,6 +297,15 @@ class EngineResultsAdapter(unittest.TestCase):
         self.assertEqual(res["s.f"]["definitions"][R5], "EXTERNAL:../typeshed/builtins.pyi:3:0")
         self.assertEqual(score(self.root, LABELS, res, lang="py")["def_wrong"], 1)
 
+    def test_external_stub_answer_is_wrong_while_abstaining_is_unresolved(self):
+        # ADR-0004 (CIB-24): an external stub location is never an acceptable target; abstaining is.
+        engine = self.engine(
+            {("m.py", 5, 0): [EngineLocation("../typeshed/builtins.pyi", 3, 0)], ("m.py", 6, 0): [], ("m.py", 7, 0): [self.loc(1, 4)]},
+            {},
+        )
+        r = score(self.root, LABELS, collect_results(self.root, LABELS, engine, lang="py"), lang="py")
+        self.assertEqual((r["def_correct"], r["def_wrong"], r["def_unresolved"]), (1, 1, 1))
+
     def test_a_line_outside_an_in_root_file_is_an_error(self):
         with self.assertRaises(ValueError):
             to_site(self.root, EngineLocation("m.py", 99, 0))
