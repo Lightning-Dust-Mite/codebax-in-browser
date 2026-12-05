@@ -267,7 +267,7 @@ describe("commit", () => {
     expect(absent.calls).toEqual([]);
   });
 
-  it("returns false (no throw) when a reader or the sink throws", () => {
+  it("returns false (no throw) when a route reader throws, without calling the sink", () => {
     const w = world();
     const reader = {
       ...commitDeps(w),
@@ -276,13 +276,111 @@ describe("commit", () => {
       },
     };
     expect(commit(mintNav(w), reader)).toBe(false);
-    const sinkThrows = {
+    expect(w.calls).toEqual([]);
+  });
+
+  it("returns false and never calls the sink when readHint throws at commit", () => {
+    const w = world();
+    const nav = mintNav(w);
+    const deps = {
       ...commitDeps(w),
-      sink: () => {
+      readHint: () => {
         throw new Error("boom");
       },
     };
-    expect(commit(mintNav(w), sinkThrows)).toBe(false);
+    expect(commit(nav, deps)).toBe(false);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("a throwing sink: sink was called once, commit is false, and a retry is refused with no second call", () => {
+    const w = world();
+    const nav = mintNav(w);
+    let sinkCalls = 0;
+    const sinkThrows = {
+      ...commitDeps(w),
+      sink: () => {
+        sinkCalls++;
+        throw new Error("boom");
+      },
+    };
+    expect(commit(nav, sinkThrows)).toBe(false);
+    expect(sinkCalls).toBe(1);
+    expect(commit(nav, sinkThrows)).toBe(false);
+    expect(commit(nav, commitDeps(w))).toBe(false);
+    expect(sinkCalls).toBe(1);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("is re-entrancy safe: a sink that commits the same capability gets false, sink called once in total", () => {
+    const w = world();
+    const nav = mintNav(w);
+    const inner: boolean[] = [];
+    let sinkCalls = 0;
+    const deps: CommitDeps = {
+      ...commitDeps(w),
+      sink: () => {
+        sinkCalls++;
+        inner.push(commit(nav, deps));
+      },
+    };
+    expect(commit(nav, deps)).toBe(true);
+    expect(inner).toEqual([false]);
+    expect(sinkCalls).toBe(1);
+  });
+
+  it("refuses a Proxy of a minted capability and an object inheriting from it", () => {
+    const w = world();
+    const nav = mintNav(w);
+    expect(commit(new Proxy(nav, {}), commitDeps(w))).toBe(false);
+    expect(commit(Object.create(nav) as VerifiedNav, commitDeps(w))).toBe(false);
+    expect(w.calls).toEqual([]);
+    expect(commit(nav, commitDeps(w))).toBe(true); // the genuine object was not spent by the refusals
+  });
+
+  it("hands the sink a primitive string", () => {
+    const w = world();
+    let seen: unknown;
+    const deps: CommitDeps = {
+      ...commitDeps(w),
+      sink: (u) => {
+        seen = u;
+      },
+    };
+    expect(commit(mintNav(w), deps)).toBe(true);
+    expect(typeof seen).toBe("string");
+    expect(seen).toBe(URL_B);
+  });
+
+  it("refuses when the target path reads differently between mint decision and the stored copy (recompute + equality)", () => {
+    const w = world();
+    // Reads 1-5 happen while mint validates and builds the url (type check, unsafe check, two in decideNavigation, url path); the
+    // 6th is the copy stored in the capability. A getter that changes from the 6th read makes the stored path disagree with nav.url.
+    let reads = 0;
+    const target = {
+      get path() {
+        reads++;
+        return reads <= 5 ? "src/b.py" : "src/c.py";
+      },
+      line: 7,
+    };
+    const nav = mint(input({ target }), mintDeps(w));
+    expect(nav?.kind).toBe("verified-nav");
+    expect(commit(nav as VerifiedNav, commitDeps(w))).toBe(false);
+    expect(w.calls).toEqual([]);
+  });
+});
+
+describe("mint with a macOS gesture", () => {
+  const macDeps = (w: World): MintDeps => ({ ...mintDeps(w), isMac: true });
+  it("mints for Meta+click", () => {
+    const r = mint(input({ event: click({ metaKey: true, ctrlKey: false }) }), macDeps(world()));
+    expect(r?.kind).toBe("verified-nav");
+  });
+  it("does not mint for Ctrl+click", () => {
+    expect(mint(input({ event: click({ metaKey: false, ctrlKey: true }) }), macDeps(world()))).toBeNull();
+  });
+  it("does not mint for Meta+click when not macOS", () => {
+    expect(mint(input({ event: click({ metaKey: true, ctrlKey: false }) }), mintDeps(world()))).toBeNull();
   });
 });
 
