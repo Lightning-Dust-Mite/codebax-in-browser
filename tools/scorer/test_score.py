@@ -305,6 +305,35 @@ class EngineResultsAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             ScriptedEngine("pyright-overlay", {}, {})
 
+    def test_fake_guard_does_not_trust_the_is_fake_flag_alone(self):
+        class Impostor(ScriptedEngine):
+            pass
+
+        liar = Impostor("FAKE:liar", {}, {})
+        liar.is_fake = False  # overwritten flag; the FAKE: id still blocks run evidence
+        with self.assertRaises(ValueError):
+            report_run_evidence_id(liar, "run-1")
+
+        class Plain:
+            engine_id = "FAKE:plain"
+            is_fake = False
+
+        with self.assertRaises(ValueError):
+            report_run_evidence_id(Plain(), "run-1")  # type: ignore[arg-type]
+        Plain.is_fake = None  # type: ignore[assignment]
+        with self.assertRaises(ValueError):
+            report_run_evidence_id(Plain(), None)  # type: ignore[arg-type]
+
+        class Real:
+            engine_id = "pyright-overlay"
+            is_fake = False
+
+        self.assertEqual(report_run_evidence_id(Real(), "run-1"), "run-1")  # type: ignore[arg-type]
+
+    def test_columns_in_a_surrogate_pair_and_past_end_of_line(self):
+        self.assertEqual(to_site(self.root, EngineLocation("u.py", 1, 10)), "u.py:1:9")  # inside the pair: snaps to the next code point
+        self.assertEqual(to_site(self.root, EngineLocation("u.py", 2, 5)), "u.py:2:1")  # past end of line clamps to its length
+
     def test_a_fake_run_cannot_carry_run_evidence_and_its_report_is_not_verified(self):
         engine = self.engine({}, {})
         with self.assertRaises(ValueError):
