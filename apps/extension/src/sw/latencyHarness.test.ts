@@ -7,7 +7,8 @@
 // performance.now() in Node and is INFORMATIONAL only; it is NOT a real-browser measurement and says nothing about real GitHub latency.
 //
 // These are regression guards on ADR-0013 behaviour: a branch tip is read fresh for every request (no tip cache), and a usages page is
-// recomputed per request (no client cache of pages). A change that makes a number below drop is a product change and must update the
+// recomputed per request (no client cache of pages). The ONE thing remembered is the decoded immutable shard under its exact snapshot
+// key (decodedCache.ts, CIB-24): it removes repeat decode passes only; store opens, lists and byte reads still happen on every request. A change that makes a number below drop is a product change and must update the
 // ADR and this table together; a change that makes one rise is a regression.
 
 import "fake-indexeddb/auto";
@@ -32,6 +33,7 @@ import { encodeCoverage, REF_COVERAGE_NAME, refShardName } from "../store/refBun
 import { openShardStore } from "../store/shardStore";
 import { parseUsagesReply, USAGES_PAGE_SIZE, type UsagesReply } from "../usagesMessages";
 import { createCallBudget } from "./callBudget";
+import { createDecodedCache } from "./decodedCache";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
 import { handleShardQuery } from "./shardQuery";
@@ -122,6 +124,7 @@ function world(heads: Head[] = MAIN, isCommit = false) {
     refMemo: createRefMemo({ now: clock.now }),
     tips: createTipCoalescer(),
     budget: createCallBudget(GENEROUS),
+    decoded: createDecodedCache(),
   };
   return { clock, api, store, deps };
 }
@@ -221,17 +224,21 @@ describe("cold resolution (ref -> sha)", () => {
 });
 
 describe("indexed navigation (warm path)", () => {
-  it("a warm navigation spends exactly 1 call (the coalesced fresh branch tip) and one decode, for any file of the branch", async () => {
+  it("a warm navigation spends exactly 1 call (the fresh branch tip) and re-reads the store; a file decodes once (CIB-24 cache)", async () => {
     const w = world();
-    await shardOf(w, BRANCH); // cold
+    await shardOf(w, BRANCH); // cold: decodes src/x.ts
+    const decoded: number[] = [];
     for (const href of [BRANCH, OTHER_FILE, BRANCH, OTHER_FILE, BRANCH]) {
       const spent = await measure(w, "warm navigation", async () => {
         expect(await shardOf(w, href)).toMatchObject({ ok: true, status: "indexed" });
       });
       expect([spent.repoId, spent.heads, spent.tags, spent.isCommit]).toEqual([0, 1, 0, 0]);
       expect([spent.opens, spent.lists, spent.getShards, spent.closes]).toEqual([1, 1, 1, 1]);
-      expect(spent.decodeShard).toBe(1);
+      decoded.push(spent.decodeShard);
     }
+    // Deliberate table update (CIB-24): was 1 decode per navigation. Now only the first visit of src/y.ts decodes; the bytes are still
+    // read from the store every time (getShards stays 1 per navigation, asserted above).
+    expect(decoded).toEqual([0, 1, 0, 0, 0]);
     expect(w.api.total()).toBe(3 + 5); // cold 3, then one tip read per navigation: there is NO tip cache (ADR-0013)
   });
 
@@ -282,9 +289,9 @@ describe("first-page usages and pagination", () => {
     expect([spent.decodeRefShard, spent.decodeShard]).toEqual([1, 0]);
   });
 
-  it("every page costs the same: 1 call and 1 CBXR decode (no page cache, ADR-0013); rows are never copied twice", async () => {
+  it("every page costs 1 call and 2 store reads and recomputes its rows (no page cache); the CBXR decodes once (CIB-24)", async () => {
     const w = world();
-    await usagesOf(w, 0); // cold
+    await usagesOf(w, 0); // cold: the ONE CBXR decode of this snapshot and file
     const pages = Math.ceil(USAGE_ROWS / USAGES_PAGE_SIZE);
     let rows = 0;
     for (let page = 0; page < pages; page++) {
@@ -296,8 +303,35 @@ describe("first-page usages and pagination", () => {
         rows += reply.rows.length;
       });
       expect([spent.repoId, spent.heads, spent.tags]).toEqual([0, 1, 0]);
-      expect([spent.getShards, spent.decodeRefShard]).toEqual([2, 1]);
+      // Deliberate table update (CIB-24): was [2, 1] per page (pages 0-3 = 4 decodes). Reads of the CBXR and the coverage record stay 2.
+      expect([spent.getShards, spent.decodeRefShard]).toEqual([2, 0]);
+      expect([spent.opens, spent.lists, spent.closes]).toEqual([1, 1, 1]);
     }
     expect(rows).toBe(USAGE_ROWS);
+    expect(vi.mocked(decodeRefShard).mock.calls.length).toBe(1); // cold page plus pages 0-3
+    expect(w.deps.decoded?.stats().entries).toBe(1);
+  });
+});
+
+describe("the decoded cache never answers before identity is checked (ADR-0013, CIB-24)", () => {
+  it("a stale hint is refused with the cache warm, and a moved tip is refused even though the old snapshot is cached", async () => {
+    const w = world();
+    await usagesOf(w, 0); // warms the CBXR entry for SHA
+    const decodesBefore = vi.mocked(decodeRefShard).mock.calls.length;
+    const wrong = await handleUsagesQuery(w.deps, { ...usagesMsg(0), observed: "b".repeat(40) }, sender(BRANCH, 1));
+    expect(wrong).toEqual({ ok: false, reason: "stale" });
+    // A second worker view of the same store and the SAME cache, whose fresh tip read now says the branch moved on.
+    const later = world([{ name: "main", sha: "c".repeat(40) }]);
+    const moved = await handleUsagesQuery({ ...later.deps, decoded: w.deps.decoded }, usagesMsg(0), sender(BRANCH, 1));
+    expect(moved).toEqual({ ok: false, reason: "stale" });
+    expect(vi.mocked(decodeRefShard).mock.calls.length).toBe(decodesBefore);
+  });
+
+  it("every request still reads the tip once: 5 pages spend 5 head reads with the cache warm", async () => {
+    const w = world();
+    await usagesOf(w, 0);
+    const before = w.api.calls.matchingHeads;
+    for (let page = 0; page < 4; page++) await usagesOf(w, page);
+    expect(w.api.calls.matchingHeads - before).toBe(4);
   });
 });
