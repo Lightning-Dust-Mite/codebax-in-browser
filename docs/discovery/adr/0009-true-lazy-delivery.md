@@ -153,3 +153,5 @@ The lazy chunk (never the bootstrap) may read one value from the page DOM: the c
 - Q2: Under `use_dynamic_url: true`, does `browser.runtime.getURL` in a content script return the dynamic URL, and does `import()` of it pass the WAR check? Octohint's failure (static-id chunk specifiers denied) suggests only getURL-derived URLs can work. Resolve in the spike.
 - Q3: Is an IIFE `lazy.js` evaluated via `import()` accepted as a module in the isolated world with WXT's `defineUnlistedScript` wrapper, and are its globals shared with the bootstrap? If not, a custom Vite ES-module chunk build is needed (more config).
 - Q4: Does the 50 KiB budget now mean the chunk alone, since it is delivered separately? Kept as bootstrap + chunk (stricter) until decided.
+
+See also: `FOUNDER-DECISIONS-2026-12-04.md`, P3-1 (cross-file navigation design approved at design level; no gate edit authorized) and P3-2 (8192 B gzip as a CANDIDATE lazy-chunk budget; final decision to be documented here).
