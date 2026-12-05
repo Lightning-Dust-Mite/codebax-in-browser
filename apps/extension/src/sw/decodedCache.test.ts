@@ -59,6 +59,32 @@ describe("exact key", () => {
     expect(run).toHaveBeenCalledTimes(4);
   });
 
+  it("same key and same length but different bytes is a miss and decodes afresh, replacing the entry", () => {
+    const cache = createDecodedCache();
+    const run = okRun(1);
+    const a = new Uint8Array(100);
+    const b = new Uint8Array(100);
+    b[57] = 1;
+    cache.decode("def", KEY, "src/x.ts", a, run);
+    cache.decode("def", KEY, "src/x.ts", b, run);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(cache.stats().entries).toBe(1);
+    cache.decode("def", KEY, "src/x.ts", b, run); // the replacement now hits
+    expect(run).toHaveBeenCalledTimes(2);
+    cache.decode("def", KEY, "src/x.ts", a, run); // and the old content no longer does
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it("bypasses the cache for a host other than github.com", () => {
+    const cache = createDecodedCache();
+    const run = okRun(1);
+    const other = { ...KEY, host: "example.com" } as unknown as SnapshotKey;
+    cache.decode("def", other, "src/x.ts", BYTES, run);
+    cache.decode("def", other, "src/x.ts", BYTES, run);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(cache.stats().entries).toBe(0);
+  });
+
   it("never caches a key whose commit is not 40 lowercase hex", () => {
     const cache = createDecodedCache();
     const run = okRun(1);

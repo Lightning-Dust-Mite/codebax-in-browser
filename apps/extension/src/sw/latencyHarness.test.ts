@@ -336,3 +336,31 @@ describe("the decoded cache never answers before identity is checked (ADR-0013, 
     expect(w.api.calls.matchingHeads - before).toBe(4);
   });
 });
+
+describe("shard path and read-only contract (CIB-24)", () => {
+  it("a shard request with a warm cache refuses a stale hint and a moved tip before any decode", async () => {
+    const w = world();
+    expect(await shardOf(w, BRANCH)).toMatchObject({ ok: true, status: "indexed" }); // warms src/x.ts
+    const decodes = vi.mocked(decodeShard).mock.calls.length;
+    const wrong = await handleShardQuery(w.deps, { ...shardMsg(BRANCH), observed: "b".repeat(40) }, sender(BRANCH, 1));
+    expect(wrong).toEqual({ ok: false, reason: "stale" });
+    const later = world([{ name: "main", sha: "c".repeat(40) }]);
+    const moved = await handleShardQuery({ ...later.deps, decoded: w.decoded }, shardMsg(BRANCH), sender(BRANCH, 1));
+    expect(moved).toEqual({ ok: false, reason: "stale" });
+    expect(vi.mocked(decodeShard).mock.calls.length).toBe(decodes);
+  });
+
+  it("many reads leave the cached CBXR equal to a fresh decode (callers do not mutate it)", async () => {
+    const w = world();
+    for (let page = 0; page < 4; page++) await usagesOf(w, page);
+    const store = await openShardStore({ factory });
+    const got = await store.getShard(key, refShardName("src/x.ts"));
+    store.close();
+    if (!got.ok) throw new Error("expected the CBXR");
+    const run = () => decodeRefShard(got.bytes, "src/x.ts");
+    const cached = w.decoded.decode("ref", key, refShardName("src/x.ts"), got.bytes, run);
+    const fresh = run();
+    expect(cached.ok && fresh.ok).toBe(true);
+    if (cached.ok && fresh.ok) expect(cached.shard).toEqual(fresh.shard);
+  });
+});
