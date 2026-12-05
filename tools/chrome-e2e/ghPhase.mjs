@@ -1,0 +1,407 @@
+// The github.com fixture phase of the hosted real-Chrome verification (CIB-38). Loads a GitHub blob page fixture at
+// https://github.com/<owner>/<repo>/blob/<40-hex sha>/<path> in the page of the real Chrome that has the BUILT extension loaded. The page is
+// served by CDP Fetch.fulfillRequest (the browser never leaves the machine: the resolver rule still fails every other name) with a
+// GitHub-like CSP header, and checks what exists TODAY on main:
+//   - the content-script bootstrap ran in an isolated world of this extension,
+//   - DORMANCY: no request or script for /lazy.js before a trusted intent (including: a page-script synthetic event, a trusted pointer
+//     outside the code lines),
+//   - DELIVERY: lazy.js is loaded exactly once after a trusted Input.dispatchMouseEvent with a modifier over the code lines, and a second
+//     intent adds nothing; it runs in the SAME isolated world as the bootstrap,
+//   - no CSP block of the lazy import; every CSP signal of the phase is recorded in the evidence.
+// A dormancy claim is only made on observation channels shown to see lazy.js after the intent (ghLib.evaluateDormancy).
+// Steps that need unwired controllers are reported NOT_VERIFIED (ghLib.DEFERRED_STEPS), never PASS. Timings here are observation windows,
+// not measurements; nothing is a device or CPU-throttle claim.
+
+import fs from "node:fs";
+import path from "node:path";
+import { FILES, IDENTITY } from "./fixture.mjs";
+import {
+  addedNames,
+  allowedCategory,
+  buildBlobPage,
+  centreOf,
+  classifyGithubRequest,
+  DEFERRED_STEPS,
+  EXPECTED_PAGE_CSP,
+  evaluateDelivery,
+  evaluateDormancy,
+  isLazyUrl,
+  judgeCsp,
+  lazyNetworkRequests,
+  pickIsolatedContext,
+  unhandledGithubRequests,
+} from "./ghLib.mjs";
+
+export const GITHUB_PHASE = "github-fixture";
+const FIXTURE_FILE = "src/main.ts";
+const INTENT_LINE = 4; // `c.inc(add(1, 2));`
+
+/**
+ * @returns {Promise<{ allowedCategory(entry): string|null }>} the network allowance run.mjs applies to this phase's requests
+ */
+export async function runGithubPhase(ctx) {
+  const { cdp, sleep, now, assertion, report, sessions, violations, network, failures, evalIn, waitFor, setPhase } =
+    ctx;
+  setPhase(GITHUB_PHASE);
+  const page = buildBlobPage({ ...IDENTITY, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
+  const evidence = {
+    schema: 1,
+    fixtureUrl: page.url,
+    cspNote: "dated approximation of GitHub's header (ghLib.GITHUB_CSP); NOT a capture of the live policy",
+    steps: [],
+    informational: {
+      NOTE: "Observation windows and attempt counts only. No timing is asserted and none is a device or CPU-throttle measurement.",
+    },
+  };
+  report.github = evidence;
+  const step = (id, status, detail) => evidence.steps.push({ id, status, detail });
+  const handled = []; // every request the harness answered
+  const handledIds = new Set();
+  const contexts = [];
+  const scripts = [];
+  const pageResponses = [];
+  const exceptions = [];
+  const state = { lazyHost: null };
+  const allowance = {
+    allowedCategory: (entry) =>
+      entry.phase === GITHUB_PHASE ? allowedCategory(entry, { handledIds, lazyHost: state.lazyHost }) : null,
+  };
+
+  // 1. A page target at about:blank, ready (its session's domains are enabled by run.mjs's setupSession).
+  const created = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const pageTargetId = created.targetId;
+  const pageSession = await waitFor(
+    "fixture page session",
+    () => [...sessions.entries()].find(([, s]) => s.targetId === pageTargetId && s.ready && !s.detached)?.[0],
+    20_000,
+  );
+
+  const prev = cdp.onEvent;
+  try {
+    // Phase listener on top of run.mjs's collector (which still sees every event).
+    cdp.onEvent = (msg) => {
+      prev(msg);
+      const { method, params, sessionId } = msg;
+      if (sessionId !== pageSession) return;
+      if (method === "Fetch.requestPaused") {
+        const url = params.request.url;
+        const kind = classifyGithubRequest(url, page.url);
+        handled.push({ t: now(), url, kind, networkId: params.networkId ?? null });
+        handledIds.add(params.requestId);
+        if (params.networkId) handledIds.add(params.networkId);
+        const answer =
+          kind === "page"
+            ? {
+                responseCode: 200,
+                responseHeaders: page.headers,
+                body: Buffer.from(page.html, "utf8").toString("base64"),
+              }
+            : {
+                responseCode: 404,
+                responseHeaders: [{ name: "content-type", value: "text/plain" }],
+                body: Buffer.from("not part of the fixture\n", "utf8").toString("base64"),
+              };
+        cdp
+          .send("Fetch.fulfillRequest", { requestId: params.requestId, ...answer }, pageSession, 20_000)
+          .catch((e) => handled.push({ t: now(), url, kind: "fulfill-failed", error: e.message }));
+      } else if (method === "Runtime.executionContextCreated") contexts.push(params.context);
+      else if (method === "Debugger.scriptParsed")
+        scripts.push({
+          t: now(),
+          url: params.url,
+          executionContextId: params.executionContextId,
+          scriptId: params.scriptId,
+        });
+      else if (method === "Network.responseReceived" && params.response.url === page.url)
+        pageResponses.push({ status: params.response.status, headers: params.response.headers });
+      else if (method === "Runtime.exceptionThrown")
+        exceptions.push({
+          t: now(),
+          executionContextId: params.exceptionDetails.executionContextId,
+          text: `${params.exceptionDetails.text} ${params.exceptionDetails.exception?.description ?? ""}`.slice(0, 300),
+        });
+    };
+
+    await cdp.send(
+      "Fetch.enable",
+      { patterns: [{ urlPattern: "https://github.com/*", requestStage: "Request" }] },
+      pageSession,
+    );
+    await cdp.send("Debugger.enable", {}, pageSession);
+    await cdp.send("Page.bringToFront", {}, pageSession).catch(() => {});
+    const evalPage = (expression, extra = {}) => evalIn(pageSession, expression, extra);
+
+    // 2. Navigate and wait for the document. The mark below splits observations into before / after the intent.
+    await cdp.send("Page.navigate", { url: page.url }, pageSession);
+    await waitFor(
+      "fixture document",
+      async () => {
+        try {
+          return (
+            (await evalPage(`location.href === ${JSON.stringify(page.url)} && document.readyState === "complete"`)) ===
+            true
+          );
+        } catch {
+          return false;
+        }
+      },
+      30_000,
+    );
+    const dom = await evalPage(`({
+    href: location.href,
+    lines: document.querySelectorAll(".react-code-lines .react-file-line[data-line-number]").length,
+    cursorArea: document.querySelector("#read-only-cursor-text-area") !== null,
+    embeddedScripts: document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]').length,
+    hint: (() => { try { const r = JSON.parse(document.querySelector('script[data-target="react-app.embeddedData"]').textContent).payload.codeViewLayoutRoute; return { sha: r.refInfo.currentOid, path: r.path }; } catch { return null; } })(),
+  })`);
+    const docResponse = pageResponses.find((r) => r.status === 200);
+    const servedCsp = Object.entries(docResponse?.headers ?? {}).find(
+      ([k]) => k.toLowerCase() === "content-security-policy",
+    )?.[1];
+    assertion(
+      "github-fixture-served-by-fetch-fulfill",
+      dom.href === page.url &&
+        dom.lines === page.lineCount &&
+        dom.cursorArea &&
+        dom.embeddedScripts === 1 &&
+        dom.hint?.sha === IDENTITY.sha &&
+        dom.hint?.path === FIXTURE_FILE &&
+        handled.some((h) => h.kind === "page") &&
+        typeof servedCsp === "string" &&
+        servedCsp.includes("default-src 'none'"),
+      { dom, handled: handled.map((h) => `${h.kind} ${h.url}`), servedCspSeenByChrome: servedCsp ?? null },
+    );
+
+    // 3. Bootstrap ran: this extension's isolated world exists in the page.
+    const manifestName = report.provenance.manifest?.name;
+    const isolated = await waitFor(
+      "extension isolated world",
+      () => pickIsolatedContext(contexts, { extensionId: ctx.extensionId, extensionName: manifestName }),
+      30_000,
+    ).catch(() => null);
+    let runtimeId = null;
+    let lazyUrlFromIsolated = null;
+    if (isolated !== null) {
+      const r = await evalPage(`({ id: chrome.runtime.id, lazy: chrome.runtime.getURL("/lazy.js") })`, {
+        contextId: isolated.id,
+      }).catch(() => null);
+      runtimeId = r?.id ?? null;
+      lazyUrlFromIsolated = r?.lazy ?? null;
+    }
+    try {
+      state.lazyHost = lazyUrlFromIsolated === null ? null : new URL(lazyUrlFromIsolated).host;
+    } catch {
+      state.lazyHost = null;
+    }
+    const contentScripts = scripts.filter(
+      (s) => isolated !== null && s.executionContextId === isolated.id && /content-scripts\/.*\.js$/.test(s.url),
+    );
+    evidence.informational.isolatedWorld = {
+      context:
+        isolated === null
+          ? null
+          : { id: isolated.id, name: isolated.name, origin: isolated.origin, auxData: isolated.auxData },
+      runtimeIdEqualsExtensionId: runtimeId === ctx.extensionId,
+      contentScriptsParsedInIt: contentScripts.map((s) => s.url),
+      lazyUrlFromRuntimeGetUrl: lazyUrlFromIsolated,
+      dynamicUrlHostDiffersFromExtensionId: state.lazyHost === null ? null : state.lazyHost !== ctx.extensionId,
+      allContexts: contexts.map((c) => ({ id: c.id, name: c.name, origin: c.origin, type: c.auxData?.type })),
+    };
+    assertion(
+      "bootstrap-ran-in-extension-isolated-world",
+      isolated !== null && runtimeId === ctx.extensionId && state.lazyHost !== null,
+      evidence.informational.isolatedWorld,
+    );
+
+    // The bootstrap arms keydown + pointerover capture listeners on document; wait (bounded) until they are visible, else settle.
+    const listenerNames = async () => {
+      if (isolated === null) return null;
+      try {
+        const doc = await cdp.send(
+          "Runtime.evaluate",
+          { expression: "document", contextId: isolated.id },
+          pageSession,
+          20_000,
+        );
+        const { listeners } = await cdp.send(
+          "DOMDebugger.getEventListeners",
+          { objectId: doc.result.objectId },
+          pageSession,
+          20_000,
+        );
+        return listeners.map((l) => `${l.type}${l.useCapture ? "(capture)" : ""}`).sort();
+      } catch {
+        return null;
+      }
+    };
+    const armed = await waitFor(
+      "bootstrap listeners armed",
+      async () => {
+        const l = await listenerNames();
+        return l?.includes("keydown(capture)") && l.includes("pointerover(capture)") ? l : null;
+      },
+      15_000,
+    ).catch(() => null);
+    if (armed === null) await sleep(2000); // listener introspection unavailable: a plain settle, reported as such
+    evidence.informational.bootstrapListeners = armed ?? "UNOBSERVED (settled 2 s instead)";
+
+    const globalsOf = (contextId) =>
+      evalPage("Object.getOwnPropertyNames(globalThis)", contextId === undefined ? {} : { contextId }).catch(() => []);
+    const isolatedGlobalsBefore = isolated === null ? [] : await globalsOf(isolated.id);
+    const mainGlobalsBefore = await globalsOf();
+
+    // 4. DORMANCY window, with negative controls. Each is a single deterministic action followed by a bounded observation window.
+    let intentAt = Number.POSITIVE_INFINITY; // harness clock (ms) of the first trusted intent; set below
+    const lazyObservations = () => [
+      ...lazyNetworkRequests(network).map((n) => ({
+        channel: "network",
+        url: n.url,
+        requestId: n.requestId,
+        stage: n.t < intentAt ? "pre" : "post",
+      })),
+      ...scripts
+        .filter((s) => isLazyUrl(s.url))
+        .map((s) => ({ channel: "script", url: s.url, stage: s.t < intentAt ? "pre" : "post" })),
+    ];
+    const mouse = (type, x, y, modifiers) =>
+      cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "none", buttons: 0, modifiers }, pageSession, 20_000);
+    const header = { x: 20, y: 20 };
+    await sleep(1500); // observation window 1: the page just sits there
+    const synthetic = await evalPage(`(() => {
+    const line = document.querySelector(".react-file-line[data-line-number]");
+    const p = new PointerEvent("pointerover", { bubbles: true, composed: true }); line.dispatchEvent(p);
+    const k = new KeyboardEvent("keydown", { key: "Alt", bubbles: true }); document.dispatchEvent(k);
+    return { pointerTrusted: p.isTrusted, keyTrusted: k.isTrusted };
+  })()`);
+    await sleep(1200); // observation window 2: after the page-script synthetic events
+    await mouse("mouseMoved", header.x, header.y, 1);
+    await sleep(1200); // observation window 3: trusted pointer, modifier held, outside the code lines
+    const preLazy = lazyObservations();
+    evidence.informational.dormancyControls = {
+      syntheticEventsIsTrusted: synthetic,
+      pointerMovedOutsideCodeLines: header,
+      observationWindowsMs: [1500, 1200, 1200],
+      lazyObservationsBeforeIntent: preLazy.length,
+    };
+    step(
+      "dormancy-negative-controls-ran",
+      synthetic.pointerTrusted === false && synthetic.keyTrusted === false ? "PASS" : "FAIL",
+      synthetic,
+    );
+
+    // 5. The trusted intent: a pointer move with Alt over a code line (pointerover is what the bootstrap listens for).
+    const rect = await evalPage(
+      `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+    );
+    const target = centreOf(rect);
+    intentAt = now();
+    let attempts = 0;
+    while (attempts < 3) {
+      attempts += 1;
+      await mouse("mouseMoved", target.x, target.y, 1);
+      const seen = await waitFor(
+        "lazy.js after the intent",
+        () => lazyObservations().some((o) => o.stage === "post"),
+        8_000,
+      ).catch(() => false);
+      if (seen) break;
+      await mouse("mouseMoved", header.x, header.y, 1); // leave the code lines so the next move is a fresh pointerover
+      await sleep(300);
+    }
+    await sleep(2000); // observation window 4: late duplicates would land here
+    // A second trusted intent: leave and re-enter the code lines, then a modifier-held move within them.
+    await mouse("mouseMoved", header.x, header.y, 1);
+    await sleep(300);
+    await mouse("mouseMoved", target.x, target.y, 1);
+    await mouse("mouseMoved", target.x + 3, target.y, 1);
+    await sleep(1500); // observation window 5
+    const all = lazyObservations();
+    const delivery = evaluateDelivery(all);
+    const dormancy = evaluateDormancy(all);
+    evidence.informational.intent = {
+      point: target,
+      line: INTENT_LINE,
+      modifiers: "Alt (1)",
+      attempts,
+      note: "attempts is the number of bounded retries needed before the chunk was observed; it is not a latency",
+    };
+    evidence.informational.lazyObservations = { all, counts: delivery.counts };
+    assertion("dormancy-no-lazy-js-before-trusted-intent", dormancy.status === "PASS", dormancy);
+    assertion("lazy-js-delivered-exactly-once-after-trusted-intent", delivery.ok, delivery);
+    step("dormancy-status", dormancy.status, dormancy.reason);
+
+    // 6. Same isolated world, what the chunk published, errors.
+    const lazyScripts = scripts.filter((s) => isLazyUrl(s.url));
+    if (lazyScripts.length > 0 && isolated !== null) {
+      assertion(
+        "lazy-js-runs-in-the-bootstrap-isolated-world",
+        lazyScripts.length === 1 && lazyScripts[0].executionContextId === isolated.id,
+        { lazyScripts, isolatedContextId: isolated.id },
+      );
+    } else {
+      step(
+        "lazy-js-runs-in-the-bootstrap-isolated-world",
+        "NOT_VERIFIED",
+        "Debugger.scriptParsed did not report lazy.js (the network channel alone cannot name the execution context)",
+      );
+    }
+    const isolatedGlobalsAfter = isolated === null ? [] : await globalsOf(isolated.id);
+    const mainGlobalsAfter = await globalsOf();
+    evidence.informational.publishedByChunk = {
+      isolatedWorldGlobalsAdded: addedNames(isolatedGlobalsBefore, isolatedGlobalsAfter),
+      mainWorldGlobalsAdded: addedNames(mainGlobalsBefore, mainGlobalsAfter),
+      note: "nothing is published today: entrypoints/lazy.ts discards bootChunk()'s result (the controllers are unwired). A later PR asserts the handle handshake here.",
+    };
+    evidence.informational.exceptionsInIsolatedWorld = exceptions.filter(
+      (e) => isolated !== null && e.executionContextId === isolated.id,
+    );
+    step(
+      "chunk-body-executed",
+      "NOT_VERIFIED",
+      "lazy.js parsing is observed; its evaluation has no observable effect on the page today",
+    );
+
+    // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
+    const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE);
+    const phaseFailures = failures.filter((f) => f.phase === GITHUB_PHASE);
+    evidence.informational.cspSignals = phaseViolations.map((v) => ({
+      channel: v.channel,
+      targetType: v.targetType,
+      targetUrl: v.targetUrl,
+      detail: v.detail,
+    }));
+    evidence.informational.consoleAndNetworkErrors = { failedRequests: phaseFailures };
+    evidence.expectedPageCsp = EXPECTED_PAGE_CSP;
+    const csp = judgeCsp(phaseViolations, phaseFailures);
+    assertion("github-phase-no-unexpected-csp-signal", csp.ok, {
+      cspSignalsInPhase: csp.totalSignals,
+      unexpectedOnPage: csp.unexpectedPage.slice(0, 5),
+      onExtensionTargets: csp.extension.slice(0, 5),
+      namingLazy: csp.lazyNamed.slice(0, 3),
+      cspBlockedRequests: csp.blockedRequests.slice(0, 3),
+    });
+
+    // 8. No real network: every github.com request in the log was answered by the harness.
+    const handledNow = unhandledGithubRequests(network, handledIds);
+    assertion(
+      "every-github-request-was-answered-by-the-harness",
+      handledNow.length === 0 && handled.every((h) => h.kind !== "fulfill-failed"),
+      {
+        handled: handled.map((h) => `${h.kind} ${h.url}`),
+        unhandled: handledNow.slice(0, 5),
+      },
+    );
+
+    for (const d of DEFERRED_STEPS) step(d.id, "NOT_VERIFIED", d.reason);
+    evidence.handledRequests = handled;
+    fs.writeFileSync(path.join(ctx.outDir, "github-fixture-evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`);
+    console.log(
+      `github-fixture: dormancy=${dormancy.status} delivery counts=${JSON.stringify(delivery.counts)} lazyHost!=extId=${evidence.informational.isolatedWorld.dynamicUrlHostDiffersFromExtensionId} cspSignals=${phaseViolations.length}`,
+    );
+  } finally {
+    cdp.onEvent = prev;
+    await cdp.send("Fetch.disable", {}, pageSession).catch(() => {});
+    await cdp.send("Target.closeTarget", { targetId: pageTargetId }).catch(() => {});
+  }
+  return allowance;
+}
