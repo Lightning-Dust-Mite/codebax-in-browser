@@ -3,6 +3,7 @@
 import { type PyEngineVerdict, pyEngineState } from "../src/gates/py-engine-state.ts";
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
 import { analyzePyWorkerBundle, builtPyWorkerLint } from "./offscreenAstLint.ts";
+import { type PyFlagObservation, pyFlagProblems } from "./pyFlag.ts";
 
 /**
  * `verify` judges the engine and typeshed files of the build against the lock (verifyPyEngine on the built `pyright/` directory); it
@@ -28,6 +29,11 @@ export function pyBuildProblems(
   });
   for (const l of engine.lines) log(l);
   errors.push(...engine.errors);
+  if (options.flag !== undefined) {
+    const flagErrors = pyFlagProblems(options.flag, engine.state === "INCLUDED");
+    log(`py flag: routing ${options.flag.enabled === undefined ? "UNKNOWN" : options.flag.enabled ? "ON" : "OFF"}`);
+    errors.push(...flagErrors);
+  }
   return errors;
 }
 
