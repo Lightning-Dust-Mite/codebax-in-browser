@@ -7,8 +7,13 @@
 // known unit that matches the phase). A malformed or foreign reply is `unavailable` and never produces progress.
 //
 // Honesty rule: `percent` exists ONLY when both `done` and `total` are known and done <= total. It is
-// never computed from time or guessed. Any phase with real done AND total counts (indexing, and downloading once the total is known)
-// has one; downloading without a known total, extracting and Python indexing never do.
+// never computed from time or guessed. Any phase that reports real done AND total counts has one (indexing; downloading once the
+// total is known; extracting only if the worker ever reports a total); without both counts, and for Python, there is none.
+//
+// Job ids: once a job id is known it is KEPT until the job is known to be over (completed, failed, cancelled, interrupted) or a newer
+// start replaces it. A transient poll failure shows `unavailable` but keeps the id, so a later `cancel()` or `destroy()` still reaches
+// the job; an unconfirmed cancel likewise stays retryable. A new `start()` or `destroy()` sends a best-effort indexCancel for a held id,
+// and never a second one while a cancel for that id is already in flight.
 //
 // No timers, observers or storage here. Polling is the caller's: the future controller arms a 500 ms `poll()` timer only while a job
 // is shown and clears it on destroy. Replies that arrive after `destroy()` or after a newer job started are dropped.
@@ -166,6 +171,7 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
   // A cancel asked for while `starting` (no jobId yet): sent as soon as the jobId arrives.
   let cancelRequested = false;
   let polling: Promise<IndexState> | null = null;
+  const inflight = new Set<string>(); // job ids with an indexCancel message in flight
   const status = (): IndexStatus => state.status;
   const set = (s: IndexState): IndexState => {
     state = Object.freeze(s);
@@ -183,8 +189,14 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     }
   };
 
+  const bestEffortCancel = (id: string): void => {
+    if (inflight.has(id)) return;
+    inflight.add(id);
+    void send({ kind: "indexCancel", jobId: id }).finally(() => inflight.delete(id));
+  };
+
   const applyStatus = (r: StatusReply | null): IndexState => {
-    if (r === null) return fail("unavailable");
+    if (r === null) return set({ status: "unavailable" }); // transient: the job id is kept
     if (r.state === "unknown") return fail("interrupted");
     if (r.state === "failed" || r.state === "cancelled") return fail(r.state);
     if (r.state === "completed") {
@@ -209,7 +221,8 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     const next: IndexState = { ...state, status: "cancelling" };
     delete next.cancelUnconfirmed;
     set(next);
-    const reply = parseCancelReply(await send({ kind: "indexCancel", jobId: id }));
+    inflight.add(id);
+    const reply = parseCancelReply(await send({ kind: "indexCancel", jobId: id }).finally(() => inflight.delete(id)));
     if (mine !== gen || status() !== "cancelling") return state;
     if (reply === "acked") return fail("cancelled");
     if (reply === "not-running") return fail("interrupted");
@@ -222,14 +235,21 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     },
     async start(args) {
       if (ACTIVE.includes(state.status)) return state;
+      let request: IndexRequest;
+      try {
+        request = { kind: "index", href: args.href, observed: args.observed };
+      } catch {
+        return fail("unavailable"); // unreadable arguments: nothing was sent and the client stays usable
+      }
+      if (jobId !== null) bestEffortCancel(jobId); // a job still held (after a transient failure) is not abandoned silently
       const mine = ++gen;
       jobId = null;
       cancelRequested = false;
       set({ status: "starting" });
-      const reply = parseStartReply(await send({ kind: "index", href: args.href, observed: args.observed }));
+      const reply = parseStartReply(await send(request));
       if (mine !== gen) {
         // Abandoned (destroyed or superseded) while starting: a job that did start is cancelled best-effort, never shown.
-        if (reply !== null && "jobId" in reply) void send({ kind: "indexCancel", jobId: reply.jobId });
+        if (reply !== null && "jobId" in reply) bestEffortCancel(reply.jobId);
         return state;
       }
       if (reply === null) return fail("unavailable");
@@ -262,13 +282,14 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
       }
       const id = jobId;
       if (id === null) return Promise.resolve(state);
-      // Retryable: only while running, or cancelling with an unconfirmed (and no in-flight) request.
-      if (state.status === "running" || (state.status === "cancelling" && state.cancelUnconfirmed === true))
+      // Retryable: while running, after a transient failure that kept the id, or cancelling with an unconfirmed (no in-flight) request.
+      const s = state.status;
+      if (s === "running" || s === "unavailable" || (s === "cancelling" && state.cancelUnconfirmed === true))
         return sendCancel(id, gen);
       return Promise.resolve(state);
     },
     destroy() {
-      if (jobId !== null) void send({ kind: "indexCancel", jobId });
+      if (jobId !== null) bestEffortCancel(jobId);
       gen++;
       jobId = null;
       cancelRequested = false;
