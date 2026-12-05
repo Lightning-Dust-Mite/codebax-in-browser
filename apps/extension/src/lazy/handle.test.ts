@@ -3,7 +3,7 @@ import { HANDLE_VERSION, parseCoreHandle } from "./handle";
 
 const good = () => ({
   v: HANDLE_VERSION,
-  send: vi.fn(async () => ({ ok: true })),
+  send: vi.fn(async (_m?: unknown): Promise<unknown> => ({ ok: true })),
   readHint: vi.fn(() => null),
   readRoute: vi.fn(() => null),
   session: { subscribe: vi.fn(() => () => {}) },
@@ -60,7 +60,7 @@ describe("core handle validator", () => {
     const raw = good();
     const h = parseCoreHandle(raw);
     const original = raw.send;
-    raw.send = vi.fn(async () => "swapped");
+    raw.send = vi.fn(async (_m?: unknown): Promise<unknown> => "swapped");
     await h?.send({ kind: "indexStatus", jobId: "x" });
     expect(original).toHaveBeenCalledTimes(1);
     expect(raw.send).not.toHaveBeenCalled();
