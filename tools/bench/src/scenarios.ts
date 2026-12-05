@@ -68,15 +68,13 @@ const isTelemetry = (url: string): boolean => !isAllowedRequest(url) && TELEMETR
 export function checkNetworkIsolation(requests: readonly NetworkRequest[]): string[] {
   if (requests.length === 0) return ["no network observations (observer inactive)"];
   const out: string[] = [];
-  let telemetry = 0;
+  let telemetry = 0; // budget is zero: every telemetry request is over it
   for (const r of requests) {
     if (isTelemetry(r.url)) {
       telemetry += 1;
-      out.push(`telemetry request: ${r.url}`);
+      if (telemetry > BUDGETS.telemetryRequests) out.push(`telemetry request: ${r.url}`);
     } else if (!isAllowedRequest(r.url)) out.push(`external request: ${r.url}`);
   }
-  if (telemetry > BUDGETS.telemetryRequests)
-    out.push(`telemetry requests ${telemetry} exceed ${BUDGETS.telemetryRequests}`);
   return out;
 }
 
