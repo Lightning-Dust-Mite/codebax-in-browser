@@ -27,8 +27,8 @@
   },
   "notices": {
     "file": "THIRD-PARTY-NOTICES.txt",
-    "sha256": "799d700cc427506878776091175f9f4802219b65ab44931c98739dffea5b2b64",
-    "bytes": 78868,
+    "sha256": "616385f92665d773bdd0d20bb23a46d8f9281dcf77a923eeb511c6f2e5f4ec59",
+    "bytes": 80437,
     "typeshedCommit": "0abbaf725bf8439af222272e14326037fa5d4b2b",
     "sources": {
       "npm-base64-js-1.5.1.txt": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1",
@@ -36,6 +36,7 @@
       "npm-ieee754-1.2.1.txt": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1",
       "npm-path-browserify-1.0.1.txt": "a22b9d5763f574e5db347c30acc0b33eaf4846767c03d2e27d012e864e79a824",
       "npm-process-0.11.10.txt": "59a400d04c5078579acc27ddd6452c1bdf763f9506e01364700935fbb1a7c91b",
+      "npm-rspack-core-2.2.2.txt": "88c06c0520fdf984863003deacda364d1a7425e72097105176482d680531c92a",
       "npm-vscode-jsonrpc-9.0.1.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
       "npm-vscode-languageserver-10.1.0.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
       "npm-vscode-languageserver-protocol-3.18.2.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",

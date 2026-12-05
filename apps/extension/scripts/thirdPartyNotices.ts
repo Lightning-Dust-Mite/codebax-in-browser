@@ -10,8 +10,8 @@
 //   - Pyright, the CodeBax overlay and typeshed stdlib: the pinned checkout (lock `pyright`) and its typeshed (`notices.typeshedCommit`).
 //   - The npm packages: the packages the overlay engine entry statically reaches (value imports, after TypeScript's import elision,
 //     starting at `codebaxEngine.ts`, plus the rspack ProvidePlugin and fallback entries `process`, `buffer`, `path-browserify`) and
-//     their dependencies in the pinned pnpm-lock.yaml. This is an upper bound on what the bundler can include; tree shaking can only
-//     remove code. A hosted rspack module report for the same bundle is NOT_VERIFIED (planned, see the inventory document).
+//     their dependencies in the pinned pnpm-lock.yaml, plus the rspack runtime the bundle carries. The npm part is an upper bound on
+//     what the bundler can include (tree shaking can only remove code). A hosted rspack module report for the same bundle is NOT_VERIFIED (planned, see the inventory document).
 //   - TypeScript: the compiler is bundled into the offscreen document in every build, with or without the Python engine.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -92,6 +92,14 @@ const NPM_COMPONENTS: readonly Component[] = [
     source: "https://github.com/defunctzombie/node-process",
     role: `${ENGINE_ROLE}: process shim (rspack alias and ProvidePlugin)`,
     texts: ["npm-process-0.11.10.txt"],
+  },
+  {
+    name: "@rspack/core",
+    version: "2.2.2",
+    licence: "MIT",
+    source: "https://github.com/web-infra-dev/rspack",
+    role: `${ENGINE_ROLE}: bundler runtime code emitted into the bundle (a build tool, listed for the code it leaves in the output)`,
+    texts: ["npm-rspack-core-2.2.2.txt"],
   },
   {
     name: "vscode-jsonrpc",
@@ -195,15 +203,16 @@ export function renderNotices(pins: Pins, read: (file: string) => string): strin
     "Codebax in Browser is licensed under the Apache License 2.0 (LICENSE in the source repository,",
     "https://github.com/Lightning-Dust-Mite/codebax-in-browser).",
     "",
-    "This extension contains or ships the third-party software listed below. The licence text of each component is",
-    "reproduced unmodified after the list.",
+    "This extension contains or ships the third-party software listed below. The licence text of each component follows",
+    "the list.",
     "",
     "The Python components (Pyright, typeshed and the npm packages marked Python engine) are present only in builds that",
     "contain pyright/codebaxEngine.js and pyright/typeshed-stdlib.js; this notice file is the same in every build. The",
     "TypeScript compiler is present in every build.",
     "",
-    "The npm packages are the ones the Python engine bundle statically reaches in the pinned Pyright build, an upper bound",
-    "of what the bundler includes. This is a notice, not legal advice.",
+    "The npm packages are the ones the Python engine bundle statically reaches in the pinned Pyright build (an upper bound",
+    "of the npm code it contains) plus the bundler runtime. Licence texts are reproduced as published, with line endings",
+    "normalised to LF. This is a notice, not legal advice.",
     "",
     "Components",
     "",
