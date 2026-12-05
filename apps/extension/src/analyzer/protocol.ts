@@ -95,7 +95,7 @@ function plainObject(x: unknown, keys: readonly string[]): Record<string, unknow
 
 const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
 const isCount = (x: unknown): x is number =>
-  Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
+  Number.isSafeInteger(x) && !Object.is(x, -0) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
 const utf8 = new TextEncoder();
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
