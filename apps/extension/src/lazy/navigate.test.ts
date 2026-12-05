@@ -401,6 +401,8 @@ describe("mint via a usages row", () => {
     ).toBeNull();
     w.hint = null;
     expect(mint(input({ event: plain(), via: "row" }), mintDeps(w))).toBeNull();
+  });
+});
 
 describe("commit refuses a URL the load would resolve elsewhere", () => {
   it("a literal percent in the target path becomes %25 in the URL and is refused at commit (sink not called)", () => {
