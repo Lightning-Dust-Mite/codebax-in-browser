@@ -130,6 +130,32 @@ describe("viewOf row and carry validation, bounds, display", () => {
     expect(displayPath(tag.repeat(201))).toBe(`${"\\u{e0041}".repeat(99)}\u2026${"\\u{e0041}".repeat(100)}`);
   });
 
+  it("escapes lone surrogates, keeps valid pairs, and keeps a literal replacement character distinct", () => {
+    const pair = "\u{1F600}";
+    expect([displayPath("\ud800"), displayPath("\udfff"), displayPath("a\udc00b")]).toEqual([
+      "\\ud800",
+      "\\udfff",
+      "a\\udc00b",
+    ]);
+    expect(displayPath(`\ud83d${pair}`)).toBe(`\\ud83d${pair}`);
+    expect(displayPath(`${pair}\ud83d`)).toBe(`${pair}\\ud83d`);
+    expect(displayPath(`\ude00${pair}`)).toBe(`\\ude00${pair}`);
+    expect(displayPath(`${pair}\ude00`)).toBe(`${pair}\\ude00`);
+    expect(displayPath("\ud83d\ud83d\ude00")).toBe(`\\ud83d${pair}`);
+    expect(displayPath("\ud83dx")).toBe("\\ud83dx");
+    const all = ["\ud800", "\\ud800", "\ufffd", "\\ufffd"].map(displayPath);
+    expect([all, new Set(all).size]).toEqual([["\\ud800", "\\\\ud800", "\\ufffd", "\\\\ufffd"], 4]);
+  });
+
+  it("escapes a lone surrogate at the truncation boundary without splitting it", () => {
+    const x = (n: number) => "x".repeat(n);
+    expect(displayPath(`${x(98)}\ud800${x(200)}`)).toBe(`${x(98)}\\ud800\u2026${x(100)}`);
+    expect(displayPath(`${x(99)}\ud800${x(200)}`)).toBe(`${x(99)}\u2026${x(100)}`);
+    expect(displayPath(`${x(200)}\udc00${x(99)}`)).toBe(`${x(99)}\u2026\\udc00${x(99)}`);
+    expect(displayPath(`${x(200)}\udc00${x(100)}`)).toBe(`${x(99)}\u2026${x(100)}`);
+    expect(displayPath(`${x(98)}\u{1F600}\ud800${x(200)}`)).toBe(`${x(98)}\u{1F600}\u2026${x(100)}`);
+  });
+
   it("pages link only within one completeness class", () => {
     const p0 = viewOf(U("partial", 45, 0, rows(20)));
     const asUsages = viewOf(U("usages", 45, 1, rows(20, 21)), { carry: p0.carry });
