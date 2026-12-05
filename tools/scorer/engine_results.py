@@ -23,7 +23,9 @@ from lsp_eval import from_u16, u16
 from score import SPLITS, resolve
 
 FAKE_PREFIX = "FAKE:"
-EXTERNAL_PREFIX = "EXTERNAL:"  # a location outside the scored tree (typeshed, libraries): scores as wrong, never aborts the run
+# A location outside the scored root (typeshed, libraries) scores as wrong instead of aborting the run. This covers out-of-root paths
+# only: a missing in-root file or an out-of-range line fails loudly by design.
+EXTERNAL_PREFIX = "EXTERNAL:"
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,9 @@ class ScriptedEngine:
 
 def report_run_evidence_id(engine: Engine, run_evidence_id: str | None) -> str | None:
     """The `run_evidence_id` to pass to `report.build_report`: refused for a fake engine, so its report stays NOT_VERIFIED."""
-    if engine.is_fake and run_evidence_id:
+    declared = getattr(engine, "is_fake", None)
+    if not isinstance(declared, bool):
+        raise ValueError(f"{engine.engine_id}: is_fake must be a bool, got {declared!r}")
+    if (declared or engine.engine_id.startswith(FAKE_PREFIX)) and run_evidence_id:
         raise ValueError(f"{engine.engine_id}: a fake engine run is not accuracy evidence and cannot carry a run_evidence_id")
     return run_evidence_id or None
