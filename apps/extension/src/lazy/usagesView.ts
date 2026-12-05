@@ -20,7 +20,8 @@
 //
 // Displayed paths (heading, group `label`, row `text`, declaration) are built from DISPLAY UNITS, one per code point: a backslash is
 // shown as `\\` (so literal text that looks like an escape differs from a real character), and control, bidi, invisible/format and
-// space-like characters other than U+0020 (see `isHidden`) as `\uXXXX` or `\u{XXXXX}`. Space-like characters are escaped too, because
+// space-like characters other than U+0020 (see `isHidden`, which includes lone surrogates and U+FFFD itself, so a literal replacement
+// character differs from an escaped lone surrogate) as `\uXXXX` or `\u{XXXXX}`. Space-like characters are escaped too, because
 // a no-break space is indistinguishable from a space on screen. A path of at most DISPLAY_PATH units is shown whole; a longer one keeps
 // its first 99 units, an ellipsis and its last 100 units, so a cut never splits a surrogate pair or an escape. The ORIGINAL path is
 // still held in `GroupView.path`, `RowView.row` and `Carry.rows`; callers must show `label` and `text`, never those fields.
@@ -132,8 +133,12 @@ const isHidden = (c: number) =>
   c <= 0x1f ||
   (c >= 0x7f && c <= 0xa0) ||
   c === 0xad ||
+  c === 0x34f ||
   c === 0x61c ||
+  c === 0x115f ||
+  c === 0x1160 ||
   c === 0x1680 ||
+  (c >= 0x180b && c <= 0x180e) ||
   (c >= 0x2000 && c <= 0x200f) ||
   c === 0x2028 ||
   c === 0x2029 ||
@@ -142,9 +147,13 @@ const isHidden = (c: number) =>
   (c >= 0x2060 && c <= 0x206f) ||
   c === 0x3000 ||
   c === 0x3164 ||
+  (c >= 0xd800 && c <= 0xdfff) ||
   (c >= 0xfe00 && c <= 0xfe0f) ||
   c === 0xfeff ||
-  (c >= 0xe0000 && c <= 0xe007f);
+  c === 0xffa0 ||
+  c === 0xfffd ||
+  (c >= 0xe0000 && c <= 0xe007f) ||
+  (c >= 0xe0100 && c <= 0xe01ef);
 
 function unitOf(ch: string): string {
   const c = ch.codePointAt(0) ?? 0;
