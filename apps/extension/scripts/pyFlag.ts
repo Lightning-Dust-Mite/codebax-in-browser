@@ -52,7 +52,6 @@ export function pyFlagProblems(flag: PyFlagObservation, included: boolean): stri
   if (flag.enabled === undefined) return [...errors, "py flag: the build's flag report is missing or malformed"];
   if (flag.enabled && !included)
     errors.push("py flag: Python routing is ON but the engine is not INCLUDED in the build");
-  if (!flag.enabled && included)
-    errors.push("py flag: the engine is INCLUDED but Python routing is OFF in the build");
+  if (!flag.enabled && included) errors.push("py flag: the engine is INCLUDED but Python routing is OFF in the build");
   return errors;
 }

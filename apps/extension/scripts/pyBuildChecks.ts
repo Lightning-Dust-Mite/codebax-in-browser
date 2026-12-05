@@ -7,9 +7,10 @@ import { type PyFlagObservation, pyFlagProblems } from "./pyFlag.ts";
 
 /**
  * `verify` judges the engine and typeshed files of the build against the lock (verifyPyEngine on the built `pyright/` directory); it
- * is only called when both files are present. `require` makes an absent engine an error (CODEBAX_REQUIRE_PY_ENGINE=1).
+ * is only called when both files are present. `require` makes an absent engine an error (CODEBAX_REQUIRE_PY_ENGINE=1). `flag`, when
+ * given, is the observed build-derived routing flag (scripts/pyFlag.ts): it must be on iff the engine state is INCLUDED.
  */
-export type PyBuildOptions = { verify?: () => PyEngineVerdict; require?: boolean };
+export type PyBuildOptions = { verify?: () => PyEngineVerdict; require?: boolean; flag?: PyFlagObservation };
 
 export function pyBuildProblems(
   files: readonly string[],
