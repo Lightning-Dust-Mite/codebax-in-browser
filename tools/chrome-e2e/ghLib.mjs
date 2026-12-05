@@ -1,0 +1,257 @@
+// Pure helpers of the github.com fixture phase (CIB-38): the blob-page fixture builder, the request matchers, the observation-channel
+// verdicts and the network allowance. No I/O here, so node:test covers them without a browser (ghLib.test.mjs).
+
+/**
+ * A GitHub-like Content-Security-Policy for the fixture document. DATED APPROXIMATION written from memory of github.com's header
+ * (2026-12), NOT a capture of the live policy: the live header drifts and is NOT_VERIFIED here. What matters for the extension is its
+ * shape: default-src 'none', script-src limited to GitHub's asset host (so no inline script runs in the page), frame-ancestors 'none'.
+ */
+export const GITHUB_CSP = [
+  "default-src 'none'",
+  "base-uri 'self'",
+  "child-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/",
+  "connect-src 'self' uploads.github.com www.githubstatus.com collector.github.com api.github.com github.githubassets.com objects-origin.githubusercontent.com",
+  "font-src github.githubassets.com",
+  "form-action 'self' github.com gist.github.com",
+  "frame-ancestors 'none'",
+  "frame-src viewscreen.githubusercontent.com notebooks.githubusercontent.com",
+  "img-src 'self' data: blob: github.githubassets.com media.githubusercontent.com avatars.githubusercontent.com",
+  "manifest-src 'self'",
+  "media-src github.com user-images.githubusercontent.com",
+  "script-src github.githubassets.com",
+  "style-src 'unsafe-inline' github.githubassets.com",
+  "worker-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/",
+].join("; ");
+
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+/** JSON for an inline <script type="application/json">: `<` and the line separators cannot end the element or the text. */
+export const jsonForScript = (v) =>
+  JSON.stringify(v)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+
+/** https://github.com/<owner>/<repo>/blob/<sha>/<path>, every path segment encoded. */
+export function blobUrl({ owner, repo, sha, path }) {
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("sha must be 40 lower-case hex characters");
+  return `https://github.com/${owner}/${repo}/blob/${sha}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** The text of the lines of a source file as GitHub renders them: one entry per line, the final newline does not start a line. */
+export function sourceLines(source) {
+  const lines = source.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+function lineHtml(text, n) {
+  const at = text.indexOf("//");
+  const inner =
+    at < 0
+      ? escapeHtml(text)
+      : `${escapeHtml(text.slice(0, at))}<span class="pl-c">${escapeHtml(text.slice(at))}</span>`;
+  return (
+    `<div class="react-code-line-container" data-key="${n - 1}"><div class="react-line-number" data-line-number="${n}">${n}</div>` +
+    `<div class="react-code-line-contents"><div class="react-file-line html-div" data-testid="code-cell" data-line-number="${n}" id="LC${n}" data-code-text="${escapeHtml(text)}">${inner}</div></div></div>`
+  );
+}
+
+/**
+ * The fixture blob page: the DOM shape src/githubDom.ts and src/lazy/domHit.ts expect (cursor textarea, .react-code-lines, one
+ * .react-file-line[data-line-number] per line whose data-code-text equals its text) and the embedded-data script src/lazy/pageHint.ts
+ * reads (codeViewLayoutRoute.refInfo.currentOid === name === the URL's sha, path === the URL's file path). It carries NO script
+ * that executes (the policy forbids inline script) and no sub-resource, so the page makes no request of its own.
+ * Layout is fixed (header 40 px, lines 20 px) so a harness can aim a pointer without guessing.
+ */
+export function buildBlobPage({ owner, repo, sha, path, source }) {
+  const url = blobUrl({ owner, repo, sha, path });
+  const lines = sourceLines(source);
+  const embedded = {
+    payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name: sha, refType: "tree" } } },
+  };
+  const html =
+    `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
+    `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
+    `.react-code-line-container{height:20px;white-space:pre}.react-line-number,.react-code-line-contents{display:inline-block;vertical-align:top}` +
+    `.react-line-number{width:60px;text-align:right;padding-right:8px}.react-file-line{height:20px}` +
+    `#read-only-cursor-text-area{position:absolute;left:-9999px;top:0;width:1px;height:1px}</style></head>\n<body>\n` +
+    `<header id="repos-header"><a id="header-link" href="/${owner}/${repo}">${escapeHtml(`${owner}/${repo}`)}</a></header>\n` +
+    `<script type="application/json" data-target="react-app.embeddedData">${jsonForScript(embedded)}</script>\n` +
+    `<textarea id="read-only-cursor-text-area" aria-label="file content" readonly></textarea>\n` +
+    `<div class="react-code-lines">\n${lines.map((t, i) => lineHtml(t, i + 1)).join("\n")}\n</div>\n</body>\n</html>\n`;
+  const headers = [
+    { name: "content-type", value: "text/html; charset=utf-8" },
+    { name: "content-security-policy", value: GITHUB_CSP },
+    { name: "x-frame-options", value: "deny" },
+    { name: "cache-control", value: "no-store" },
+  ];
+  return { url, html, headers, lineCount: lines.length, lines };
+}
+
+/** What the harness does with a request the fixture page makes: the one blob URL gets the page, anything else on github.com a 404. */
+export function classifyGithubRequest(url, pageUrl) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "unparseable";
+  }
+  if (u.protocol !== "https:" || u.hostname !== "github.com") return "not-github";
+  return u.href === new URL(pageUrl).href ? "page" : "not-in-fixture";
+}
+
+/**
+ * Is this the lazy chunk? Matches on the PATH SUFFIX of a chrome-extension: URL, never on the host: with use_dynamic_url the host is a
+ * per-session id that is not the extension id. A query or fragment is ignored.
+ */
+export function isLazyUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "chrome-extension:" && u.pathname.endsWith("/lazy.js");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Observations of the lazy chunk, each { channel, stage }, stage "pre" (before the trusted intent) or "post". Returns per-channel counts.
+ * Channels: network (Network.requestWillBeSent), script (Debugger.scriptParsed), response/failure may be added by the caller.
+ */
+export function lazyCounts(observations) {
+  const out = {};
+  for (const o of observations) {
+    out[o.channel] ??= { pre: 0, post: 0, total: 0 };
+    out[o.channel][o.stage] += 1;
+    out[o.channel].total += 1;
+  }
+  return out;
+}
+
+/**
+ * Delivery: at least one channel saw the chunk and EVERY channel that saw it saw it exactly once (a second intent, a second load or a
+ * duplicate import() would show as 2). `provenChannels` are the channels that saw it at all: only they can back a dormancy claim.
+ */
+export function evaluateDelivery(observations) {
+  const counts = lazyCounts(observations);
+  const provenChannels = Object.keys(counts).filter((c) => counts[c].post >= 1);
+  const ok = provenChannels.length >= 1 && Object.values(counts).every((c) => c.total === 1);
+  return { ok, counts, provenChannels };
+}
+
+/**
+ * Dormancy: no request or script for the chunk BEFORE the intent, on any channel. An absence is only evidence on a channel that is
+ * shown to see the chunk, so the verdict is PASS only when some channel saw it after the intent and none saw it before. When no channel
+ * did, the result is NOT_VERIFIED (the observers may simply be blind), never PASS.
+ */
+export function evaluateDormancy(observations) {
+  const counts = lazyCounts(observations);
+  const early = Object.entries(counts).filter(([, c]) => c.pre > 0);
+  const proven = Object.keys(counts).filter((c) => counts[c].post >= 1);
+  if (early.length > 0)
+    return { status: "FAIL", reason: "the chunk was seen before any trusted intent", counts, provenChannels: proven };
+  if (proven.length === 0)
+    return {
+      status: "NOT_VERIFIED",
+      reason: "no observation channel is proven to see lazy.js (it was not seen after the intent either)",
+      counts,
+      provenChannels: proven,
+    };
+  return {
+    status: "PASS",
+    reason: "zero before the intent on channels that saw it after",
+    counts,
+    provenChannels: proven,
+  };
+}
+
+/**
+ * The isolated-world context of THIS extension's content script among the Runtime.executionContextCreated contexts. An isolated world's
+ * `name` is the extension's name; its origin may be the page's or the extension's, so either is accepted. The page's own main world
+ * (auxData.isDefault true) never qualifies.
+ */
+export function pickIsolatedContext(contexts, { extensionId, extensionName }) {
+  return (
+    contexts.find(
+      (c) =>
+        c.auxData?.type === "isolated" &&
+        c.auxData?.isDefault !== true &&
+        (c.name === extensionName || String(c.origin ?? "").startsWith(`chrome-extension://${extensionId}`)),
+    ) ?? null
+  );
+}
+
+/** Names present in `after` but not in `before`, sorted. */
+export const addedNames = (before, after) => {
+  const had = new Set(before);
+  return after.filter((n) => !had.has(n)).sort();
+};
+
+/** Centre of a { left, top, width, height } rectangle in viewport CSS pixels, rounded. */
+export const centreOf = (r) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+
+/** Does a recorded CSP violation (any channel's raw shape) concern the lazy chunk? */
+export function violationNamesLazy(v) {
+  try {
+    return /lazy\.js/.test(JSON.stringify(v.detail ?? v));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The network verdict of an entry of THIS phase, or null when the phase has no special allowance for it:
+ *  - a github.com request the harness itself answered through Fetch.fulfillRequest (its requestId is in `handledIds`): no real network;
+ *  - the lazy chunk on the dynamic-URL host the isolated world reported for this extension (`lazyHost`), exactly path /lazy.js.
+ * Anything else, including a github.com request the harness did NOT answer, gets no allowance and so fails the run's network verdict.
+ */
+export function allowedCategory(entry, { handledIds, lazyHost }) {
+  let u;
+  try {
+    u = new URL(entry.url);
+  } catch {
+    return null;
+  }
+  if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
+    return "github-fixture-fulfilled-by-harness";
+  if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")
+    return "extension-dynamic-url-lazy-chunk";
+  return null;
+}
+
+/** Network entries naming github.com that the harness did not answer. Must be empty: it is what "no real network" means here. */
+export const unhandledGithubRequests = (network, handledIds) =>
+  network.filter((n) => {
+    try {
+      return new URL(n.url).hostname === "github.com" && !handledIds.has(n.requestId);
+    } catch {
+      return false;
+    }
+  });
+
+/**
+ * The steps of the phase as the evidence reports them. Steps that need the controllers the merged main does not wire yet
+ * (entrypoints/lazy.ts discards bootChunk()'s result; the shard request is contained in src/lazy/boot.ts) are NOT_VERIFIED with the
+ * reason; a later PR flips a status here and adds its assertion in ghPhase.mjs without restructuring the phase.
+ */
+export const DEFERRED_STEPS = [
+  {
+    id: "click-navigates-to-exact-commit-url",
+    reason:
+      "entrypoints/lazy.ts discards the chunk result and boot.ts contains the shard request: a definition click cannot navigate yet",
+  },
+  { id: "alt-click-opens-usages", reason: "the advanced controller is unwired (nothing imports src/lazy/handle.ts)" },
+  { id: "advanced-chunk-not-loaded-until-needed", reason: "no advanced chunk exists in the build yet" },
+  {
+    id: "shard-request-reaches-service-worker",
+    reason: "boot.ts's runtime port rejects every send (TEMPORARY CONTAINMENT, CIB-27)",
+  },
+  {
+    id: "soft-navigation-rearms-intent",
+    reason: "needs the Navigation API on a live GitHub page; the fixture is a single document",
+  },
+  {
+    id: "live-github-dom-and-csp",
+    reason: "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
+  },
+];
