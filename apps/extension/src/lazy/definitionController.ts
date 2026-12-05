@@ -9,7 +9,8 @@
 // - The reply's {sha, path} identity is the binding. It is strictly validated and compared with the page identity read NOW, before
 //   anything is decided. The click-time hint is never used as the binding.
 // - Cross-file navigation exists only as mint -> commit (one commit path), and the single navigation sink is injected.
-// - No timers, no retries: one lookup per accepted click; a click while one is pending is ignored; destroy drops late results.
+// - No timers, no retries: one lookup per accepted click; a click while one is pending is ignored (a lookup that never settles keeps
+//   later clicks swallowed until destroy: there is no timer to bound it); destroy drops late results.
 // - If the injected sink throws, commit answers false although the sink may already have started something: reported as
 //   "uncertain", never as a clean failure.
 
@@ -249,9 +250,13 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       // a failing preventDefault must not stop the (already trusted) gesture from being handled
     }
     if (pending) return "busy";
-    if (deps.readHint() === null) {
-      stale(); // soft navigation left no hint: nothing is sent, the user can refresh
-      return "needs-reload";
+    try {
+      if (deps.readHint() === null) {
+        stale(); // soft navigation left no hint: nothing is sent, the user can refresh
+        return "needs-reload";
+      }
+    } catch {
+      return unavailable();
     }
     pending = true;
     const mine = ++epoch;
@@ -266,7 +271,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     if (destroyed || mine !== epoch) return "dropped";
     pending = false;
     const token = out?.kind === "answer" ? out.token : null;
-    return decide(out, snap, token?.line ?? 0, token?.start ?? 0);
+    try {
+      return decide(out, snap, token?.line ?? 0, token?.start ?? 0);
+    } catch {
+      return unavailable(); // an injected dependency threw: fail closed, never reject the listener
+    }
   }
 
   return {
