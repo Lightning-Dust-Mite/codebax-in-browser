@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIXTURE PREVIEW - Codebax lazy UI</title>
+<style>
+body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#1f2328;background:#fff}
+.top-banner,.card-banner{background:#b42318;color:#fff;font-weight:700;padding:8px 12px;letter-spacing:.02em}
+.top-banner{position:sticky;top:0;z-index:10;text-align:center;border-bottom:3px solid #7a1710}
+.card-banner{font-size:13px}
+main{max-width:860px;margin:0 auto;padding:16px}
+.card{border:2px solid #b42318;border-radius:6px;margin:0 0 20px;overflow:hidden;background:#fff}
+.card>*:not(.card-banner){margin-left:12px;margin-right:12px}
+h1{font-size:20px}h2{font-size:17px;margin-top:12px;margin-bottom:4px}
+.intro{margin-top:0;color:#57606a}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 12px}
+.chips button,.trigger,.card>div>button{font:inherit;padding:6px 10px;border:1px solid #8c959f;border-radius:4px;background:#f6f8fa;cursor:pointer}
+.chips button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}
+.mount{border:1px dashed #8c959f;margin:8px 0;padding:4px;min-height:48px}
+.log{background:#f6f8fa;border:1px solid #d0d7de;padding:8px;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;margin-bottom:12px}
+.notes li{margin:4px 0}
+noscript{display:block;padding:12px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="top-banner" role="note">FIXTURE PREVIEW — mock data, not a working extension, not real-browser verification</div>
+<main>
+<h1>Codebax lazy UI: fixture preview</h1>
+<ul class="notes">
+<li>These are the real, currently unwired lazy UI modules rendered against prebuilt fixtures.</li>
+<li>No extension, no chrome.* APIs, no network, no GitHub page. Clicking a row does not navigate anywhere.</li>
+<li>This page does not show that anything works in a real browser or on a real GitHub page.</li>
+</ul>
+<noscript>FIXTURE PREVIEW — JavaScript is required to render the fixtures. Nothing is shown without it.</noscript>
+<div id="app"></div>
+</main>
+<script>/*__PREVIEW_SCRIPT__*/</script>
+</body>
+</html>
