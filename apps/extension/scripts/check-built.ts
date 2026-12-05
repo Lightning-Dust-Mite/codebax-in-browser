@@ -19,6 +19,7 @@ import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLi
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
 import { PY_FLAG_DEFINE, PY_FLAG_REPORT_FILE, parsePyFlagReport } from "./pyFlag.ts";
+import { type NoticesLockHolder, noticesProblems } from "./thirdPartyNotices.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -131,6 +132,14 @@ offscreenErrors.push(
     },
   ),
 );
+// CIB-77: THIRD-PARTY-NOTICES.txt (Pyright, typeshed, TypeScript and the bundled npm packages) must be in every build with the sha256 and
+// size the lock pins, and the committed licence texts it is rendered from must equal their locked hashes (scripts/thirdPartyNotices.ts).
+const notices = noticesProblems(
+  outDir,
+  JSON.parse(fs.readFileSync(path.join(pkgRoot, "py-engine.lock.json"), "utf8")) as NoticesLockHolder,
+);
+for (const l of notices.lines) console.log(l);
+offscreenErrors.push(...notices.problems);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 

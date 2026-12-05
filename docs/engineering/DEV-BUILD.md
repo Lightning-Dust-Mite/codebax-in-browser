@@ -1,0 +1,110 @@
+# Developer-preview build guide (CIB-77)
+
+Status: developer preview, NOT for end users. This page says what a developer can obtain and load today, what that build does, and what it does not. It
+adds no result: every figure and claim below cites an existing document, and anything without a source is `NOT_VERIFIED`. `READY_FOR_RELEASE` stays
+false ([FOUNDER-DECISIONS-2026-12-04.md](../discovery/FOUNDER-DECISIONS-2026-12-04.md), P4-2).
+
+A developer preview is allowed before Gate B with no release claim and no IDE-grade accuracy claim (P4-2). The engine and bundled-dependency licence
+audit is required before ANY external distribution; until then use is controlled development and verification only. Do not publish, attach to a release
+or hand these builds to users.
+
+## 1. The four artifact classes
+
+Classes named by founder decision P4-2 ([FOUNDER-DECISIONS-2026-12-04.md](../discovery/FOUNDER-DECISIONS-2026-12-04.md)). Only the first has a downloadable artifact today.
+
+| Class | What it is | Obtainable today | Basis |
+|---|---|---|---|
+| TS-only | the extension built without a Python engine; the Python routing switch is off | YES: the `chrome-e2e` hosted artifact (section 2) | `chrome-e2e.yml` builds without the engine and zips that build ([HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md)); P4 status table in FOUNDER-DECISIONS-2026-12-04.md ("`chrome-e2e.yml` zips the TS-only build") |
+| Python-capable development | a build that contains the validated Python engine, with Python routing on | NO. A downloadable zip is pending PR #233 (open; the workflow edit needs its own authorization) and its hosted verification. `NOT_RUN` | P4-2: "Developer ZIP"; PR #233 is open, not merged |
+| E2E verification | the build the hosted harness loads, plus its evidence (`report.json`, `provenance.json`, `extension-files.sha256`) | YES, as the same `chrome-e2e` artifact; the Python variant is built inside job `chrome-e2e-python` and is not published as a download | HOSTED-CHROME-E2E.md, "Python worker verification" and "Provenance" |
+| Release-ready | a candidate that passed the release criteria | NO. Does not exist. `READY_FOR_RELEASE` is false | P4-2 |
+
+A Python-capable build also requires an engine that exists only as a CI-built, hash-locked artifact (`apps/extension/py-engine.lock.json`); the hosted job
+refuses to build it unless the engine bytes equal the lock ([HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md), "Python worker verification").
+
+## 2. Obtain the existing TS-only zip from hosted CI
+
+The workflow `chrome-e2e` ([chrome-e2e.yml](../../.github/workflows/chrome-e2e.yml)) packages the exact build it tested and uploads it as part of the
+evidence artifact.
+
+- Artifact name: `chrome-e2e-<head sha>` (the pull request head SHA, else the run SHA). Retention: 7 days, so an old run has no artifact.
+- Runs on a pull request touching `tools/chrome-e2e/**`, `apps/extension/**`, the lockfile, `package.json` or the workflow itself, and on manual
+  `workflow_dispatch` (input `base_ref`). A commit that matches none of these may have no run. Which commits have a live artifact is checked per run.
+- Contents relevant here: `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-mv3.zip.sha256`; `provenance.json` also records the zip sha256
+  (`extensionZipSha256`), the PR head and base SHAs and the run id.
+
+```
+gh run list --repo Lightning-Dust-Mite/codebax-in-browser --workflow chrome-e2e --limit 10
+gh run download <run-id> --repo Lightning-Dust-Mite/codebax-in-browser -n chrome-e2e-<head sha> -D <new empty dir>
+cd <that dir> && sha256sum -c codebax-extension-chrome-mv3.zip.sha256
+```
+
+Verify the sha256 before loading, and compare it with `extensionZipSha256` in `provenance.json`. A matching sha256 shows the file is the one that run
+packaged. It is not a signature, and the zip is not reproducible-build evidence (NOT_VERIFIED). Treat a downloaded archive as untrusted data: extract it
+into its own new, empty directory.
+
+## 3. Load it unpacked in Chromium
+
+1. Unzip `codebax-extension-chrome-mv3.zip` into a new, empty directory. The zip is packaged from the build the harness loads with `--load-extension`
+   (the local build output directory is `apps/extension/.output/chrome-mv3/`); check that `manifest.json` is at the top of the extracted directory.
+2. Open `chrome://extensions`, enable Developer mode, choose Load unpacked, select that directory.
+3. Use a throwaway profile. Nothing here has been run against a signed-in browsing profile.
+
+Only the hosted harness's pinned Chrome for Testing run (headed, under Xvfb, Linux) is verified. A manual load in your own Chrome or Chromium, on any OS,
+is NOT_VERIFIED, and so are Mac behaviour and any real-device performance ([HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md), "Design limits").
+
+## 4. What works today
+
+All of this is observed behaviour of one pinned Chrome in hosted runs, on fixtures, per [HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md). None of it is
+verified on live github.com.
+
+- The extension loads in real Chrome; the service worker and the offscreen document are created and closed by the production lifecycle.
+- The real TypeScript compiler analyses a fixture through the production messaging path; shards are stored in IndexedDB and decode to the literal
+  definition and reference positions expected by the harness.
+- No CSP violation and no prohibited network request on any observed target, other than the harness's own negative controls (with the coverage stated
+  in that document's "CSP coverage, stated precisely").
+- Delivery on a fixture page (github.com fixture phase): no `lazy.js` request before a trusted user intent, then `lazy.js` delivered exactly once after
+  it, running in the bootstrap's isolated world (the last item is NOT_VERIFIED when the debugger channel does not report it).
+- Python, in the hosted `chrome-e2e-python` job only: the offscreen document constructs one `pyWorker.js` worker, which analyses a three-file fixture.
+  Cancel is acknowledged and the worker terminated. This calls the production analysis step directly; it does not go through click or routing, and
+  nothing in the shipped TS-only extension enables Python.
+
+## 5. What does NOT work, or is not verified
+
+| Item | State | Source |
+|---|---|---|
+| Click path (modifier-click to Go to Definition) | NOT wired. Go to Definition is refused, not answered wrongly. The gate patch that allows the lazy chunk to message the service worker and navigate is not authorized | ADR-0009 "Protected-operation context"; FOUNDER-DECISIONS-2026-12-04.md P4-1 |
+| Usages panel (Alt-click), progress and cancel UI | NOT_VERIFIED; no verification exists, and the click path they depend on is not wired | HOSTED-CHROME-E2E.md, github fixture phase "does NOT verify" list |
+| Python routing | build-derived (`PYTHON_ANALYSIS_ENABLED` is on only in a build that names an engine) and OFF in engine-less builds, including the TS-only zip | HOSTED-CHROME-E2E.md; P4-2 (PR #229) |
+| Python-capable zip | pending PR #233 and its hosted verification | section 1 |
+| Accuracy (definitions, references, either language) | NOT_VERIFIED. Gate B is `NOT_RUN`. The fake-engine routing tests are routing evidence, not Pyright accuracy evidence | P4-2 |
+| Release, IDE-grade navigation | no claim is made. `READY_FOR_RELEASE` is false | P4-2 |
+| External targets (stdlib, site-packages, typeshed, `node_modules`, `lib.d.ts`) | shown as external or unresolved; never mapped to an invented repository location. Navigating into external libraries is a future enhancement, not MVP 1.0 | FOUNDER-DECISIONS-2026-12-04.md third packet; ADR-0004 "Note 2026-12-06" |
+| Live github.com DOM and CSP, soft navigation, real network | NOT_VERIFIED | HOSTED-CHROME-E2E.md |
+| 30 MiB memory budget, Mac and device performance, mobile | NOT_VERIFIED; a hosted Linux runner is not evidence for them | HOSTED-CHROME-E2E.md, "Design limits" |
+| Licence compliance for external distribution | audit NOT_RUN; inventory and attribution work exist ([PY-ENGINE-LICENCE-INVENTORY.md](PY-ENGINE-LICENCE-INVENTORY.md), [DEPENDENCY-LICENSES.md](../DEPENDENCY-LICENSES.md)), described there as not legal clearance | DEPENDENCY-LICENSES.md; P4-2 |
+
+## 6. Size reporting (founder decision P4-4, ADR-0009)
+
+Required for every developer preview: report these separately, with tool, command, revision and environment, and never add them into one number. Install
+size is not dormant cost and not first-use cost ([ADR-0009](../discovery/adr/0009-true-lazy-delivery.md), "Package-size reporting requirement"). No new
+numeric budget is set by P4-4. Figures below are only those already recorded in the repository. Everything else is `NOT_VERIFIED` and not estimated.
+
+| Item | Value | Source and limits |
+|---|---|---|
+| Bootstrap (`content.js`) gzip | 2151 to 2173 B. Gate: at most 5 KiB gzip | FOUNDER-DECISIONS-2026-12-04.md P4-1 (hosted CI, composed with inert stubs); ADR-0009 |
+| Lazy chunk (`lazy.js`) gzip | `main` 9760 B raw / 4060 B gz. Enforced gate today: 4096 B. Option A composed single chunk 15369 B gz / 44120 B raw is a MEASURED candidate, not shipped; the 17920 B bound is a candidate, not applied | P4-1, ADR-0009. Measured with inert stubs, so it under-states the product; real-build re-derivation is pending |
+| Python engine | `codebaxEngine.js` 3,278,197 B raw (sha256 `d5e0bda2...c318`, the current lock); its gz size and the combined raw/gz totals are NOT_VERIFIED (the 741,874 B gz figure belongs to the superseded `fc947cc9...` engine). `typeshed-stdlib.js` 3,016,626 B raw / 475,838 B gz (unchanged) | `apps/extension/py-engine.lock.json`; [BUILD-OVERLAY-1.1.415.md](../discovery/py-engine/BUILD-OVERLAY-1.1.415.md) (CIB-75 addendum, line 143). Files from the overlay build; file sizes on disk, not the in-extension footprint. The TS-only zip does not contain them |
+| TypeScript engine | NOT_VERIFIED. No size is recorded in the documents read for this page | none |
+| Typeshed and analyzer data | the stdlib stubs file above (475,838 B gz). Any other analyzer data: NOT_VERIFIED | BUILD-OVERLAY-1.1.415.md |
+| Compressed zip | NOT_VERIFIED. The hosted run produces the file; no size is recorded in a repository document. Read it from the downloaded artifact and report it with its run id | `chrome-e2e.yml` |
+| Unpacked size | NOT_VERIFIED. Measure the extracted directory and report tool and command | none |
+| Runtime memory and loading costs | NOT_VERIFIED as product numbers. Hosted heap figures in `python-evidence.json` and the report are informational; the first-use latency, parse, heap and isolated-world handshake of the lazy chunk have no real-browser measurement | HOSTED-CHROME-E2E.md; ADR-0009 NOT_VERIFIED list |
+
+When you publish numbers for a preview, add the missing rows from your own measured artifact and name the run id, as ADR-0009 requires; do not copy the
+candidates above as results.
+
+## 7. Related
+
+[HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md) (what the harness proves and does not), [PYRIGHT-OVERLAY-CI.md](PYRIGHT-OVERLAY-CI.md) (the engine build),
+[QUALITY-GATES.md](QUALITY-GATES.md), [WORKLOAD-CLASSIFICATION.md](WORKLOAD-CLASSIFICATION.md) (local resource rules), ADR-0009 and ADR-0010.

@@ -25,6 +25,30 @@
       "bytes": 3016626
     }
   },
+  "notices": {
+    "file": "THIRD-PARTY-NOTICES.txt",
+    "sha256": "616385f92665d773bdd0d20bb23a46d8f9281dcf77a923eeb511c6f2e5f4ec59",
+    "bytes": 80437,
+    "typeshedCommit": "0abbaf725bf8439af222272e14326037fa5d4b2b",
+    "sources": {
+      "npm-base64-js-1.5.1.txt": "5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1",
+      "npm-buffer-6.0.3.txt": "06bafa45fdad2579ba0e43b0c9b2c6290287c99c4203c300254a462b38a307f6",
+      "npm-ieee754-1.2.1.txt": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1",
+      "npm-path-browserify-1.0.1.txt": "a22b9d5763f574e5db347c30acc0b33eaf4846767c03d2e27d012e864e79a824",
+      "npm-process-0.11.10.txt": "59a400d04c5078579acc27ddd6452c1bdf763f9506e01364700935fbb1a7c91b",
+      "npm-rspack-core-2.2.2.txt": "88c06c0520fdf984863003deacda364d1a7425e72097105176482d680531c92a",
+      "npm-vscode-jsonrpc-9.0.1.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
+      "npm-vscode-languageserver-10.1.0.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
+      "npm-vscode-languageserver-protocol-3.18.2.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
+      "npm-vscode-languageserver-textdocument-1.0.13.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
+      "npm-vscode-languageserver-types-3.18.0.txt": "ec9ee83580841e8eb687aca9867f221503809ba6426c7f876ede17d91b9fcfd0",
+      "npm-vscode-uri-3.1.0.txt": "c669138cb1eb01fbb745e8e460b291e4f2869c14a40061390b6095d845ed4c82",
+      "pyright-LICENSE.txt": "f7c936bc43f132b08497ac952e9376cbc102e5eedb4bf6ec902ea8442bd9c68d",
+      "typescript-LICENSE.txt": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+      "typescript-ThirdPartyNoticeText.txt": "01de8bc3c687a3df5a83e8b80db5006270f9f3361dbb437faf3dcc033dcd6bb1",
+      "typeshed-LICENSE.txt": "295f8538c94ae5c3043301cf7cff1c852dab6a786a8ddee471e061b40d5ecabe"
+    }
+  },
   "reviewedFindings": [
     {
       "rule": "function-name",
