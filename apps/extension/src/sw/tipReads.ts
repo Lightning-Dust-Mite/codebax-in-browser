@@ -194,10 +194,14 @@ export function coalescedApi(inner: GithubApi, tips: TipCoalescer, ticket: numbe
     async repoId(owner, repo) {
       // Shared under the same arrival rule as the tip read: only a read issued after this request arrived is joined, so the facts the
       // caller memoizes (dated from its own start, refMemo.ts) are never older than that date. A settled read is never reused.
-      const res = await shared(`id/github.com/${nameOf(owner, repo)}`, () => inner.repoId(owner, repo));
+      let made = false;
+      const res = await shared(`id/github.com/${nameOf(owner, repo)}`, () => {
+        made = true;
+        return inner.repoId(owner, repo);
+      });
       if (res.ok) {
         ids.set(nameOf(owner, repo), res.value);
-        inner.pin(owner, repo, res.value); // a joiner's own adapter did not make the call, so it is pinned here
+        if (!made) inner.pin(owner, repo, res.value); // a joiner's own adapter did not make the call, so it is pinned here
       }
       return res;
     },
