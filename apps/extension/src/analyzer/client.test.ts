@@ -89,6 +89,29 @@ describe("happy path", () => {
     await p;
     expect(seen).toEqual(["indexing"]);
   });
+  it("forwards counted progress to the request's onProgress and ignores a throwing observer", async () => {
+    const seen: [number, number][] = [];
+    const p = client.analyze(
+      input({
+        onProgress: (d, t) => {
+          seen.push([d, t]);
+          throw new Error("observer");
+        },
+      }),
+    );
+    port.deliver(msg("progress", "req-00000001", { phase: "indexing", done: 1, total: 4 }), FROM_OFFSCREEN);
+    port.deliver(msg("progress", "req-00000001", { phase: "indexing" }), FROM_OFFSCREEN);
+    port.deliver(result("req-00000001", complete), FROM_OFFSCREEN);
+    await expect(p).resolves.toMatchObject({ status: "complete" });
+    expect(seen).toEqual([[1, 4]]);
+  });
+  it("fails closed on a progress message whose done exceeds its total", async () => {
+    const seen: [number, number][] = [];
+    const p = client.analyze(input({ onProgress: (d, t) => void seen.push([d, t]) }));
+    port.deliver(msg("progress", "req-00000001", { phase: "indexing", done: 5, total: 4 }), FROM_OFFSCREEN);
+    await expect(p).resolves.toEqual({ status: "unavailable", reason: "protocol-error" });
+    expect(seen).toEqual([]);
+  });
   it("passes a partial verdict through unchanged (never upgraded)", async () => {
     const p = client.analyze(input({ inputComplete: false }));
     port.deliver(result("req-00000001", partial(["input-incomplete"])), FROM_OFFSCREEN);
