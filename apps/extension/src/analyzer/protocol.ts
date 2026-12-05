@@ -31,7 +31,7 @@ export const LIMITS = {
   maxFiles: 20_000,
   maxTotalBytes: 64 * 1024 * 1024,
   maxReasons: 8,
-  maxCount: 2 ** 31,
+  maxCount: 2 ** 31 - 1,
   /** One CBXR entry; equals `MAX_REF_SHARD_BYTES` in refShard.ts (not imported: this module ships in the service worker; a test pins it). */
   maxRefBytes: 8 * 1024 * 1024,
 } as const;
@@ -68,7 +68,8 @@ export type WireVerdict =
   | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
   | { status: "unavailable"; reason: UnavailableReason };
 
-export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase };
+/** `done` and `total` count files the indexer handled and will handle (real counts only, no percentage); only `indexing` carries them, both or neither, `done <= total`. */
+export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase; done?: number; total?: number };
 export type ResultMsg = { type: "result"; id: string; verdict: WireVerdict };
 export type CancelAckMsg = { type: "cancel-ack"; id: string };
 export type ErrorMsg = { type: "error"; id: string; code: ErrorCode };
@@ -94,7 +95,7 @@ function plainObject(x: unknown, keys: readonly string[]): Record<string, unknow
 
 const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
 const isCount = (x: unknown): x is number =>
-  Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
+  Number.isSafeInteger(x) && !Object.is(x, -0) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
 const utf8 = new TextEncoder();
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -343,10 +344,15 @@ export function parseOffscreenToSw(x: unknown): Parsed<OffscreenToSw> {
   const o = strip(env);
   switch (o["type"]) {
     case "progress": {
-      const p = plainObject(o, ["type", "id", "phase"]);
+      const counted = "done" in o || "total" in o;
+      const p = plainObject(o, counted ? ["type", "id", "phase", "done", "total"] : ["type", "id", "phase"]);
       if (p === null || !isId(p["id"]) || (p["phase"] !== "queued" && p["phase"] !== "indexing"))
         return bad("malformed progress");
-      return { ok: true, value: { type: "progress", id: p["id"], phase: p["phase"] } };
+      if (!counted) return { ok: true, value: { type: "progress", id: p["id"], phase: p["phase"] } };
+      const { done, total } = p;
+      if (p["phase"] !== "indexing" || !isCount(done) || !isCount(total) || done > total)
+        return bad("malformed progress");
+      return { ok: true, value: { type: "progress", id: p["id"], phase: "indexing", done, total } };
     }
     case "cancel-ack": {
       const p = plainObject(o, ["type", "id"]);

@@ -24,6 +24,8 @@ export type AnalyzeRequest = {
   /** Lib files for files no config owns; defaults to the indexer's own default. */
   inferredLib?: readonly string[];
   cancel?: CancellationToken;
+  /** Forwarded to the indexer (`IndexOptions.onProgress`): real file counts, called per file. */
+  onProgress?: (done: number, total: number) => void;
 };
 
 export type PartialReason = "input-incomplete" | "index-partial" | "files-skipped";
@@ -50,6 +52,7 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
       libFiles: request.libFiles,
       ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
       ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
+      ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
     });
     if (out.status === "cancelled") return { status: "cancelled" };
     const reasons: PartialReason[] = [];

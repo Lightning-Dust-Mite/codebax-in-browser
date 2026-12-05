@@ -35,7 +35,14 @@ export type ClientVerdict =
   | Exclude<WireVerdict, { status: "unavailable" }>
   | { status: "unavailable"; reason: ClientUnavailableReason };
 
-export type AnalyzeInput = { key: SnapshotKey; language: string; files: FilesPayload; inputComplete: boolean };
+export type AnalyzeInput = {
+  key: SnapshotKey;
+  language: string;
+  files: FilesPayload;
+  inputComplete: boolean;
+  /** Real file counts from the offscreen indexer (`done <= total`, validated by the protocol parser). Only the request that starts a job is called back. */
+  onProgress?: (done: number, total: number) => void;
+};
 export type CancelOutcome = "acked" | "ack-timeout" | "not-running";
 
 export type ClientOptions = {
@@ -73,6 +80,7 @@ type Job = {
   language: string;
   files: FilesPayload;
   promise: Promise<ClientVerdict>;
+  onProgress: AnalyzeInput["onProgress"];
   settle: (v: ClientVerdict) => void;
   timer: Timer | undefined;
 };
@@ -202,6 +210,13 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
     switch (msg.type) {
       case "progress":
         opts.onProgress?.(job.key, msg.phase);
+        if (msg.done !== undefined && msg.total !== undefined) {
+          try {
+            job.onProgress?.(msg.done, msg.total);
+          } catch {
+            // an observer must not change the job
+          }
+        }
         return;
       case "result":
         settle(job, contradictsRequest(job, msg) ? unavailable("protocol-error") : msg.verdict);
@@ -250,6 +265,7 @@ export function createAnalyzerClient(opts: ClientOptions): AnalyzerClient {
         language: input.language,
         files: input.files,
         promise,
+        onProgress: input.onProgress,
         settle: settleFn,
         timer: undefined,
       };
