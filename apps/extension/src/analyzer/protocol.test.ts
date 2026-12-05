@@ -343,7 +343,7 @@ describe("byte arrays, getters and key bounds", () => {
 describe("hardening pins", () => {
   it("mirrors the extractor's hidden-character and drive-letter rules", () => {
     const src = fs.readFileSync(path.join(import.meta.dirname, "../snapshot/extract.ts"), "utf8");
-    const own = fs.readFileSync(path.join(import.meta.dirname, "protocol.ts"), "utf8");
+    const own = fs.readFileSync(path.join(import.meta.dirname, "../pathSafety.ts"), "utf8");
     const fmt = /const FORMAT_CHARS = \/\[([^\]]*)\]\//.exec(src)?.[1] ?? "";
     expect(fmt).not.toBe("");
     // Every extractor hidden-character range is also refused here (this file only adds the bidi embedding/isolate controls).
