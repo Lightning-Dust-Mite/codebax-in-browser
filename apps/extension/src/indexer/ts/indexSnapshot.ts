@@ -41,6 +41,12 @@ export type IndexOptions = {
    * either way. Absent from the outcome unless set.
    */
   hover?: boolean;
+  /**
+   * Real file counts: `done` files handled so far (indexed or skipped) of `total` files the plan assigns to a program. Called before
+   * each file (the first call has `done` 0, so the total is known early) and once at the end of a build that ran to the end (`done`
+   * equals `total`); never after a cancel or a budget stop. Called per file: the caller throttles. A throwing hook is ignored.
+   */
+  onProgress?: (done: number, total: number) => void;
 };
 
 export type FileSkip =
@@ -457,6 +463,15 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
   const skip = (r: FileSkip, n = 1): void => {
     c.skipped[r] = (c.skipped[r] ?? 0) + n;
   };
+  let handled = 0;
+  let planned = 0;
+  const report = (): void => {
+    try {
+      options.onProgress?.(handled, planned);
+    } catch {
+      // an observer must not change the build
+    }
+  };
 
   try {
     plan = planProjects(vfs, options.inferredLib, cancel);
@@ -477,11 +492,13 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
         owned: plan.inferred,
       });
 
+    for (const g of groups) planned += g.owned.length;
     outer: for (const [gi, g] of groups.entries()) {
       if (cancel()) break;
       if (gi >= MAX_PROGRAMS) {
         programsDropped++;
         skip("program-limit", g.owned.length);
+        handled += g.owned.length;
         continue;
       }
       let program: ts.Program;
@@ -492,11 +509,14 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       } catch {
         programsFailed++;
         skip("program-error", g.owned.length);
+        handled += g.owned.length;
         continue;
       }
       const refused = vfs.refused();
       for (const key of g.owned) {
         if (cancel()) break outer;
+        report();
+        handled++;
         const sf = program.getSourceFile(`/${key}`);
         if (sf === undefined) {
           skip(
@@ -525,6 +545,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     aborted = true;
   }
 
+  if (!aborted && !cancelled && !timedOut) report();
   const skippedCount = Object.values(c.skipped).reduce((a, b) => a + b, 0);
   const abstainedCount = Object.values(c.abstained).reduce((a, b) => a + b, 0);
   const coverage: IndexCoverage = {

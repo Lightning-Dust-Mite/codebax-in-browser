@@ -33,9 +33,13 @@ export type HandlerOptions = {
   /** Run the job off the message turn so a cancel that is already queued is seen first. Default: macrotask. */
   schedule?: (run: () => void) => void;
   onReject?: (reason: string) => void;
+  /** Millisecond clock for the progress throttle; tests inject one. Default `Date.now`. */
+  now?: () => number;
 };
 
 export const SEEN_MEMORY = 1024;
+/** Counted progress goes out at most this often (the first and the last count always do). No timer: it is checked per file. */
+export const PROGRESS_MIN_INTERVAL_MS = 100;
 
 /** `cancelPy` is set once a Python job is in flight; it terminates that job's worker. */
 type JobState = { cancelled: boolean; cancelPy?: () => void };
@@ -51,6 +55,7 @@ export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }
 
 export function startOffscreenHandler(opts: HandlerOptions): () => void {
   const run = opts.analyze ?? analyzeSnapshot;
+  const now = opts.now ?? Date.now;
   const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
   const active = new Map<string, JobState>();
   const seen = new Set<string>();
@@ -95,8 +100,17 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
       return;
     }
     send({ type: "progress", id: req.id, phase: "indexing" });
+    let lastSent: number | undefined;
+    const onProgress = (done: number, total: number): void => {
+      if (state.cancelled) return;
+      const t = now();
+      if (lastSent !== undefined && done < total && t - lastSent < PROGRESS_MIN_INTERVAL_MS) return;
+      lastSent = t;
+      send({ type: "progress", id: req.id, phase: "indexing", done, total });
+    };
     try {
       const verdict = run({
+        onProgress,
         language: req.language,
         files,
         inputComplete: req.inputComplete,

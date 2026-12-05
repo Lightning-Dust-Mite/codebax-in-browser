@@ -248,6 +248,32 @@ describe("index: start, progress and completion", () => {
     expect(d.jobs.inFlight()).toBe(0);
   });
 
+  it("reports the analyzer's real done/total while indexing, then a terminal status without counts", async () => {
+    const { d, ld, an } = setup();
+    await start(d);
+    ld.finish(LOADED);
+    await flush();
+    an.jobs[0]?.onProgress?.(0, 2);
+    expect(await status(d, uuid(1))).toEqual({
+      ok: true,
+      status: "job",
+      jobId: uuid(1),
+      phase: "indexing",
+      unit: "files",
+      done: 0,
+      total: 2,
+    });
+    an.jobs[0]?.onProgress?.(2, 2);
+    expect(await status(d, uuid(1))).toMatchObject({ phase: "indexing", unit: "files", done: 2, total: 2 });
+    an.finish({ status: "complete", indexed: 2, skipped: 0, cached: true });
+    await flush();
+    const done = await status(d, uuid(1));
+    expect(done).toMatchObject({ phase: "complete", indexed: 2, skipped: 0 });
+    expect(done).not.toHaveProperty("done");
+    an.jobs[0]?.onProgress?.(1, 2); // after the end: ignored
+    expect(await status(d, uuid(1))).toMatchObject({ phase: "complete" });
+  });
+
   it("reports a partial analysis as partial with its counts, never as complete", async () => {
     const { d, ld, an } = setup();
     await start(d);

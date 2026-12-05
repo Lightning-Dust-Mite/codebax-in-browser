@@ -540,3 +540,58 @@ describe("TypeScript never compiles a repository glob", () => {
     expect(out.status).toBe("complete");
   });
 });
+
+describe("onProgress", () => {
+  const files = { "a.ts": "export const a = 1;\n", "b.ts": "export const b = 2;\n", "c.ts": "export const c = 3;\n" };
+
+  it("reports real counts before each file and a final count equal to the total", () => {
+    const calls: [number, number][] = [];
+    run(files, { onProgress: (d, t) => void calls.push([d, t]) });
+    expect(calls).toEqual([
+      [0, 3],
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+  });
+  it("never reports after a cancel and never claims the total", () => {
+    const calls: [number, number][] = [];
+    let seen = 0;
+    const out = indexSnapshot(snapshotOf(files), {
+      libFiles,
+      inferredLib: SMALL_LIB,
+      cancel: { isCancellationRequested: () => seen >= 2 },
+      onProgress: (d, t) => {
+        seen = d + 1;
+        calls.push([d, t]);
+      },
+    });
+    expect(out.status).toBe("cancelled");
+    expect(calls.every(([d, t]) => d < t)).toBe(true);
+  });
+  it("sends no final count after a budget stop", () => {
+    const calls: [number, number][] = [];
+    let t = 0;
+    const out = indexSnapshot(snapshotOf(files), {
+      libFiles,
+      inferredLib: SMALL_LIB,
+      maxMillis: 500,
+      now: () => t,
+      onProgress: (d, total) => {
+        calls.push([d, total]);
+        t += 1000; // the budget is spent after the first count
+      },
+    });
+    expect(out.status).toBe("partial");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some(([d, total]) => d === total)).toBe(false);
+  });
+  it("ignores a throwing hook", () => {
+    const out = run(files, {
+      onProgress: () => {
+        throw new Error("observer");
+      },
+    });
+    expect(out.coverage.files.indexed).toBe(3);
+  });
+});
