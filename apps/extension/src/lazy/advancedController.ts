@@ -69,6 +69,11 @@ export type AdvancedDeps = {
 };
 
 export interface AdvancedController {
+  /**
+   * Mount the "Index this version" view (idempotent). The host calls it only from an explicit, trusted user action on its own offer
+   * (the Go to Definition notice); nothing is sent until the user presses Start in the mounted view.
+   */
+  offerIndex(): void;
   destroy(): void;
 }
 
@@ -476,6 +481,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   }
 
   return {
+    offerIndex,
     destroy() {
       if (destroyed) return;
       destroyed = true;

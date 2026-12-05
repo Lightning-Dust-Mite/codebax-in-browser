@@ -45,6 +45,8 @@ export type UsagesWiringDeps = {
 export interface UsagesWiring {
   /** Same-file position the user jumped FROM (Go to Definition or a usages row). */
   pushJump(position: JumpPosition): void;
+  /** Show the indexing view (the Go to Definition notice's offer, after the user's trusted click on it). */
+  offerIndex(): void;
   /** A route change: closes the stack, the chips and the advanced half's panel and job. */
   onRoute(key: string): void;
   destroy(): void;
@@ -165,6 +167,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
 
   return {
     pushJump,
+    offerIndex: () => advanced?.offerIndex(),
     onRoute(key) {
       jumps = [];
       origin = null;

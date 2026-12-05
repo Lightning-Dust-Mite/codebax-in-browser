@@ -74,8 +74,8 @@ function newController(chunk: Chunk, usages: UsagesWiring): DefinitionController
     notify: (notice) => showNotice(document.body, notice),
     // A same-file jump leaves a position on the stack the Back chip pops (usagesWiring.ts).
     session: { pushJump: (position) => usages.pushJump(position) },
-    // Indexing is offered by the Alt-click panel (advancedController.ts), not by this notice.
-    onAdvanced: () => undefined,
+    // The notice's "Index this version" button (trusted click, live activation: definitionController.ts) mounts the indexing view.
+    onAdvanced: () => usages.offerIndex(),
     isActive: userActive,
   });
 }
