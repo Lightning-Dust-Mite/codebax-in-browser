@@ -11,10 +11,10 @@ const PERMALINK = /^\/([^/?#\\]+)\/([^/?#\\]+)\/blob\/[0-9a-f]{40}\/[^?#\\]+#L[1
 
 /**
  * A path this file will not hand to a page load: an empty, `.` or `..` segment (the load would normalise it into another
- * repository or ref), an encoded dot or separator (%2e, %2f, %5c in any case), a backslash, or a control character or DEL.
+ * repository or ref), an encoded dot, separator, percent or NUL (%2e, %2f, %5c, %25, %00 in any case), a `..;` segment (servlet-style traversal), a backslash, or a control character or DEL.
  */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-const UNSAFE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|%(?:2[ef]|5c)|\\|[\u0000-\u001f\u007f]/i;
+const UNSAFE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|\/\.\.;|%(?:2[ef]|5c|25|00)|\\|[\u0000-\u001f\u007f]/i;
 
 /** `owner/repo` (lower-cased) of a permalink, or of the page path; null when it is not at least `/owner/repo`. */
 const repoOf = (path: string): string | null => {
