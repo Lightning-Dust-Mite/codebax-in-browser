@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AnalysisJob, AnalysisReply } from "../analyzer/swAnalysis";
+import type { CancelOutcome } from "../analyzer/client";
+import { type AnalysisJob, type AnalysisReply, createAnalysis } from "../analyzer/swAnalysis";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import type { LoadOptions, LoadOutcome } from "../snapshotLoader";
@@ -293,5 +294,113 @@ describe("index: tab scope", () => {
       expect(await send(d, { ...m, jobId: "x" })).toEqual({ ok: false, reason: "bad-href" });
       expect(await send(d, { ...m, extra: 1 })).toEqual({ ok: false, reason: "bad-href" });
     }
+  });
+});
+
+describe("index: cancel", () => {
+  it("acks a cancel during download within the bound, ends cancelled and frees the slot", async () => {
+    const { d, ld, timers } = setup();
+    const job = await start(d);
+    expect(await cancel(d, job)).toEqual({ ok: true, status: "cancel", jobId: job, outcome: "acked" });
+    expect(timers).toHaveLength(1); // the 250 ms ack timer was armed, and never fired
+    expect(ld.calls[0]?.options.signal?.aborted).toBe(true);
+    expect(await status(d, job)).toEqual({ ok: true, status: "job", jobId: job, phase: "cancelled", unit: "none" });
+    expect(d.jobs.inFlight()).toBe(0);
+    expect(await cancel(d, job)).toMatchObject({ outcome: "not-running" }); // a second cancel after the end
+  });
+
+  it("answers ack-timeout when the job does not stop within the bound, then still releases when it ends", async () => {
+    const { d, ld, an, timers } = setup();
+    await start(d);
+    ld.finish(LOADED);
+    await flush();
+    const pending = cancel(d, uuid(1));
+    await flush();
+    timers[0]?.(); // the ack bound passes; the analyze (which ignores its signal here) has not returned
+    expect(await pending).toEqual({ ok: true, status: "cancel", jobId: uuid(1), outcome: "ack-timeout" });
+    expect(d.jobs.inFlight()).toBe(1); // honest: still holding resources until it really ends
+    an.finish({ status: "unavailable", reason: "cancelled" });
+    await flush();
+    expect(d.jobs.inFlight()).toBe(0);
+    expect(await status(d, uuid(1))).toMatchObject({ phase: "cancelled" });
+  });
+
+  const withClient = (outcome: CancelOutcome) => {
+    let started = false;
+    let settle: (v: never) => void = () => undefined;
+    const client = {
+      analyze: () =>
+        new Promise((r) => {
+          started = true;
+          settle = r;
+        }),
+      cancel: vi.fn(async () => {
+        settle({ status: "unavailable", reason: "cancelled" } as never);
+        return outcome;
+      }),
+      dispose: () => undefined,
+    };
+    const analyze = createAnalysis({ client: () => client as never, openStore: async () => ({}) as never });
+    return { analyze, client, started: () => started };
+  };
+
+  it.each([
+    ["acked", "acked"],
+    ["ack-timeout", "ack-timeout"],
+    ["not-running", "acked"],
+  ] as const)("a cancel during indexing reports the offscreen client's outcome %s as %s", async (outcome, reply) => {
+    const wc = withClient(outcome);
+    const { d, ld } = setup({ analyze: wc.analyze });
+    const job = await start(d);
+    ld.finish(LOADED);
+    await flush();
+    expect(await status(d, job)).toMatchObject({ phase: "indexing", unit: "files", total: 3 });
+    await vi.waitFor(() => expect(wc.started()).toBe(true)); // the fingerprint is async: the client must be running
+    expect(await cancel(d, job)).toEqual({ ok: true, status: "cancel", jobId: job, outcome: reply });
+    expect(wc.client.cancel).toHaveBeenCalledTimes(1);
+    expect(d.jobs.inFlight()).toBe(0);
+    expect(await status(d, job)).toMatchObject({ phase: "cancelled" });
+  });
+});
+
+describe("index: resources are released on complete, cancel and failure", () => {
+  const ends: [string, (h: ReturnType<typeof setup>) => Promise<void>, string][] = [
+    [
+      "complete",
+      async (h) => {
+        h.ld.finish(LOADED);
+        await flush();
+        h.an.finish({ status: "complete", indexed: 1, skipped: 0, cached: true });
+      },
+      "complete",
+    ],
+    ["download failure", async (h) => h.ld.finish({ ok: false, reason: "network-error" }), "failed"],
+    [
+      "analysis failure",
+      async (h) => {
+        h.ld.finish(LOADED);
+        await flush();
+        h.an.finish({ status: "unavailable", reason: "payload-too-large" });
+      },
+      "failed",
+    ],
+    [
+      "cancel",
+      async (h) => {
+        await cancel(h.d, uuid(1));
+      },
+      "cancelled",
+    ],
+  ];
+  it.each(ends)("%s: signal aborted, slot empty, and a new job can start", async (_n, end, phase) => {
+    const h = setup();
+    const job = await start(h.d);
+    await end(h);
+    await flush();
+    expect(h.ld.calls[0]?.options.signal?.aborted).toBe(true);
+    expect(h.d.jobs.inFlight()).toBe(0);
+    expect(h.d.jobs.busy()).toBe(false);
+    expect(await status(h.d, job)).toMatchObject({ phase });
+    expect(await start(h.d)).toBe(uuid(2));
   });
 });
