@@ -37,6 +37,14 @@ describe("chunk with the in-memory shard client", () => {
     expect(port.sendMessage).toHaveBeenCalledTimes(1);
   });
 
+  it("an answer carries the identity of the shard it came from, and a non-answer outcome only when a shard gave it", async () => {
+    const { chunk } = setup(() => indexedReply(encodeShard(sampleShard())));
+    const out = await chunk.lookupAt(1, 1);
+    expect(out).toMatchObject({ kind: "answer", identity: { sha: REPLY_SHA, path: "a.py" } });
+    const un = await setup(() => ({ ok: true, status: "unindexed" })).chunk.lookupAt(1, 1);
+    expect(un).toEqual({ kind: "unindexed" });
+  });
+
   it("reports external, abstain, unindexed and no-symbol as their own outcomes", async () => {
     const at = (line: number, start: number, end: number, kind: "abstain" | "external") => {
       const flags = kind === "abstain" ? 1 : 2;
