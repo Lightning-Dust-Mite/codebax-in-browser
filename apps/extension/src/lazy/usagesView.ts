@@ -16,9 +16,14 @@
 // or `partial`). A key reused across snapshots or completeness classes would let unrelated pages merge and read as one complete list.
 //
 // Bounds and display: a page of more than PAGE rows, an accumulated list above MAX_LISTED rows, a path above MAX_PATH, and any row or
-// carry that is not well formed are `unknown` (the size check runs BEFORE any row is read, so a huge array costs nothing). Displayed
-// paths (headings, group labels, row text, declaration) are escaped for control and bidi characters and cut to DISPLAY_PATH characters
-// with a middle ellipsis; the original path stays only in the `row` object handed to the caller's jump callback.
+// carry that is not well formed are `unknown` (the size check runs BEFORE any row is read, so a huge array costs nothing).
+//
+// Displayed paths (heading, group `label`, row `text`, declaration) are built from DISPLAY UNITS, one per code point: a backslash is
+// shown as `\\` (so literal text that looks like an escape differs from a real character), and control, bidi, invisible/format and
+// space-like characters other than U+0020 (see `isHidden`) as `\uXXXX` or `\u{XXXXX}`. Space-like characters are escaped too, because
+// a no-break space is indistinguishable from a space on screen. A path of at most DISPLAY_PATH units is shown whole; a longer one keeps
+// its first 99 units, an ellipsis and its last 100 units, so a cut never splits a surrogate pair or an escape. The ORIGINAL path is
+// still held in `GroupView.path`, `RowView.row` and `Carry.rows`; callers must show `label` and `text`, never those fields.
 
 export type UsageRow = { path: string; line: number; start: number; end: number };
 export type UsagesResult =
@@ -46,7 +51,7 @@ export type ViewState =
   | "unsupported-language";
 
 /** What a listing view hands back so the next page can continue it (`View.carry`). */
-export type Carry = { key: string; page: number; rows: readonly UsageRow[] };
+export type Carry = { key: string; state: "usages" | "partial"; page: number; rows: readonly UsageRow[] };
 /** Context the page knows and the result does not. `carry` is the previous listing view's `carry` (ux-spec 3.3.3). */
 export type ViewContext = {
   currentPath?: string;
@@ -116,31 +121,44 @@ const validCarry = (c: unknown): c is Carry => {
     typeof o === "object" &&
     o !== null &&
     typeof o.key === "string" &&
+    (o.state === "usages" || o.state === "partial") &&
     isCount(o.page) &&
     Array.isArray(o.rows) &&
     o.rows.length <= MAX_LISTED &&
     Array.from(o.rows).every(isRow)
   );
 };
-const isControl = (c: number) =>
+const isHidden = (c: number) =>
   c <= 0x1f ||
-  (c >= 0x7f && c <= 0x9f) ||
+  (c >= 0x7f && c <= 0xa0) ||
+  c === 0xad ||
   c === 0x61c ||
-  c === 0x200e ||
-  c === 0x200f ||
+  c === 0x1680 ||
+  (c >= 0x2000 && c <= 0x200f) ||
   c === 0x2028 ||
   c === 0x2029 ||
-  (c >= 0x202a && c <= 0x202e) ||
-  (c >= 0x2066 && c <= 0x2069);
+  (c >= 0x202a && c <= 0x202f) ||
+  c === 0x205f ||
+  (c >= 0x2060 && c <= 0x206f) ||
+  c === 0x3000 ||
+  c === 0x3164 ||
+  (c >= 0xfe00 && c <= 0xfe0f) ||
+  c === 0xfeff ||
+  (c >= 0xe0000 && c <= 0xe007f);
 
-/** Path text for display: control and bidi characters become visible `\uXXXX` escapes; long paths keep head and tail. */
+function unitOf(ch: string): string {
+  const c = ch.codePointAt(0) ?? 0;
+  if (ch === "\\") return "\\\\";
+  if (!isHidden(c)) return ch;
+  return c > 0xffff ? `\\u{${c.toString(16)}}` : `\\u${c.toString(16).padStart(4, "0")}`;
+}
+
+/** Path text for display (see the header): one unit per code point, escapes for hidden characters and backslash, middle ellipsis. */
 export function displayPath(path: string): string {
-  let s = "";
-  for (let i = 0; i < path.length; i++) {
-    const c = path.charCodeAt(i);
-    s += isControl(c) ? `\\u${c.toString(16).padStart(4, "0")}` : path[i];
-  }
-  return s.length <= DISPLAY_PATH ? s : `${s.slice(0, 99)}\u2026${s.slice(-100)}`;
+  const units = Array.from(path, unitOf);
+  return units.length <= DISPLAY_PATH
+    ? units.join("")
+    : `${units.slice(0, 99).join("")}\u2026${units.slice(-100).join("")}`;
 }
 
 function plain(state: Exclude<ViewState, "usages" | "partial">, extra: Partial<View> = {}): View {
@@ -215,11 +233,15 @@ export function viewOf(result: UsagesResult, ctx: ViewContext = {}): View {
 
   const c = ctx.carry;
   if (c !== null && c !== undefined && !validCarry(c)) return plain("unknown");
-  const link = c && c.key === u.key && (u.page === c.page || u.page === c.page + 1) ? c : null;
+  const link = c && c.key === u.key && c.state === u.state && (u.page === c.page || u.page === c.page + 1) ? c : null;
   const rows = unique(link && u.page > 0 ? [...link.rows, ...u.rows] : u.rows);
   if (rows.length > MAX_LISTED) return plain("unknown");
   if (u.page > 0 && !link)
-    return plain("earlier-not-loaded", { groups: group(rows, ctx.currentPath), shown: rows.length });
+    return plain("earlier-not-loaded", {
+      id: `earlier-not-loaded|${u.key}|${u.page}`,
+      groups: group(rows, ctx.currentPath),
+      shown: rows.length,
+    });
 
   const remaining = Math.max(0, u.total - rows.length);
   const partial = u.state === "partial";
@@ -241,6 +263,6 @@ export function viewOf(result: UsagesResult, ctx: ViewContext = {}): View {
     groups: group(rows, ctx.currentPath),
     shown: rows.length,
     more,
-    carry: { key: u.key, page: u.page, rows },
+    carry: { key: u.key, state: u.state, page: u.page, rows },
   };
 }
