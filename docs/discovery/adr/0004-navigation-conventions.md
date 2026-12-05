@@ -43,3 +43,6 @@ Python and TypeScript, in-repo symbols only (ADR-0002 decision 6).
 - Hover: no hover scorer, label or fixture exists; the hover rule rests on ADR-0002 decision 5 only and is untested.
 - DECIDED (founder 2026-12-03): constructor target = class declaration (see the constructor row); unresolved imports abstain with an explicit unresolved indication. Find-references line context is fetched on demand from the authorized local snapshot rather than stored in every references shard (to be validated against latency, memory and privacy budgets).
 - Scorer docstring says the overload implementation signature is not a valid target while the labels accept it; the docstring needs correcting (follow-up).
+
+## Note 2026-12-06 (CIB-77): external targets stay external
+Founder decision 2026-12-06 (`FOUNDER-DECISIONS-2026-12-04.md`, P4-3) preserves these conventions unchanged. A target outside the snapshot (stdlib, site-packages, typeshed, `node_modules`, `lib.d.ts`) is shown honestly as external or unresolved (general rule 5) and is never mapped to an invented repository location, for either language. Navigation into external libraries is a separate future enhancement, not part of MVP 1.0.
