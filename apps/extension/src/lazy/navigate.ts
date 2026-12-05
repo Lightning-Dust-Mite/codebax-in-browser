@@ -60,9 +60,9 @@ const minted = new WeakSet<object>();
 /** A backslash or an encoded separator/dot-dot lookalike (%2F, %2E, %5C, any case) in a target path: refused, never re-encoded. */
 const UNSAFE_PATH = /\\|%(?:2[ef]|5c)/i;
 
-/** Dot, dot-dot and empty segments, an encoded dot or separator, a backslash or a control character: the page load would resolve these elsewhere. */
+/** Dot, dot-dot and empty segments, an encoded dot, separator, percent or NUL, a `..;` segment, a backslash or a control character: the page load would resolve these elsewhere. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-const UNRESOLVABLE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|%(?:2[ef]|5c)|\\|[\u0000-\u001f\u007f]/i;
+const UNRESOLVABLE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|\/\.\.;|%(?:2[ef]|5c|25|00)|\\|[\u0000-\u001f\u007f]/i;
 
 const FINAL_URL = /^\/[^/]+\/[^/]+\/blob\/[0-9a-f]{40}\/[^?#\\]+#L[1-9]\d*$/;
 
