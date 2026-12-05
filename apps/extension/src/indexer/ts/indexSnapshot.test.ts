@@ -569,6 +569,23 @@ describe("onProgress", () => {
     expect(out.status).toBe("cancelled");
     expect(calls.every(([d, t]) => d < t)).toBe(true);
   });
+  it("sends no final count after a budget stop", () => {
+    const calls: [number, number][] = [];
+    let t = 0;
+    const out = indexSnapshot(snapshotOf(files), {
+      libFiles,
+      inferredLib: SMALL_LIB,
+      maxMillis: 500,
+      now: () => t,
+      onProgress: (d, total) => {
+        calls.push([d, total]);
+        t += 1000; // the budget is spent after the first count
+      },
+    });
+    expect(out.status).toBe("partial");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some(([d, total]) => d === total)).toBe(false);
+  });
   it("ignores a throwing hook", () => {
     const out = run(files, {
       onProgress: () => {
