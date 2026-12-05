@@ -1,5 +1,7 @@
 # ADR-0009: True lazy delivery of the lazy chunk (CIB-29 / CIB-27)
 
+Update 2026-12-06: the founder chose Option A (one deferred lazy chunk) for MVP 1.0, with a CANDIDATE bound of 17920 B gzip that is not applied; see "Decision (2026-12-06, CIB-77)". The header below is otherwise the status at CIB-29.
+
 Status: follow-up A IMPLEMENTED and built in CI (CIB-29, PR #103: separate `lazy.js`, exact WAR entry, built-output gates; see "Follow-up A: implemented" below). The load mechanism is still PROPOSED as a browser behaviour (nothing has run in a browser); the WAR allowlist POLICY below is ACCEPTED WITH CONDITIONS under the delegated authority, citing the founder decision of 2026-12-03 "packet B" (durable record: `FOUNDER-DECISIONS-2026-12-03b.md`, section B2; `FOUNDER-DECISIONS-2026-12-03.md` itself lists rows 1-12 only). The status moves to ACCEPTED only on an independent reviewer PASS.
 
 Evidence labels used below: **Implemented** (in the repository at the merge of this PR), **Verified** (observed, with the command or source named), **Proposed** (design, not built), **NOT_VERIFIED** (needs a real browser or a build that was not run).
@@ -141,6 +143,114 @@ The lazy chunk (never the bootstrap) may read one value from the page DOM: the c
 - **Settled rule (spec, not yet implemented):** the lazy chunk may use exactly ONE timer, armed only while a request is in flight and cleared on reply, cancel, route leave or close (the "no idle work" rule of ux-spec FP-6 and the same shape as the 10 s tip-read deadline of ADR-0013 section 8). No `setInterval`, no polling, no timer while idle.
 - **Status of the code comment:** the `transport.ts` header describes TODAY's code (no timer is armed) and is left unchanged on purpose: the lazy chunk has about 2 B of gzip headroom (per the audit and ADR-0012; NOT_VERIFIED, not re-measured; ADR-0013 A5), so no byte of any file in the chunk is touched by this docs change. Whoever adds the 8 s timer owns an ADR-0009 budget note and must reword that comment, since "timers are forbidden" will then be wrong.
 
+## Decision (2026-12-06, CIB-77): Option A, one deferred lazy chunk, for MVP 1.0
+
+Status: **Accepted** as a founder decision of 2026-12-06 (durable record: `../FOUNDER-DECISIONS-2026-12-04.md`, section "Fourth decision packet", item P4-1). It resolves the "second on-demand chunk" comparison that P3-2 required before any budget change. The numeric budget below is a **candidate**, **NOT applied**: this change edits no code, workflow, protected path or size-gate constant, and `LAZY_CHUNK_BUDGET_GZ_BYTES` stays 4096 B until a separate, operation-specific authorization.
+
+### Decision
+
+- **Option A (a single deferred `lazy.js`) is chosen for MVP 1.0.** It supersedes Option B (a small core chunk plus an on-demand `advanced.js`) as the preferred design.
+- **Candidate upper bound for the single lazy chunk: 17920 B gzip.** It is subject to (1) verification against the actual hosted build of the real composition and (2) the existing protected-operation authorization for editing the size gate. Neither has happened, so 17920 B is a proposal and not a gate.
+- **No eager loading.** A larger budget is not a reason to load the semantic engines or advanced functionality eagerly. Everything beyond the bootstrap stays behind user intent, exactly as before.
+- **Preserved unchanged:** the bootstrap budget (5 KiB gz), the dormant-runtime budgets, the 50 KiB bootstrap-plus-deferred aggregate, and the desktop and mobile acceptance criteria (mobile initial JS is the bootstrap only, 30 KiB target).
+- **Not reopened without materially new evidence.** B remains a future optimization candidate, to be reconsidered only on measured first-use latency, memory or mobile benefit.
+
+### Alternatives and measured evidence
+
+Measured on hosted CI from the `built file:` log lines of a draft measurement PR (#227, never to be merged; no protected gate edited; every build was red on the budget and WAR gates, as expected for a measurement). Both shapes use the same composition code with inert stubs (the notice view is a stub and `handle.navigate` refuses), so the sizes **under-state** the shipped product. Gzip level 9, bytes.
+
+| | A: single `lazy.js` | B: `lazy.js` core + `advanced.js` |
+|---|---|---|
+| `lazy.js` gz (raw) | 15369 (44120) | 7237 (18820) |
+| `advanced.js` gz (raw) | none | 10055 (27987) |
+| deferred total gz | 15369 | 17292 (+1923 over A, +12.5%) |
+| `content.js` bootstrap gz | 2151 | 2173 (+22) |
+| current `main` for reference | `lazy.js` 9760 raw / 4060 gz | not applicable |
+| hosted run | ci 47482103381 at c2f0f5e | ci 47482910677 at fd2859f |
+
+Gate-red messages observed (verbatim): A: `built gate: lazy chunk 15369 B gzip exceeds the 4096 B chunk-only budget` (the only error). B: `manifest lint: build file advanced.js is not covered by any bundle lint and is not declared (scripts, html, svg, wasm, json)`; `built gate: content-scripts/content.js: content script contains an import() other than the lazy chunk getURL import (ADR-0009)`; `built gate: lazy chunk 7237 B gzip exceeds the 4096 B chunk-only budget`; and the pinned WAR literal `["lazy.js"]` (`built-gate.test.ts`, `py-worker-build.test.ts`) failed when the WAR rule was edited.
+
+Budget method (applied here, not yet to any gate): per file, measured gz x 1.15 rounded up to a multiple of 256 B; total, measured sum x 1.10 rounded up to 256 B.
+- A: 15369 x 1.15 = 17674.35, rounded up: **17920 B**.
+- B (for comparison only): `lazy.js` 8448 B, `advanced.js` 11776 B, deferred total 19200 B (17292 x 1.10 = 19021).
+- Both stay far inside the 51200 B bootstrap-plus-deferred ceiling; the bootstrap (2151 B) is far below the 30720 B mobile initial-JS target in both.
+
+An earlier scratch estimate (rolldown 1.3.4 outside the repository build; A 12739, B 14144, duplication +1405 B gz) was 2.0 to 2.6 KB smaller than the hosted measurement. Scratch estimates and hosted measurements differ and the hosted one governs; the estimate is not evidence of the shipped size.
+
+### Trade-offs
+
+| | A | B |
+|---|---|---|
+| Protected-gate edits | about 3 (the allowance patch, one budget constant) | about 10 (adds the WAR rule, the content `import()` literal, uncovered-file rules, per-file and total budgets, markers, boundaries) |
+| Web-accessible files | one | two |
+| Cross-chunk handshake | none | a typed handle across the isolated-world boundary (Q3), untested in a browser |
+| Duplicated modules | none | route, messages and shard-definition constants duplicated, plus a second WXT wrapper |
+| First Find Usages | chunk already loaded | `advanced.js` loads at click time (slower first acknowledgement) |
+| Size | 15369 B gz | 17292 B gz |
+| First-use cost of the first click | one larger parse (about 15 KB gz) | a smaller first parse (about 7 KB gz); NOT_MEASURED |
+
+The architect's two-sided rule chose B only if all of: (1) B shortens the cold-click p95 by at least 10 ms; (2) the first Find Usages acknowledgement p95 is at most 100 ms; (3) the handle handshake works in Chrome; (4) B's overhead is at most 1.5 KiB gz over A with no new duplicated modules. Condition (4) **FAILS on measurement** (+1923 B is more than 1536 B). Conditions (1) to (3) are **NOT_MEASURED**.
+
+### Limitations (labelled)
+
+- **NOT_VERIFIED / NOT_MEASURED:** parse and compile time, first-use latency, JS heap, dormancy of a second chunk, and the isolated-world handshake, all in a real browser. No real-browser A/B run exists. If one is wanted it needs a measurement-only relaxation of the gates on a draft branch, which needs operation-specific authorization.
+- The measured sizes use inert stubs; the real product is larger. The 17920 B figure must be re-derived from the real build before any gate is edited, and a larger real size changes the number, not the choice.
+- Reconsider B only if a hosted real-browser A/B run shows the first-use delay of the single chunk matters (a cold click over 100 ms, or intent-to-ready too slow), or a measured memory or mobile benefit appears.
+
+### Protected-operation context
+
+Recorded so the chunk decision is not mistaken for authorization. The narrow runtime messaging (`chrome.runtime.sendMessage` for the validated request), exact-commit `location.assign` cross-file navigation, and a `location.reload` only on a trusted user action were **approved at product-design level** (founder items P2-3 and P3-1). **Host-level authorization of the gate edits is separate and has NOT been granted**; the edit of the protected paths (`apps/extension/src/gates/**`, the containment test, `tools/quality-gates/**`) is pending an operator-reviewed patch (a campaign working document, not in the repository). The size-gate constant is a protected operation too. Until each is authorized, the containment addendum of 2026-12-04 stays in force and Go to Definition is refused, not answered wrongly. A static call-count restriction is not proof of runtime safety; negative controls and an independent security review remain required.
+
+### Package-size reporting requirement (founder item P4-4)
+
+This is a reporting requirement, not a new numeric budget. For every developer preview and every release candidate, measure and report **separately**, with tool, command, revision and environment (per `../DOC-CONVENTIONS.md`):
+
+1. bootstrap (`content.js`) gzip;
+2. the deferred lazy chunk gzip;
+3. the Python engine files;
+4. the TypeScript engine files;
+5. typeshed and analyzer data;
+6. the compressed ZIP size;
+7. the unpacked install size;
+8. runtime memory and loading costs (first-use latency, heap), each as its own number.
+
+Install size is **not** dormant cost and **not** first-use cost: a large engine file that is never loaded on a page does not enter the bootstrap or the dormant budget, and the report must not add the figures together or compare them as one number. Any figure not measured is reported NOT_VERIFIED, never estimated into a total. The existing budgets (bootstrap, dormant, aggregate) are unchanged by this requirement.
+
+## Proposed addendum (not applied): T-L3 transport re-enabled, three approved calls, two-slot timer rule
+
+Status: **PROPOSED** text. It describes the end state once the gate patch and the wiring land and **must not take effect before then**. It supersedes the "Containment 2026-12-04" addendum only when the wiring change merges, and then replaces the "exactly ONE timer" sentence of the CIB-17 addendum. Nothing here is implemented in a browser; real-browser behaviour is NOT_VERIFIED. Several files named below (`lazy/sink.ts`, `lazy/refresh.ts`, `routeWatch.ts`) are the intended homes of the code and are not on `main` today (`navigate.ts`, `transport.ts` and `advancedController.ts` are).
+
+### 1. T-L3 (forged messages and events): the transport is re-enabled
+
+- **What changes:** the containment of 2026-12-04 ends. Under Option A the single lazy chunk may contain exactly three call shapes, enforced by `lintChunk(src, allow)` and by `src/lazy/containment.test.ts` (both protected):
+  - `chrome.runtime.sendMessage(<identifier>)`: at most one in the whole chunk, in the transport owner file only. It is the chunk's only extension API reference. One argument, a bare identifier; no callback, no extension id, no options.
+  - `location.assign(<identifier>)`: at most one, in the core navigation sink file only. It is intended to be reached only through the mint/commit guard (`navigate.ts`) with a same-origin path-and-anchor URL. NOT_VERIFIED until the wiring change, because `navigate.ts` is unwired today (no chunk file imports it).
+  - `location.reload()`: at most one, in the Refresh wiring only. It must be a trusted user action, but that condition is **NOT enforced today**: the stale-chip click handler has no `isTrusted` check and its shadow root is open, so page script can click it. REQUIREMENT of the wiring change: the Refresh action (or the chip's handler) rejects `event.isTrusted !== true`, with a test. Until then the trusted-refresh condition does not hold and must not be claimed.
+  - Everything else is rejected by the unchanged rules plus two new ones: `location` may only be read (`href`, `hash`, `pathname`, `search`, `origin`, `host`, `hostname`, `protocol`, `port`); no `history`, Navigation API navigation, `pushState`/`replaceState`, `open(`, `.click(`, `.submit(`, `requestSubmit`, or bracket access to those members; and the `chrome`/`browser` globals may appear only inside the one approved send (aliasing such as `const c = chrome` fails). A hosted build whose minified `lazy.js` contains the word `chrome` or `browser` anywhere else (including a bundled helper or string) therefore FAILS CLOSED; the source adapts, not the gate. (Only if Option B is ever revisited: a second chunk would get an allowance of zero for all three shapes and reach the core only through the typed handle.)
+- **Threats and mitigations (replaces "there is nothing for a page to forge a message to"):**
+  - The page cannot call `chrome.runtime.sendMessage` from the main world, and the chunk runs in the content script's isolated world. The send carries a request validated by the chunk's own builder and the service worker validates the sender on receipt: PARTIALLY_VERIFIED by static read only (`validateSender`: extension id, frameId 0, a tab, github.com origin, and the sender URL equals the request href; the manifest has no `externally_connectable`), with unit tests in `messages.test.ts`; not run in a browser. The service worker, not the chunk, decides which commit is answered. The page-DOM commit hint stays untrusted: it can only make the service worker refuse.
+  - Replies are parsed by `parseShardReply` and `parseUsagesReply`; a reply must carry its own `{sha, path}` identity and `binding` is taken from the reply, never from the click-time hint.
+  - The chunk registers no `onMessage` listener and no `connect` (rejected by the extension-API rule), so no message can be pushed into it.
+  - Page-dispatched synthetic DOM events only cause an earlier load (`isTrusted` rejection is in place for intent and route events); a cross-file navigation requires a trusted gesture (`classifyGesture`) and the one-use mint (`navigate.ts`, unwired: NOT_VERIFIED until wiring). A reload does NOT yet require a trusted gesture (see above).
+  - Residual: the allowed shapes are text lint on minified output, not a proof. The minified forms `e=>chrome.runtime.sendMessage(e)`, `e=>location.assign(e)` and `()=>location.reload()` are NOT_VERIFIED on a hosted build; if the minifier emits another shape the gate fails closed and the source adapts, not the gate.
+- **Verification still owed (NOT_RUN):** forged-message negative tests against the real service worker handler; the independent security review of the gate patch on its exact head; a real-Chrome run of send, sink and Refresh in a separate harness change.
+
+### 2. Timer rule: from one timer to two slots
+
+The CIB-17 addendum allowed exactly one timer, armed only while a request is in flight. The Find Usages and indexing flows need more, so the rule becomes (as implemented in `src/lazy/advancedController.ts`: `BOUND_MS`, `POLL_MS`, `ACK_MS`):
+
+- **At most two timers exist at any moment, one per slot, and none while idle.** Every timer is created by an injected `Scheduler` (`arm`/`clear`); the chunk reaches no global `setTimeout`/`setInterval`, so tests drive time and the idle-work audit can count armed timers.
+- **Usage slot.** Armed only while a lookup request is in flight (the symbol lookup, then each usages page): the 8 s bound (`BOUND_MS = 8000`) that turns a request that never settles into `unavailable`. Cleared on settle, abort, route leave, close or destroy. Requests in this slot are strictly sequential, so it holds one timer.
+- **Index slot.** One timer at a time, never two, re-armed by the single running stage:
+  - start request in flight: 8 s bound; on expiry the client is destroyed (its best-effort cancel reaches a job that did start) and `unavailable` is shown;
+  - a job is held and NO request is in flight: the 500 ms progress poll (`POLL_MS = 500`). This is an explicit relaxation of the one-timer rule (a timer armed while no request is in flight), allowed only while a job is held and cleared when the job completes, fails, is cancelled or abandoned, on route change and on destroy; it is not an idle timer, because idle means no job is held;
+  - poll request in flight: the 8 s bound (the poll timer has fired, so the slot is free); expiry counts as a failed poll, and after `MAX_FAILED_POLLS` in a row the poll stops;
+  - cancel request in flight: the 250 ms ack expectation (`ACK_MS = 250`), then the rest of the 8 s bound; expiry destroys the client.
+- **Forbidden still:** `setInterval`, a timer while idle (no request in flight and no job held), a third concurrent timer, a timer in the bootstrap, and a polling fallback for route changes (WXT's own location watcher stays unused; route watching listens to the Navigation API only).
+- **Where it is enforced:** VERIFIED by static read of `advancedController.test.ts` (not run for this document): the fake scheduler records `maxArmed` and the tests assert `maxArmed <= 2` and zero armed timers when idle. RESIDUAL: no gate scans for timers; `lintChunk` does not ban `setTimeout` or `setInterval`, so a timer outside the scheduler would not be caught by lint. A gate for that is a separate packet.
+- **Comment to reword with the wiring change:** the `src/lazy/transport.ts` header says "no timeout: timers are forbidden"; the 8 s bound lives in the controllers' slots, so that comment must be reworded when the transport is wired.
+- **Not claimed:** the CPU or battery cost of the 500 ms poll on a real device is NOT_MEASURED; the 500 ms value is the controller's constant, kept from the CIB-21 design.
+
 ## NOT_VERIFIED / NOT_RUN
 - Everything in a real browser: isolated-world `import()` of the WAR URL, page-CSP exemption, `use_dynamic_url` URL semantics, resource exposure, forged DOM events, headed functional run.
 - Local build: `wxt build` was NOT_RUN on the author's machine for CIB-29 (heavy admission refused); the build, bundle inspection and sizes above come from CI only. The 3244 B figure for the inlined bootstrap is the coordinator's, not re-measured.
@@ -154,4 +264,4 @@ The lazy chunk (never the bootstrap) may read one value from the page DOM: the c
 - Q3: Is an IIFE `lazy.js` evaluated via `import()` accepted as a module in the isolated world with WXT's `defineUnlistedScript` wrapper, and are its globals shared with the bootstrap? If not, a custom Vite ES-module chunk build is needed (more config).
 - Q4: Does the 50 KiB budget now mean the chunk alone, since it is delivered separately? Kept as bootstrap + chunk (stricter) until decided.
 
-See also: `FOUNDER-DECISIONS-2026-12-04.md`, P3-1 (cross-file navigation design approved at design level; no gate edit authorized) and P3-2 (8192 B gzip as a CANDIDATE lazy-chunk budget; final decision to be documented here).
+See also: `FOUNDER-DECISIONS-2026-12-04.md`, P3-1 (cross-file navigation design approved at design level; no gate edit authorized) and P3-2 (8192 B gzip as a CANDIDATE lazy-chunk budget; final decision to be documented here). Decided 2026-12-06: Option A, candidate 17920 B gzip, not applied (P4-1, section "Decision (2026-12-06, CIB-77)" above); the 8192 B candidate of P3-2 is superseded as the working candidate by that measured comparison.
