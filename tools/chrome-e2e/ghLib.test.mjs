@@ -1,0 +1,231 @@
+// Unit tests of the github.com fixture phase helpers. Run with: node --test tools/chrome-e2e/ghLib.test.mjs
+// (chrome-e2e.yml runs harness.test.mjs only, which imports this file.)
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { FILES, IDENTITY } from "./fixture.mjs";
+import {
+  addedNames,
+  allowedCategory,
+  blobUrl,
+  buildBlobPage,
+  centreOf,
+  classifyGithubRequest,
+  DEFERRED_STEPS,
+  escapeHtml,
+  evaluateDelivery,
+  evaluateDormancy,
+  GITHUB_CSP,
+  isLazyUrl,
+  jsonForScript,
+  pickIsolatedContext,
+  sourceLines,
+  unhandledGithubRequests,
+  violationNamesLazy,
+} from "./ghLib.mjs";
+
+const SPEC = { ...IDENTITY, path: "src/main.ts", source: FILES["src/main.ts"] };
+const stripTags = (h) =>
+  h
+    .replace(/<[^>]*>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+
+test("blobUrl requires a 40-hex lower-case sha and encodes each segment", () => {
+  assert.equal(blobUrl(SPEC), `https://github.com/fixture-owner/fixture-repo/blob/${IDENTITY.sha}/src/main.ts`);
+  assert.equal(blobUrl({ ...SPEC, path: "a b/c#d.ts" }).endsWith("/a%20b/c%23d.ts"), true);
+  assert.throws(() => blobUrl({ ...SPEC, sha: "ABCDEF".padEnd(40, "0") }));
+  assert.throws(() => blobUrl({ ...SPEC, sha: "abc" }));
+});
+
+test("sourceLines drops only the final newline's empty line", () => {
+  assert.deepEqual(sourceLines("a\nb\n"), ["a", "b"]);
+  assert.deepEqual(sourceLines("a\n\nb"), ["a", "", "b"]);
+  assert.deepEqual(sourceLines(""), [""]);
+});
+
+test("buildBlobPage: DOM shape the extension's selectors expect", () => {
+  const p = buildBlobPage(SPEC);
+  const lines = sourceLines(FILES["src/main.ts"]);
+  assert.equal(p.url, blobUrl(SPEC));
+  assert.equal(p.lineCount, lines.length);
+  assert.match(p.html, /<textarea id="read-only-cursor-text-area"/);
+  assert.match(p.html, /<div class="react-code-lines">/);
+  const rows = [
+    ...p.html.matchAll(
+      /<div class="react-file-line html-div"[^>]*data-line-number="(\d+)"[^>]*data-code-text="([^"]*)">(.*?)<\/div><\/div><\/div>/g,
+    ),
+  ];
+  assert.equal(rows.length, lines.length);
+  rows.forEach((m, i) => {
+    assert.equal(Number(m[1]), i + 1);
+    const declared = stripTags(m[2]);
+    assert.equal(declared, lines[i]); // data-code-text is the line text...
+    assert.equal(stripTags(m[3]), lines[i]); // ...and equals the rendered text (domHit's text-mismatch rule)
+  });
+  assert.equal(
+    p.html.includes("<script>"),
+    false,
+    "no executing inline script under script-src github.githubassets.com",
+  );
+  assert.equal((p.html.match(/<script /g) ?? []).length, 1);
+  assert.equal(/(src|href)="https?:\/\/(?!github\.com)/.test(p.html), false, "no external sub-resource");
+});
+
+test("buildBlobPage: the embedded data satisfies pageHint's route agreement", () => {
+  const p = buildBlobPage(SPEC);
+  const m = p.html.match(/<script type="application\/json" data-target="react-app.embeddedData">(.*?)<\/script>/s);
+  const route = JSON.parse(m[1]).payload.codeViewLayoutRoute;
+  assert.equal(route.refInfo.currentOid, IDENTITY.sha);
+  assert.equal(route.refInfo.name, route.refInfo.currentOid); // SHA route: name === oid
+  assert.equal(route.path, "src/main.ts");
+});
+
+test("buildBlobPage escapes markup in source and keeps comments classed pl-c", () => {
+  const p = buildBlobPage({ ...SPEC, source: 'const s = "<b>&</b>"; // note <x>\n' });
+  assert.equal(p.html.includes("<b>&</b>"), false);
+  assert.match(p.html, /<span class="pl-c">\/\/ note &lt;x&gt;<\/span>/);
+  const m = p.html.match(/data-code-text="([^"]*)"/);
+  assert.equal(stripTags(m[1]), 'const s = "<b>&</b>"; // note <x>');
+});
+
+test("jsonForScript cannot close the script element", () => {
+  assert.equal(jsonForScript({ a: "</script><!--" }).includes("</script"), false);
+  assert.deepEqual(JSON.parse(jsonForScript({ a: "</script> " })), { a: "</script> " });
+  assert.equal(escapeHtml(`<a href="x">'&`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
+});
+
+test("page response headers carry the GitHub-like CSP, no inline-script allowance", () => {
+  const h = Object.fromEntries(buildBlobPage(SPEC).headers.map((x) => [x.name, x.value]));
+  assert.equal(h["content-security-policy"], GITHUB_CSP);
+  assert.match(h["content-type"], /^text\/html/);
+  assert.match(GITHUB_CSP, /default-src 'none'/);
+  assert.match(GITHUB_CSP, /script-src github\.githubassets\.com(;|$)/);
+  assert.doesNotMatch(GITHUB_CSP, /script-src[^;]*'unsafe-inline'/);
+});
+
+test("classifyGithubRequest: the blob URL is the page, everything else on github.com is not in the fixture", () => {
+  const url = blobUrl(SPEC);
+  assert.equal(classifyGithubRequest(url, url), "page");
+  assert.equal(classifyGithubRequest(`${url}?plain=1`, url), "not-in-fixture");
+  assert.equal(classifyGithubRequest("https://github.com/favicon.ico", url), "not-in-fixture");
+  assert.equal(classifyGithubRequest("https://api.github.com/x", url), "not-github");
+  assert.equal(classifyGithubRequest("http://github.com/x", url), "not-github");
+  assert.equal(classifyGithubRequest("::", url), "unparseable");
+});
+
+test("isLazyUrl matches the path suffix on any extension host (use_dynamic_url) and nothing else", () => {
+  assert.equal(isLazyUrl("chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js"), true);
+  assert.equal(isLazyUrl("chrome-extension://11111111-2222-3333-4444-555555555555/lazy.js?x=1#h"), true);
+  assert.equal(isLazyUrl("chrome-extension://abc/content-scripts/lazy.js"), true);
+  assert.equal(isLazyUrl("chrome-extension://abc/lazy.js.map"), false);
+  assert.equal(isLazyUrl("chrome-extension://abc/notlazy.js"), false);
+  assert.equal(isLazyUrl("https://github.com/lazy.js"), false);
+  assert.equal(isLazyUrl("not a url"), false);
+});
+
+const obs = (channel, stage) => ({ channel, stage, url: "chrome-extension://x/lazy.js" });
+
+test("evaluateDormancy: PASS only when a channel that saw the chunk after the intent saw nothing before", () => {
+  const ok = evaluateDormancy([obs("network", "post"), obs("script", "post")]);
+  assert.equal(ok.status, "PASS");
+  assert.deepEqual(ok.provenChannels.sort(), ["network", "script"]);
+  assert.equal(evaluateDormancy([obs("network", "pre"), obs("network", "post")]).status, "FAIL");
+  assert.equal(evaluateDormancy([obs("script", "pre")]).status, "FAIL");
+});
+
+test("evaluateDormancy: no observation at all is NOT_VERIFIED, never PASS (a blind channel proves nothing)", () => {
+  const r = evaluateDormancy([]);
+  assert.equal(r.status, "NOT_VERIFIED");
+  assert.deepEqual(r.provenChannels, []);
+});
+
+test("evaluateDelivery: exactly once per channel, at least one channel", () => {
+  assert.equal(evaluateDelivery([obs("network", "post")]).ok, true);
+  assert.equal(evaluateDelivery([obs("network", "post"), obs("script", "post")]).ok, true);
+  assert.equal(evaluateDelivery([obs("network", "post"), obs("network", "post")]).ok, false);
+  assert.equal(evaluateDelivery([obs("network", "post"), obs("script", "post"), obs("script", "post")]).ok, false);
+  assert.equal(evaluateDelivery([]).ok, false);
+  assert.equal(evaluateDelivery([obs("network", "pre")]).ok, false); // seen but never after the intent
+});
+
+test("pickIsolatedContext finds this extension's isolated world, never the main world or another extension", () => {
+  const id = "abcdefghijklmnopabcdefghijklmnop";
+  const main = { id: 1, name: "", origin: "https://github.com", auxData: { type: "default", isDefault: true } };
+  const other = {
+    id: 2,
+    name: "Other",
+    origin: "chrome-extension://zzzz",
+    auxData: { type: "isolated", isDefault: false },
+  };
+  const ours = {
+    id: 3,
+    name: "Codebax in Browser",
+    origin: "https://github.com",
+    auxData: { type: "isolated", isDefault: false },
+  };
+  assert.equal(
+    pickIsolatedContext([main, other, ours], { extensionId: id, extensionName: "Codebax in Browser" }),
+    ours,
+  );
+  const byOrigin = { id: 4, name: "x", origin: `chrome-extension://${id}`, auxData: { type: "isolated" } };
+  assert.equal(pickIsolatedContext([main, byOrigin], { extensionId: id, extensionName: "n" }), byOrigin);
+  assert.equal(pickIsolatedContext([main, other], { extensionId: id, extensionName: "Codebax in Browser" }), null);
+  assert.equal(pickIsolatedContext([], { extensionId: id, extensionName: undefined }), null);
+});
+
+test("allowedCategory: harness-answered github.com and the dynamic-host lazy chunk only", () => {
+  const handledIds = new Set(["R1"]);
+  const lazyHost = "11111111-2222-3333-4444-555555555555";
+  const c = { handledIds, lazyHost };
+  assert.equal(
+    allowedCategory({ url: "https://github.com/o/r/blob/x/y", requestId: "R1" }, c),
+    "github-fixture-fulfilled-by-harness",
+  );
+  assert.equal(allowedCategory({ url: "https://github.com/o/r/blob/x/y", requestId: "R2" }, c), null);
+  assert.equal(allowedCategory({ url: "https://evil.example/x", requestId: "R1" }, c), null);
+  assert.equal(
+    allowedCategory({ url: `chrome-extension://${lazyHost}/lazy.js`, requestId: "R3" }, c),
+    "extension-dynamic-url-lazy-chunk",
+  );
+  assert.equal(allowedCategory({ url: `chrome-extension://${lazyHost}/other.js`, requestId: "R3" }, c), null);
+  assert.equal(allowedCategory({ url: "chrome-extension://someoneelse/lazy.js", requestId: "R3" }, c), null);
+  assert.equal(
+    allowedCategory({ url: `chrome-extension://${lazyHost}/lazy.js`, requestId: "R3" }, { handledIds, lazyHost: null }),
+    null,
+  );
+  assert.equal(allowedCategory({ url: "::", requestId: "R1" }, c), null);
+});
+
+test("unhandledGithubRequests lists github.com entries the harness did not answer", () => {
+  const net = [
+    { url: "https://github.com/a", requestId: "R1" },
+    { url: "https://github.com/b", requestId: "R9" },
+    { url: "http://127.0.0.1:1/x", requestId: "R5" },
+  ];
+  assert.deepEqual(
+    unhandledGithubRequests(net, new Set(["R1"])).map((n) => n.requestId),
+    ["R9"],
+  );
+});
+
+test("small helpers: addedNames, centreOf, violationNamesLazy", () => {
+  assert.deepEqual(addedNames(["a", "b"], ["b", "z", "c", "a"]), ["c", "z"]);
+  assert.deepEqual(centreOf({ left: 60.4, top: 100, width: 300, height: 20 }), { x: 210, y: 110 });
+  assert.equal(violationNamesLazy({ detail: { blockedURI: "chrome-extension://x/lazy.js" } }), true);
+  assert.equal(violationNamesLazy({ detail: { text: "Refused to load image" } }), false);
+});
+
+test("every deferred step names a reason, so a later PR flips a status instead of restructuring", () => {
+  const ids = DEFERRED_STEPS.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const s of DEFERRED_STEPS) assert.ok(s.reason.length > 10);
+  for (const need of [
+    "click-navigates-to-exact-commit-url",
+    "alt-click-opens-usages",
+    "advanced-chunk-not-loaded-until-needed",
+  ])
+    assert.ok(ids.includes(need));
+});
