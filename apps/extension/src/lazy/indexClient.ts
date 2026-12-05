@@ -1,6 +1,6 @@
 // Indexing client (CIB-26 P5; MOCK/UNIT ONLY, NOT wired: nothing imports this file, so no bundle, the lazy chunk included, contains it).
-// The wire shapes below are the REAL ones of the service worker (sw/indexMessages.ts), re-stated here on purpose (nothing is imported, so
-// the lazy chunk would not pull service-worker code in). Requests: `index` {kind, href, observed}, `indexStatus` {kind, jobId},
+// The wire shapes below are the REAL ones of the service worker (sw/indexMessages.ts), re-stated here on purpose (no service-worker or
+// analyzer code is imported, so the lazy chunk does not gain any; only route.ts and defShard.ts, already in the chunk, are). Requests: `index` {kind, href, observed}, `indexStatus` {kind, jobId},
 // `indexCancel` {kind, jobId}. Replies carry `ok`: start `{ok:true,status:"started",jobId,sha,path}`, status `{ok:true,status:"job",
 // jobId,phase,unit,...}` or `{ok:true,status:"unknown",jobId}`, cancel `{ok:true,status:"cancel",jobId,outcome}`, and any refusal
 // `{ok:false,reason}`. A job that ended is a status whose `phase` is complete, partial, cancelled or failed. sw/indexClientContract.test.ts
@@ -21,6 +21,9 @@
 //
 // No timers, observers or storage here. Polling is the caller's: the future controller arms a 500 ms `poll()` timer only while a job
 // is shown and clears it on destroy. Replies that arrive after `destroy()` or after a newer job started are dropped.
+
+import { MAX_PATH_BYTES } from "../defShard";
+import { parseGithubUrl } from "../route";
 
 export type IndexRequest =
   | { kind: "index"; href: string; observed: string }
@@ -74,7 +77,19 @@ export interface IndexClient {
 export const MAX_COUNT = 2 ** 31 - 1; // the service worker's bound
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA40 = /^[0-9a-f]{40}$/;
-const MAX_PATH = 4096;
+// The worker's path rules (isSafePath in analyzer/protocol.ts), restated: nothing of the analyzer is imported into this file.
+const utf8 = new TextEncoder();
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const FORMAT_CHARS = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+const DRIVE_LETTER = /^[A-Za-z]:/;
+const isSafePath = (x: unknown): x is string => {
+  if (typeof x !== "string" || x.length === 0 || x.length > MAX_PATH_BYTES) return false;
+  if (utf8.encode(x).length > MAX_PATH_BYTES || x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
+  if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x) || FORMAT_CHARS.test(x) || DRIVE_LETTER.test(x))
+    return false;
+  return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+};
 // Each phase allows one measurable unit, and `none` (then no counts). Terminal phases are `ended`.
 const UNITS: Record<string, readonly string[]> = {
   downloading: ["bytes", "none"],
@@ -171,17 +186,19 @@ export function parseStartReply(raw: unknown): StartReply | null {
   if (v.ok !== true || v.status !== "started" || !exact(v, ["ok", "status", "jobId", "sha", "path"])) return null;
   const { jobId, sha, path } = v;
   if (typeof jobId !== "string" || !JOB_ID.test(jobId) || typeof sha !== "string" || !SHA40.test(sha)) return null;
-  if (typeof path !== "string" || path.length === 0 || path.length > MAX_PATH || path.startsWith("/")) return null;
+  if (!isSafePath(path)) return null;
   return { jobId, sha, path };
 }
 
-/** True when `path` is the tail of the page address `href` (the worker's path comes from the same address). */
+/**
+ * Exact echo of the page's path. A URL whose first segment is a 40-hex commit gives the path exactly (same parser as the page code),
+ * so the reply must be equal to it. For a branch URL the worker splits the ref off, which only it can do (a branch name may hold
+ * slashes): the reply must then be a tail of "<ref>/<path>" that leaves at least one segment for the ref.
+ */
 const echoesPath = (href: string, path: string): boolean => {
-  try {
-    return decodeURIComponent(new URL(href).pathname).endsWith(`/${path}`);
-  } catch {
-    return false;
-  }
+  const route = parseGithubUrl(href);
+  if (route === null) return false;
+  return route.path !== undefined ? route.path === path : route.refAndPath.endsWith(`/${path}`);
 };
 
 type CancelReply = { ok: true; jobId: string; outcome: "acked" | "not-running" | "ack-timeout" } | { ok: false };
@@ -310,7 +327,8 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     poll() {
       if (polling !== null) return polling;
       const id = jobId;
-      // `unavailable` with a held id is a transient failure: polling it again is how the client recovers.
+      // `unavailable` with a held id is a transient failure: polling it again is how the client recovers. The caller owns the
+      // retry budget: it must stop polling after a bounded number of failed polls in a row while `unavailable` (this client keeps no count).
       if (!["running", "cancelling", "unavailable"].includes(state.status) || id === null)
         return Promise.resolve(state);
       const mine = gen;
