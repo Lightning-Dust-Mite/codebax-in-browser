@@ -313,6 +313,81 @@ describe("definition controller: lifecycle", () => {
   });
 });
 
+describe("definition controller: drift, coordinates, token, offer", () => {
+  it.each([
+    ["unindexed", { kind: "unindexed" as const }],
+    ["external", { kind: "external" as const }],
+    ["abstain", { kind: "abstain" as const }],
+    ["no-symbol", { kind: "no-symbol" as const }],
+    ["a null-target answer", answer(null)],
+  ])("a late %s reply after the page changed shows the chip, not a message", async (_n, outcome) => {
+    const d = deferred<IdentifiedOutcome>();
+    const { w, controller } = setup(() => d.promise);
+    const pending = controller.onClick(new FakeClick());
+    w.hint = { sha: SHA2, path: PATH }; // soft navigation / push while the lookup was in flight
+    d.resolve(outcome);
+    expect(await pending).toBe("stale");
+    expect(w.notices).toEqual([]);
+    expect(w.chips).toHaveLength(1);
+  });
+
+  it("a message reply that names another identity is stale", async () => {
+    const { w, controller } = setup(() => Promise.resolve({ kind: "external", identity: { sha: SHA2, path: PATH } }));
+    expect(await controller.onClick(new FakeClick())).toBe("stale");
+    expect(w.notices).toEqual([]);
+  });
+
+  it("a throwing clientX getter is ignored and leaves the controller usable (pending is never set)", async () => {
+    const { w, controller, lookupAt } = setup();
+    const bad = new FakeClick();
+    Object.defineProperty(bad, "clientX", {
+      get() {
+        throw new Error("hostile getter");
+      },
+    });
+    expect(await controller.onClick(bad)).toBe("ignored");
+    expect(lookupAt).not.toHaveBeenCalled();
+    expect(await controller.onClick(new FakeClick())).toBe("navigated");
+    expect(w.navigated).toEqual([URL_B]);
+  });
+
+  it("coordinates are read from the snapshot taken at the start of the click", async () => {
+    const { controller, lookupAt } = setup();
+    const click = new FakeClick();
+    const pending = controller.onClick(click);
+    click.clientX = 999;
+    await pending;
+    expect(lookupAt).toHaveBeenCalledWith(10, 20);
+  });
+
+  it.each([
+    ["line 0", { line: 0, start: 0, end: 1, text: "x" }],
+    ["a negative start", { line: 3, start: -1, end: 1, text: "x" }],
+    ["a fractional line", { line: 1.5, start: 0, end: 1, text: "x" }],
+    ["an unsafe start", { line: 3, start: 2 ** 60, end: 1, text: "x" }],
+  ])("a same-file answer with %s as the token position does not scroll or remember a jump", async (_n, token) => {
+    const { w, controller } = setup(() =>
+      Promise.resolve({ ...answer({ path: PATH, line: 9 }), token } as IdentifiedOutcome),
+    );
+    expect(await controller.onClick(new FakeClick())).toBe("unavailable");
+    expect(w.scrolled).toEqual([]);
+    expect(w.jumps).toEqual([]);
+  });
+
+  it("the unindexed offer does nothing without user activation", async () => {
+    const { w, controller } = setup(() => Promise.resolve({ kind: "unindexed" }));
+    await controller.onClick(new FakeClick());
+    const n = w.notices[0];
+    if (n?.kind !== "unindexed") throw new Error("expected the unindexed notice");
+    w.active = false;
+    n.offer.run();
+    expect(w.advanced).toBe(0);
+    w.active = true;
+    n.offer.run();
+    expect(w.advanced).toBe(1);
+  });
+});
+
 describe("definition controller: unwired", () => {
   const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const walk = (dir: string): string[] =>
