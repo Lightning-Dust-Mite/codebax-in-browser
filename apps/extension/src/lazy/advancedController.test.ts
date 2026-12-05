@@ -372,6 +372,18 @@ describe("advanced controller: Find Usages", () => {
     expect(t.locate).not.toHaveBeenCalled();
   });
 
+  it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
+    const t = setup();
+    t.controller?.offerIndex();
+    t.controller?.offerIndex();
+    expect(shadows().filter((r) => r.querySelector('[aria-label="Code indexing"]'))).toHaveLength(1);
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    t.controller?.destroy();
+    t.controller?.offerIndex(); // after destroy: nothing more
+    expect(document.body.children).toHaveLength(0);
+  });
+
   it("negative control: a handle of another version makes the controller a no-op", () => {
     const t = setup();
     const before = t.listeners.length;

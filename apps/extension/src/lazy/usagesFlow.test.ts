@@ -24,7 +24,14 @@ const usagesReply = (rows: { path: string; line: number }[], sha = REPLY_SHA) =>
   rows: rows.map((r) => ({ ...r, start: 2, end: 5 })),
 });
 
-function world(over: { active?: boolean; rows?: { path: string; line: number }[]; usages?: () => unknown } = {}) {
+function world(
+  over: {
+    active?: boolean;
+    rows?: { path: string; line: number }[];
+    usages?: () => unknown;
+    shard?: () => unknown;
+  } = {},
+) {
   const url = new URL(A);
   const assign = vi.fn();
   const reload = vi.fn();
@@ -33,7 +40,9 @@ function world(over: { active?: boolean; rows?: { path: string; line: number }[]
   const rows = over.rows ?? [{ path: "c.py", line: 2 }];
   const send = vi.fn((m: { kind: string }) =>
     Promise.resolve(
-      m.kind === "usages" ? (over.usages ?? (() => usagesReply(rows)))() : indexedReply(encodeShard(sampleShard())),
+      m.kind === "usages"
+        ? (over.usages ?? (() => usagesReply(rows)))()
+        : (over.shard ?? (() => indexedReply(encodeShard(sampleShard()))))(),
     ),
   );
   vi.stubGlobal("chrome", { runtime: { sendMessage: send } });
@@ -208,5 +217,40 @@ describe("Find Usages through boot", () => {
     expect(alt(w.token, false).defaultPrevented).toBe(false);
     await flush();
     expect(panel()).toBeUndefined();
+  });
+});
+
+describe("index offer from the Go to Definition notice", () => {
+  const ctrl = (target: Element, trusted = true) => mouse(target, { ctrlKey: true }, trusted);
+  const offerButton = () =>
+    [...document.body.children]
+      .flatMap((c) => [...(c.shadowRoot?.querySelectorAll("button") ?? [])])
+      .find((b) => b.textContent === "Index this version") as HTMLButtonElement | undefined;
+  const indexView = () => shadows().find((r) => r.querySelector('[aria-label="Code indexing"]'));
+
+  it("an unindexed snapshot shows the offer; a trusted click on it mounts the indexing view and sends no index request yet", async () => {
+    const w = world({ shard: () => ({ ok: true, status: "unindexed" }) });
+    bootChunk();
+    ctrl(w.token);
+    await flush();
+    const offer = offerButton();
+    expect(offer).toBeDefined();
+    expect(indexView()).toBeUndefined();
+    offer?.click(); // a script's click does nothing
+    expect(indexView()).toBeUndefined();
+    mouse(offer as Element, {});
+    expect(indexView()).toBeDefined();
+    expect(offerButton()).toBeUndefined(); // the notice went away
+    expect(w.send.mock.calls.map((c) => c[0].kind)).toEqual(["shard"]); // Start has not been pressed
+  });
+
+  it("without user activation the offer's click does nothing", async () => {
+    const w = world({ shard: () => ({ ok: true, status: "unindexed" }) });
+    bootChunk();
+    ctrl(w.token);
+    await flush();
+    vi.stubGlobal("navigator", { platform: "Linux", userActivation: { isActive: false } });
+    mouse(offerButton() as Element, {});
+    expect(indexView()).toBeUndefined();
   });
 });
