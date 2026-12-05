@@ -65,7 +65,7 @@ Commands (scratch dir, nothing added to the repo): `npm view pyright@1.1.414 ...
 | `dist/pyright-internal.js` | 3,190,208 B raw; 728,515 B gz -9 |
 | `dist/vendor.js` | 747,515 B raw; 227,754 B gz -9 |
 | Stubs `dist/typeshed-fallback` | 27 MB / 5,410 files in total (includes third-party `stubs/` 23,280 KB); `stdlib/` alone 4,792 KB / 753 files, 501,760 B as tar.gz |
-| typeshed commit / licence | `289e5d35...` (commit.txt); typeshed LICENSE is Apache-2.0 text with the bundled third-party stub licences listed separately. Record: stdlib stubs Apache-2.0 (and MIT portions per typeshed); per-package `stubs/` licences NOT individually reviewed; ship stdlib only |
+| typeshed commit / licence | `289e5d35...` (commit.txt of the inspected `pyright@1.1.414` npm package only; the shipped 1.1.415 overlay engine pins typeshed `0abbaf72...`, see `docs/engineering/PY-ENGINE-LICENCE-INVENTORY.md`); typeshed LICENSE is Apache-2.0 text with the bundled third-party stub licences listed separately. Record: stdlib stubs Apache-2.0 (and MIT portions per typeshed); per-package `stubs/` licences NOT individually reviewed; ship stdlib only |
 | `npm audit` (lockfile-only install, scratch) | 0 vulnerabilities |
 | OSV API `pyright@1.1.414` (npm) | `{}` (no advisories) |
 

@@ -3,6 +3,7 @@
 Scope: what is bundled in `codebaxEngine.js` and `typeshed-stdlib.js` (Pyright 1.1.415 overlay build, `apps/extension/py-engine.lock.json`).
 Date: 2026-12-05. Basis: `origin/main` at `5549f46`, plus a shallow fetch of the pinned Pyright commit read as untrusted data (no code run, no install, no build).
 This is an engineering inventory. It is NOT legal clearance and NOT a compliance sign-off.
+Update (CIB-77 implementation PR, base `origin/main` at `f319eb3`): actions A1 (static part), A2, A3, A5 and A6 are implemented in code; the bundled-package closure is now derived from the build inputs (section 3.3) instead of the 51-package upper bound. Hosted CI is the evidence for everything that needs a build or a test run; this PR was authored without running tsc, vitest or a build locally, so those results are NOT_VERIFIED until the PR's checks are green.
 
 Labels: VERIFIED = read in a file or metadata record named below. NOT_VERIFIED = inferred, from memory, or not inspectable without the built bundle.
 Actions A1 to A8 are the numbering of the CIB-77 licence audit.
@@ -12,12 +13,13 @@ Actions A1 to A8 are the numbering of the CIB-77 licence audit.
 | Question | Answer | Status |
 |---|---|---|
 | Pyright licence at the pinned commit | MIT, Copyright (c) Microsoft Corporation | VERIFIED (pinned `LICENSE.txt` read) |
-| Declared licences of the runtime dependency closure (51 packages) | 0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MIT only | VERIFIED as declared metadata; licence texts not read |
-| Which of those 51 are in `codebaxEngine.js` | unknown | NOT_VERIFIED (no built bundle inspected) |
+| Declared licences of the runtime dependency closure (51 packages, upper bound) | 0BSD, BSD-2-Clause, BSD-3-Clause, ISC, MIT only | VERIFIED as declared metadata; superseded by the next two rows for what ships |
+| Packages `codebaxEngine.js` can contain (static closure from the overlay entry, section 3.3) | 11: vscode-jsonrpc, vscode-languageserver, vscode-languageserver-protocol, vscode-languageserver-textdocument, vscode-languageserver-types, vscode-uri, buffer, base64-js, ieee754, path-browserify, process; licences MIT (10) and BSD-3-Clause (ieee754); plus the rspack runtime code the bundle carries (`@rspack/core` 2.2.2, MIT, Copyright (c) 2022-present Bytedance), listed in the notices too | VERIFIED as a static derivation over the pinned tree; the tarball integrities equal the pinned `pnpm-lock.yaml` and each licence text was read. A hosted bundle module report is NOT_VERIFIED |
+| Of the other 40 packages (chalk, chokidar, smol-toml, jsonc-parser, tmp, @yarnpkg/*, fs-extra, ...) | not reachable from the overlay entry through value imports | VERIFIED statically; string-marker spot checks on a build with the locked engine sha256 agree (section 3.3), which is a heuristic, not proof |
 | Licence of typeshed stdlib | Apache-2.0 with MIT portions (typeshed `LICENSE`) | VERIFIED (pinned `LICENSE` read) |
 | Per-file licence headers in the 753 stdlib stubs | none found | VERIFIED (scan, section 4) |
 | Copyleft (GPL, LGPL, AGPL, MPL, EPL) found | none found in the closure's declared licences or in the stdlib stubs | VERIFIED for what was scanned; absence in the real bundle is NOT_VERIFIED |
-| Licence notices carried in the build output | none; the overlay build drops the upstream copy step for `LICENSE.txt` and the typeshed `LICENSE` | VERIFIED (configs compared, section 5) |
+| Licence notices carried in the build output | before this PR: none (the overlay build drops the upstream copy step for `LICENSE.txt` and the typeshed `LICENSE`). With this PR: `THIRD-PARTY-NOTICES.txt` at the root of `.output/chrome-mv3`, hash-pinned in `py-engine.lock.json` and required by `check-built` | before: VERIFIED (configs compared, section 5). After: implemented; the build and check results are NOT_VERIFIED until hosted CI is green |
 
 ## 2. Pinned inputs
 
@@ -30,7 +32,7 @@ Actions A1 to A8 are the numbering of the CIB-77 licence audit.
 | typeshed `LICENSE` | sha256 `295f8538c94ae5c3043301cf7cff1c852dab6a786a8ddee471e061b40d5ecabe` | read: Apache-2.0 text, then "Parts of typeshed are licensed under different licenses (like the MIT license)" and the MIT text, Copyright (c) 2015 Jukka Lehtosalo and contributors |
 | Overlay | `tools/pyright-browser/overlay/*` (Apache-2.0, ours), hashes in the lock file | repository `LICENSE` |
 
-Correction to older docs: `docs/discovery/py-engine/EVALUATION.md` records typeshed `289e5d35...`. That is not the typeshed commit shipped with the pinned Pyright (`0abbaf72...`). The earlier value is superseded for licence purposes; EVALUATION.md is not edited here.
+Correction to older docs: `docs/discovery/py-engine/EVALUATION.md` records typeshed `289e5d35...`. That is not the typeshed commit shipped with the pinned Pyright (`0abbaf72...`). `EVALUATION.md` section 3 inspects the npm package `pyright@1.1.414`, whose typeshed commit that value may well be (NOT_VERIFIED here); it is not the engine the extension ships. The shipped engine is the `1.1.415` overlay build pinned in `py-engine.lock.json`, with typeshed `0abbaf72...`. The EVALUATION.md row now says so (CIB-77 PR).
 
 ## 3. Component table
 
@@ -92,6 +94,22 @@ Obligations by licence in this set:
 
 Result for the closure: no GPL, LGPL, AGPL, MPL, EPL, CC-BY-SA or UNKNOWN declared licence. This is declared metadata for the exact versions the build resolves; the bundled subset is NOT_VERIFIED.
 
+### 3.3 Packages the bundle can actually contain (CIB-77)
+
+Method (all inputs read as data: no install, no build, no execution of the pinned tree):
+1. Start at the overlay entry `packages/pyright-internal/src/codebax/codebaxEngine.ts` (copied from `tools/pyright-browser/overlay/`).
+2. Follow relative imports through the pinned tree. Each file was transpiled with TypeScript 5.9.3 (the tarball integrity equals the repository `pnpm-lock.yaml`), so imports used only as types are elided exactly as ts-loader elides them, and only the remaining `require()` and dynamic `import()` sites were followed. 173 source files are reached.
+3. Collect the bare specifiers that remain: `os`, `path`, `v8`, `worker_threads` (Node built-ins; `os`, `v8` and `worker_threads` resolve to `false` in `rspack.codebax.config.js`, `path` falls back to `path-browserify`) and the npm packages `vscode-jsonrpc`, `vscode-languageserver`, `vscode-languageserver-textdocument`, `vscode-languageserver-types`, `vscode-uri`.
+4. Add the rspack `ProvidePlugin` and `resolve` entries of the overlay config: `process` (browser shim), `buffer` and `path-browserify`.
+5. Add their runtime dependencies from the pinned `pnpm-lock.yaml`: `vscode-languageserver` -> `vscode-languageserver-protocol` -> `vscode-jsonrpc`, `vscode-languageserver-types`; `buffer` -> `base64-js`, `ieee754`.
+6. Download each tarball and compare its integrity with the lockfile value (all 11 equal, including the three older sha1 records); read the licence file of each.
+
+Result: 11 npm packages, plus the bundler (`@rspack/core` 2.2.2, tarball integrity equal to the lockfile, MIT; the lock's `reviewedFindings` record its runtime global helper in the bundle, and the earlier version of this document noted that rspack runtime code carries the same MIT notice duty; whether it also carries a webpack-derived notice that should be reproduced is NOT_VERIFIED, its `LICENSE` names only Bytedance) (the table in `apps/extension/scripts/thirdPartyNotices.ts`; the licence texts are committed under `apps/extension/third-party/` and hash-pinned in `py-engine.lock.json`). Not reached from the overlay entry: `jsonc-parser`, `smol-toml`, `tmp`, `chalk`, `chokidar`, `command-line-args`, `fs-extra`, `source-map-support` and `@yarnpkg/*` with their dependencies, because the files that import them (configuration service, real file system, CLI) are not reached once type-only imports are elided.
+
+Cross-check on bytes: a locally kept build whose `codebaxEngine.js` has the locked sha256 `d5e0bda2...c318` was searched for distinctive strings (grep, no execution). Present: the vscode-uri error text, the path-browserify error text, the base64-js error text (so `buffer` is bundled), the process shim error text, `lineOffsets` (textdocument), jsonrpc and protocol names. Absent: smol-toml, jsonc-parser, tmp, chalk, chokidar and yarnpkg identifiers. Minification can rename identifiers, so this is a heuristic that agrees with the static result and does not replace a module report.
+
+Limits: this is an upper bound (tree shaking can only remove code); `require()` calls with computed specifiers are invisible to the walk; the walk relies on TypeScript's single-file import elision, which matches ts-loader for ordinary imports. A hosted rspack module report intersected with this list stays NOT_VERIFIED and is the planned follow-up (section 6).
+
 ## 4. typeshed stdlib scan (pinned commit)
 
 | Check | Result | Status |
@@ -106,27 +124,27 @@ Result for the closure: no GPL, LGPL, AGPL, MPL, EPL, CC-BY-SA or UNKNOWN declar
 
 So the only licence text for the shipped stubs is the typeshed `LICENSE` file, and `typeshed-stdlib.js` does not contain it.
 
-## 5. What the build output carries today
+## 5. What the build output carries
 
 | Item | Upstream browser build (pinned `packages/pyright/rspack.browser.config.js`) | CodeBax overlay build (`tools/pyright-browser/overlay/rspack.codebax.config.js`) | Status |
 |---|---|---|---|
-| Copy of Pyright `LICENSE.txt` into the output | yes (CopyRspackPlugin pattern) | no (plugin removed on purpose, per the overlay header comment) | VERIFIED (both configs read) |
-| Copy of typeshed `LICENSE` into the output | yes | no | VERIFIED |
+| Copy of Pyright `LICENSE.txt` into the engine output directory | yes (CopyRspackPlugin pattern) | no (plugin removed on purpose, per the overlay header comment); unchanged by CIB-77 so the engine bytes and overlay hashes stay as locked | VERIFIED (both configs read) |
+| Copy of typeshed `LICENSE` into the engine output directory | yes | no, same reason | VERIFIED |
 | Banner or legal-comment step | none seen | none | VERIFIED (config read); whether SWC keeps upstream `/*! ... */` comments in the minified bundle is NOT_VERIFIED |
-| Notices in `typeshed-stdlib.js` | n/a | none (JSON string payload only) | VERIFIED by the generator code and the docs |
-| `THIRD-PARTY-NOTICES` anywhere in the repo or the build | n/a | none | VERIFIED (`git grep` on `origin/main`) |
+| Notices in `typeshed-stdlib.js` | n/a | none (JSON string payload only); the Apache-2.0 notice for the stubs is carried by `THIRD-PARTY-NOTICES.txt` | VERIFIED by the generator code and the docs |
+| `THIRD-PARTY-NOTICES.txt` | n/a | rendered by `apps/extension/scripts/thirdPartyNotices.ts` from `apps/extension/third-party/*.txt` at the end of `pnpm build`, written to the root of `.output/chrome-mv3` (not under `pyright/`: the engine gate rejects any extra file there), pinned in `py-engine.lock.json` (`notices`), required by `check-built` in every build | implemented; build and check results NOT_VERIFIED until hosted CI is green |
 
-This confirms the licence audit finding that the overlay build ships Pyright and typeshed derived code in binary form with no accompanying licence text.
+The notices are generated at extension build time from committed texts, not by the overlay build. This keeps the engine and typeshed bytes, the overlay source hashes and the `pyright-overlay-build` workflow (which compares the engine against the lock) unchanged. The cost is that the committed texts are a snapshot of the pinned inputs: they are hash-pinned, and a Pyright, typeshed or dependency bump must refresh the texts and the lock together.
 
 ## 6. Not verifiable without the built bundle
 
 The following needs a bundle built on hosted CI (heavy builds are not run locally):
-1. The list of npm modules actually present in `codebaxEngine.js` (the closure in 3.2 is an upper bound).
+1. The list of npm modules actually present in `codebaxEngine.js` (the static closure in 3.3 is an upper bound; the 51-package closure in 3.2 is a looser one).
 2. Whether any `/*! ... */` or `@license` comment survives minification.
 3. Whether any bundled module contributes code under a licence outside the closure above (for example inlined rspack or SWC runtime helpers).
 4. The module list actually present in `typeshed-stdlib.js` against the 753 files scanned in section 4 (it should equal them; the generator reads the whole `stdlib` directory).
 
-Planned cross-check (a later step, not part of this PR): from a hosted-CI engine build, extract the bundled module paths (for example from an rspack stats or module report emitted by the overlay build), intersect them with the 51-package closure, and record the result in this file. Until then every "Bundled" cell stays NOT_VERIFIED.
+Planned cross-check (a later step, not part of this PR): from a hosted-CI engine build, extract the bundled module paths (for example from an rspack stats or module report written outside `bundle/` by the overlay build driver, which does not change the engine bytes), intersect them with the table in `thirdPartyNotices.ts`, and fail the build when a bundled package is missing from the notices. Until then every "Bundled" cell in 3.2 stays NOT_VERIFIED and 3.3 is a static derivation. Changing the overlay build or the workflow was out of scope here (the workflow is not edited by this PR).
 
 ## 7. Existing public artifact exposure (observation only)
 
@@ -139,31 +157,31 @@ Source: one `gh api repos/Lightning-Dust-Mite/codebax-in-browser/actions/artifac
 
 All upload steps use `retention-days: 7`. The latest expiry on that page is 2026-12-12T06:53:02Z, so the listed artifacts all expire no later than 2026-12-12. No deletion is proposed; each new push that re-uploads restarts the clock. Whether artifacts are downloadable by any signed-in GitHub user was not tested here (NOT_VERIFIED).
 
-## 8. Open actions
+## 8. Actions
 
 | Action | Description | Status |
 |---|---|---|
-| A1 | Inventory of the pinned dependency tree | PARTIAL: closure and declared licences recorded here; cross-check against a hosted-CI built bundle OPEN (section 6) |
-| A2 | Ship a generated third-party notices file with the engine | OPEN (design below) |
-| A3 | Add the TypeScript compiler 5.9.3 notices (Apache-2.0 `LICENSE.txt` and `ThirdPartyNoticeText.txt`) to the same file | OPEN: the TypeScript compiler bundle in the extension currently has no notice either |
-| A4 | Read the pinned Pyright `LICENSE.txt` and scan the stdlib stubs | DONE here (sections 2 and 4) |
-| A5 | CI check that a build containing `pyright/*.js` also contains the notices file | OPEN |
-| A6 | Decide the attribution location and surface (file in the extension root; link from the options page or listing) | OPEN |
-| A7 | Interim posture for the already-public artifacts | OPEN; owner decision; no deletion proposed |
-| A8 | Update `docs/DEPENDENCY-LICENSES.md` | DONE in this change |
+| A1 | Inventory of the pinned dependency tree | PARTIAL: closure, declared licences and the static bundled subset (section 3.3) recorded; cross-check against a hosted-CI module report OPEN (section 6) |
+| A2 | Ship a generated third-party notices file with the engine | IMPLEMENTED in this PR (`THIRD-PARTY-NOTICES.txt`; generator `apps/extension/scripts/thirdPartyNotices.ts`); hosted build NOT_VERIFIED until CI is green |
+| A3 | Add the TypeScript compiler 5.9.3 notices (Apache-2.0 `LICENSE.txt` and `ThirdPartyNoticeText.txt`) to the same file | IMPLEMENTED in this PR; the texts come from the 5.9.3 tarball whose integrity equals the repository `pnpm-lock.yaml`; shipped in every build |
+| A4 | Read the pinned Pyright `LICENSE.txt` and scan the stdlib stubs | DONE (sections 2 and 4) |
+| A5 | CI check that a build containing `pyright/*.js` also contains the notices file | IMPLEMENTED in this PR, stronger than asked: `check-built` requires the file in every build and checks its sha256 and size against `py-engine.lock.json`; engine-build-gate and `pnpm build` in hosted CI exercise it. The unlisted-bundled-package check (a module report) is OPEN |
+| A6 | Decide the attribution location and surface | IMPLEMENTED (location): `THIRD-PARTY-NOTICES.txt` at the root of the extension package (`.output/chrome-mv3/`), the licence texts in `apps/extension/third-party/`, and `docs/DEPENDENCY-LICENSES.md`. A link from the options page or the store listing is DEFERRED (the options page is covered by `options-gate`, which this PR does not change) |
+| A7 | Interim posture for the already-public artifacts | OPEN; owner decision; see section 7; no deletion is proposed or done |
+| A8 | Update `docs/DEPENDENCY-LICENSES.md` | DONE (updated again in this PR) |
 
-### Proposed design for A2, A3, A5, A6 (design only, no code in this change)
+### Design as implemented (A2, A3, A5, A6)
 
-1. A generator step in the overlay build reads three inputs from the pinned checkout: Pyright `LICENSE.txt`, typeshed `LICENSE` plus its commit, and the per-package licence file of each module present in the bundle (from the module list in section 6). It writes `THIRD-PARTY-NOTICES.txt` next to the engine files. It also appends a statement that the CodeBax overlay is Apache-2.0 and replaces the upstream entry.
-2. For A3 the same generator, or a sibling step, adds TypeScript `LICENSE.txt` and `ThirdPartyNoticeText.txt` from the pinned TypeScript package.
-3. The notices file is hash-pinned in `apps/extension/py-engine.lock.json` with the other engine files, so `check-built` fails on drift, and the extension copy step ships it inside `.output/chrome-mv3/`.
-4. The output is deterministic (sorted, no timestamps), so the existing byte-identical rebuild comparison still applies.
-5. A5: extend the built-output check to require the notices file whenever `pyright/*.js` is present, and to fail when a bundled module has a licence outside the allowlist or an UNKNOWN licence.
-6. A6: the options page or store listing links to the file in the extension.
+1. The renderer reads the committed licence texts (`apps/extension/third-party/`), the Pyright pin of `py-engine.lock.json` and the typeshed commit pinned in `notices.typeshedCommit`, and writes `THIRD-PARTY-NOTICES.txt` with no timestamp, LF only, components sorted. The CodeBax overlay is stated as Apache-2.0 (repository `LICENSE`) with the unmodified Pyright tree.
+2. The TypeScript `LICENSE.txt` and `ThirdPartyNoticeText.txt` are two more texts in the same file.
+3. `py-engine.lock.json` carries `notices`: sha256 and size of the rendered file and the sha256 of every committed text. The engine and typeshed entries are untouched, so the overlay workflow's lock comparison is unaffected.
+4. `pnpm build` runs the writer after `copyPyEngine.ts`; `check-built.ts` fails the build when the file is missing, not a regular file, or differs from the lock, or when a committed text differs from its pin.
+5. Because the file is rendered in every build, an engine-less build also carries notices for components it does not contain; the file says so in its header.
+6. Updating Pyright, typeshed, TypeScript or a bundled package needs the texts and the lock refreshed in the same change; the check fails otherwise.
 
 ## 9. Statement of limits
 
 - Not legal clearance. This inventory records declared licences and file contents so that an owner or counsel can decide.
 - No copyleft licence was found in the declared licences of the closure or in the typeshed stdlib stubs. That absence is not established for the real bundle until section 6 is done.
-- Licence texts of the individual npm packages were not read; declared registry metadata was used.
+- The 40 packages outside the 11 in section 3.3 were assessed by declared registry metadata only; the licence text of each of the 11 was read.
 - Facts marked NOT_VERIFIED remain so.
