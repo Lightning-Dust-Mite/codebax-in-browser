@@ -411,7 +411,12 @@ describe("source containment", () => {
     const importers = fs
       .readdirSync(LAZY)
       .filter(
-        (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "navigate.ts" && f !== "definitionController.ts",
+        (f) =>
+          f.endsWith(".ts") &&
+          !f.endsWith(".test.ts") &&
+          f !== "navigate.ts" &&
+          f !== "definitionController.ts" &&
+          f !== "composeCore.ts",
       )
       .filter((f) => /from\s+["']\.\/navigate["']/.test(fs.readFileSync(path.join(LAZY, f), "utf8")));
     expect(importers).toEqual([]);

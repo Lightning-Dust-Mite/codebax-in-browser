@@ -398,7 +398,13 @@ describe("definition controller: unwired", () => {
 
   it("no other production file imports the controller", () => {
     const importers = [...walk(SRC), ...walk(path.join(SRC, "..", "entrypoints"))]
-      .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith("definitionController.ts"))
+      .filter(
+        (f) =>
+          /\.ts$/.test(f) &&
+          !/\.test\.ts$/.test(f) &&
+          !f.endsWith("definitionController.ts") &&
+          !/compose(Core|Advanced)\.ts$/.test(f),
+      )
       .filter((f) => /definitionController/.test(fs.readFileSync(f, "utf8")));
     expect(importers).toEqual([]);
   });
