@@ -527,7 +527,7 @@ jobs:
 
       # D5: a commit-bound, Python-capable DEVELOPMENT artifact (class `py-dev`). Packaged from the build exactly as tested (before the browser run
       # touches anything; the runner-path scan fails closed, so legitimate engine strings that embed build paths would fail the first run). Packaging always runs and is verified; the upload (last step) is owner-gated, default off. NOT a release: no publication step, no signing, not for distribution
-      # (licence audit pending). Distinct from the TS-only zip of chrome-e2e.yml (class `ts-only`, name codebax-extension-chrome-mv3.zip).
+      # (THIRD-PARTY-NOTICES.txt is generated, hash-pinned in the lock and enforced here, but public upload stays off until the owner enables it). Distinct from the TS-only zip of chrome-e2e.yml (class `ts-only`, name codebax-extension-chrome-mv3.zip).
       - name: Package Python-capable development artifact (py-dev, not for distribution)
         env:
           BUILD_HEAD: ${{ needs.build.outputs.build_head }}
@@ -546,7 +546,12 @@ jobs:
           test "$(jq -r '.files["codebaxEngine.js"].sha256' "$lock")" = "$ENGINE_SHA256"
           test "$(sha256sum "$src/pyright/codebaxEngine.js" | cut -d' ' -f1)" = "$ENGINE_SHA256"
           test "$(sha256sum "$src/pyright/typeshed-stdlib.js" | cut -d' ' -f1)" = "$STDLIB_SHA256"
-          for f in manifest.json pyWorker.js offscreen.html; do test -f "$src/$f"; done
+          for f in manifest.json pyWorker.js offscreen.html THIRD-PARTY-NOTICES.txt; do test -f "$src/$f"; done
+          # Notices must equal the lock-pinned hash (fail closed on a missing or empty pin).
+          notices_sha="$(jq -r .notices.sha256 "$lock")"
+          test -n "$notices_sha" && test "$notices_sha" != null
+          test "$(sha256sum "$src/THIRD-PARTY-NOTICES.txt" | cut -d' ' -f1)" = "$notices_sha"
+          notices_bytes="$(wc -c < "$src/THIRD-PARTY-NOTICES.txt" | tr -d ' ')"
           pkg="$RUNNER_TEMP/py-dev-artifact"; stage="$RUNNER_TEMP/py-dev-stage"
           rm -rf "$pkg" "$stage" && mkdir -p "$pkg" && cp -a "$src" "$stage"
           # Nothing from the report directory or this runner's paths may ship.
@@ -571,13 +576,15 @@ jobs:
             --arg commit "$head" --arg short "$short" --arg githubSha "$GITHUB_SHA" --arg prHead "$PR_HEAD" --arg run "$GITHUB_RUN_ID" \
             --arg attempt "$GITHUB_RUN_ATTEMPT" --arg repo "$GITHUB_REPOSITORY" --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" \
             --arg engine "$ENGINE_SHA256" --arg stdlib "$STDLIB_SHA256" \
+            --arg nsha "$notices_sha" --argjson nbytes "$notices_bytes" \
             --arg pyright "$(jq -r .pyright.version "$lock")" --arg pyrightCommit "$(jq -r .pyright.commit "$lock")" \
             --argjson flag "$(jq -c '.enabled' "$report")" --arg boot "$bootstrap" --arg lazy "$lazy" \
-            '{class:$class, artifactClass:$artifactClass, "not-for-distribution":"licence audit pending", zip:$zip, zipSha256:$zsha,
+            '{class:$class, artifactClass:$artifactClass, "not-for-distribution":"public upload stays off until the owner enables PY_DEV_ARTIFACT_PUBLISH after remaining licence actions and trusted-branch, workflow-event and fork-PR restrictions are evaluated", zip:$zip, zipSha256:$zsha,
               commit:$commit, shortCommit:$short, githubSha:$githubSha, pullRequestHead:$prHead, event:$event, ref:$ref, repository:$repo,
               workflowRunId:$run, runAttempt:$attempt,
               engine:{state:"INCLUDED", lockFile:"apps/extension/py-engine.lock.json", engineSha256:$engine, typeshedStdlibSha256:$stdlib,
                       pyrightVersion:$pyright, pyrightCommit:$pyrightCommit},
+              notices:{sha256:$nsha, bytes:$nbytes},
               analyzerVersion:($pyright + "+" + $engine[0:12]),
               pyAnalysisFlag:{enabled:$flag, source:"apps/extension/.output-report/py-flag.json"},
               sizesGzipBytes:{bootstrap:(if $boot == "" then null else ($boot|tonumber) end), lazyChunk:(if $lazy == "" then null else ($lazy|tonumber) end)},
@@ -671,9 +678,9 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
-      # Upload eligibility is SEPARATE from packaging verification and FALSE by default: the repository is public and the engine licence audit is
-      # incomplete, so the zip is uploaded only when the owner sets the repository variable PY_DEV_ARTIFACT_PUBLISH to "true" (after the audit and a
-      # separate authorization record). An unset variable is the empty string, so the condition is false. Short retention, no release step.
+      # Upload eligibility is SEPARATE from packaging verification and FALSE by default: the repository is public. THIRD-PARTY-NOTICES.txt is generated,
+      # hash-pinned and enforced (CIB-77), but the zip is uploaded only when the owner explicitly sets the repository variable PY_DEV_ARTIFACT_PUBLISH
+      # to "true", after the remaining licence actions and the trusted-branch, workflow-event and fork-PR restrictions are evaluated. An unset variable is the empty string, so the condition is false. Short retention, no release step.
       - name: Upload py-dev development artifact (only if owner-enabled; retained 7 days, not for distribution)
         if: ${{ success() && vars.PY_DEV_ARTIFACT_PUBLISH == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
