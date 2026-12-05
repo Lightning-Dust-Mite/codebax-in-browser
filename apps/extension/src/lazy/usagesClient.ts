@@ -24,7 +24,15 @@ export type UsagesArgs = {
 };
 
 export type UsagesResult =
-  | { status: "usages"; state: UsagesState; total: number; page: number; rows: UsageRow[] }
+  | {
+      status: "usages";
+      state: UsagesState;
+      total: number;
+      page: number;
+      rows: UsageRow[];
+      /** The {sha, declaring path} the reply named, accepted only after it equalled the commit and file asked for. Exact keys. */
+      identity: { readonly sha: string; readonly path: string };
+    }
   | { status: "unindexed" }
   | { status: "stale" }
   | { status: "unavailable" };
@@ -64,6 +72,7 @@ export async function requestUsages(
       total: reply.total,
       page: reply.page,
       rows: withRows ? reply.rows : [],
+      identity: Object.freeze({ sha: reply.sha, path: reply.path }),
     };
   } catch {
     return UNAVAILABLE; // closed channel, invalidated extension context, a throwing getter or route reader, or a synchronous throw
