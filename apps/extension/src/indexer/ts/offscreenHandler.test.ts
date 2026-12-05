@@ -14,7 +14,7 @@ import { createAnalyzerClient } from "../../analyzer/client";
 import { CHANNEL, type FilesPayload, PROTOCOL_VERSION } from "../../analyzer/protocol";
 import type { PyAnalyzeRequest, PyAnalyzeVerdict } from "../py/wirePyVerdict";
 import { type AnalyzeRequest, type AnalyzeVerdict, analyze as realAnalyze } from "./analyzerHost";
-import { startOffscreenHandler } from "./offscreenHandler";
+import { PROGRESS_MIN_INTERVAL_MS, startOffscreenHandler } from "./offscreenHandler";
 
 const ID = "req-00000001";
 const files = (): FilesPayload => ({
@@ -82,6 +82,54 @@ describe("request handling", () => {
     flush();
     expect(types(port)).toEqual(["progress", "progress", "result"]);
     expect(last(port)).toMatchObject({ id: ID, verdict: { status: "complete", coverage: { indexed: 1, skipped: 0 } } });
+  });
+  describe("counted progress", () => {
+    const counted = (): Record<string, unknown>[] =>
+      port.sent.filter((m) => (m as Record<string, unknown>)["done"] !== undefined) as Record<string, unknown>[];
+    const reporting = (steps: number): void => {
+      analyzeSpy.mockImplementation((r) => {
+        for (let i = 0; i <= steps; i++) r.onProgress?.(i, steps);
+        return { status: "complete", cacheable: true, shards: new Map(), coverage: emptyCov };
+      });
+    };
+    it("sends the first and the final count and throttles the ones in between", () => {
+      reporting(5);
+      start({ now: () => 1000 });
+      port.deliver(analyzeMsg(), FROM_SW);
+      flush();
+      expect(counted().map((m) => [m["done"], m["total"]])).toEqual([
+        [0, 5],
+        [5, 5],
+      ]);
+      expect(counted()[0]).toMatchObject({ type: "progress", id: ID, phase: "indexing" });
+    });
+    it("sends a count again once the interval has passed", () => {
+      let t = 0;
+      analyzeSpy.mockImplementation((r) => {
+        r.onProgress?.(0, 3);
+        t += PROGRESS_MIN_INTERVAL_MS;
+        r.onProgress?.(1, 3);
+        t += PROGRESS_MIN_INTERVAL_MS - 1;
+        r.onProgress?.(2, 3);
+        return { status: "complete", cacheable: true, shards: new Map(), coverage: emptyCov };
+      });
+      start({ now: () => t });
+      port.deliver(analyzeMsg(), FROM_SW);
+      flush();
+      expect(counted().map((m) => m["done"])).toEqual([0, 1]);
+    });
+    it("sends no count once the job is cancelled", () => {
+      analyzeSpy.mockImplementation((r) => {
+        port.deliver(cancelMsg(), FROM_SW);
+        r.onProgress?.(1, 2);
+        return { status: "cancelled" };
+      });
+      start();
+      port.deliver(analyzeMsg(), FROM_SW);
+      flush();
+      expect(counted()).toEqual([]);
+      expect(last(port)).toMatchObject({ type: "cancel-ack" });
+    });
   });
   it("passes inputComplete from the request to the analyzer (the gate is not hard-coded)", () => {
     start();
