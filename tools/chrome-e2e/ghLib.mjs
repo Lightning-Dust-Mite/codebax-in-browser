@@ -258,7 +258,7 @@ export const DEFERRED_STEPS = [
     reason:
       "entrypoints/lazy.ts discards the chunk result and boot.ts contains the shard request: a definition click cannot navigate yet",
   },
-  { id: "alt-click-opens-usages", reason: "the advanced controller is unwired (nothing imports src/lazy/handle.ts)" },
+  { id: "alt-click-opens-usages", reason: "the controllers are merged but not wired into entrypoints/lazy.ts/boot.ts" },
   { id: "advanced-chunk-not-loaded-until-needed", reason: "no advanced chunk exists in the build yet" },
   {
     id: "shard-request-reaches-service-worker",
@@ -273,3 +273,42 @@ export const DEFERRED_STEPS = [
     reason: "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
   },
 ];
+
+/**
+ * Page-target CSP signals the phase may see without failing, each with a justification. EMPTY today: the fixture page has no
+ * sub-resource and no inline script, so any page CSP signal is unexpected. An entry matches when its `contains` text occurs in the
+ * signal's JSON.
+ */
+export const EXPECTED_PAGE_CSP = [];
+
+/**
+ * The phase's CSP verdict, at least as strict as the global check it is exempted from: ANY signal on a page target fails unless it
+ * matches a declared expected entry (with a justification); ANY signal on a non-page target fails; a signal naming lazy.js or a
+ * CSP-blocked request fails (even if declared: a block of the lazy import is never expected).
+ * `violations` are the phase's recorded violations ({ targetType, detail }), `failures` its loadingFailed entries.
+ */
+export function judgeCsp(violations, failures, expected = EXPECTED_PAGE_CSP) {
+  for (const e of expected)
+    if (typeof e.contains !== "string" || !e.justification)
+      throw new Error("expected CSP entry needs contains and justification");
+  const text = (v) => {
+    try {
+      return JSON.stringify(v.detail ?? v);
+    } catch {
+      return "";
+    }
+  };
+  const declared = (v) => expected.some((e) => text(v).includes(e.contains));
+  const lazyNamed = violations.filter(violationNamesLazy);
+  const blockedRequests = failures.filter((f) => f.blockedReason === "csp");
+  const extension = violations.filter((v) => v.targetType !== "page");
+  const unexpectedPage = violations.filter((v) => v.targetType === "page" && !declared(v));
+  return {
+    ok: lazyNamed.length === 0 && blockedRequests.length === 0 && extension.length === 0 && unexpectedPage.length === 0,
+    totalSignals: violations.length,
+    unexpectedPage,
+    extension,
+    lazyNamed,
+    blockedRequests,
+  };
+}
