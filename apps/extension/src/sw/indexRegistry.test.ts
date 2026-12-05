@@ -128,6 +128,24 @@ describe("registry: cancel", () => {
     expect(await jobs.cancel(1, uuid(1))).toBe("ack-timeout");
   });
 
+  it("an offscreen cancel that rejects while no cancel was requested is not an unhandled rejection", async () => {
+    const { jobs } = make();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => void unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const b = body();
+      jobs.start(1, b.run);
+      b.seen.control?.onCancel(Promise.reject(new Error("port closed")));
+      b.finish(done());
+      await flush();
+      await flush();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   it("a job that finished anyway keeps its real result: complete is never rewritten to cancelled", async () => {
     const { jobs } = make();
     const b = body((c) => {
