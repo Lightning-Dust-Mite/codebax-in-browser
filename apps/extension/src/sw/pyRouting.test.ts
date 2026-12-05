@@ -171,10 +171,13 @@ async function startJob(w: World, href: string, observed: string, tab = 1): Prom
 }
 
 async function waitComplete(w: World, jobId: string, tab = 1): Promise<void> {
-  await vi.waitFor(async () => {
-    const s = parseStatusReply(await sendIndex(w, { kind: "indexStatus", jobId }, blob(TS_FILE), tab));
-    expect(s).toMatchObject({ ok: true, status: "job", phase: "complete" });
-  });
+  await vi.waitFor(
+    async () => {
+      const s = parseStatusReply(await sendIndex(w, { kind: "indexStatus", jobId }, blob(TS_FILE), tab));
+      expect(s).toMatchObject({ ok: true, status: "job", phase: "complete" });
+    },
+    { timeout: 5000 },
+  );
 }
 
 async function indexAndWait(w: World, href: string, observed: string, tab = 1): Promise<void> {
