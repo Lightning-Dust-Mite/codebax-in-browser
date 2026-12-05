@@ -228,6 +228,13 @@ describe("parseShardReply and decodeShardData", () => {
     }
   });
 
+  it("bounds the replied path: at most 4096 units, no control characters, no DEL", () => {
+    expect(parseShardReply({ ...indexed, path: "a".repeat(4096) })).not.toBeNull();
+    for (const path of ["a".repeat(4097), "a\nb", "a\u0000b", "a\u007fb", "\tx"]) {
+      expect(parseShardReply({ ...indexed, path })).toBeNull();
+    }
+  });
+
   it("accepts data up to the base64 length of the size cap and no further", () => {
     expect(parseShardReply({ ...indexed, data: "A".repeat(2_796_204) })).not.toBeNull();
   });
