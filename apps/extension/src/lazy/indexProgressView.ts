@@ -1,0 +1,181 @@
+// Minimal indexing progress view (CIB-26 P5; MOCK/UNIT ONLY, NOT wired: nothing imports this file, so no bundle, the lazy chunk included,
+// contains it). Developer-preview UI: current state and phase, a Start button (the consent click), a Cancel button, honest text.
+// `IndexViewState` is a LOCAL structural copy of the indexing client's state (indexClient.ts, a separate PR) on purpose; nothing is imported.
+//
+// Honesty rule: a percentage is shown ONLY when the caller passes a `percent` that is an integer 0..100; it is never computed here.
+// Counts are shown only when they are safe non-negative integers (else the phase is named without numbers). Partial coverage,
+// unavailable, stale, needs-reload, interrupted and busy states are each stated as such. `fixture: true` shows PREBUILT FIXTURE PREVIEW.
+//
+// All text is set with textContent (hostile strings are inert). No timers, observers or storage. A throw in a callback is swallowed.
+// Exactly the two click listeners added in mount are removed in destroy; render after destroy is a no-op. The status node is a SIBLING
+// of the aria-busy region (a live region inside a busy region is not announced) and is updated only when status or phase changes,
+// never for a count, so a poll every 500 ms does not flood a screen reader.
+
+export type IndexViewState = {
+  status: string;
+  phase?: string;
+  done?: number;
+  total?: number;
+  percent?: number;
+  partial?: boolean;
+  cancelUnconfirmed?: boolean;
+  fixture?: boolean;
+};
+
+export type IndexProgressOptions = {
+  onStart: () => void;
+  onCancel: () => void;
+  label?: string;
+  /** The view shows a preview built on prebuilt fixtures. */
+  fixture?: boolean;
+};
+
+export type IndexProgress = { render(state: IndexViewState): void; destroy(): void };
+
+export const FIXTURE_LABEL = "PREBUILT FIXTURE PREVIEW";
+const DEFAULT_LABEL = "Code indexing";
+const CSS = "p{margin:0 0 4px}.fx{font-weight:bold}";
+
+const STATIC: Record<string, string> = {
+  idle: "This version is not indexed yet.",
+  starting: "Starting indexing",
+  cancelling: "Cancelling indexing",
+  cancelled: "Indexing was cancelled.",
+  failed: "Indexing failed.",
+  interrupted: "Indexing was interrupted. It can be started again.",
+  busy: "Another indexing job is already running.",
+  stale: "These results are for another version of this page.",
+  "needs-reload": "This page is out of date. Reload it to index.",
+  unavailable: "Indexing isn't available right now.",
+};
+const STARTABLE = ["idle", "cancelled", "failed", "interrupted", "busy", "unavailable"];
+const ACTIVE = ["starting", "running", "cancelling"];
+
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+const bytes = (n: number): string =>
+  n < 1000
+    ? `${n} B`
+    : n < 1e6
+      ? `${(n / 1e3).toFixed(1)} KB`
+      : n < 1e9
+        ? `${(n / 1e6).toFixed(1)} MB`
+        : `${(n / 1e9).toFixed(1)} GB`;
+
+function running(s: IndexViewState): { text: string; key: string } {
+  const done = isCount(s.done) ? s.done : undefined;
+  const total = isCount(s.total) && (done === undefined || done <= s.total) ? s.total : undefined;
+  const pct = isCount(s.percent) && s.percent <= 100 ? ` (${s.percent}%)` : "";
+  const phase = typeof s.phase === "string" ? s.phase : "";
+  if (phase === "downloading") {
+    const t =
+      done === undefined
+        ? "Downloading"
+        : `Downloading ${bytes(done)}${total === undefined ? "" : ` of ${bytes(total)}`}`;
+    return { text: t + pct, key: phase };
+  }
+  if (phase === "extracting")
+    return { text: (done === undefined ? "Extracting" : `Extracting ${done} entries`) + pct, key: phase };
+  if (phase === "indexing") {
+    const t =
+      done === undefined
+        ? "Indexing"
+        : total === undefined
+          ? `Indexing ${done} files`
+          : `Indexing ${done} of ${total} files`;
+    return { text: t + pct, key: phase };
+  }
+  if (phase === "python") return { text: "Indexing Python files", key: phase };
+  return { text: "Indexing", key: "" };
+}
+
+function describe(s: IndexViewState): { text: string; key: string; status: string } {
+  const status =
+    typeof s.status === "string" &&
+    (Object.hasOwn(STATIC, s.status) || s.status === "running" || s.status === "completed")
+      ? s.status
+      : "unavailable";
+  if (status === "running") return { ...running(s), status };
+  if (status === "completed")
+    return {
+      text: s.partial === true ? "Partial index: some files were skipped" : "Indexing complete",
+      key: status,
+      status,
+    };
+  const base = STATIC[status] as string;
+  const text =
+    status === "cancelling" && s.cancelUnconfirmed === true
+      ? "Cancel was not confirmed. Indexing may still be running."
+      : base;
+  return { text, key: `${status}${text === base ? "" : "!"}`, status };
+}
+
+export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): IndexProgress {
+  const doc = parent.ownerDocument ?? (parent as Document);
+  const make = (tag: string, text?: string): HTMLElement => {
+    const e = doc.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const host = make("div");
+  const root = host.attachShadow({ mode: "open" });
+  const live = make("div");
+  live.setAttribute("role", "status");
+  live.setAttribute("aria-live", "polite");
+  live.setAttribute("aria-atomic", "true");
+  const region = make("div");
+  region.setAttribute("role", "region");
+  region.setAttribute("aria-label", typeof opts.label === "string" && opts.label !== "" ? opts.label : DEFAULT_LABEL);
+  region.setAttribute("aria-busy", "false");
+  const fixture = make("p", FIXTURE_LABEL);
+  fixture.className = "fx";
+  fixture.hidden = true;
+  const text = make("p");
+  const start = make("button", "Start indexing") as HTMLButtonElement;
+  const cancel = make("button", "Cancel") as HTMLButtonElement;
+  for (const b of [start, cancel]) {
+    b.type = "button";
+    b.hidden = true;
+  }
+  region.append(fixture, text, start, cancel);
+  root.append(make("style", CSS), live, region);
+  parent.appendChild(host);
+
+  const call = (fn: () => void) => () => {
+    try {
+      fn();
+    } catch {
+      // a throwing callback must not break the view
+    }
+  };
+  const onStart = call(() => opts.onStart());
+  const onCancel = call(() => opts.onCancel());
+  start.addEventListener("click", onStart);
+  cancel.addEventListener("click", onCancel);
+
+  let destroyed = false;
+  let lastKey: string | null = null;
+  return {
+    render(state) {
+      if (destroyed) return;
+      const s: IndexViewState = typeof state === "object" && state !== null ? state : { status: "" };
+      const d = describe(s);
+      text.textContent = d.text;
+      region.setAttribute("aria-busy", d.status === "running" || d.status === "starting" ? "true" : "false");
+      fixture.hidden = !(opts.fixture === true || s.fixture === true);
+      start.hidden = !STARTABLE.includes(d.status);
+      cancel.hidden = !ACTIVE.includes(d.status);
+      cancel.disabled = d.status !== "running";
+      if (d.key !== lastKey) {
+        lastKey = d.key;
+        live.textContent = d.text;
+      }
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      start.removeEventListener("click", onStart);
+      cancel.removeEventListener("click", onCancel);
+      host.remove();
+    },
+  };
+}
