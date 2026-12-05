@@ -59,6 +59,11 @@ export type AdvancedDeps = {
   root: Document;
   scheduler: Scheduler;
   getHref(): string;
+  /**
+   * Is the click target one this controller may claim? Absent means every target. The gesture is claimed (default prevented) only when
+   * this answers true, so the host can keep an Alt-click on a link or the file tree entirely to the page.
+   */
+  inScope?(target: unknown): boolean;
   /** The core's token lookup at a viewport point. */
   locate(x: number, y: number): Promise<ChunkOutcome>;
 };
@@ -437,6 +442,11 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
 
   function onClick(e: MouseEvent): void {
     if (destroyed) return;
+    try {
+      if (deps.inScope !== undefined && !deps.inScope(e.target)) return;
+    } catch {
+      return; // a throwing scope check claims nothing
+    }
     const snap = snapshotOf(e);
     if (snap === null || classifyGesture(snap, false) !== "usages") return;
     try {

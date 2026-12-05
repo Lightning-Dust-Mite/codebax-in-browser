@@ -11,6 +11,7 @@ import {
   centreOf,
   classifyGithubRequest,
   DEFERRED_STEPS,
+  definitionModifier,
   EXPECTED_PAGE_CSP,
   escapeHtml,
   evaluateDelivery,
@@ -18,10 +19,14 @@ import {
   GITHUB_CSP,
   isLazyUrl,
   jsonForScript,
+  judgeClickNavigation,
   judgeCsp,
   lazyNetworkRequests,
+  MOD,
   pickIsolatedContext,
   sourceLines,
+  tokenPointExpression,
+  UI_STATE_EXPRESSION,
   unhandledGithubRequests,
   violationNamesLazy,
 } from "./ghLib.mjs";
@@ -225,12 +230,70 @@ test("every deferred step names a reason, so a later PR flips a status instead o
   const ids = DEFERRED_STEPS.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of DEFERRED_STEPS) assert.ok(s.reason.length > 10);
-  for (const need of [
+  for (const need of ["soft-navigation-rearms-intent", "live-github-dom-and-csp"]) assert.ok(ids.includes(need));
+  // The click, usages and dormancy steps are observed by the phase itself now, so they are no longer deferred.
+  for (const gone of [
     "click-navigates-to-exact-commit-url",
     "alt-click-opens-usages",
     "advanced-chunk-not-loaded-until-needed",
   ])
-    assert.ok(ids.includes(need));
+    assert.ok(!ids.includes(gone));
+});
+
+const NAV = { owner: IDENTITY.owner, repo: IDENTITY.repo, sha: IDENTITY.sha };
+const PREFIX = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/`;
+const doc = (url, t = 10, resourceType = "Document") => ({ url, kind: "not-in-fixture", resourceType, t });
+
+test("judgeClickNavigation: only a clean same-repository permalink at the displayed commit is exact", () => {
+  const r = judgeClickNavigation([doc(`${PREFIX}src/util.ts`)], NAV, 0);
+  assert.deepEqual(r, { exact: [`${PREFIX}src/util.ts`], wrong: [] });
+});
+
+test("judgeClickNavigation: another commit, repository, branch, query or encoded or dot segment is WRONG", () => {
+  const wrong = [
+    `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/main/src/util.ts`,
+    `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${"f".repeat(40)}/src/util.ts`,
+    `https://github.com/other/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`,
+    `${PREFIX}src/util.ts?raw=1`,
+    `${PREFIX}src/%2e%2e/x`,
+    `${PREFIX}src%2Futil.ts`,
+    `${PREFIX}src//util.ts`,
+    `${PREFIX}`,
+  ];
+  const r = judgeClickNavigation(
+    wrong.map((u) => doc(u)),
+    NAV,
+    0,
+  );
+  assert.deepEqual(r.exact, []);
+  assert.deepEqual(r.wrong, wrong);
+});
+
+test("judgeClickNavigation: only document requests after the click count; sub-resources and earlier requests do not", () => {
+  const r = judgeClickNavigation(
+    [
+      doc("https://github.com/favicon.ico", 10, "Image"),
+      doc("https://github.com/early", 1),
+      { url: "https://github.com/x", kind: "page", resourceType: "Document", t: 10 },
+      doc(`${PREFIX}src/util.ts`, 10),
+    ],
+    NAV,
+    5,
+  );
+  assert.deepEqual(r, { exact: [`${PREFIX}src/util.ts`], wrong: [] });
+});
+
+test("definitionModifier is Meta on a Mac and Ctrl elsewhere, as the extension decides it", () => {
+  assert.equal(definitionModifier("MacIntel"), MOD.meta);
+  assert.equal(definitionModifier("Linux x86_64"), MOD.ctrl);
+  assert.equal(definitionModifier(undefined), MOD.ctrl);
+});
+
+test("tokenPointExpression is a closed expression naming the line and the column range, nothing interpolated but numbers", () => {
+  const e = tokenPointExpression(4, 6, 3);
+  assert.ok(e.includes('data-line-number="4"'));
+  assert.ok(e.includes("6 >= at") && e.includes("6 + 3 <= at"));
+  assert.ok(UI_STATE_EXPRESSION.includes("Code navigation: usages") && UI_STATE_EXPRESSION.includes("Code indexing"));
 });
 
 test("lazyNetworkRequests counts requests, not events: one requestId reported with the dynamic and the real host is one request", () => {

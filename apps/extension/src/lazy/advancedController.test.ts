@@ -330,6 +330,48 @@ describe("advanced controller: Find Usages", () => {
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
   });
 
+  it("inScope: a click the host does not scope in is not prevented and starts no lookup; a throwing check claims nothing", async () => {
+    const t = setup();
+    const throwing = (): boolean => {
+      throw new Error("x");
+    };
+    for (const inScope of [() => false, throwing]) {
+      const listeners: ((e: unknown) => void)[] = [];
+      const root = {
+        body: document.body,
+        documentElement: document.documentElement,
+        addEventListener: (_: string, f: (e: unknown) => void) => listeners.push(f),
+        removeEventListener: () => undefined,
+      } as unknown as Document;
+      const c = createAdvancedController({
+        handle: t.handle,
+        root,
+        scheduler: t.scheduler,
+        getHref: () => HREF,
+        locate: t.locate,
+        inScope,
+      });
+      const ev = {
+        isTrusted: true,
+        button: 0,
+        altKey: true,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        defaultPrevented: false,
+        clientX: 1,
+        clientY: 1,
+        target: {},
+        preventDefault: vi.fn(),
+      };
+      for (const l of listeners) l(ev);
+      await flush();
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+      c?.destroy();
+    }
+    expect(t.locate).not.toHaveBeenCalled();
+  });
+
   it("negative control: a handle of another version makes the controller a no-op", () => {
     const t = setup();
     const before = t.listeners.length;
