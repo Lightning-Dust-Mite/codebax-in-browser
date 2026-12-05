@@ -66,4 +66,25 @@ describe("core handle validator", () => {
     expect(raw.send).not.toHaveBeenCalled();
     expect(Object.isFrozen(h)).toBe(true);
   });
+
+  it("negative control: a getter or Proxy that answers differently on a second read changes nothing", async () => {
+    const real = good();
+    let sendReads = 0;
+    const counts = new Map<string, number>();
+    const proxy = new Proxy(real as Record<string, unknown>, {
+      get(target, key) {
+        counts.set(String(key), (counts.get(String(key)) ?? 0) + 1);
+        if (key === "send") {
+          sendReads += 1;
+          return sendReads === 1 ? target.send : "not a function";
+        }
+        return target[String(key)];
+      },
+    });
+    const h = parseCoreHandle(proxy);
+    expect(h).not.toBeNull();
+    await h?.send({ kind: "indexStatus", jobId: "x" });
+    expect(real.send).toHaveBeenCalledTimes(1);
+    for (const n of counts.values()) expect(n).toBe(1); // every member, the session included, is read exactly once
+  });
 });
