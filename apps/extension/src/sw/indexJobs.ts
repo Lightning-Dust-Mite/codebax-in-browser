@@ -4,13 +4,11 @@
 //   (0 API calls), 4 a job already running -> `busy` (0 API calls), 5 `resolveDisplayed` (shared with the shard and usages queries): SHA URL
 //   whose `observed` is not its SHA -> `stale`; per-route bound; ONE budgeted tip/commit read (a refused budget is `too-many-requests`,
 //   a cool-down `rate-limited`); resolved commit not `observed` -> `stale`; 6 language, 7 start the job and reply `started` at once.
-// The hint only ever makes this module REFUSE; the commit indexed is the one the repository reports now (ADR-0013). The job itself runs
-// detached: the reply does not wait for it. Status and cancel carry no href: our own content script, top frame, a github.com page and a
-// numeric tab, then tab equality with the job (see the registry).
+// The hint only ever makes this module REFUSE (ADR-0013). The job runs detached: the reply does not wait for it. Status and cancel
+// carry no href: own content script, top frame, github.com page, numeric tab, then tab equality with the job (registry).
 //
-// Progress is real or absent (see indexMessages.ts). TODAY the worker measures: download bytes received (total only with a trusted
-// Content-Length), the phase change to `extracting` (no entry count: needs an extractor counter, deferred) and, for `indexing`, the kept
-// file count as `total` with NO `done`: `ProgressMsg` carries only `queued | indexing`, so files k of N needs the protocol slice (P4).
+// Progress is real or absent. TODAY: download bytes (total only with Content-Length), the extracting phase, and for indexing the kept
+// file count as `total` with NO `done` (`ProgressMsg` has no counts yet: files k of N is P4).
 
 import { languageOfPath } from "../analyzer/analysisKey";
 import type { AnalyzeSnapshot } from "../analyzer/swAnalysis";
