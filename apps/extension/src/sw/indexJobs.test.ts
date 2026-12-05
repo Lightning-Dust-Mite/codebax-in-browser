@@ -124,24 +124,29 @@ const cancel = async (d: IndexDeps, jobId: string, tab = 1) =>
   parseCancelReply(await send(d, { kind: "indexCancel", jobId }, sender(tab)));
 
 describe("index: identity rules (ADR-0013) refuse before any download", () => {
-  const cases: [string, unknown, string][] = [
-    ["a hint that is not the tip (page loaded before a push)", idx({ observed: SHA_B }), "stale"],
-    ["no hint", { kind: "index", href: PAGE }, "identity-unverifiable"],
-    ["a malformed request", idx({ extra: 1 }), "bad-href"],
+  const cases: [string, unknown, string, number][] = [
+    ["a hint that is not the tip (page loaded before a push)", idx({ observed: SHA_B }), "stale", 3],
+    ["no hint", { kind: "index", href: PAGE }, "identity-unverifiable", 0],
+    ["a malformed request", idx({ extra: 1 }), "bad-href", 0],
     [
       "a file with no supported language",
       idx({ href: "https://github.com/o/r/blob/main/README.md" }),
       "unsupported-language",
     ],
-    ["Python while its switch is off", idx({ href: "https://github.com/o/r/blob/main/a.py" }), "unsupported-language"],
+    [
+      "Python while its switch is off",
+      idx({ href: "https://github.com/o/r/blob/main/a.py" }),
+      "unsupported-language",
+      3,
+    ],
   ];
-  it.each(cases)("%s", async (_n, msg, reason) => {
+  it.each(cases)("%s", async (_n, msg, reason, calls) => {
     const { d, a, ld } = setup();
     const r = await send(d, msg, sender(1, (msg as { href?: string }).href ?? PAGE));
     expect(r).toEqual({ ok: false, reason });
     expect(parseIndexReply(r)).not.toBeNull();
     expect(ld.load).not.toHaveBeenCalled();
-    expect(a.calls).toBeLessThanOrEqual(3); // only the one commit resolution, never a download or a second read
+    expect(a.calls).toBe(calls); // exactly the cold branch resolution (repoId, heads, tags = 3) or none: no extra read, no download
     expect(d.jobs.inFlight()).toBe(0);
   });
 
@@ -327,11 +332,13 @@ describe("index: cancel", () => {
 
   const withClient = (outcome: CancelOutcome) => {
     let started = false;
+    let input: { key: unknown } | undefined;
     let settle: (v: never) => void = () => undefined;
     const client = {
-      analyze: () =>
+      analyze: (i: { key: unknown }) =>
         new Promise((r) => {
           started = true;
+          input = i;
           settle = r;
         }),
       cancel: vi.fn(async () => {
@@ -341,7 +348,7 @@ describe("index: cancel", () => {
       dispose: () => undefined,
     };
     const analyze = createAnalysis({ client: () => client as never, openStore: async () => ({}) as never });
-    return { analyze, client, started: () => started };
+    return { analyze, client, started: () => started, key: () => input?.key };
   };
 
   it.each([
@@ -358,8 +365,54 @@ describe("index: cancel", () => {
     await vi.waitFor(() => expect(wc.started()).toBe(true)); // the fingerprint is async: the client must be running
     expect(await cancel(d, job)).toEqual({ ok: true, status: "cancel", jobId: job, outcome: reply });
     expect(wc.client.cancel).toHaveBeenCalledTimes(1);
+    // the key of THIS job's snapshot: the one the client was asked to analyse, bound to the verified identity
+    expect(wc.client.cancel).toHaveBeenCalledWith(wc.key());
+    expect(wc.key()).toMatchObject({ host: "github.com", repoId: 42, sha: SHA_A, analyzer: { id: "codebax-ts" } });
+    expect((wc.key() as { configFingerprint: string }).configFingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(d.jobs.inFlight()).toBe(0);
     expect(await status(d, job)).toMatchObject({ phase: "cancelled" });
+  });
+});
+
+describe("index: cancel keys and races", () => {
+  it("another tab's cancel never reaches the offscreen client; the owner's cancel does, once", async () => {
+    const cancelled = vi.fn(async (_key: unknown) => "acked" as const);
+    let settle: (v: never) => void = () => undefined;
+    let started = false;
+    const client = {
+      analyze: () =>
+        new Promise((r) => {
+          started = true;
+          settle = r;
+        }),
+      cancel: async (key: unknown) => {
+        settle({ status: "unavailable", reason: "cancelled" } as never);
+        return cancelled(key);
+      },
+      dispose: () => undefined,
+    };
+    const analyze = createAnalysis({ client: () => client as never, openStore: async () => ({}) as never });
+    const { d, ld } = setup({ analyze });
+    const job = await start(d, 1);
+    ld.finish(LOADED);
+    await vi.waitFor(() => expect(started).toBe(true));
+    expect(await cancel(d, job, 2)).toMatchObject({ outcome: "not-running" });
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(await status(d, job, 1)).toMatchObject({ phase: "indexing" });
+    expect(await cancel(d, job, 1)).toMatchObject({ outcome: "acked" });
+    expect(cancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it("two index requests in the same tick from one tab: exactly one job and download, the loser is busy", async () => {
+    const { d, a, ld } = setup();
+    const replies = await Promise.all([send(d, idx(), sender(1)), send(d, idx(), sender(1))]);
+    expect(replies.filter((r) => r.ok)).toHaveLength(1);
+    expect(replies.filter((r) => !r.ok)).toEqual([{ ok: false, reason: "busy" }]);
+    expect(ld.load).toHaveBeenCalledTimes(1);
+    expect(d.jobs.inFlight()).toBe(1);
+    // Hand-derived: each request reads the repository id (2) and the tag names (2); the second joins the first's branch-list read
+    // (issued after both arrived), so the heads read is made once: 5 calls in all, the loser spending 2 of them.
+    expect(a.calls).toBe(5);
   });
 });
 
