@@ -494,7 +494,7 @@ describe("coalescedApi: shared repository-id and tag reads (CIB-24)", () => {
     expect(g.calls.repoId).toBe(1);
     g.answerId(0, { ok: true, value: 42 });
     expect(await Promise.all(ids)).toEqual(Array(4).fill({ ok: true, value: 42 }));
-    expect(pinned).toEqual([42, 42, 42, 42]); // every joiner pins its own adapter, as a successful repoId would
+    expect(pinned).toEqual([42, 42, 42]); // each of the 3 joiners pins its own adapter; the creator's own call already did
     const tagReads = tabs.map((t) => t.matchingTags("o", "r", "main"));
     expect(g.calls.tags).toBe(1);
     g.answerTags(0, ["v1"]);
