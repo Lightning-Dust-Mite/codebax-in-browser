@@ -3,12 +3,14 @@
 import { type PyEngineVerdict, pyEngineState } from "../src/gates/py-engine-state.ts";
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../src/indexer/py/pyWorkerFiles.ts";
 import { analyzePyWorkerBundle, builtPyWorkerLint } from "./offscreenAstLint.ts";
+import { type PyFlagObservation, pyFlagProblems } from "./pyFlag.ts";
 
 /**
  * `verify` judges the engine and typeshed files of the build against the lock (verifyPyEngine on the built `pyright/` directory); it
- * is only called when both files are present. `require` makes an absent engine an error (CODEBAX_REQUIRE_PY_ENGINE=1).
+ * is only called when both files are present. `require` makes an absent engine an error (CODEBAX_REQUIRE_PY_ENGINE=1). `flag`, when
+ * given, is the observed build-derived routing flag (scripts/pyFlag.ts): it must be on iff the engine state is INCLUDED.
  */
-export type PyBuildOptions = { verify?: () => PyEngineVerdict; require?: boolean };
+export type PyBuildOptions = { verify?: () => PyEngineVerdict; require?: boolean; flag?: PyFlagObservation };
 
 export function pyBuildProblems(
   files: readonly string[],
@@ -28,6 +30,11 @@ export function pyBuildProblems(
   });
   for (const l of engine.lines) log(l);
   errors.push(...engine.errors);
+  if (options.flag !== undefined) {
+    const flagErrors = pyFlagProblems(options.flag, engine.state === "INCLUDED");
+    log(`py flag: routing ${options.flag.enabled === undefined ? "UNKNOWN" : options.flag.enabled ? "ON" : "OFF"}`);
+    errors.push(...flagErrors);
+  }
   return errors;
 }
 

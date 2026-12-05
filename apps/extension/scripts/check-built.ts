@@ -18,6 +18,7 @@ import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
+import { PY_FLAG_DEFINE, PY_FLAG_REPORT_FILE, parsePyFlagReport } from "./pyFlag.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
@@ -98,6 +99,18 @@ offscreenErrors.push(
     optionsScripts,
   ),
 );
+// CIB-26: the Python routing flag the build was compiled with (scripts/pyFlag.ts) is read from the sidecar report; any built script that
+// still names the define was not replaced.
+const pyFlagReport = ((): unknown => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(pkgRoot, ".output-report", PY_FLAG_REPORT_FILE), "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+})();
+const pyFlagUnreplaced = allFiles.filter(
+  (f) => f.endsWith(".js") && fs.readFileSync(path.join(outDir, f), "utf8").includes(PY_FLAG_DEFINE),
+);
 // The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
 // engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
 offscreenErrors.push(
@@ -114,6 +127,7 @@ offscreenErrors.push(
           JSON.parse(fs.readFileSync(path.join(pkgRoot, "py-engine.lock.json"), "utf8")) as EngineLock,
         ),
       require: process.env["CODEBAX_REQUIRE_PY_ENGINE"] === "1",
+      flag: { enabled: parsePyFlagReport(pyFlagReport), unreplaced: pyFlagUnreplaced },
     },
   ),
 );
