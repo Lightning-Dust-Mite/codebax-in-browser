@@ -372,6 +372,24 @@ describe("advanced controller: Find Usages", () => {
     expect(t.locate).not.toHaveBeenCalled();
   });
 
+  it("openUsagesAt opens the usages lookup at a point without any gesture, ignores a bad point and a busy controller, and closePanel closes it", async () => {
+    const t = setup();
+    t.controller?.openUsagesAt(Number.NaN, 4);
+    t.controller?.openUsagesAt(3, Number.POSITIVE_INFINITY);
+    await flush();
+    expect(t.locate).not.toHaveBeenCalled();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledWith(3, 4);
+    expect(usagesRoot()).toBeDefined();
+    t.controller?.closePanel();
+    expect(usagesRoot()).toBeUndefined();
+    t.controller?.destroy();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledTimes(1);
+  });
+
   it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
     const t = setup();
     t.controller?.offerIndex();

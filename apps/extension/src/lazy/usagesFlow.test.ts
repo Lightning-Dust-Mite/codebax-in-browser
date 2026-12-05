@@ -254,3 +254,118 @@ describe("index offer from the Go to Definition notice", () => {
     expect(indexView()).toBeUndefined();
   });
 });
+
+describe("Navigate mode on a touch device", () => {
+  const touch = (maxTouchPoints = 1) =>
+    vi.stubGlobal("navigator", { platform: "Linux", maxTouchPoints, userActivation: { isActive: true } });
+  const pointer = (type: string, target: Element, init: PointerEventInit = {}, trusted = true): void => {
+    const e = new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 10,
+      clientY: 10,
+      ...init,
+    });
+    if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+    target.dispatchEvent(e);
+  };
+  const tap = (target: Element, over: PointerEventInit = {}, trusted = true) => {
+    pointer("pointerdown", target, { ...over, clientX: 10, clientY: 10 }, trusted);
+    pointer("pointerup", target, { clientX: 12, clientY: 11, ...over }, trusted);
+  };
+  const toggleButton = () =>
+    [...document.body.children]
+      .flatMap((c) => [...(c.shadowRoot?.querySelectorAll("button") ?? [])])
+      .find((b) => b.textContent === "Navigate") as HTMLButtonElement | undefined;
+  const usagesRequests = (w: ReturnType<typeof world>) =>
+    w.send.mock.calls.filter((c) => c[0].kind === "usages").length;
+
+  async function on(w: ReturnType<typeof world>) {
+    touch();
+    bootChunk();
+    mouse(toggleButton() as Element, {});
+    await flush();
+    return w;
+  }
+
+  it("is not offered on a device without touch, and nothing listens for pointers", async () => {
+    world();
+    bootChunk();
+    expect(toggleButton()).toBeUndefined();
+    expect(installed.filter(([t]) => t === "pointerup")).toHaveLength(0);
+  });
+
+  it("is offered on touch but OFF: a tap does nothing and no pointer listener exists until it is turned on", async () => {
+    const w = world();
+    touch();
+    bootChunk();
+    expect(toggleButton()).toBeDefined();
+    expect(installed.filter(([t]) => t === "pointerup")).toHaveLength(0);
+    tap(w.token);
+    await flush();
+    expect(usagesRequests(w)).toBe(0);
+    expect(panel()).toBeUndefined();
+  });
+
+  it("with Navigate on, a trusted touch tap on a token opens the usages sheet and prevents nothing", async () => {
+    const w = await on(world());
+    const up = new PointerEvent("pointerup", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 11,
+      clientY: 10,
+    });
+    Object.defineProperty(up, "isTrusted", { value: true });
+    pointer("pointerdown", w.token, { clientX: 10, clientY: 10 });
+    w.token.dispatchEvent(up);
+    await flush();
+    expect(up.defaultPrevented).toBe(false);
+    expect(usagesRequests(w)).toBe(1);
+    expect(rowButtons()).toHaveLength(1);
+  });
+
+  it("a drag, a mouse, a script-made tap, a link, a second finger or a selection is not a tap", async () => {
+    const w = await on(world());
+    pointer("pointerdown", w.token, { clientX: 10, clientY: 10 });
+    pointer("pointerup", w.token, { clientX: 60, clientY: 10 }); // dragged
+    tap(w.token, { pointerType: "mouse" });
+    tap(w.token, {}, false);
+    const link = document.createElement("a");
+    w.token.appendChild(link);
+    tap(link);
+    pointer("pointerdown", w.token, { pointerId: 1 });
+    pointer("pointerdown", w.token, { pointerId: 2, isPrimary: false });
+    pointer("pointerup", w.token, { pointerId: 1 });
+    pointer("pointerup", w.token, { pointerId: 2, isPrimary: false });
+    const selection = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(w.token);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    tap(w.token);
+    selection?.removeAllRanges();
+    await flush();
+    expect(usagesRequests(w)).toBe(0);
+  });
+
+  it("turning Navigate off closes the sheet and stops listening; a row tap then does one hard load as with the mouse", async () => {
+    const w = await on(world());
+    tap(w.token);
+    await flush();
+    mouse(rowButtons()[0] as Element, {});
+    expect(w.assign).toHaveBeenCalledTimes(1);
+    expect(w.assign).toHaveBeenCalledWith(`/o/r/blob/${REPLY_SHA}/c.py#L2`);
+    mouse(toggleButton() as Element, {});
+    expect(panel()).toBeUndefined();
+    tap(w.token);
+    await flush();
+    expect(usagesRequests(w)).toBe(1);
+  });
+});
