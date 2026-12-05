@@ -19,6 +19,5 @@ tools/pyright-browser/out/
 # fixture preview build output (CIB-21); regenerate, never commit
 tools/fixture-preview/out/
 
-# website build output and Docusaurus cache (CIB-84); regenerate, never commit
-apps/website/build/
+# Docusaurus cache (CIB-84; its build output goes to .output/ above); regenerate, never commit
 apps/website/.docusaurus/

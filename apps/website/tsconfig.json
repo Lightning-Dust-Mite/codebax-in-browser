@@ -5,5 +5,5 @@
     "strict": true
   },
   "include": ["docusaurus.config.ts", "sidebars.ts", "src"],
-  "exclude": [".docusaurus", "build"]
+  "exclude": [".docusaurus", ".output"]
 }

@@ -20,8 +20,8 @@ const config: Config = {
     [
       "classic",
       {
-        docs: { sidebarPath: "./sidebars.ts" },
-        blog: { onUntruncatedBlogPosts: "throw" },
+        docs: { path: "site-content/docs", sidebarPath: "./sidebars.ts" },
+        blog: { path: "site-content/blog", onUntruncatedBlogPosts: "throw" },
         theme: { customCss: "./src/css/custom.css" },
         // gtag, googleTagManager and sitemap are deliberately not configured.
         sitemap: false,

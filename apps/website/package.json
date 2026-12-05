@@ -6,8 +6,8 @@
   "license": "Apache-2.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "docusaurus build",
-    "check:output": "node scripts/check-output.mjs build"
+    "build": "docusaurus build --out-dir .output",
+    "check:output": "node scripts/check-output.mjs .output"
   },
   "devDependencies": {
     "@docusaurus/core": "3.10.2",

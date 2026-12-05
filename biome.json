@@ -13,10 +13,8 @@
       "!**/.output",
       "!**/.output-report",
       "!**/.wxt",
-      "!apps/website/.docusaurus",
-      "!apps/website/build",
-      "!apps/website/docs",
-      "!apps/website/blog",
+      "!**/.docusaurus",
+      "!**/site-content",
       "!**/node_modules",
       "!**/dist",
       "!**/pnpm-lock.yaml"
