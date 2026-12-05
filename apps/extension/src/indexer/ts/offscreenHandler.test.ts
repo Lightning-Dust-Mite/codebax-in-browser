@@ -118,6 +118,20 @@ describe("request handling", () => {
       flush();
       expect(counted().map((m) => m["done"])).toEqual([0, 1]);
     });
+    it("still sends the final count when the clock runs backwards", () => {
+      let t = 5000;
+      analyzeSpy.mockImplementation((r) => {
+        r.onProgress?.(0, 3);
+        t = 100;
+        r.onProgress?.(1, 3);
+        r.onProgress?.(3, 3);
+        return { status: "complete", cacheable: true, shards: new Map(), coverage: emptyCov };
+      });
+      start({ now: () => t });
+      port.deliver(analyzeMsg(), FROM_SW);
+      flush();
+      expect(counted().map((m) => m["done"])).toEqual([0, 3]);
+    });
     it("sends no count once the job is cancelled", () => {
       analyzeSpy.mockImplementation((r) => {
         port.deliver(cancelMsg(), FROM_SW);
