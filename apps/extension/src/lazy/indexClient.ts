@@ -92,13 +92,15 @@ const isCount = (n: unknown): n is number =>
 type StatusReply =
   | { state: "running"; phase: IndexPhase; unit: IndexUnit; done?: number; total?: number }
   | { state: "completed"; partial: boolean }
-  | { state: "failed" | "cancelled" | "unknown" };
+  | { state: "failed" }
+  | { state: "cancelled" }
+  | { state: "unknown" };
 
 /** Strict validation of an `indexStatus` reply; null when anything is off. */
 export function parseStatusReply(v: unknown): StatusReply | null {
   if (!plain(v) || typeof v.state !== "string") return null;
   if (v.state === "failed" || v.state === "cancelled" || v.state === "unknown")
-    return exact(v, ["state"]) ? { state: v.state } : null;
+    return exact(v, ["state"]) ? ({ state: v.state } as StatusReply) : null;
   if (v.state === "completed") {
     if (!exact(v, ["state"], ["partial"]) || (own(v, "partial") && typeof v.partial !== "boolean")) return null;
     return { state: "completed", partial: v.partial === true };
@@ -150,6 +152,7 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
   let jobId: string | null = null;
   let cancelSent = false;
   let polling: Promise<IndexState> | null = null;
+  const status = (): IndexStatus => state.status;
   const set = (s: IndexState): IndexState => {
     state = Object.freeze(s);
     return state;
@@ -228,7 +231,7 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
       const mine = gen;
       set({ ...state, status: "cancelling" });
       const reply = parseCancelReply(await send({ kind: "indexCancel", jobId: id }));
-      if (mine !== gen || state.status !== "cancelling") return state;
+      if (mine !== gen || status() !== "cancelling") return state;
       if (reply === "acked") return fail("cancelled");
       if (reply === "not-running") return fail("interrupted");
       return set({ ...state, cancelUnconfirmed: true });
