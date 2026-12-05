@@ -224,8 +224,13 @@ describe("destroy", () => {
   });
 
   it("removes exactly the listeners it added", () => {
-    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
-    const rem = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    const owner = (name: string): object => {
+      let proto: object | null = Object.getPrototypeOf(document.createElement("button"));
+      while (proto && !Object.hasOwn(proto, name)) proto = Object.getPrototypeOf(proto);
+      return proto as object;
+    };
+    const add = vi.spyOn(owner("addEventListener") as EventTarget, "addEventListener");
+    const rem = vi.spyOn(owner("removeEventListener") as EventTarget, "removeEventListener");
     const t = setup();
     const added = add.mock.calls.filter((c) => c[0] === "click");
     expect(added).toHaveLength(2);
