@@ -31,6 +31,7 @@ import {
   WORKER_SELF_SOURCE,
 } from "./egress.mjs";
 import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
+import { GITHUB_PHASE, runGithubPhase } from "./ghPhase.mjs";
 import {
   classifyAllowlisted,
   classifyProbe,
@@ -85,7 +86,7 @@ const report = {
     "Mac-specific behaviour and the 30 MiB offscreen memory budget (a hosted Linux runner proves neither)",
     "performance or latency on any real device",
     "content script -> background.js handleMessage -> GitHub API and codeload fetch path (needs github.com; this run only allows the local fixture server)",
-    "lazy.js delivery and intent trigger on a real github.com page",
+    "lazy.js delivery and intent trigger on the REAL github.com site (the github-fixture phase verifies them on a fixture page served by CDP Fetch.fulfillRequest with a dated approximation of GitHub's DOM and CSP; the live DOM, CSP and soft navigation are NOT_VERIFIED, see report.github.steps)",
     "the exact background.js bytes wiring these same modules: the harness composes the same production modules inside the real service worker (see swHarness.ts)",
     "Safari, Firefox and mobile browsers",
     "complete network containment of the Python worker: the egress probes are a finite set of channels measured in one run on one Chrome version (see report.egress)",
@@ -1117,6 +1118,28 @@ async function run() {
   );
   await pyState?.afterClose();
 
+  // 7b. The github.com fixture phase (CIB-38): the content-script bootstrap and the lazy chunk on a fulfilled GitHub blob page. After the
+  // offscreen document is closed and the Python phase is done, so it cannot disturb the worker URL ordering.
+  const githubAllowance = await runGithubPhase({
+    cdp,
+    sleep,
+    now,
+    assertion,
+    report,
+    sessions,
+    violations,
+    network,
+    failures,
+    evalIn,
+    waitFor,
+    setPhase: (p) => {
+      phase = p;
+    },
+    extensionId,
+    outDir: OUT_DIR,
+  });
+  phase = "post-github-fixture";
+
   // Every CSP violation of the whole run must belong to a step that provokes one on purpose (the eval controls, the blocked controls and
   // the blocked probes) and sit on the service worker, the offscreen document or the probe worker. The allowlist and reach controls
   // are not on that list, so a violation there fails the run.
@@ -1125,7 +1148,9 @@ async function run() {
       (x) => x !== null,
     ),
   );
-  const undeclared = violations.filter((v) => !EXPECTED_BLOCK_PHASES.has(v.phase));
+  // The github-fixture phase records and judges its own CSP signals (report.github; a block of the lazy import or any violation on an
+  // extension target fails there), so its page-target signals are not "undeclared" here; it is deliberately NOT an expected-block phase.
+  const undeclared = violations.filter((v) => !EXPECTED_BLOCK_PHASES.has(v.phase) && v.phase !== GITHUB_PHASE);
   const misplaced = violations.filter((v) => EXPECTED_BLOCK_PHASES.has(v.phase) && !knownTargets.has(v.targetId));
   assertion("no-csp-violation-outside-declared-blocked-controls", undeclared.length === 0 && misplaced.length === 0, {
     totalViolations: violations.length,
@@ -1134,11 +1159,16 @@ async function run() {
   });
 
   // 8. Network verdict over everything recorded on every target.
-  const verdict = network.map((n) => ({
-    ...n,
-    ...classifyUrl(n.url, { extensionId, fixtureOrigin }, n.targetType),
-    control: CONTROL_URLS.has(n.url),
-  }));
+  const verdict = network.map((n) => {
+    const phaseCategory = githubAllowance.allowedCategory(n); // github.com answered by the harness itself; the dynamic-URL lazy chunk
+    return {
+      ...n,
+      ...(phaseCategory === null
+        ? classifyUrl(n.url, { extensionId, fixtureOrigin }, n.targetType)
+        : { allowed: true, category: phaseCategory }),
+      control: CONTROL_URLS.has(n.url),
+    };
+  });
   const prohibited = verdict.filter((n) => !n.allowed && !n.control);
   report.informational.networkSummary = {
     total: network.length,
