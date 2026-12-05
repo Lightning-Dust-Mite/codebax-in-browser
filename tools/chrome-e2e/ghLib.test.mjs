@@ -11,12 +11,14 @@ import {
   centreOf,
   classifyGithubRequest,
   DEFERRED_STEPS,
+  EXPECTED_PAGE_CSP,
   escapeHtml,
   evaluateDelivery,
   evaluateDormancy,
   GITHUB_CSP,
   isLazyUrl,
   jsonForScript,
+  judgeCsp,
   lazyNetworkRequests,
   pickIsolatedContext,
   sourceLines,
@@ -242,4 +244,35 @@ test("lazyNetworkRequests counts requests, not events: one requestId reported wi
     lazyNetworkRequests(net).map((n) => n.seq),
     [1, 4],
   ); // a second REQUEST is still counted
+});
+
+const sig = (targetType, text) => ({ targetType, channel: "log", detail: { text } });
+
+test("judgeCsp: no signal passes; the declared list is empty today", () => {
+  assert.deepEqual(EXPECTED_PAGE_CSP, []);
+  assert.equal(judgeCsp([], []).ok, true);
+});
+
+test("judgeCsp: an unexpected page-target signal fails even when it does not name lazy.js", () => {
+  const r = judgeCsp([sig("page", "Refused to load the image 'https://x/y.png'")], []);
+  assert.equal(r.ok, false);
+  assert.equal(r.unexpectedPage.length, 1);
+});
+
+test("judgeCsp: a declared page-target signal passes, an undeclared one still fails", () => {
+  const expected = [{ contains: "y.png", justification: "fixture favicon probe" }];
+  assert.equal(judgeCsp([sig("page", "Refused to load 'https://x/y.png'")], [], expected).ok, true);
+  assert.equal(judgeCsp([sig("page", "Refused to load 'https://x/z.png'")], [], expected).ok, false);
+  assert.throws(() => judgeCsp([], [], [{ contains: "y.png" }]));
+});
+
+test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked requests fail even if declared", () => {
+  const expected = [
+    { contains: "lazy.js", justification: "never valid" },
+    { contains: "boom", justification: "x" },
+  ];
+  assert.equal(judgeCsp([sig("service_worker", "boom")], [], expected).ok, false);
+  assert.equal(judgeCsp([sig("page", "blocked chrome-extension://x/lazy.js")], [], expected).ok, false);
+  assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
+  assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
 });
