@@ -553,7 +553,7 @@ jobs:
           test -z "$(find "$stage" -name '.output-report' -o -name 'py-flag.json' | head -1)"
           # grep -a (binary files included), fixed strings. Status 0 = leak found (fail), 1 = none, >=2 = grep error (fail).
           rc=0
-          grep -rlaF -e "$RUNNER_TEMP" -e "$GITHUB_WORKSPACE" -e "/home/runner" -e "$HOME" "$stage" || rc=$?
+          grep -rlaF -e "$RUNNER_TEMP" -e "$GITHUB_WORKSPACE" -e "/home/""runner" -e "$HOME" "$stage" || rc=$?
           case "$rc" in
             1) ;;
             0) echo "::error::the extension output names a runner path or home prefix (see files above)"; exit 1 ;;
