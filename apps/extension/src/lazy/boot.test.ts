@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
 import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
 import { encodeShard } from "../defShard";
-import { bootChunk } from "./boot";
+import { BOOTED, bootChunk } from "./boot";
 import { STALE_CHIP_ACTION, STALE_CHIP_TEXT } from "./staleChip";
 
 // MOCK/UNIT ONLY (happy-dom): the real extension channel, layout (caretPositionFromPoint) and GitHub's live DOM are NOT exercised.
@@ -89,6 +89,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const [type, l, c] of installed.splice(0)) document.removeEventListener(type, l, c);
+  Reflect.deleteProperty(document, BOOTED);
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "navigation");
   Reflect.deleteProperty(document, "caretPositionFromPoint");
@@ -248,6 +249,34 @@ describe("bootChunk: Go to Definition", () => {
     expect(e.defaultPrevented).toBe(false);
     expect(w.assign).not.toHaveBeenCalled();
     expect(w.token).toBeTruthy();
+  });
+
+  it("a Ctrl-click on a link inside the code lines (or on its child) is the page's own and is not prevented", async () => {
+    const w = world();
+    const link = document.createElement("a");
+    const child = document.createElement("span");
+    link.appendChild(child);
+    w.token.appendChild(link);
+    bootChunk();
+    const onLink = click(link);
+    const onChild = click(child);
+    await settle();
+    expect(onLink.defaultPrevented).toBe(false);
+    expect(onChild.defaultPrevented).toBe(false);
+    expect(w.assign).not.toHaveBeenCalled();
+  });
+
+  it("a second evaluation of the chunk installs no second listener and sends no second request", async () => {
+    const w = world();
+    const first = bootChunk();
+    const clickListeners = installed.filter(([t]) => t === "click").length;
+    const second = bootChunk();
+    expect(second).toBe(first);
+    expect(installed.filter(([t]) => t === "click")).toHaveLength(clickListeners);
+    click(w.token);
+    await settle();
+    expect(w.send).toHaveBeenCalledTimes(1);
+    expect(w.assign).toHaveBeenCalledTimes(1); // one controller answered the click, not two
   });
 
   it("a plain click and the Alt (usages) click are left alone in this slice", async () => {

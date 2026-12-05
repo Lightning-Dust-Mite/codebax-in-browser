@@ -9,6 +9,13 @@
 
 const PERMALINK = /^\/([^/?#\\]+)\/([^/?#\\]+)\/blob\/[0-9a-f]{40}\/[^?#\\]+#L[1-9]\d{0,6}$/;
 
+/**
+ * A path this file will not hand to a page load: an empty, `.` or `..` segment (the load would normalise it into another
+ * repository or ref), an encoded dot or separator (%2e, %2f, %5c in any case), a backslash, or a control character or DEL.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+const UNSAFE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|%(?:2[ef]|5c)|\\|[\u0000-\u001f\u007f]/i;
+
 /** `owner/repo` (lower-cased) of a permalink, or of the page path; null when it is not at least `/owner/repo`. */
 const repoOf = (path: string): string | null => {
   const parts = path.split("/");
@@ -20,6 +27,6 @@ const repoOf = (path: string): string | null => {
 export function assignSink(url: string): void {
   const match = typeof url === "string" ? PERMALINK.exec(url) : null;
   const page = repoOf(location.pathname);
-  if (match === null || page === null || repoOf(url) !== page) throw new Error("refused");
+  if (match === null || UNSAFE.test(url) || page === null || repoOf(url) !== page) throw new Error("refused");
   location.assign(url);
 }

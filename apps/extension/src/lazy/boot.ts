@@ -74,21 +74,33 @@ function newController(chunk: Chunk): DefinitionController {
   });
 }
 
+/** Marks this world's document once the chunk booted, so a second evaluation of the file installs nothing more. */
+export const BOOTED = Symbol.for("cib.lazy.booted");
+
+/** True when the click landed on or inside a link: a Ctrl/Cmd-click there is the page's own (open in a new tab) and is never ours. */
+function inLink(target: unknown): boolean {
+  const closest = (target as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && (closest as (s: string) => unknown).call(target, "a") !== null;
+}
+
 export function bootChunk(): Chunk {
+  const again = (document as unknown as Record<symbol, Chunk | undefined>)[BOOTED];
+  if (again !== undefined) return again; // already booted in this world: no second listener, trigger or request
   const client = createShardClient(
     (href, hint) => requestShard(runtimePort, href, hint),
     (href) => readPageHint(document, href),
   );
   const chunk = createChunk({ root: document, resolver: browserResolver, client, getHref: () => location.href });
+  (document as unknown as Record<symbol, Chunk>)[BOOTED] = chunk;
   let controller: DefinitionController | null = null;
   let trigger: IntentTrigger | null = null;
   let first = true;
-  // Capture phase, but only for a click inside the code lines: the controller prevents the default of a trusted definition gesture, so a
+  // Capture phase, but only for a click inside the code lines and not on a link: the controller prevents the default of a trusted definition gesture, so a
   // Cmd/Ctrl-click anywhere else on the page (links, the file tree) must never reach it.
   document.addEventListener(
     "click",
     (event) => {
-      if (controller === null || !isCodeRegionTarget(event.target)) return;
+      if (controller === null || !isCodeRegionTarget(event.target) || inLink(event.target)) return;
       void controller.onClick(event);
     },
     true,
