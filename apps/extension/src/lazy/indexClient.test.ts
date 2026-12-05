@@ -120,6 +120,37 @@ describe("start", () => {
     ]);
   });
 
+  const SHA_BASE = `https://github.com/o/r/blob/${SHA}/`;
+  it.each([
+    ["a SHA page needs the exact path, not a tail", `${SHA_BASE}d/a.py`, "a.py"],
+    ["a SHA page, a longer path", `${SHA_BASE}a.py`, "d/a.py"],
+    ["a branch page, the ref segment kept as path", "https://github.com/o/r/blob/main/a.py", "main/a.py"],
+    ["a branch page, another file", "https://github.com/o/r/blob/main/a.py", "b.py"],
+    ["an encoded separator in the page", `${SHA_BASE}d%2Fa.py`, "d/a.py"],
+    ["a page that is not a file view", "https://github.com/o/r", "a.py"],
+  ])("exact echo: %s => unavailable and the started job is cancelled", async (_n, href, path) => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const p = c.start({ href, observed: SHA });
+    port.last().resolve(started(J1, { path }));
+    expect((await p).status).toBe("unavailable");
+    expect(port.calls.map((x) => x.m)).toEqual([
+      { kind: "index", href, observed: SHA },
+      { kind: "indexCancel", jobId: J1 },
+    ]);
+  });
+
+  it.each([
+    ["a SHA page", `${SHA_BASE}d/a.py`, "d/a.py"],
+    ["a branch page (the worker splits the ref)", "https://github.com/o/r/blob/main/d/a.py", "d/a.py"],
+  ])("exact echo: %s => running", async (_n, href, path) => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const p = c.start({ href, observed: SHA });
+    port.last().resolve(started(J1, { path }));
+    expect((await p).status).toBe("running");
+  });
+
   it("a percent-encoded page path echoes as its decoded path", async () => {
     const port = fakePort();
     const c = createIndexClient({ port });

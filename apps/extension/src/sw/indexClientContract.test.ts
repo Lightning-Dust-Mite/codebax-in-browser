@@ -27,6 +27,7 @@ const SHA = "a".repeat(40);
 const PAGE = "https://github.com/o/r/blob/main/a.py";
 const ID = "ext-id";
 const sender = { id: ID, url: PAGE, frameId: 0, tab: { id: 1 } };
+const ack = (outcome: string) => ({ ok: true, status: "cancel", jobId: J, outcome });
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 const without = (o: Record<string, unknown>, k: string) =>
@@ -90,6 +91,48 @@ describe("the client accepts exactly what the real parsers accept", () => {
     const corpus = bases.flatMap(mutations);
     expect(mismatch(corpus, clientCancel, parseCancelReply)).toEqual([]);
     expect(corpus.filter((r) => parseCancelReply(r) !== null).length).toBeGreaterThan(3);
+  });
+});
+
+describe("the start path: the client accepts iff the worker's parser accepts and the echo is exact", () => {
+  const BASE = `https://github.com/o/r/blob/${SHA}/`;
+  const BRANCH = "https://github.com/o/r/blob/main/";
+  // [page href, reply path, the worker's parser accepts the path, the echo is exact]
+  const rows: [string, string, boolean, boolean][] = [
+    [`${BASE}a/b.py`, "a/b.py", true, true],
+    [`${BASE}a%20b.py`, "a b.py", true, true],
+    [`${BASE}a/b.py`, "b.py", true, false], // suffix only
+    [`${BASE}x/a/b`, "a/b", true, false],
+    [`${BASE}a/b.py`, "x/a/b.py", true, false],
+    [`${BASE}a%2Fb.py`, "a/b.py", true, false], // an encoded separator is not a path
+    [`${BASE}a/b.py`, "a/../b.py", false, false],
+    [`${BASE}a/b.py`, "./a/b.py", false, false],
+    [`${BASE}a/b.py`, "a//b.py", false, false],
+    [`${BASE}a/b.py`, "a\\b.py", false, false],
+    [`${BASE}a/b.py`, "/a/b.py", false, false],
+    [`${BASE}a/b.py`, "a/\u0001b.py", false, false],
+    [`${BASE}a/b.py`, "C:a.py", false, false],
+    [`${BASE}%65%CC%81.py`, "e\u0301.py", false, false], // not NFC
+    [`${BASE}${"a".repeat(1025)}`, "a".repeat(1025), false, false],
+    [`${BRANCH}a/b.py`, "a/b.py", true, true],
+    [`${BRANCH}a/b.py`, "b.py", true, true], // a branch with a slash: only the worker can split it
+    [`${BRANCH}a.py`, "main/a.py", true, false], // the ref segment is not part of the path
+    [`${BRANCH}a.py`, "b.py", true, false],
+  ];
+  it.each(rows)("%s with reply path %j", async (href, path, wire, exact) => {
+    const reply = { ok: true, status: "started", jobId: J, sha: SHA, path };
+    expect(parseIndexReply(reply) !== null).toBe(wire);
+    expect(clientStart(reply) !== null).toBe(wire);
+    const sent: unknown[] = [];
+    const client = createIndexClient({
+      port: {
+        sendMessage: async (m: IndexRequest) => {
+          sent.push(m);
+          return m.kind === "index" ? reply : ack("acked");
+        },
+      },
+    });
+    expect((await client.start({ href, observed: SHA })).status).toBe(wire && exact ? "running" : "unavailable");
   });
 });
 
