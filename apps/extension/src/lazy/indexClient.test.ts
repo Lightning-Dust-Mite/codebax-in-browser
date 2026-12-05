@@ -253,13 +253,12 @@ describe("cancel", () => {
     expect((await pollWith(c, port, { state: "cancelled" })).status).toBe("cancelled");
   });
 
-  it("cancel with no running job sends nothing", async () => {
+  it("cancel with no job at all sends nothing", async () => {
     const port = fakePort();
     const c = createIndexClient({ port });
     await c.cancel();
-    void c.start(ARGS);
-    await c.cancel();
-    expect(port.calls).toHaveLength(1);
+    expect(port.calls).toHaveLength(0);
+    expect(c.state).toEqual({ status: "idle" });
   });
 });
 
@@ -295,11 +294,225 @@ describe("late replies and destroy", () => {
     expect(c.state).toEqual({ status: "running" });
   });
 
-  it("poll and cancel after destroy send nothing", async () => {
+  it("poll and cancel after destroy send nothing (beyond destroy's own best-effort cancel)", async () => {
     const { port, c } = await running();
     c.destroy();
     await c.poll();
     await c.cancel();
-    expect(port.calls).toHaveLength(1);
+    expect(port.calls.map((x) => x.m.kind)).toEqual(["index", "indexCancel"]);
+  });
+});
+
+const kinds = (port: ReturnType<typeof fakePort>, kind: string) => port.calls.filter((x) => x.m.kind === kind);
+
+describe("cancel while starting", () => {
+  it("shows cancelling synchronously, then sends exactly one indexCancel with the arriving jobId", async () => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const p = c.start(ARGS);
+    void c.cancel();
+    expect(c.state.status).toBe("cancelling");
+    void c.cancel();
+    expect(kinds(port, "indexCancel")).toHaveLength(0);
+    port.last().resolve(STARTED);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(kinds(port, "indexCancel").map((x) => x.m)).toEqual([{ kind: "indexCancel", jobId: "j1" }]);
+    expect(c.state.status).toBe("cancelling");
+    port.last().resolve({ status: "acked" });
+    expect((await p).status).toBe("cancelled");
+    expect(kinds(port, "indexCancel")).toHaveLength(1);
+  });
+
+  it("a refusal or failure of the start ends there: no indexCancel", async () => {
+    for (const reply of [{ status: "busy" }, { status: "bogus" }]) {
+      const port = fakePort();
+      const c = createIndexClient({ port });
+      const p = c.start(ARGS);
+      void c.cancel();
+      port.last().resolve(reply);
+      expect((await p).status).toBe(reply.status === "busy" ? "busy" : "unavailable");
+      expect(kinds(port, "indexCancel")).toHaveLength(0);
+    }
+  });
+});
+
+describe("destroy sends a best-effort cancel", () => {
+  it("destroy with a known jobId sends one indexCancel and ends idle", async () => {
+    const { port, c } = await running();
+    c.destroy();
+    expect(kinds(port, "indexCancel").map((x) => x.m)).toEqual([{ kind: "indexCancel", jobId: "j1" }]);
+    expect(c.state).toEqual({ status: "idle" });
+    c.destroy();
+    expect(kinds(port, "indexCancel")).toHaveLength(1);
+  });
+
+  it("destroy on a fresh client sends nothing", () => {
+    const port = fakePort();
+    createIndexClient({ port }).destroy();
+    expect(port.calls).toHaveLength(0);
+  });
+
+  it("a late jobId after destroy gets a best-effort cancel and is still dropped from state", async () => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const p = c.start(ARGS);
+    c.destroy();
+    expect(kinds(port, "indexCancel")).toHaveLength(0);
+    port.last().resolve(STARTED);
+    await p;
+    expect(kinds(port, "indexCancel").map((x) => x.m)).toEqual([{ kind: "indexCancel", jobId: "j1" }]);
+    expect(c.state).toEqual({ status: "idle" });
+  });
+
+  it("a late refusal after destroy sends nothing", async () => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const p = c.start(ARGS);
+    c.destroy();
+    port.last().resolve({ status: "busy" });
+    await p;
+    expect(kinds(port, "indexCancel")).toHaveLength(0);
+  });
+
+  it("A abandoned, B started: A's late jobId is cancelled by id and B is untouched", async () => {
+    const port = fakePort();
+    const c = createIndexClient({ port });
+    const a = c.start(ARGS);
+    const aCall = port.last();
+    c.destroy();
+    const b = c.start(ARGS);
+    const bCall = port.last();
+    aCall.resolve(STARTED);
+    await a;
+    expect(kinds(port, "indexCancel").map((x) => x.m)).toEqual([{ kind: "indexCancel", jobId: "j1" }]);
+    expect(c.state.status).toBe("starting");
+    bCall.resolve({ status: "started", jobId: "j2" });
+    expect((await b).status).toBe("running");
+  });
+
+  it("pending cancel of A, destroy, start B, then A's ack neither cancels nor alters B", async () => {
+    const { port, c } = await running();
+    const cancelA = c.cancel();
+    const ackA = port.last();
+    c.destroy();
+    const b = c.start(ARGS);
+    port.last().resolve({ status: "started", jobId: "j2" });
+    await b;
+    const before = port.calls.length;
+    ackA.resolve({ status: "acked" });
+    await cancelA;
+    expect(c.state).toEqual({ status: "running" });
+    expect(port.calls).toHaveLength(before);
+    expect(kinds(port, "indexCancel").some((x) => (x.m as { jobId: string }).jobId === "j2")).toBe(false);
+  });
+});
+
+describe("unconfirmed cancel is retryable", () => {
+  it("each cancel() re-sends once while cancelling+unconfirmed; none while a request is in flight", async () => {
+    const { port, c } = await running();
+    const first = c.cancel();
+    port.last().resolve({ status: "ack-timeout" });
+    await first;
+    expect(c.state).toEqual({ status: "cancelling", cancelUnconfirmed: true });
+    const second = c.cancel();
+    expect(kinds(port, "indexCancel")).toHaveLength(2);
+    expect(c.state).toEqual({ status: "cancelling" });
+    void c.cancel();
+    expect(kinds(port, "indexCancel")).toHaveLength(2);
+    port.last().resolve(null);
+    await second;
+    expect(c.state.cancelUnconfirmed).toBe(true);
+    const third = c.cancel();
+    expect(kinds(port, "indexCancel")).toHaveLength(3);
+    port.last().resolve({ status: "acked" });
+    expect((await third).status).toBe("cancelled");
+  });
+});
+
+describe("poll and cancel interleavings", () => {
+  it("polling is cleared on destroy: a poll in flight does not swallow the next job's poll", async () => {
+    const { port, c } = await running();
+    void c.poll();
+    c.destroy();
+    const b = c.start(ARGS);
+    port.last().resolve({ status: "started", jobId: "j2" });
+    await b;
+    void c.poll();
+    expect(port.last().m).toEqual({ kind: "indexStatus", jobId: "j2" });
+  });
+
+  it("a poll in flight during a cancel keeps cancelling", async () => {
+    const { port, c } = await running();
+    const poll = c.poll();
+    const pollCall = port.last();
+    const cancel = c.cancel();
+    pollCall.resolve(IDX(5, 10));
+    expect((await poll).status).toBe("cancelling");
+    port.last().resolve({ status: "acked" });
+    expect((await cancel).status).toBe("cancelled");
+  });
+
+  it("a poll that completes during a pending cancel wins; the late ack does not overwrite it", async () => {
+    const { port, c } = await running();
+    const poll = c.poll();
+    const pollCall = port.last();
+    const cancel = c.cancel();
+    const cancelCall = port.last();
+    pollCall.resolve({ state: "completed", partial: true });
+    await poll;
+    cancelCall.resolve({ status: "acked" });
+    await cancel;
+    expect(c.state).toEqual({ status: "completed", partial: true });
+  });
+});
+
+describe("hostile replies", () => {
+  it("a reply is read once: a getter that changes its answer cannot pass a check and then differ", async () => {
+    const { port, c } = await running();
+    let reads = 0;
+    const reply = {
+      get state() {
+        reads++;
+        return reads === 1 ? "failed" : "running";
+      },
+    };
+    expect(await pollWith(c, port, reply)).toEqual({ status: "failed" });
+    expect(reads).toBe(1);
+  });
+
+  it("a throwing getter or Proxy is unavailable and never rejects (start, poll, cancel)", async () => {
+    const boom = () => {
+      throw new Error("x");
+    };
+    const proxies = [
+      new Proxy({}, { getPrototypeOf: boom }),
+      new Proxy({}, { ownKeys: boom }),
+      {
+        get state() {
+          return boom();
+        },
+      },
+    ];
+    for (const bad of proxies) {
+      const { port, c } = await running();
+      expect(await pollWith(c, port, bad)).toEqual({ status: "unavailable" });
+      const port2 = fakePort();
+      const c2 = createIndexClient({ port: port2 });
+      const p = c2.start(ARGS);
+      port2.last().resolve(bad);
+      expect((await p).status).toBe("unavailable");
+      const r = await running();
+      const k = r.c.cancel();
+      r.port.last().resolve(bad);
+      expect(await k).toEqual({ status: "cancelling", cancelUnconfirmed: true });
+    }
+  });
+
+  it("counts: -0 is rejected, the service worker bound 2^31-1 is accepted, 2^31 is not", () => {
+    const r = (done: number) => parseStatusReply(run({ phase: "extracting", unit: "entries", done }));
+    expect(r(-0)).toBeNull();
+    expect(r(0)).not.toBeNull();
+    expect(r(2 ** 31 - 1)).not.toBeNull();
+    expect(r(2 ** 31)).toBeNull();
   });
 });

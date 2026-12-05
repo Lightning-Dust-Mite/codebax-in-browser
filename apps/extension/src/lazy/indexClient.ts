@@ -6,8 +6,9 @@
 // The service worker is not trusted: a reply is used only after strict validation (exact keys, integers, bounded, done <= total, a
 // known unit that matches the phase). A malformed or foreign reply is `unavailable` and never produces progress.
 //
-// Honesty rule: `percent` exists ONLY when both `done` and `total` are known and done <= total (in practice the indexing phase). It is
-// never computed from time or guessed. Downloading without a known total, extracting and Python indexing never have a percent.
+// Honesty rule: `percent` exists ONLY when both `done` and `total` are known and done <= total. It is
+// never computed from time or guessed. Any phase with real done AND total counts (indexing, and downloading once the total is known)
+// has one; downloading without a known total, extracting and Python indexing never do.
 //
 // No timers, observers or storage here. Polling is the caller's: the future controller arms a 500 ms `poll()` timer only while a job
 // is shown and clears it on destroy. Replies that arrive after `destroy()` or after a newer job started are dropped.
@@ -61,7 +62,7 @@ export interface IndexClient {
   destroy(): void;
 }
 
-export const MAX_COUNT = 2 ** 40;
+export const MAX_COUNT = 2 ** 31 - 1; // the service worker's bound
 export const MAX_JOB_ID = 128;
 const UNIT_OF: Record<IndexPhase, IndexUnit> = {
   downloading: "bytes",
@@ -87,7 +88,16 @@ const plain = (v: unknown): v is Record<string, unknown> =>
 const exact = (o: Record<string, unknown>, required: string[], optional: string[] = []): boolean =>
   Object.keys(o).every((k) => required.includes(k) || optional.includes(k)) && required.every((k) => own(o, k));
 const isCount = (n: unknown): n is number =>
-  typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= MAX_COUNT;
+  typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= MAX_COUNT && !Object.is(n, -0);
+/** One own-enumerable copy of a reply, read once, so a getter or Proxy cannot answer differently between checks; null if it throws. */
+const snap = (raw: unknown): Record<string, unknown> | null => {
+  try {
+    if (!plain(raw)) return null;
+    return Object.fromEntries(Object.keys(raw).map((k) => [k, raw[k]]));
+  } catch {
+    return null;
+  }
+};
 
 type StatusReply =
   | { state: "running"; phase: IndexPhase; unit: IndexUnit; done?: number; total?: number }
@@ -97,8 +107,9 @@ type StatusReply =
   | { state: "unknown" };
 
 /** Strict validation of an `indexStatus` reply; null when anything is off. */
-export function parseStatusReply(v: unknown): StatusReply | null {
-  if (!plain(v) || typeof v.state !== "string") return null;
+export function parseStatusReply(raw: unknown): StatusReply | null {
+  const v = snap(raw);
+  if (v === null || typeof v.state !== "string") return null;
   if (v.state === "failed" || v.state === "cancelled" || v.state === "unknown")
     return exact(v, ["state"]) ? ({ state: v.state } as StatusReply) : null;
   if (v.state === "completed") {
@@ -119,8 +130,9 @@ export function parseStatusReply(v: unknown): StatusReply | null {
 }
 
 type StartReply = { jobId: string } | { refusal: IndexStatus };
-function parseStartReply(v: unknown): StartReply | null {
-  if (!plain(v)) return null;
+function parseStartReply(raw: unknown): StartReply | null {
+  const v = snap(raw);
+  if (v === null) return null;
   if (v.status === "started")
     return exact(v, ["status", "jobId"]) &&
       typeof v.jobId === "string" &&
@@ -134,8 +146,9 @@ function parseStartReply(v: unknown): StartReply | null {
 }
 
 type CancelReply = "acked" | "not-running" | "ack-timeout";
-function parseCancelReply(v: unknown): CancelReply | null {
-  if (!plain(v) || !exact(v, ["status"])) return null;
+function parseCancelReply(raw: unknown): CancelReply | null {
+  const v = snap(raw);
+  if (v === null || !exact(v, ["status"])) return null;
   return v.status === "acked" || v.status === "not-running" || v.status === "ack-timeout" ? v.status : null;
 }
 
@@ -150,7 +163,8 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
   let state: IndexState = { status: "idle" };
   let gen = 0;
   let jobId: string | null = null;
-  let cancelSent = false;
+  // A cancel asked for while `starting` (no jobId yet): sent as soon as the jobId arrives.
+  let cancelRequested = false;
   let polling: Promise<IndexState> | null = null;
   const status = (): IndexStatus => state.status;
   const set = (s: IndexState): IndexState => {
@@ -190,6 +204,18 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     return set(s);
   };
 
+  // Shows `cancelling` (without the unconfirmed flag while a request is in flight) and sends one indexCancel for `id`.
+  const sendCancel = async (id: string, mine: number): Promise<IndexState> => {
+    const next: IndexState = { ...state, status: "cancelling" };
+    delete next.cancelUnconfirmed;
+    set(next);
+    const reply = parseCancelReply(await send({ kind: "indexCancel", jobId: id }));
+    if (mine !== gen || status() !== "cancelling") return state;
+    if (reply === "acked") return fail("cancelled");
+    if (reply === "not-running") return fail("interrupted");
+    return set({ ...state, cancelUnconfirmed: true });
+  };
+
   return {
     get state() {
       return state;
@@ -198,13 +224,18 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
       if (ACTIVE.includes(state.status)) return state;
       const mine = ++gen;
       jobId = null;
-      cancelSent = false;
+      cancelRequested = false;
       set({ status: "starting" });
       const reply = parseStartReply(await send({ kind: "index", href: args.href, observed: args.observed }));
-      if (mine !== gen) return state;
+      if (mine !== gen) {
+        // Abandoned (destroyed or superseded) while starting: a job that did start is cancelled best-effort, never shown.
+        if (reply !== null && "jobId" in reply) void send({ kind: "indexCancel", jobId: reply.jobId });
+        return state;
+      }
       if (reply === null) return fail("unavailable");
       if ("refusal" in reply) return fail(reply.refusal);
       jobId = reply.jobId;
+      if (cancelRequested) return sendCancel(reply.jobId, mine);
       return set({ status: "running" });
     },
     poll() {
@@ -224,21 +255,23 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
       run.then(clear, clear);
       return run;
     },
-    async cancel() {
+    cancel() {
+      if (state.status === "starting") {
+        cancelRequested = true;
+        return Promise.resolve(set({ status: "cancelling" }));
+      }
       const id = jobId;
-      if (state.status !== "running" || id === null || cancelSent) return state;
-      cancelSent = true;
-      const mine = gen;
-      set({ ...state, status: "cancelling" });
-      const reply = parseCancelReply(await send({ kind: "indexCancel", jobId: id }));
-      if (mine !== gen || status() !== "cancelling") return state;
-      if (reply === "acked") return fail("cancelled");
-      if (reply === "not-running") return fail("interrupted");
-      return set({ ...state, cancelUnconfirmed: true });
+      if (id === null) return Promise.resolve(state);
+      // Retryable: only while running, or cancelling with an unconfirmed (and no in-flight) request.
+      if (state.status === "running" || (state.status === "cancelling" && state.cancelUnconfirmed === true))
+        return sendCancel(id, gen);
+      return Promise.resolve(state);
     },
     destroy() {
+      if (jobId !== null) void send({ kind: "indexCancel", jobId });
       gen++;
       jobId = null;
+      cancelRequested = false;
       polling = null;
       state = Object.freeze({ status: "idle" as const });
     },
