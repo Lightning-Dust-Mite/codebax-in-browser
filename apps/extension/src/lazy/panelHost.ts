@@ -1,28 +1,34 @@
 // Find-usages panel host (CIB-31, ux-spec 3.3, 5.2, 5.3; MOCK/UNIT ONLY: not mounted by anything, no end-to-end claim).
-// Renders a `View` (usagesView.ts) into a shadow root with `textContent` only (never innerHTML). It does no messaging and performs no
+// Renders a `View` (usagesView.ts) into a shadow root and sets text through `textContent` only. It does no messaging and performs no
 // page navigation: jumping, closing and paging are injected callbacks. No timers, no observers, no network, no storage. Exactly two
 // listeners exist (`keydown` and `click` on the region); `destroy()` removes both and nothing else keeps a callback from running.
 //
 // Structure: the polite status element is a SIBLING of the region, not inside it, so `aria-busy="true"` on the region cannot suppress
-// the announcement of a state change. Its text is replaced, never appended.
+// the announcement of a state change. Its text node is replaced, never appended to, and replaced again when the listing key or page
+// changes even if the text is equal. Group labels and row text come from the view's sanitized display strings; `onJump` receives a
+// fresh plain copy of the row, so a callback cannot alter the panel's own data.
 //
-// Keys. A key with ctrl, alt, meta or shift held, or sent while an IME composition is active (`isComposing`, or keyCode 229 as Safari
-// sends it), is ignored entirely (not handled, so the
-// page and the platform keep it). Rule for the target: ArrowUp/ArrowDown/Home/End/Enter act ONLY when the event target is a row; on the
-// "Show more" button and on the region they do nothing (Enter on "Show more" is the native click). Escape acts anywhere inside the panel.
+// Keys. A key with ctrl, alt, meta or shift held, or sent during an IME composition (`isComposing`, or keyCode 229 as Safari sends
+// it), is ignored entirely: not handled, so the page and the platform keep it. Target rule: ArrowUp, ArrowDown, Home, End and Enter
+// act ONLY when the event target is a row; on the "Show more" button and on the region they do nothing (Enter on "Show more" is the
+// native click). Escape acts anywhere inside the panel.
 //   ArrowDown / ArrowUp  move the roving tabindex over ALL rows in display order and WRAP (last -> first, first -> last).
 //   Home / End           first / last row.
-//   Enter                on a row: `onJump(row)`. A held key (`repeat`) is consumed but jumps nothing, so it cannot fire onJump repeatedly.
-//   Escape               focus returns to `restoreFocus` when it is still connected, then `onClose()`. A held Escape (`repeat`) is consumed and
-//                        does nothing, so the close callback runs once per press.
+//   Enter                on a row: `onJump(row)`. A held key (`repeat`) is consumed but jumps nothing.
+//   Escape               focus returns to `restoreFocus` when it is still connected, THEN `onClose()` runs. A held Escape (`repeat`)
+//                        is consumed and does nothing, so the close callback runs once per press.
 // Every key the panel handles gets preventDefault AND stopPropagation, so the page's own single-key shortcuts never see it.
-// Callbacks are called inside try/catch and a throw is SWALLOWED: one failing callback must neither skip `onClose` after the focus
-// restore nor leave the panel half updated. (A dev-only `onError?` option may be added later to surface them; it is NOT added now.) Clicking a row also makes it the roving tab stop. "Show more" is a separate Tab stop; after
-// it is activated focus moves to the region (tabindex -1) because the list is replaced. After a re-render focus stays on the same row
-// index (clamped when the list shrank) and moves to the region when its row is gone. `render()` after `destroy()` does nothing. If building
-// the view throws, the panel renders `unknown` (replacing the old rows and announcement) and drops its carry. The carry survives a
-// `loading` render only (same key continues, another key does not); every other view resets it. The announcement is repeated when the
-// listing key or page changes even if its text is equal (the status text node is replaced, not edited).
+//
+// Callbacks run inside try/catch and a throw is SWALLOWED: one failing callback must neither skip `onClose` after the focus restore
+// nor leave the panel half updated. (A dev-only `onError?` option may be added later to surface them; it is NOT added now.)
+//
+// Focus. Clicking a row also makes it the roving tab stop. "Show more" is a separate Tab stop; once activated, focus moves to the
+// region (tabindex -1) because the list is replaced. After a re-render focus stays on the same row index (clamped when the list
+// shrank) and moves to the region when its row is gone.
+//
+// Lifecycle. `render()` after `destroy()` does nothing. If building the view throws, the panel renders `unknown` (replacing the old
+// rows and announcement) and drops its carry. The carry survives a `loading` render only (the same key continues, another key does
+// not); every other view resets it.
 
 import { type Carry, type UsageRow, type UsagesResult, type View, type ViewContext, viewOf } from "./usagesView";
 
@@ -48,6 +54,8 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, text?:
   if (cls) e.className = cls;
   return e;
 }
+
+const copy = (r: UsageRow): UsageRow => ({ path: r.path, line: r.line, start: r.start, end: r.end });
 
 /** A throw in an injected callback is swallowed on purpose (see the header). */
 function safely(fn: () => void): void {
@@ -165,7 +173,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     } else if (k === "Enter") {
       handled();
       const row = rowData[at];
-      if (row && !ev.repeat) safely(() => opts.onJump(row));
+      if (row && !ev.repeat) safely(() => opts.onJump(copy(row)));
     }
   };
   const onClick = (e: Event) => {
@@ -175,7 +183,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       const i = Number(b.dataset.row);
       const row = rowData[i];
       setRoving(i);
-      if (row) safely(() => opts.onJump(row));
+      if (row) safely(() => opts.onJump(copy(row)));
     } else if (b.dataset.more !== undefined) {
       region.focus();
       safely(() => opts.onMore(Number(b.dataset.more)));

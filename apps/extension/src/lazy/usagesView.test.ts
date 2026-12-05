@@ -148,9 +148,21 @@ describe("viewOf grouping, paging, declaration", () => {
 
   it.each([
     ["no carry", U("usages", 45, 1, rows(20, 21)), undefined],
-    ["a different key", U("usages", 45, 1, rows(20, 21), "other"), { key: "k", page: 0, rows: rows(20) }],
-    ["a skipped page", U("usages", 65, 2, rows(20, 41)), { key: "k", page: 0, rows: rows(20) }],
-    ["an older page than the carry", U("usages", 65, 1, rows(20, 21)), { key: "k", page: 2, rows: rows(60) }],
+    [
+      "a different key",
+      U("usages", 45, 1, rows(20, 21), "other"),
+      { key: "k", state: "usages" as const, page: 0, rows: rows(20) },
+    ],
+    [
+      "a skipped page",
+      U("usages", 65, 2, rows(20, 41)),
+      { key: "k", state: "usages" as const, page: 0, rows: rows(20) },
+    ],
+    [
+      "an older page than the carry",
+      U("usages", 65, 1, rows(20, 21)),
+      { key: "k", state: "usages" as const, page: 2, rows: rows(60) },
+    ],
   ])("a page above 0 with %s is earlier-not-loaded, not complete", (_n, result, carry) => {
     const v = viewOf(result, { carry });
     expect([v.state, v.shown, v.more, v.carry]).toEqual(["earlier-not-loaded", 20, null, null]);
