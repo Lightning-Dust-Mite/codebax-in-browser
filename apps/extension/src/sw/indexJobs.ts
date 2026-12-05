@@ -7,8 +7,8 @@
 // The hint only ever makes this module REFUSE (ADR-0013). The job runs detached: the reply does not wait for it. Status and cancel
 // carry no href: own content script, top frame, github.com page, numeric tab, then tab equality with the job (registry).
 //
-// Progress is real or absent. TODAY: download bytes (total only with Content-Length), the extracting phase, and for indexing the kept
-// file count as `total` with NO `done` (`ProgressMsg` has no counts yet: files k of N is P4).
+// Progress is real or absent: download bytes (total only with Content-Length), the extracting phase, and for TypeScript indexing the
+// indexer's own `done` of `total` files (first the kept-file count as `total` with no `done`, until the first count arrives).
 
 import { languageOfPath } from "../analyzer/analysisKey";
 import type { AnalyzeSnapshot } from "../analyzer/swAnalysis";
@@ -61,7 +61,7 @@ async function runIndex(
   });
   if (!loaded.ok) return signal.aborted || loaded.reason === "aborted" ? cancelled : failed(reasonOf(loaded.reason));
   if (signal.aborted) return cancelled;
-  // N is the kept-file count (real); `done` is absent until the offscreen protocol reports it. Python: phase only.
+  // N is the kept-file count (real); `done` is absent until the offscreen indexer reports counts. Python: phase only.
   control.set(
     language === "python"
       ? { phase: "indexing", unit: "none" }
@@ -74,6 +74,9 @@ async function runIndex(
     coverage: loaded.coverage,
     signal,
     onCancel: control.onCancel,
+    ...(language === "python"
+      ? {}
+      : { onProgress: (done, total) => control.set({ phase: "indexing", unit: "files", done, total }) }),
   });
   switch (analysis.status) {
     case "complete":
