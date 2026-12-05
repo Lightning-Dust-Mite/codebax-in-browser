@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "./args.ts";
 import { listTree, selectEmitted, underDir } from "./emitted.ts";
+import { copyLicences } from "./licences.ts";
 import { assertPinnedCommit, buildManifest, PYRIGHT_COMMIT, PYRIGHT_REPO, PYRIGHT_TAG } from "./manifest.ts";
 import { applyOverlay, OVERLAY_OUTPUT_DIR } from "./overlay.ts";
 import { planPackageManager } from "./pm.ts";
@@ -155,6 +156,7 @@ const manifest = {
   }),
   buildMs,
 };
+if (parsed.overlay) console.log(`licence texts (outside bundle/): ${copyLicences(src, out).join(", ")}`);
 fs.writeFileSync(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 fs.writeFileSync(path.join(out, "npm-audit.json"), `${JSON.stringify(audit, null, 2)}\n`);
 console.log(
