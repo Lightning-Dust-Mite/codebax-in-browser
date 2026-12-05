@@ -7,7 +7,7 @@
 // that is not 40 lower-case hex, a name/path that disagrees with the URL route) yields NO hint, and the request then carries no
 // `observed`, so the service worker answers `identity-unverifiable`.
 
-import { parseGithubUrl } from "../route";
+import { parseGithubUrl, SHA40 } from "../route";
 
 export type PageHint = { readonly sha: string; readonly path: string };
 
@@ -22,8 +22,6 @@ const SELECTOR = 'script[type="application/json"][data-target="react-app.embedde
 
 /** Longest embedded JSON text read (UTF-16 units). A bigger page has no hint: it is never truncated or partially parsed. */
 export const MAX_EMBEDDED_CHARS = 4 * 1024 * 1024;
-
-const SHA40 = /^[0-9a-f]{40}$/;
 
 type Route = { path?: unknown; refInfo?: { currentOid?: unknown; name?: unknown } };
 type Embedded = { payload?: { codeViewLayoutRoute?: Route } } | null;
