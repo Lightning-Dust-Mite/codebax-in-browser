@@ -66,9 +66,7 @@ describe("vendored isSafePath is the extension's", () => {
   });
   it("the classifier's format-character set is the extension's", () => {
     const mine = read("../overlay/paths.ts").match(/const FORMAT_CLASS = "(.*)";/)?.[1];
-    const theirs = read("../../../apps/extension/src/pathSafety.ts").match(
-      /const FORMAT_CHARS = \/\[(.*)\]\/;/,
-    )?.[1];
+    const theirs = read("../../../apps/extension/src/pathSafety.ts").match(/const FORMAT_CHARS = \/\[(.*)\]\/;/)?.[1];
     expect(mine).toBeDefined();
     expect(mine?.replaceAll("\\\\", "\\")).toBe(theirs);
   });
