@@ -68,7 +68,8 @@ export type WireVerdict =
   | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
   | { status: "unavailable"; reason: UnavailableReason };
 
-export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase };
+/** `done` and `total` count files the indexer handled and will handle (real counts only, no percentage); only `indexing` carries them, both or neither, `done <= total`. */
+export type ProgressMsg = { type: "progress"; id: string; phase: ProgressPhase; done?: number; total?: number };
 export type ResultMsg = { type: "result"; id: string; verdict: WireVerdict };
 export type CancelAckMsg = { type: "cancel-ack"; id: string };
 export type ErrorMsg = { type: "error"; id: string; code: ErrorCode };
@@ -343,10 +344,15 @@ export function parseOffscreenToSw(x: unknown): Parsed<OffscreenToSw> {
   const o = strip(env);
   switch (o["type"]) {
     case "progress": {
-      const p = plainObject(o, ["type", "id", "phase"]);
+      const counted = "done" in o || "total" in o;
+      const p = plainObject(o, counted ? ["type", "id", "phase", "done", "total"] : ["type", "id", "phase"]);
       if (p === null || !isId(p["id"]) || (p["phase"] !== "queued" && p["phase"] !== "indexing"))
         return bad("malformed progress");
-      return { ok: true, value: { type: "progress", id: p["id"], phase: p["phase"] } };
+      if (!counted) return { ok: true, value: { type: "progress", id: p["id"], phase: p["phase"] } };
+      const { done, total } = p;
+      if (p["phase"] !== "indexing" || !isCount(done) || !isCount(total) || done > total)
+        return bad("malformed progress");
+      return { ok: true, value: { type: "progress", id: p["id"], phase: "indexing", done, total } };
     }
     case "cancel-ack": {
       const p = plainObject(o, ["type", "id"]);
