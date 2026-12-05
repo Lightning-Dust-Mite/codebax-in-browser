@@ -118,10 +118,8 @@ export async function runPythonPhase(c) {
   assertion("python-engine-in-built-extension-matches-lock", engineOk, engineCheck);
   const wiring = fs.readFileSync(path.join(c.repoRoot, "apps/extension/src/analyzer/swWiring.ts"), "utf8");
   // CIB-26: the flag is build-derived; the source default (define undefined) must be false.
-  const flag =
-    /PYTHON_ANALYSIS_ENABLED: boolean =\s*typeof __CODEBAX_PY_ANALYSIS__ === "undefined" \? (false|true) :/.exec(
-      wiring,
-    )?.[1] ?? "not found";
+  const flagPattern = /PYTHON_ANALYSIS_ENABLED: boolean =\s*typeof __CODEBAX_PY_ANALYSIS__ === "undefined" \? (false|true) :/;
+  const flag = flagPattern.exec(wiring)?.[1] ?? "not found";
   evidence.routingFlagInSource = { file: "apps/extension/src/analyzer/swWiring.ts", PYTHON_ANALYSIS_ENABLED: flag };
   assertion("python-routing-flag-still-false-in-source", flag === "false", evidence.routingFlagInSource);
   if (!engineOk) {
