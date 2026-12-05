@@ -34,6 +34,8 @@ export type AnalysisJob = {
    * can report `acked` / `ack-timeout` honestly. Absent: the outcome is dropped, as before. A throwing hook is ignored.
    */
   onCancel?: (outcome: Promise<CancelOutcome>) => void;
+  /** Real indexed-file counts (`done <= total`) while the offscreen indexer runs; absent for Python, which reports none. */
+  onProgress?: (done: number, total: number) => void;
 };
 
 /** Never rejects. */
@@ -118,7 +120,13 @@ async function run(
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
-      verdict = await client.analyze({ key, language: job.language, files, inputComplete });
+      verdict = await client.analyze({
+        key,
+        language: job.language,
+        files,
+        inputComplete,
+        ...(job.onProgress === undefined ? {} : { onProgress: job.onProgress }),
+      });
     } finally {
       signal?.removeEventListener("abort", onAbort);
     }
