@@ -267,7 +267,7 @@ export function createIndexClient(opts: { port: IndexPort; now?: () => number })
     inflight.add(id);
     const parsed = parseCancelReply(await send({ kind: "indexCancel", jobId: id }).finally(() => inflight.delete(id)));
     // Only an echo of this job counts.
-    const reply = parsed !== null && parsed.ok && parsed.jobId === id ? parsed.outcome : null;
+    const reply = parsed?.ok && parsed.jobId === id ? parsed.outcome : null;
     if (mine !== gen || status() !== "cancelling") return state;
     if (reply === "acked") return fail("cancelled");
     if (reply === "not-running") return fail("interrupted");
