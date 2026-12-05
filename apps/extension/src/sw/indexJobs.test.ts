@@ -437,9 +437,9 @@ describe("index: cancel keys and races", () => {
     expect(replies.filter((r) => !r.ok)).toEqual([{ ok: false, reason: "busy" }]);
     expect(ld.load).toHaveBeenCalledTimes(1);
     expect(d.jobs.inFlight()).toBe(1);
-    // Hand-derived: each request reads the repository id (2) and the tag names (2); the second joins the first's branch-list read
-    // (issued after both arrived), so the heads read is made once: 5 calls in all, the loser spending 2 of them.
-    expect(a.calls).toBe(5);
+    // Hand-derived (CIB-24): the second request joins the first's repository-id, branch-list and tag-list reads (each issued after both
+    // arrived), so each is made once: 3 calls in all.
+    expect(a.calls).toBe(3);
   });
 });
 

@@ -629,12 +629,12 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     const r = rig();
     const replies = await Promise.all([1, 2, 3].map((id) => r.ask(SHA_A, PAGE, tab(PAGE, id))));
     for (const reply of replies) expect(bytesOf(reply)).toEqual(bytes(1));
-    expect(r.d.api.calls).toBe(7); // 3 repository ids and 3 tag lists (all began before any saved the facts) + 1 shared tip read
+    expect(r.d.api.calls).toBe(3); // CIB-24: ONE repository id, ONE tag list and ONE tip read, all issued after the three tabs arrived
     r.f.heads = [{ name: "main", sha: SHA_B }];
     r.advance(1);
     expect(await r.ask(SHA_A, PAGE, tab(PAGE, 1))).toEqual({ ok: false, reason: "stale" });
     expect(bytesOf(await r.ask(SHA_B, PAGE, tab(PAGE, 4)))).toEqual(bytes(2));
-    expect(r.d.api.calls).toBe(9);
+    expect(r.d.api.calls).toBe(5); // each later tab is warm (remembered id and tags) and reads only a fresh tip
   });
 
   it("out of order: a slow read for hint A and a later read for hint B each answer only for their own hint", async () => {

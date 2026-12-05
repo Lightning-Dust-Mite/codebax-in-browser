@@ -196,7 +196,7 @@ describe("cold resolution (ref -> sha)", () => {
     expect(apiTotal(other)).toBe(4);
   });
 
-  it("4 simultaneous cold tabs share ONE branch-list read; the id and tag reads are not shared (candidate)", async () => {
+  it("4 simultaneous cold tabs share ONE id read, ONE branch-list read and ONE tag read (CIB-24)", async () => {
     const w = world();
     w.api.hold();
     const spent = await measure(w, "cold branch, 4 concurrent tabs", async () => {
@@ -206,7 +206,9 @@ describe("cold resolution (ref -> sha)", () => {
       w.api.release();
       for (const reply of await Promise.all(all)) expect(reply).toMatchObject({ ok: true, status: "indexed" });
     });
-    expect([spent.heads, spent.repoId, spent.tags]).toEqual([1, 4, 4]);
+    // Deliberate table update (CIB-24, founder P3-5): was [1, 4, 4] (2N + 1 calls); now 3 calls for any N. The tip is still read fresh
+    // by every request that arrives after a read began, and no result is reused after it settled.
+    expect([spent.heads, spent.repoId, spent.tags]).toEqual([1, 1, 1]);
   });
 
   it("past the memo window a branch is cold again (3 calls); inside it the id and tags are reused", async () => {

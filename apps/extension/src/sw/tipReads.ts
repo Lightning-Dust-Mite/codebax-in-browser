@@ -142,7 +142,9 @@ const LIMITED: ApiFailure = { ok: false, reason: "rate-limited" };
 const TIMED_OUT: ApiFailure = { ok: false, reason: "error" };
 
 /**
- * `inner` with its branch-list reads (`matchingHeads`) going through `tips` under this request's `ticket`. The key is the repository's
+ * `inner` with its branch-list, repository-id and tag-list reads going through `tips` under this request's `ticket` (CIB-24: the id and
+ * tag reads are keyed `id/github.com/<owner>/<repo>` (lowercased) and `tags/<id>/<prefix>`; a tag read without a known id passes through).
+ * The branch-list reads (`matchingHeads`) go through it too. The key is the repository's
  * numeric id (learned from this wrapper's own `repoId` answer or `pin`) plus the exact prefix, which is the request path of the
  * pinned read: owner and repository names can be renamed between requests, ids cannot. Without a known id the read passes through.
  * One wrapper per request: the ticket belongs to it.
@@ -175,14 +177,40 @@ export function coalescedApi(inner: GithubApi, tips: TipCoalescer, ticket: numbe
     note(res);
     return res;
   };
+  /** One shared read through the coalescer: the creator pays, a joiner does not; the cool-down is re-checked when the read is issued. */
+  const shared = <T extends ApiResult<unknown>>(key: string, op: () => Promise<T>): Promise<T | ApiFailure> => {
+    const run = async (): Promise<T | ApiFailure> => {
+      if (gate?.budget.cooling() === true) {
+        gate.refused("rate-limited");
+        return LIMITED;
+      }
+      const res = await op();
+      note(res);
+      return res;
+    };
+    return tips.read<T | ApiFailure>(key, ticket, run, admit, () => TIMED_OUT);
+  };
   return {
     async repoId(owner, repo) {
-      const res = await call(() => inner.repoId(owner, repo));
-      if (res.ok) ids.set(nameOf(owner, repo), res.value);
+      // Shared under the same arrival rule as the tip read: only a read issued after this request arrived is joined, so the facts the
+      // caller memoizes (dated from its own start, refMemo.ts) are never older than that date. A settled read is never reused.
+      let made = false;
+      const res = await shared(`id/github.com/${nameOf(owner, repo)}`, () => {
+        made = true;
+        return inner.repoId(owner, repo);
+      });
+      if (res.ok) {
+        ids.set(nameOf(owner, repo), res.value);
+        if (!made) inner.pin(owner, repo, res.value); // a joiner's own adapter did not make the call, so it is pinned here
+      }
       return res;
     },
     isCommit: (owner, repo, sha) => call(() => inner.isCommit(owner, repo, sha)),
-    matchingTags: (owner, repo, prefix) => call(() => inner.matchingTags(owner, repo, prefix)),
+    matchingTags(owner, repo, prefix) {
+      const id = ids.get(nameOf(owner, repo));
+      if (id === undefined) return call(() => inner.matchingTags(owner, repo, prefix));
+      return shared(`tags/${id}/${prefix}`, () => inner.matchingTags(owner, repo, prefix));
+    },
     pin(owner, repo, id) {
       ids.set(nameOf(owner, repo), id);
       inner.pin(owner, repo, id);
@@ -190,16 +218,7 @@ export function coalescedApi(inner: GithubApi, tips: TipCoalescer, ticket: numbe
     matchingHeads(owner, repo, prefix) {
       const id = ids.get(nameOf(owner, repo));
       if (id === undefined) return call(() => inner.matchingHeads(owner, repo, prefix));
-      const run = async () => {
-        if (gate?.budget.cooling() === true) {
-          gate.refused("rate-limited");
-          return LIMITED;
-        }
-        const res = await inner.matchingHeads(owner, repo, prefix);
-        note(res);
-        return res;
-      };
-      return tips.read(`${id}/${prefix}`, ticket, run, admit, () => TIMED_OUT);
+      return shared(`${id}/${prefix}`, () => inner.matchingHeads(owner, repo, prefix));
     },
   };
 }

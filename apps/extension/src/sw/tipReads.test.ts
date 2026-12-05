@@ -266,8 +266,9 @@ describe("coalescedApi", () => {
     const before = fake(42);
     const reused = fake(43); // the name "o/r" now belongs to another repository
     const a = coalescedApi(before.api, c, c.arrive());
+    await a.repoId("o", "r"); // settled: the id read of one burst is never reused by a request that arrives after it
     const b = coalescedApi(reused.api, c, c.arrive());
-    await Promise.all([a.repoId("o", "r"), b.repoId("o", "r")]);
+    await b.repoId("o", "r");
     await Promise.all([a.matchingHeads("o", "r", "main"), b.matchingHeads("o", "r", "main")]);
     expect(before.heads()).toBe(1);
     expect(reused.heads()).toBe(1); // keyed by the name alone, b would have taken a's read and this would be 0
@@ -439,5 +440,185 @@ describe("coalescedApi with a call gate", () => {
     const api = coalescedApi(limitedApi, c, c.arrive(), gateFor(budget, "a"));
     expect(await api.matchingTags("o", "r", "main")).toEqual({ ok: false, reason: "rate-limited" });
     expect(budget.cooling()).toBe(true);
+  });
+});
+
+describe("coalescedApi: shared repository-id and tag reads (CIB-24)", () => {
+  type Gate = { calls: { repoId: number; tags: number; heads: number }; api: GithubApi } & {
+    answerId(i: number, r: ApiResult<number> | Error): void;
+    answerTags(i: number, names: string[]): void;
+  };
+  /** A fake repository whose id and tag reads answer only when the test says so, so the test controls which requests overlap. */
+  function held(): Gate {
+    const calls = { repoId: 0, tags: 0, heads: 0 };
+    const ids: Array<(r: ApiResult<number> | Error) => void> = [];
+    const tags: Array<(names: string[]) => void> = [];
+    const api: GithubApi = {
+      repoId: () => {
+        calls.repoId++;
+        return new Promise((res, rej) => ids.push((r) => (r instanceof Error ? rej(r) : res(r))));
+      },
+      isCommit: async () => ({ ok: true as const, value: false }),
+      matchingHeads: async () => {
+        calls.heads++;
+        return { ok: true as const, value: { heads: [] as Head[], complete: true } };
+      },
+      matchingTags: () => {
+        calls.tags++;
+        return new Promise((res) =>
+          tags.push((names) =>
+            res({
+              ok: true as const,
+              value: { heads: names.map((name) => ({ name, sha: "a".repeat(40) })), complete: true },
+            }),
+          ),
+        );
+      },
+      pin: () => undefined,
+    };
+    const need = <T>(a: T[], i: number): T => {
+      const x = a[i];
+      if (x === undefined) throw new Error(`read ${i} was never issued`);
+      return x;
+    };
+    return { calls, api, answerId: (i, r) => need(ids, i)(r), answerTags: (i, n) => need(tags, i)(n) };
+  }
+
+  it("4 concurrent cold requests share ONE id read and ONE tag read, and each learns the id", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const pinned: number[] = [];
+    g.api.pin = (_o, _r, id) => void pinned.push(id);
+    const tabs = [0, 1, 2, 3].map(() => coalescedApi(g.api, c, c.arrive()));
+    const ids = tabs.map((t) => t.repoId("o", "r"));
+    expect(g.calls.repoId).toBe(1);
+    g.answerId(0, { ok: true, value: 42 });
+    expect(await Promise.all(ids)).toEqual(Array(4).fill({ ok: true, value: 42 }));
+    expect(pinned).toEqual([42, 42, 42]); // each of the 3 joiners pins its own adapter; the creator's own call already did
+    const tagReads = tabs.map((t) => t.matchingTags("o", "r", "main"));
+    expect(g.calls.tags).toBe(1);
+    g.answerTags(0, ["v1"]);
+    for (const r of await Promise.all(tagReads))
+      expect(r).toMatchObject({ ok: true, value: { heads: [{ name: "v1" }] } });
+  });
+
+  it("charges only the creator of a shared read; joiners spend nothing", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const budget = createCallBudget({ maxCallsPerTab: 1, maxCallsPerWindow: 100, maxCallsPerHour: 100, now: () => 0 });
+    const gate = (tab: string): CallGate => ({ budget, tab, refused: () => undefined });
+    const a = coalescedApi(g.api, c, c.arrive(), gate("a"));
+    const b = coalescedApi(g.api, c, c.arrive(), gate("b"));
+    const both = [a.repoId("o", "r"), b.repoId("o", "r")];
+    g.answerId(0, { ok: true, value: 42 });
+    await Promise.all(both);
+    expect(budget.charge("a", 1)).toBe("too-many-requests"); // the creator spent its one unit
+    expect(budget.charge("b", 1)).toBeUndefined(); // the joiner spent nothing
+  });
+
+  it("does not share between different repositories: ids and tags stay with their own repository", async () => {
+    const c = createTipCoalescer();
+    const g1 = held();
+    const g2 = held();
+    const a = coalescedApi(g1.api, c, c.arrive());
+    const b = coalescedApi(g2.api, c, c.arrive());
+    const ra = a.repoId("o", "r");
+    const rb = b.repoId("o", "r2");
+    expect([g1.calls.repoId, g2.calls.repoId]).toEqual([1, 1]);
+    g1.answerId(0, { ok: true, value: 42 });
+    g2.answerId(0, { ok: true, value: 43 });
+    expect([await ra, await rb]).toEqual([
+      { ok: true, value: 42 },
+      { ok: true, value: 43 },
+    ]);
+    const ta = a.matchingTags("o", "r", "main");
+    const tb = b.matchingTags("o", "r2", "main");
+    expect([g1.calls.tags, g2.calls.tags]).toEqual([1, 1]);
+    g1.answerTags(0, ["only-in-r"]);
+    g2.answerTags(0, []);
+    expect(await ta).toMatchObject({ value: { heads: [{ name: "only-in-r" }] } });
+    expect(await tb).toMatchObject({ value: { heads: [] } });
+  });
+
+  it("a different first path segment (prefix) is a different tag read", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const a = coalescedApi(g.api, c, c.arrive());
+    const b = coalescedApi(g.api, c, c.arrive());
+    a.pin("o", "r", 42);
+    b.pin("o", "r", 42);
+    void a.matchingTags("o", "r", "main");
+    void b.matchingTags("o", "r", "dev");
+    expect(g.calls.tags).toBe(2);
+  });
+
+  it("a failed shared read fails every joiner and does not poison a later request", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const a = coalescedApi(g.api, c, c.arrive());
+    const b = coalescedApi(g.api, c, c.arrive());
+    const both = [a.repoId("o", "r"), b.repoId("o", "r")];
+    g.answerId(0, { ok: false, reason: "error" });
+    expect(await Promise.all(both)).toEqual([
+      { ok: false, reason: "error" },
+      { ok: false, reason: "error" },
+    ]);
+    const later = coalescedApi(g.api, c, c.arrive()).repoId("o", "r");
+    expect(g.calls.repoId).toBe(2); // the failed flight was dropped, not reused
+    g.answerId(1, { ok: true, value: 42 });
+    expect(await later).toEqual({ ok: true, value: 42 });
+  });
+
+  it("a rejected shared read rejects its joiners but leaves no stuck flight", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const a = coalescedApi(g.api, c, c.arrive());
+    const b = coalescedApi(g.api, c, c.arrive());
+    const both = [a.repoId("o", "r"), b.repoId("o", "r")].map((p) =>
+      p.then(
+        () => "ok",
+        () => "rejected",
+      ),
+    );
+    g.answerId(0, new Error("network"));
+    expect(await Promise.all(both)).toEqual(["rejected", "rejected"]);
+    const later = coalescedApi(g.api, c, c.arrive()).repoId("o", "r");
+    expect(g.calls.repoId).toBe(2);
+    g.answerId(1, { ok: true, value: 42 });
+    expect(await later).toEqual({ ok: true, value: 42 });
+  });
+
+  it("when the first requester goes away (its answer is dropped) the others are still answered and nothing is left in flight", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const first = coalescedApi(g.api, c, c.arrive());
+    const second = coalescedApi(g.api, c, c.arrive());
+    const dropped = first.repoId("o", "r");
+    dropped.catch(() => undefined); // nobody reads this answer: the tab closed
+    const kept = second.repoId("o", "r");
+    expect(g.calls.repoId).toBe(1);
+    g.answerId(0, { ok: true, value: 42 });
+    expect(await kept).toEqual({ ok: true, value: 42 });
+    void coalescedApi(g.api, c, c.arrive()).repoId("o", "r");
+    expect(g.calls.repoId).toBe(2); // settled: a new request reads again
+  });
+
+  it("a request that arrives after a read settled issues a read of its own; one that arrives while it is in flight waits for a follow-up", async () => {
+    const c = createTipCoalescer();
+    const g = held();
+    const a = coalescedApi(g.api, c, c.arrive());
+    const firstRead = a.repoId("o", "r");
+    const lateInFlight = coalescedApi(g.api, c, c.arrive()).repoId("o", "r"); // arrived after the read was issued
+    expect(g.calls.repoId).toBe(1);
+    g.answerId(0, { ok: true, value: 42 });
+    await firstRead;
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(g.calls.repoId).toBe(2); // the follow-up, issued only after the first settled
+    g.answerId(1, { ok: true, value: 42 });
+    await lateInFlight;
+    const afterSettle = coalescedApi(g.api, c, c.arrive()).repoId("o", "r");
+    expect(g.calls.repoId).toBe(3);
+    g.answerId(2, { ok: true, value: 42 });
+    await afterSettle;
   });
 });
