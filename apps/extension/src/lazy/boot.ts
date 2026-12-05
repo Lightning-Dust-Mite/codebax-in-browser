@@ -25,7 +25,7 @@ const browserResolver: CaretResolver = {
  * fails closed: the transport maps this rejection to `unavailable`, navigation is refused and no answer is ever given.
  */
 const runtimePort: RuntimePort = {
-  sendMessage: () => Promise.reject(new Error("runtime messaging is contained (CIB-27)")),
+  sendMessage: () => Promise.reject(new Error("contained")),
 };
 
 export function bootChunk(): Chunk {

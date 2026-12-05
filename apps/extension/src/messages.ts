@@ -4,15 +4,14 @@
 // compromised page cannot choose which snapshot is answered. The hint is untrusted and can only make the worker REFUSE: it never
 // selects the commit (CIB-25). Pure and dependency-light.
 
-import { type BlobRoute, parseGithubUrl } from "./route";
+import { type BlobRoute, parseGithubUrl, SHA40 } from "./route";
 
 export type DefShardRequest = { kind: "defShard"; href: string };
 export type ParsedRequest = { request: DefShardRequest; route: BlobRoute };
 
 export const MAX_HREF = 2048;
 
-/** A full lower-case commit SHA, matched exactly: no case folding, no trimming, no abbreviation. */
-export const SHA40 = /^[0-9a-f]{40}$/;
+export { SHA40 };
 
 type ParsedHref = { href: string; route: BlobRoute; observed?: string };
 

@@ -21,7 +21,8 @@ export type BlobRoute = {
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/; // no leading/trailing hyphen (consecutive hyphens exist on older accounts); length checked below
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
-const SHA = /^[0-9a-f]{40}$/;
+/** A full lower-case commit SHA, matched exactly: no case folding, no trimming, no abbreviation. */
+export const SHA40 = /^[0-9a-f]{40}$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -61,7 +62,7 @@ export function parseGithubUrl(href: string): BlobRoute | null {
   if (rest.length < 2) return null; // need at least <ref>/<file>
   const refAndPath = rest.join("/");
   const first = rest[0] as string;
-  if (SHA.test(first)) {
+  if (SHA40.test(first)) {
     const fileSegments = rest.slice(1);
     return {
       owner,
