@@ -137,8 +137,9 @@ function snapshotOf(e: MouseEvent): Frozen | null {
 type Ask = { sha: string; path: string; target: { path: string; line: number; start: number } };
 
 export function createAdvancedController(deps: AdvancedDeps): AdvancedController | null {
-  const h: CoreHandle | null = parseCoreHandle(deps.handle);
-  if (h === null) return null; // version mismatch or a malformed handle: nothing is mounted or listened to
+  const parsed = parseCoreHandle(deps.handle);
+  if (parsed === null) return null; // version mismatch or a malformed handle: nothing is mounted or listened to
+  const h: CoreHandle = parsed;
   const { root, scheduler } = deps;
   const usageSlot = createSlot(scheduler);
   const indexSlot = createSlot(scheduler);
