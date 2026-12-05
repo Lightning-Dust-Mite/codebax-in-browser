@@ -233,3 +233,64 @@ Verified against `origin/main` at `6a436c3` (merge of PR #203) and the repositor
 | P3-7 | In progress (coordination); production deployment NOT approved; manual validation NOT_RUN | see P2-1, P2-2, P2-7 |
 | P3-8 | In progress; installable developer build and real-browser verification NOT_VERIFIED | no real-browser result recorded on main |
 | P3-9 | Standing rule; real-device verification pending; `READY_FOR_RELEASE` is false | no device result recorded |
+
+## Fourth decision packet (P4, 2026-12-06)
+
+Durable record of the founder's decisions of 2026-12-06, appended to this file (the P2 and P3 packets above are the convention: one dated section, items numbered by packet). The items are numbered **P4-1 to P4-4**. Earlier entries (D1 to D7, P2-1 to P2-9, P3-1 to P3-9) are unchanged; where a P4 item amends one, it says so and the earlier row is not edited (as P2-4 does for D7).
+
+- **Source:** the founder's decisions of 2026-12-06 in the coordinating session, relayed to the author agents by the campaign coordinator. The message itself is not stored in the repository; this file is the durable record and summarises it without adding to or softening it. The measurements cited come from hosted CI logs, summarised in the campaign's working documents (a decision packet, an architect plan and an audit summary), which are not stored in the repository.
+- **Status vocabulary:** as above (PASS, FAIL, BLOCKED, NOT_RUN, DEFERRED, WAIVED, NOT_VERIFIED). Nothing in this packet changes a result; no item here marks any criterion PASS.
+- **Who may change it:** the founder only.
+
+### Mapping: P4 item, subject, Jira
+
+| P4 item | Subject | Jira | Recorded in |
+|---|---|---|---|
+| P4-1 | Lazy-chunk delivery: Option A (single chunk) | CIB-77 | ADR-0009, "Decision (2026-12-06, CIB-77)" |
+| P4-2 | Python routing hold (amends D1) | CIB-77 (related to CIB-26) | ADR-0010, "Amendment 2026-12-06 (CIB-77)" |
+| P4-3 | Navigation conventions: external targets | none stated | ADR-0004, "Note 2026-12-06" |
+| P4-4 | Package-size reporting | none stated | ADR-0009, "Package-size reporting requirement" |
+
+The Jira pairing follows the task that requested this record (CIB-77, with the CIB-26 area for the Python flag work); the founder did not state other Jira links.
+
+### P4-1. Lazy-chunk delivery: Option A
+
+- **Decision:** Option A, a single deferred lazy chunk, is chosen for MVP 1.0. It supersedes Option B (core chunk plus an on-demand chunk) as the preferred design.
+- **Budget:** the candidate upper bound for the lazy chunk is 17920 B gzip, **subject to** actual build verification and the existing protected-operation authorization. The size-gate constant edit is **not made and not yet authorized**; 4096 B stays in force.
+- **Measured basis (hosted CI, inert stubs, so sizes under-state the product):** main `lazy.js` 9760 raw / 4060 gz; composed A single chunk 15369 gz / 44120 raw; B core 7237 plus advanced 10055 = 17292 gz, +1923 over A; bootstrap 2151 to 2173 B. Method: measured x 1.15 rounded up to 256 B. No real-browser first-use, memory or parse measurement exists (NOT_VERIFIED).
+- **Preserve:** the bootstrap, dormant and aggregate budgets. Do not load the semantic engines or advanced functionality eagerly because the budget is larger.
+- **B:** kept as a future optimization candidate; reconsider only on measured first-use latency, memory or mobile benefit. The decision is not reopened without materially new evidence.
+- **Protected operations:** the narrow runtime messaging, the exact-commit `location.assign` and the trusted-user `location.reload` are approved at product-design level (P2-3, P3-1). Host-level authorization of the gate edits is separate and **NOT granted**; the gate patch is pending. This item does not authorize any gate edit.
+- **Effect on P3-2:** the 8192 B candidate is superseded as the working candidate by the measured comparison; P3-2's "before applying any change" conditions still apply to 17920 B.
+
+### P4-2. Python routing hold (amends D1)
+
+- **Decision:** the routing line of D1 ("Python routing stays OFF until real-browser verification") is amended. Python routing is approved in explicitly designated development and E2E builds that contain the validated Python engine; OFF in engine-less builds; not unconditional in production.
+- **Production enablement still requires:** real-browser verification, engine artifact identity, CSP and worker-boundary verification, snapshot and analyzer identity, Python and TypeScript isolation, resource lifecycle and cancellation, the mandatory accuracy and security criteria, and licence compliance. All NOT_VERIFIED or NOT_RUN today.
+- **Approved:** the build-derived flag (PR #229). **Evidence status:** the fake-engine routing tests (PR #230) are routing evidence, not Pyright accuracy evidence.
+- **Developer ZIP:** a Python-capable developer ZIP through hosted CI, preferably by extending the `pyright-overlay-build` workflow. A protected workflow edit needs its own authorization; none is granted here. Artifact classes: TS-only, Python-capable development, E2E verification, release-ready.
+- **Preview and licences:** a developer preview is allowed before Gate B with no release or IDE-grade accuracy claim. The engine and bundled-dependency licence audit is required before external distribution; until then, controlled development and verification only.
+- **`READY_FOR_RELEASE` stays false.** The rest of D1 is unchanged.
+- **Detail:** ADR-0010, "Amendment 2026-12-06 (CIB-77)".
+
+### P4-3. Navigation conventions preserved (external targets)
+
+- **Decision:** the ADR-0004 conventions are preserved. External targets (stdlib, site-packages, typeshed, `node_modules`, `lib.d.ts`) are shown honestly as external or unresolved and never mapped to an invented repository location. Navigation into external libraries is a separate future enhancement, not part of MVP 1.0.
+- **Where recorded:** ADR-0004, "Note 2026-12-06" (the rule already existed as general rule 5; the note makes the no-invented-location and future-enhancement points explicit).
+
+### P4-4. Package-size reporting
+
+- **Decision:** measure and report separately: bootstrap, lazy chunk, Python engine, TypeScript engine, typeshed and analyzer data, compressed ZIP, unpacked size, and runtime memory and loading costs. Do not conflate install size with dormant or first-use cost.
+- **Scope:** a reporting requirement only. No new numeric budget is set. Unmeasured values are NOT_VERIFIED.
+- **Where recorded:** ADR-0009, "Package-size reporting requirement".
+
+### Status of each P4 item at 2026-12-06
+
+Verified against `origin/main` at `f26df19` (merge of PR #229, which includes PR #230). A status is not a result; none of these is PASS.
+
+| P4 item | Status at 2026-12-06 | Evidence checked |
+|---|---|---|
+| P4-1 | Decided and recorded; budget candidate not applied; gate edit NOT authorized | size gate unchanged on main (`LAZY_CHUNK_BUDGET_GZ_BYTES` 4096 B); the comparison PRs were drafts not to be merged |
+| P4-2 | Decided and recorded; no Python-capable installable build exists; Gate B NOT_RUN; licence audit NOT_RUN | PR #229 and PR #230 merged; no workflow step zips a Python-capable extension build (`chrome-e2e.yml` zips the TS-only build) |
+| P4-3 | Preserved; ADR-0004 note added | ADR-0004 general rule 5 and the dependency-symbols open item |
+| P4-4 | Requirement recorded; no report format or measurement exists yet | none |
