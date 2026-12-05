@@ -6,20 +6,25 @@
 // Structure: the polite status element is a SIBLING of the region, not inside it, so `aria-busy="true"` on the region cannot suppress
 // the announcement of a state change. Its text is replaced, never appended.
 //
-// Keys. A key with ctrl, alt, meta or shift held, or sent while an IME composition is active, is ignored entirely (not handled, so the
+// Keys. A key with ctrl, alt, meta or shift held, or sent while an IME composition is active (`isComposing`, or keyCode 229 as Safari
+// sends it), is ignored entirely (not handled, so the
 // page and the platform keep it). Rule for the target: ArrowUp/ArrowDown/Home/End/Enter act ONLY when the event target is a row; on the
 // "Show more" button and on the region they do nothing (Enter on "Show more" is the native click). Escape acts anywhere inside the panel.
 //   ArrowDown / ArrowUp  move the roving tabindex over ALL rows in display order and WRAP (last -> first, first -> last).
 //   Home / End           first / last row.
 //   Enter                on a row: `onJump(row)`. A held key (`repeat`) is consumed but jumps nothing, so it cannot fire onJump repeatedly.
-//   Escape               focus returns to `restoreFocus` when it is still connected, then `onClose()`.
+//   Escape               focus returns to `restoreFocus` when it is still connected, then `onClose()`. A held Escape (`repeat`) is consumed and
+//                        does nothing, so the close callback runs once per press.
 // Every key the panel handles gets preventDefault AND stopPropagation, so the page's own single-key shortcuts never see it.
 // Callbacks are called inside try/catch and a throw is SWALLOWED: one failing callback must neither skip `onClose` after the focus
-// restore nor leave the panel half updated. Clicking a row also makes it the roving tab stop. "Show more" is a separate Tab stop; after
+// restore nor leave the panel half updated. (A dev-only `onError?` option may be added later to surface them; it is NOT added now.) Clicking a row also makes it the roving tab stop. "Show more" is a separate Tab stop; after
 // it is activated focus moves to the region (tabindex -1) because the list is replaced. After a re-render focus stays on the same row
-// index (clamped when the list shrank) and moves to the region when its row is gone. `render()` after `destroy()` does nothing.
+// index (clamped when the list shrank) and moves to the region when its row is gone. `render()` after `destroy()` does nothing. If building
+// the view throws, the panel renders `unknown` (replacing the old rows and announcement) and drops its carry. The carry survives a
+// `loading` render only (same key continues, another key does not); every other view resets it. The announcement is repeated when the
+// listing key or page changes even if its text is equal (the status text node is replaced, not edited).
 
-import { type Carry, type UsageRow, type UsagesResult, type ViewContext, viewOf } from "./usagesView";
+import { type Carry, type UsageRow, type UsagesResult, type View, type ViewContext, viewOf } from "./usagesView";
 
 export type PanelOptions = {
   ariaLabel?: string;
@@ -70,6 +75,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   parent.appendChild(host);
 
   let carry: Carry | null = null;
+  let lastAnnounce = "";
   let destroyed = false;
   let rowButtons: HTMLButtonElement[] = [];
   let rowData: UsageRow[] = [];
@@ -87,11 +93,20 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     const focused = root.activeElement;
     // Focus on the region itself (after "Show more") is left where it is; focus inside the content is carried over.
     const hadFocus = focused !== null && focused !== region && region.contains(focused);
-    const v = viewOf(result, { ...opts.context, carry });
-    carry = v.carry;
+    let v: View;
+    try {
+      v = viewOf(result, { ...opts.context, carry });
+    } catch {
+      v = viewOf({ status: "unknown" } as unknown as UsagesResult);
+    }
+    if (v.state !== "loading") carry = v.carry;
     region.setAttribute("data-state", v.state);
     region.setAttribute("aria-busy", String(v.busy));
-    if (live.textContent !== v.announce) live.textContent = v.announce;
+    const announced = `${v.id}\0${v.announce}`;
+    if (announced !== lastAnnounce) {
+      lastAnnounce = announced;
+      live.replaceChildren(doc.createTextNode(v.announce));
+    }
     region.replaceChildren();
     rowButtons = [];
     rowData = [];
@@ -100,7 +115,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     for (const g of v.groups) {
       const section = el(doc, "div");
       section.setAttribute("role", "group");
-      section.setAttribute("aria-label", g.path);
+      section.setAttribute("aria-label", g.label);
       section.append(el(doc, "div", g.heading, "h"));
       for (const r of g.rows) {
         const b = el(doc, "button", r.text);
@@ -127,7 +142,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
 
   const onKey = (e: Event) => {
     const ev = e as KeyboardEvent;
-    if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || ev.isComposing) return;
+    if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
     const k = ev.key;
     const at = rowButtons.indexOf(ev.target as HTMLButtonElement);
     const n = rowButtons.length;
@@ -137,6 +152,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     };
     if (k === "Escape") {
       handled();
+      if (ev.repeat) return;
       const back = opts.restoreFocus;
       if (back?.isConnected) safely(() => back.focus());
       safely(opts.onClose);

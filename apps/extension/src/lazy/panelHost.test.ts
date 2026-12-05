@@ -113,6 +113,16 @@ describe("panel states and ARIA", () => {
     expect([live.textContent, region.getAttribute("aria-busy")]).toEqual(["No usages found in this snapshot", "false"]);
   });
 
+  it("labels each group and heading with the path and its shown count", () => {
+    const { root, panel } = setup();
+    panel.render(U("usages", 3, 0, [...rows(2), ...rows(1, 1, "b/c.py")]));
+    const groups = [...root.querySelectorAll("[role=group]")];
+    expect(groups.map((g) => [g.getAttribute("aria-label"), g.querySelector(".h")?.textContent])).toEqual([
+      ["a.py", "a.py (2 shown)"],
+      ["b/c.py", "b/c.py (1 shown)"],
+    ]);
+  });
+
   it("has a style element and renders hostile paths as text only", () => {
     const { root, panel } = setup();
     const evil = '<img src=x onerror=x><script>x()</script>"';
