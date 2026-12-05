@@ -92,8 +92,10 @@ describe("viewOf row and carry validation, bounds, display", () => {
     const hidden = [0, 0x1f, 0x7f, 0x80, 0x9f, 0xa0, 0xad, 0x61c, 0x1680, 0x2000, 0x200a, 0x200b, 0x200d, 0x200f];
     hidden.push(0x2028, 0x2029, 0x202a, 0x202e, 0x202f, 0x205f, 0x2060, 0x2064, 0x2065, 0x206f, 0x3000, 0x3164);
     hidden.push(0xfe00, 0xfe0f, 0xfeff, 0xe0000, 0xe0041, 0xe007f);
+    hidden.push(0x34f, 0x115f, 0x1160, 0x180b, 0x180c, 0x180d, 0x180e, 0xffa0, 0xfffd, 0xe0100, 0xe0150, 0xe01ef);
     const shown = [0x20, 0x7e, 0xa1, 0xae, 0x167f, 0x1681, 0x205e, 0x2010, 0x2070, 0x2fff, 0x3001, 0x3163, 0x3165];
     shown.push(0xfdff, 0xfe10, 0xfefe, 0xdffff, 0xe0080);
+    shown.push(0x34e, 0x350, 0x115e, 0x1161, 0x180a, 0x180f, 0xff9f, 0xffa1, 0xfffc, 0xfffe, 0xe00ff, 0xe01f0);
     for (const c of hidden) expect(displayPath(cp(c))).toBe(hex(c));
     for (const c of shown) expect(displayPath(cp(c))).toBe(cp(c));
   });
@@ -126,6 +128,65 @@ describe("viewOf row and carry validation, bounds, display", () => {
     );
     const tag = "\u{e0041}";
     expect(displayPath(tag.repeat(201))).toBe(`${"\\u{e0041}".repeat(99)}\u2026${"\\u{e0041}".repeat(100)}`);
+  });
+
+  it("escapes lone surrogates, keeps valid pairs, and keeps a literal replacement character distinct", () => {
+    const pair = "\u{1F600}";
+    expect([displayPath("\ud800"), displayPath("\udfff"), displayPath("a\udc00b")]).toEqual([
+      "\\ud800",
+      "\\udfff",
+      "a\\udc00b",
+    ]);
+    expect(displayPath(`\ud83d${pair}`)).toBe(`\\ud83d${pair}`);
+    expect(displayPath(`${pair}\ud83d`)).toBe(`${pair}\\ud83d`);
+    expect(displayPath(`\ude00${pair}`)).toBe(`\\ude00${pair}`);
+    expect(displayPath(`${pair}\ude00`)).toBe(`${pair}\\ude00`);
+    expect(displayPath("\ud83d\ud83d\ude00")).toBe(`\\ud83d${pair}`);
+    expect(displayPath("\ud83dx")).toBe("\\ud83dx");
+    const all = ["\ud800", "\\ud800", "\ufffd", "\\ufffd"].map(displayPath);
+    expect([all, new Set(all).size]).toEqual([["\\ud800", "\\\\ud800", "\\ufffd", "\\\\ufffd"], 4]);
+  });
+
+  it("escapes a lone surrogate at the truncation boundary without splitting it", () => {
+    const x = (n: number) => "x".repeat(n);
+    expect(displayPath(`${x(98)}\ud800${x(200)}`)).toBe(`${x(98)}\\ud800\u2026${x(100)}`);
+    expect(displayPath(`${x(99)}\ud800${x(200)}`)).toBe(`${x(99)}\u2026${x(100)}`);
+    expect(displayPath(`${x(200)}\udc00${x(99)}`)).toBe(`${x(99)}\u2026\\udc00${x(99)}`);
+    expect(displayPath(`${x(200)}\udc00${x(100)}`)).toBe(`${x(99)}\u2026${x(100)}`);
+    expect(displayPath(`${x(98)}\u{1F600}\ud800${x(200)}`)).toBe(`${x(98)}\u{1F600}\u2026${x(100)}`);
+  });
+
+  it("paths with an equal display stay separate groups and get a stable ordinal only when shared", () => {
+    const mk = (mid: string) => `${"x".repeat(99)}${mid}${"y".repeat(100)}`;
+    const [a, b, c] = [mk("AB"), mk("CB"), mk("DB")];
+    const shown = `${"x".repeat(99)}\u2026${"y".repeat(100)}`;
+    expect([displayPath(a), displayPath(b)]).toEqual([shown, shown]);
+    const v = viewOf(U("usages", 6, 0, [row(a, 1), row("u.py", 2), row(b, 3), row(a, 4), row(c, 5), row(b, 6)]));
+    expect(
+      v.groups.map((g) => [g.path === a ? "a" : g.path === b ? "b" : g.path === c ? "c" : g.path, g.rows.length]),
+    ).toEqual([
+      ["a", 2],
+      ["u.py", 1],
+      ["b", 2],
+      ["c", 1],
+    ]);
+    expect(v.groups.map((g) => g.label)).toEqual([shown, "u.py", `${shown} (2)`, `${shown} (3)`]);
+    expect(v.groups.map((g) => g.heading)).toEqual([
+      `${shown} (2 shown)`,
+      "u.py (1 shown)",
+      `${shown} (2) (2 shown)`,
+      `${shown} (3) (1 shown)`,
+    ]);
+    expect(v.groups[2]?.rows.map((r) => r.text)).toEqual([`${shown} (2) line 3`, `${shown} (2) line 6`]);
+    expect(v.groups[2]?.rows[0]?.row.path).toBe(b);
+  });
+
+  it("leaves labels unchanged when every display is unique", () => {
+    const v = viewOf(U("usages", 2, 0, [row("a.py", 1), row("b.py", 2)]));
+    expect(v.groups.map((g) => g.label)).toEqual(["a.py", "b.py"]);
+    const mk = (mid: string) => `${"x".repeat(99)}${mid}${"y".repeat(100)}`;
+    const w = viewOf(U("usages", 3, 0, [row(mk("AB"), 1), row("a.py", 2), row("b.py", 3)]));
+    expect(w.groups.map((g) => g.label.length)).toEqual([200, 4, 4]);
   });
 
   it("pages link only within one completeness class", () => {
