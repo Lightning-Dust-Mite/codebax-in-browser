@@ -13,8 +13,9 @@
 
 import { isSafePath } from "../analyzer/protocol";
 import type { RefCoverage } from "../analyzer/refCoverage";
-import { decodeRefShard, type RefShard } from "../refShard";
+import { decodeRefShard, type RefDecoded, type RefShard } from "../refShard";
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
+import type { DecodeVia } from "../sw/decodedCache";
 import { decodeCoverage, REF_COVERAGE_NAME, refShardName } from "./refBundle";
 import type { ShardStore } from "./shardStore";
 
@@ -26,6 +27,7 @@ export async function readRefs(
   store: Pick<ShardStore, "getShard">,
   key: SnapshotKey,
   declaringPath: string,
+  decodeVia?: DecodeVia,
 ): Promise<RefRead> {
   if (key.schemaVersion !== SNAPSHOT_SCHEMA_VERSION || !isSafePath(declaringPath)) return ABSENT;
   try {
@@ -33,7 +35,12 @@ export async function readRefs(
       store.getShard(key, refShardName(declaringPath)),
       store.getShard(key, REF_COVERAGE_NAME),
     ]);
-    const decoded = refs.ok ? decodeRefShard(refs.bytes, declaringPath) : undefined;
+    const decode = (bytes: Uint8Array): RefDecoded => decodeRefShard(bytes, declaringPath);
+    const decoded = !refs.ok
+      ? undefined
+      : decodeVia === undefined
+        ? decode(refs.bytes)
+        : decodeVia("ref", key, refShardName(declaringPath), refs.bytes, () => decode(refs.bytes));
     return {
       shard: decoded?.ok === true ? decoded.shard : undefined,
       coverage: cov.ok ? (decodeCoverage(cov.bytes) ?? undefined) : undefined,

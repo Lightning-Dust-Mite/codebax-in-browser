@@ -34,6 +34,7 @@ import type { BlobRoute } from "../route";
 import { identifyCommit, SNAPSHOT_SCHEMA_VERSION } from "../snapshot";
 import type { ShardStore } from "../store/shardStore";
 import { type CallBudget, type CallRefusal, tabBucket } from "./callBudget";
+import type { DecodedCache } from "./decodedCache";
 import type { RefMemo } from "./refMemo";
 import type { RouteBound } from "./routeBound";
 import { type CallGate, coalescedApi, type TipCoalescer } from "./tipReads";
@@ -52,6 +53,8 @@ export type ShardQueryDeps = {
   budget: CallBudget;
   /** Single flight of branch-tip reads across requests and tabs; ONE instance for the worker lifetime (see tipReads.ts). */
   tips: TipCoalescer;
+  /** Bounded cache of decoded immutable shards (decodedCache.ts); ONE instance for the worker lifetime. Absent: every request decodes. */
+  decoded?: DecodedCache;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -173,7 +176,12 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
       const got = await store.getShard(entry.key, identity.path);
       if (!got.ok) return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
       if (got.bytes.byteLength > MAX_SHARD_BYTES) return fail("too-large");
-      if (!decodeShard(got.bytes, identity.path).ok) return fail("unavailable");
+      const bytes = got.bytes;
+      const decoded =
+        deps.decoded === undefined
+          ? decodeShard(bytes, identity.path)
+          : deps.decoded.decode("def", entry.key, identity.path, bytes, () => decodeShard(bytes, identity.path));
+      if (!decoded.ok) return fail("unavailable");
       return {
         ok: true,
         status: "indexed",
