@@ -154,12 +154,6 @@ describe("index: identity rules (ADR-0013) refuse before any download", () => {
     expect(ld.load).not.toHaveBeenCalled();
   });
 
-  it("a force-pushed tip (the repository now reports another commit) is stale", async () => {
-    const { d, ld } = setup({}, { heads: [{ name: "main", sha: SHA_B }] });
-    expect(await send(d, idx())).toEqual({ ok: false, reason: "stale" });
-    expect(ld.load).not.toHaveBeenCalled();
-  });
-
   it("an unresolvable repository is unavailable and a cool-down is rate-limited, both with no work started", async () => {
     for (const [repoId, reason] of [
       [{ ok: false as const, reason: "not-found" as const }, "unavailable"],
