@@ -63,10 +63,28 @@ function badExpression(expr, allowed) {
  */
 function licenceExpressions(text, lower) {
   const out = [];
+  // Markers are visited in increasing position, so line start, the last `//` and the last `/*` before the marker are tracked with
+  // forward cursors: total work is linear in the file, not quadratic in the number of markers on one (minified) line.
+  let lineStart = 0;
+  let nextNl = text.indexOf("\n");
+  let lastSlash = -1;
+  let nextSlash = text.indexOf("//");
+  let lastStar = -1;
+  let nextStar = text.indexOf("/*");
   for (let i = lower.indexOf("@license"); i !== -1; i = lower.indexOf("@license", i + 8)) {
-    const prefix = text.slice(text.lastIndexOf("\n", i) + 1, i);
-    const slashes = prefix.lastIndexOf("//");
-    const lineComment = slashes !== -1 && !prefix.slice(slashes).includes("/*");
+    while (nextNl !== -1 && nextNl < i) {
+      lineStart = nextNl + 1;
+      nextNl = text.indexOf("\n", nextNl + 1);
+    }
+    while (nextSlash !== -1 && nextSlash + 2 <= i) {
+      lastSlash = nextSlash;
+      nextSlash = text.indexOf("//", nextSlash + 1);
+    }
+    while (nextStar !== -1 && nextStar + 2 <= i) {
+      lastStar = nextStar;
+      nextStar = text.indexOf("/*", nextStar + 1);
+    }
+    const lineComment = lastSlash >= lineStart && lastStar < lastSlash;
     const start = i + 8;
     let w = text.slice(start, start + WINDOW);
     const cut = (lineComment ? ["\n", "\r"] : ["*/"]).map((c) => w.indexOf(c)).filter((n) => n !== -1);
