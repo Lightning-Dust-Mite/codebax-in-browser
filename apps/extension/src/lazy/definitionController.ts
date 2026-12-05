@@ -88,6 +88,8 @@ export interface DefinitionController {
   destroy(): void;
 }
 
+const MESSAGE_KINDS: ReadonlySet<string> = new Set(["unindexed", "external", "abstain", "no-symbol"]);
+
 const SHA40 = /^[0-9a-f]{40}$/;
 
 function parseIdentity(raw: unknown): { sha: string; path: string } | null {
@@ -98,16 +100,22 @@ function parseIdentity(raw: unknown): { sha: string; path: string } | null {
   return { sha, path };
 }
 
-function snapshot(e: ClickEvent): GestureEvent | null {
+type Snapshot = { readonly gesture: GestureEvent; readonly x: number; readonly y: number };
+
+function snapshot(e: ClickEvent): Snapshot | null {
   try {
     return Object.freeze({
-      isTrusted: e.isTrusted,
-      button: e.button,
-      metaKey: e.metaKey,
-      ctrlKey: e.ctrlKey,
-      altKey: e.altKey,
-      shiftKey: e.shiftKey,
-      defaultPrevented: e.defaultPrevented,
+      gesture: Object.freeze({
+        isTrusted: e.isTrusted,
+        button: e.button,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        defaultPrevented: e.defaultPrevented,
+      }),
+      x: e.clientX,
+      y: e.clientY,
     });
   } catch {
     return null; // a throwing getter is not a click we can trust
@@ -161,12 +169,31 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     return "unavailable";
   }
 
-  function decide(out: IdentifiedOutcome, event: GestureEvent, line: number, start: number): DefinitionResult {
+  function drifted(asked: PageHint | null, claimed: unknown): boolean {
+    // True when the page no longer shows what it showed at click time, or a reply that names an identity names another one.
+    const now = deps.readHint();
+    if (now === null || asked === null || now.sha !== asked.sha || now.path !== asked.path) return true;
+    if (claimed === undefined) return false;
+    const id = parseIdentity(claimed);
+    return id === null || id.sha !== now.sha || id.path !== now.path;
+  }
+
+  function decide(out: IdentifiedOutcome, event: GestureEvent, asked: PageHint | null): DefinitionResult {
     if (typeof out !== "object" || out === null) return unavailable();
+    // A message is shown only for a page that still displays the commit it displayed at the click: after a soft navigation or a push a
+    // late reply says nothing about the page now showing, so the chip replaces any message.
+    if (out.kind !== "answer" && MESSAGE_KINDS.has(out.kind) && drifted(asked, out.identity)) {
+      stale();
+      return "stale";
+    }
     switch (out.kind) {
       case "answer": {
         const target = out.target;
         if (target === null) {
+          if (drifted(asked, out.identity)) {
+            stale();
+            return "stale";
+          }
           say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
           return "no-definition";
         }
@@ -178,6 +205,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
           !Number.isInteger(target.line)
         )
           return unavailable(); // malformed reply: nothing is trusted
+        const tok = out.token;
+        const okPos = (n: unknown, min: number) =>
+          Number.isSafeInteger(n) && (n as number) >= min && (n as number) <= 1_000_000;
+        if (typeof tok !== "object" || tok === null || !okPos(tok.line, 1) || !okPos(tok.start, 0))
+          return unavailable();
         const shown = deps.readHint(); // the identity the page displays NOW, not at click time
         if (shown === null || shown.sha !== identity.sha || shown.path !== identity.path) {
           stale();
@@ -190,7 +222,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
         );
         if (minted === null) return unavailable();
         if (minted.kind === "same-file") {
-          deps.session.pushJump({ line, start });
+          deps.session.pushJump({ line: tok.line, start: tok.start });
           deps.scrollToLine(minted.line);
           return "scrolled";
         }
@@ -220,8 +252,10 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
           text: UNINDEXED_TEXT,
           offer: {
             label: OFFER_LABEL,
+            // Must be called only from an explicit user action on the offer (the host wires it to a click). It is also gated on the
+            // injected user-activation reader, so a script calling it without activation does nothing.
             run: () => {
-              if (!destroyed) deps.onAdvanced();
+              if (!destroyed && deps.isActive()) deps.onAdvanced();
             },
           },
         });
@@ -243,7 +277,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
   async function onClick(e: ClickEvent): Promise<DefinitionResult> {
     if (destroyed) return "ignored";
     const snap = snapshot(e);
-    if (snap === null || classifyGesture(snap, deps.isMac) !== "definition") return "ignored";
+    if (snap === null || classifyGesture(snap.gesture, deps.isMac) !== "definition") return "ignored";
     try {
       e.preventDefault(); // synchronous: before any await, and after the snapshot
     } catch {
@@ -258,21 +292,19 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     } catch {
       return unavailable();
     }
+    const asked = deps.readHint(); // the page identity at click time: used only to detect drift, never as a binding
     pending = true;
     const mine = ++epoch;
-    const x = e.clientX;
-    const y = e.clientY;
     let out: IdentifiedOutcome;
     try {
-      out = await deps.lookupAt(x, y);
+      out = await deps.lookupAt(snap.x, snap.y);
     } catch {
       out = { kind: "unavailable" };
     }
     if (destroyed || mine !== epoch) return "dropped";
     pending = false;
-    const token = out?.kind === "answer" ? out.token : null;
     try {
-      return decide(out, snap, token?.line ?? 0, token?.start ?? 0);
+      return decide(out, snap.gesture, asked);
     } catch {
       return unavailable(); // an injected dependency threw: fail closed, never reject the listener
     }
