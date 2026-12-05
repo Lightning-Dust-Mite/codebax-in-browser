@@ -15,6 +15,7 @@ function fakePort() {
 // Replies in the REAL wire shapes of the service worker (sw/indexMessages.ts); sw/indexClientContract.test.ts checks them against it.
 const SHA = "a".repeat(40);
 const J1 = "00000000-0000-4000-8000-000000000001";
+const UPPER = "AAAAAAAA-0000-4000-8000-000000000001";
 const J2 = "00000000-0000-4000-8000-000000000002";
 const ARGS = { href: `https://github.com/o/r/blob/${SHA}/a.py`, observed: SHA };
 const started = (jobId = J1, over: Record<string, unknown> = {}) => ({
@@ -86,7 +87,7 @@ describe("start", () => {
     ["extra key", started(J1, { x: 1 })],
     ["refusal with extra key", { ok: false, reason: "busy", x: 1 }],
     ["jobId not a uuid", started("j1")],
-    ["upper-case uuid", started(J1.toUpperCase())],
+    ["upper-case uuid", started(UPPER)],
     ["jobId number", started(1 as unknown as string)],
     ["no jobId", { ok: true, status: "started", sha: SHA, path: "a.py" }],
     ["no sha", { ok: true, status: "started", jobId: J1, path: "a.py" }],
@@ -212,7 +213,8 @@ describe("poll and percent", () => {
     ["missing unit", run({ phase: "indexing", done: 1, total: 2 })],
     ["old envelope", { state: "running", phase: "indexing", unit: "files" }],
     ["no ok", { status: "job", jobId: J1, phase: "indexing", unit: "files" }],
-    ["jobId not a uuid", run({ phase: "indexing", unit: "files", jobId: J1 })],
+    ["jobId not a uuid", run({ phase: "indexing", unit: "files", jobId: "j1" })],
+    ["upper-case uuid", run({ phase: "indexing", unit: "files", jobId: UPPER })],
     ["extra key on unknown", { ...unknown(), x: 1 }],
     ["indexed on a running phase", run({ phase: "indexing", unit: "files", indexed: 1, skipped: 0 })],
     ["indexed without skipped", ended("complete", { indexed: 1 })],
