@@ -94,3 +94,6 @@ jobs:
 
       - name: Build and content-script size gate
         run: pnpm build
+
+      - name: Built-output licence and scope check
+        run: node tools/quality-gates/builtOutput.mjs apps/extension/.output/chrome-mv3
