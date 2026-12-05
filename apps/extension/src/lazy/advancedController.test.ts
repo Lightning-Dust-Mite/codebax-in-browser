@@ -1,0 +1,479 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ACK_MS, BOUND_MS, createAdvancedController, MAX_FAILED_POLLS, POLL_MS } from "./advancedController";
+import type { ChunkOutcome } from "./chunk";
+import { HANDLE_VERSION, type HandleRequest } from "./handle";
+
+// MOCK/UNIT ONLY: the handle, the scheduler, the root and every worker reply are fakes built here. Nothing below says anything about a
+// real browser, a real page or the real service worker (NOT_VERIFIED).
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
+const PATH = "src/use.ts";
+const DECL = "src/decl.ts";
+const HREF = `https://github.com/o/r/blob/${SHA}/${PATH}`;
+const J1 = "00000000-0000-4000-8000-000000000001";
+const ROUTE = { owner: "o", repo: "r", key: `${SHA}/${PATH}`, sha: SHA };
+
+const rowsOf = (n: number, from = 0) =>
+  Array.from({ length: n }, (_, i) => ({ path: "src/u.ts", line: from + i + 1, start: 2, end: 5 }));
+const usagesReply = (over: Record<string, unknown> = {}) => ({
+  ok: true,
+  status: "usages",
+  sha: SHA,
+  path: DECL,
+  state: "usages",
+  total: 3,
+  page: 0,
+  rows: rowsOf(3),
+  ...over,
+});
+const started = { ok: true, status: "started", jobId: J1, sha: SHA, path: PATH };
+const job = (extra: Record<string, unknown>) => ({ ok: true, status: "job", jobId: J1, ...extra });
+
+const ANSWER: ChunkOutcome = {
+  kind: "answer",
+  token: { line: 1, start: 0, end: 3, text: "foo" },
+  target: { path: DECL, line: 7, start: 9 },
+};
+
+function defer<T>() {
+  let resolve: (v: T) => void = () => {};
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+function fakeScheduler() {
+  const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+  let maxArmed = 0;
+  const armed = () => timers.filter((t) => t.live);
+  return {
+    armed,
+    get maxArmed() {
+      return maxArmed;
+    },
+    set(fn: () => void, ms: number): unknown {
+      timers.push({ fn, ms, live: true });
+      maxArmed = Math.max(maxArmed, armed().length);
+      return timers.length - 1;
+    },
+    clear(id: unknown) {
+      const t = timers[id as number];
+      if (t) t.live = false;
+    },
+    fire(ms: number) {
+      const t = armed().find((x) => x.ms === ms);
+      if (!t) throw new Error(`no armed ${ms} ms timer`);
+      t.live = false;
+      t.fn();
+    },
+  };
+}
+
+type Net = Partial<Record<HandleRequest["kind"], (m: HandleRequest) => unknown>>;
+
+function setup(net: Net = {}) {
+  const state = {
+    hint: { sha: SHA, path: PATH } as { sha: string; path: string } | null,
+    route: ROUTE as typeof ROUTE | null,
+  };
+  const sent: HandleRequest[] = [];
+  const subscribers: ((k: string) => void)[] = [];
+  const handlers: Net = { usages: () => usagesReply(), index: () => started, ...net };
+  const handle = {
+    v: HANDLE_VERSION as number,
+    send: vi.fn(async (m: HandleRequest) => {
+      sent.push(m);
+      const f = handlers[m.kind];
+      return f ? f(m) : { ok: false, reason: "bad-href" };
+    }),
+    readHint: () => state.hint,
+    readRoute: () => state.route,
+    session: {
+      subscribe: (l: (k: string) => void) => {
+        subscribers.push(l);
+        return () => {
+          subscribers.splice(subscribers.indexOf(l), 1);
+        };
+      },
+    },
+    navigate: vi.fn(() => true),
+    showStale: vi.fn(),
+  };
+  const listeners: ((e: unknown) => void)[] = [];
+  const root = {
+    body: document.body,
+    documentElement: document.documentElement,
+    addEventListener: (t: string, f: (e: unknown) => void) => {
+      if (t === "click") listeners.push(f);
+    },
+    removeEventListener: (t: string, f: (e: unknown) => void) => {
+      const i = listeners.indexOf(f);
+      if (t === "click" && i >= 0) listeners.splice(i, 1);
+    },
+  } as unknown as Document;
+  const scheduler = fakeScheduler();
+  const locate = vi.fn(async (): Promise<ChunkOutcome> => ANSWER);
+  const controller = createAdvancedController({ handle, root, scheduler, getHref: () => HREF, locate });
+  const gesture = (over: Record<string, unknown> = {}) => {
+    const ev = {
+      isTrusted: true,
+      button: 0,
+      altKey: true,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      defaultPrevented: false,
+      clientX: 5,
+      clientY: 6,
+      preventDefault: vi.fn(),
+      ...over,
+    };
+    for (const l of [...listeners]) l(ev);
+    return ev;
+  };
+  return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers };
+}
+
+const shadows = () => [...document.body.children].map((c) => c.shadowRoot).filter((r): r is ShadowRoot => r !== null);
+const usagesRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
+const rowButtons = () => [...(usagesRoot()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
+const moreButton = () => usagesRoot()?.querySelector<HTMLButtonElement>("button[data-more]") ?? null;
+const indexRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code indexing"]'));
+const indexButton = (label: string) =>
+  [...(indexRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
+const indexText = () => indexRoot()?.textContent ?? "";
+const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("advanced controller: Find Usages", () => {
+  it("claims a trusted Alt-click: preventDefault runs synchronously, then rows are shown", async () => {
+    const t = setup();
+    const ev = t.gesture();
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1); // before any await
+    await flush();
+    expect(t.sent).toEqual([{ kind: "usages", href: HREF, observed: SHA, path: DECL, line: 7, start: 9, page: 0 }]);
+    expect(rowButtons()).toHaveLength(3);
+    expect(t.scheduler.armed()).toHaveLength(0); // idle: no timer
+  });
+
+  it("negative control: forged or foreign activations are not claimed (no preventDefault, no lookup, no send)", async () => {
+    const t = setup();
+    const events = [
+      t.gesture({ isTrusted: false }),
+      t.gesture({ isTrusted: undefined }),
+      t.gesture({ button: 1 }),
+      t.gesture({ altKey: false, metaKey: true }),
+      t.gesture({ altKey: true, shiftKey: true }),
+      t.gesture({ altKey: true, ctrlKey: true }),
+      t.gesture({ defaultPrevented: true }),
+    ];
+    await flush();
+    for (const e of events) expect(e.preventDefault).not.toHaveBeenCalled();
+    expect(t.locate).not.toHaveBeenCalled();
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("negative control: a reply for another commit or another declaring file shows no rows and no jump", async () => {
+    for (const bad of [{ sha: OTHER }, { path: "src/other.ts" }, { page: 1 }]) {
+      const t = setup({ usages: () => usagesReply(bad) });
+      t.gesture();
+      await flush();
+      expect(rowButtons()).toHaveLength(0);
+      expect(t.handle.navigate).not.toHaveBeenCalled();
+      document.body.replaceChildren();
+    }
+  });
+
+  it("negative control: the page identity changing before the reply is shown asks for the stale chip and shows nothing", async () => {
+    const t = setup({
+      usages: () => {
+        t.state.hint = { sha: OTHER, path: PATH };
+        return usagesReply();
+      },
+    });
+    t.gesture();
+    await flush();
+    expect(rowButtons()).toHaveLength(0);
+    expect(t.handle.showStale).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["not an object", "usages"],
+    ["null", null],
+    ["no rows array", { ok: true, status: "usages", sha: SHA, path: DECL, state: "usages", total: 1, page: 0 }],
+    ["extra key", usagesReply({ extra: 1 })],
+    ["rows with state none", usagesReply({ state: "none", total: 0 })],
+    ["unknown status", { ok: true, status: "weird" }],
+  ])("negative control: malformed reply (%s) shows no rows", async (_n, reply) => {
+    const t = setup({ usages: () => reply });
+    t.gesture();
+    await flush();
+    expect(rowButtons()).toHaveLength(0);
+    expect(t.handle.navigate).not.toHaveBeenCalled();
+  });
+
+  it("a stale reply closes the panel and asks the core for its stale chip; nothing else", async () => {
+    const t = setup({ usages: () => ({ ok: false, reason: "stale" }) });
+    t.gesture();
+    await flush();
+    expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+    expect(usagesRoot()).toBeUndefined();
+    expect(t.handle.navigate).not.toHaveBeenCalled();
+  });
+
+  it("negative control: a second gesture while one is pending is swallowed and starts nothing", async () => {
+    const t = setup();
+    const gate = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => gate.promise);
+    const first = t.gesture();
+    const second = t.gesture();
+    expect(first.preventDefault).toHaveBeenCalled();
+    expect(second.preventDefault).toHaveBeenCalled(); // still ours: the page's default action must not run
+    expect(t.locate).toHaveBeenCalledTimes(1);
+    gate.resolve(ANSWER);
+    await flush();
+    expect(t.sent).toHaveLength(1);
+    expect(rowButtons()).toHaveLength(3);
+  });
+
+  it("negative control: destroy mid-flight drops the reply, removes the listener and leaves no timer", async () => {
+    const gate = defer<unknown>();
+    const t = setup({ usages: () => gate.promise });
+    t.gesture();
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]); // armed only while the request is in flight
+    t.controller?.destroy();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(t.listeners).toHaveLength(0);
+    expect(t.subscribers).toHaveLength(0);
+    gate.resolve(usagesReply());
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    const late = t.gesture();
+    expect(late.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("negative control: a request that never settles becomes unavailable at the 8 s bound and the timer is released", async () => {
+    const t = setup({ usages: () => new Promise(() => {}) });
+    t.gesture();
+    await flush();
+    t.scheduler.fire(BOUND_MS);
+    await flush();
+    expect(rowButtons()).toHaveLength(0);
+    expect(usagesRoot()?.textContent ?? "").not.toContain("No usages found");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("negative control: a route change while the reply is pending drops it", async () => {
+    const gate = defer<unknown>();
+    const t = setup({ usages: () => gate.promise });
+    t.gesture();
+    await flush();
+    t.subscribers[0]?.("another-route");
+    gate.resolve(usagesReply());
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("pages with Show more: the second request asks page 1 and the list grows", async () => {
+    const pages = [
+      usagesReply({ total: 25, rows: rowsOf(20) }),
+      usagesReply({ total: 25, page: 1, rows: rowsOf(5, 20) }),
+    ];
+    const t = setup({ usages: () => pages.shift() });
+    t.gesture();
+    await flush();
+    expect(rowButtons()).toHaveLength(20);
+    moreButton()?.click();
+    await flush();
+    expect(t.sent.map((m) => (m as { page: number }).page)).toEqual([0, 1]);
+    expect(rowButtons()).toHaveLength(25);
+  });
+
+  it("a row jump goes only through handle.navigate with the displayed commit and file as binding", async () => {
+    const t = setup();
+    t.gesture();
+    await flush();
+    const sentBefore = t.sent.length;
+    rowButtons()[1]?.click();
+    expect(t.handle.navigate).toHaveBeenCalledTimes(1);
+    expect(t.handle.navigate).toHaveBeenCalledWith({
+      binding: { sha: SHA, path: PATH },
+      target: { path: "src/u.ts", line: 2 },
+    });
+    expect(t.sent).toHaveLength(sentBefore); // the jump sent nothing of its own
+    expect(t.handle.showStale).not.toHaveBeenCalled();
+  });
+
+  it("negative control: a row jump after the page identity changed is refused and asks for the stale chip", async () => {
+    const t = setup();
+    t.gesture();
+    await flush();
+    t.state.hint = { sha: OTHER, path: PATH };
+    rowButtons()[0]?.click();
+    expect(t.handle.navigate).not.toHaveBeenCalled();
+    expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("negative control: a handle of another version makes the controller a no-op", () => {
+    const t = setup();
+    const before = t.listeners.length;
+    const other = createAdvancedController({
+      handle: { ...t.handle, v: HANDLE_VERSION + 1 },
+      root: document,
+      scheduler: t.scheduler,
+      getHref: () => HREF,
+      locate: t.locate,
+    });
+    expect(other).toBeNull();
+    expect(t.listeners).toHaveLength(before);
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+});
+
+describe("advanced controller: indexing", () => {
+  async function offered(net: Net = {}) {
+    const t = setup(net);
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    return t;
+  }
+  async function running(net: Net = {}) {
+    const t = await offered(net);
+    indexButton("Start indexing")?.click();
+    await flush();
+    return t;
+  }
+
+  it("offers 'Index this version' for an unindexed answer and starts only on the click; no timer before a job", async () => {
+    const t = await offered();
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    indexButton("Start indexing")?.click();
+    await flush();
+    expect(t.sent).toEqual([{ kind: "index", href: HREF, observed: SHA }]);
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]); // armed only while a job is shown
+  });
+
+  it("polls every 500 ms while running and releases every timer when the job completes", async () => {
+    const replies = [
+      job({ phase: "indexing", unit: "files", done: 1, total: 4 }),
+      job({ phase: "complete", unit: "none" }),
+    ];
+    const t = await running({ indexStatus: () => replies.shift() });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(indexText()).toContain("25%"); // real counts only: 1 of 4
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(kinds(t.sent)).toEqual(["index", "indexStatus", "indexStatus"]);
+  });
+
+  it("negative control: unavailable polls with a held job stop after the cap and show unavailable", async () => {
+    const t = await running({ indexStatus: () => ({ ok: false, reason: "bad-href" }) });
+    for (let i = 0; i < MAX_FAILED_POLLS; i++) {
+      t.scheduler.fire(POLL_MS);
+      await flush();
+    }
+    expect(kinds(t.sent).filter((k) => k === "indexStatus")).toHaveLength(MAX_FAILED_POLLS);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(indexText()).toContain("isn't available");
+    // the held job is still reachable: destroy sends the best-effort cancel
+    t.controller?.destroy();
+    expect(kinds(t.sent)[t.sent.length - 1]).toBe("indexCancel");
+  });
+
+  it("negative control: a poll that never settles counts as failed at the 8 s bound", async () => {
+    const t = await running({ indexStatus: () => new Promise(() => {}) });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    t.scheduler.fire(BOUND_MS);
+    await flush();
+    expect(indexText()).toContain("isn't available");
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]); // under the cap: polling continues
+  });
+
+  it("Cancel acks within the expectation: the job is cancelled and no timer remains", async () => {
+    const t = await running({ indexCancel: () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" }) });
+    indexButton("Cancel")?.click();
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index", "indexCancel"]);
+    expect(indexText()).toContain("cancelled");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("negative control: no cancel ack within 250 ms is reported, and the 8 s bound then gives up and releases", async () => {
+    const t = await running({ indexCancel: () => new Promise(() => {}) });
+    indexButton("Cancel")?.click();
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
+    t.scheduler.fire(ACK_MS);
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS - ACK_MS]);
+    t.scheduler.fire(BOUND_MS - ACK_MS);
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(indexText()).toContain("isn't available");
+    expect(kinds(t.sent).filter((k) => k === "indexCancel")).toHaveLength(1); // never a second one while one is in flight
+  });
+
+  it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
+    const t = await offered({ index: () => new Promise(() => {}) });
+    indexButton("Start indexing")?.click();
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
+    t.scheduler.fire(BOUND_MS);
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(indexText()).toContain("isn't available");
+  });
+
+  it("negative control: destroy while a job runs cancels it, removes the view and leaves no timer", async () => {
+    const t = await running();
+    t.controller?.destroy();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(indexRoot()).toBeUndefined();
+    expect(kinds(t.sent)[t.sent.length - 1]).toBe("indexCancel");
+    await flush();
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("timer count never exceeds two (one poll timer plus one usages bound) and none is armed idle", async () => {
+    const gate = defer<unknown>();
+    const t = await running();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
+    t.handlers.usages = () => gate.promise;
+    t.gesture();
+    await flush();
+    expect(
+      t.scheduler
+        .armed()
+        .map((x) => x.ms)
+        .sort(),
+    ).toEqual([POLL_MS, BOUND_MS].sort());
+    gate.resolve(usagesReply());
+    await flush();
+    expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
+    t.controller?.destroy();
+    expect(t.scheduler.armed()).toHaveLength(0);
+    expect(t.scheduler.maxArmed).toBeLessThanOrEqual(2);
+  });
+});
