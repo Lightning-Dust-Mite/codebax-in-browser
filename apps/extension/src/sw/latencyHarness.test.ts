@@ -116,6 +116,7 @@ function world(heads: Head[] = MAIN, isCommit = false) {
   const clock = countingClock();
   const api = countingApi(heads, isCommit);
   const store = countingStore(() => openShardStore({ factory }));
+  const decoded = createDecodedCache();
   const deps: UsagesQueryDeps = {
     createApi: () => api,
     openStore: store.openStore,
@@ -124,9 +125,9 @@ function world(heads: Head[] = MAIN, isCommit = false) {
     refMemo: createRefMemo({ now: clock.now }),
     tips: createTipCoalescer(),
     budget: createCallBudget(GENEROUS),
-    decoded: createDecodedCache(),
+    decoded,
   };
-  return { clock, api, store, deps };
+  return { clock, api, store, deps, decoded };
 }
 type World = ReturnType<typeof world>;
 
@@ -309,7 +310,7 @@ describe("first-page usages and pagination", () => {
     }
     expect(rows).toBe(USAGE_ROWS);
     expect(vi.mocked(decodeRefShard).mock.calls.length).toBe(1); // cold page plus pages 0-3
-    expect(w.deps.decoded?.stats().entries).toBe(1);
+    expect(w.decoded.stats().entries).toBe(1);
   });
 });
 
@@ -322,7 +323,7 @@ describe("the decoded cache never answers before identity is checked (ADR-0013, 
     expect(wrong).toEqual({ ok: false, reason: "stale" });
     // A second worker view of the same store and the SAME cache, whose fresh tip read now says the branch moved on.
     const later = world([{ name: "main", sha: "c".repeat(40) }]);
-    const moved = await handleUsagesQuery({ ...later.deps, decoded: w.deps.decoded }, usagesMsg(0), sender(BRANCH, 1));
+    const moved = await handleUsagesQuery({ ...later.deps, decoded: w.decoded }, usagesMsg(0), sender(BRANCH, 1));
     expect(moved).toEqual({ ok: false, reason: "stale" });
     expect(vi.mocked(decodeRefShard).mock.calls.length).toBe(decodesBefore);
   });
