@@ -25,7 +25,7 @@ Founder decision 2026-12-05: adopt Docusaurus for the website. The durable recor
 
 ## 2. Context
 
-Source: `WEBSITE-AUDIT-2026-12-05.md`, a read-only audit of `origin/main` at `19b9de3` (2026-12-05). Its own limit applies: no install or build was run and no Jira text was read, so its Docusaurus and licence statements are predictions, not measurements.
+Source: `WEBSITE-AUDIT-2026-12-05.md`, a campaign-local working document that is not in the repository tree and is not published; a read-only audit of `origin/main` at `19b9de3` (2026-12-05). No install or build was run and no Jira text was read, so the facts quoted below are predictions pending verification (V1 and the other items in section 10), not measurements.
 
 Facts relied on (from the audit, not re-measured here):
 
@@ -93,7 +93,7 @@ Exact script names and the website package name are decided in the scaffold PR. 
 - Website dependencies are `devDependencies`, pinned through the lockfile.
 - The licence gate stays global and is not weakened (founder default). The whole-lockfile check will see the Docusaurus tree. A snapshot refresh needs network and is a manual, separately reviewed step, and the allowlist needs review for any licence outside the current set.
 - No new licence exception is added by this ADR. Extending the MPL-2.0 exception (for example `@docusaurus/faster` pulls `lightningcss` with a `^1.27` range, which may not match the allowed exact `1.33.0`) or any other non-permissive exception requires founder sign-off and is recorded separately.
-- A new dependency follows the repository's delegation and licence rules (`DOC-CONVENTIONS.md`, packet B10). Prefer not adding `@docusaurus/faster` until the licence result is known.
+- A new dependency needs founder sign-off for any licence outside the current allowlist (section 8) and must keep website packages in `devDependencies`. Prefer not adding `@docusaurus/faster` until the licence result is known.
 
 ## 9. Sequence of later PRs
 
