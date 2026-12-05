@@ -75,7 +75,8 @@ export function checkNetworkIsolation(requests: readonly NetworkRequest[]): stri
       out.push(`telemetry request: ${r.url}`);
     } else if (!isAllowedRequest(r.url)) out.push(`external request: ${r.url}`);
   }
-  if (telemetry > BUDGETS.telemetryRequests) out.push(`telemetry requests ${telemetry} exceed ${BUDGETS.telemetryRequests}`);
+  if (telemetry > BUDGETS.telemetryRequests)
+    out.push(`telemetry requests ${telemetry} exceed ${BUDGETS.telemetryRequests}`);
   return out;
 }
 
