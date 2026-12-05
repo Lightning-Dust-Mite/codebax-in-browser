@@ -2,9 +2,12 @@
 // contains it). Developer-preview UI: current state and phase, a Start button (the consent click), a Cancel button, honest text.
 // `IndexViewState` is a LOCAL structural copy of the indexing client's state (indexClient.ts, a separate PR) on purpose; nothing is imported.
 //
-// Honesty rule: a percentage is shown ONLY when the caller passes a `percent` that is an integer 0..100; it is never computed here.
+// Honesty rule: a percentage is shown ONLY when `done` and `total` are both valid counts (done <= total, total > 0) AND the caller's
+// `percent` equals Math.floor(done * 100 / total); otherwise the percent text is omitted. It is never computed from time.
 // Counts are shown only when they are safe non-negative integers (else the phase is named without numbers). Partial coverage,
-// unavailable, stale, needs-reload, interrupted and busy states are each stated as such. `fixture: true` shows PREBUILT FIXTURE PREVIEW.
+// unavailable, stale, needs-reload, interrupted and busy states are each stated as such. `fixture` is a REQUIRED boolean (mount option and
+// state): the label is hidden only when both are exactly `false`; true, any other value, or a missing value (a JS caller ignoring the type)
+// FAILS TOWARD SHOWING the PREBUILT FIXTURE PREVIEW label.
 //
 // All text is set with textContent (hostile strings are inert). No timers, observers or storage. A throw in a callback is swallowed.
 // Exactly the two click listeners added in mount are removed in destroy; render after destroy is a no-op. The status node is a SIBLING
@@ -19,15 +22,15 @@ export type IndexViewState = {
   percent?: number;
   partial?: boolean;
   cancelUnconfirmed?: boolean;
-  fixture?: boolean;
+  fixture: boolean;
 };
 
 export type IndexProgressOptions = {
   onStart: () => void;
   onCancel: () => void;
   label?: string;
-  /** The view shows a preview built on prebuilt fixtures. */
-  fixture?: boolean;
+  /** Required: whether the view shows a preview built on prebuilt fixtures (no default, so it cannot be forgotten). */
+  fixture: boolean;
 };
 
 export type IndexProgress = { render(state: IndexViewState): void; destroy(): void };
@@ -52,19 +55,25 @@ const STARTABLE = ["idle", "cancelled", "failed", "interrupted", "busy", "unavai
 const ACTIVE = ["starting", "running", "cancelling"];
 
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-const bytes = (n: number): string =>
-  n < 1000
-    ? `${n} B`
-    : n < 1e6
-      ? `${(n / 1e3).toFixed(1)} KB`
-      : n < 1e9
-        ? `${(n / 1e6).toFixed(1)} MB`
-        : `${(n / 1e9).toFixed(1)} GB`;
+const bytes = (n: number): string => {
+  if (n < 1000) return `${n} B`;
+  let v = n / 1e3;
+  for (const u of ["KB", "MB"]) {
+    if (v < 999.95) return `${v.toFixed(1)} ${u}`;
+    v /= 1e3;
+  }
+  return `${v.toFixed(1)} GB`;
+};
 
-function running(s: IndexViewState): { text: string; key: string } {
+type Raw = Record<string, unknown>;
+
+function running(s: Raw): { text: string; key: string } {
   const done = isCount(s.done) ? s.done : undefined;
   const total = isCount(s.total) && (done === undefined || done <= s.total) ? s.total : undefined;
-  const pct = isCount(s.percent) && s.percent <= 100 ? ` (${s.percent}%)` : "";
+  const pct =
+    done !== undefined && total !== undefined && total > 0 && s.percent === Math.floor((done * 100) / total)
+      ? ` (${s.percent}%)`
+      : "";
   const phase = typeof s.phase === "string" ? s.phase : "";
   if (phase === "downloading") {
     const t =
@@ -88,7 +97,7 @@ function running(s: IndexViewState): { text: string; key: string } {
   return { text: "Indexing", key: "" };
 }
 
-function describe(s: IndexViewState): { text: string; key: string; status: string } {
+function describe(s: Raw): { text: string; key: string; status: string } {
   const status =
     typeof s.status === "string" &&
     (Object.hasOwn(STATIC, s.status) || s.status === "running" || s.status === "completed")
@@ -157,11 +166,29 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   return {
     render(state) {
       if (destroyed) return;
-      const s: IndexViewState = typeof state === "object" && state !== null ? state : { status: "" };
+      // Fields are read once, inside a try: a throwing getter shows the unavailable text, never an exception.
+      let s: Raw = { status: "" };
+      try {
+        if (typeof state === "object" && state !== null) {
+          const o = state as Raw;
+          s = {
+            status: o.status,
+            phase: o.phase,
+            done: o.done,
+            total: o.total,
+            percent: o.percent,
+            partial: o.partial,
+            cancelUnconfirmed: o.cancelUnconfirmed,
+            fixture: o.fixture,
+          };
+        }
+      } catch {
+        s = { status: "" };
+      }
       const d = describe(s);
       text.textContent = d.text;
       region.setAttribute("aria-busy", d.status === "running" || d.status === "starting" ? "true" : "false");
-      fixture.hidden = !(opts.fixture === true || s.fixture === true);
+      fixture.hidden = opts.fixture === false && s.fixture === false;
       start.hidden = !STARTABLE.includes(d.status);
       cancel.hidden = !ACTIVE.includes(d.status);
       cancel.disabled = d.status !== "running";

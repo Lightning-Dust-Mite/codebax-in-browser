@@ -7,7 +7,7 @@ function setup(extra: Partial<Parameters<typeof mountIndexProgress>[1]> = {}) {
   document.body.appendChild(parent);
   const onStart = vi.fn();
   const onCancel = vi.fn();
-  const view = mountIndexProgress(parent, { onStart, onCancel, ...extra });
+  const view = mountIndexProgress(parent, { onStart, onCancel, fixture: false, ...extra });
   const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
   const q = (sel: string) => root.querySelector(sel) as HTMLElement;
   return {
@@ -24,7 +24,7 @@ function setup(extra: Partial<Parameters<typeof mountIndexProgress>[1]> = {}) {
     fixture: () => q("[role=region] p"),
   };
 }
-const S = (s: Partial<IndexViewState> & { status: string }): IndexViewState => s;
+const S = (s: Partial<IndexViewState> & { status: string }): IndexViewState => ({ fixture: false, ...s });
 afterEach(() => {
   document.body.textContent = "";
 });
@@ -73,6 +73,14 @@ describe("text per state and phase", () => {
       S({ status: "running", phase: "indexing", done: 5, total: 10, percent: 101 }),
       S({ status: "running", phase: "indexing", done: 5, total: 10, percent: 50.5 }),
       S({ status: "running", phase: "indexing", done: 5, total: 10, percent: Number.NaN }),
+      S({ status: "running", phase: "indexing", done: 5, total: 10, percent: -5 }),
+      S({ status: "running", phase: "indexing", done: 5, total: 10, percent: 51 }),
+      S({ status: "running", phase: "indexing", done: 5, total: 10, percent: 0 }),
+      S({ status: "running", phase: "indexing", percent: 50 }),
+      S({ status: "running", phase: "indexing", total: 10, percent: 50 }),
+      S({ status: "running", phase: "indexing", done: 9, total: 8, percent: 100 }),
+      S({ status: "running", phase: "indexing", done: 0, total: 0, percent: 0 }),
+      S({ status: "running", phase: "downloading", done: 5, percent: 50 }),
     ]) {
       t.view.render(state);
       expect(t.text().textContent).not.toContain("%");
@@ -178,21 +186,98 @@ describe("controls and accessibility", () => {
   });
 });
 
-describe("fixture label", () => {
-  it("shows PREBUILT FIXTURE PREVIEW only when fixture is true (option or state)", () => {
-    expect(setup().fixture().hidden).toBe(true);
+describe("fixture label (fail toward showing)", () => {
+  const shown = (t: ReturnType<typeof setup>) => !t.fixture().hidden;
+  it("is hidden only when the option and the state are both exactly false", () => {
+    const t = setup();
+    t.view.render(S({ status: "idle" }));
+    expect(shown(t)).toBe(false);
+  });
+
+  it("is shown when the option or the state is true", () => {
     const a = setup({ fixture: true });
     a.view.render(S({ status: "idle" }));
-    expect(a.fixture().hidden).toBe(false);
+    expect(shown(a)).toBe(true);
     expect(a.fixture().textContent).toBe(FIXTURE_LABEL);
     const b = setup();
     b.view.render(S({ status: "idle", fixture: true }));
-    expect(b.fixture().hidden).toBe(false);
-    b.view.render(S({ status: "idle" }));
-    expect(b.fixture().hidden).toBe(true);
-    const c = setup({ fixture: "yes" as unknown as boolean });
-    c.view.render(S({ status: "idle" }));
-    expect(c.fixture().hidden).toBe(true);
+    expect(shown(b)).toBe(true);
+    b.view.render(S({ status: "idle", fixture: false }));
+    expect(shown(b)).toBe(false);
+  });
+
+  it("is shown for any non-boolean value, a missing value, or a state that cannot be read", () => {
+    for (const v of ["yes", 1, "false", 0, null, {}]) {
+      const t = setup({ fixture: v as unknown as boolean });
+      t.view.render(S({ status: "idle" }));
+      expect(shown(t)).toBe(true);
+      const u = setup();
+      u.view.render({ status: "idle", fixture: v } as unknown as IndexViewState);
+      expect(shown(u)).toBe(true);
+    }
+    const missing = setup();
+    missing.view.render({ status: "idle" } as unknown as IndexViewState);
+    expect(shown(missing)).toBe(true);
+    const bad = setup();
+    bad.view.render(null as unknown as IndexViewState);
+    expect(shown(bad)).toBe(true);
+  });
+
+  it("omitting fixture at mount is a type error and shows the label at runtime", () => {
+    const parent = document.createElement("div");
+    // @ts-expect-error fixture is a required boolean in the mount options
+    const view = mountIndexProgress(parent, { onStart: vi.fn(), onCancel: vi.fn() });
+    view.render(S({ status: "idle" }));
+    const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
+    expect((root.querySelector("[role=region] p") as HTMLElement).hidden).toBe(false);
+  });
+});
+
+describe("robustness and boundaries", () => {
+  it("bytes rounding never prints 1000.0 of a unit", () => {
+    const t = setup();
+    for (const [n, want] of [
+      [999, "999 B"],
+      [1000, "1.0 KB"],
+      [999_949, "999.9 KB"],
+      [999_999, "1.0 MB"],
+      [999_949_999, "999.9 MB"],
+      [999_999_999, "1.0 GB"],
+    ] as const) {
+      t.view.render(S({ status: "running", phase: "downloading", done: n }));
+      expect(t.text().textContent).toBe(`Downloading ${want}`);
+    }
+  });
+
+  it("a throwing getter shows the unavailable text and does not throw", () => {
+    const t = setup();
+    const bad = {
+      get status(): string {
+        throw new Error("x");
+      },
+    };
+    expect(() => t.view.render(bad as unknown as IndexViewState)).not.toThrow();
+    expect(t.text().textContent).toBe("Indexing isn't available right now.");
+    expect(t.cancel().hidden).toBe(true);
+  });
+
+  it("an unconfirmed cancel is announced again (the key differs from plain cancelling)", () => {
+    const t = setup();
+    t.view.render(S({ status: "cancelling" }));
+    expect(t.live().textContent).toBe("Cancelling indexing");
+    t.view.render(S({ status: "cancelling", cancelUnconfirmed: true }));
+    expect(t.live().textContent).toBe("Cancel was not confirmed. Indexing may still be running.");
+    t.view.render(S({ status: "cancelling" }));
+    expect(t.live().textContent).toBe("Cancelling indexing");
+  });
+
+  it("an empty or non-string label falls back to the default", () => {
+    expect(setup({ label: "" }).region().getAttribute("aria-label")).toBe("Code indexing");
+    expect(
+      setup({ label: 5 as unknown as string })
+        .region()
+        .getAttribute("aria-label"),
+    ).toBe("Code indexing");
   });
 });
 
