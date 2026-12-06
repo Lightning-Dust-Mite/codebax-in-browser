@@ -41,7 +41,7 @@ import {
   unhandledGithubRequests,
 } from "./ghLib.mjs";
 import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
-import { makeShooter } from "./shots.mjs";
+import { checkManifest, makeShooter } from "./shots.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
@@ -525,6 +525,17 @@ export async function runGithubPhase(ctx) {
         { uiBefore },
       );
 
+      // Definition hover: the pointer rests on the token with the definition modifier held, before ANY panel exists. If the extension shows
+      // no visible affordance the capture equals blob-idle and is dropped (recorded in the manifest), never kept as a duplicate.
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: tokenPoint.x, y: tokenPoint.y, modifiers: defMod },
+        pageSession,
+        20_000,
+      );
+      await sleep(400);
+      await shoot("definition-hover", { dropIfIdenticalTo: "blob-idle" });
+
       // Alt-click: the gesture is claimed, and the worker's answer decides what appears.
       await press(tokenPoint, MOD.alt);
       const altEntry = await waitFor(
@@ -658,14 +669,6 @@ export async function runGithubPhase(ctx) {
       );
 
       // Definition click: claimed in the code lines; the document navigations after it are judged. This may navigate the page.
-      await cdp.send(
-        "Input.dispatchMouseEvent",
-        { type: "mouseMoved", x: tokenPoint.x, y: tokenPoint.y, modifiers: defMod },
-        pageSession,
-        20_000,
-      );
-      await sleep(400);
-      await shoot("definition-hover"); // the pointer rests on the token with the definition modifier held, before the click
       const clickAt = now();
       await press(tokenPoint, defMod);
       await sleep(4000); // observation window: a navigation request, if any, lands here
@@ -833,6 +836,11 @@ export async function runGithubPhase(ctx) {
       },
       new URL("./extras-late/", import.meta.url),
     );
+    const manifestProblems = checkManifest(shooter.manifest());
+    assertion("preview-manifest-complete-and-distinct", manifestProblems.length === 0, {
+      problems: manifestProblems,
+      dropped: shooter.dropped,
+    });
     shooter.writeManifest();
     evidence.informational.previewScreenshots = { images: shooter.entries.length, failures: shooter.failures };
 
