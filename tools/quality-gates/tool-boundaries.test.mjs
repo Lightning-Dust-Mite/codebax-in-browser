@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  ALIASES,
   ALLOW,
+  aliasSpecifiers,
   importProblem,
   inScope,
   loadRepo,
+  rawSpecifiers,
   readRepoFile,
   relativeSpecifiers,
   resolveTarget,
   SKIP_DIRS,
   scan,
+  specifierShapeProblem,
   zoneOf,
 } from "./tool-boundaries.mjs";
 
@@ -40,6 +45,83 @@ test("specifier extraction ignores bare packages and commented-out imports", () 
 test("resolveTarget normalises and detects repository escape", () => {
   assert.equal(resolveTarget("tools/a/src/x.ts", "../../b/y.mjs"), "tools/b/y.mjs");
   assert.equal(resolveTarget("tools/a/x.ts", "../../../outside"), null);
+});
+
+test("alias specifiers: only the configured prefix, comments ignored, resolved to the repo path", () => {
+  assert.deepEqual(ALIASES, { "@lazy/": "apps/extension/src/lazy/" });
+  const src = `import a from "@lazy/panelHost";\nimport b from "@types/node";\nimport c from "./c";\n// import d from "@lazy/gone";\nawait import("@lazy/x");`;
+  assert.deepEqual(aliasSpecifiers(src), ["@lazy/panelHost", "@lazy/x"]);
+  assert.equal(resolveTarget("tools/fixture-preview/main.ts", "@lazy/panelHost"), "apps/extension/src/lazy/panelHost");
+  assert.equal(resolveTarget("tools/a/x.ts", "@lazy/../analyzer/client"), "apps/extension/src/analyzer/client");
+  assert.equal(resolveTarget("tools/a/x.ts", "@lazy/../../../../../escape"), null);
+});
+
+test("rule 1 (alias): the fixture preview may import the lazy views through @lazy/ (seeded, real allow-list)", () => {
+  const r = run({ "tools/fixture-preview/main.ts": 'import { mountPanel } from "@lazy/panelHost";' }, ALLOW);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(
+    r.unused,
+    ALLOW.filter((a) => a.from !== "tools/fixture-preview/main.ts").map((a) => a.from),
+  );
+});
+
+test("rule 1 (alias): an @lazy/ import from any other tool fails (seeded negative control)", () => {
+  for (const file of ["tools/bench/src/x.ts", "tools/chrome-e2e/swHarness.ts", "tools/fixture-preview/fixtures.ts"]) {
+    const r = run({ [file]: 'import { mountPanel } from "@lazy/panelHost";' }, ALLOW);
+    assert.equal(r.problems.length, 1, file);
+    assert.match(
+      r.problems[0],
+      /tool imports extension code "@lazy\/panelHost" \(apps\/extension\/src\/lazy\/panelHost\)/,
+    );
+  }
+});
+
+test("rule 1 (alias): the allowed alias file cannot climb out of the lazy directory (seeded)", () => {
+  for (const spec of ["@lazy/../analyzer/client", "@lazy/../gates/size-gate", "@lazy/../../../../tools/bench/src/x"]) {
+    const r = run({ "tools/fixture-preview/main.ts": `import a from "${spec}";` }, ALLOW);
+    assert.equal(r.problems.length, 1, spec);
+  }
+});
+
+test("rule 6: specifiers that defeat the lexical check fail (seeded negative rows)", () => {
+  for (const spec of [
+    "@lazy//../gates/x",
+    "../..//apps/extension/src/route",
+    "@lazy",
+    "@lazy/%2e%2e/gates/x",
+    "../%2E%2E/apps/extension/src/route",
+    "..\\..\\apps\\extension\\src\\route",
+    "@lazy/..\\gates\\x",
+  ]) {
+    const r = run({ "tools/fixture-preview/main.ts": `import a from "${spec}";` }, ALLOW);
+    assert.ok(r.problems.length >= 1, spec);
+  }
+  assert.deepEqual(rawSpecifiers('import a from "../a//b"; // c'), ["../a//b"]);
+  assert.equal(specifierShapeProblem("https://example.test/x.js"), null);
+  assert.equal(specifierShapeProblem("@types/node"), null);
+  assert.equal(specifierShapeProblem("./ok.mjs"), null);
+  assert.equal(specifierShapeProblem("@lazy/panelHost"), null);
+});
+
+test("rule 6: a specifier whose // would be stripped as a comment is still seen (seeded)", () => {
+  const r = run({ "tools/bench/x.ts": 'import a from "../../apps//extension/src/route"; // trailing' });
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0], /contains "\/\/"/);
+});
+
+test("real tree: no tracked symlink, because the import check is lexical and cannot follow one", () => {
+  const entries = execFileSync("git", ["ls-files", "-s", "-z"], { cwd: ROOT, encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean);
+  assert.deepEqual(
+    entries.filter((e) => e.startsWith("120000 ")),
+    [],
+  );
+});
+
+test("rule 5 (alias): an alias that escapes the repository fails (seeded)", () => {
+  const r = run({ "tools/bench/x.ts": 'import a from "@lazy/../../../../../escape";' });
+  assert.match(r.problems[0], /escapes the repository/);
 });
 
 test("rule 1: a tool importing extension code outside the allow-list fails (seeded)", () => {
@@ -118,7 +200,11 @@ test("real tree: no violations and no stale allow-list entry", () => {
 test("real tree: every allow-list file exists and the exceptions are the documented ones", () => {
   const files = new Set(loadRepo(ROOT));
   for (const a of ALLOW) assert.ok(files.has(a.from), `${a.from} missing`);
-  assert.deepEqual(ALLOW.map((a) => a.from).sort(), ["tools/chrome-e2e/swHarness.ts", "tools/panel-driver/run.mjs"]);
+  assert.deepEqual(ALLOW.map((a) => a.from).sort(), [
+    "tools/chrome-e2e/swHarness.ts",
+    "tools/fixture-preview/main.ts",
+    "tools/panel-driver/run.mjs",
+  ]);
 });
 
 test("importProblem direct: in-zone relative import is allowed", () => {

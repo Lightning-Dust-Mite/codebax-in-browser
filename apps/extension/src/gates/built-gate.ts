@@ -1,6 +1,7 @@
 import {
   contentScriptFiles,
   contentScriptShapeErrors,
+  LAZY_CHUNK_CALLS,
   lazyImportCount,
   lintChunk,
   lintManifest,
@@ -63,7 +64,7 @@ export function evaluateBuilt(manifest: unknown, files: BuiltFiles): BuiltReport
   const chunkSrc = files.read(LAZY_CHUNK_FILE);
   if (chunkSrc === null) errors.push(`web accessible lazy chunk is missing from the build: ${LAZY_CHUNK_FILE}`);
   else {
-    errors.push(...lintChunk(chunkSrc).map((e) => `${LAZY_CHUNK_FILE}: ${e}`));
+    errors.push(...lintChunk(chunkSrc, LAZY_CHUNK_CALLS).map((e) => `${LAZY_CHUNK_FILE}: ${e}`));
     if (!chunkSrc.includes(LAZY_ONLY_MARKER))
       errors.push(`${LAZY_CHUNK_FILE} does not contain the lazy chunk code (marker ${LAZY_ONLY_MARKER} not found)`);
   }
