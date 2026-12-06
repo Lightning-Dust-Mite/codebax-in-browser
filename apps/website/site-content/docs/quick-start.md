@@ -137,8 +137,8 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
 3. In that new Chrome window, open `chrome://extensions`.
 4. Turn on **Developer mode** (top right).
 5. Choose **Load unpacked** and select the folder you just unzipped into.
-6. You should see **Codebax in Browser** in the list with no error button. Its version reads `0.0.0`. That is expected for a
-   preview.
+6. You should see **Codebax in Browser** in the list with no error button. Its version reads `0.0.0`, which is expected
+   for a preview. Its description mentions Python; Python is **not** in this download.
 
 *Screenshot pending: the extensions page with the extension loaded. Not verified.*
 
