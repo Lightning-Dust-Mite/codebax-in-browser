@@ -484,7 +484,8 @@ export async function runGithubPhase(ctx) {
             : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
       );
       const mainGlobalsLater = await globalsOf();
-      const published = addedNames(mainGlobalsBefore, mainGlobalsLater);
+      // __cibClicks is the harness's own click recorder (installed above), not something the chunk published.
+      const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
       evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
       assertion("no-handle-published-on-the-page", published.length === 0, { published });
 
@@ -492,8 +493,11 @@ export async function runGithubPhase(ctx) {
       const clickAt = now();
       await press(tokenPoint, defMod);
       await sleep(4000); // observation window: a navigation request, if any, lands here
-      const ctrlEntry =
-        (await clicks().catch(() => [])).find((c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt) ?? null;
+      // The first modified click is the negative control outside the code lines; the definition click is the LAST one.
+      const defClicks = (await clicks().catch(() => [])).filter(
+        (c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt,
+      );
+      const ctrlEntry = defClicks.length >= 2 ? (defClicks.at(-1) ?? null) : null;
       assertion(
         "ctrl-click-in-code-lines-claimed",
         ctrlEntry === null ? true : ctrlEntry.trusted === true && ctrlEntry.prevented === true,
