@@ -92,12 +92,14 @@ async function rowClickSteps(c, fail) {
   await evalPage(
     `(() => { const s = ${EMBEDDED}; const j = JSON.parse(s.textContent); j.payload.codeViewLayoutRoute.refInfo.currentOid = ${JSON.stringify("f".repeat(40))}; s.textContent = JSON.stringify(j); return true; })()`,
   );
+  // The point is read BEFORE uiState: each DOM.getDocument call renumbers the nodes, so a node id read earlier is stale after it.
+  const stalePoint = await pointOf(row.nodeId);
   const beforeStale = await uiState();
   assertion("row-stale-chip-absent-before-the-click", beforeStale !== null && beforeStale.stale !== true, {
     stale: beforeStale?.stale ?? null,
   });
   const staleAt = now();
-  await press(await pointOf(row.nodeId), 0);
+  await press(stalePoint, 0);
   await sleep(2500);
   const staleNav = judgeClickNavigation(handled, identity, staleAt, []);
   const staleUi = await uiState();
