@@ -77,8 +77,9 @@ export interface AdvancedController {
   /** Close the usages panel (and forget what it was asked for). The indexing view is a separate surface and stays. */
   closePanel(): void;
   /**
-   * Mount the "Index this version" view (idempotent). The host calls it only from an explicit, trusted user action on its own offer
-   * (the Go to Definition notice); nothing is sent until the user presses Start in the mounted view.
+   * Mount the "Index this version" view (idempotent). This controller calls it itself when an Alt-click finds the snapshot unindexed;
+   * the host also calls it from the Go to Definition notice's offer (a trusted click, with live user activation re-checked by the
+   * definition controller). Nothing is sent until the user presses Start in the mounted view.
    */
   offerIndex(): void;
   destroy(): void;
@@ -426,11 +427,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     busy = true;
     try {
       const hint = h.readHint();
-      if (hint === null || routeKey() === null) return h.showStale();
+      const startRoute = routeKey();
+      if (hint === null || startRoute === null) return h.showStale();
       const outcome = await bounded<ChunkOutcome>(usageSlot, deps.locate(snap.clientX, snap.clientY), {
         kind: "unavailable",
       });
-      if (destroyed) return;
+      // A lookup that settles after the route changed belongs to the old page: nothing is shown, offered or mounted for the new one.
+      if (destroyed || routeKey() !== startRoute) return;
       if (outcome.kind === "stale") return h.showStale();
       if (outcome.kind === "unindexed") return offerIndex();
       if (outcome.kind !== "answer" || outcome.target === null) return;
