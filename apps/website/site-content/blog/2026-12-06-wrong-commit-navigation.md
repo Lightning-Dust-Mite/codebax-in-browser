@@ -59,6 +59,11 @@ Testing 158.0.8127.107, fixture page, 43 assertions, 0 failed:
 | Page whose embedded data names another commit | 0 navigations, 0 new worker API requests, stale chip shown |
 | Same file at a commit with no snapshot | 0 navigations, "not indexed" shown |
 
+A later run, [47647126048](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048) (51
+assertions, 0 failed), adds the usages panel: three rows, one trusted row click that navigated exactly once to the
+permalink at the displayed commit, and a wrong-commit hint that showed the stale chip and navigated nowhere. A row in
+the displayed file, which scrolls instead of loading a page, is NOT_VERIFIED.
+
 ## What review found
 
 Independent reviewers read the exact head of each pull request. The review of the click path (#243) traced the chain
