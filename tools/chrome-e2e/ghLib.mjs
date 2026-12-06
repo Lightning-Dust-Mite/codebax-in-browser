@@ -71,7 +71,7 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
     payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name: sha, refType: "tree" } } },
   };
   const html =
-    `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
+    `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
     `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
     `.react-code-line-container{height:20px;white-space:pre}.react-line-number,.react-code-line-contents{display:inline-block;vertical-align:top}` +
     `.react-line-number{width:60px;text-align:right;padding-right:8px}.react-file-line{height:20px}` +
@@ -380,6 +380,66 @@ export const UI_STATE_EXPRESSION = `(() => {
   }
   return out;
 })()`;
+
+/**
+ * The usages panel lives in a CLOSED shadow root, which no page expression can read. The DevTools DOM domain can (DOM.getDocument with
+ * pierce). Read the tree it returns: is the panel region present, in which state, and which row buttons does it hold (their nodeIds, so a
+ * caller can ask DOM.getBoxModel for a click point). Pure; an unreadable tree is "not present".
+ * @param {any} root a DOM.getDocument result's `root`
+ */
+export function closedPanelFromTree(root) {
+  const out = { usages: false, state: null, rowIds: [], regionId: null };
+  const attr = (n, name) => {
+    const a = n?.attributes ?? [];
+    for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
+    return null;
+  };
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  // Only a region that is (1) inside a CLOSED shadow root, (2) whose host is a DIV that is a direct child of the page's BODY (where the
+  // panel is mounted), (3) never nested under another shadow root, and (4) a DIV with the panel's label AND a non-null data-state (a
+  // mounted view) counts. A light-DOM element a page script made with the same label, or one under a page shadow root, does not.
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const findRegion = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages" && attr(n, "data-state") !== null)
+      return n;
+    for (const k of light(n)) {
+      const f = findRegion(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const buttons = (n, acc) => {
+    if (n === null || typeof n !== "object") return acc;
+    if (n.nodeName === "BUTTON") acc.push(n.nodeId);
+    for (const k of light(n)) buttons(k, acc);
+    return acc;
+  };
+  const body = findBody(root);
+  if (body === null) return out;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) {
+      if (sr.shadowRootType !== "closed") continue;
+      const region = findRegion(sr);
+      if (region === null) continue;
+      out.usages = true;
+      out.state = attr(region, "data-state");
+      out.regionId = region.nodeId ?? null;
+      out.rowIds = buttons(region, []);
+      return out;
+    }
+  }
+  return out;
+}
 
 /** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
 export const tokenPointExpression = (line, col, len) => `(() => {
