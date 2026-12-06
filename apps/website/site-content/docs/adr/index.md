@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-sidebar_position: 3
+sidebar_position: 21
 ---
 
 ADR ids are stable and are never renumbered. Each link goes to the canonical Markdown on GitHub. ADR-0014 is PROPOSED and
