@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FIXTURES, type FixtureName, loadFixture, readReadme, textNodeWith } from "../../tests/github-fixtures";
 import { SEL } from "../githubDom";
 import { type CaretResolver, hitTestCaret, hitTestPoint } from "./domHit";
+import { scrollToLine } from "./scroll";
 
 /** Selectors the fixtures must still match. The message is what a maintainer reads when GitHub-shaped markup drifts. */
 function missingSelectors(doc: Document): string[] {
@@ -23,7 +24,6 @@ describe("fixture/selector consistency (not a live-GitHub contract: V4 NOT_VERIF
   it.each([
     ["drift-renamed-classes.html", "region"],
     ["drift-missing-cursor-area.html", "cursorArea"],
-    ["drift-renamed-line-wrapper.html", "lineContents"],
   ] as const)("negative control: %s is reported as missing %s", (fixture, name) => {
     expect(missingSelectors(loadFixture(fixture)).join()).toContain(name);
   });
@@ -100,24 +100,35 @@ describe("hitTestCaret degrades to unsupported-dom on drift (no throw, no guess)
   const cases: [FixtureName, string, string][] = [
     ["drift-renamed-classes.html", "total", "no-code-view"],
     ["drift-missing-cursor-area.html", "total", "no-code-view"],
-    ["drift-renamed-line-wrapper.html", "total", "no-line"],
   ];
   it.each(cases)("%s", (fixture, needle, reason) => {
     const d = loadFixture(fixture);
     const node = textNodeWith(d.body, needle);
     expect(hitTestCaret(d, { node, offset: 2 })).toEqual({ kind: "unsupported-dom", reason });
   });
-  it("a missing or non-numeric data-line-number is refused", () => {
-    for (const value of [null, "", "abc", "0", "-1", "1.5"]) {
+  it("a non-numeric data-line-number is refused, and so is a row with neither a number nor an id", () => {
+    for (const value of ["", "abc", "0", "-1", "1.5", "007"]) {
       const d = loadFixture("blob-python.html");
       const l = d.querySelector('[data-line-number="2"].react-file-line') as Element;
       const node = textNodeWith(l, "total");
-      if (value === null) l.removeAttribute("data-line-number");
-      else l.setAttribute("data-line-number", value);
-      const hit = hitTestCaret(d, { node, offset: 1 });
-      // a removed attribute no longer matches the line selector at all; any other bad value is a bad number
-      expect(hit).toEqual({ kind: "unsupported-dom", reason: value === null ? "no-line" : "bad-line-number" });
+      l.setAttribute("data-line-number", value);
+      expect(hitTestCaret(d, { node, offset: 1 })).toEqual({ kind: "unsupported-dom", reason: "bad-line-number" });
     }
+    const d = loadFixture("blob-python.html");
+    const l = d.querySelector('[data-line-number="2"].react-file-line') as Element;
+    const node = textNodeWith(l, "total");
+    l.removeAttribute("data-line-number");
+    l.removeAttribute("id");
+    expect(hitTestCaret(d, { node, offset: 1 })).toEqual({ kind: "unsupported-dom", reason: "bad-line-number" });
+  });
+  it("a data-line-number that disagrees with the row's own id is refused, never resolved to either", () => {
+    const d = loadFixture("blob-python.html");
+    const l = d.querySelector("#LC2") as Element;
+    l.setAttribute("data-line-number", "3");
+    expect(hitTestCaret(d, { node: textNodeWith(l, "total"), offset: 1 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "bad-line-number",
+    });
   });
   it("a data-code-text that disagrees with the rendered text is refused (text-mismatch)", () => {
     const d = loadFixture("blob-python.html");
@@ -164,5 +175,139 @@ describe("hitTestPoint (layout behind CaretResolver)", () => {
         0,
       ),
     ).toEqual({ kind: "no-token" });
+  });
+});
+
+describe("live github.com markup (CIB-27: hydrated rows carry no data-line-number and no wrapper)", () => {
+  it("the hydrated fixture matches the row selector, has no data-line-number on any row, and keeps it only on the gutter", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    expect(d.querySelectorAll(SEL.row).length).toBe(4);
+    expect(d.querySelectorAll(`${SEL.row}[data-line-number]`).length).toBe(0);
+    expect(d.querySelectorAll(".react-code-line-contents").length).toBe(0);
+    expect(d.querySelectorAll(".react-line-number[data-line-number]").length).toBe(4);
+  });
+  it("resolves a token on a hydrated row from its id, with the right line and column", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const row = d.querySelector("#LC4") as Element;
+    const node = textNodeWith(row, "supportsRequestStreams");
+    const col = (node.textContent ?? "").indexOf("supports");
+    expect(hitTestCaret(d, { node, offset: col + 3 })).toEqual({
+      kind: "token",
+      line: 4,
+      start: (row.textContent ?? "").indexOf("supportsRequestStreams"),
+      end: (row.textContent ?? "").indexOf("supportsRequestStreams") + "supportsRequestStreams".length,
+      text: "supportsRequestStreams",
+    });
+  });
+  it("never takes the line number from the gutter: a hydrated row with a bad id is refused", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const row = d.querySelector("#LC4") as Element;
+    const node = textNodeWith(row, "supportsRequestStreams");
+    for (const id of ["LC0", "LCx", "lc4", "LC04", ""]) {
+      row.setAttribute("id", id);
+      expect(hitTestCaret(d, { node, offset: 3 })).toEqual({ kind: "unsupported-dom", reason: "bad-line-number" });
+    }
+  });
+  it("a row nested in another row is ambiguous and refused", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const outer = d.querySelector("#LC1") as Element;
+    const inner = d.querySelector("#LC2") as Element;
+    outer.appendChild(inner);
+    expect(hitTestCaret(d, { node: textNodeWith(inner, "import"), offset: 1 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "bad-line-number",
+    });
+  });
+  it("the captured server-rendered shape (data-line-number inside a wrapper) still resolves once the cursor area exists", () => {
+    const d = loadFixture("blob-live-ssr.html");
+    expect(hitTestCaret(d, { node: textNodeWith(d.body, "supportsRequestStreams"), offset: 2 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "no-code-view", // the server HTML has no #read-only-cursor-text-area: the client adds it
+    });
+    const ta = d.createElement("textarea");
+    ta.id = "read-only-cursor-text-area";
+    d.body.prepend(ta);
+    const hit = hitTestCaret(d, { node: textNodeWith(d.body, "supportsRequestStreams"), offset: 2 });
+    expect(hit).toMatchObject({ kind: "token", line: 4, text: "supportsRequestStreams" });
+  });
+  it("the old wrapper-renamed fixture is no longer drift: rows do not need the wrapper", () => {
+    const d = loadFixture("drift-renamed-line-wrapper.html");
+    expect(
+      hitTestCaret(d, { node: textNodeWith(d.querySelector("#LC2") as Element, "total"), offset: 2 }),
+    ).toMatchObject({
+      kind: "token",
+      line: 2,
+    });
+  });
+  it("scrollToLine finds a hydrated row by its id (never the gutter) and says false for a line that is not rendered", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const scrolled: string[] = [];
+    for (const el of Array.from(d.querySelectorAll(".react-file-line, .react-line-number")))
+      el.scrollIntoView = () => scrolled.push(el.id || `gutter${el.getAttribute("data-line-number")}`);
+    expect(scrollToLine(d, 3)).toBe(true);
+    expect(scrolled).toEqual(["LC3"]);
+    expect(scrollToLine(d, 5)).toBe(false);
+    expect(scrollToLine(d, 0)).toBe(false);
+  });
+
+  it("M2: a second .react-code-lines region (another file's snippet) makes the page ambiguous: nothing resolves, nothing scrolls", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const other = d.createElement("div");
+    other.className = "react-code-lines";
+    other.innerHTML = '<div id="LC2" class="react-code-text react-file-line html-div">other file line</div>';
+    d.body.appendChild(other);
+    const row = d.querySelector("#LC4") as Element;
+    expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "no-code-view",
+    });
+    expect(hitTestCaret(d, { node: textNodeWith(other, "other"), offset: 1 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "no-code-view",
+    });
+    expect(scrollToLine(d, 2)).toBe(false);
+    expect(scrollToLine(d, 4)).toBe(false);
+  });
+  it("M1: a row holding hidden or aria-hidden content is refused as a text mismatch", () => {
+    for (const attr of ["hidden", 'aria-hidden="true"']) {
+      const d = loadFixture("blob-live-hydrated.html");
+      const row = d.querySelector("#LC4") as Element;
+      row.insertAdjacentHTML("beforeend", `<span ${attr}>decoy</span>`);
+      expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+        kind: "unsupported-dom",
+        reason: "text-mismatch",
+      });
+    }
+  });
+  it("L2: ids that are not exactly LC<digits> never resolve (whitespace, 10 digits, huge, case)", () => {
+    for (const id of ["LC4 ", " LC4", "LC4\n", "LC1234567890", "LC999999999999", "Lc4", "LC-4", "LC4x"]) {
+      const d = loadFixture("blob-live-hydrated.html");
+      const row = d.querySelector("#LC4") as Element;
+      row.setAttribute("id", id);
+      expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+        kind: "unsupported-dom",
+        reason: "bad-line-number",
+      });
+    }
+    const d = loadFixture("blob-live-hydrated.html");
+    const row = d.querySelector("#LC4") as Element;
+    row.setAttribute("id", "LC999999999"); // nine digits is the largest accepted shape
+    expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toMatchObject({
+      kind: "token",
+      line: 999999999,
+    });
+  });
+  it("L2: scrollToLine refuses duplicate rows for one number, a mismatched row and a row nested in another row", () => {
+    const dup = loadFixture("blob-live-hydrated.html");
+    const clone = (dup.querySelector("#LC3") as Element).cloneNode(true) as Element;
+    (dup.querySelector(".react-code-lines") as Element).appendChild(clone);
+    expect(scrollToLine(dup, 3)).toBe(false);
+    const mismatch = loadFixture("blob-live-hydrated.html");
+    (mismatch.querySelector("#LC3") as Element).setAttribute("data-line-number", "4");
+    expect(scrollToLine(mismatch, 3)).toBe(false);
+    expect(scrollToLine(mismatch, 4)).toBe(true); // LC4 itself is still the only well-formed row for 4
+    const nested = loadFixture("blob-live-hydrated.html");
+    (nested.querySelector("#LC1") as Element).appendChild(nested.querySelector("#LC2") as Element);
+    expect(scrollToLine(nested, 2)).toBe(false);
   });
 });
