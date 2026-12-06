@@ -7,7 +7,7 @@
 import { lazyNetworkRequests } from "../ghLib.mjs";
 
 export const IDLE_MS = 5000;
-export const MAX_IDLE_SCRIPT_MS = 100;
+export const MAX_IDLE_SCRIPT_MS = 20;
 
 const metricMap = (list) => Object.fromEntries(list.map((m) => [m.name, m.value]));
 
@@ -17,10 +17,13 @@ export function judgeIdle({ before, after, networkDuringIdle }) {
   const taskMs = (after.TaskDuration - before.TaskDuration) * 1000;
   const heapDeltaBytes = after.JSHeapUsedSize - before.JSHeapUsedSize;
   const problems = [];
+  // The chunk executed in this tab: the page holds event listeners (the bootstrap's and the chunk's capture listeners). Zero would mean the
+  // measurement is of a tab without the extension doing anything, a vacuous pass.
+  if (!(after.JSEventListeners > 0)) problems.push("the tab holds no event listeners: the chunk did not execute");
   if (networkDuringIdle !== 0) problems.push(`${networkDuringIdle} network request(s) during idle`);
   if (!(scriptMs <= MAX_IDLE_SCRIPT_MS))
     problems.push(`${scriptMs.toFixed(1)} ms of script during idle (bound ${MAX_IDLE_SCRIPT_MS})`);
-  return { ok: problems.length === 0, problems, scriptMs, taskMs, heapDeltaBytes };
+  return { ok: problems.length === 0, problems, scriptMs, taskMs, heapDeltaBytes, listeners: after.JSEventListeners };
 }
 
 export async function run(env) {
@@ -87,6 +90,6 @@ export async function run(env) {
   step(
     "idle-cost",
     verdict.ok ? "PASS" : "FAIL",
-    `${IDLE_MS} ms idle with the chunk loaded: ${verdict.scriptMs.toFixed(1)} ms script, heap ${after.JSHeapUsedSize} B (informational), ${networkDuringIdle} requests`,
+    `${IDLE_MS} ms idle with the chunk loaded: ${verdict.scriptMs.toFixed(1)} ms script, heap ${after.JSHeapUsedSize} B (informational), ${networkDuringIdle} requests. NOT_VERIFIED: the idle <= 30 MiB per tab budget (this is a hosted Linux runner's JS heap, not a per-tab memory measurement and not a Mac)`,
   );
 }
