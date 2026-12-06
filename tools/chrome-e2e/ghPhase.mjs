@@ -14,6 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { runPhaseExtras } from "./extras.mjs";
 import { FILES, IDENTITY, locate } from "./fixture.mjs";
 import {
   addedNames,
@@ -538,6 +539,36 @@ export async function runGithubPhase(ctx) {
       const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
       evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
       assertion("no-handle-published-on-the-page", published.length === 0, { published });
+
+      // Extras (extras/*.mjs): further evidence on the indexed fixture page while the chunk is loaded and the panel is open. They must leave
+      // the page as they found it and must not navigate; the negative controls and the navigating definition click come after them.
+      evidence.informational.extras = await runPhaseExtras(
+        {
+          cdp,
+          sleep,
+          now,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          waitFor,
+          pageSession,
+          isolated,
+          press,
+          clicks,
+          uiState,
+          tokenPoint,
+          defMod,
+          line: INTENT_LINE,
+          tokenCol,
+          fixtureFile: FIXTURE_FILE,
+          identity: IDENTITY,
+          sessions,
+          extensionId: ctx.extensionId,
+          network,
+        },
+        new URL("./extras/", import.meta.url),
+      );
 
       // Negative control N1: the page's own embedded data now names ANOTHER commit than the URL. The hint is then refused, so the click
       // must send nothing, show the stale chip and navigate nowhere. The data is restored afterwards.
