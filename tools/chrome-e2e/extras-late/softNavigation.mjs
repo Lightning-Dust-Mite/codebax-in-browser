@@ -37,6 +37,7 @@ export async function run(env) {
     evalPage,
     press,
     domPanel,
+    uiState,
     assertion,
     step,
     pageUrl,
