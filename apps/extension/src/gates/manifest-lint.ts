@@ -299,15 +299,16 @@ export const LAZY_CHUNK_CALLS: ChunkCallAllowance = Object.freeze({ send: 1, ass
 const SEP = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/)){0,100}\*\/|\/\/[^\n]{0,100}(?:\n|$))*`;
 
 /**
- * The one approved message send: exactly one argument that is a bare identifier. Not preceded by an identifier character or a dot, so
+ * The one approved message send: exactly one argument that is a bare identifier. Not preceded by an identifier character or by a dot, with
+ * or without whitespace after it (`opener. location.assign(u)` is a receiver, not the page's own `location`), so
  * `window.chrome.runtime.sendMessage(e)` is not an approved shape.
  * The three call regexes carry `g` (used with `match`/`replace`, which reset `lastIndex`): never use them with `.test` or `.exec`.
  */
-export const CHUNK_SEND = /(?<![\w$.])chrome\.runtime\.sendMessage\(([A-Za-z_$][\w$]*)\)/g;
-/** The one approved navigation sink: `location.assign(<identifier>)`, not preceded by an identifier character or a dot. */
-export const CHUNK_ASSIGN = /(?<![\w$.])location\.assign\(([A-Za-z_$][\w$]*)\)/g;
-/** The one approved Refresh: `location.reload()` with no argument, not preceded by an identifier character or a dot. */
-export const CHUNK_RELOAD = /(?<![\w$.])location\.reload\(\)/g;
+export const CHUNK_SEND = /(?<![\w$])(?<!\.\s*)chrome\.runtime\.sendMessage\(([A-Za-z_$][\w$]*)\)/g;
+/** The one approved navigation sink: `location.assign(<identifier>)`, not preceded by an identifier character or a dot (even spaced). */
+export const CHUNK_ASSIGN = /(?<![\w$])(?<!\.\s*)location\.assign\(([A-Za-z_$][\w$]*)\)/g;
+/** The one approved Refresh: `location.reload()` with no argument, not preceded by an identifier character or a dot (even spaced). */
+export const CHUNK_RELOAD = /(?<![\w$])(?<!\.\s*)location\.reload\(\)/g;
 /**
  * Any `location` token that is not a plain read of one of its URL string properties (assignment, compound assignment and `++`/`--` of
  * such a property still count as "other"): aliasing, bracket access, `.replace(`, `.assign(`, `.reload(`, `.hash =`, `.href +=`.
@@ -334,7 +335,7 @@ export const CHUNK_LOCATION_TARGET = new RegExp(
     String.raw`\blocation\b(?:(?<=\[[^\]]{0,300}location)(?:[^\]]{0,300}\]\s*=(?!=)|(?![^\]]{0,300}\]))|(?<=\{[^}]{0,300}location)(?:[^}]{0,300}\}\s*=(?!=)|(?![^}]{0,300}\})))`,
     String.raw`\blocation\b(?<=[\[{][^\[\]{};=()]{0,500}location)[^;=()]{0,500}[\]}]\s*[\]}]*\s*=(?![=>])`,
     String.raw`\bfor${SEP}(?:await${SEP})?\(${SEP}(?:[\w$]+${SEP}\.${SEP})?location`,
-    String.raw`\bfor\s*(?:await\s*)?\(?\s*\/[*\/]`,
+    String.raw`\bfor\s*(?:await\s*)?(?:\(\s*)?\/[*\/]`,
     String.raw`\blocation${SEP}\.${SEP}[\w$]+${SEP}(?:[\])}]${SEP})+(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*/%&|^])?=(?![=>])`,
     String.raw`\blocation${SEP}\.${SEP}[\w$]+\s*\/[*\/]`,
     String.raw`\blocation${SEP}\.${SEP}[\w$]+${SEP}(?:[\])}]${SEP})*[\])}]\s*\/[*\/]`,
@@ -388,7 +389,7 @@ function withoutAllowed(src: string, re: RegExp, allowed: number): string {
  *
  * `allow` is an upper bound on the three approved call shapes (`chrome.runtime.sendMessage(<id>)`, `location.assign(<id>)`,
  * `location.reload()`). More than the allowance is an error. The allowed matches are replaced by `void 0` and every other rule then
- * runs on the remainder, so any variation of those shapes (extra argument, literal argument, alias, bracket access) still fails.
+ * runs on the remainder, so the listed variations of those shapes (extra argument, literal argument, alias, bracket access, spaced or newline receiver) still fail. Lint on raw text: obfuscated forms (identifier escapes, string-built names) are NOT detected; the runtime guards are the control.
  */
 export function lintChunk(input: string, allow: ChunkCallAllowance = NO_CHUNK_CALLS): string[] {
   for (const k of ["send", "assign", "reload"] as const)
