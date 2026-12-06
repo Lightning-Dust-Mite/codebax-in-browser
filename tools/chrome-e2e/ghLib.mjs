@@ -71,7 +71,7 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
     payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name: sha, refType: "tree" } } },
   };
   const html =
-    `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
+    `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
     `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
     `.react-code-line-container{height:20px;white-space:pre}.react-line-number,.react-code-line-contents{display:inline-block;vertical-align:top}` +
     `.react-line-number{width:60px;text-align:right;padding-right:8px}.react-file-line{height:20px}` +
