@@ -150,7 +150,10 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   root.append(make("style", CSS), live, region);
   parent.appendChild(host);
 
-  const call = (fn: () => void) => () => {
+  // Start and Cancel act only on a trusted click (the user's own, or a keyboard activation of the native button): a page script that
+  // reaches this open root and calls `button.click()` or dispatches a click gets isTrusted false and starts or cancels nothing.
+  const call = (fn: () => void) => (event: Event) => {
+    if (event.isTrusted !== true) return;
     try {
       fn();
     } catch {
