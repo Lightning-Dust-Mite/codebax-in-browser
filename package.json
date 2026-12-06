@@ -11,9 +11,9 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "format": "biome format --write .",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build"
+    "typecheck": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present typecheck",
+    "test": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present test",
+    "build": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
