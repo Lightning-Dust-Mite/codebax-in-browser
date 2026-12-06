@@ -553,10 +553,25 @@ export async function runGithubPhase(ctx) {
       // CIB-31 producer wiring: the stored snapshot now holds CBXR and coverage, so the worker's answer for a symbol of the fixture must
       // carry rows (state usages or partial, never unknown or none with no rows). The panel is for the DISPLAYED commit only: the worker
       // refuses another sha (negative control N1 below), so rows of another commit never appear.
+      // The panel mounts in "loading" first: wait for the worker's answer to replace it.
+      const settled = await waitFor(
+        "the usages panel leaves the loading state",
+        async () => {
+          const s = await uiState();
+          return s?.usages === true && s.panelState !== "loading" ? s : null;
+        },
+        15_000,
+      ).catch(() => null);
+      evidence.informational.settledPanel = settled;
       assertion(
         "usages-panel-shows-rows-for-displayed-commit",
-        ui?.usages === true && (ui.panelState === "usages" || ui.panelState === "partial") && ui.panelRows >= 1,
-        { panelState: ui?.panelState ?? null, panelRows: ui?.panelRows ?? null },
+        settled !== null &&
+          (settled.panelState === "usages" || settled.panelState === "partial") &&
+          settled.panelRows >= 1,
+        {
+          panelState: settled?.panelState ?? ui?.panelState ?? null,
+          panelRows: settled?.panelRows ?? ui?.panelRows ?? null,
+        },
       );
       step(
         "alt-click-opens-usages",
