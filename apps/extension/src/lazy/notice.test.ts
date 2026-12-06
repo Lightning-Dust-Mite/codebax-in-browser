@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NO_DEFINITION_TEXT, UNAVAILABLE_TEXT } from "./definitionController";
+import { NOTICE_DISMISS, showNotice } from "./notice";
+
+// MOCK/UNIT ONLY (happy-dom).
+
+afterEach(() => document.body.replaceChildren());
+
+const button = (host: Element) => host.shadowRoot?.querySelector("button") as HTMLButtonElement;
+function userClick(target: Element): void {
+  const e = new MouseEvent("click", { bubbles: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  target.dispatchEvent(e);
+}
+const mount = (text: string) => {
+  const handle = showNotice(document.body, { kind: "unavailable", text });
+  return { handle, host: document.body.lastElementChild as Element };
+};
+
+describe("click-path notice", () => {
+  it("shows its text as text in a status region, never as markup", () => {
+    const { host } = mount("<img src=x onerror=alert(1)>");
+    expect(host.shadowRoot?.querySelector('[role="status"] span')?.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(host.shadowRoot?.querySelectorAll("img, script, a, iframe")).toHaveLength(0);
+    expect(button(host).textContent).toBe(NOTICE_DISMISS);
+  });
+
+  it("destroy removes it and is idempotent", () => {
+    const { handle } = mount(UNAVAILABLE_TEXT);
+    expect(document.body.children).toHaveLength(1);
+    handle.destroy();
+    handle.destroy();
+    expect(document.body.children).toHaveLength(0);
+  });
+
+  it("only a trusted click on the button dismisses it", () => {
+    const { host } = mount(NO_DEFINITION_TEXT);
+    button(host).click();
+    host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.body.children).toHaveLength(1);
+    userClick(button(host));
+    expect(document.body.children).toHaveLength(0);
+  });
+
+  it("the unindexed offer is not rendered: no second button, only the text", () => {
+    const run = vi.fn();
+    const handle = showNotice(document.body, {
+      kind: "unindexed",
+      text: "This version is not indexed yet.",
+      offer: { label: "Index this version", run },
+    });
+    const host = document.body.lastElementChild as Element;
+    expect(host.shadowRoot?.querySelectorAll("button")).toHaveLength(1);
+    expect(host.shadowRoot?.textContent).not.toContain("Index this version");
+    expect(run).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it("installs no timer and no observer, and takes no focus", () => {
+    const spies = [vi.spyOn(globalThis, "setTimeout"), vi.spyOn(globalThis, "setInterval")];
+    const before = document.activeElement;
+    const { handle } = mount(UNAVAILABLE_TEXT);
+    expect(document.activeElement).toBe(before);
+    handle.destroy();
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});

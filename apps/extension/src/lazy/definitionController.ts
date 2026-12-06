@@ -21,7 +21,11 @@ import { MAX_PATH } from "./navTarget";
 import type { PageHint } from "./pageHint";
 
 /** A chunk outcome whose answer carries the {sha, path} the service-worker reply named (validated here, not trusted). */
-export type IdentifiedOutcome = ChunkOutcome & { readonly identity?: unknown };
+export type IdentifiedOutcome = ChunkOutcome extends infer O
+  ? O extends unknown
+    ? Omit<O, "identity"> & { readonly identity?: unknown }
+    : never
+  : never;
 
 /** The click event slice the handler reads. A real MouseEvent satisfies it. */
 export interface ClickEvent extends GestureEvent {
