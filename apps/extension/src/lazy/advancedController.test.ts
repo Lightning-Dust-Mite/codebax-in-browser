@@ -391,6 +391,23 @@ describe("advanced controller: Find Usages", () => {
     expect(t.locate).toHaveBeenCalledTimes(1);
   });
 
+  it("a lookup that settles after the route changed shows, offers and mounts nothing", async () => {
+    for (const outcome of [ANSWER, { kind: "unindexed" } as ChunkOutcome]) {
+      const t = setup();
+      const late = defer<ChunkOutcome>();
+      t.locate.mockImplementationOnce(() => late.promise);
+      t.gesture();
+      await flush();
+      t.state.route = { ...ROUTE, key: `${SHA}/other.ts` }; // soft navigation: the hint is unchanged, the route is not
+      late.resolve(outcome);
+      await flush();
+      expect(usagesRoot()).toBeUndefined();
+      expect(indexRoot()).toBeUndefined();
+      expect(kinds(t.sent)).toEqual([]);
+      t.controller?.destroy();
+    }
+  });
+
   it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
     const t = setup();
     t.controller?.offerIndex();
