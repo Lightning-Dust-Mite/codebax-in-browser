@@ -22,6 +22,6 @@ extension.
 
 ## Limits
 
-- GitHub often moves between pages without a full reload. The extension notices this through the browser's Navigation API. It
+- GitHub often moves between pages without a full reload. The extension notices this through a browser feature for watching page changes (the Navigation API). It
   has not been checked on the live site; see [Troubleshooting](../troubleshooting.md) if clicks stop working after you move between pages.
 - Pages other than file pages (pull request diffs, search results, the file tree, issues) are not supported.

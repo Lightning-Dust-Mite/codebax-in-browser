@@ -20,7 +20,7 @@ behaviour on the live site has not been verified; see [Known limitations](./limi
 
 | Data | Where | Notes |
 |---|---|---|
-| The index (names, file paths, line and column positions) | Browser storage (IndexedDB) of the extension | Not your source text. The project policy is not to store source lines, snippets or comments. |
+| The index (names, file paths, line and column positions) | The extension's own browser storage (a database called IndexedDB) | Not your source text. The project policy is not to store source lines, snippets or comments. |
 | Index bookkeeping (repository number, commit, size, last used) | The same storage | Shown on the [Index storage](./user-guide/index-storage.md) page. |
 | The downloaded archive and unpacked files | Memory only, during an indexing job | Released when the job finishes, fails or is cancelled. |
 
@@ -54,9 +54,9 @@ Read from `manifest.json` in the checked build.
 | Permission | Why |
 |---|---|
 | Runs on `https://github.com/*` | So it can notice your clicks on file pages. Chrome describes this as reading and changing your data on github.com. It does nothing on other pages. |
-| `offscreen` | Lets the extension run the code analysis in a hidden extension page, away from GitHub's page. |
+| `offscreen` | Lets the extension run its code analysis in a hidden page that belongs to the extension, away from GitHub's page. |
 | Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. |
-| One web-accessible file, `lazy.js`, for github.com only | The part that does the work. It is loaded from inside the extension package, once, after your first Ctrl/Cmd/Alt action. |
+| One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first Ctrl/Cmd/Alt action. |
 
 It does **not** ask for access to all websites, tabs, your browsing history, cookies, downloads or the clipboard. A page on
 github.com can in principle tell that the extension is installed, because the extension emits one page-visible event; this

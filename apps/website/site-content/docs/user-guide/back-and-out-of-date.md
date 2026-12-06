@@ -37,6 +37,6 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
 
 - It only appears when the extension notices a mismatch. A page that is out of date but looks consistent to the extension is
   not detected.
-- Soft navigation (moving between GitHub pages without a full reload) has not been checked on the live site.
+- Moving between GitHub pages without a full reload (GitHub does this often) has not been checked on the live site.
 
 *Screenshot pending: the yellow out-of-date chip. Not verified.*
