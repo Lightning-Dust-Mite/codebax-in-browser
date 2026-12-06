@@ -238,7 +238,7 @@ export async function runGithubPhase(ctx) {
     );
     const dom = await evalPage(`({
     href: location.href,
-    lines: document.querySelectorAll(".react-code-lines .react-file-line[data-line-number]").length,
+    lines: document.querySelectorAll(".react-code-lines .react-file-line").length,
     cursorArea: document.querySelector("#read-only-cursor-text-area") !== null,
     embeddedScripts: document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]').length,
     hint: (() => { try { const r = JSON.parse(document.querySelector('script[data-target="react-app.embeddedData"]').textContent).payload.codeViewLayoutRoute; return { sha: r.refInfo.currentOid, path: r.path }; } catch { return null; } })(),
@@ -363,7 +363,7 @@ export async function runGithubPhase(ctx) {
     const header = { x: 20, y: 20 };
     await sleep(1500); // observation window 1: the page just sits there
     const synthetic = await evalPage(`(() => {
-    const line = document.querySelector(".react-file-line[data-line-number]");
+    const line = document.querySelector(".react-code-lines .react-file-line");
     const p = new PointerEvent("pointerover", { bubbles: true, composed: true }); line.dispatchEvent(p);
     const k = new KeyboardEvent("keydown", { key: "Alt", bubbles: true }); document.dispatchEvent(k);
     return { pointerTrusted: p.isTrusted, keyTrusted: k.isTrusted };
@@ -386,7 +386,7 @@ export async function runGithubPhase(ctx) {
 
     // 5. The trusted intent: a pointer move with Alt over a code line (pointerover is what the bootstrap listens for).
     const rect = await evalPage(
-      `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+      `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
     );
     const target = centreOf(rect);
     intentAt = now();
@@ -733,7 +733,7 @@ export async function runGithubPhase(ctx) {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
         const rectB = await evalPage(
-          `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
         );
         const targetB = centreOf(rectB);
         await mouse("mouseMoved", targetB.x, targetB.y, 1);
@@ -786,7 +786,7 @@ export async function runGithubPhase(ctx) {
           await mouse("mouseMoved", header.x, header.y, 1);
           await sleep(300);
           const rect = await evalPage(
-            `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+            `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
           );
           const centre = centreOf(rect);
           await mouse("mouseMoved", centre.x, centre.y, 1);
