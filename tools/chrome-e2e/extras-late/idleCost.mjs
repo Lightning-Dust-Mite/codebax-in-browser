@@ -4,6 +4,8 @@
 // shared hosted runner (not a Mac, not a per-tab memory budget); the asserted properties are the ones a runner cannot excuse: no network
 // request and no more than a small amount of script during idle (nothing in the extension runs on a timer or observer while idle).
 
+import { lazyNetworkRequests } from "../ghLib.mjs";
+
 export const IDLE_MS = 5000;
 export const MAX_IDLE_SCRIPT_MS = 100;
 
@@ -35,6 +37,7 @@ export async function run(env) {
     30_000,
   );
   await sleep(2000);
+  const lazyBefore = lazyNetworkRequests(network).length;
   // Load the chunk the way a user does: a trusted hover with Alt over the code lines.
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 20, y: 20, modifiers: 1 }, pageSession, 20_000);
   await sleep(300);
@@ -48,6 +51,11 @@ export async function run(env) {
     20_000,
   );
   await sleep(3000); // chunk delivered, executed and settled
+  // Must happen: an idle measurement WITHOUT the chunk loaded would pass vacuously.
+  const chunkLoaded = lazyNetworkRequests(network).length - lazyBefore >= 1;
+  assertion("idle-cost-chunk-was-loaded", chunkLoaded, {
+    lazyRequestsAfterIntent: lazyNetworkRequests(network).length - lazyBefore,
+  });
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4, modifiers: 0 }, pageSession, 20_000);
   await sleep(500);
 
