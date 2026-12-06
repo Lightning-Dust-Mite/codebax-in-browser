@@ -289,6 +289,11 @@ export const DEFERRED_STEPS = [
     id: "live-github-dom-and-csp",
     reason: "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
   },
+  {
+    id: "live-soft-navigation-fails-closed",
+    reason:
+      "fixture pushState only (embedded data unchanged); GitHub's own client navigation and its payload refresh are NOT observed in the harness: the live run is the evidence",
+  },
 ];
 
 /**
