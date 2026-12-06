@@ -23,7 +23,22 @@ export const rowUrl = ({ owner, repo, sha }, path) => `https://github.com/${owne
  * @param c the phase context: cdp, pageSession, sleep, now, waitFor, assertion, step, evidence, evalPage, press, uiState, handled,
  *   identity, currentPath (the displayed file: a row in it jumps within the page, so only a row of ANOTHER file navigates), openPanel (an async function that Alt-clicks the fixture token and resolves when the panel left "loading", or null).
  */
+export const ROW_ASSERTION = "row-click-navigates-exactly-once-to-displayed-commit";
+
+/**
+ * Never skips silently: every early exit and every unexpected throw is a FAILED assertion with its reason, so the run cannot stay
+ * green when the row click was not exercised.
+ */
 export async function runRowClick(c) {
+  const fail = (reason) => c.assertion(ROW_ASSERTION, false, { reason });
+  try {
+    await rowClickSteps(c, fail);
+  } catch (e) {
+    fail(`the row click steps threw: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+async function rowClickSteps(c, fail) {
   const { cdp, pageSession, sleep, now, assertion, step, evidence, evalPage, press, uiState, handled, identity } = c;
   const send = (method, params) => cdp.send(method, params, pageSession, 20_000);
   const rows = async () => {
@@ -51,20 +66,12 @@ export async function runRowClick(c) {
 
   // 1. Script click control.
   if ((await c.openPanel()) === null) {
-    step(
-      "row-click-navigates-to-displayed-commit-permalink",
-      "NOT_VERIFIED",
-      "the usages panel did not open with rows for the row-click controls",
-    );
+    fail("the usages panel did not open with rows for the row-click controls");
     return;
   }
   const row = await pick();
   if (row === null) {
-    step(
-      "row-click-navigates-to-displayed-commit-permalink",
-      "NOT_VERIFIED",
-      "no row text of the expected shape was read from the closed panel",
-    );
+    fail("no row of another file with text of the expected shape was read from the closed panel");
     return;
   }
   const scriptAt = now();
@@ -85,6 +92,10 @@ export async function runRowClick(c) {
   await evalPage(
     `(() => { const s = ${EMBEDDED}; const j = JSON.parse(s.textContent); j.payload.codeViewLayoutRoute.refInfo.currentOid = ${JSON.stringify("f".repeat(40))}; s.textContent = JSON.stringify(j); return true; })()`,
   );
+  const beforeStale = await uiState();
+  assertion("row-stale-chip-absent-before-the-click", beforeStale !== null && beforeStale.stale !== true, {
+    stale: beforeStale?.stale ?? null,
+  });
   const staleAt = now();
   await press(await pointOf(row.nodeId), 0);
   await sleep(2500);
@@ -96,24 +107,18 @@ export async function runRowClick(c) {
     staleNav.exact.length === 0 && staleNav.wrong.length === 0,
     { staleNav },
   );
-  step(
-    "row-click-with-wrong-sha-hint-shows-the-stale-chip",
-    staleUi?.stale ? "PASS" : "NOT_VERIFIED",
-    `stale chip shown: ${staleUi?.stale === true}`,
-  );
+  assertion("row-click-with-wrong-sha-hint-shows-the-stale-chip", staleUi?.stale === true, {
+    stale: staleUi?.stale ?? null,
+  });
 
   // 3. The positive click: reopen the panel (the stale view replaced it), press the row for real, judge the navigation.
   if ((await c.openPanel()) === null) {
-    step(
-      "row-click-navigates-to-displayed-commit-permalink",
-      "NOT_VERIFIED",
-      "the usages panel did not reopen after the stale control",
-    );
+    fail("the usages panel did not reopen after the stale control");
     return;
   }
   const target = await pick();
   if (target === null) {
-    step("row-click-navigates-to-displayed-commit-permalink", "NOT_VERIFIED", "the reopened panel had no readable row");
+    fail("the reopened panel had no readable row of another file");
     return;
   }
   const expected = rowUrl(identity, target.path);
@@ -126,11 +131,23 @@ export async function runRowClick(c) {
   evidence.informational.rowClickNavigation = { row: target, expected, nav, href };
   assertion("row-click-never-navigates-to-wrong-commit", nav.wrong.length === 0, nav);
   const once = nav.exact.length === 1 && nav.exact[0] === expected;
+  assertion(ROW_ASSERTION, once, { expected, exact: nav.exact, wrong: nav.wrong, row: target });
   step(
     "row-click-navigates-to-displayed-commit-permalink",
     once ? "PASS" : "NOT_VERIFIED",
     once
       ? `one document request to ${expected} (row ${target.path} line ${target.line}); page location afterwards: ${href}`
       : `no single navigation to ${expected} was observed (exact: ${nav.exact.length})`,
+  );
+  const fragment = `${expected}#L${target.line}`;
+  step(
+    "row-click-lands-on-the-row-line-fragment",
+    href === fragment ? "PASS" : "NOT_VERIFIED",
+    `the fragment is not part of a document request; page location afterwards: ${href} (expected ${fragment})`,
+  );
+  step(
+    "row-click-in-the-displayed-file-jumps-within-the-page",
+    "NOT_VERIFIED",
+    "a row in the displayed file is a within-page jump with no document request: not exercised here",
   );
 }

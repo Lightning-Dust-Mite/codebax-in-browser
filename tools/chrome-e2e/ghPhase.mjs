@@ -40,7 +40,7 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
-import { runRowClick } from "./rowClick.mjs";
+import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
@@ -741,8 +741,7 @@ export async function runGithubPhase(ctx) {
         },
         30_000,
       ).catch(() => false);
-      if (!aReady)
-        step("row-click-navigates-to-displayed-commit-permalink", "NOT_VERIFIED", "the fixture page did not reload");
+      if (!aReady) assertion(ROW_ASSERTION, false, { reason: "the fixture page did not reload for the row click" });
       else {
         const openPanel = async () => {
           await mouse("mouseMoved", header.x, header.y, 1);
