@@ -139,7 +139,7 @@ export async function runCanary({
   if (checked === null)
     return finish(EXIT.BAD_URL, {
       verdict: "BAD_URL",
-      url: String(url),
+      inputLength: String(url).length, // never the input itself: it may carry credentials or tokens
       reason: "only https://github.com/<owner>/<repo>/blob/<ref>/<path> is allowed",
       fetchedAt: now(),
     });
