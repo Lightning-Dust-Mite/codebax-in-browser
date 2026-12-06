@@ -21,6 +21,9 @@ export function judgeListeners(names) {
 export async function run(env) {
   const { cdp, pageSession, isolated, assertion, step, evidence } = env;
   if (isolated === null) {
+    assertion("chunk-body-executed-in-isolated-world", false, {
+      reason: "the extension's isolated world was not found",
+    });
     step("chunk-body-executed", "NOT_VERIFIED", "the extension's isolated world was not found");
     return;
   }
