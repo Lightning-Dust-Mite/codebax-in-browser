@@ -7,15 +7,37 @@ export const SEL = {
   cursorArea: "#read-only-cursor-text-area",
   /** Container of all rendered code lines. */
   region: ".react-code-lines",
-  /** Wrapper of one line's content. */
-  lineContents: ".react-code-line-contents",
-  /** One rendered line; carries the 1-based `data-line-number`. */
-  line: ".react-code-line-contents .react-file-line[data-line-number]",
+  /**
+   * One rendered line in EITHER shape (CIB-27, observed on live github.com 2026-12-06): the server-rendered/old rows carry
+   * `data-line-number` inside a `.react-code-line-contents` wrapper; the hydrated rows (virtualized or not) are
+   * `<div id="LC<n>" class="react-code-text react-code-line-contents-no-virtualization react-file-line html-div">` with NO
+   * `data-line-number` and no wrapper (the number lives on the separate gutter div). The number comes from `lineNumberOf`.
+   */
+  row: ".react-code-lines .react-file-line",
 } as const;
 
 export const COMMENT_CLASS = "pl-c";
 export const LINE_NUMBER_ATTR = "data-line-number";
 export const LINE_TEXT_ATTR = "data-code-text";
+
+const POSITIVE_INT = /^[1-9][0-9]{0,8}$/;
+const ROW_ID = /^LC([1-9][0-9]{0,8})$/;
+
+/**
+ * The 1-based line number of a rendered row, from its own `data-line-number` and/or its `id="LC<n>"`. Fails closed: when both are
+ * present and disagree, when neither is present or well formed, or when the row sits inside another row, the answer is null (never a
+ * guess, never the gutter's number). A null here makes the caller report an unsupported DOM and do nothing.
+ */
+export function lineNumberOf(row: Element): number | null {
+  const attr = row.getAttribute(LINE_NUMBER_ATTR);
+  const fromAttr = attr === null ? null : POSITIVE_INT.test(attr) ? Number(attr) : NaN;
+  const idMatch = ROW_ID.exec(row.getAttribute("id") ?? "");
+  const fromId = idMatch === null ? null : Number(idMatch[1]);
+  if (Number.isNaN(fromAttr)) return null;
+  if (fromAttr !== null && fromId !== null && fromAttr !== fromId) return null;
+  if (row.parentElement?.closest(SEL.row) != null) return null;
+  return fromAttr ?? fromId;
+}
 
 type MaybeElement = { closest?: unknown };
 

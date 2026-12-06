@@ -2,7 +2,7 @@
 // offset, from `caretPositionFromPoint` in a real browser), so this stays testable without layout. Anything that does not match
 // the expected structure is a typed `unsupported-dom` result: no throw, no guess.
 
-import { COMMENT_CLASS, LINE_NUMBER_ATTR, LINE_TEXT_ATTR, SEL } from "../githubDom";
+import { COMMENT_CLASS, LINE_TEXT_ATTR, lineNumberOf, SEL } from "../githubDom";
 
 export type UnsupportedReason =
   | "no-code-view" // page has no react code view markers at all
@@ -67,10 +67,10 @@ export function hitTestCaret(root: ParentNode, caret: Caret): TokenHit {
   const el = elementOf(caret.node);
   if (el === null) return { kind: "no-token" };
   if (el.closest(SEL.region) === null) return { kind: "no-token" }; // outside the code lines: ordinary page
-  const line = el.closest(SEL.line);
+  const line = el.closest(SEL.row);
   if (line === null) return unsupported("no-line");
-  const lineNo = Number(line.getAttribute(LINE_NUMBER_ATTR));
-  if (!Number.isInteger(lineNo) || lineNo < 1) return unsupported("bad-line-number");
+  const lineNo = lineNumberOf(line);
+  if (lineNo === null) return unsupported("bad-line-number");
   const text = line.textContent ?? "";
   const declared = line.getAttribute(LINE_TEXT_ATTR);
   if (declared !== null && declared !== text) return unsupported("text-mismatch");
