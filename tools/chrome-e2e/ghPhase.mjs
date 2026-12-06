@@ -540,13 +540,24 @@ export async function runGithubPhase(ctx) {
         8_000,
       ).catch(() => null);
       evidence.informational.altClickUi = ui;
+      // The panel is in a CLOSED shadow root: the page's own world must NOT see it (the DevTools DOM domain above can). With no panel
+      // there is nothing to judge: the row is recorded as a failure, never skipped.
+      const pageView = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      assertion(
+        "usages-panel-closed-to-the-page-world",
+        ui?.usages === true && pageView !== null && pageView.usages === false,
+        {
+          panelMounted: ui?.usages === true,
+          pageView,
+        },
+      );
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
         ui === null
           ? "no view appeared within the window: the worker answered unavailable or the token had no answer in this fixture (not a pass)"
           : ui.usages
-            ? "the usages panel is present in the page DOM"
+            ? `the usages panel is MOUNTED in a closed shadow root (read through the DevTools DOM domain): data-state ${ui.panelState}, ${ui.panelRows} row button(s). Mounted only: this does not say usages are shown`
             : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
       );
       const mainGlobalsLater = await globalsOf();

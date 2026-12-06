@@ -390,28 +390,54 @@ export const UI_STATE_EXPRESSION = `(() => {
 export function closedPanelFromTree(root) {
   const out = { usages: false, state: null, rowIds: [], regionId: null };
   const attr = (n, name) => {
-    const a = n.attributes ?? [];
+    const a = n?.attributes ?? [];
     for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
     return null;
   };
-  const kids = (n) => [
-    ...(n.shadowRoots ?? []),
-    ...(n.children ?? []),
-    ...(n.contentDocument ? [n.contentDocument] : []),
-  ];
-  const walk = (n, inside) => {
-    if (n === null || typeof n !== "object") return;
-    let here = inside;
-    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages") {
-      out.usages = true;
-      out.state = attr(n, "data-state");
-      out.regionId = n.nodeId ?? null;
-      here = true;
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  // Only a region that is (1) inside a CLOSED shadow root, (2) whose host is a DIV that is a direct child of the page's BODY (where the
+  // panel is mounted), (3) never nested under another shadow root, and (4) a DIV with the panel's label AND a non-null data-state (a
+  // mounted view) counts. A light-DOM element a page script made with the same label, or one under a page shadow root, does not.
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
     }
-    if (here && n.nodeName === "BUTTON") out.rowIds.push(n.nodeId);
-    for (const k of kids(n)) walk(k, here);
+    return null;
   };
-  walk(root, false);
+  const findRegion = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages" && attr(n, "data-state") !== null)
+      return n;
+    for (const k of light(n)) {
+      const f = findRegion(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const buttons = (n, acc) => {
+    if (n === null || typeof n !== "object") return acc;
+    if (n.nodeName === "BUTTON") acc.push(n.nodeId);
+    for (const k of light(n)) buttons(k, acc);
+    return acc;
+  };
+  const body = findBody(root);
+  if (body === null) return out;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) {
+      if (sr.shadowRootType !== "closed") continue;
+      const region = findRegion(sr);
+      if (region === null) continue;
+      out.usages = true;
+      out.state = attr(region, "data-state");
+      out.regionId = region.nodeId ?? null;
+      out.rowIds = buttons(region, []);
+      return out;
+    }
+  }
   return out;
 }
 
