@@ -146,7 +146,13 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     activation = null; // one use, whatever happens next
     // The jump must be the one the user's own event activated: the same TRUSTED event object the core captured, one that passed through the
     // usages panel; never a script's click or key event, and never an older or outside trusted event of the user's.
-    if (act === null || request.event !== act.source || request.event.isTrusted !== true || !act.inPanel || panelHost === null)
+    if (
+      act === null ||
+      request.event !== act.source ||
+      request.event.isTrusted !== true ||
+      !act.inPanel ||
+      panelHost === null
+    )
       return false;
     if (!d.userActive() || performance.now() - act.at > MAX_ACTIVATION_AGE_MS) return false;
     const view = { readHint: d.readHint, readRoute: d.readRoute };
