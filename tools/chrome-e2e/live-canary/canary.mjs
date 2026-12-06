@@ -119,7 +119,9 @@ export function validateCanaryUrl(input) {
   return u.href;
 }
 
-export const EXIT = { OK: 0, DRIFT: 1, UNREACHABLE: 2, HTTP_STATUS: 3, BAD_URL: 4 };
+export const EXIT = { OK: 0, DRIFT: 1, UNREACHABLE: 2, HTTP_STATUS: 3, BAD_URL: 4, TOO_LARGE: 5 };
+export const FETCH_TIMEOUT_MS = 15_000;
+export const MAX_BODY_CHARS = 5 * 1024 * 1024;
 
 /**
  * One GET and its verdict. `fetchImpl` and `writeFile` are injected so every path is testable without a network. Redirects are NOT
@@ -134,6 +136,7 @@ export async function runCanary({
   writeFile = null,
   now = () => new Date().toISOString(),
   onError = (m) => console.error(m),
+  timeoutMs = FETCH_TIMEOUT_MS,
 }) {
   const finish = (exitCode, report) => {
     // A report that cannot be written must not change the verdict: the exit code stays the verdict's (1 means drift, nothing else).
@@ -159,6 +162,7 @@ export async function runCanary({
   try {
     res = await fetchImpl(checked, {
       redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs), // a hung connection is UNREACHABLE, not a hung job
       headers: { "user-agent": "codebax-live-canary/1 (read-only, one GET)" },
     });
     html = res.status === 200 ? await res.text() : "";
@@ -170,6 +174,15 @@ export async function runCanary({
       fetchedAt: now(),
     });
   }
+  if (html.length > MAX_BODY_CHARS)
+    return finish(EXIT.TOO_LARGE, {
+      verdict: "TOO_LARGE",
+      url: checked,
+      statusOk: true,
+      bodyChars: html.length,
+      note: `body over ${MAX_BODY_CHARS} characters: not parsed`,
+      fetchedAt: now(),
+    });
   if (res.status !== 200) {
     return finish(EXIT.HTTP_STATUS, {
       verdict: "HTTP_STATUS",
