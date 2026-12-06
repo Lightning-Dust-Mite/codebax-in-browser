@@ -8,9 +8,12 @@ description: The "Back to line N" chip and the "This page may be out of date" ch
 Seen working on a test page only. This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED. If nothing happens, tell us on the [feedback page](../feedback.md).
 :::
 
-**Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the
-out-of-date chip appear when a page named a different commit (that check passed). Nobody has yet seen the Back chip or the
-Refresh button work in a real browser.
+**Status.**
+
+- **Out-of-date chip and Refresh button: checked on a fixture.** A real-Chrome run on a test page saw the chip appear when a
+  page named a different commit, and saw Refresh reload the current address once (`soft-nav-refresh-reloads-current-url-once`,
+  PR #274, run 47660337999). Live github.com is NOT_VERIFIED.
+- **Back to line N chip: NOT_VERIFIED.** Unit tests only; nobody has seen it work in a real browser.
 
 ## Back to line N
 

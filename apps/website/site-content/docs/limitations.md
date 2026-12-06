@@ -68,7 +68,9 @@ Which run supports what:
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
 | Alt-click opens the Find Usages panel | PASS (fixture) | Check `alt-click-opens-usages` in run 47647126048  |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
-| Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
+| Refresh button after opening another file without a reload, on a test page: reloads the current address once | PASS (fixture) | Check `soft-nav-refresh-reloads-current-url-once` (PR #274, run 47660337999) |
+| Refresh button on live github.com | NOT_VERIFIED | Not exercised |
+| Back to line N chip | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
 | Index storage settings page | NOT_VERIFIED | Unit tests only |
 | After opening another file without a reload: nothing is sent, no navigation, "This page may be out of date" with Refresh, no automatic reload | PASS (fixture) | Checks `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works` (PR #274, run 47660337999, test page with `history.pushState`) |
