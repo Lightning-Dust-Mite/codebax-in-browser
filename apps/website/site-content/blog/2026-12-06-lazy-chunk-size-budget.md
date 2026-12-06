@@ -51,8 +51,9 @@ Gzip by `zlib.gzipSync` level 9 on a hosted Linux runner, one row per `chrome-e2
 | #250 panel hardening | 47599147800 | 17386 B | 2151 B |
 | #251 indexing view | 47600483890 | 17315 B | 2151 B |
 | #252 Show more | 47601998438 | 17394 B | 2151 B |
+| #268 usages rows and row click | 47647126048 | 17394 B | 2151 B |
 
-The real chunk came in 12.6 percent above the stub estimate. The 15 percent margin held. Headroom at the largest row is
+The usages producer (#267) runs in the offscreen document and service worker, so the chunk did not grow with it. The real chunk came in 12.6 percent above the stub estimate. The 15 percent margin held. Headroom at the largest row is
 17920 − 17394 = 526 B, about 2.9 percent. The next feature that adds more than that has to remove something or argue for
 a higher limit in an ADR-0009 note; the source comment says raising it again needs one.
 
