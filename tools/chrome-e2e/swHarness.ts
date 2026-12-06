@@ -104,7 +104,13 @@ const harness = {
         const got = await store.getShard(key, path);
         if (got.ok) shards[path] = b64(got.bytes);
       }
-      return { reply, shards, storeEntries: entries.length };
+      // Informational: which reference (CBXR) shards and coverage record the snapshot holds. Usages answer "unknown" without them.
+      const refs: Record<string, boolean> = {};
+      for (const path of Object.keys(input.files).filter((p) => p.endsWith(".ts"))) {
+        refs[`/r/${path}`] = (await store.getShard(key, `/r/${path}`)).ok;
+      }
+      refs["/c/refs"] = (await store.getShard(key, "/c/refs")).ok;
+      return { reply, shards, storeEntries: entries.length, refs };
     } finally {
       store.close();
     }
