@@ -52,7 +52,7 @@ Run [47598502976](https://github.com/Lightning-Dust-Mite/codebax-in-browser/acti
 | `other-commit-snapshot-never-navigates` | assertion | PASS: 0 navigations |
 | `every-worker-api-request-was-an-expected-fixture-get` | assertion | PASS: 8 requests, 0 unexpected |
 | `chunk-body-executed` | step | NOT_VERIFIED |
-| `soft-navigation-rearms-intent` | step | NOT_VERIFIED |
+| `soft-navigation-rearms-intent` | step | NOT_VERIFIED (as of run 47598502976; since superseded by the #274 fixture checks, run 47660337999) |
 | `live-github-dom-and-csp` | step | NOT_VERIFIED |
 
 The two negative controls matter as much as the positive one. Swapping the commit in the page's embedded data must end

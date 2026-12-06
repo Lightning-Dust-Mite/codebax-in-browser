@@ -80,7 +80,7 @@ The user-facing version of these limits is on the [Limitations](/docs/limitation
 
 - Live github.com. The embedded-data shape (`codeViewLayoutRoute`) is a dated observation of GitHub. If it changes, no
   hint is read and the extension refuses rather than guesses.
-- Soft navigation in a real page, a Mac, and real devices: NOT_VERIFIED.
+- Soft navigation on live github.com (the #274 fixture checks cover a test page only), a Mac, and real devices: NOT_VERIFIED.
 - Tracked Lows from the #243 review: the harness API allowance is not strictly count-1 and exact-path; a NOT_VERIFIED
   fixture step does not fail the run; file names with a literal percent sign are refused (fail closed); there is no
   boot-level negative control for click-then-route-change; one guard relies on the isolated world.
