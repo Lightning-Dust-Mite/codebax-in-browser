@@ -40,9 +40,9 @@ This block is the one place that names the exact build. If the build is replaced
 | Item | Value |
 |---|---|
 | Repository | `Lightning-Dust-Mite/codebax-in-browser` |
-| Code version | `main` at commit `4d86374` (the extension code is identical to the checked build below) |
-| Hosted CI run | `47645663607` |
-| Artifact name | `chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898` |
+| Code version | `main` at commit `063af8a` (the extension code is identical to the checked build below) |
+| Hosted CI run | `47647126048` |
+| Artifact name | `chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24` |
 | Zip file | `codebax-extension-chrome-mv3.zip` |
 | Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 | Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
@@ -62,9 +62,9 @@ unless its checksum matches a value the team gave you.
 
 ```bash
 mkdir codebax-preview && cd codebax-preview
-gh run download 47645663607 \
+gh run download 47647126048 \
   --repo Lightning-Dust-Mite/codebax-in-browser \
-  -n chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898 \
+  -n chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24 \
   -D .
 ls
 ```
@@ -73,20 +73,20 @@ You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-
 `report.json` and `network-log.json`) are the test run's records. You can ignore them.
 
 **Option B, browser.** Open
-[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47645663607), scroll to **Artifacts** and
-download `chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898`. The browser gives you **one zip that contains the files**,
+[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048), scroll to **Artifacts** and
+download `chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24`. The browser gives you **one zip that contains the files**,
 including the extension zip. Unzip the outer zip into a new empty folder first. The extension zip,
 `codebax-extension-chrome-mv3.zip`, stays zipped until step 3.
 
 ```bash
 # macOS or Linux: replace the file name with the one you downloaded
-unzip -d codebax-preview chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898.zip
+unzip -d codebax-preview chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip
 cd codebax-preview
 ```
 
 ```powershell
 # Windows (NOT_VERIFIED)
-Expand-Archive chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898.zip -DestinationPath codebax-preview
+Expand-Archive chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip -DestinationPath codebax-preview
 cd codebax-preview
 ```
 
@@ -194,7 +194,7 @@ Hold **Alt** (**Option** on a Mac) and click a name that is used in several plac
 where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
-[Find Usages](./user-guide/find-usages.md). Rows have been seen only in an automated test on a fixture, not on the live site, and the check attached to this download only confirms the panel opens. Jumping from a row has not been checked in a real browser (NOT_VERIFIED).
+[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, but only on a fixture (a fake GitHub page), not on the live site or on your own browser.
 
 On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
 window manager.
