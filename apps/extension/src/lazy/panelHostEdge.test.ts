@@ -192,7 +192,7 @@ describe("keyboard edge cases", () => {
     });
     const { panel, moreBtn, region, root, rowBtns } = setup({ onMore: more });
     panel.render(U("usages", 45, 0, rows(20)));
-    moreBtn()?.click();
+    userClick(moreBtn());
     expect([more.mock.calls.length, root.activeElement]).toEqual([1, region]);
     panel.render(U("usages", 45, 1, rows(20, 21)));
     expect(rowBtns()).toHaveLength(40);

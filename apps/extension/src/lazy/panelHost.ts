@@ -133,6 +133,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       live.replaceChildren(doc.createTextNode(v.announce));
     }
     region.replaceChildren();
+    pressed = null; // a press that began on a button this render just removed is not a press on the new ones
     rowButtons = [];
     rowData = [];
     region.append(el(doc, "div", v.banner, "banner"));
@@ -201,15 +202,15 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     const row = rowOf.get(b);
     const startedHere = pressed === b;
     pressed = null;
+    // A jump or a next page needs the user's own click: trusted, and either a keyboard activation (detail 0) or a click whose pointerdown
+    // started on this same button; a script's click, or a press on another button released here, does neither.
+    const own = e.isTrusted === true && (startedHere || (e as MouseEvent).detail === 0);
     if (row !== undefined) {
       setRoving(rowButtons.indexOf(b as HTMLButtonElement));
-      // A jump needs the user's own click: trusted, and either a keyboard activation (detail 0) or a click whose pointerdown started on
-      // this same row; a script's click, or a press on another row released here, never jumps.
-      if (e.isTrusted === true && (startedHere || (e as MouseEvent).detail === 0))
-        safely(() => opts.onJump(copy(row), e));
+      if (own) safely(() => opts.onJump(copy(row), e));
     } else if (pageOf.has(b)) {
       region.focus();
-      safely(() => opts.onMore(pageOf.get(b) as number));
+      if (own) safely(() => opts.onMore(pageOf.get(b) as number));
     }
   };
   const onPointerDown = (e: Event) => {
