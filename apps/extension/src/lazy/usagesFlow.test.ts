@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
 import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
+import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { encodeShard } from "../defShard";
 import { BACK_ACTION } from "./backChip";
 import { BOOTED, bootChunk } from "./boot";
@@ -9,6 +11,8 @@ import { STALE_CHIP_TEXT } from "./staleChip";
 
 // MOCK/UNIT ONLY (happy-dom): Alt-click -> panel -> row -> hard load, through the real boot, core handle, advanced controller, panel,
 // navigate guard and sink, with recording fakes of location, navigator and the extension channel. No real browser, layout or worker.
+
+captureShadowRoots(); // the panel's root is closed in production
 
 const A = "https://github.com/o/r/blob/main/a.py";
 const OTHER_SHA = "f".repeat(40);
@@ -81,10 +85,10 @@ const flush = async () => {
   await new Promise((r) => setTimeout(r, 0));
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-const shadows = () => [...document.body.children].map((c) => c.shadowRoot).filter((r): r is ShadowRoot => r !== null);
+const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
 const panel = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
 const rowButtons = () => [...(panel()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
-const chipHost = (text: string) => [...document.body.children].find((c) => c.shadowRoot?.textContent?.includes(text));
+const chipHost = (text: string) => [...document.body.children].find((c) => rootOf(c)?.textContent?.includes(text));
 
 const installed: [string, EventListenerOrEventListenerObject, boolean | undefined][] = [];
 beforeEach(() => {
@@ -269,8 +273,8 @@ describe("Find Usages through boot", () => {
     expect(w.assign).not.toHaveBeenCalled();
     expect(w.scrolled).toEqual(["3"]);
     const host = chipHost(BACK_ACTION);
-    expect(host?.shadowRoot?.textContent).toContain("Back to line 2");
-    const back = host?.shadowRoot?.querySelector("button") as HTMLButtonElement;
+    expect(rootOf(host)?.textContent).toContain("Back to line 2");
+    const back = rootOf(host)?.querySelector("button") as HTMLButtonElement;
     back.click(); // script click: ignored
     expect(w.scrolled).toEqual(["3"]);
     mouse(back, {});
@@ -303,7 +307,7 @@ describe("index offer from the Go to Definition notice", () => {
   const ctrl = (target: Element, trusted = true) => mouse(target, { ctrlKey: true }, trusted);
   const offerButton = () =>
     [...document.body.children]
-      .flatMap((c) => [...(c.shadowRoot?.querySelectorAll("button") ?? [])])
+      .flatMap((c) => [...(rootOf(c)?.querySelectorAll("button") ?? [])])
       .find((b) => b.textContent === "Index this version") as HTMLButtonElement | undefined;
   const indexView = () => shadows().find((r) => r.querySelector('[aria-label="Code indexing"]'));
 
@@ -357,7 +361,7 @@ describe("Navigate mode on a touch device", () => {
   };
   const toggleButton = () =>
     [...document.body.children]
-      .flatMap((c) => [...(c.shadowRoot?.querySelectorAll("button") ?? [])])
+      .flatMap((c) => [...(rootOf(c)?.querySelectorAll("button") ?? [])])
       .find((b) => b.textContent === "Navigate") as HTMLButtonElement | undefined;
   const usagesRequests = (w: ReturnType<typeof world>) =>
     w.send.mock.calls.filter((c) => c[0].kind === "usages").length;
