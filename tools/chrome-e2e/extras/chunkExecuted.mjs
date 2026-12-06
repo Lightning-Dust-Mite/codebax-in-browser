@@ -43,6 +43,10 @@ export async function run(env) {
     );
     names = listeners.map((l) => `${l.type}${l.useCapture ? "(capture)" : ""}`).sort();
   } catch (e) {
+    assertion("chunk-body-executed-in-isolated-world", false, {
+      reason: "listener introspection failed",
+      error: String(e?.message ?? e).slice(0, 160),
+    });
     step(
       "chunk-body-executed",
       "NOT_VERIFIED",
