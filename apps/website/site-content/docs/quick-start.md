@@ -8,7 +8,7 @@ This page takes you from nothing to your first Go to Definition click. Allow abo
 
 :::warning Developer Preview, controlled testing only
 This build is not released and is not in any store. The licence audit needed before wider distribution has not been run, so
-please do not pass the file on. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
+please do not pass the build file on. This documentation site is public and anyone may read it; only the preview **build** is for controlled testing. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
 fake GitHub page that automated tests use), not on the live github.com site, your own Chrome or a Mac. Read
 [Known limitations](./limitations.md) before you start.
 :::
