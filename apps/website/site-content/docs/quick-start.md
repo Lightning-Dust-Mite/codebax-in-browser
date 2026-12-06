@@ -102,7 +102,7 @@ shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256
 sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
-You should see `codebax-extension-chrome-mv3.zip: OK`. On Windows (NOT_VERIFIED), run
+You should see `codebax-extension-chrome-mv3.zip: OK`. That only compares the file with the `.sha256` file that came with it, so also run `shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with the checksum on this page. On Windows (NOT_VERIFIED), run
 `Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell, or `certutil -hashfile
 codebax-extension-chrome-mv3.zip SHA256`, and compare the result with the checksum above by eye.
 
