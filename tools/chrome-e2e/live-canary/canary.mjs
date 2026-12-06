@@ -122,9 +122,17 @@ export async function runCanary({
   out = null,
   writeFile = null,
   now = () => new Date().toISOString(),
+  onError = (m) => console.error(m),
 }) {
   const finish = (exitCode, report) => {
-    if (out && writeFile) writeFile(out, `${JSON.stringify(report, null, 2)}\n`);
+    // A report that cannot be written must not change the verdict: the exit code stays the verdict's (1 means drift, nothing else).
+    if (out && writeFile) {
+      try {
+        writeFile(out, `${JSON.stringify(report, null, 2)}\n`);
+      } catch (e) {
+        onError(`live-canary: could not write the report: ${String(e?.message ?? e).slice(0, 200)}`);
+      }
+    }
     return { exitCode, report };
   };
   const checked = validateCanaryUrl(url);
