@@ -2,6 +2,8 @@ import type tsType from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { locate } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
+import { usagesState } from "../../analyzer/refCoverage";
+import { decodeRefShard, usagesOf } from "../../refShard";
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../../snapshot";
 import { type AnalyzeRequest, analyze, answerDefinition, cacheVerdict } from "./analyzerHost";
 
@@ -167,5 +169,53 @@ describe("a complete indexer outcome that skipped files", () => {
     expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
     expect(putSnapshot).not.toHaveBeenCalled();
     expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
+  });
+});
+
+describe("refs of a complete verdict (ADR-0012 section 12)", () => {
+  const declCol = locate(SRC["a.ts"], 1, "foo");
+  const refsOfA = (v: ReturnType<typeof analyze>) => {
+    if (v.status !== "complete" || v.refs === undefined) throw new Error("no refs");
+    const bytes = v.refs.get("a.ts");
+    if (bytes === undefined) throw new Error("no CBXR for a.ts");
+    const d = decodeRefShard(bytes, "a.ts");
+    if (!d.ok) throw new Error("CBXR does not decode");
+    return d.shard;
+  };
+
+  it("derives a CBXR whose symbol at the declaration lists the usage, and a coverage record", () => {
+    const v = analyze(req());
+    const shard = refsOfA(v);
+    const hit = usagesOf(shard, 1, declCol);
+    expect(hit?.rows.length).toBe(4);
+    expect([shard.paths[hit?.rows[0] as number], hit?.rows[1], hit?.rows[2]]).toEqual(["a.ts", 2, fooCol]);
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(v.refCoverage).toMatchObject({ shardsPartial: 0, symbolsPartial: 0, abstained: 0, multi: 0 });
+    expect(v.refCoverage?.omitted).toBeUndefined();
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 1, partial: false } })).toBe("usages");
+  });
+
+  it("never lists a symbol with no usages as having rows, and proves it only when nothing abstained", () => {
+    const v = analyze(req({ files: snapshotOf({ "a.ts": "export function foo() {}\n" }) }));
+    const hit = usagesOf(refsOfA(v), 1, declCol);
+    expect(hit?.rows.length).toBe(0);
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("none");
+  });
+
+  it("counts an unresolved reference as abstained, so a symbol with no rows is unknown, never none", () => {
+    const v = analyze(
+      req({ files: snapshotOf({ "a.ts": 'import { nope } from "./missing";\nexport const x = 1;\nnope();\n' }) }),
+    );
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(v.refCoverage?.abstained).toBeGreaterThan(0);
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("unknown");
+  });
+
+  it("derives no refs for a partial verdict", () => {
+    const v = analyze(req({ inputComplete: false }));
+    expect(v.status).toBe("partial");
+    expect(v).not.toHaveProperty("refs");
+    expect(v).not.toHaveProperty("refCoverage");
   });
 });

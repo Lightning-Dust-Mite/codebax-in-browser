@@ -46,10 +46,11 @@ export function evaluateSize(
 export const LAZY_CHUNK_FILE = "lazy.js";
 export const CHUNK_BUDGET_GZ_BYTES = 50 * 1024;
 /**
- * Chunk-only budget, set from the measured CI build (CIB-29, run on PR #103: lazy.js = 1656 B gzip) with about 2.5x headroom, so
- * ordinary growth (the lookup transport, more DOM handling) fits and a stray dependency does not. Raising it needs an ADR-0009 note.
+ * Chunk-only budget for the single deferred lazy chunk (Option A, ADR-0009 "Decision (2026-12-06, CIB-77)", founder decision P4-1).
+ * Method: measured composed chunk 15369 B gzip (hosted CI, inert stubs) x 1.15, rounded up to a multiple of 256 B = 17920 B. The
+ * bootstrap (5 KiB) and the 50 KiB bootstrap + chunk bounds are unchanged. Raising it again needs an ADR-0009 note.
  */
-export const LAZY_CHUNK_BUDGET_GZ_BYTES = 4 * 1024;
+export const LAZY_CHUNK_BUDGET_GZ_BYTES = 17920;
 /** Mobile initial-JS target (ADR-0002/0009): the bytes delivered on page load, i.e. the bootstrap. Gated here because the 5 KiB bootstrap gate already implies it. */
 export const MOBILE_INITIAL_TARGET_GZ_BYTES = 30 * 1024;
 

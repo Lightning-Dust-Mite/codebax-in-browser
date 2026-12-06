@@ -24,6 +24,28 @@ describe("requestShard", () => {
     if (r.status === "indexed") expect(r.shard.paths).toEqual(["a.py", "b.py"]);
   });
 
+  it("an indexed result carries exactly the replied {sha, path}, frozen, and nothing else", async () => {
+    const r = await ask(
+      port(() => indexedReply(encodeShard(sampleShard()))),
+      HREF,
+    );
+    if (r.status !== "indexed") throw new Error("expected indexed");
+    expect(r.identity).toEqual({ sha: REPLY_SHA, path: "a.py" });
+    expect(Object.keys(r.identity)).toEqual(["sha", "path"]);
+    expect(Object.isFrozen(r.identity)).toBe(true);
+  });
+
+  it("a reply for another commit or another path has no identity because it is never accepted", async () => {
+    const bytes = encodeShard(sampleShard());
+    for (const reply of [indexedReply(bytes, "a.py", undefined, "f".repeat(40)), indexedReply(bytes, "b.py")])
+      expect(
+        await ask(
+          port(() => reply),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
+  });
+
   it("passes unindexed through", async () => {
     expect(
       await ask(

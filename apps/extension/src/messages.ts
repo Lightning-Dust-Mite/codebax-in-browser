@@ -76,6 +76,19 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 //                             current window; a client maps it to `unavailable` and does not retry per click
 //     "unavailable"           anything else (unresolvable ref, store unreadable, corrupt shard, unexpected failure)
 
+/** Longest repository path a reply may name (UTF-16 units), the same bound as navTarget's MAX_PATH. */
+const MAX_REPLY_PATH = 4096;
+
+/** A displayed-file path a reply may name: non-empty, bounded, and free of C0 control characters and DEL. */
+function isSafeReplyPath(path: string): boolean {
+  if (path === "" || path.length > MAX_REPLY_PATH) return false;
+  for (let i = 0; i < path.length; i++) {
+    const c = path.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
+  return true;
+}
+
 /** Largest shard the query will send (2 MiB). A bigger one is `too-large`: it is never truncated. */
 export const MAX_SHARD_BYTES = 2 * 1024 * 1024;
 
@@ -149,7 +162,7 @@ export function parseShardReply(x: unknown): ShardReply | null {
     typeof o.sha === "string" &&
     SHA40.test(o.sha) &&
     typeof o.path === "string" &&
-    o.path !== "" &&
+    isSafeReplyPath(o.path) &&
     typeof o.size === "number" &&
     Number.isSafeInteger(o.size) &&
     o.size >= 0 &&

@@ -23,6 +23,13 @@ function setupPage() {
   return { input, selection: selection?.toString() ?? "", scrollY: window.scrollY };
 }
 
+/** A click the browser produced for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(target: Element): void {
+  const e = new MouseEvent("click", { bubbles: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  target.dispatchEvent(e);
+}
+
 const button = (host: Element) => host.shadowRoot?.querySelector("button") as HTMLButtonElement;
 
 describe("stale chip", () => {
@@ -63,9 +70,9 @@ describe("stale chip", () => {
     text.click();
     chip.host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onRefresh).not.toHaveBeenCalled();
-    b.click();
+    userClick(b);
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    b.click();
+    userClick(b);
     expect(onRefresh).toHaveBeenCalledTimes(2);
     chip.destroy();
   });
@@ -78,8 +85,23 @@ describe("stale chip", () => {
     chip.destroy();
     expect(document.body.contains(chip.host)).toBe(false);
     expect(document.body.children).toHaveLength(0);
-    b.click();
+    userClick(b);
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("[mock port] a script's click is ignored: the button's click method and a dispatched click have isTrusted false", () => {
+    const onRefresh = vi.fn();
+    const chip = createStaleChip({ parent: document.body, onRefresh });
+    const b = button(chip.host);
+    b.click();
+    b.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const forged = new MouseEvent("click", { bubbles: true });
+    Object.defineProperty(forged, "isTrusted", { value: "true" }); // not the boolean true
+    b.dispatchEvent(forged);
+    expect(onRefresh).not.toHaveBeenCalled();
+    userClick(b);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    chip.destroy();
   });
 
   it("[mock port] installs no timer and no observer", () => {
