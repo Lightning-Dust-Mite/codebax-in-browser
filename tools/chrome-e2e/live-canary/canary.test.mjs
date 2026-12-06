@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { GITHUB_CSP } from "../ghLib.mjs";
 import {
   EXIT,
+  FETCH_TIMEOUT_MS,
   judgeCsp,
   judgeLive,
   judgePage,
@@ -85,6 +86,8 @@ test("validateCanaryUrl: only https://github.com/<owner>/<repo>/blob/... is allo
     "https://github.com\\@evil.example/o/r/blob/m/f",
     "https://github.com/o/r/blob/m/f\n",
     "https://github.com/o/r/blob/m/f?x=1",
+    "https://github.com/o/r/blob/m/f?",
+    "https://github.com/o/r/blob/m/f#",
     "https://github.com/o/r/blob/m/f#L1",
     "https://api.github.com/o/r/blob/m/f",
     "javascript:alert(1)",
@@ -263,4 +266,22 @@ test("L4: no write without an out path (spy), a report is written for DRIFT and 
   assert.equal(badCsp.exitCode, EXIT.DRIFT);
   assert.equal(badCsp.report.page.ok, true);
   assert.equal(badCsp.report.csp.ok, false);
+});
+
+test("TOO_LARGE boundary: exactly MAX_BODY_CHARS passes the size gate, one more is exit 5; the default timeout is 15000 ms", async () => {
+  const exact = await runCanary({
+    url: URL_OK,
+    fetchImpl: async () => resp(200, { html: "x".repeat(MAX_BODY_CHARS) }),
+    now: () => "T",
+  });
+  assert.notEqual(exact.exitCode, EXIT.TOO_LARGE); // passes the gate (and is then judged: no embedded data => drift)
+  assert.equal(exact.exitCode, EXIT.DRIFT);
+  const over = await runCanary({
+    url: URL_OK,
+    fetchImpl: async () => resp(200, { html: "x".repeat(MAX_BODY_CHARS + 1) }),
+    now: () => "T",
+  });
+  assert.equal(over.exitCode, EXIT.TOO_LARGE);
+  assert.equal(over.report.bodyChars, MAX_BODY_CHARS + 1);
+  assert.equal(FETCH_TIMEOUT_MS, 15000);
 });
