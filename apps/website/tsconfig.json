@@ -1,7 +1,8 @@
 {
   "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    "baseUrl": ".",
+    "baseUrl": null,
+    "paths": { "@site/*": ["./*"] },
     "strict": true
   },
   "include": ["docusaurus.config.ts", "sidebars.ts", "src"],
