@@ -39,6 +39,12 @@ gh run download <run-id> --repo Lightning-Dust-Mite/codebax-in-browser -n chrome
 cd <that dir> && sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
+`chrome-e2e` does not run on a push to `main`: after a merge there is no run named for the merge commit. Use the artifact of the last pull request run whose
+head tree is identical to `main` (`git diff <head sha> origin/main` prints nothing; a merge of a pull request whose head already contained `main` has the
+same tree as that head), or start a run with `workflow_dispatch`. Example, verified for `main` at 96e53fe (the merge of #244): run 47597287675, artifact
+`chrome-e2e-6ce17b8d82a8a6533c5f811fd3de60f19e60064b`, zip sha256 `f54d4f414cb636c19b77b1d2949042e4d80cb670fbe69ea756c641cdcff61623`, `lazy.js` 17311 B gzip;
+it holds Go to Definition, Alt-click usages, the index offer and the touch Navigate toggle. It expires after 7 days.
+
 Verify the sha256 before loading, and compare it with `extensionZipSha256` in `provenance.json`. A matching sha256 shows the file is the one that run
 packaged. It is not a signature, and the zip is not reproducible-build evidence (NOT_VERIFIED). Treat a downloaded archive as untrusted data: extract it
 into its own new, empty directory.
