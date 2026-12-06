@@ -47,5 +47,9 @@ describe("TypeScript refs from analysis to the published shard map", () => {
     expect(verdict.status).toBe("partial");
     expect(verdict).not.toHaveProperty("refs");
     expect(verdict).not.toHaveProperty("refCoverage");
+    if (verdict.status !== "partial") throw new Error("not partial");
+    // Even when a partial verdict is handed to the publisher it stores no reference data (the cache refuses it earlier, this pins the shape).
+    const names = [...buildSnapshotShards({ shards: verdict.shards }).shards.keys()];
+    expect(names.filter((n) => n.startsWith("/r/") || n.startsWith("/c/"))).toEqual([]);
   });
 });
