@@ -7,8 +7,11 @@
 // A verdict on the wire carries no snapshot identity (same as analyzerHost): the service worker pairs it with the key it asked for.
 
 import { MAX_PATH_BYTES } from "../defShard";
+import { isSafePath } from "../pathSafety";
 import { isWellFormedKey, type SnapshotKey } from "../snapshot";
 import { REF_OMITTED, type RefCoverage, type RefsOmitted } from "./refCoverage";
+
+export { isSafePath };
 
 export const CHANNEL = "codebax-analyzer";
 export const PROTOCOL_VERSION = 1;
@@ -96,23 +99,6 @@ function plainObject(x: unknown, keys: readonly string[]): Record<string, unknow
 const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
 const isCount = (x: unknown): x is number =>
   Number.isSafeInteger(x) && !Object.is(x, -0) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
-const utf8 = new TextEncoder();
-// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-// Mirrors FORMAT_CHARS and DRIVE_LETTER in snapshot/extract.ts (pinned by a test), plus bidi embedding/isolate controls.
-const FORMAT_CHARS = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
-const DRIVE_LETTER = /^[A-Za-z]:/;
-
-/** The extractor's path rules: repo-relative, NFC, well-formed, within the byte cap, no traversal, backslash or control chars. */
-export function isSafePath(x: unknown): x is string {
-  if (typeof x !== "string" || x.length === 0 || x.length > LIMITS.maxPath) return false;
-  if (utf8.encode(x).length > LIMITS.maxPath) return false;
-  if (x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
-  if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x) || FORMAT_CHARS.test(x) || DRIVE_LETTER.test(x))
-    return false;
-  return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
-
 function parseEntries(x: unknown, budget: number = LIMITS.maxTotalBytes, maxEntry = budget): FileEntry[] | null {
   if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
   const seen = new Set<string>();
