@@ -415,6 +415,19 @@ describe("advanced controller: Find Usages", () => {
     }
   });
 
+  it("a script's click on Start or Cancel in the indexing view sends nothing and arms nothing", async () => {
+    const t = setup();
+    t.controller?.offerIndex();
+    indexButton("Start indexing")?.click();
+    indexButton("Start indexing")?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await flush();
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    userClick(indexButton("Start indexing"));
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index"]);
+  });
+
   it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
     const t = setup();
     t.controller?.offerIndex();
@@ -453,7 +466,7 @@ describe("advanced controller: indexing", () => {
   }
   async function running(net: Net = {}) {
     const t = await offered(net);
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     return t;
   }
@@ -462,7 +475,7 @@ describe("advanced controller: indexing", () => {
     const t = await offered();
     expect(t.sent).toEqual([]);
     expect(t.scheduler.armed()).toHaveLength(0);
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(t.sent).toEqual([{ kind: "index", href: HREF, observed: SHA }]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]); // armed only while a job is shown
@@ -511,7 +524,7 @@ describe("advanced controller: indexing", () => {
 
   it("Cancel acks within the expectation: the job is cancelled and no timer remains", async () => {
     const t = await running({ indexCancel: () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" }) });
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index", "indexCancel"]);
     expect(indexText()).toContain("cancelled");
@@ -520,7 +533,7 @@ describe("advanced controller: indexing", () => {
 
   it("negative control: no cancel ack within 250 ms is reported, and the 8 s bound then gives up and releases", async () => {
     const t = await running({ indexCancel: () => new Promise(() => {}) });
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
     t.scheduler.fire(ACK_MS);
@@ -535,7 +548,7 @@ describe("advanced controller: indexing", () => {
 
   it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
     const t = await offered({ index: () => new Promise(() => {}) });
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
     t.scheduler.fire(BOUND_MS);
@@ -583,7 +596,7 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     return t;
   }
@@ -594,7 +607,7 @@ describe("advanced controller: stage interleavings", () => {
     t.scheduler.fire(POLL_MS);
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
     poll.resolve(job({ phase: "indexing", unit: "files", done: 1, total: 4 }));
@@ -615,7 +628,7 @@ describe("advanced controller: stage interleavings", () => {
     const t = await running({ indexStatus: () => poll.promise, indexCancel: () => cancelReply.promise });
     t.scheduler.fire(POLL_MS);
     await flush();
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     poll.resolve(job({ phase: "complete", unit: "none" }));
     await flush();
@@ -630,7 +643,7 @@ describe("advanced controller: stage interleavings", () => {
     const t = await running({ indexStatus: () => poll.promise });
     t.scheduler.fire(POLL_MS);
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index", "indexStatus"]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
@@ -645,8 +658,8 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index"]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
@@ -661,9 +674,9 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
     gate.resolve(started);
@@ -683,7 +696,7 @@ describe("advanced controller: stage interleavings", () => {
         throw new Error("core gone");
       },
     });
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(indexText()).toContain("isn't available");
     expect(t.scheduler.armed()).toHaveLength(0);
