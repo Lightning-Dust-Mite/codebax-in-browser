@@ -2,7 +2,7 @@
 // offset, from `caretPositionFromPoint` in a real browser), so this stays testable without layout. Anything that does not match
 // the expected structure is a typed `unsupported-dom` result: no throw, no guess.
 
-import { COMMENT_CLASS, LINE_TEXT_ATTR, lineNumberOf, SEL } from "../githubDom";
+import { COMMENT_CLASS, LINE_TEXT_ATTR, lineNumberOf, mainRegion, SEL } from "../githubDom";
 
 export type UnsupportedReason =
   | "no-code-view" // page has no react code view markers at all
@@ -62,13 +62,15 @@ function inComment(from: Element, line: Element): boolean {
 }
 
 export function hitTestCaret(root: ParentNode, caret: Caret): TokenHit {
-  if (root.querySelector(SEL.cursorArea) === null || root.querySelector(SEL.region) === null)
-    return unsupported("no-code-view");
+  const region = mainRegion(root); // null when there is none OR more than one: ambiguous, fail closed
+  if (root.querySelector(SEL.cursorArea) === null || region === null) return unsupported("no-code-view");
   const el = elementOf(caret.node);
   if (el === null) return { kind: "no-token" };
-  if (el.closest(SEL.region) === null) return { kind: "no-token" }; // outside the code lines: ordinary page
+  if (!region.contains(el)) return { kind: "no-token" }; // outside the code lines: ordinary page
   const line = el.closest(SEL.row);
   if (line === null) return unsupported("no-line");
+  // Hydrated rows carry no data-code-text to cross-check, so refuse a row whose text may differ from what is displayed.
+  if (line.querySelector('[hidden], [aria-hidden="true"]') !== null) return unsupported("text-mismatch");
   const lineNo = lineNumberOf(line);
   if (lineNo === null) return unsupported("bad-line-number");
   const text = line.textContent ?? "";

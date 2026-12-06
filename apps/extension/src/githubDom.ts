@@ -39,6 +39,16 @@ export function lineNumberOf(row: Element): number | null {
   return fromAttr ?? fromId;
 }
 
+/**
+ * THE code region of the displayed file: the one and only `.react-code-lines` in the document. A second region (a side panel, a
+ * reference snippet of ANOTHER file) makes the page ambiguous, so the answer is null and every caller treats the page as having no
+ * usable code view: a line number must never be resolved against a region that may show a different file.
+ */
+export function mainRegion(root: ParentNode): Element | null {
+  const all = root.querySelectorAll(SEL.region);
+  return all.length === 1 ? (all[0] ?? null) : null;
+}
+
 type MaybeElement = { closest?: unknown };
 
 /**
