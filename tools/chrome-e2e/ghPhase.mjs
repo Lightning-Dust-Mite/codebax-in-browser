@@ -40,6 +40,7 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { makeShooter } from "./shots.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
@@ -106,6 +107,7 @@ export async function runGithubPhase(ctx) {
     shas: [IDENTITY.sha, OTHER_SHA],
   };
   const apiLog = [];
+  const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
@@ -142,7 +144,9 @@ export async function runGithubPhase(ctx) {
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
         const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
-        const doc = kind === "page" ? page : kind === "page-other-commit" ? pageB : null;
+        // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
+        const doc =
+          kind === "page" ? page : kind === "page-other-commit" ? pageB : url === targetPage.url ? targetPage : null;
         handled.push({
           t: now(),
           url,
@@ -314,6 +318,10 @@ export async function runGithubPhase(ctx) {
     ).catch(() => null);
     if (armed === null) await sleep(2000); // listener introspection unavailable: a plain settle, reported as such
     evidence.informational.bootstrapListeners = armed ?? "UNOBSERVED (settled 2 s instead)";
+    // Real screenshots for the Developer Preview docs (shots.mjs): captures of the fixture page, at three viewports, never edited.
+    const shooter = makeShooter({ cdp, pageSession, outDir: ctx.outDir, sleep });
+    const shoot = (step, opts) => shooter.shoot(step, opts);
+    await shoot("blob-idle");
 
     const globalsOf = (contextId) =>
       evalPage("Object.getOwnPropertyNames(globalThis)", contextId === undefined ? {} : { contextId }).catch(() => []);
@@ -540,6 +548,14 @@ export async function runGithubPhase(ctx) {
         8_000,
       ).catch(() => null);
       evidence.informational.altClickUi = ui;
+      if (ui?.usages) {
+        await waitFor(
+          "usages rows rendered",
+          async () => ((await domPanel()).rowIds.length > 0 ? true : null),
+          8_000,
+        ).catch(() => null);
+        await shoot("usages-panel");
+      }
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
@@ -573,6 +589,8 @@ export async function runGithubPhase(ctx) {
           clicks,
           uiState,
           domPanel,
+          shoot,
+          shooter,
           tokenPoint,
           defMod,
           line: INTENT_LINE,
@@ -599,6 +617,7 @@ export async function runGithubPhase(ctx) {
       await sleep(2500);
       const n1Nav = judgeClickNavigation(handled, IDENTITY, n1At, []);
       const n1Ui = await uiState();
+      if (n1Ui?.stale) await shoot("stale-chip");
       const n1Api = apiLog.length - apiBeforeN1;
       await evalPage(`${EMBEDDED}.textContent = ${JSON.stringify(originalEmbedded)}`);
       assertion("wrong-sha-hint-never-navigates", n1Nav.exact.length === 0 && n1Nav.wrong.length === 0, {
@@ -612,9 +631,18 @@ export async function runGithubPhase(ctx) {
       );
 
       // Definition click: claimed in the code lines; the document navigations after it are judged. This may navigate the page.
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: tokenPoint.x, y: tokenPoint.y, modifiers: defMod },
+        pageSession,
+        20_000,
+      );
+      await sleep(400);
+      await shoot("definition-hover"); // the pointer rests on the token with the definition modifier held, before the click
       const clickAt = now();
       await press(tokenPoint, defMod);
       await sleep(4000); // observation window: a navigation request, if any, lands here
+      await shoot("definition-after"); // whatever the click really loaded: the target document, as the browser rendered it
       // The first modified click is the negative control outside the code lines; the definition click is the LAST one.
       const defClicks = (await clicks().catch(() => [])).filter(
         (c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt,
@@ -675,6 +703,7 @@ export async function runGithubPhase(ctx) {
         const uiTextB = await evalPage(
           `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
         ).catch(() => "");
+        if (/not indexed/i.test(uiTextB)) await shoot("not-indexed-offer");
         assertion(
           "other-commit-snapshot-never-navigates",
           tokenPointB !== null && navB.exact.length === 0 && navB.wrong.length === 0,
@@ -690,6 +719,36 @@ export async function runGithubPhase(ctx) {
         );
       }
     }
+
+    // Late extras (extras-late/*.mjs): run after the negative controls, when the page may be any fixture document. They load pages themselves.
+    evidence.informational.lateExtras = await runPhaseExtras(
+      {
+        cdp,
+        sleep,
+        now,
+        assertion,
+        step,
+        evidence,
+        evalPage,
+        waitFor,
+        pageSession,
+        press,
+        domPanel,
+        uiState,
+        shoot,
+        shooter,
+        defMod,
+        line: INTENT_LINE,
+        tokenCol,
+        fixtureFile: FIXTURE_FILE,
+        identity: IDENTITY,
+        pageUrl: page.url,
+        extensionId: ctx.extensionId,
+      },
+      new URL("./extras-late/", import.meta.url),
+    );
+    shooter.writeManifest();
+    evidence.informational.previewScreenshots = { images: shooter.entries.length, failures: shooter.failures };
 
     // 6c. The shard request reaches the service worker: its GitHub API lookup for the FIXTURE repository is observed (it fails at the
     // resolver: nothing leaves the machine). Seen only after the chunk was delivered and a trusted click or intent primed the route.
