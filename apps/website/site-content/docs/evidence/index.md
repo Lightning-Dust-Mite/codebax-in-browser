@@ -16,6 +16,8 @@ measured is NOT_VERIFIED or NOT_RUN. Nothing here claims a release or IDE-grade 
 | NOT_VERIFIED | No evidence exists, or the evidence does not cover the claim. |
 | DEFERRED, WAIVED, BLOCKED | Recorded with a reason on the ticket. |
 
+Looking for how to use the extension? See the [Quick Start](../quick-start.md) and the [User Guide](../user-guide/index.md).
+
 ## Pages in this section
 
 - [Claims and evidence](./claims.md): each claim, the evidence for it, how to reproduce it and its status.

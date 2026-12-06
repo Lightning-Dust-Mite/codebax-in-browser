@@ -6,6 +6,8 @@ sidebar_position: 4
 This page lists what the project does not know yet. It exists so that a missing result is visible instead of implied.
 Each item is NOT_VERIFIED (no evidence) or NOT_RUN (nothing was executed). None of them is a failure; none is a pass.
 
+For what these gaps mean for a user, see [Limitations](../limitations.md) and [Security and Privacy](../security-and-privacy.md).
+
 ## Product behaviour
 
 | Item | Status | Why |
