@@ -40,6 +40,7 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
@@ -551,6 +552,29 @@ export async function runGithubPhase(ctx) {
           pageView,
         },
       );
+      // CIB-31 producer wiring: the stored snapshot now holds CBXR and coverage, so the worker's answer for a symbol of the fixture must
+      // carry rows (state usages or partial, never unknown or none with no rows). The panel is for the DISPLAYED commit only: the worker
+      // refuses another sha (negative control N1 below), so rows of another commit never appear.
+      // The panel mounts in "loading" first: wait for the worker's answer to replace it.
+      const settled = await waitFor(
+        "the usages panel leaves the loading state",
+        async () => {
+          const s = await uiState();
+          return s?.usages === true && s.panelState !== "loading" ? s : null;
+        },
+        15_000,
+      ).catch(() => null);
+      evidence.informational.settledPanel = settled;
+      assertion(
+        "usages-panel-shows-rows-for-displayed-commit",
+        settled !== null &&
+          (settled.panelState === "usages" || settled.panelState === "partial") &&
+          settled.panelRows >= 1,
+        {
+          panelState: settled?.panelState ?? ui?.panelState ?? null,
+          panelRows: settled?.panelRows ?? ui?.panelRows ?? null,
+        },
+      );
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
@@ -698,6 +722,65 @@ export async function runGithubPhase(ctx) {
           /not indexed/i.test(uiTextB) ? "PASS" : "NOT_VERIFIED",
           `worker API requests for that page: ${apiLog.length - apiBeforeB}; page text: ${JSON.stringify(uiTextB).slice(0, 160)}`,
         );
+      }
+
+      // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
+      await cdp.send("Page.navigate", { url: page.url }, pageSession);
+      const aReady = await waitFor(
+        "the fixture document again",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(page.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!aReady) assertion(ROW_ASSERTION, false, { reason: "the fixture page did not reload for the row click" });
+      else {
+        const openPanel = async () => {
+          await mouse("mouseMoved", header.x, header.y, 1);
+          await sleep(300);
+          const rect = await evalPage(
+            `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          );
+          const centre = centreOf(rect);
+          await mouse("mouseMoved", centre.x, centre.y, 1);
+          await sleep(3000);
+          const pt = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+          if (pt === null) return null;
+          await press(pt, MOD.alt);
+          return waitFor(
+            "the usages panel with rows",
+            async () => {
+              const s = await uiState();
+              return s?.usages === true && s.panelState !== "loading" && s.panelRows >= 1 ? s : null;
+            },
+            15_000,
+          ).catch(() => null);
+        };
+        await runRowClick({
+          cdp,
+          pageSession,
+          sleep,
+          now,
+          waitFor,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          press,
+          uiState,
+          handled,
+          identity: IDENTITY,
+          currentPath: FIXTURE_FILE,
+          openPanel,
+        });
       }
     }
 

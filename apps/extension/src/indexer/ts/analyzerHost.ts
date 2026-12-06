@@ -57,7 +57,11 @@ export type AnalyzeVerdict =
 
 const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
 
-/** The CBXR set and coverage of a complete shard set, or nothing when a shard does not decode (fail closed: the reader says unknown). */
+/**
+ * The CBXR set and coverage of a complete shard set, or nothing when a shard does not decode (fail closed: the reader says unknown).
+ * Not cancellable on purpose: it runs once, after the indexer finished, and is bounded by the CBXS it reads plus the CBXR caps
+ * (`DEFAULT_REF_CAPS`) and the wire limits `refsOf` enforces; the cancel token covers the (much larger) indexing phase.
+ */
 function derivedRefs(
   shards: ReadonlyMap<string, Uint8Array>,
   multi: number,
