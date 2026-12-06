@@ -58,10 +58,12 @@ The zip's SHA-256 checksum (a fingerprint of the file):
 cad657d87d34414b6ef3a03b3c0a9a5a91c0a45065137e115a73ca8d8059f340
 ```
 
-If the artifact has expired, ask the project team for a newer one through [feedback](./feedback.md). Do not use any other file
+If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
 unless its checksum matches a value the team gave you.
 
 ## Step 1. Download the build
+
+This download expires on 2026-12-13. After that, open a [feedback](./feedback.md) issue titled "New preview build please".
 
 **Option A, command line.** These lines create a new empty folder and download into it. `gh` unpacks the download for you.
 
