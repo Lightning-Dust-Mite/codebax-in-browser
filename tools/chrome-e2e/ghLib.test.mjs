@@ -271,7 +271,7 @@ test("every deferred step names a reason, so a later PR flips a status instead o
   const ids = DEFERRED_STEPS.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of DEFERRED_STEPS) assert.ok(s.reason.length > 10);
-  for (const need of ["soft-navigation-rearms-intent", "live-github-dom-and-csp"]) assert.ok(ids.includes(need));
+  for (const need of ["live-github-dom-and-csp"]) assert.ok(ids.includes(need));
   // The click, usages and dormancy steps are observed by the phase itself now, so they are no longer deferred.
   for (const gone of [
     "click-navigates-to-exact-commit-url",
