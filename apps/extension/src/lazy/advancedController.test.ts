@@ -154,6 +154,13 @@ const indexButton = (label: string) =>
 const indexText = () => indexRoot()?.textContent ?? "";
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
 
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
+}
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -310,11 +317,12 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     const sentBefore = t.sent.length;
-    rowButtons()[1]?.click();
+    userClick(rowButtons()[1]);
     expect(t.handle.navigate).toHaveBeenCalledTimes(1);
     expect(t.handle.navigate).toHaveBeenCalledWith({
       binding: { sha: SHA, path: PATH },
       target: { path: "src/u.ts", line: 2 },
+      event: expect.any(Event), // the very event the panel received: the core compares it with the activation it captured
     });
     expect(t.sent).toHaveLength(sentBefore); // the jump sent nothing of its own
     expect(t.handle.showStale).not.toHaveBeenCalled();
@@ -325,9 +333,98 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     t.state.hint = { sha: OTHER, path: PATH };
-    rowButtons()[0]?.click();
+    userClick(rowButtons()[0]);
     expect(t.handle.navigate).not.toHaveBeenCalled();
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("inScope: a click the host does not scope in is not prevented and starts no lookup; a throwing check claims nothing", async () => {
+    const t = setup();
+    const throwing = (): boolean => {
+      throw new Error("x");
+    };
+    for (const inScope of [() => false, throwing]) {
+      const listeners: ((e: unknown) => void)[] = [];
+      const root = {
+        body: document.body,
+        documentElement: document.documentElement,
+        addEventListener: (_: string, f: (e: unknown) => void) => listeners.push(f),
+        removeEventListener: () => undefined,
+      } as unknown as Document;
+      const c = createAdvancedController({
+        handle: t.handle,
+        root,
+        scheduler: t.scheduler,
+        getHref: () => HREF,
+        locate: t.locate,
+        inScope,
+      });
+      const ev = {
+        isTrusted: true,
+        button: 0,
+        altKey: true,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        defaultPrevented: false,
+        clientX: 1,
+        clientY: 1,
+        target: {},
+        preventDefault: vi.fn(),
+      };
+      for (const l of listeners) l(ev);
+      await flush();
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+      c?.destroy();
+    }
+    expect(t.locate).not.toHaveBeenCalled();
+  });
+
+  it("openUsagesAt opens the usages lookup at a point without any gesture, ignores a bad point and a busy controller, and closePanel closes it", async () => {
+    const t = setup();
+    t.controller?.openUsagesAt(Number.NaN, 4);
+    t.controller?.openUsagesAt(3, Number.POSITIVE_INFINITY);
+    await flush();
+    expect(t.locate).not.toHaveBeenCalled();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledWith(3, 4);
+    expect(usagesRoot()).toBeDefined();
+    t.controller?.closePanel();
+    expect(usagesRoot()).toBeUndefined();
+    t.controller?.destroy();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lookup that settles after the route changed shows, offers and mounts nothing", async () => {
+    for (const outcome of [ANSWER, { kind: "unindexed" } as ChunkOutcome]) {
+      const t = setup();
+      const late = defer<ChunkOutcome>();
+      t.locate.mockImplementationOnce(() => late.promise);
+      t.gesture();
+      await flush();
+      t.state.route = { ...ROUTE, key: `${SHA}/other.ts` }; // soft navigation: the hint is unchanged, the route is not
+      late.resolve(outcome);
+      await flush();
+      expect(usagesRoot()).toBeUndefined();
+      expect(indexRoot()).toBeUndefined();
+      expect(kinds(t.sent)).toEqual([]);
+      t.controller?.destroy();
+    }
+  });
+
+  it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
+    const t = setup();
+    t.controller?.offerIndex();
+    t.controller?.offerIndex();
+    expect(shadows().filter((r) => r.querySelector('[aria-label="Code indexing"]'))).toHaveLength(1);
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    t.controller?.destroy();
+    t.controller?.offerIndex(); // after destroy: nothing more
+    expect(document.body.children).toHaveLength(0);
   });
 
   it("negative control: a handle of another version makes the controller a no-op", () => {

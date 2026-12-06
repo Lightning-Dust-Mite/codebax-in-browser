@@ -14,7 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { FILES, IDENTITY } from "./fixture.mjs";
+import { FILES, IDENTITY, locate } from "./fixture.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -22,13 +22,18 @@ import {
   centreOf,
   classifyGithubRequest,
   DEFERRED_STEPS,
+  definitionModifier,
   EXPECTED_PAGE_CSP,
   evaluateDelivery,
   evaluateDormancy,
   isLazyUrl,
+  judgeClickNavigation,
   judgeCsp,
   lazyNetworkRequests,
+  MOD,
   pickIsolatedContext,
+  tokenPointExpression,
+  UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
 
@@ -93,7 +98,13 @@ export async function runGithubPhase(ctx) {
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
         const kind = classifyGithubRequest(url, page.url);
-        handled.push({ t: now(), url, kind, networkId: params.networkId ?? null });
+        handled.push({
+          t: now(),
+          url,
+          kind,
+          resourceType: params.resourceType ?? null,
+          networkId: params.networkId ?? null,
+        });
         handledIds.add(params.requestId);
         if (params.networkId) handledIds.add(params.networkId);
         const answer =
@@ -357,7 +368,7 @@ export async function runGithubPhase(ctx) {
     evidence.informational.publishedByChunk = {
       isolatedWorldGlobalsAdded: addedNames(isolatedGlobalsBefore, isolatedGlobalsAfter),
       mainWorldGlobalsAdded: addedNames(mainGlobalsBefore, mainGlobalsAfter),
-      note: "nothing is published today: entrypoints/lazy.ts discards bootChunk()'s result (the controllers are unwired). A later PR asserts the handle handshake here.",
+      note: "nothing may be published: the core handle is a closure inside the chunk (single chunk, Option A). Recomputed after the click steps below.",
     };
     evidence.informational.exceptionsInIsolatedWorld = exceptions.filter(
       (e) => isolated !== null && e.executionContextId === isolated.id,
@@ -367,6 +378,143 @@ export async function runGithubPhase(ctx) {
       "NOT_VERIFIED",
       "lazy.js parsing is observed; its evaluation has no observable effect on the page today",
     );
+
+    // 6b. The click path of CIB-27 (needs the wired chunk). Order matters: the claims first, the Alt-click next, and the Ctrl-click that may
+    // navigate the page LAST (the harness answers the permalink with a 404 document, and the page is gone afterwards).
+    const platform = await evalPage("navigator.platform").catch(() => "");
+    const defMod = definitionModifier(platform);
+    const press = async (point, modifiers) => {
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: point.x, y: point.y, modifiers },
+        pageSession,
+        20_000,
+      );
+      for (const type of ["mousePressed", "mouseReleased"])
+        await cdp.send(
+          "Input.dispatchMouseEvent",
+          {
+            type,
+            x: point.x,
+            y: point.y,
+            button: "left",
+            buttons: type === "mousePressed" ? 1 : 0,
+            clickCount: 1,
+            modifiers,
+          },
+          pageSession,
+          20_000,
+        );
+    };
+    const clicks = async () => (await evalPage("window.__cibClicks.slice()")) ?? [];
+    const uiState = () => evalPage(UI_STATE_EXPRESSION).catch(() => null);
+    const outsidePoint = { x: 4, y: 4 }; // the page margin: not inside the code lines and not a link
+    const tokenCol = locate(FIXTURE_FILE, INTENT_LINE, "add");
+    const tokenPoint = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+    evidence.informational.clickPath = {
+      platform,
+      definitionModifier: defMod,
+      line: INTENT_LINE,
+      tokenCol,
+      tokenPoint,
+    };
+    if (tokenPoint === null) {
+      for (const id of [
+        "ctrl-click-in-code-lines-claimed",
+        "click-outside-code-lines-left-to-the-page",
+        "advanced-code-dormant-before-alt-click",
+        "alt-click-claimed-in-code-lines",
+        "alt-click-opens-usages",
+        "no-handle-published-on-the-page",
+        "click-never-navigates-to-wrong-commit",
+        "click-navigates-to-exact-commit-url",
+      ])
+        step(id, "NOT_VERIFIED", "the token point could not be measured in the fixture page");
+    } else {
+      await evalPage(
+        `window.__cibClicks = []; window.addEventListener("click", (e) => window.__cibClicks.push({ alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, trusted: e.isTrusted, prevented: e.defaultPrevented }));`,
+      );
+      // Negative control first: a modified click outside the code lines is the page's own.
+      await press(outsidePoint, defMod);
+      await sleep(600);
+      const outside = (await clicks()).at(-1) ?? null;
+      assertion(
+        "click-outside-code-lines-left-to-the-page",
+        outside !== null && outside.trusted === true && outside.prevented === false,
+        { outside },
+      );
+
+      const uiBefore = await uiState();
+      assertion(
+        "advanced-code-dormant-before-alt-click",
+        uiBefore !== null && !uiBefore.usages && !uiBefore.indexing && !uiBefore.stale && !uiBefore.back,
+        { uiBefore },
+      );
+
+      // Alt-click: the gesture is claimed, and the worker's answer decides what appears.
+      await press(tokenPoint, MOD.alt);
+      const altEntry = await waitFor(
+        "the Alt-click reaches the page",
+        async () => (await clicks()).find((c) => c.alt && !c.ctrl && !c.meta) ?? null,
+        8_000,
+      ).catch(() => null);
+      assertion(
+        "alt-click-claimed-in-code-lines",
+        altEntry !== null && altEntry.trusted === true && altEntry.prevented === true,
+        {
+          altEntry,
+        },
+      );
+      const ui = await waitFor(
+        "a usages, indexing or stale view",
+        async () => {
+          const s = await uiState();
+          return s !== null && (s.usages || s.indexing || s.stale) ? s : null;
+        },
+        8_000,
+      ).catch(() => null);
+      evidence.informational.altClickUi = ui;
+      step(
+        "alt-click-opens-usages",
+        ui?.usages ? "PASS" : "NOT_VERIFIED",
+        ui === null
+          ? "no view appeared within the window: the worker answered unavailable or the token had no answer in this fixture (not a pass)"
+          : ui.usages
+            ? "the usages panel is present in the page DOM"
+            : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
+      );
+      const mainGlobalsLater = await globalsOf();
+      // __cibClicks is the harness's own click recorder (installed above), not something the chunk published.
+      const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
+      evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
+      assertion("no-handle-published-on-the-page", published.length === 0, { published });
+
+      // Definition click: claimed in the code lines; the document navigations after it are judged. This may navigate the page.
+      const clickAt = now();
+      await press(tokenPoint, defMod);
+      await sleep(4000); // observation window: a navigation request, if any, lands here
+      // The first modified click is the negative control outside the code lines; the definition click is the LAST one.
+      const defClicks = (await clicks().catch(() => [])).filter(
+        (c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt,
+      );
+      const ctrlEntry = defClicks.length >= 2 ? (defClicks.at(-1) ?? null) : null;
+      assertion(
+        "ctrl-click-in-code-lines-claimed",
+        ctrlEntry === null ? true : ctrlEntry.trusted === true && ctrlEntry.prevented === true,
+        { ctrlEntry, note: "ctrlEntry null means the page was already replaced by the navigation (read after it)" },
+      );
+      const expectedUrl = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`;
+      const nav = judgeClickNavigation(handled, IDENTITY, clickAt, [expectedUrl]);
+      evidence.informational.clickNavigation = nav;
+      assertion("click-never-navigates-to-wrong-commit", nav.wrong.length === 0, nav);
+      step(
+        "click-navigates-to-exact-commit-url",
+        nav.exact.length === 1 && nav.exact[0] === expectedUrl ? "PASS" : "NOT_VERIFIED",
+        nav.exact.length === 1 && nav.exact[0] === expectedUrl
+          ? `one document request to ${expectedUrl}`
+          : "no navigation was observed: the worker did not answer this fixture with an indexed snapshot (not a pass; the wrong-commit assertion above still holds)",
+      );
+    }
 
     // 6c. The shard request reaches the service worker: its GitHub API lookup for the FIXTURE repository is observed (it fails at the
     // resolver: nothing leaves the machine). Seen only after the chunk was delivered and a trusted click or intent primed the route.

@@ -123,9 +123,9 @@ describe("bootChunk: load", () => {
     expect(w.send).toHaveBeenCalledTimes(1);
     (location as { href: string }).href = B;
     nav.fire({ isTrusted: true });
-    expect(keydown()).toHaveLength(1);
+    expect(keydown()).toHaveLength(2); // the core's activation capture, then the re-armed intent trigger
     expect(w.send).toHaveBeenCalledTimes(1); // armed, not yet asked
-    (keydown()[0] as unknown as (e: object) => void)({ type: "keydown", key: "Control", isTrusted: true });
+    (keydown()[1] as unknown as (e: object) => void)({ type: "keydown", key: "Control", isTrusted: true });
     await settle();
     expect(w.send).toHaveBeenCalledTimes(2);
     expect(w.assign).not.toHaveBeenCalled();
@@ -279,14 +279,12 @@ describe("bootChunk: Go to Definition", () => {
     expect(w.assign).toHaveBeenCalledTimes(1); // one controller answered the click, not two
   });
 
-  it("a plain click and the Alt (usages) click are left alone in this slice", async () => {
+  it("a plain click is left alone and never navigates", async () => {
     const w = world();
     bootChunk();
     const plain = click(w.token, { ctrlKey: false });
-    const alt = click(w.token, { ctrlKey: false, altKey: true });
     await settle();
     expect(plain.defaultPrevented).toBe(false);
-    expect(alt.defaultPrevented).toBe(false);
     expect(w.assign).not.toHaveBeenCalled();
   });
 });

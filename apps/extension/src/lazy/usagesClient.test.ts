@@ -41,6 +41,14 @@ const run = (port: MockChunkPort, a: UsagesArgs = args(), route: () => string = 
 const UNAVAILABLE: UsagesResult = { status: "unavailable" };
 
 describe("usages client", () => {
+  it("[mock port] a usages result carries exactly the replied {sha, declaring path}, frozen", async () => {
+    const r = await run(mockChunkPort(() => reply()));
+    if (r.status !== "usages") throw new Error("expected usages");
+    expect(r.identity).toEqual({ sha: SHA, path: DECL });
+    expect(Object.keys(r.identity)).toEqual(["sha", "path"]);
+    expect(Object.isFrozen(r.identity)).toBe(true);
+  });
+
   it("[mock port] sends exactly the seven keys, with observed from the hint and path/line/start from the target", async () => {
     const port = mockChunkPort(() => reply());
     await run(port, args({ page: 2 }));
@@ -62,22 +70,22 @@ describe("usages client", () => {
 
   it("[mock port] returns the rows of a `usages` reply", async () => {
     const port = mockChunkPort(() => reply());
-    expect(await run(port)).toEqual({ status: "usages", state: "usages", total: 3, page: 0, rows: rows(3) });
+    expect(await run(port)).toMatchObject({ status: "usages", state: "usages", total: 3, page: 0, rows: rows(3) });
   });
 
   it("[mock port] `partial` keeps its rows and says partial (never presented as complete)", async () => {
     const port = mockChunkPort(() => reply({ state: "partial", total: 2, rows: rows(2) }));
-    expect(await run(port)).toEqual({ status: "usages", state: "partial", total: 2, page: 0, rows: rows(2) });
+    expect(await run(port)).toMatchObject({ status: "usages", state: "partial", total: 2, page: 0, rows: rows(2) });
   });
 
   it("[mock port] `none` is a usages result with no rows and total 0", async () => {
     const port = mockChunkPort(() => reply({ state: "none", total: 0, rows: [] }));
-    expect(await run(port)).toEqual({ status: "usages", state: "none", total: 0, page: 0, rows: [] });
+    expect(await run(port)).toMatchObject({ status: "usages", state: "none", total: 0, page: 0, rows: [] });
   });
 
   it("[mock port] `unknown` is a usages result with no rows, distinct from `none`", async () => {
     const port = mockChunkPort(() => reply({ state: "unknown", total: 0, rows: [] }));
-    expect(await run(port)).toEqual({ status: "usages", state: "unknown", total: 0, page: 0, rows: [] });
+    expect(await run(port)).toMatchObject({ status: "usages", state: "unknown", total: 0, page: 0, rows: [] });
   });
 
   it.each([
@@ -233,8 +241,8 @@ describe("usages client", () => {
     });
     const first = await run(port, args({ page: 0 }));
     const second = await run(port, args({ page: 1 }));
-    expect(first).toEqual({ status: "usages", state: "usages", total: 25, page: 0, rows: all.slice(0, 20) });
-    expect(second).toEqual({ status: "usages", state: "usages", total: 25, page: 1, rows: all.slice(20) });
+    expect(first).toMatchObject({ status: "usages", state: "usages", total: 25, page: 0, rows: all.slice(0, 20) });
+    expect(second).toMatchObject({ status: "usages", state: "usages", total: 25, page: 1, rows: all.slice(20) });
     expect(second.status === "usages" && second.rows).toHaveLength(5);
     expect(port.sent.map((m) => (m as { page: number }).page)).toEqual([0, 1]);
   });

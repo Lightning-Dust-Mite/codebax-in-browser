@@ -59,11 +59,29 @@ export type AdvancedDeps = {
   root: Document;
   scheduler: Scheduler;
   getHref(): string;
+  /**
+   * Is the click target one this controller may claim? Absent means every target. The gesture is claimed (default prevented) only when
+   * this answers true, so the host can keep an Alt-click on a link or the file tree entirely to the page.
+   */
+  inScope?(target: unknown): boolean;
   /** The core's token lookup at a viewport point. */
   locate(x: number, y: number): Promise<ChunkOutcome>;
 };
 
 export interface AdvancedController {
+  /**
+   * Open Find Usages for the token at a viewport point, as the Alt-click does. The host calls it only after ITS OWN qualifying-tap check
+   * (a trusted touch or pen tap in Navigate mode): this controller does not classify a gesture for it and never prevents a default.
+   */
+  openUsagesAt(x: number, y: number): void;
+  /** Close the usages panel (and forget what it was asked for). The indexing view is a separate surface and stays. */
+  closePanel(): void;
+  /**
+   * Mount the "Index this version" view (idempotent). This controller calls it itself when an Alt-click finds the snapshot unindexed;
+   * the host also calls it from the Go to Definition notice's offer (a trusted click, with live user activation re-checked by the
+   * definition controller). Nothing is sent until the user presses Start in the mounted view.
+   */
+  offerIndex(): void;
   destroy(): void;
 }
 
@@ -391,7 +409,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     }
   }
 
-  function jump(row: UsageRow): void {
+  function jump(row: UsageRow, event: Event): void {
     const a = ask;
     if (destroyed || a === null) return;
     try {
@@ -399,21 +417,23 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
         h.showStale();
         return;
       }
-      h.navigate({ binding: { sha: a.sha, path: a.path }, target: { path: row.path, line: row.line } });
+      h.navigate({ binding: { sha: a.sha, path: a.path }, target: { path: row.path, line: row.line }, event });
     } catch {
       // a throwing core is not an answer; nothing else is done
     }
   }
 
-  async function run(snap: Frozen): Promise<void> {
+  async function run(snap: { clientX: number; clientY: number }): Promise<void> {
     busy = true;
     try {
       const hint = h.readHint();
-      if (hint === null || routeKey() === null) return h.showStale();
+      const startRoute = routeKey();
+      if (hint === null || startRoute === null) return h.showStale();
       const outcome = await bounded<ChunkOutcome>(usageSlot, deps.locate(snap.clientX, snap.clientY), {
         kind: "unavailable",
       });
-      if (destroyed) return;
+      // A lookup that settles after the route changed belongs to the old page: nothing is shown, offered or mounted for the new one.
+      if (destroyed || routeKey() !== startRoute) return;
       if (outcome.kind === "stale") return h.showStale();
       if (outcome.kind === "unindexed") return offerIndex();
       if (outcome.kind !== "answer" || outcome.target === null) return;
@@ -437,6 +457,11 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
 
   function onClick(e: MouseEvent): void {
     if (destroyed) return;
+    try {
+      if (deps.inScope !== undefined && !deps.inScope(e.target)) return;
+    } catch {
+      return; // a throwing scope check claims nothing
+    }
     const snap = snapshotOf(e);
     if (snap === null || classifyGesture(snap, false) !== "usages") return;
     try {
@@ -466,6 +491,14 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   }
 
   return {
+    openUsagesAt(x, y) {
+      if (destroyed || busy || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      void run({ clientX: x, clientY: y }).catch(() => {
+        busy = false;
+      });
+    },
+    closePanel,
+    offerIndex,
     destroy() {
       if (destroyed) return;
       destroyed = true;
