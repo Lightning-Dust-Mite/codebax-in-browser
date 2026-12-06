@@ -397,3 +397,52 @@ export const tokenPointExpression = (line, col, len) => `(() => {
   }
   return null;
 })()`;
+
+/** A second commit of the fixture repository that exists for the fake API but has NO stored snapshot (a negative control). */
+export const OTHER_SHA = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+/**
+ * The fake GitHub API the extension's service worker is given in the github phase (answered through Fetch interception on the worker
+ * target; nothing leaves the machine). It answers ONLY the GETs the worker really makes to resolve a SHA route of the fixture repository,
+ * and nothing else:
+ *   /repos/<owner>/<repo>                                  -> { id }
+ *   /repositories/<id>/git/matching-refs/heads|tags/<sha>  -> []   (no branch or tag is named like the commit)
+ *   /repositories/<id>/git/commits/<sha>                   -> { sha } for a commit in `shas`, else 404
+ * Any other method, host, path, repository id or sha is `null` (the caller answers 404 and records it as unexpected).
+ * @param {string} method
+ * @param {string} url
+ * @param {{ owner: string, repo: string, repoId: number, shas: readonly string[] }} spec
+ * @returns {{ status: number, body: unknown } | null}
+ */
+export function fixtureApiAnswer(method, url, spec) {
+  if (method !== "GET") return null;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "api.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== ""
+  )
+    return null;
+  const p = u.pathname;
+  if (p === `/repos/${spec.owner}/${spec.repo}`)
+    return { status: 200, body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` } };
+  const base = `/repositories/${spec.repoId}/git/`;
+  if (!p.startsWith(base)) return null;
+  const rest = p.slice(base.length);
+  const sha = /^[0-9a-f]{40}$/;
+  let m = /^matching-refs\/(?:heads|tags)\/([0-9a-f]{40})$/.exec(rest);
+  if (m !== null && sha.test(m[1] ?? "")) return spec.shas.includes(m[1] ?? "") ? { status: 200, body: [] } : null;
+  m = /^commits\/([0-9a-f]{40})$/.exec(rest);
+  if (m !== null)
+    return spec.shas.includes(m[1] ?? "")
+      ? { status: 200, body: { sha: m[1] } }
+      : { status: 404, body: { message: "Not Found" } };
+  return null;
+}
