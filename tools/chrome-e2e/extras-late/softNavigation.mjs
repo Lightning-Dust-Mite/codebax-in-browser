@@ -12,13 +12,17 @@
 // Fixture pages, not github.com: GitHub's own client routing is covered only by the live run (NOT_VERIFIED here).
 
 import { locate } from "../fixture.mjs";
-import { lazyNetworkRequests, MOD, tokenPointExpression } from "../ghLib.mjs";
+import { lazyNetworkRequests, MOD, pickIsolatedContext, tokenPointExpression } from "../ghLib.mjs";
 
 /** Pure verdict over what was observed. */
 export function judgeSoftNavigation(o) {
   const problems = [];
   if (!o.startedOnNonBlobPage) problems.push("the run did not start on a non-blob page");
   if (!o.softNavigated) problems.push("the soft navigation did not change the URL in the same document");
+  if (o.lazyAfterSynthetic !== 0)
+    problems.push(`untrusted (synthetic) events requested lazy.js ${o.lazyAfterSynthetic} time(s), expected 0`);
+  if (!o.armedInSameDocument)
+    problems.push("at the point of arming the page was not the same document on the intended blob URL");
   if (o.lazyAfterNavigation !== 0)
     problems.push(`the navigation alone requested lazy.js ${o.lazyAfterNavigation} time(s)`);
   if (o.lazyAfterIntent !== 1)
@@ -37,6 +41,7 @@ export async function run(env) {
     press,
     domPanel,
     uiState,
+    evidence,
     assertion,
     step,
     pageUrl,
@@ -79,6 +84,15 @@ export async function run(env) {
   const afterNav = await evalPage(`({ href: location.href, marker: window.__softMarker })`);
   const lazyAfterNavigation = lazyNetworkRequests(network).length - base;
 
+  // NEGATIVE CONTROL: untrusted (page-script) events must not arm or load anything, even though the trigger is now attached.
+  await evalPage(`(() => {
+    const row = document.querySelector(".react-code-lines #LC${line}");
+    row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, composed: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", altKey: true, bubbles: true }));
+  })()`);
+  await sleep(1500);
+  const lazyAfterSynthetic = lazyNetworkRequests(network).length - base;
+
   // A trusted intent: modifier held, pointer over the code lines.
   await cdp.send(
     "Input.dispatchMouseEvent",
@@ -103,6 +117,8 @@ export async function run(env) {
   ).catch(() => null);
   await sleep(2500);
   const lazyAfterIntent = lazyNetworkRequests(network).length - base;
+  // At the point of arming (not only at the end): still the same document, still on the intended blob URL.
+  const atArming = await evalPage(`({ href: location.href, marker: window.__softMarker })`).catch(() => null);
 
   const col = locate("src/main.ts", line, "add");
   const token = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
@@ -125,24 +141,28 @@ export async function run(env) {
     startedOnNonBlobPage,
     softNavigated: afterNav?.href === pageUrl,
     lazyAfterNavigation,
+    lazyAfterSynthetic,
     lazyAfterIntent,
-    panelRows,
+    armedInSameDocument: atArming?.href === pageUrl && atArming?.marker === marker,
     sameDocument: afterNav?.marker === marker && final?.marker === marker && final?.href === pageUrl,
   });
-  assertion("soft-navigation-arms-intent-then-loads-and-works", verdict.ok, {
+  assertion("soft-navigation-arms-intent-then-loads", verdict.ok, {
     verdict,
     lazyAfterNavigation,
+    lazyAfterSynthetic,
     lazyAfterIntent,
-    panelRows,
-    uiAfter,
-    token,
+    atArming,
   });
+  // DIAGNOSIS of the usages click: what the extension's isolated world sees after the soft navigation (page hint inputs) and what the
+  // service worker answers to the exact usages request, so a missing panel can be told from a fixture artefact.
+  const diagnosis = await diagnose(env);
+  evidence.informational.softNavigationUsagesDiagnosis = { panelRows, uiAfter, token, diagnosis };
   step(
     "soft-navigation-usages-after-arming",
     panelRows >= 1 ? "PASS" : "NOT_VERIFIED",
     panelRows >= 1
       ? `${panelRows} usages row(s) after the soft navigation (fixture, not github.com)`
-      : `no usages panel after the Alt-click that followed the soft navigation (ui: ${JSON.stringify(uiAfter)}): open question, not a re-arming result`,
+      : `no usages panel after the Alt-click that followed the soft navigation (ui: ${JSON.stringify(uiAfter)}; diagnosis: ${JSON.stringify(diagnosis)}): not a re-arming result`,
   );
   step(
     "soft-navigation-arms-intent",
@@ -151,4 +171,48 @@ export async function run(env) {
       ? "started on a non-blob fixture page, soft-navigated (Navigation API intercept) to a blob URL: no lazy.js from the navigation, one after a trusted intent, same document (fixture, not github.com)"
       : verdict.problems.join("; "),
   );
+}
+
+/** Read-only probe from the extension's isolated world: the inputs of the page hint and the worker's answer to the usages request. */
+async function diagnose(env) {
+  const { cdp, pageSession, sleep, extensionId, identity } = env;
+  const contexts = [];
+  const prev = cdp.onEvent;
+  cdp.onEvent = (m) => {
+    prev?.(m);
+    if (m.method === "Runtime.executionContextCreated" && m.sessionId === pageSession) contexts.push(m.params.context);
+  };
+  try {
+    await cdp.send("Runtime.disable", {}, pageSession, 20_000);
+    await cdp.send("Runtime.enable", {}, pageSession, 20_000);
+    await sleep(800);
+  } finally {
+    cdp.onEvent = prev;
+  }
+  const iso = pickIsolatedContext(contexts, { extensionId, extensionName: "Codebax in Browser" });
+  if (iso === null) return { error: "isolated world not found", contexts: contexts.length };
+  const evalIso = async (expression) => {
+    try {
+      const r = await cdp.send(
+        "Runtime.evaluate",
+        { expression, contextId: iso.id, awaitPromise: true, returnByValue: true },
+        pageSession,
+        20_000,
+      );
+      return r.result?.value ?? r.exceptionDetails?.text ?? null;
+    } catch (e) {
+      return `error: ${String(e?.message ?? e).slice(0, 160)}`;
+    }
+  };
+  const page = await evalIso(`(() => {
+    const nodes = document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]');
+    let route = null;
+    try { const j = JSON.parse(nodes[0].textContent); const r = j.payload.codeViewLayoutRoute; route = { path: r.path, name: r.refInfo.name, oid: r.refInfo.currentOid }; } catch (e) { route = String(e).slice(0, 80); }
+    return { href: location.href, embeddedScripts: nodes.length, route, region: document.querySelectorAll(".react-code-lines").length, cursor: !!document.querySelector("#read-only-cursor-text-area") };
+  })()`);
+  const worker = await evalIso(`(async () => {
+    const r = await chrome.runtime.sendMessage({ kind: "usages", href: location.href, observed: ${JSON.stringify(identity.sha)}, path: "src/util.ts", line: 1, start: 16, page: 0 });
+    return JSON.stringify(r);
+  })()`);
+  return { page, worker };
 }
