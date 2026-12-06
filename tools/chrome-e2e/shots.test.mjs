@@ -3,7 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { makeShooter, manifestEntry, shotFile, sourceFromEnv, VIEWPORTS } from "./shots.mjs";
+import {
+  checkManifest,
+  headCommit,
+  makeShooter,
+  manifestEntry,
+  REQUIRED_IMAGES,
+  shotFile,
+  sourceFromEnv,
+  VIEWPORTS,
+} from "./shots.mjs";
 
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 
@@ -75,4 +84,70 @@ test("makeShooter: writes the bytes CDP returned, restores the window, writes th
     JSON.parse(fs.readFileSync(path.join(dir, "static/img/preview/manifest.json"), "utf8")).note,
     "fixture page, not live github.com",
   );
+});
+
+const SHA = "a".repeat(40);
+const GIT = "b".repeat(40);
+
+test("headCommit: the job's HEAD_SHA, else the checked-out HEAD, else GITHUB_SHA (a merge ref)", () => {
+  assert.equal(
+    headCommit({ HEAD_SHA: SHA, GITHUB_SHA: "m" }, () => GIT),
+    SHA,
+  );
+  assert.equal(
+    headCommit({ GITHUB_SHA: "merge" }, () => GIT),
+    GIT,
+  );
+  assert.equal(
+    headCommit({ GITHUB_SHA: "merge" }, () => null),
+    "merge",
+  );
+  assert.equal(
+    headCommit({ HEAD_SHA: "not-a-sha" }, () => GIT),
+    GIT,
+  );
+  assert.equal(sourceFromEnv({ GITHUB_SHA: "merge" }, () => GIT).commit, GIT);
+});
+
+const image = (step, viewport, bytes) =>
+  manifestEntry({ step, viewport, bytes: Buffer.from(bytes), source: { run: "r", commit: "c" } });
+const fullSet = () =>
+  REQUIRED_IMAGES.map((r, i) => {
+    const [step, viewport] = [r.replace(/-(desktop|tablet|mobile)$/, ""), r.split("-").pop()];
+    return image(step, viewport, `bytes-${i}`);
+  });
+
+test("checkManifest: a complete, distinct set with no failures is sound", () => {
+  assert.deepEqual(checkManifest({ images: fullSet(), failures: [] }), []);
+});
+
+test("checkManifest: a failure, a missing required image and byte-identical images are each a problem", () => {
+  const ok = fullSet();
+  assert.equal(checkManifest({ images: ok, failures: [{ step: "x", viewport: "mobile", error: "boom" }] }).length, 1);
+  assert.match(checkManifest({ images: ok.slice(1), failures: [] })[0], /required image missing: blob-idle-desktop/);
+  const dup = [...ok, image("definition-hover", "desktop", "bytes-3")]; // same bytes as stale-chip-desktop
+  assert.match(
+    checkManifest({ images: dup, failures: [] }).join("|"),
+    /byte-identical images: .*stale-chip-desktop.*definition-hover-desktop/,
+  );
+  assert.match(checkManifest({ images: [], failures: [] }).join("|"), /required image missing/);
+});
+
+test("makeShooter: a capture byte-identical to the named step is dropped and recorded, not written", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shots-"));
+  const cdp = { send: async (m) => (m === "Page.captureScreenshot" ? { data: PNG.toString("base64") } : {}) };
+  const s = makeShooter({
+    cdp,
+    pageSession: "s",
+    outDir: dir,
+    sleep: async () => {},
+    source: { run: "r", commit: null },
+  });
+  await s.shoot("blob-idle", { viewports: ["desktop"] });
+  await s.shoot("definition-hover", { viewports: ["desktop"], dropIfIdenticalTo: "blob-idle" });
+  assert.equal(s.entries.length, 1);
+  assert.equal(s.dropped.length, 1);
+  assert.match(s.dropped[0].reason, /byte-identical to static\/img\/preview\/blob-idle-desktop.png/);
+  assert.equal(fs.existsSync(path.join(dir, "static/img/preview/definition-hover-desktop.png")), false);
+  assert.equal(s.manifest().dropped.length, 1);
 });
