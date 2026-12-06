@@ -214,5 +214,22 @@ async function diagnose(env) {
     const r = await chrome.runtime.sendMessage({ kind: "usages", href: location.href, observed: ${JSON.stringify(identity.sha)}, path: "src/util.ts", line: 1, start: 16, page: 0 });
     return JSON.stringify(r);
   })()`);
-  return { page, worker };
+  // Same question after a history.pushState (what GitHub's own in-app navigation uses) instead of the Navigation API: is the worker's
+  // sender check (sender.url must equal the request href) the same? The URL is restored afterwards.
+  const pushUrl = await evalIso(
+    `(() => { const u = new URL(location.href); u.pathname = u.pathname.replace(/[^/]+$/, "util.ts"); return u.href; })()`,
+  );
+  await cdp.send(
+    "Runtime.evaluate",
+    { expression: `history.pushState({}, "", ${JSON.stringify(pushUrl)})`, returnByValue: true },
+    pageSession,
+    20_000,
+  );
+  await sleep(500);
+  const workerAfterPushState = await evalIso(`(async () => {
+    const r = await chrome.runtime.sendMessage({ kind: "usages", href: location.href, observed: ${JSON.stringify(identity.sha)}, path: "src/util.ts", line: 1, start: 16, page: 0 });
+    return JSON.stringify({ href: location.href, reply: r });
+  })()`);
+  await cdp.send("Runtime.evaluate", { expression: `history.back()`, returnByValue: true }, pageSession, 20_000);
+  return { page, worker, workerAfterPushState };
 }
