@@ -1,4 +1,4 @@
-import type { Preset } from "@docusaurus/preset-classic";
+import type * as Preset from "@docusaurus/preset-classic";
 import type { Config } from "@docusaurus/types";
 
 // CIB-84, ADR-0015. Static output only. No analytics, no search service, no remote scripts, nothing deployed.
