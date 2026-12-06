@@ -381,6 +381,40 @@ export const UI_STATE_EXPRESSION = `(() => {
   return out;
 })()`;
 
+/**
+ * The usages panel lives in a CLOSED shadow root, which no page expression can read. The DevTools DOM domain can (DOM.getDocument with
+ * pierce). Read the tree it returns: is the panel region present, in which state, and which row buttons does it hold (their nodeIds, so a
+ * caller can ask DOM.getBoxModel for a click point). Pure; an unreadable tree is "not present".
+ * @param {any} root a DOM.getDocument result's `root`
+ */
+export function closedPanelFromTree(root) {
+  const out = { usages: false, state: null, rowIds: [], regionId: null };
+  const attr = (n, name) => {
+    const a = n.attributes ?? [];
+    for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
+    return null;
+  };
+  const kids = (n) => [
+    ...(n.shadowRoots ?? []),
+    ...(n.children ?? []),
+    ...(n.contentDocument ? [n.contentDocument] : []),
+  ];
+  const walk = (n, inside) => {
+    if (n === null || typeof n !== "object") return;
+    let here = inside;
+    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages") {
+      out.usages = true;
+      out.state = attr(n, "data-state");
+      out.regionId = n.nodeId ?? null;
+      here = true;
+    }
+    if (here && n.nodeName === "BUTTON") out.rowIds.push(n.nodeId);
+    for (const k of kids(n)) walk(k, here);
+  };
+  walk(root, false);
+  return out;
+}
+
 /** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
 export const tokenPointExpression = (line, col, len) => `(() => {
   const el = document.querySelector('.react-code-lines .react-file-line[data-line-number="${line}"]');

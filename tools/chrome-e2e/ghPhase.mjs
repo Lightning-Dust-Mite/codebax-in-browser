@@ -22,6 +22,7 @@ import {
   buildBlobPage,
   centreOf,
   classifyGithubRequest,
+  closedPanelFromTree,
   DEFERRED_STEPS,
   definitionModifier,
   EXPECTED_PAGE_CSP,
@@ -458,7 +459,21 @@ export async function runGithubPhase(ctx) {
         );
     };
     const clicks = async () => (await evalPage("window.__cibClicks.slice()")) ?? [];
-    const uiState = () => evalPage(UI_STATE_EXPRESSION).catch(() => null);
+    // The usages panel is in a closed shadow root (#250): the page expression cannot see it, the DevTools DOM domain can.
+    const domPanel = async () => {
+      try {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+        return closedPanelFromTree(root);
+      } catch {
+        return closedPanelFromTree(null);
+      }
+    };
+    const uiState = async () => {
+      const s = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      if (s === null) return null;
+      const d = await domPanel();
+      return { ...s, usages: s.usages || d.usages, panelState: d.state, panelRows: d.rowIds.length };
+    };
     const outsidePoint = { x: 4, y: 4 }; // the page margin: not inside the code lines and not a link
     const tokenCol = locate(FIXTURE_FILE, INTENT_LINE, "add");
     const tokenPoint = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
@@ -557,6 +572,7 @@ export async function runGithubPhase(ctx) {
           press,
           clicks,
           uiState,
+          domPanel,
           tokenPoint,
           defMod,
           line: INTENT_LINE,
