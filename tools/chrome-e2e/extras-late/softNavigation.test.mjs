@@ -6,7 +6,9 @@ const good = {
   startedOnNonBlobPage: true,
   softNavigated: true,
   lazyAfterNavigation: 0,
+  lazyAfterSynthetic: 0,
   lazyAfterIntent: 1,
+  armedInSameDocument: true,
   sameDocument: true,
 };
 
@@ -19,6 +21,8 @@ test("judgeSoftNavigation: each missing property is a failure naming it", () => 
     startedOnNonBlobPage: false,
     softNavigated: false,
     lazyAfterNavigation: 1,
+    lazyAfterSynthetic: 1,
+    armedInSameDocument: false,
     lazyAfterIntent: 0,
     sameDocument: false,
   })) {
