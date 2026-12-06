@@ -59,6 +59,14 @@ The two negative controls matter as much as the positive one. Swapping the commi
 in a stale chip and no navigation; a file at a commit with no snapshot must end in "not indexed". An independent review
 checked that these controls are real and that the fake API is enabled only on the service-worker session.
 
+## Since this run
+
+The harness has grown. The usages panel now lives in a closed shadow root, so the harness reads it through the DevTools
+DOM domain and also asserts that the page's own world cannot see it. A later run, 47647126048, has 51 assertions and
+checks the rows and a row click. An extension point (`tools/chrome-e2e/extras/`) lets each further check be its own small
+file; a check that throws is recorded as a failed assertion. The next post covers why some of these checks were first
+written so that they could not fail.
+
 ## Assertions and steps are not the same
 
 An assertion fails the run. A fixture step is reported PASS or NOT_VERIFIED, and a NOT_VERIFIED step does not fail the
