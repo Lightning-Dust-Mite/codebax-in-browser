@@ -6,6 +6,12 @@ description: Install the Codebax in Browser Developer Preview and try Go to Defi
 
 This page takes you from nothing to your first Go to Definition click. Allow about 20 minutes.
 
+**In short:**
+
+1. Download the build with `gh`, check its checksum, unzip it and load it unpacked into a spare Chrome profile (steps 1 to 3).
+2. Open a TypeScript file on GitHub, hold Ctrl/Cmd and click a name, then choose **Index this version** (steps 4 and 5).
+3. Ctrl/Cmd-click for Go to Definition, Alt-click for Find Usages (steps 6 and 7). Tell us how it went.
+
 :::warning Not checked on the live site
 This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED. If nothing happens, tell us on the [feedback page](./feedback.md).
 :::
@@ -40,38 +46,35 @@ fake GitHub page that automated tests use), not on the live github.com site, you
 
 ## Build details
 
-This block is the one place that names the exact build. If the build is replaced, only this block changes.
+The exact build. If the build is replaced, only this block changes.
+
+| Item | Value |
+|---|---|
+| Artifact name | `chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb` |
+| Zip SHA-256 (`codebax-extension-chrome-mv3.zip`) | `45f12db731ec1385f890ad79827f7ec85716f90bc193a73210871158585c9d96` |
+| Expires | After 2026-12-13 14:36 UTC (GitHub keeps these for 7 days) |
+
+If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
+unless its checksum matches a value the team gave you.
+
+<details>
+<summary>Build details (for developers)</summary>
 
 | Item | Value |
 |---|---|
 | Repository | `Lightning-Dust-Mite/codebax-in-browser` |
 | Code version | Built from head `f0228dc` of pull request #270 (the preview website branch), which contains `main` at `5ff3d2b`. The extension code tree (`e99fcdb`) is identical to `main` at `5ff3d2b`. This is a pull request run: `chrome-e2e` does not run on `main` itself, so no build of `main` exists |
 | Hosted CI run | `47661533620` (PASS, verdict PASS in its `report.json`) |
-| Zip file | `codebax-extension-chrome-mv3.zip` |
-| Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 | Zip size | 1,413,080 bytes |
 | Extension name and version in `manifest.json` | Codebax in Browser, 0.0.0 (Manifest V3) |
 | Permissions in `manifest.json` | `offscreen`; host permission `https://codeload.github.com/*` |
-| Artifact expires | 2026-12-13 14:36 UTC (GitHub keeps these for 7 days) |
+| Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 
-The artifact name:
-
-```text
-chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb
-```
-
-The zip's SHA-256 checksum (a fingerprint of the file):
-
-```text
-45f12db731ec1385f890ad79827f7ec85716f90bc193a73210871158585c9d96
-```
-
-If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
-unless its checksum matches a value the team gave you.
+</details>
 
 ## Step 1. Download the build
 
-This download expires on 2026-12-13. After that, open a [feedback](./feedback.md) issue titled "New preview build please".
+This download expires after 2026-12-13 14:36 UTC. After that, open a [feedback](./feedback.md) issue titled "New preview build please".
 
 **Option A, command line.** These lines create a new empty folder and download into it. `gh` unpacks the download for you.
 
@@ -117,9 +120,10 @@ shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256
 sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
-You should see `codebax-extension-chrome-mv3.zip: OK`. If `shasum` prints "no properly formatted checksum lines", do not worry: run the second command below and compare the printed hash with the checksum above by eye. That only compares the file with the `.sha256` file that came with it, so also run `shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with the checksum on this page. On Windows (NOT_VERIFIED), run
-`Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell, or `certutil -hashfile
-codebax-extension-chrome-mv3.zip SHA256`, and compare the result with the checksum above by eye.
+Expect `codebax-extension-chrome-mv3.zip: OK`. If you do not get `OK` (for example `shasum` says "no properly formatted checksum lines"), run
+`shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with
+`45f12db731ec1385f890ad79827f7ec85716f90bc193a73210871158585c9d96`. On Windows (NOT_VERIFIED), run
+`Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell and compare the result the same way.
 
 If the result is anything other than `OK` or a match, stop and read [Troubleshooting](./troubleshooting.md). A matching
 checksum shows the file is the one the CI run packaged. It is not a signature.
@@ -152,8 +156,8 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
    ```
 
 3. In that new Chrome window, open `chrome://extensions`.
-4. Turn on **Developer mode** (top right).
-5. Choose **Load unpacked** and select the folder you just unzipped into.
+4. Turn on **Developer mode** (top right). Chrome only lets you load an extension from a folder (an "unpacked" extension) when this is on.
+5. Choose **Load unpacked** and select the folder you just unzipped into. Keep that folder: Chrome reads the extension from it every time it starts, so deleting or moving it removes the extension.
 6. You should see **Codebax in Browser** in the list with no error button. Its version reads `0.0.0`, which is expected
    for a preview. Its description mentions Python; Python is **not** in this download.
 
@@ -163,8 +167,8 @@ No screenshot of the extensions page exists yet.
 
 **Suggested, not yet tested by the project:** [`sindresorhus/ky`](https://github.com/sindresorhus/ky), a small, public HTTP
 library written in TypeScript. Its `source` folder has about 30 short files that import from each other. Open
-`https://github.com/sindresorhus/ky/blob/main/source/core/Ky.ts`. Near the top, `HTTPError` and `NetworkError` are imported
-from other files. Be aware that `ky` writes `.js` in its import lines for files that are really `.ts`; the extension may not follow those lines. Try a use of the name inside a function as well as the import line. Your first attempt is itself part of the test, so tell us what happened.
+`https://github.com/sindresorhus/ky/blob/main/source/core/Ky.ts` by pasting the address into the address bar, so the page loads fresh. Near the top, `HTTPError` and `NetworkError` are imported
+from other files. A good first click is `HTTPError`. Be aware that `ky` writes `.js` in its import lines for files that are really `.ts`; the extension may not follow those lines. Try a use of the name inside a function as well as the import line. Your first attempt is itself part of the test, so tell us what happened.
 
 If you pick your own repository, choose one that is:
 
@@ -200,7 +204,9 @@ index. If indexing fails or never finishes, that is useful feedback: see [Troubl
 
 ## Step 6. Try Go to Definition
 
-Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or variable that is used in the code.
+Hold **Ctrl** (**Cmd** on a Mac) and click a name used in the code. For a first try, click `HTTPError` in `source/core/Ky.ts`; it is imported from another file (not yet tested by the project, so tell us what happens).
+
+**Opened the file from GitHub's file tree, or with your browser's Back or Forward button?** Then the page changed without a reload and Codebax cannot confirm which commit it shows. Press **Refresh** on the yellow note, or open the file directly by its address. Codebax never reloads by itself.
 
 - If it is defined in the **same file**, the page scrolls to it and a **Back to line N** note appears. Click **Back** to
   return.
