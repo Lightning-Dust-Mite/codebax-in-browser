@@ -1,5 +1,5 @@
 // Cold and warm latency of Alt-click Find Usages in real Chrome, measured end to end from the harness: the clock starts before the trusted
-// click is dispatched and stops when a NEW panel is mounted AND has left the loading state (read through the DevTools DOM domain, because
+// click is dispatched and stops when a NEW panel is mounted AND shows usage ROWS (state usages or partial, at least one row button) (read through the DevTools DOM domain, because
 // the panel is in a closed shadow root). Includes the definition lookup, the worker round trip and the render, and the harness's own polling
 // (tens of ms). A shared hosted Linux runner is NOT a device or a Mac: these numbers are informational with a deliberately generous
 // regression bound, never a performance claim and never evidence for the product's latency budgets.
@@ -62,7 +62,8 @@ export async function run(env) {
     await press(token, MOD.alt);
     for (;;) {
       const d = await domPanel();
-      if (d.usages && d.regionId !== before && d.state !== null && d.state !== "loading") return now() - t0;
+      if (d.usages && d.regionId !== before && (d.state === "usages" || d.state === "partial") && d.rowIds.length > 0)
+        return now() - t0;
       if (now() - t0 > 20_000) return null;
       await sleep(15);
     }
