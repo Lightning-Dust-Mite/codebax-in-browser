@@ -14,6 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { runPhaseExtras } from "./extras.mjs";
 import { FILES, IDENTITY, locate } from "./fixture.mjs";
 import {
   addedNames,
@@ -21,6 +22,7 @@ import {
   buildBlobPage,
   centreOf,
   classifyGithubRequest,
+  closedPanelFromTree,
   DEFERRED_STEPS,
   definitionModifier,
   EXPECTED_PAGE_CSP,
@@ -38,6 +40,8 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
+import { checkManifest, makeShooter } from "./shots.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
@@ -104,6 +108,13 @@ export async function runGithubPhase(ctx) {
     shas: [IDENTITY.sha, OTHER_SHA],
   };
   const apiLog = [];
+  const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+  // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
+  const rootPage = {
+    url: `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}`,
+    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${IDENTITY.owner}/${IDENTITY.repo}</title>${/<style>[\s\S]*?<\/style>/.exec(page.html)?.[0] ?? ""}</head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
+    headers: page.headers,
+  };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
@@ -140,7 +151,17 @@ export async function runGithubPhase(ctx) {
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
         const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
-        const doc = kind === "page" ? page : kind === "page-other-commit" ? pageB : null;
+        // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
+        const doc =
+          kind === "page"
+            ? page
+            : kind === "page-other-commit"
+              ? pageB
+              : url === targetPage.url
+                ? targetPage
+                : url === rootPage.url
+                  ? rootPage
+                  : null;
         handled.push({
           t: now(),
           url,
@@ -217,7 +238,7 @@ export async function runGithubPhase(ctx) {
     );
     const dom = await evalPage(`({
     href: location.href,
-    lines: document.querySelectorAll(".react-code-lines .react-file-line[data-line-number]").length,
+    lines: document.querySelectorAll(".react-code-lines .react-file-line").length,
     cursorArea: document.querySelector("#read-only-cursor-text-area") !== null,
     embeddedScripts: document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]').length,
     hint: (() => { try { const r = JSON.parse(document.querySelector('script[data-target="react-app.embeddedData"]').textContent).payload.codeViewLayoutRoute; return { sha: r.refInfo.currentOid, path: r.path }; } catch { return null; } })(),
@@ -312,6 +333,12 @@ export async function runGithubPhase(ctx) {
     ).catch(() => null);
     if (armed === null) await sleep(2000); // listener introspection unavailable: a plain settle, reported as such
     evidence.informational.bootstrapListeners = armed ?? "UNOBSERVED (settled 2 s instead)";
+    // Real screenshots for the Developer Preview docs (shots.mjs): captures of the fixture page, at three viewports, never edited.
+    const shooter = makeShooter({ cdp, pageSession, outDir: ctx.outDir, sleep });
+    const shoot = (step, opts) => shooter.shoot(step, opts);
+    // Only the desktop capture is taken before the intent: resizing to a narrower layout can put a code line under the parked pointer,
+    // which is a real trusted pointerover and would deliver the chunk before the dormancy window is judged (seen on the first try).
+    await shoot("blob-idle", { viewports: ["desktop"] });
 
     const globalsOf = (contextId) =>
       evalPage("Object.getOwnPropertyNames(globalThis)", contextId === undefined ? {} : { contextId }).catch(() => []);
@@ -336,7 +363,7 @@ export async function runGithubPhase(ctx) {
     const header = { x: 20, y: 20 };
     await sleep(1500); // observation window 1: the page just sits there
     const synthetic = await evalPage(`(() => {
-    const line = document.querySelector(".react-file-line[data-line-number]");
+    const line = document.querySelector(".react-code-lines .react-file-line");
     const p = new PointerEvent("pointerover", { bubbles: true, composed: true }); line.dispatchEvent(p);
     const k = new KeyboardEvent("keydown", { key: "Alt", bubbles: true }); document.dispatchEvent(k);
     return { pointerTrusted: p.isTrusted, keyTrusted: k.isTrusted };
@@ -359,7 +386,7 @@ export async function runGithubPhase(ctx) {
 
     // 5. The trusted intent: a pointer move with Alt over a code line (pointerover is what the bootstrap listens for).
     const rect = await evalPage(
-      `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+      `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
     );
     const target = centreOf(rect);
     intentAt = now();
@@ -397,6 +424,7 @@ export async function runGithubPhase(ctx) {
     assertion("dormancy-no-lazy-js-before-trusted-intent", dormancy.status === "PASS", dormancy);
     assertion("lazy-js-delivered-exactly-once-after-trusted-intent", delivery.ok, delivery);
     step("dormancy-status", dormancy.status, dormancy.reason);
+    await shoot("blob-idle", { viewports: ["tablet", "mobile"] }); // after the dormancy verdict: the page shows no extension UI yet either way
 
     // 6. Same isolated world, what the chunk published, errors.
     const lazyScripts = scripts.filter((s) => isLazyUrl(s.url));
@@ -423,11 +451,7 @@ export async function runGithubPhase(ctx) {
     evidence.informational.exceptionsInIsolatedWorld = exceptions.filter(
       (e) => isolated !== null && e.executionContextId === isolated.id,
     );
-    step(
-      "chunk-body-executed",
-      "NOT_VERIFIED",
-      "lazy.js parsing is observed; its evaluation has no observable effect on the page today",
-    );
+    // "chunk-body-executed" is judged by extras/chunkExecuted.mjs (listeners the running chunk leaves on the isolated document).
 
     // 6b. The click path of CIB-27 (needs the wired chunk). Order matters: the claims first, the Alt-click next, and the Ctrl-click that may
     // navigate the page LAST (the harness answers the permalink with a 404 document, and the page is gone afterwards).
@@ -457,7 +481,21 @@ export async function runGithubPhase(ctx) {
         );
     };
     const clicks = async () => (await evalPage("window.__cibClicks.slice()")) ?? [];
-    const uiState = () => evalPage(UI_STATE_EXPRESSION).catch(() => null);
+    // The usages panel is in a closed shadow root (#250): the page expression cannot see it, the DevTools DOM domain can.
+    const domPanel = async () => {
+      try {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+        return closedPanelFromTree(root);
+      } catch {
+        return closedPanelFromTree(null);
+      }
+    };
+    const uiState = async () => {
+      const s = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      if (s === null) return null;
+      const d = await domPanel();
+      return { ...s, usages: s.usages || d.usages, panelState: d.state, panelRows: d.rowIds.length };
+    };
     const outsidePoint = { x: 4, y: 4 }; // the page margin: not inside the code lines and not a link
     const tokenCol = locate(FIXTURE_FILE, INTENT_LINE, "add");
     const tokenPoint = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
@@ -501,6 +539,17 @@ export async function runGithubPhase(ctx) {
         { uiBefore },
       );
 
+      // Definition hover: the pointer rests on the token with the definition modifier held, before ANY panel exists. If the extension shows
+      // no visible affordance the capture equals blob-idle and is dropped (recorded in the manifest), never kept as a duplicate.
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: tokenPoint.x, y: tokenPoint.y, modifiers: defMod },
+        pageSession,
+        20_000,
+      );
+      await sleep(400);
+      await shoot("definition-hover", { dropIfIdenticalTo: "blob-idle" });
+
       // Alt-click: the gesture is claimed, and the worker's answer decides what appears.
       await press(tokenPoint, MOD.alt);
       const altEntry = await waitFor(
@@ -524,13 +573,48 @@ export async function runGithubPhase(ctx) {
         8_000,
       ).catch(() => null);
       evidence.informational.altClickUi = ui;
+      // The panel is in a CLOSED shadow root: the page's own world must NOT see it (the DevTools DOM domain above can). With no panel
+      // there is nothing to judge: the row is recorded as a failure, never skipped.
+      const pageView = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      assertion(
+        "usages-panel-closed-to-the-page-world",
+        ui?.usages === true && pageView !== null && pageView.usages === false,
+        {
+          panelMounted: ui?.usages === true,
+          pageView,
+        },
+      );
+      // CIB-31 producer wiring: the stored snapshot now holds CBXR and coverage, so the worker's answer for a symbol of the fixture must
+      // carry rows (state usages or partial, never unknown or none with no rows). The panel is for the DISPLAYED commit only: the worker
+      // refuses another sha (negative control N1 below), so rows of another commit never appear.
+      // The panel mounts in "loading" first: wait for the worker's answer to replace it.
+      const settled = await waitFor(
+        "the usages panel leaves the loading state",
+        async () => {
+          const s = await uiState();
+          return s?.usages === true && s.panelState !== "loading" ? s : null;
+        },
+        15_000,
+      ).catch(() => null);
+      evidence.informational.settledPanel = settled;
+      assertion(
+        "usages-panel-shows-rows-for-displayed-commit",
+        settled !== null &&
+          (settled.panelState === "usages" || settled.panelState === "partial") &&
+          settled.panelRows >= 1,
+        {
+          panelState: settled?.panelState ?? ui?.panelState ?? null,
+          panelRows: settled?.panelRows ?? ui?.panelRows ?? null,
+        },
+      );
+      if (settled?.usages) await shoot("usages-panel"); // a real capture of the settled panel (rows, when the worker answered with them)
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
         ui === null
           ? "no view appeared within the window: the worker answered unavailable or the token had no answer in this fixture (not a pass)"
           : ui.usages
-            ? "the usages panel is present in the page DOM"
+            ? `the usages panel is MOUNTED in a closed shadow root (read through the DevTools DOM domain): data-state ${ui.panelState}, ${ui.panelRows} row button(s). Mounted only: this does not say usages are shown`
             : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
       );
       const mainGlobalsLater = await globalsOf();
@@ -538,6 +622,39 @@ export async function runGithubPhase(ctx) {
       const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
       evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
       assertion("no-handle-published-on-the-page", published.length === 0, { published });
+
+      // Extras (extras/*.mjs): further evidence on the indexed fixture page while the chunk is loaded and the panel is open. They must leave
+      // the page as they found it and must not navigate; the negative controls and the navigating definition click come after them.
+      evidence.informational.extras = await runPhaseExtras(
+        {
+          cdp,
+          sleep,
+          now,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          waitFor,
+          pageSession,
+          isolated,
+          press,
+          clicks,
+          uiState,
+          domPanel,
+          shoot,
+          shooter,
+          tokenPoint,
+          defMod,
+          line: INTENT_LINE,
+          tokenCol,
+          fixtureFile: FIXTURE_FILE,
+          identity: IDENTITY,
+          sessions,
+          extensionId: ctx.extensionId,
+          network,
+        },
+        new URL("./extras/", import.meta.url),
+      );
 
       // Negative control N1: the page's own embedded data now names ANOTHER commit than the URL. The hint is then refused, so the click
       // must send nothing, show the stale chip and navigate nowhere. The data is restored afterwards.
@@ -552,6 +669,7 @@ export async function runGithubPhase(ctx) {
       await sleep(2500);
       const n1Nav = judgeClickNavigation(handled, IDENTITY, n1At, []);
       const n1Ui = await uiState();
+      if (n1Ui?.stale) await shoot("stale-chip");
       const n1Api = apiLog.length - apiBeforeN1;
       await evalPage(`${EMBEDDED}.textContent = ${JSON.stringify(originalEmbedded)}`);
       assertion("wrong-sha-hint-never-navigates", n1Nav.exact.length === 0 && n1Nav.wrong.length === 0, {
@@ -568,6 +686,7 @@ export async function runGithubPhase(ctx) {
       const clickAt = now();
       await press(tokenPoint, defMod);
       await sleep(4000); // observation window: a navigation request, if any, lands here
+      await shoot("definition-after"); // whatever the click really loaded: the target document, as the browser rendered it
       // The first modified click is the negative control outside the code lines; the definition click is the LAST one.
       const defClicks = (await clicks().catch(() => [])).filter(
         (c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt,
@@ -614,7 +733,7 @@ export async function runGithubPhase(ctx) {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
         const rectB = await evalPage(
-          `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
         );
         const targetB = centreOf(rectB);
         await mouse("mouseMoved", targetB.x, targetB.y, 1);
@@ -628,6 +747,7 @@ export async function runGithubPhase(ctx) {
         const uiTextB = await evalPage(
           `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
         ).catch(() => "");
+        if (/not indexed/i.test(uiTextB)) await shoot("not-indexed-offer");
         assertion(
           "other-commit-snapshot-never-navigates",
           tokenPointB !== null && navB.exact.length === 0 && navB.wrong.length === 0,
@@ -642,7 +762,107 @@ export async function runGithubPhase(ctx) {
           `worker API requests for that page: ${apiLog.length - apiBeforeB}; page text: ${JSON.stringify(uiTextB).slice(0, 160)}`,
         );
       }
+
+      // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
+      await cdp.send("Page.navigate", { url: page.url }, pageSession);
+      const aReady = await waitFor(
+        "the fixture document again",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(page.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!aReady) assertion(ROW_ASSERTION, false, { reason: "the fixture page did not reload for the row click" });
+      else {
+        const openPanel = async () => {
+          await mouse("mouseMoved", header.x, header.y, 1);
+          await sleep(300);
+          const rect = await evalPage(
+            `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          );
+          const centre = centreOf(rect);
+          await mouse("mouseMoved", centre.x, centre.y, 1);
+          await sleep(3000);
+          const pt = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+          if (pt === null) return null;
+          await press(pt, MOD.alt);
+          return waitFor(
+            "the usages panel with rows",
+            async () => {
+              const s = await uiState();
+              return s?.usages === true && s.panelState !== "loading" && s.panelRows >= 1 ? s : null;
+            },
+            15_000,
+          ).catch(() => null);
+        };
+        await runRowClick({
+          cdp,
+          pageSession,
+          sleep,
+          now,
+          waitFor,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          press,
+          uiState,
+          handled,
+          identity: IDENTITY,
+          currentPath: FIXTURE_FILE,
+          openPanel,
+        });
+      }
     }
+
+    // Late extras (extras-late/*.mjs): run after the negative controls, when the page may be any fixture document. They load pages themselves.
+    evidence.informational.lateExtras = await runPhaseExtras(
+      {
+        cdp,
+        sleep,
+        now,
+        assertion,
+        step,
+        evidence,
+        evalPage,
+        waitFor,
+        pageSession,
+        press,
+        domPanel,
+        uiState,
+        shoot,
+        shooter,
+        defMod,
+        line: INTENT_LINE,
+        tokenCol,
+        fixtureFile: FIXTURE_FILE,
+        identity: IDENTITY,
+        pageUrl: page.url,
+        targetUrl: targetPage.url,
+        handled,
+        apiLog,
+        rootPageUrl: rootPage.url,
+        blobBodyHtml: /<body>([\s\S]*)<\/body>/.exec(page.html)?.[1] ?? "",
+        network,
+        extensionId: ctx.extensionId,
+      },
+      new URL("./extras-late/", import.meta.url),
+    );
+    const manifestProblems = checkManifest(shooter.manifest());
+    assertion("preview-manifest-complete-and-distinct", manifestProblems.length === 0, {
+      problems: manifestProblems,
+      dropped: shooter.dropped,
+    });
+    shooter.writeManifest();
+    evidence.informational.previewScreenshots = { images: shooter.entries.length, failures: shooter.failures };
 
     // 6c. The shard request reaches the service worker: its GitHub API lookup for the FIXTURE repository is observed (it fails at the
     // resolver: nothing leaves the machine). Seen only after the chunk was delivered and a trusted click or intent primed the route.

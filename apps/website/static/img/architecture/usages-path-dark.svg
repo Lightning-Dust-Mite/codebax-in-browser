@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t4 d4" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <title id="t4">Illustration (conceptual): how Find Usages rows are produced, stored, answered and clicked</title>
+  <desc id="d4">Two lanes. Indexing: the TypeScript analyzer produces definition shards, derives reference shards and a coverage record from them for a complete verdict only, and the service worker stores everything in one transaction under the commit-keyed snapshot. Alt-click: the lazy chunk asks the service worker, which answers only from the snapshot of the displayed commit; the rows appear in a closed panel; a row click goes through the same navigation guards as a definition click.</desc>
+  <defs>
+    <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cbd5e1"/></marker>
+  </defs>
+  <rect width="960" height="520" fill="#1b1b1d"/>
+  <text x="20" y="28" font-size="16" font-weight="700" fill="#e5e7eb">Illustration (conceptual): Find Usages, from index to row click</text>
+  <rect x="20" y="44" width="920" height="170" rx="8" fill="#13261a" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="32" y="66" font-size="13" font-weight="700" fill="#86efac">A. Indexing, only after the user asks (TypeScript)</text>
+  <g font-size="12" fill="#e5e7eb">
+    <rect x="36" y="82" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="48" y="104" font-size="13" font-weight="700">1. Analyzer (offscreen)</text>
+    <text x="48" y="124">definition shards (CBXS)</text>
+    <text x="48" y="142">for the files of one commit</text>
+    <rect x="270" y="82" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="282" y="104" font-size="13" font-weight="700">2. Derive references</text>
+    <text x="282" y="124">reference shards (CBXR) and a</text>
+    <text x="282" y="142">coverage record, from CBXS,</text>
+    <text x="282" y="160">for a complete verdict only</text>
+    <rect x="504" y="82" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="516" y="104" font-size="13" font-weight="700">3. Wire to service worker</text>
+    <text x="516" y="124">existing verdict message with</text>
+    <text x="516" y="142">refs and refCoverage; no new</text>
+    <text x="516" y="160">message type or store layout</text>
+    <rect x="738" y="82" width="190" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="750" y="104" font-size="13" font-weight="700">4. One transaction</text>
+    <text x="750" y="124">definitions, /r/ path shards</text>
+    <text x="750" y="142">and /c/refs stored together</text>
+    <text x="750" y="160">under the commit-keyed snapshot</text>
+  </g>
+  <g stroke="#cbd5e1" stroke-width="1.5" fill="none">
+    <path d="M238 137H266" marker-end="url(#a4)"/>
+    <path d="M472 137H500" marker-end="url(#a4)"/>
+    <path d="M706 137H734" marker-end="url(#a4)"/>
+  </g>
+  <rect x="20" y="236" width="920" height="226" rx="8" fill="#172033" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="32" y="258" font-size="13" font-weight="700" fill="#93c5fd">B. Alt-click on a token</text>
+  <g font-size="12" fill="#e5e7eb">
+    <rect x="36" y="274" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="48" y="296" font-size="13" font-weight="700">5. lazy.js</text>
+    <text x="48" y="316">trusted Alt-click in the code</text>
+    <text x="48" y="334">lines; one usages request with</text>
+    <text x="48" y="352">the page URL and commit hint</text>
+    <rect x="270" y="274" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="282" y="296" font-size="13" font-weight="700">6. Service worker</text>
+    <text x="282" y="316">sender check; commit resolved</text>
+    <text x="282" y="334">and compared with the hint;</text>
+    <text x="282" y="352">reads only that commit's snapshot</text>
+    <rect x="504" y="274" width="200" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="516" y="296" font-size="13" font-weight="700">7. Reply</text>
+    <text x="516" y="316">echoes sha and path; rows are</text>
+    <text x="516" y="334">paths and positions only;</text>
+    <text x="516" y="352">unknown or partial, never a</text>
+    <text x="516" y="370">guessed "none"</text>
+    <rect x="738" y="274" width="190" height="110" rx="6" fill="#242526" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="750" y="296" font-size="13" font-weight="700">8. Closed panel</text>
+    <text x="750" y="316">closed shadow root; rows bound</text>
+    <text x="750" y="334">to data in memory; a jump needs</text>
+    <text x="750" y="352">the user's own click or Enter</text>
+  </g>
+  <g stroke="#cbd5e1" stroke-width="1.5" fill="none">
+    <path d="M238 329H266" marker-end="url(#a4)"/>
+    <path d="M472 329H500" marker-end="url(#a4)"/>
+    <path d="M706 329H734" marker-end="url(#a4)"/>
+  </g>
+  <text x="36" y="414" font-size="12" fill="#e5e7eb">A row click then follows the same mint, commit and sink chain as a definition click.</text>
+  <text x="36" y="434" font-size="12" fill="#e5e7eb">Observed on a fixture in hosted Chrome (3 rows, one exact permalink). Same-file jump, live github.com, devices: NOT_VERIFIED.</text>
+  <text x="20" y="490" font-size="11" fill="#9ca3af">Sources: ADR-0012 section 12; sw/usagesQuery.ts; lazy/panelHost.ts; hosted run 47647126048.</text>
+</svg>
