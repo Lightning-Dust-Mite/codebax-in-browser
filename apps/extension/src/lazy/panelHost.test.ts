@@ -18,6 +18,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   document.body.append(parent);
   const calls = { jump: [] as UsageRow[], close: 0, more: [] as number[] };
   const panel = mountPanel(parent, {
+    shadow: "open",
     onJump: (r) => calls.jump.push(r),
     onClose: () => {
       calls.close += 1;
