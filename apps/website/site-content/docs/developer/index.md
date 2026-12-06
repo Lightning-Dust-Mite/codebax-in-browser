@@ -4,7 +4,7 @@ sidebar_position: 1
 ---
 
 This section is for engineers who want to build, test or change codebax-in-browser. It is not the user guide. If you
-only want to try the extension, use the user-facing pages of this site (Quick Start and User Guide).
+only want to try the extension, use the Quick Start and the User Guide listed below.
 
 Status: Developer Preview. Nothing here is a release claim. Where something was not measured it says NOT_VERIFIED or
 NOT_RUN, and it never says PASS.
@@ -18,6 +18,16 @@ NOT_RUN, and it never says PASS.
 - [Installable build from CI](./ci-build.md): how to get the extension zip that a hosted run built.
 - [Contributing](./contributing.md): pull requests only, independent review, and the protected paths.
 - [Architecture overview](./architecture.md): four conceptual diagrams of how the pieces fit.
+
+## User documentation
+
+These pages are for people who use the extension. They are written by another author.
+
+- [Quick Start](../quick-start.md)
+- [User Guide](../user-guide/index.md)
+- [Troubleshooting](../troubleshooting.md)
+- [Security and Privacy](../security-and-privacy.md)
+- [Limitations](../limitations.md)
 
 ## Where the other audiences live
 

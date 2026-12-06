@@ -90,7 +90,7 @@ Limits:
 - The policy allows the two GitHub hosts, so it is not zero network, and content scripts follow the page's policy.
 - "No prohibited network request" is observed in hosted fixture runs. It is not a containment proof, and live github.com
   is NOT_VERIFIED.
-- The full privacy statement for users is on the Security and Privacy page of this site, which another author owns.
+- The user-facing statement is on the [Security and Privacy](../security-and-privacy.md) page, which another author owns.
 
 ## Where to read more
 
