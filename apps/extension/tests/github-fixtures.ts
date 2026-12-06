@@ -10,6 +10,8 @@ export const FIXTURES = [
   "drift-renamed-classes.html",
   "drift-missing-cursor-area.html",
   "drift-renamed-line-wrapper.html",
+  "blob-live-ssr.html",
+  "blob-live-hydrated.html",
 ] as const;
 export type FixtureName = (typeof FIXTURES)[number];
 
