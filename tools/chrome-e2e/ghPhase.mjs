@@ -322,7 +322,9 @@ export async function runGithubPhase(ctx) {
     // Real screenshots for the Developer Preview docs (shots.mjs): captures of the fixture page, at three viewports, never edited.
     const shooter = makeShooter({ cdp, pageSession, outDir: ctx.outDir, sleep });
     const shoot = (step, opts) => shooter.shoot(step, opts);
-    await shoot("blob-idle");
+    // Only the desktop capture is taken before the intent: resizing to a narrower layout can put a code line under the parked pointer,
+    // which is a real trusted pointerover and would deliver the chunk before the dormancy window is judged (seen on the first try).
+    await shoot("blob-idle", { viewports: ["desktop"] });
 
     const globalsOf = (contextId) =>
       evalPage("Object.getOwnPropertyNames(globalThis)", contextId === undefined ? {} : { contextId }).catch(() => []);
@@ -408,6 +410,7 @@ export async function runGithubPhase(ctx) {
     assertion("dormancy-no-lazy-js-before-trusted-intent", dormancy.status === "PASS", dormancy);
     assertion("lazy-js-delivered-exactly-once-after-trusted-intent", delivery.ok, delivery);
     step("dormancy-status", dormancy.status, dormancy.reason);
+    await shoot("blob-idle", { viewports: ["tablet", "mobile"] }); // after the dormancy verdict: the page shows no extension UI yet either way
 
     // 6. Same isolated world, what the chunk published, errors.
     const lazyScripts = scripts.filter((s) => isLazyUrl(s.url));
