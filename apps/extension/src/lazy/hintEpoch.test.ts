@@ -96,7 +96,7 @@ describe("hint per route epoch", () => {
     expect(await client.lookup(req(A))).toMatchObject({ ok: true });
     p.show(SHA2, "other.py"); // inconsistent with the URL: no hint
     expect(await client.lookup(req(A))).toEqual({ ok: false, reason: "unavailable" });
-    expect(sent[1]).toEqual({ kind: "shard", href: A });
+    expect(sent).toHaveLength(1); // the second lookup had no hint: nothing was sent
   });
 
   it("same URL and same sha, only the displayed path changes (branch re-split): the held shard is dropped and the page is asked again", async () => {
@@ -135,12 +135,12 @@ describe("hint per route epoch", () => {
     expect(await early).toEqual({ ok: false, reason: "unavailable" });
   });
 
-  it("embedded data that has not caught up with the new URL sends no observed and is never answered", async () => {
+  it("embedded data that has not caught up with the new URL sends nothing and is never answered", async () => {
     const p = page();
     p.show(SHA1, "a.py"); // still the previous page's data
     const { client, sent } = wire(p, () => ({ ok: false, reason: "identity-unverifiable" }));
     expect(await client.lookup(req(B))).toEqual({ ok: false, reason: "unavailable" });
-    expect(sent).toEqual([{ kind: "shard", href: B }]);
+    expect(sent).toEqual([]); // no hint: nothing is sent at all
   });
 
   it("a stale refusal reaches the caller as stale, not unavailable", async () => {

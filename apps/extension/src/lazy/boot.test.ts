@@ -114,7 +114,7 @@ describe("bootChunk: load", () => {
     expect(w.reload).not.toHaveBeenCalled();
   });
 
-  it("a soft navigation and a trusted intent re-arm the trigger: one new shard message for the new route, still no navigation", async () => {
+  it("a soft navigation and a trusted intent re-arm the trigger; the page hint has not caught up with the new route, so nothing is sent and nothing navigates", async () => {
     const w = world();
     const nav = fakeNavigation();
     bootChunk();
@@ -127,7 +127,7 @@ describe("bootChunk: load", () => {
     expect(w.send).toHaveBeenCalledTimes(1); // armed, not yet asked
     (keydown()[1] as unknown as (e: object) => void)({ type: "keydown", key: "Control", isTrusted: true });
     await settle();
-    expect(w.send).toHaveBeenCalledTimes(2);
+    expect(w.send).toHaveBeenCalledTimes(1); // the embedded data still describes the previous route: no hint, so nothing is asked
     expect(w.assign).not.toHaveBeenCalled();
     expect(w.reload).not.toHaveBeenCalled();
   });
