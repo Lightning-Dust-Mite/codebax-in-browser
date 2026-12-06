@@ -53,8 +53,8 @@ Evidence: an automated real-Chrome run on a test page that simulates this (merge
 
 ![A note at the bottom left reading Back to line 4 with a Back button, under a list of three usages.](/img/preview/back-chip-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* This image was captured by the screenshot run; the Back note itself has no passing automated check (NOT_VERIFIED).
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* This image was captured by the screenshot run; the Back note itself has no passing automated check (NOT_VERIFIED).
 
 ![A yellow chip at the bottom right reading This page may be out of date, with a Refresh button. The usages list behind it is left over from the test.](/img/preview/stale-chip-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).*
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.*

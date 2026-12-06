@@ -9,7 +9,7 @@ Seen working on a test page only. This build includes the fix for GitHub's curre
 :::
 
 :::note Status box (the one place to update when this changes)
-**Available, seen on a fixture.** In the automated Chrome run attached to your download, the panel listed 3 usage rows and a click
+**Available, seen on a fixture.** In an automated Chrome run on a fake GitHub page (run 47647126048, an earlier run than your download's), the panel listed 3 usage rows and a click
 on a row went once to the exact same commit. That run used a fixture (a fake GitHub page).
 
 **Not verified:** the live github.com site (the code-row fix, PR #272, is merged and checked on the fixture; the live re-check is NOT_RUN, so live behaviour is NOT_VERIFIED), your own Chrome and a Mac (NOT_VERIFIED), and a jump to a place in the same file from a row.
@@ -36,11 +36,11 @@ It shows a panel listing the places in the repository where a name is used, at t
 
 ![A plain page listing three usages: src/main.ts line 1, src/main.ts line 4 and src/util.ts line 7, with the declaration at src/util.ts line 1.](/img/preview/usages-panel-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain because the fixture page is plain.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* The panel looks plain because the fixture page is plain.
 
 ![On a narrow phone-sized screen, the same three usages in a sheet at the bottom of the page.](/img/preview/usages-sheet-mobile.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* Narrow-screen layout; not seen on a real device.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* Narrow-screen layout; not seen on a real device.
 
 
 ## Messages when the list is not complete

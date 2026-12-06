@@ -11,7 +11,7 @@ it says so.
 
 - **Live github.com is NOT_VERIFIED.** In the first live run (2026-12-06, an older build) the extension loaded without errors, but clicking a name showed nothing, because GitHub's page markup no longer matched what the extension looks for. The fix for that (the code-row selector, PR #272) is merged and checked on a test page. The live re-check has not been run (NOT_RUN; the host could not reach the Chrome for Testing download). Everything below that says PASS was seen on a test page only.
 - **Moving between files without a page reload.** After you open another file without a page reload (the GitHub file tree, or Back/Forward), Codebax cannot confirm which commit the page shows. It sends nothing, does not navigate, and shows "This page may be out of date" with a Refresh button. Click Refresh or open the file directly. It never reloads by itself. Seen on a test page only; GitHub's own navigation is NOT_VERIFIED.
-- **Find Usages has been seen working only on a fixture.** Usage rows and the jump from a row were seen in the automated run attached to your download, on a fake GitHub page. Not checked on the live site or in your own browser.
+- **Find Usages has been seen working only on a fixture.** Usage rows and the jump from a row were seen in an automated run (47647126048) on a fake GitHub page. Not checked on the live site or in your own browser.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
 - **Not ready for release.** The project's `READY_FOR_RELEASE` flag is false. No release claim is made.
@@ -43,6 +43,15 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 
 The checks in the table were read from that run. The build you download now comes from a newer run (47661533620, see the Build details on the Quick Start page). That run passed, but this table has not been re-checked item by item against it.
 
+Which run supports what:
+
+| Run | What it is | Supports |
+|---|---|---|
+| 47661533620 | The run that packaged your download (head `f0228dc`) | The build itself passed its automated checks. This table has not been re-read against it item by item. |
+| 47647126048 | An earlier run | The PASS rows in the table below, except the soft-navigation rows |
+| 47660337999 | A run on the PR #274 branch (head `ab0b0b0`), concluded success | The soft-navigation rows (`soft-nav-*` checks) |
+| 47649735383 | An earlier screenshot run | The screenshots on these pages, not your download |
+
 *On a phone, scroll the table sideways.*
 
 | Feature or claim | Status | Evidence |
@@ -62,7 +71,7 @@ The checks in the table were read from that run. The build you download now come
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
 | Index storage settings page | NOT_VERIFIED | Unit tests only |
-| After opening another file without a reload: nothing is sent, no navigation, "This page may be out of date" with Refresh, no automatic reload | PASS (fixture) | Checks `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works` (PR #274, test page with `history.pushState`) |
+| After opening another file without a reload: nothing is sent, no navigation, "This page may be out of date" with Refresh, no automatic reload | PASS (fixture) | Checks `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works` (PR #274, run 47660337999, test page with `history.pushState`) |
 | The same on live github.com (file tree, Back/Forward) | NOT_VERIFIED | GitHub's own navigation was not exercised |
 | Works in your own Chrome, on macOS, on Windows | NOT_VERIFIED | Only Chrome for Testing on Linux was used |
 | Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Hosted Linux runners are not evidence for these |

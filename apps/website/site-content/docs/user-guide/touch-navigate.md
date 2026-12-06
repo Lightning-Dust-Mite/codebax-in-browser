@@ -35,8 +35,8 @@ code opens the same lookup as an Alt-click, shown in a bottom sheet.
 
 ![A narrow phone-sized code page with a round button labelled Navigate at the bottom right.](/img/preview/navigate-toggle-mobile.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* Emulated touch screen, not a real device.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* Emulated touch screen, not a real device.
 
 ![The same narrow page after a lookup, with a sheet of three usages at the bottom.](/img/preview/usages-sheet-mobile.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* Emulated touch screen, not a real device.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* Emulated touch screen, not a real device.

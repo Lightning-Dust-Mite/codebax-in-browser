@@ -195,7 +195,7 @@ index. If indexing fails or never finishes, that is useful feedback: see [Troubl
 
 ![A plain code page for a fake repository, with a note at the bottom left reading This version is not indexed yet and two buttons, Index this version and Dismiss.](/img/preview/not-indexed-offer-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* There is no screenshot of the indexing progress view yet.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* There is no screenshot of the indexing progress view yet.
 
 
 ## Step 6. Try Go to Definition
@@ -217,11 +217,11 @@ On Linux, many window managers use Alt-click to move windows. If the click does 
 window manager.
 
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
-[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, on a fixture only.
+[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in an automated run on a fixture (run 47647126048, an earlier run than this download's), not on live github.com.
 
 ![A plain page showing three usages grouped under src/main.ts, two rows, and src/util.ts, one row, under the heading Usages in this snapshot.](/img/preview/usages-panel-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain here because the fixture page is plain; real GitHub pages look different.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* The panel looks plain here because the fixture page is plain; real GitHub pages look different.
 
 ## What to do next
 

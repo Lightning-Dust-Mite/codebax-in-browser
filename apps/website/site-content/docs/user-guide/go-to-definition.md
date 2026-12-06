@@ -38,15 +38,15 @@ The first time you do this for a repository version, the version has to be index
 
 ![The fixture file src/main.ts, eight lines of code, before any click.](/img/preview/blob-idle-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* Before: the file page.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* Before: the file page.
 
 ![The fixture file src/util.ts, nine lines, showing the add function and the Counter class.](/img/preview/definition-after-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* After: the page for the definition, loaded at the same commit.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* After: the page for the definition, loaded at the same commit.
 
 ![A note at the bottom left reading This version is not indexed yet, with the buttons Index this version and Dismiss.](/img/preview/not-indexed-offer-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The note shown when the version is not indexed.
+*Fixture demonstration: automated test of a fake GitHub page, not the live site. Screenshot from earlier run 47649735383, not the run of your download.* The note shown when the version is not indexed.
 
 
 ## Safety rules you can rely on
