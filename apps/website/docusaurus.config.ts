@@ -8,6 +8,7 @@ const config: Config = {
   tagline: "IDE-grade navigation. Without the IDE footprint.",
   url: "https://codebax.invalid",
   baseUrl: "/",
+  favicon: "img/favicon.svg",
   onBrokenLinks: "throw",
   onBrokenAnchors: "throw",
   onDuplicateRoutes: "throw",
