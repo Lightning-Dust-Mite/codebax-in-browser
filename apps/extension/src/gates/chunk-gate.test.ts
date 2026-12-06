@@ -227,6 +227,26 @@ describe("lintChunk allowance: negative controls", () => {
     expect(lintChunk(src, allow).join()).toContain(fragment);
   });
 
+  // A dot followed by whitespace (or a newline) still makes the call a method of another receiver: the approved shapes must not match it,
+  // so the location / extension-API rules see the real text. (Independent review of PR 247, B1.)
+  it.each([
+    ["opener. location.assign(u)", "opener. location.assign(u)"],
+    ["top.\\nlocation.assign(u)", "top.\nlocation.assign(u)"],
+    ["x.contentWindow.   location.assign(u)", "x.contentWindow.   location.assign(u)"],
+    ["frames[0]?. location.assign(u)", "frames[0]?. location.assign(u)"],
+    ["document. location.assign(u)", "document. location.assign(u)"],
+    ["x. location.reload()", "x. location.reload()"],
+    ["opener.\\t location.reload()", "opener.\t location.reload()"],
+    ["opener. chrome.runtime.sendMessage(m)", "opener. chrome.runtime.sendMessage(m)"],
+    ["window.\\nchrome.runtime.sendMessage(m)", "window.\nchrome.runtime.sendMessage(m)"],
+  ])("rejects a spaced receiver: %s", (_n, src) => {
+    expect(lintChunk(src, LAZY_CHUNK_CALLS).length).toBeGreaterThan(0);
+    expect(chunkCallCounts(src)).toEqual({ send: 0, assign: 0, reload: 0 });
+  });
+  it("still allows the same calls after a statement separator, a block or a keyword", () => {
+    expect(lintChunk(`a();\n${ASSIGN};if(x)${RELOAD};return ${SEND}`, LAZY_CHUNK_CALLS)).toEqual([]);
+  });
+
   it.each([
     ["a literal send argument", 'chrome.runtime.sendMessage("x")'],
     ["a numeric send argument", "chrome.runtime.sendMessage(1)"],
@@ -480,6 +500,24 @@ describe("lintChunk allowance: negative controls", () => {
         flat(re).test(input);
         expect(performance.now() - t, name).toBeLessThan(15_000);
       }
+    });
+  });
+
+  describe("whitespace runs after for / after a dot are linear (PR 247 review B2: `for` + spaces was quadratic)", () => {
+    const ws = (head: string, n: number, tail = ""): string => `${head}${" ".repeat(n)}${tail}`;
+    const cases: [string, string][] = [
+      ["for + 200000 spaces", ws("for", 200_000)],
+      ["for + 200000 spaces + x", ws("for", 200_000, "x")],
+      ["for await + 200000 spaces", ws("for await", 200_000)],
+      ["for( + 200000 spaces", ws("for(", 200_000)],
+      ["for + 200000 tabs", `for${"\t".repeat(200_000)}`],
+      ["200000 spaces after a dot then location.assign(u)", ws(".", 200_000, "location.assign(u)")],
+      ["20000 for+spaces pairs", "for ".repeat(20_000)],
+    ];
+    it.each(cases)("%s: lintChunk under 1 s", (_n, input) => {
+      const t = performance.now();
+      lintChunk(input, LAZY_CHUNK_CALLS);
+      expect(performance.now() - t).toBeLessThan(1000);
     });
   });
 
