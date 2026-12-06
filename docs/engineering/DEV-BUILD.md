@@ -63,6 +63,9 @@ verified on live github.com.
   definition and reference positions expected by the harness.
 - No CSP violation and no prohibited network request on any observed target, other than the harness's own negative controls (with the coverage stated
   in that document's "CSP coverage, stated precisely").
+- Go to Definition click path: a trusted Cmd/Ctrl-click inside the code lines is claimed, and a modified click outside the code lines or on a link is left
+  to the page. In the hosted github fixture phase the page -> `lazy.js` -> service worker request is observed (`shard-request-reaches-service-worker`);
+  the worker's GitHub API lookup is answered by the harness, nothing leaves the machine. Navigation to the exact-commit URL is NOT_VERIFIED there.
 - Delivery on a fixture page (github.com fixture phase): no `lazy.js` request before a trusted user intent, then `lazy.js` delivered exactly once after
   it, running in the bootstrap's isolated world (the last item is NOT_VERIFIED when the debugger channel does not report it).
 - Python, in the hosted `chrome-e2e-python` job only: the offscreen document constructs one `pyWorker.js` worker, which analyses a three-file fixture.
@@ -73,8 +76,8 @@ verified on live github.com.
 
 | Item | State | Source |
 |---|---|---|
-| Click path (modifier-click to Go to Definition) | NOT wired. Go to Definition is refused, not answered wrongly. The gate patch that allows the lazy chunk to message the service worker and navigate is not authorized | ADR-0009 "Protected-operation context"; FOUNDER-DECISIONS-2026-12-04.md P4-1 |
-| Usages panel (Alt-click), progress and cancel UI | NOT_VERIFIED; no verification exists, and the click path they depend on is not wired | HOSTED-CHROME-E2E.md, github fixture phase "does NOT verify" list |
+| Click path (modifier-click to Go to Definition) | Wired (CIB-27, #243). A trusted Cmd-click (macOS) or Ctrl-click (elsewhere) on a token in the code lines looks up the definition in the stored snapshot and, only when the worker's reply names exactly the commit and file the page displays, does ONE hard load of the permalink at that full commit SHA in the same repository (a same-file target scrolls instead). Wrong commit, other file, no page hint or an unindexed snapshot: a notice or the "page out of date" chip, never a navigation. A repository that is not indexed yet shows "This version is not indexed yet." and nothing is looked up until it is indexed. NOT_VERIFIED in a real browser on live github.com; the hosted fixture phase has no indexed snapshot for the worker, so the end-to-end navigation step is NOT_VERIFIED there | `src/lazy/boot.ts`, `sink.ts`, `navigate.ts`; HOSTED-CHROME-E2E.md, github fixture phase; ADR-0009 |
+| Usages panel (Alt-click), progress and cancel UI, mobile Navigate toggle | NOT in the build this guide describes: the wiring is in review (PR #244) and is not merged. Until it is merged an Alt-click does nothing | PR #244 |
 | Python routing | build-derived (`PYTHON_ANALYSIS_ENABLED` is on only in a build that names an engine) and OFF in engine-less builds, including the TS-only zip | HOSTED-CHROME-E2E.md; P4-2 (PR #229) |
 | Python-capable zip | pending PR #233 and its hosted verification | section 1 |
 | Accuracy (definitions, references, either language) | NOT_VERIFIED. Gate B is `NOT_RUN`. The fake-engine routing tests are routing evidence, not Pyright accuracy evidence | P4-2 |
