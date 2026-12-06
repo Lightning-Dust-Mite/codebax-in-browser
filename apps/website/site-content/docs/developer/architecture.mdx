@@ -9,7 +9,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 export const Diagram = ({name, alt}) => (
   <figure style={{margin: '1rem 0'}}>
     <div style={{overflowX: 'auto'}}>
-      <div style={{minWidth: 800}}>
+      <div style={{width: 'max(100%, clamp(0px, (997px - 100vw) * 1000, 800px))'}}>
         <ThemedImage
           alt={alt}
           sources={{
