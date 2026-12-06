@@ -1,26 +1,37 @@
 ---
 title: Quick Start
 sidebar_position: 2
-description: Install the Codebax in Browser Developer Preview and try Go to Definition and Find Usages.
+description: Install the Codebax in Browser Developer Preview and try Go to Definition on a TypeScript repository.
 ---
 
-This page takes you from nothing to your first Go to Definition click. Allow about 15 minutes.
+This page takes you from nothing to your first Go to Definition click. Allow about 20 minutes.
 
 :::warning Developer Preview, controlled testing only
 This build is not released and is not in any store. The licence audit needed before wider distribution has not been run, so
-please do not pass the file on to other people. It is TypeScript only, and it has been run in a real browser only against a
-**fixture** (a small fake GitHub page used by automated tests), not against the live github.com site. Read
+please do not pass the file on. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
+fake GitHub page that automated tests use), not on the live github.com site, your own Chrome or a Mac. Read
 [Known limitations](./limitations.md) before you start.
 :::
 
+## Words used for status
+
+| Word | Meaning |
+|---|---|
+| PASS | An automated check saw it work, and there is a record. |
+| NOT_VERIFIED | It is built, but nobody has seen it work in the setting that matters. |
+| NOT_RUN | A check is planned or exists, and has not been run. |
+| NOT_AVAILABLE | Not built, or not in this download. |
+
 ## What you need
 
-- Google Chrome or another Chromium browser. The automated checks used Chrome for Testing 158 on Linux. Your own Chrome on
-  your own computer has **not** been tested (status: NOT_VERIFIED).
-- A GitHub account that is signed in to the `gh` command-line tool, because GitHub only lets signed-in users download build
-  artifacts. Run `gh auth login` once if you have not used `gh` before. If you prefer, you can download the same file from the
-  Actions page in your browser (step 1, option B).
-- A spare Chrome profile. Do not use your everyday profile. See step 3.
+- **Chrome or another Chromium browser.** The automated checks used Chrome for Testing 158 on Linux. Your own Chrome is
+  NOT_VERIFIED.
+- **The GitHub command-line tool, `gh`,** signed in. GitHub only lets signed-in users download build files. Install it from
+  [cli.github.com](https://cli.github.com), then run `gh auth login` once and follow the prompts. If you prefer not to use `gh`,
+  use option B in step 1.
+- **A spare Chrome profile.** Do not use your everyday profile. Step 3 shows how.
+- **macOS and Linux are the instructions below.** Windows commands are given but are NOT_VERIFIED: nobody on the project has run
+  them.
 
 ## Build details
 
@@ -33,33 +44,55 @@ This block is the one place that names the exact build. If the build is replaced
 | Hosted CI run | `47601998438` |
 | Artifact name | `chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a` |
 | Zip file | `codebax-extension-chrome-mv3.zip` |
-| Zip SHA-256 | `ed890ca0c9ff001ba1701874c5c6af8ee19abbabc50ae106b71d2e070818b7b8` |
 | Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 | Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
 
-If the artifact has expired, ask the project team for a newer one through [feedback](./feedback.md). Do not use a different
-file unless you check its checksum against a value the team gave you.
+The zip's SHA-256 checksum (a fingerprint of the file):
+
+```text
+ed890ca0c9ff001ba1701874c5c6af8ee19abbabc50ae106b71d2e070818b7b8
+```
+
+If the artifact has expired, ask the project team for a newer one through [feedback](./feedback.md). Do not use any other file
+unless its checksum matches a value the team gave you.
 
 ## Step 1. Download the build
 
-**Option A, command line.** Run these three lines. They create a new empty folder and download into it.
+**Option A, command line.** These lines create a new empty folder and download into it. `gh` unpacks the download for you.
 
 ```bash
 mkdir codebax-preview && cd codebax-preview
-gh run download 47601998438 --repo Lightning-Dust-Mite/codebax-in-browser -n chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a -D .
+gh run download 47601998438 \
+  --repo Lightning-Dust-Mite/codebax-in-browser \
+  -n chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a \
+  -D .
 ls
 ```
 
-You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-mv3.zip.sha256` in the list, with other files
-that record the test run.
+You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-mv3.zip.sha256`. The other files (such as
+`report.json` and `network-log.json`) are the test run's records. You can ignore them.
 
 **Option B, browser.** Open
-[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47601998438), scroll to **Artifacts**,
-download `chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a` and unzip it into a new empty folder.
+[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47601998438), scroll to **Artifacts** and
+download `chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a`. The browser gives you **one zip that contains the files**,
+including the extension zip. Unzip the outer zip into a new empty folder first. The extension zip,
+`codebax-extension-chrome-mv3.zip`, stays zipped until step 3.
+
+```bash
+# macOS or Linux: replace the file name with the one you downloaded
+unzip -d codebax-preview chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a.zip
+cd codebax-preview
+```
+
+```powershell
+# Windows (NOT_VERIFIED)
+Expand-Archive chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a.zip -DestinationPath codebax-preview
+cd codebax-preview
+```
 
 ## Step 2. Check the file is the right one
 
-A checksum is a short fingerprint of a file. If even one byte changed, the fingerprint changes. In the folder from step 1:
+If even one byte of a file changes, its checksum changes. In the folder from step 1:
 
 ```bash
 # macOS
@@ -69,17 +102,24 @@ shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256
 sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
-You should see `codebax-extension-chrome-mv3.zip: OK`. Also compare the value in the `.sha256` file with the SHA-256 in
-the Build details table. If the result is anything other than `OK`, stop and read
-[Troubleshooting](./troubleshooting.md). A matching checksum shows the file is the one the CI run packaged. It is not a
-signature and does not prove the build is safe to use outside a test profile.
+You should see `codebax-extension-chrome-mv3.zip: OK`. On Windows (NOT_VERIFIED), run
+`Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell, or `certutil -hashfile
+codebax-extension-chrome-mv3.zip SHA256`, and compare the result with the checksum above by eye.
+
+If the result is anything other than `OK` or a match, stop and read [Troubleshooting](./troubleshooting.md). A matching
+checksum shows the file is the one the CI run packaged. It is not a signature.
 
 ## Step 3. Unzip and load it into a spare Chrome profile
 
-1. Unzip `codebax-extension-chrome-mv3.zip` into a **new, empty** folder, for example `codebax-extension`. Open the folder
-   and confirm that `manifest.json` is directly inside it, not inside another folder.
-2. Start Chrome with a throwaway profile, so nothing touches your normal browsing data. Pick the line for your system and
-   change the folder path if you like.
+1. Unzip `codebax-extension-chrome-mv3.zip` into a **new, empty** folder.
+
+   ```bash
+   unzip -d ../codebax-extension codebax-extension-chrome-mv3.zip
+   ```
+
+   Windows (NOT_VERIFIED): `Expand-Archive codebax-extension-chrome-mv3.zip -DestinationPath ..\codebax-extension`.
+   Open the new folder and confirm that `manifest.json` is directly inside it, not inside another folder.
+2. Start Chrome with a throwaway profile, so nothing touches your normal browsing data.
 
    ```bash
    # macOS
@@ -89,72 +129,82 @@ signature and does not prove the build is safe to use outside a test profile.
    google-chrome --user-data-dir="$HOME/codebax-test-profile"
    ```
 
+   ```text
+   Windows (NOT_VERIFIED), in Command Prompt:
+   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%USERPROFILE%\codebax-test-profile"
+   ```
+
 3. In that new Chrome window, open `chrome://extensions`.
 4. Turn on **Developer mode** (top right).
 5. Choose **Load unpacked** and select the folder you just unzipped into.
-6. You should see **Codebax in Browser** in the list, with no error button. Its version reads `0.0.0`. That is expected for
-   a preview.
+6. You should see **Codebax in Browser** in the list with no error button. Its version reads `0.0.0`. That is expected for a
+   preview.
 
-*Screenshot pending: the extensions page with the extension loaded. See the
-[screenshot list](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/PREVIEW-SCREENSHOTS.md).
-Not verified.*
+*Screenshot pending: the extensions page with the extension loaded. Not verified.*
 
-## Step 4. Choose a TypeScript repository to try
+## Step 4. Choose a TypeScript repository
 
-Pick a **public** repository that is mostly TypeScript and is small, ideally a few hundred files. Very large repositories can
-exceed the preview's safety limits (see [Limitations](./limitations.md)). Private repositories are not supported.
+**Suggested, not yet tested by the project:** [`sindresorhus/ky`](https://github.com/sindresorhus/ky), a small, public HTTP
+library written in TypeScript. Its `source` folder has about 30 short files that import from each other. Open
+`https://github.com/sindresorhus/ky/blob/main/source/core/Ky.ts`. Near the top, `HTTPError` and `NetworkError` are imported
+from other files, which makes them good names to try.
 
-The project team has not published a tested example repository. Any repository you pick, including a well-known one, has
-**not** been checked on live github.com, so treat your first attempt as part of the test. Good candidates are small
-open-source libraries written in TypeScript.
+If you pick your own repository, choose one that is:
 
-Open a **file page** of that repository, that is, a page whose address looks like
-`https://github.com/<owner>/<repo>/blob/<branch>/src/something.ts`. Choose a `.ts` file that calls a function defined in
-another file.
+- **public** (private repositories are not supported),
+- **mostly TypeScript** (other languages do nothing useful),
+- **small**, ideally a few hundred files (very large ones can exceed the preview's safety limits; see
+  [Limitations](./limitations.md)).
 
-## Step 5. Index the repository version (first time only)
+Use a **file page**: an address like `https://github.com/<owner>/<repo>/blob/<branch>/src/something.ts`.
 
-The extension needs a local index, a private lookup table of where every name is defined. It builds this on your computer.
-It has to do this once for each repository version (each commit) you want to navigate.
+## Step 5. Index the repository version (once per commit)
 
-1. Hold **Ctrl** (Windows or Linux) or **Cmd** (Mac) and click a function name in the code.
-2. You should see a small note at the bottom left: **This version is not indexed yet.** with the buttons **Index this
-   version** and **Dismiss**.
-3. Click **Index this version**, then click **Start indexing**. A progress view shows download and indexing steps. Click
-   **Cancel** at any time to stop.
+A **commit** is one saved snapshot of a repository, and a file page shows one commit. The extension needs an **index** for it:
+a private lookup table, built on your computer, of where each name is defined. Each commit needs its own index, built once.
+
+1. Hold **Ctrl** (Windows or Linux) or **Cmd** (Mac) and click a name in the code, such as `HTTPError`.
+2. You should see a note at the bottom left: **This version is not indexed yet.** with the buttons **Index this version** and
+   **Dismiss**.
+3. Click **Index this version**, then **Start indexing**. A progress view shows download and indexing steps. **Cancel** stops
+   it at any time.
 4. Wait for **Indexing complete**.
 
 :::caution This step is NOT_VERIFIED
-Downloading a real repository and indexing it inside the extension has not been run in a real browser yet. The automated
-checks used a prepared index for a fixture page instead. If indexing fails or never finishes, that is useful feedback: see
-[Troubleshooting](./troubleshooting.md) and [send feedback](./feedback.md).
+Downloading a real repository and indexing it in a real browser has not been run yet. The automated checks used a prepared
+index. If indexing fails or never finishes, that is useful feedback: see [Troubleshooting](./troubleshooting.md) and
+[send feedback](./feedback.md).
 :::
 
-*Screenshot pending: the "This version is not indexed yet." note and the indexing progress view. Not verified.*
+*Screenshot pending: the "not indexed" note and the indexing progress view. Not verified.*
 
 ## Step 6. Try Go to Definition
 
-Hold **Ctrl** (or **Cmd** on a Mac) and click the name of a function or variable that is used in the code.
+Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or variable that is used in the code.
 
 - If it is defined in the **same file**, the page scrolls to it and a **Back to line N** note appears. Click **Back** to
   return.
-- If it is defined in **another file**, the browser loads that file at the **exact same commit**, with the definition's
-  line selected. Use the browser's Back button to return.
+- If it is defined in **another file**, the browser loads that file at the **exact same commit**, at the line of the
+  definition. Use the browser's Back button to return.
 - If you see **No definition found.**, the name may come from a library or the standard library. Those are not supported yet.
 
 ## Step 7. Try Find Usages (opens, but no list yet)
 
-Hold **Alt** (Option on a Mac) and click the name of a function. A panel opens.
+Hold **Alt** (**Option** on a Mac) and click a name. A panel opens.
 
 :::caution Usages are not listed yet in this preview
 In this Developer Preview the panel opens but does **not** list usages. It says **Usages could not be determined for this
-symbol.** That is expected today. The part that records where names are used is not connected yet, and a change to connect it
-is in progress. Press **Escape** to close the panel. See [Find Usages](./user-guide/find-usages.md).
+symbol.** That is expected today. The part that records where names are used is not connected yet. This was seen in a later
+automated test than the build you downloaded, not in the build itself. Press **Escape** to close the panel. See
+[Find Usages](./user-guide/find-usages.md).
 :::
+
+On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
+window manager.
 
 ## What to do next
 
 - Learn every feature in the [User Guide](./user-guide/index.md).
 - Something did not work? Try [Troubleshooting](./troubleshooting.md).
 - Read what the extension can see and send in [Security and Privacy](./security-and-privacy.md).
-- Tell us how it went: [Send feedback](./feedback.md).
+- Tell us how it went, good or bad: [Send feedback](./feedback.md).
