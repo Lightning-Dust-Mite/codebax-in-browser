@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GITHUB_CSP } from "../chrome-e2e/ghLib.mjs";
+import { GITHUB_CSP } from "../ghLib.mjs";
 import { judgeCsp, judgeLive, judgePage, parseCsp } from "./canary.mjs";
 
 const OID = "a".repeat(40);

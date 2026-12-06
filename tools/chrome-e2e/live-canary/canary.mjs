@@ -4,7 +4,7 @@
 // run.mjs does the single GET. It proves nothing about the extension running on github.com: it detects DRIFT between the fixture and
 // the live page. Not a required check; it needs the network, which hosted PR CI deliberately does not have for this purpose.
 
-import { GITHUB_CSP } from "../chrome-e2e/ghLib.mjs";
+import { GITHUB_CSP } from "../ghLib.mjs";
 
 /** CSP header text -> Map(directive -> sorted source list). */
 export function parseCsp(text) {

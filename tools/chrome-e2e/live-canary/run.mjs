@@ -1,4 +1,4 @@
-// One GET of a public github.com blob page, judged by canary.mjs. Usage: node tools/live-canary/run.mjs [url]
+// One GET of a public github.com blob page, judged by canary.mjs. Usage: node tools/chrome-e2e/live-canary/run.mjs [url]
 // Env: CANARY_URL (default below), CANARY_OUT (optional JSON report path). Exit 1 on a structural failure, 2 when github.com was unreachable.
 
 import fs from "node:fs";
