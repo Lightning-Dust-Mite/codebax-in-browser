@@ -154,7 +154,7 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
 **Suggested, not yet tested by the project:** [`sindresorhus/ky`](https://github.com/sindresorhus/ky), a small, public HTTP
 library written in TypeScript. Its `source` folder has about 30 short files that import from each other. Open
 `https://github.com/sindresorhus/ky/blob/main/source/core/Ky.ts`. Near the top, `HTTPError` and `NetworkError` are imported
-from other files, which makes them good names to try.
+from other files. Be aware that `ky` writes `.js` in its import lines for files that are really `.ts`; the extension may not follow those lines. Try a use of the name inside a function as well as the import line. Your first attempt is itself part of the test, so tell us what happened.
 
 If you pick your own repository, choose one that is:
 
@@ -201,7 +201,7 @@ Hold **Alt** (**Option** on a Mac) and click a name that is used in several plac
 where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
-[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, but only on a fixture (a fake GitHub page), not on the live site or on your own browser.
+[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, on a fixture only.
 
 On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
 window manager.
