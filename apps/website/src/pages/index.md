@@ -9,7 +9,7 @@ IDE-grade navigation. Without the IDE footprint.
 
 Codebax in Browser is a Chrome extension that adds Go to Definition and Find Usages to TypeScript file pages on github.com, and runs on your own
 computer. It builds a private lookup table of your code on your machine, so a click can take you to the exact place a name is defined or used, at the
-commit you are looking at, without an IDE. It is a Developer Preview: TypeScript only, not in any store, and not ready for release. **Known problem:** the current build shows nothing on the live github.com site yet (it worked only on a test page); a fix is in progress.
+commit you are looking at, without an IDE. It is a Developer Preview: TypeScript only, not in any store, and not ready for release. **Known problem:** the first live check (an older build) showed nothing on github.com. A fix is merged and checked on a test page only; the live site is NOT_VERIFIED.
 
 <a class="button button--primary button--lg" href="/docs/quick-start">Start with Quick Start</a>
 

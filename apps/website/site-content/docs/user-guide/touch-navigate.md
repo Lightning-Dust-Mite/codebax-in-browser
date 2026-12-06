@@ -5,7 +5,7 @@ description: A Navigate button for touch screens that opens the same lookup as A
 ---
 
 :::danger Live site status
-Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+Seen working on a test page only. In the first live check (2026-12-06, an older build) it showed **nothing** on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN).
 :::
 
 **Status: available, NOT_VERIFIED.** It has unit tests only. It has not been tried in any real browser or on any device.

@@ -8,7 +8,7 @@ This guide describes every feature the Developer Preview has today. Each page sa
 
 ## Live site status
 
-Every feature below was seen working on a test page only. In the current build none of them shows anything on the live github.com site. A fix is in progress.
+Every feature below was seen working on a test page only. In the first live check (2026-12-06, an older build) none of them showed anything on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN), because the machine that was to run it could not reach the Chrome for Testing download.
 
 ## How to read the status labels
 

@@ -5,7 +5,7 @@ description: How the extension builds its local lookup table for a repository ve
 ---
 
 :::danger Live site status
-Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+Seen working on a test page only. In the first live check (2026-12-06, an older build) it showed **nothing** on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN).
 :::
 
 **Status: available, NOT_VERIFIED in a real browser.** The offer, its buttons and the progress text have unit tests. A real

@@ -5,14 +5,14 @@ description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
 :::danger Live site status
-Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+Seen working on a test page only. In the first live check (2026-12-06, an older build) it showed **nothing** on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN).
 :::
 
 :::note Status box (the one place to update when this changes)
 **Available, seen on a fixture.** In the automated Chrome run attached to your download, the panel listed 3 usage rows and a click
 on a row went once to the exact same commit. That run used a fixture (a fake GitHub page).
 
-**Not verified:** the live github.com site, your own Chrome and a Mac (NOT_VERIFIED), and a jump to a place in the same file from a row.
+**Not verified:** the live github.com site (the code-row fix, PR #272, is merged and checked on the fixture; the live re-check is NOT_RUN, so live behaviour is NOT_VERIFIED), your own Chrome and a Mac (NOT_VERIFIED), and a jump to a place in the same file from a row.
 :::
 
 ## What it does

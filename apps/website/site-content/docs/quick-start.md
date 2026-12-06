@@ -6,8 +6,8 @@ description: Install the Codebax in Browser Developer Preview and try Go to Defi
 
 This page takes you from nothing to your first Go to Definition click. Allow about 20 minutes.
 
-:::danger Known problem: nothing shows on the live site
-On the live github.com site today, this build shows **nothing** when you click a name. It worked only on our test page (a fake GitHub page). A fix is in progress, and a new build will replace this one. **Do not spend time on steps 4 to 7 with this build.** Skip ahead to the next build.
+:::danger Known problem: not checked on the live site
+In the first live check (2026-12-06, an older build), clicking a name on github.com showed **nothing**. A fix for the cause (PR #272) is merged and checked on a test page (a fake GitHub page). Whether the current build works on live github.com is NOT_VERIFIED, because the live re-check has not been run (NOT_RUN). Steps 4 to 7 may show nothing on the live site. Please report what you see.
 :::
 
 :::warning Developer Preview, controlled testing only
