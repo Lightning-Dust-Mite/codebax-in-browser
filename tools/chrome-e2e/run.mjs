@@ -610,6 +610,7 @@ async function run() {
     peakJsHeapUsedBytes: used.length ? Math.max(...used) : null,
   };
   report.informational.analysisReply = result.reply;
+  report.informational.storedReferenceShards = result.refs;
   assertion(
     "analysis-complete-through-real-messaging",
     result.reply.status === "complete" && result.reply.cached === true && result.storeEntries === 1,

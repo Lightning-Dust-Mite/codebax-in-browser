@@ -48,8 +48,13 @@ export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }
   if (v.status === "unavailable") return { status: "unavailable", reason: v.reason };
   const shards: FileEntry[] = [...v.shards].map(([path, bytes]) => ({ path, bytes }));
   const coverage = { indexed: v.coverage.files.indexed, skipped: v.coverage.files.skipped };
+  const refs =
+    v.status === "complete" && v.refs !== undefined
+      ? { refs: [...v.refs].map(([path, bytes]) => ({ path, bytes })) }
+      : {};
+  const refCoverage = v.status === "complete" && v.refCoverage !== undefined ? { refCoverage: v.refCoverage } : {};
   return v.status === "complete"
-    ? { status: "complete", shards, coverage }
+    ? { status: "complete", shards, ...refs, ...refCoverage, coverage }
     : { status: "partial", reasons: v.reasons, shards, coverage };
 }
 
