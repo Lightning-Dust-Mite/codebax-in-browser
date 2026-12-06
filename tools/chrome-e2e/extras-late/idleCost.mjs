@@ -45,7 +45,7 @@ export async function run(env) {
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 20, y: 20, modifiers: 1 }, pageSession, 20_000);
   await sleep(300);
   const at = await evalPage(
-    `(() => { const r = document.querySelector('.react-file-line[data-line-number="${line}"]').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
+    `(() => { const r = document.querySelector('.react-code-lines #LC${line}').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
   );
   await cdp.send(
     "Input.dispatchMouseEvent",
