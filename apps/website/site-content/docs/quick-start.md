@@ -118,6 +118,8 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
 
 1. Unzip `codebax-extension-chrome-mv3.zip` into a **new, empty** folder.
 
+   Run this from the same folder as step 2:
+
    ```bash
    unzip -d ../codebax-extension codebax-extension-chrome-mv3.zip
    ```
@@ -130,7 +132,7 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
    # macOS
    open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
 
-   # Linux
+   # Linux (the command may be google-chrome-stable or chromium instead)
    google-chrome --user-data-dir="$HOME/codebax-test-profile"
    ```
 
