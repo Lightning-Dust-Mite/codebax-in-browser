@@ -66,18 +66,15 @@ test("buildBlobPage: DOM shape the extension's selectors expect", () => {
   assert.match(p.html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.match(p.html, /<textarea id="read-only-cursor-text-area"/);
   assert.match(p.html, /<div class="react-code-lines">/);
-  const rows = [
-    ...p.html.matchAll(
-      /<div class="react-file-line html-div"[^>]*data-line-number="(\d+)"[^>]*data-code-text="([^"]*)">(.*?)<\/div><\/div><\/div>/g,
-    ),
-  ];
+  const rows = [...p.html.matchAll(/<div id="LC(\d+)" class="([^"]*)">(.*?)<\/div>/g)];
   assert.equal(rows.length, lines.length);
   rows.forEach((m, i) => {
     assert.equal(Number(m[1]), i + 1);
-    const declared = stripTags(m[2]);
-    assert.equal(declared, lines[i]); // data-code-text is the line text...
-    assert.equal(stripTags(m[3]), lines[i]); // ...and equals the rendered text (domHit's text-mismatch rule)
+    assert.equal(stripTags(m[3]), lines[i]); // the rendered text is the line (the number lives on the id and the gutter only)
   });
+  // The gutter carries the numbers, as on github.com; no row carries data-line-number.
+  assert.equal([...p.html.matchAll(/<div data-line-number="(\d+)" class="react-line-number/g)].length, lines.length);
+  assert.equal(/<div id="LC\d+"[^>]*data-line-number/.test(p.html), false);
   assert.equal(
     p.html.includes("<script>"),
     false,
@@ -100,7 +97,7 @@ test("buildBlobPage escapes markup in source and keeps comments classed pl-c", (
   const p = buildBlobPage({ ...SPEC, source: 'const s = "<b>&</b>"; // note <x>\n' });
   assert.equal(p.html.includes("<b>&</b>"), false);
   assert.match(p.html, /<span class="pl-c">\/\/ note &lt;x&gt;<\/span>/);
-  const m = p.html.match(/data-code-text="([^"]*)"/);
+  const m = p.html.match(/<div id="LC1" class="[^"]*">(.*?)<\/div>/);
   assert.equal(stripTags(m[1]), 'const s = "<b>&</b>"; // note <x>');
 });
 
@@ -335,7 +332,7 @@ test("definitionModifier is Meta on a Mac and Ctrl elsewhere, as the extension d
 
 test("tokenPointExpression is a closed expression naming the line and the column range, nothing interpolated but numbers", () => {
   const e = tokenPointExpression(4, 6, 3);
-  assert.ok(e.includes('data-line-number="4"'));
+  assert.ok(e.includes("#LC4"));
   assert.ok(e.includes("6 >= at") && e.includes("6 + 3 <= at"));
   assert.ok(UI_STATE_EXPRESSION.includes("Code navigation: usages") && UI_STATE_EXPRESSION.includes("Code indexing"));
 });
@@ -434,4 +431,44 @@ test("judgeClickNavigation with an exact list: a clean permalink that is not one
   assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), { exact: [], wrong: [want] });
   // no list keeps the earlier meaning: any clean permalink at the displayed commit is exact
   assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), { exact: [want], wrong: [] });
+});
+
+// DRIFT GUARD: the harness fixture's row markup must be the live sample recorded in apps/extension/tests/fixtures/github/
+// blob-live-hydrated.html (observed on github.com, logged out, 2026-12-06): same tag, id pattern, class list and attribute NAMES for the
+// row, the gutter cell and the region. If either side changes alone this test fails, so the hosted real-Chrome run cannot silently go
+// back to testing an invented DOM.
+const SAMPLE = new URL("../../apps/extension/tests/fixtures/github/blob-live-hydrated.html", import.meta.url);
+const firstTag = (html, re) => {
+  const m = re.exec(html);
+  assert.ok(m, `no element matches ${re}`);
+  const tag = /^<(\w+)([^>]*)>/.exec(m[0]);
+  const attrs = [...tag[2].matchAll(/\s([\w-]+)="([^"]*)"/g)];
+  return {
+    tag: tag[1],
+    attrNames: attrs.map((a) => a[1]).sort(),
+    classes: (attrs.find((a) => a[1] === "class")?.[2] ?? "").split(/\s+/).sort(),
+  };
+};
+const signature = (html) => ({
+  row: firstTag(html, /<div id="LC1"[^>]*>/),
+  gutter: firstTag(html, /<div data-line-number="1"[^>]*>/),
+  gutterColumn: firstTag(html, /<div class="react-line-numbers"[^>]*>/),
+  region: firstTag(html, /<div class="react-code-lines"[^>]*>/),
+});
+
+test("the harness fixture page's row, gutter and region markup equals the recorded live sample (drift guard)", async () => {
+  const fs = await import("node:fs");
+  const sample = fs.readFileSync(SAMPLE, "utf8");
+  const page = buildBlobPage(SPEC).html;
+  assert.deepEqual(signature(page), signature(sample));
+  assert.deepEqual(signature(sample).row.attrNames, ["class", "id"]); // the live row: id and class only
+});
+
+test("the drift guard fails when the fixture row regains data-line-number or loses a live class", () => {
+  const page = buildBlobPage(SPEC).html;
+  const sample = signature(page);
+  const withAttr = page.replace('<div id="LC1" class=', '<div id="LC1" data-line-number="1" class=');
+  assert.notDeepEqual(signature(withAttr), sample);
+  const noClass = page.replace("react-code-line-contents-no-virtualization ", "");
+  assert.notDeepEqual(signature(noClass), sample);
 });

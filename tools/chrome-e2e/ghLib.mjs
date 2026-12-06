@@ -51,15 +51,18 @@ function lineHtml(text, n) {
     at < 0
       ? escapeHtml(text)
       : `${escapeHtml(text.slice(0, at))}<span class="pl-c">${escapeHtml(text.slice(at))}</span>`;
-  return (
-    `<div class="react-code-line-container" data-key="${n - 1}"><div class="react-line-number" data-line-number="${n}">${n}</div>` +
-    `<div class="react-code-line-contents"><div class="react-file-line html-div" data-testid="code-cell" data-line-number="${n}" id="LC${n}" data-code-text="${escapeHtml(text)}">${inner}</div></div></div>`
-  );
+  // The row is exactly what live github.com renders after hydration (live-run REPORT.md, tests/fixtures/github/blob-live-hydrated.html):
+  // id + class only, no data-line-number, no data-code-text, no wrapper. ghLib.test.mjs fails if this drifts from the recorded sample.
+  return `<div id="LC${n}" class="${ROW_CLASS}">${inner}</div>`;
 }
+
+export const ROW_CLASS = "react-code-text react-code-line-contents-no-virtualization react-file-line html-div";
+const gutterHtml = (n) =>
+  `<div data-line-number="${n}" class="react-line-number react-code-text" style="padding-right:16px">${n}</div>`;
 
 /**
  * The fixture blob page: the DOM shape src/githubDom.ts and src/lazy/domHit.ts expect (cursor textarea, .react-code-lines, one
- * .react-file-line[data-line-number] per line whose data-code-text equals its text) and the embedded-data script src/lazy/pageHint.ts
+ * hydrated live-shaped row per line: `<div id="LC<n>" class="react-code-text ... react-file-line html-div">`, the number only on the gutter) and the embedded-data script src/lazy/pageHint.ts
  * reads (codeViewLayoutRoute.refInfo.currentOid === name === the URL's sha, path === the URL's file path). It carries NO script
  * that executes (the policy forbids inline script) and no sub-resource, so the page makes no request of its own.
  * Layout is fixed (header 40 px, lines 20 px) so a harness can aim a pointer without guessing.
@@ -73,13 +76,14 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
   const html =
     `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
     `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
-    `.react-code-line-container{height:20px;white-space:pre}.react-line-number,.react-code-line-contents{display:inline-block;vertical-align:top}` +
-    `.react-line-number{width:60px;text-align:right;padding-right:8px}.react-file-line{height:20px}` +
+    `#cv{display:flex}.react-line-numbers{width:68px;flex:none}.react-code-lines{flex:1}` +
+    `.react-line-number{height:20px;text-align:right;box-sizing:border-box;padding-right:8px !important}.react-file-line{height:20px;white-space:pre}` +
     `#read-only-cursor-text-area{position:absolute;left:-9999px;top:0;width:1px;height:1px}</style></head>\n<body>\n` +
     `<header id="repos-header"><a id="header-link" href="/${owner}/${repo}">${escapeHtml(`${owner}/${repo}`)}</a></header>\n` +
     `<script type="application/json" data-target="react-app.embeddedData">${jsonForScript(embedded)}</script>\n` +
     `<textarea id="read-only-cursor-text-area" aria-label="file content" readonly></textarea>\n` +
-    `<div class="react-code-lines">\n${lines.map((t, i) => lineHtml(t, i + 1)).join("\n")}\n</div>\n</body>\n</html>\n`;
+    `<div id="cv"><div class="react-line-numbers" style="pointer-events:auto">${lines.map((_, i) => gutterHtml(i + 1)).join("")}</div>` +
+    `<div class="react-code-lines">${lines.map((t, i) => lineHtml(t, i + 1)).join("")}</div></div>\n</body>\n</html>\n`;
   const headers = [
     { name: "content-type", value: "text/html; charset=utf-8" },
     { name: "content-security-policy", value: GITHUB_CSP },
@@ -443,7 +447,7 @@ export function closedPanelFromTree(root) {
 
 /** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
 export const tokenPointExpression = (line, col, len) => `(() => {
-  const el = document.querySelector('.react-code-lines .react-file-line[data-line-number="${line}"]');
+  const el = document.querySelector('.react-code-lines #LC${line}');
   if (!el) return null;
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let at = 0;
