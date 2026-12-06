@@ -3,14 +3,40 @@ title: Architecture overview
 sidebar_position: 8
 ---
 
+import ThemedImage from '@theme/ThemedImage';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+export const Diagram = ({name, alt}) => (
+  <figure style={{margin: '1rem 0'}}>
+    <div style={{overflowX: 'auto'}}>
+      <div style={{width: 'max(100%, clamp(0px, (997px - 100vw) * 1000, 800px))'}}>
+        <ThemedImage
+          alt={alt}
+          sources={{
+            light: useBaseUrl('/img/architecture/' + name + '.svg'),
+            dark: useBaseUrl('/img/architecture/' + name + '-dark.svg'),
+          }}
+        />
+      </div>
+    </div>
+    <figcaption>
+      View full size:{' '}
+      <a href={useBaseUrl('/img/architecture/' + name + '.svg')} target="_blank" rel="noopener noreferrer">light</a>
+      {' '}or{' '}
+      <a href={useBaseUrl('/img/architecture/' + name + '-dark.svg')} target="_blank" rel="noopener noreferrer">dark</a>.
+      On a phone, scroll the diagram sideways. The table below has the same content.
+    </figcaption>
+  </figure>
+);
+
 This page shows how the extension is put together. Each diagram is labelled "Illustration (conceptual)": it is drawn by
 hand to explain a mechanism, it is not generated from the code, and it leaves details out. Each diagram has a table
 beside it with the same content. Statements were checked against the source at `main` `063af8a`; the decision records
-give the reasons (see the [ADR index](../adr/index.md)).
+give the reasons (see the [ADR index](../adr/index.md)). On a narrow screen the diagrams and tables scroll sideways.
 
 ## 1. From dormant bootstrap to analysis
 
-![Illustration (conceptual): content.js bootstrap, lazy.js chunk, service worker, offscreen document](/img/architecture/bootstrap-chain.svg)
+<Diagram name="bootstrap-chain" alt="Illustration (conceptual): content.js bootstrap, lazy.js chunk, service worker, offscreen document" />
 
 | Step | Part | What it does |
 |---|---|---|
@@ -29,7 +55,7 @@ Limits:
 ## 2. The exact-commit navigation chain
 
 
-![Illustration (conceptual): six checks from a trusted click to one same-commit permalink](/img/architecture/exact-commit-chain.svg)
+<Diagram name="exact-commit-chain" alt="Illustration (conceptual): six checks from a trusted click to one same-commit permalink" />
 
 | Check | Part | Failure result |
 |---|---|---|
@@ -53,7 +79,7 @@ page.
 
 ## 3. Find Usages: from index to row click
 
-![Illustration (conceptual): reference shards are derived and stored with the snapshot, then answered and clicked](/img/architecture/usages-path.svg)
+<Diagram name="usages-path" alt="Illustration (conceptual): reference shards are derived and stored with the snapshot, then answered and clicked" />
 
 | Step | What happens |
 |---|---|
@@ -71,7 +97,7 @@ navigation chain and its unit tests, and by the one permalink the run observed.
 
 ## 4. The data-flow privacy boundary
 
-![Illustration (conceptual): what stays in the browser and what crosses to two GitHub hosts](/img/architecture/privacy-boundary.svg)
+<Diagram name="privacy-boundary" alt="Illustration (conceptual): what stays in the browser and what crosses to two GitHub hosts" />
 
 | Data | Where it goes |
 |---|---|
