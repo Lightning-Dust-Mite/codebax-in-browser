@@ -112,7 +112,7 @@ export async function runGithubPhase(ctx) {
   // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
   const rootPage = {
     url: `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}`,
-    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${IDENTITY.owner}/${IDENTITY.repo}</title></head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
+    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${IDENTITY.owner}/${IDENTITY.repo}</title>${/<style>[\s\S]*?<\/style>/.exec(page.html)?.[0] ?? ""}</head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
     headers: page.headers,
   };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
