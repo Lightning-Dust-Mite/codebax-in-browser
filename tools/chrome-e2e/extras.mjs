@@ -15,11 +15,16 @@ export function extraFiles(dir) {
     .sort();
 }
 
+/** One extra may take this long before it is reported as a FAILED assertion (the hosted job has its own, longer, watchdog). */
+export const EXTRA_TIMEOUT_MS = 120_000;
+
 /**
- * Run every extra in `dir` against `env`. `env.assertion(id, ok, detail)` records a failure for an extra that throws or has no `run`.
- * @returns {Promise<string[]>} the names that were run
+ * Run every extra in `dir` against `env`. `env.assertion(id, ok, detail)` records a failure for an extra that throws, has no `run` or
+ * does not finish within `timeoutMs`. A hung extra cannot be cancelled (it may still hold CDP sessions), but the phase moves on and the
+ * run cannot pass: the failed assertion row names it.
+ * @returns {Promise<string[]>} the names that were run to completion
  */
-export async function runPhaseExtras(env, dir) {
+export async function runPhaseExtras(env, dir, { timeoutMs = EXTRA_TIMEOUT_MS } = {}) {
   const ran = [];
   for (const file of extraFiles(dir)) {
     const id = `extra-${file.replace(/\.mjs$/, "")}-ran`;
@@ -29,7 +34,15 @@ export async function runPhaseExtras(env, dir) {
         env.assertion(id, false, "the extra exports no run(env)");
         continue;
       }
-      await mod.run(env);
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`the extra did not finish within ${timeoutMs} ms`)), timeoutMs);
+      });
+      try {
+        await Promise.race([mod.run(env), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
       ran.push(file);
     } catch (e) {
       env.assertion(id, false, String(e?.stack ?? e).slice(0, 600));
