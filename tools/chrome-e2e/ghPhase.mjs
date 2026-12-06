@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runPhaseExtras } from "./extras.mjs";
 import { FILES, IDENTITY, locate } from "./fixture.mjs";
+import { runRowClick } from "./rowClick.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -721,6 +722,65 @@ export async function runGithubPhase(ctx) {
           /not indexed/i.test(uiTextB) ? "PASS" : "NOT_VERIFIED",
           `worker API requests for that page: ${apiLog.length - apiBeforeB}; page text: ${JSON.stringify(uiTextB).slice(0, 160)}`,
         );
+      }
+
+      // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
+      await cdp.send("Page.navigate", { url: page.url }, pageSession);
+      const aReady = await waitFor(
+        "the fixture document again",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(page.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!aReady)
+        step("row-click-navigates-to-displayed-commit-permalink", "NOT_VERIFIED", "the fixture page did not reload");
+      else {
+        const openPanel = async () => {
+          await mouse("mouseMoved", header.x, header.y, 1);
+          await sleep(300);
+          const rect = await evalPage(
+            `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          );
+          const centre = centreOf(rect);
+          await mouse("mouseMoved", centre.x, centre.y, 1);
+          await sleep(3000);
+          const pt = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+          if (pt === null) return null;
+          await press(pt, MOD.alt);
+          return waitFor(
+            "the usages panel with rows",
+            async () => {
+              const s = await uiState();
+              return s?.usages === true && s.panelState !== "loading" && s.panelRows >= 1 ? s : null;
+            },
+            15_000,
+          ).catch(() => null);
+        };
+        await runRowClick({
+          cdp,
+          pageSession,
+          sleep,
+          now,
+          waitFor,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          press,
+          uiState,
+          handled,
+          identity: IDENTITY,
+          openPanel,
+        });
       }
     }
 
