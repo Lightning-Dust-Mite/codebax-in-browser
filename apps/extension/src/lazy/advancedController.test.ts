@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { ACK_MS, BOUND_MS, createAdvancedController, MAX_FAILED_POLLS, POLL_MS } from "./advancedController";
 import type { ChunkOutcome } from "./chunk";
 import { HANDLE_VERSION, type HandleRequest } from "./handle";
+
+captureShadowRoots(); // the panel's root is closed in production
 
 // MOCK/UNIT ONLY: the handle, the scheduler, the root and every worker reply are fakes built here. Nothing below says anything about a
 // real browser, a real page or the real service worker (NOT_VERIFIED).
@@ -35,6 +39,7 @@ const ANSWER: ChunkOutcome = {
   kind: "answer",
   token: { line: 1, start: 0, end: 3, text: "foo" },
   target: { path: DECL, line: 7, start: 9 },
+  identity: { sha: SHA, path: PATH },
 };
 
 function defer<T>() {
@@ -143,7 +148,7 @@ function setup(net: Net = {}) {
   return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers };
 }
 
-const shadows = () => [...document.body.children].map((c) => c.shadowRoot).filter((r): r is ShadowRoot => r !== null);
+const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
 const usagesRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
 const rowButtons = () => [...(usagesRoot()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
 const moreButton = () => usagesRoot()?.querySelector<HTMLButtonElement>("button[data-more]") ?? null;
@@ -152,6 +157,13 @@ const indexButton = (label: string) =>
   [...(indexRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
 const indexText = () => indexRoot()?.textContent ?? "";
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
+
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
+}
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -309,11 +321,12 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     const sentBefore = t.sent.length;
-    rowButtons()[1]?.click();
+    userClick(rowButtons()[1]);
     expect(t.handle.navigate).toHaveBeenCalledTimes(1);
     expect(t.handle.navigate).toHaveBeenCalledWith({
       binding: { sha: SHA, path: PATH },
       target: { path: "src/u.ts", line: 2 },
+      event: expect.any(Event), // the very event the panel received: the core compares it with the activation it captured
     });
     expect(t.sent).toHaveLength(sentBefore); // the jump sent nothing of its own
     expect(t.handle.showStale).not.toHaveBeenCalled();
@@ -324,9 +337,111 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     t.state.hint = { sha: OTHER, path: PATH };
-    rowButtons()[0]?.click();
+    userClick(rowButtons()[0]);
     expect(t.handle.navigate).not.toHaveBeenCalled();
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("inScope: a click the host does not scope in is not prevented and starts no lookup; a throwing check claims nothing", async () => {
+    const t = setup();
+    const throwing = (): boolean => {
+      throw new Error("x");
+    };
+    for (const inScope of [() => false, throwing]) {
+      const listeners: ((e: unknown) => void)[] = [];
+      const root = {
+        body: document.body,
+        documentElement: document.documentElement,
+        addEventListener: (_: string, f: (e: unknown) => void) => listeners.push(f),
+        removeEventListener: () => undefined,
+      } as unknown as Document;
+      const c = createAdvancedController({
+        handle: t.handle,
+        root,
+        scheduler: t.scheduler,
+        getHref: () => HREF,
+        locate: t.locate,
+        inScope,
+      });
+      const ev = {
+        isTrusted: true,
+        button: 0,
+        altKey: true,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        defaultPrevented: false,
+        clientX: 1,
+        clientY: 1,
+        target: {},
+        preventDefault: vi.fn(),
+      };
+      for (const l of listeners) l(ev);
+      await flush();
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+      c?.destroy();
+    }
+    expect(t.locate).not.toHaveBeenCalled();
+  });
+
+  it("openUsagesAt opens the usages lookup at a point without any gesture, ignores a bad point and a busy controller, and closePanel closes it", async () => {
+    const t = setup();
+    t.controller?.openUsagesAt(Number.NaN, 4);
+    t.controller?.openUsagesAt(3, Number.POSITIVE_INFINITY);
+    await flush();
+    expect(t.locate).not.toHaveBeenCalled();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledWith(3, 4);
+    expect(usagesRoot()).toBeDefined();
+    t.controller?.closePanel();
+    expect(usagesRoot()).toBeUndefined();
+    t.controller?.destroy();
+    t.controller?.openUsagesAt(3, 4);
+    await flush();
+    expect(t.locate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lookup that settles after the route changed shows, offers and mounts nothing", async () => {
+    for (const outcome of [ANSWER, { kind: "unindexed" } as ChunkOutcome]) {
+      const t = setup();
+      const late = defer<ChunkOutcome>();
+      t.locate.mockImplementationOnce(() => late.promise);
+      t.gesture();
+      await flush();
+      t.state.route = { ...ROUTE, key: `${SHA}/other.ts` }; // soft navigation: the hint is unchanged, the route is not
+      late.resolve(outcome);
+      await flush();
+      expect(usagesRoot()).toBeUndefined();
+      expect(indexRoot()).toBeUndefined();
+      expect(kinds(t.sent)).toEqual([]);
+      t.controller?.destroy();
+    }
+  });
+
+  it("a script's click on Start or Cancel in the indexing view sends nothing and arms nothing", async () => {
+    const t = setup();
+    t.controller?.offerIndex();
+    indexButton("Start indexing")?.click();
+    indexButton("Start indexing")?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await flush();
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    userClick(indexButton("Start indexing"));
+    await flush();
+    expect(kinds(t.sent)).toEqual(["index"]);
+  });
+
+  it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {
+    const t = setup();
+    t.controller?.offerIndex();
+    t.controller?.offerIndex();
+    expect(shadows().filter((r) => r.querySelector('[aria-label="Code indexing"]'))).toHaveLength(1);
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+    t.controller?.destroy();
+    t.controller?.offerIndex(); // after destroy: nothing more
+    expect(document.body.children).toHaveLength(0);
   });
 
   it("negative control: a handle of another version makes the controller a no-op", () => {
@@ -355,7 +470,7 @@ describe("advanced controller: indexing", () => {
   }
   async function running(net: Net = {}) {
     const t = await offered(net);
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     return t;
   }
@@ -364,7 +479,7 @@ describe("advanced controller: indexing", () => {
     const t = await offered();
     expect(t.sent).toEqual([]);
     expect(t.scheduler.armed()).toHaveLength(0);
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(t.sent).toEqual([{ kind: "index", href: HREF, observed: SHA }]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]); // armed only while a job is shown
@@ -413,7 +528,7 @@ describe("advanced controller: indexing", () => {
 
   it("Cancel acks within the expectation: the job is cancelled and no timer remains", async () => {
     const t = await running({ indexCancel: () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" }) });
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index", "indexCancel"]);
     expect(indexText()).toContain("cancelled");
@@ -422,7 +537,7 @@ describe("advanced controller: indexing", () => {
 
   it("negative control: no cancel ack within 250 ms is reported, and the 8 s bound then gives up and releases", async () => {
     const t = await running({ indexCancel: () => new Promise(() => {}) });
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
     t.scheduler.fire(ACK_MS);
@@ -437,7 +552,7 @@ describe("advanced controller: indexing", () => {
 
   it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
     const t = await offered({ index: () => new Promise(() => {}) });
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
     t.scheduler.fire(BOUND_MS);
@@ -485,7 +600,7 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     return t;
   }
@@ -496,7 +611,7 @@ describe("advanced controller: stage interleavings", () => {
     t.scheduler.fire(POLL_MS);
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([ACK_MS]);
     poll.resolve(job({ phase: "indexing", unit: "files", done: 1, total: 4 }));
@@ -517,7 +632,7 @@ describe("advanced controller: stage interleavings", () => {
     const t = await running({ indexStatus: () => poll.promise, indexCancel: () => cancelReply.promise });
     t.scheduler.fire(POLL_MS);
     await flush();
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     poll.resolve(job({ phase: "complete", unit: "none" }));
     await flush();
@@ -532,7 +647,7 @@ describe("advanced controller: stage interleavings", () => {
     const t = await running({ indexStatus: () => poll.promise });
     t.scheduler.fire(POLL_MS);
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index", "indexStatus"]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
@@ -547,8 +662,8 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(kinds(t.sent)).toEqual(["index"]);
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
@@ -563,9 +678,9 @@ describe("advanced controller: stage interleavings", () => {
     t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
     t.gesture();
     await flush();
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
-    indexButton("Cancel")?.click();
+    userClick(indexButton("Cancel"));
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([BOUND_MS]);
     gate.resolve(started);
@@ -585,7 +700,7 @@ describe("advanced controller: stage interleavings", () => {
         throw new Error("core gone");
       },
     });
-    indexButton("Start indexing")?.click();
+    userClick(indexButton("Start indexing"));
     await flush();
     expect(indexText()).toContain("isn't available");
     expect(t.scheduler.armed()).toHaveLength(0);

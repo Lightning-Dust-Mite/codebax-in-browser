@@ -31,6 +31,11 @@ export type HandleRequest = ChunkRequest | IndexRequest;
 export type NavigateRequest = {
   readonly binding: { readonly sha: string; readonly path: string };
   readonly target: { readonly path: string; readonly line: number };
+  /**
+   * The user event that activated the row (the very object the panel's listener received). The core jumps only if it is the SAME event
+   * object as the trusted activation the core captured itself; a script-made click or key event, or an older trusted one, is refused.
+   */
+  readonly event: Event;
 };
 
 /** The core's per-route session as the advanced half sees it: a subscription to route changes (the new route key). */

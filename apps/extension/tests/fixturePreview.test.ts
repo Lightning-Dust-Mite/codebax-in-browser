@@ -28,7 +28,7 @@ describe("fixture preview shell", () => {
 describe("usages fixtures", () => {
   it.each(USAGES_FIXTURES.map((f) => [f.id, f] as const))("%s renders its labelled state", (_id, f) => {
     const parent = document.createElement("div");
-    const panel = mountPanel(parent, { onJump: noop, onClose: noop, onMore: noop });
+    const panel = mountPanel(parent, { shadow: "open", onJump: noop, onClose: noop, onMore: noop });
     panel.render(f.result as UsagesResult);
     const region = parent.firstElementChild?.shadowRoot?.querySelector("[role=region]");
     expect(region?.getAttribute("data-state")).toBe(f.expect);
@@ -44,7 +44,7 @@ describe("usages fixtures", () => {
 
   it("pages of the listing continue each other and cover all 45 rows", () => {
     const parent = document.createElement("div");
-    const panel = mountPanel(parent, { onJump: noop, onClose: noop, onMore: noop });
+    const panel = mountPanel(parent, { shadow: "open", onJump: noop, onClose: noop, onMore: noop });
     for (const page of [0, 1, 2]) panel.render(usagesPage(page) as UsagesResult);
     const rows = parent.firstElementChild?.shadowRoot?.querySelectorAll("button[data-row]");
     expect(rows?.length).toBe(45);

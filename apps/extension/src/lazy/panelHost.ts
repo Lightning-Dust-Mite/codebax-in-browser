@@ -1,7 +1,8 @@
 // Find-usages panel host (CIB-31, ux-spec 3.3, 5.2, 5.3; MOCK/UNIT ONLY: not mounted by anything, no end-to-end claim).
 // Renders a `View` (usagesView.ts) into a shadow root and sets text through `textContent` only. It does no messaging and performs no
-// page navigation: jumping, closing and paging are injected callbacks. No timers, no observers, no network, no storage. Exactly two
-// listeners exist (`keydown` and `click` on the region); `destroy()` removes both and nothing else keeps a callback from running.
+// page navigation: jumping, closing and paging are injected callbacks. No timers, no observers, no network, no storage. Exactly three
+// listeners exist (`keydown`, `click` and `pointerdown` on the region); `destroy()` removes all three and nothing else keeps a callback
+// from running. The shadow root is CLOSED by default and a row is bound to its data by a WeakMap, not by an attribute.
 //
 // Structure: the polite status element is a SIBLING of the region, not inside it, so `aria-busy="true"` on the region cannot suppress
 // the announcement of a state change. Its text node is replaced, never appended to, and replaced again when the listing key or page
@@ -14,7 +15,7 @@
 // native click). Escape acts anywhere inside the panel.
 //   ArrowDown / ArrowUp  move the roving tabindex over ALL rows in display order and WRAP (last -> first, first -> last).
 //   Home / End           first / last row.
-//   Enter                on a row: `onJump(row)`. A held key (`repeat`) is consumed but jumps nothing.
+//   Enter                on a row: `onJump(row, event)`. A held key (`repeat`) is consumed but jumps nothing.
 //   Escape               focus returns to `restoreFocus` when it is still connected, THEN `onClose()` runs. A held Escape (`repeat`)
 //                        is consumed and does nothing, so the close callback runs once per press.
 // Every key the panel handles gets preventDefault AND stopPropagation, so the page's own single-key shortcuts never see it.
@@ -33,20 +34,32 @@
 import { type Carry, type UsageRow, type UsagesResult, type View, type ViewContext, viewOf } from "./usagesView";
 
 export type PanelOptions = {
+  /**
+   * `closed` (the default) keeps the panel's nodes out of reach of the page: `host.shadowRoot` is null and a page script cannot query or
+   * click a row. `open` exists only for the fixture preview and unit tests that read the panel's nodes.
+   */
+  shadow?: "open" | "closed";
   ariaLabel?: string;
   context?: Omit<ViewContext, "carry">;
-  onJump: (row: UsageRow) => void;
+  onJump: (row: UsageRow, event: Event) => void;
   onClose: () => void;
   onMore: (page: number) => void;
   restoreFocus?: HTMLElement | null;
 };
-export type Panel = { render: (result: UsagesResult) => void; focus: () => void; destroy: () => void };
+export type Panel = {
+  /** The panel's host element in the page: the core tests whether a user event passed through it (`composedPath()`). */
+  readonly host: Element;
+  render: (result: UsagesResult) => void;
+  focus: () => void;
+  destroy: () => void;
+};
 
 const CSS = `:host{display:block}
 [role=region]{font:14px/1.4 system-ui,sans-serif;padding:8px}
 button{display:block;width:100%;min-width:48px;min-height:48px;text-align:start;font:inherit;cursor:pointer}
 .h{font-weight:600;margin-top:8px}
-@media (forced-colors:active){button:focus{outline:2px solid CanvasText}}`;
+@media (forced-colors:active){button:focus{outline:2px solid CanvasText}}
+@media (max-width:600px){:host{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:60vh;overflow:auto;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);background:Canvas;color:CanvasText;border-top:1px solid CanvasText;box-shadow:0 -2px 8px rgba(0,0,0,.25)}}`;
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, text?: string, cls?: string) {
   const e = doc.createElement(tag);
@@ -69,7 +82,7 @@ function safely(fn: () => void): void {
 export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   const doc = parent.ownerDocument ?? (parent as Document);
   const host = doc.createElement("div");
-  const root = host.attachShadow({ mode: "open" });
+  const root = host.attachShadow({ mode: opts.shadow ?? "closed" });
   const live = el(doc, "div");
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
@@ -87,6 +100,10 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   let destroyed = false;
   let rowButtons: HTMLButtonElement[] = [];
   let rowData: UsageRow[] = [];
+  // The row and the page a button stands for are bound here, never read back from an attribute the page could have changed.
+  const rowOf = new WeakMap<Element, UsageRow>();
+  const pageOf = new WeakMap<Element, number>();
+  let pressed: Element | null = null; // the row button a trusted pointerdown started on
 
   const setRoving = (i: number) => {
     rowButtons.forEach((b, j) => {
@@ -131,6 +148,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
         b.dataset.row = String(rowButtons.length);
         rowButtons.push(b);
         rowData.push(r.row);
+        rowOf.set(b, r.row);
         section.append(b);
       }
       region.append(section);
@@ -139,6 +157,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       const m = el(doc, "button", v.more.label);
       m.type = "button";
       m.dataset.more = String(v.more.page);
+      pageOf.set(m, v.more.page);
       region.append(m);
     }
     const keep = focusedAt >= 0 ? Math.min(focusedAt, rowButtons.length - 1) : 0;
@@ -173,26 +192,35 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     } else if (k === "Enter") {
       handled();
       const row = rowData[at];
-      if (row && !ev.repeat) safely(() => opts.onJump(copy(row)));
+      if (row && !ev.repeat && ev.isTrusted === true) safely(() => opts.onJump(copy(row), ev));
     }
   };
   const onClick = (e: Event) => {
     const b = (e.target as Element | null)?.closest?.("button");
     if (!b) return;
-    if (b.dataset.row !== undefined) {
-      const i = Number(b.dataset.row);
-      const row = rowData[i];
-      setRoving(i);
-      if (row) safely(() => opts.onJump(copy(row)));
-    } else if (b.dataset.more !== undefined) {
+    const row = rowOf.get(b);
+    const startedHere = pressed === b;
+    pressed = null;
+    if (row !== undefined) {
+      setRoving(rowButtons.indexOf(b as HTMLButtonElement));
+      // A jump needs the user's own click: trusted, and either a keyboard activation (detail 0) or a click whose pointerdown started on
+      // this same row; a script's click, or a press on another row released here, never jumps.
+      if (e.isTrusted === true && (startedHere || (e as MouseEvent).detail === 0))
+        safely(() => opts.onJump(copy(row), e));
+    } else if (pageOf.has(b)) {
       region.focus();
-      safely(() => opts.onMore(Number(b.dataset.more)));
+      safely(() => opts.onMore(pageOf.get(b) as number));
     }
+  };
+  const onPointerDown = (e: Event) => {
+    pressed = e.isTrusted === true ? ((e.target as Element | null)?.closest?.("button") ?? null) : null;
   };
   region.addEventListener("keydown", onKey);
   region.addEventListener("click", onClick);
+  region.addEventListener("pointerdown", onPointerDown);
 
   return {
+    host,
     render,
     focus: () => (rowButtons[0] ?? region).focus(),
     destroy: () => {
@@ -200,6 +228,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       destroyed = true;
       region.removeEventListener("keydown", onKey);
       region.removeEventListener("click", onClick);
+      region.removeEventListener("pointerdown", onPointerDown);
       root.replaceChildren();
       host.remove();
     },

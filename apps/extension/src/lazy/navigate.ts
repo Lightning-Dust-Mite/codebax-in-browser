@@ -9,7 +9,7 @@
 // unindexed, external, unverified, untrusted gesture) never reaches commit. If the shard binding is still pending the caller shows
 // "Loading..." and does not call mint at all.
 
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, type GestureEvent, isPlainActivation } from "./gesture";
 import { decideNavigation, sameCommitUrl } from "./navTarget";
 import type { PageHint } from "./pageHint";
 
@@ -18,6 +18,8 @@ export type RouteView = { readonly owner: string; readonly repo: string; readonl
 
 export interface MintInput {
   readonly event: GestureEvent;
+  /** `row`: the user activated a usages row (a plain trusted click or Enter). Absent: a Cmd/Ctrl definition click. */
+  readonly via?: "row";
   /** The {sha, path} the index/reply was computed for. */
   readonly binding: { readonly sha: string; readonly path: string };
   /** The declaration the reply names: a path in the same repository and a line. */
@@ -60,6 +62,10 @@ const minted = new WeakSet<object>();
 /** A backslash or an encoded separator/dot-dot lookalike (%2F, %2E, %5C, any case) in a target path: refused, never re-encoded. */
 const UNSAFE_PATH = /\\|%(?:2[ef]|5c)/i;
 
+/** Dot, dot-dot and empty segments, an encoded dot, separator, percent or NUL, a `..;` segment, a backslash or a control character: the page load would resolve these elsewhere. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+const UNRESOLVABLE = /(?:^|\/)\.{1,2}(?:\/|#|$)|\/\/|\/\.\.;|%(?:2[ef]|5c|25|00)|\\|[\u0000-\u001f\u007f]/i;
+
 const FINAL_URL = /^\/[^/]+\/[^/]+\/blob\/[0-9a-f]{40}\/[^?#\\]+#L[1-9]\d*$/;
 
 /**
@@ -68,7 +74,9 @@ const FINAL_URL = /^\/[^/]+\/[^/]+\/blob\/[0-9a-f]{40}\/[^?#\\]+#L[1-9]\d*$/;
  */
 export function mint(input: MintInput, deps: MintDeps): VerifiedNav | SameFile | null {
   try {
-    if (classifyGesture(input.event, deps.isMac) !== "definition") return null;
+    const trusted =
+      input.via === "row" ? isPlainActivation(input.event) : classifyGesture(input.event, deps.isMac) === "definition";
+    if (!trusted) return null;
     const hint = deps.readHint();
     const route = deps.readRoute();
     if (hint === null || route === null) return null;
@@ -123,7 +131,8 @@ export function commit(nav: VerifiedNav, deps: CommitDeps): boolean {
       path: nav.targetPath,
       line: nav.line,
     }); // 4
-    if (url === null || url !== nav.url || url.startsWith("//") || !FINAL_URL.test(url)) return false;
+    if (url === null || url !== nav.url || url.startsWith("//") || UNRESOLVABLE.test(url) || !FINAL_URL.test(url))
+      return false;
     if (deps.isActive?.() !== true) return false; // 5
     deps.sink(url); // 6
     return true;

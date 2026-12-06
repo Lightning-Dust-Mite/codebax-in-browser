@@ -6,7 +6,14 @@ import type { UsagesResult } from "./usagesClient";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const TARGET = { path: "src/decl.ts", line: 7, start: 9 };
-const USAGES: UsagesResult = { status: "usages", state: "usages", total: 0, page: 0, rows: [] };
+const USAGES: UsagesResult = {
+  status: "usages",
+  state: "usages",
+  total: 0,
+  page: 0,
+  rows: [],
+  identity: { sha: SHA, path: TARGET.path },
+};
 
 type Call = { kind: "render"; result: UsagesResult } | { kind: "close" } | { kind: "focus" };
 const fakePanel = () => {

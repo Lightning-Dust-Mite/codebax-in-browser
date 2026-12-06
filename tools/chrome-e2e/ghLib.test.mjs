@@ -11,17 +11,24 @@ import {
   centreOf,
   classifyGithubRequest,
   DEFERRED_STEPS,
+  definitionModifier,
   EXPECTED_PAGE_CSP,
   escapeHtml,
   evaluateDelivery,
   evaluateDormancy,
+  fixtureApiAnswer,
   GITHUB_CSP,
   isLazyUrl,
   jsonForScript,
+  judgeClickNavigation,
   judgeCsp,
   lazyNetworkRequests,
+  MOD,
+  OTHER_SHA,
   pickIsolatedContext,
   sourceLines,
+  tokenPointExpression,
+  UI_STATE_EXPRESSION,
   unhandledGithubRequests,
   violationNamesLazy,
 } from "./ghLib.mjs";
@@ -202,6 +209,45 @@ test("allowedCategory: harness-answered github.com and the dynamic-host lazy chu
   assert.equal(allowedCategory({ url: "::", requestId: "R1" }, c), null);
 });
 
+test("allowedCategory: only a GET from THIS extension's service worker to api.github.com for the fixture repository", () => {
+  const ok = {
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: "chrome-extension://abc/background.js",
+    url: "https://api.github.com/repos/fixture-owner/fixture-repo",
+    requestId: "S1",
+  };
+  const c = {
+    handledIds: new Set(),
+    lazyHost: null,
+    extensionId: "abc",
+    apiExpect: { owner: "fixture-owner", repo: "fixture-repo", repoId: 424242 },
+  };
+  const WHY = "extension-service-worker-fixture-api-request";
+  assert.equal(allowedCategory(ok, c), WHY);
+  assert.equal(
+    allowedCategory({ ...ok, url: "https://api.github.com/repositories/424242/git/matching-refs/heads/main" }, c),
+    WHY,
+  );
+  for (const bad of [
+    { url: "https://api.github.com/repos/other/fixture-repo" },
+    { url: "https://api.github.com/repos/fixture-owner/fixture-repo-2" },
+    { url: "https://api.github.com/repositories/1/git/ref" },
+    { url: "https://api.github.com/user" },
+    { url: "https://evil.example/repos/fixture-owner/fixture-repo" },
+    { url: "http://api.github.com/repos/fixture-owner/fixture-repo" },
+    { url: "https://codeload.github.com/fixture-owner/fixture-repo" },
+    { method: "POST" },
+    { targetType: "page" },
+    { targetUrl: "chrome-extension://other/background.js" },
+    { targetUrl: "https://github.com/" },
+  ])
+    assert.equal(allowedCategory({ ...ok, ...bad }, c), null, JSON.stringify(bad));
+  assert.equal(allowedCategory(ok, { ...c, extensionId: null }), null);
+  assert.equal(allowedCategory(ok, { ...c, apiExpect: null }), null);
+  assert.equal(allowedCategory(ok, { handledIds: new Set(), lazyHost: null }), null);
+});
+
 test("unhandledGithubRequests lists github.com entries the harness did not answer", () => {
   const net = [
     { url: "https://github.com/a", requestId: "R1" },
@@ -225,12 +271,70 @@ test("every deferred step names a reason, so a later PR flips a status instead o
   const ids = DEFERRED_STEPS.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of DEFERRED_STEPS) assert.ok(s.reason.length > 10);
-  for (const need of [
+  for (const need of ["soft-navigation-rearms-intent", "live-github-dom-and-csp"]) assert.ok(ids.includes(need));
+  // The click, usages and dormancy steps are observed by the phase itself now, so they are no longer deferred.
+  for (const gone of [
     "click-navigates-to-exact-commit-url",
     "alt-click-opens-usages",
     "advanced-chunk-not-loaded-until-needed",
   ])
-    assert.ok(ids.includes(need));
+    assert.ok(!ids.includes(gone));
+});
+
+const NAV = { owner: IDENTITY.owner, repo: IDENTITY.repo, sha: IDENTITY.sha };
+const PREFIX = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/`;
+const doc = (url, t = 10, resourceType = "Document") => ({ url, kind: "not-in-fixture", resourceType, t });
+
+test("judgeClickNavigation: only a clean same-repository permalink at the displayed commit is exact", () => {
+  const r = judgeClickNavigation([doc(`${PREFIX}src/util.ts`)], NAV, 0);
+  assert.deepEqual(r, { exact: [`${PREFIX}src/util.ts`], wrong: [] });
+});
+
+test("judgeClickNavigation: another commit, repository, branch, query or encoded or dot segment is WRONG", () => {
+  const wrong = [
+    `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/main/src/util.ts`,
+    `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${"f".repeat(40)}/src/util.ts`,
+    `https://github.com/other/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`,
+    `${PREFIX}src/util.ts?raw=1`,
+    `${PREFIX}src/%2e%2e/x`,
+    `${PREFIX}src%2Futil.ts`,
+    `${PREFIX}src//util.ts`,
+    `${PREFIX}`,
+  ];
+  const r = judgeClickNavigation(
+    wrong.map((u) => doc(u)),
+    NAV,
+    0,
+  );
+  assert.deepEqual(r.exact, []);
+  assert.deepEqual(r.wrong, wrong);
+});
+
+test("judgeClickNavigation: only document requests after the click count; sub-resources and earlier requests do not", () => {
+  const r = judgeClickNavigation(
+    [
+      doc("https://github.com/favicon.ico", 10, "Image"),
+      doc("https://github.com/early", 1),
+      { url: "https://github.com/x", kind: "page", resourceType: "Document", t: 10 },
+      doc(`${PREFIX}src/util.ts`, 10),
+    ],
+    NAV,
+    5,
+  );
+  assert.deepEqual(r, { exact: [`${PREFIX}src/util.ts`], wrong: [] });
+});
+
+test("definitionModifier is Meta on a Mac and Ctrl elsewhere, as the extension decides it", () => {
+  assert.equal(definitionModifier("MacIntel"), MOD.meta);
+  assert.equal(definitionModifier("Linux x86_64"), MOD.ctrl);
+  assert.equal(definitionModifier(undefined), MOD.ctrl);
+});
+
+test("tokenPointExpression is a closed expression naming the line and the column range, nothing interpolated but numbers", () => {
+  const e = tokenPointExpression(4, 6, 3);
+  assert.ok(e.includes('data-line-number="4"'));
+  assert.ok(e.includes("6 >= at") && e.includes("6 + 3 <= at"));
+  assert.ok(UI_STATE_EXPRESSION.includes("Code navigation: usages") && UI_STATE_EXPRESSION.includes("Code indexing"));
 });
 
 test("lazyNetworkRequests counts requests, not events: one requestId reported with the dynamic and the real host is one request", () => {
@@ -275,4 +379,56 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
   assert.equal(judgeCsp([sig("page", "blocked chrome-extension://x/lazy.js")], [], expected).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
+});
+
+test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {
+  const spec = { owner: "fixture-owner", repo: "fixture-repo", repoId: 424242, shas: [IDENTITY.sha, OTHER_SHA] };
+  const get = (u) => fixtureApiAnswer("GET", u, spec);
+  const api = "https://api.github.com";
+  assert.deepEqual(get(`${api}/repos/fixture-owner/fixture-repo`)?.body, {
+    id: 424242,
+    full_name: "fixture-owner/fixture-repo",
+  });
+  for (const kind of ["heads", "tags"])
+    assert.deepEqual(get(`${api}/repositories/424242/git/matching-refs/${kind}/${IDENTITY.sha}?per_page=100`), {
+      status: 200,
+      body: [],
+    });
+  assert.deepEqual(get(`${api}/repositories/424242/git/commits/${IDENTITY.sha}`), {
+    status: 200,
+    body: { sha: IDENTITY.sha },
+  });
+  assert.deepEqual(get(`${api}/repositories/424242/git/commits/${OTHER_SHA}`), {
+    status: 200,
+    body: { sha: OTHER_SHA },
+  });
+  assert.equal(get(`${api}/repositories/424242/git/commits/${"c".repeat(40)}`)?.status, 404);
+  for (const bad of [
+    `${api}/repos/other/fixture-repo`,
+    `${api}/repos/fixture-owner/other`,
+    `${api}/repositories/1/git/commits/${IDENTITY.sha}`,
+    `${api}/repositories/424242/git/matching-refs/heads/main`,
+    `${api}/repositories/424242/git/matching-refs/heads/${"c".repeat(40)}`,
+    `${api}/repositories/424242/git/trees/${IDENTITY.sha}`,
+    `${api}/repositories/424242/git/commits/${IDENTITY.sha}/extra`,
+    `${api}/user`,
+    `http://api.github.com/repos/fixture-owner/fixture-repo`,
+    `https://api.github.com:444/repos/fixture-owner/fixture-repo`,
+    `https://codeload.github.com/fixture-owner/fixture-repo`,
+    `https://evil.example/repos/fixture-owner/fixture-repo`,
+    "::",
+  ])
+    assert.equal(get(bad), null, bad);
+  assert.equal(fixtureApiAnswer("POST", `${api}/repos/fixture-owner/fixture-repo`, spec), null);
+  assert.notEqual(OTHER_SHA, IDENTITY.sha);
+});
+
+test("judgeClickNavigation with an exact list: a clean permalink that is not one of the expected URLs is WRONG too", () => {
+  const want = `${PREFIX}src/util.ts`;
+  const r = judgeClickNavigation([doc(want), doc(`${PREFIX}src/other.ts`)], NAV, 0, [want]);
+  assert.deepEqual(r, { exact: [want], wrong: [`${PREFIX}src/other.ts`] });
+  // an empty list is a control that must not navigate at all
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), { exact: [], wrong: [want] });
+  // no list keeps the earlier meaning: any clean permalink at the displayed commit is exact
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), { exact: [want], wrong: [] });
 });
