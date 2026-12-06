@@ -286,10 +286,6 @@ export const unhandledGithubRequests = (network, handledIds) =>
  */
 export const DEFERRED_STEPS = [
   {
-    id: "soft-navigation-rearms-intent",
-    reason: "needs the Navigation API on a live GitHub page; the fixture is a single document",
-  },
-  {
     id: "live-github-dom-and-csp",
     reason: "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
   },
