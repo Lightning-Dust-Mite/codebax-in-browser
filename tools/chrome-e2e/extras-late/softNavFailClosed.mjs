@@ -13,6 +13,10 @@ import { evalIn, findIsolatedContext } from "../isolated.mjs";
 /** Pure verdict of the fail-closed observations. Every field is a must-happen: a missing observation is a failure, never a pass. */
 export function judgeFailClosed(o) {
   const problems = [];
+  if (o.staleBeforeClick !== false)
+    problems.push(
+      "the stale chip was already present (or unreadable) before the click: the clicks are not shown to cause it",
+    );
   if (!o.sameDocument) problems.push("the pushState changed the document (marker lost or URL not the pushed one)");
   if (o.definitionNavigations !== 0)
     problems.push(`the definition click navigated ${o.definitionNavigations} time(s), expected 0`);
@@ -23,6 +27,34 @@ export function judgeFailClosed(o) {
   if (!o.altStaleChip) problems.push("the Alt-click did not show the stale chip");
   if (!o.noReloadBeforeRefresh) problems.push("the page reloaded before Refresh was clicked");
   return { ok: problems.length === 0, problems };
+}
+
+/**
+ * The controls that make the fail-closed observation meaningful. If any is unmet NOTHING is judged (NOT_VERIFIED, never PASS):
+ * a trusted currententrychange for the pushState, a message counter that is installed AND proven by a real extension send on the valid
+ * page (a wrapper-only probe could count zero because it never sees the extension's own call), and the valid page's usages rows.
+ */
+export function judgeControls(o) {
+  const unmet = [];
+  if (!o.trustedEntryChange) unmet.push("no trusted currententrychange for the pushState");
+  if (o.counter !== "wrapped") unmet.push(`message counter not installed (${o.counter})`);
+  if (!(o.positiveControlMessages >= 1))
+    unmet.push(
+      `positive control: the extension's own Alt-click on the valid page sent ${o.positiveControlMessages} message(s), expected at least 1`,
+    );
+  return { ok: unmet.length === 0, unmet };
+}
+
+/** Detail of the final step: never empty on a failure, and a fail-closed pass without the direct-open rows says so. */
+export function finalDetail(verdict, { rows, refreshOk }) {
+  if (!verdict.ok) return verdict.problems.join("; ");
+  const failures = [];
+  if (!refreshOk) failures.push("Refresh did not reload the pushed URL exactly once");
+  if (!(rows >= 1))
+    failures.push(`fail-closed held but opening the file directly showed ${rows} usages row(s), expected at least 1`);
+  return failures.length === 0
+    ? "fixture pushState: counter proven by a real send, no worker message, no navigation, stale chip absent before the click then shown + Refresh, no reload until the click; fixture, not github.com"
+    : failures.join("; ");
 }
 
 export async function run(env) {
@@ -60,6 +92,34 @@ export async function run(env) {
           `(() => { const rt = chrome.runtime; const orig = rt.sendMessage.bind(rt); globalThis.__cibSent = []; try { rt.sendMessage = (m, ...rest) => { globalThis.__cibSent.push(m && m.kind); return orig(m, ...rest); }; return rt.sendMessage !== orig ? "wrapped" : "not-wrapped"; } catch (e) { return "error: " + String(e).slice(0, 80); } })()`,
         );
 
+  // POSITIVE CONTROL of the counter: on the still-valid page the extension itself sends a message through its real path (a trusted Alt-click:
+  // the usages request). If the counter sees none, it is not shown to work and nothing below may pass.
+  const col = locate("src/main.ts", line, "add");
+  const token0 = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
+  if (token0 !== null) await press(token0, MOD.alt);
+  await waitFor(
+    "usages rows on the valid page",
+    async () => ((await domPanel()).rowIds.length > 0 ? true : null),
+    12_000,
+  ).catch(() => null);
+  const positiveSent = iso === null ? [] : ((await evalIn(env, iso.id, "globalThis.__cibSent")) ?? []);
+  const positiveControlMessages = Array.isArray(positiveSent) ? positiveSent.length : 0;
+  // Close that panel (Escape) and reset the counter: what follows is counted from zero.
+  await cdp.send(
+    "Input.dispatchKeyEvent",
+    { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+    pageSession,
+    20_000,
+  );
+  await cdp.send(
+    "Input.dispatchKeyEvent",
+    { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+    pageSession,
+    20_000,
+  );
+  await sleep(500);
+  if (iso !== null) await evalIn(env, iso.id, "globalThis.__cibSent = []");
+
   // Precondition: the browser reports an in-app URL change with a TRUSTED currententrychange (what the extension's route watcher relies on).
   const marker = await evalPage(`(() => {
     window.__softMarker = "m" + Math.random();
@@ -72,18 +132,23 @@ export async function run(env) {
   const entryEvents = await evalPage("window.__entryEvents").catch(() => null);
   const precondition =
     Array.isArray(entryEvents) && entryEvents.length >= 1 && entryEvents.every((e) => e.trusted === true);
-  if (!precondition || wrapped !== "wrapped") {
-    step(
+  const controls = judgeControls({ trustedEntryChange: precondition, counter: wrapped, positiveControlMessages });
+  if (!controls.ok) {
+    const why = `controls not met (${controls.unmet.join("; ")}; entry events ${JSON.stringify(entryEvents)}); nothing below was judged`;
+    for (const id of [
       "soft-nav-fail-closed",
-      "NOT_VERIFIED",
-      `precondition not met (trusted currententrychange: ${JSON.stringify(entryEvents)}; sendMessage counter: ${wrapped}); nothing below was judged`,
-    );
+      "soft-nav-refresh-reloads-current-url-once",
+      "soft-nav-open-file-directly-works",
+    ])
+      step(id, "NOT_VERIFIED", why);
     return;
   }
 
   const sameDoc = await evalPage(`({ href: location.href, marker: window.__softMarker })`);
-  const col = locate("src/main.ts", line, "add");
   const token = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
+  // Control: the stale chip is ABSENT right after the pushState, so the clicks below are what cause it.
+  const uiBefore = await uiState().catch(() => null);
+  const staleBeforeClick = uiBefore === null ? null : uiBefore.stale === true;
   const apiBefore = apiLog.length;
   const t0 = now();
   if (token !== null) await press(token, defMod);
@@ -103,6 +168,7 @@ export async function run(env) {
   const newApi = apiLog.length - apiBefore;
 
   const verdict = judgeFailClosed({
+    staleBeforeClick,
     sameDocument: sameDoc?.href === targetUrl && sameDoc?.marker === marker,
     definitionNavigations: exactOrWrong + otherDocs,
     definitionStaleChip: uiDef?.stale === true,
@@ -112,8 +178,25 @@ export async function run(env) {
     altStaleChip: uiAlt?.stale === true,
     noReloadBeforeRefresh: noReload,
   });
-  assertion("soft-nav-fail-closed", verdict.ok, { verdict, uiDef, uiAlt, sent, newApi, nav });
-  evidence.informational.softNavFailClosed = { wrapped, entryEvents, sent, uiDef, uiAlt };
+  assertion("soft-nav-fail-closed", verdict.ok, {
+    verdict,
+    uiBefore,
+    uiDef,
+    uiAlt,
+    sent,
+    newApi,
+    nav,
+    positiveControlMessages,
+  });
+  evidence.informational.softNavFailClosed = {
+    wrapped,
+    entryEvents,
+    positiveControlMessages,
+    sent,
+    uiBefore,
+    uiDef,
+    uiAlt,
+  };
 
   // Refresh: a trusted click on the chip's button reloads the CURRENT (pushed) URL exactly once.
   const button = await evalPage(`(() => {
@@ -132,7 +215,8 @@ export async function run(env) {
   ).catch(() => null);
   await sleep(1000);
   const docReqs = handled.filter((h) => h.t >= t1 && h.resourceType === "Document" && h.url === targetUrl).length;
-  assertion("soft-nav-refresh-reloads-current-url-once", button !== null && reloaded !== null && docReqs === 1, {
+  const refreshOk = button !== null && reloaded !== null && docReqs === 1;
+  assertion("soft-nav-refresh-reloads-current-url-once", refreshOk, {
     chipButton: button !== null,
     reloaded: reloaded !== null,
     documentRequestsToPushedUrl: docReqs,
@@ -178,9 +262,7 @@ export async function run(env) {
   assertion("soft-nav-open-file-directly-works", rows >= 1, { rows });
   step(
     "soft-nav-fail-closed",
-    verdict.ok && rows >= 1 ? "PASS" : "FAIL",
-    verdict.ok
-      ? "fixture pushState: no worker message, no navigation, stale chip + Refresh, no reload until the click; fixture, not github.com"
-      : verdict.problems.join("; "),
+    verdict.ok && refreshOk && rows >= 1 ? "PASS" : "FAIL",
+    finalDetail(verdict, { rows, refreshOk }),
   );
 }
