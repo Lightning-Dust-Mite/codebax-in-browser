@@ -779,6 +779,7 @@ export async function runGithubPhase(ctx) {
           uiState,
           handled,
           identity: IDENTITY,
+          currentPath: FIXTURE_FILE,
           openPanel,
         });
       }

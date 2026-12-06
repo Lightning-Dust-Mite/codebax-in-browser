@@ -21,7 +21,7 @@ export const rowUrl = ({ owner, repo, sha }, path) => `https://github.com/${owne
 
 /**
  * @param c the phase context: cdp, pageSession, sleep, now, waitFor, assertion, step, evidence, evalPage, press, uiState, handled,
- *   identity, openPanel (an async function that Alt-clicks the fixture token and resolves when the panel left "loading", or null).
+ *   identity, currentPath (the displayed file: a row in it jumps within the page, so only a row of ANOTHER file navigates), openPanel (an async function that Alt-clicks the fixture token and resolves when the panel left "loading", or null).
  */
 export async function runRowClick(c) {
   const { cdp, pageSession, sleep, now, assertion, step, evidence, evalPage, press, uiState, handled, identity } = c;
@@ -45,7 +45,7 @@ export async function runRowClick(c) {
   };
   const pick = async () => {
     const rs = await rows();
-    return rs.find((r) => r.path !== identity.declarationPath) ?? rs[0] ?? null;
+    return rs.find((r) => r.path !== c.currentPath) ?? null;
   };
   const EMBEDDED = `document.querySelector('script[data-target="react-app.embeddedData"]')`;
 
