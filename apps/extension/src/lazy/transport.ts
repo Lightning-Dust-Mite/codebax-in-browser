@@ -26,17 +26,19 @@ export type ShardResult =
 const UNAVAILABLE: ShardResult = { status: "unavailable" };
 
 /**
- * `hint` is the page-observed commit (pageHint.ts), read by the caller for THIS request; null when the page gave none, in which case
- * the request omits `observed` and no reply can be accepted. An indexed reply is accepted only if it names exactly the commit the
+ * `hint` is the page-observed commit (pageHint.ts), read by the caller for THIS request; null when the page gave none (for example
+ * after an in-app navigation, where the page's embedded data no longer describes the URL), in which case NOTHING is sent: no reply
+ * could be bound to the displayed commit, so the worker is not asked at all. An indexed reply is accepted only if it names exactly the commit the
  * page displays (`sha` equals the hint) and exactly the path the page displays (`path` equals the hint path, no suffix match).
  */
 export async function requestShard(port: RuntimePort, href: string, hint: PageHint | null): Promise<ShardResult> {
   const route = parseGithubUrl(href);
   if (route === null) return UNAVAILABLE; // nothing is sent for a page that is not a blob route
+  if (hint === null) return UNAVAILABLE; // no page hint: nothing is sent, no answer could be bound to the displayed commit
   try {
-    const request: ShardRequest = hint === null ? { kind: "shard", href } : { kind: "shard", href, observed: hint.sha };
+    const request: ShardRequest = { kind: "shard", href, observed: hint.sha };
     const reply = parseShardReply(await port.sendMessage(request));
-    if (reply === null || hint === null) return UNAVAILABLE; // no hint: no answer is bound to the displayed commit
+    if (reply === null) return UNAVAILABLE;
     if (!reply.ok) return { status: reply.reason === "stale" ? "stale" : "unavailable" }; // stale: page out of date, no answer
     if (reply.status === "unindexed") return { status: "unindexed" };
     if (reply.sha !== hint.sha || reply.path !== hint.path) return UNAVAILABLE;
