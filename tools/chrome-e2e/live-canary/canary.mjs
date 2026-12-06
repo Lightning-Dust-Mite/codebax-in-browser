@@ -87,9 +87,20 @@ export function judgeLive({ status, cspHeader, html }) {
  * fragment. Returns the normalized href or null. The host is compared exactly (no suffix match, no userinfo trick).
  */
 export function validateCanaryUrl(input) {
+  const raw = String(input);
+  // Judged on the RAW text, before URL normalization can resolve ".." or decode anything: literal prefix, no userinfo (even an empty
+  // one), no backslash, no dot segment (also percent-encoded), no control or whitespace character.
+  if (!raw.startsWith("https://github.com/")) return null;
+  const odd = [...raw].some((c) => c === "\\" || /\s/.test(c) || c.charCodeAt(0) <= 0x1f || c.charCodeAt(0) === 0x7f);
+  if (odd || raw.slice(8).split(/[?#]/)[0].includes("@")) return null;
+  if (
+    /(^|\/)(\.|%2e){1,2}(\/|$)/i.test(raw.slice("https://github.com".length).split(/[?#]/)[0]) ||
+    /%2e|%2f|%5c/i.test(raw)
+  )
+    return null;
   let u;
   try {
-    u = new URL(String(input));
+    u = new URL(raw);
   } catch {
     return null;
   }
