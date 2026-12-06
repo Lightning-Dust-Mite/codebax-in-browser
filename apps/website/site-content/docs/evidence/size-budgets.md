@@ -22,7 +22,7 @@ up to a multiple of 256 B. Raising it again needs an ADR-0009 note.
 
 ## Measured by run
 
-Each row is one hosted `chrome-e2e` run. The head is the pull request head commit the run built.
+Each row is one hosted `chrome-e2e` run. The measured chunk is 17311 to 17394 B gzip against the 17920 B budget. The head is the pull request head commit the run built.
 
 | Pull request | Head | Run | `lazy.js` raw | `lazy.js` gzip | `content.js` gzip | Real-Chrome verdict |
 |---|---|---|---|---|---|---|
@@ -32,10 +32,11 @@ Each row is one hosted `chrome-e2e` run. The head is the pull request head commi
 | #250 panel hardening | `fda4160` | [47599147800](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47599147800) | 51697 | 17386 | 2151 | PASS, 40 assertions |
 | #251 indexing view | `366e57b` | [47600483890](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47600483890) | 51509 | 17315 | 2151 | PASS, 43 assertions |
 | #252 Show more | `f3a080b` | [47601998438](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47601998438) | 51734 | 17394 | 2151 | PASS, 43 assertions |
+| #268 rows and row click | `b5305bc` | [47647126048](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048) | 51734 | 17394 | 2151 | PASS, 51 assertions |
 
 Reading the table:
 
-- The chunk grew from 7231 B to about 17.3 KB when Alt-click usages, the index offer and the touch toggle were added.
+- The chunk grew from 7231 B to about 17.3 KB when Alt-click usages, the index offer and the touch toggle were added. The usages producer (PR #267) runs in the offscreen document and service worker, so it did not change the chunk; the latest run (47647126048) is the same 17394 B as #252.
 - The largest measured chunk, 17394 B, leaves 526 B (about 2.9 percent) under the 17920 B budget. The next feature that
   adds more than that must either shrink something or raise the budget with a recorded reason.
 - Bootstrap plus chunk at the largest row is 2151 + 17394 = 19545 B against 51200 B.
