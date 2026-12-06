@@ -3,14 +3,14 @@
 // the panel is in a closed shadow root). Includes the definition lookup, the worker round trip and the render, and the harness's own polling
 // (tens of ms). A shared hosted Linux runner is NOT a device or a Mac: these numbers are informational with a deliberately generous
 // regression bound, never a performance claim and never evidence for the product's latency budgets.
-//   cold = the first Alt-click on a fresh document after the Alt-hover intent delivered lazy.js (delivery itself is not timed); warm = repeated Alt-clicks afterwards (P50 / P95).
+//   first click = the first Alt-click on a fresh document after the Alt-hover intent delivered lazy.js (delivery itself is not timed); warm = repeated Alt-clicks afterwards (P50 / P95).
 
 import { locate } from "../fixture.mjs";
 import { MOD, tokenPointExpression } from "../ghLib.mjs";
 
 export const WARM_CLICKS = 20;
 export const WARM_P95_BOUND_MS = 3000;
-export const COLD_BOUND_MS = 15_000;
+export const FIRST_CLICK_BOUND_MS = 15_000;
 
 /** Nearest-rank percentile of a list of numbers (p in 0..100); null for an empty list. */
 export function percentile(values, p) {
@@ -41,7 +41,7 @@ export async function run(env) {
     return;
   }
   // The user's own hover with Alt held is the intent that delivers lazy.js; its delivery is excluded from the click timings below, so
-  // "cold" means: first lookup in a fresh document (cold worker cache, first decode), chunk already present.
+  // "first click" means: first lookup in a fresh document, chunk already present. It is NOT the cold-click budget: caches from earlier phases of this run are warm.
   await cdp.send(
     "Input.dispatchMouseEvent",
     { type: "mouseMoved", x: 20, y: 20, modifiers: MOD.alt },
@@ -68,7 +68,7 @@ export async function run(env) {
       await sleep(15);
     }
   };
-  const cold = await once();
+  const firstClick = await once();
   const warm = [];
   for (let i = 0; i < WARM_CLICKS; i++) {
     await sleep(150);
@@ -79,24 +79,24 @@ export async function run(env) {
   const p95 = percentile(warm, 95);
   evidence.informational.altClickLatencyMs = {
     NOTE: "hosted shared Linux runner, harness-side clock including CDP polling; not a device, not a Mac, not a budget claim",
-    cold,
+    firstClick,
     warmSamples: warm.length,
     warmP50: p50,
     warmP95: p95,
     warmMax: warm.length ? Math.max(...warm) : null,
   };
-  assertion("alt-click-latency-completed", cold !== null && warm.length === WARM_CLICKS, {
-    cold,
+  assertion("alt-click-latency-completed", firstClick !== null && warm.length === WARM_CLICKS, {
+    firstClick,
     warmSamples: warm.length,
   });
   assertion(
     "alt-click-latency-within-generous-regression-bound",
-    cold !== null && cold <= COLD_BOUND_MS && p95 !== null && p95 <= WARM_P95_BOUND_MS,
-    { cold, p95, bounds: { COLD_BOUND_MS, WARM_P95_BOUND_MS } },
+    firstClick !== null && firstClick <= FIRST_CLICK_BOUND_MS && p95 !== null && p95 <= WARM_P95_BOUND_MS,
+    { firstClick, p95, bounds: { FIRST_CLICK_BOUND_MS, WARM_P95_BOUND_MS } },
   );
   step(
     "alt-click-latency",
     "PASS",
-    `cold ${cold} ms, warm P50 ${p50} ms, P95 ${p95} ms over ${warm.length} clicks (hosted runner, informational)`,
+    `first click on a fresh document ${firstClick} ms, warm P50 ${p50} ms, P95 ${p95} ms over ${warm.length} clicks (hosted runner, informational). NOT_VERIFIED on real hardware: warm definition/references P95 <= 100 ms and cold click <= 100 ms (the first click here is not a cold click)`,
   );
 }
