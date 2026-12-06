@@ -109,6 +109,12 @@ export async function runGithubPhase(ctx) {
   };
   const apiLog = [];
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+  // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
+  const rootPage = {
+    url: `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}`,
+    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${IDENTITY.owner}/${IDENTITY.repo}</title></head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
+    headers: page.headers,
+  };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
@@ -147,7 +153,15 @@ export async function runGithubPhase(ctx) {
         const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
-          kind === "page" ? page : kind === "page-other-commit" ? pageB : url === targetPage.url ? targetPage : null;
+          kind === "page"
+            ? page
+            : kind === "page-other-commit"
+              ? pageB
+              : url === targetPage.url
+                ? targetPage
+                : url === rootPage.url
+                  ? rootPage
+                  : null;
         handled.push({
           t: now(),
           url,
@@ -832,7 +846,8 @@ export async function runGithubPhase(ctx) {
         fixtureFile: FIXTURE_FILE,
         identity: IDENTITY,
         pageUrl: page.url,
-        otherPageUrl: pageB.url,
+        rootPageUrl: rootPage.url,
+        blobBodyHtml: /<body>([\s\S]*)<\/body>/.exec(page.html)?.[1] ?? "",
         network,
         extensionId: ctx.extensionId,
       },

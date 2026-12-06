@@ -1,22 +1,29 @@
-// Soft navigation re-arms the intent trigger, observed in real Chrome with the real Navigation API. GitHub changes pages without a document
-// load; the fixture does the same with `navigation.navigate()` plus `intercept()` (same document, new URL, no network). On a FRESH fixture
-// document (chunk not loaded yet): soft-navigate to another commit's URL, then show that (1) no lazy.js was requested by the navigation,
-// (2) a trusted intent afterwards still loads lazy.js exactly once (the trigger was re-armed, not lost), (3) a definition click now refuses
-// (the page's embedded data still names the first commit, the URL the second: the stale chip) and navigates nowhere, and (4) the document
-// never changed (a page marker survives). Page and URLs are the fixture's, not github.com.
+// Soft navigation ARMS the intent trigger, observed in real Chrome with the real Navigation API. The extension's intent trigger is
+// attached only while the route is a blob page (intent.ts: setRoute(null) detaches, setRoute(route) attaches). GitHub moves between
+// pages without a document load; the fixture does the same: START on a page that is NOT a blob view (a repository root: route null,
+// trigger detached, no code region), then soft-navigate (navigation.navigate + intercept, same document, no network) to the blob URL
+// and render the blob view into the same document, as GitHub's app does. Then:
+//   (1) the soft navigation alone requested no lazy.js (dormant: nothing was armed yet and nothing loaded),
+//   (2) a trusted intent on the code lines now loads lazy.js exactly once (the trigger was re-armed by the route change; with no
+//       navigation handling the listeners would still be detached and nothing would load),
+//   (3) an Alt-click on a token shows the usages panel WITH rows (the new route was recognised end to end: hint, identity, worker),
+//   (4) the document never changed (a page marker survives the whole sequence).
+// Fixture pages, not github.com: GitHub's own client routing is covered only by the live run (NOT_VERIFIED here).
 
 import { locate } from "../fixture.mjs";
-import { lazyNetworkRequests, tokenPointExpression } from "../ghLib.mjs";
+import { lazyNetworkRequests, MOD, tokenPointExpression } from "../ghLib.mjs";
 
 /** Pure verdict over what was observed. */
 export function judgeSoftNavigation(o) {
   const problems = [];
+  if (!o.startedOnNonBlobPage) problems.push("the run did not start on a non-blob page");
   if (!o.softNavigated) problems.push("the soft navigation did not change the URL in the same document");
   if (o.lazyAfterNavigation !== 0)
     problems.push(`the navigation alone requested lazy.js ${o.lazyAfterNavigation} time(s)`);
   if (o.lazyAfterIntent !== 1)
     problems.push(`after the trusted intent lazy.js was requested ${o.lazyAfterIntent} time(s), expected exactly 1`);
-  if (!o.staleChip) problems.push("the definition click did not show the stale chip");
+  if (!(o.panelRows >= 1))
+    problems.push(`the Alt-click after the soft navigation showed ${o.panelRows} usages row(s), expected at least 1`);
   if (!o.sameDocument) problems.push("the document changed (the marker did not survive)");
   return { ok: problems.length === 0, problems };
 }
@@ -29,13 +36,13 @@ export async function run(env) {
     waitFor,
     evalPage,
     press,
-    uiState,
+    domPanel,
     assertion,
     step,
     pageUrl,
-    otherPageUrl,
+    rootPageUrl,
+    blobBodyHtml,
     network,
-    defMod,
     line,
   } = env;
   const ready = (url) => async () =>
@@ -44,30 +51,48 @@ export async function run(env) {
     )) === true
       ? true
       : null;
-  await cdp.send("Page.navigate", { url: pageUrl }, pageSession, 20_000);
-  await waitFor("a fresh fixture document", ready(pageUrl), 30_000);
-  await sleep(2000); // the bootstrap arms its intent listeners
+  await cdp.send("Page.navigate", { url: rootPageUrl }, pageSession, 20_000);
+  await waitFor("a fresh non-blob fixture document", ready(rootPageUrl), 30_000);
+  await sleep(2000);
+  const startedOnNonBlobPage =
+    (await evalPage(
+      `document.querySelector(".react-code-lines") === null && document.querySelector("#read-only-cursor-text-area") === null`,
+    )) === true;
   const base = lazyNetworkRequests(network).length;
 
-  const nav = await evalPage(`(() => {
+  const marker = await evalPage(`(() => {
     window.__softMarker = "m" + Math.random();
-    navigation.addEventListener("navigate", (e) => { if (e.canIntercept) e.intercept({ handler: async () => {} }); });
-    navigation.navigate(${JSON.stringify(otherPageUrl)});
+    const body = ${JSON.stringify(blobBodyHtml)};
+    navigation.addEventListener("navigate", (e) => {
+      if (e.canIntercept) e.intercept({ handler: async () => { document.body.innerHTML = body; } });
+    });
+    navigation.navigate(${JSON.stringify(pageUrl)});
     return window.__softMarker;
   })()`);
+  await waitFor(
+    "the blob view rendered by the soft navigation",
+    async () =>
+      (await evalPage(`!!document.querySelector(".react-code-lines #LC${line}")`).catch(() => false)) ? true : null,
+    10_000,
+  );
   await sleep(1500);
   const afterNav = await evalPage(`({ href: location.href, marker: window.__softMarker })`);
   const lazyAfterNavigation = lazyNetworkRequests(network).length - base;
 
   // A trusted intent: modifier held, pointer over the code lines.
-  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 20, y: 20, modifiers: 1 }, pageSession, 20_000);
+  await cdp.send(
+    "Input.dispatchMouseEvent",
+    { type: "mouseMoved", x: 20, y: 20, modifiers: MOD.alt },
+    pageSession,
+    20_000,
+  );
   await sleep(300);
   const at = await evalPage(
-    `(() => { const r = document.querySelector('.react-file-line[data-line-number="${line}"]').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
+    `(() => { const r = document.querySelector('.react-code-lines #LC${line}').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
   );
   await cdp.send(
     "Input.dispatchMouseEvent",
-    { type: "mouseMoved", x: at.x, y: at.y, modifiers: 1 },
+    { type: "mouseMoved", x: at.x, y: at.y, modifiers: MOD.alt },
     pageSession,
     20_000,
   );
@@ -76,34 +101,44 @@ export async function run(env) {
     async () => (lazyNetworkRequests(network).length - base >= 1 ? true : null),
     15_000,
   ).catch(() => null);
-  await sleep(1500);
+  await sleep(2500);
   const lazyAfterIntent = lazyNetworkRequests(network).length - base;
 
   const col = locate("src/main.ts", line, "add");
   const token = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
-  if (token !== null) await press(token, defMod);
-  const ui = await waitFor("the stale chip", async () => ((await uiState())?.stale ? true : null), 8_000).catch(
-    () => null,
-  );
+  let panelRows = 0;
+  if (token !== null) {
+    await press(token, MOD.alt);
+    panelRows = await waitFor(
+      "usages rows after the soft navigation",
+      async () => {
+        const d = await domPanel();
+        return d.usages && d.rowIds.length > 0 ? d.rowIds.length : null;
+      },
+      12_000,
+    ).catch(() => 0);
+  }
   const final = await evalPage(`({ href: location.href, marker: window.__softMarker })`).catch(() => null);
 
   const verdict = judgeSoftNavigation({
-    softNavigated: afterNav?.href === otherPageUrl,
+    startedOnNonBlobPage,
+    softNavigated: afterNav?.href === pageUrl,
     lazyAfterNavigation,
     lazyAfterIntent,
-    staleChip: ui === true,
-    sameDocument: afterNav?.marker === nav && final?.marker === nav && final?.href === otherPageUrl,
+    panelRows,
+    sameDocument: afterNav?.marker === marker && final?.marker === marker && final?.href === pageUrl,
   });
-  assertion("soft-navigation-keeps-lazy-dormant-then-rearms", verdict.ok, {
+  assertion("soft-navigation-arms-intent-then-loads-and-works", verdict.ok, {
     verdict,
     lazyAfterNavigation,
     lazyAfterIntent,
+    panelRows,
   });
   step(
-    "soft-navigation-rearms-intent",
+    "soft-navigation-arms-intent",
     verdict.ok ? "PASS" : "FAIL",
     verdict.ok
-      ? "Navigation API intercept in the fixture document: no lazy.js from the navigation, one after a trusted intent, stale chip on the mismatched hint, same document (fixture, not github.com)"
+      ? "started on a non-blob fixture page, soft-navigated (Navigation API intercept) to a blob URL: no lazy.js from the navigation, one after a trusted intent, usages rows after an Alt-click, same document (fixture, not github.com)"
       : verdict.problems.join("; "),
   );
 }
