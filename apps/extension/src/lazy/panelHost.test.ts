@@ -18,6 +18,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   document.body.append(parent);
   const calls = { jump: [] as UsageRow[], close: 0, more: [] as number[] };
   const panel = mountPanel(parent, {
+    shadow: "open",
     onJump: (r) => calls.jump.push(r),
     onClose: () => {
       calls.close += 1;
@@ -205,6 +206,50 @@ describe("keyboard", () => {
     rs[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
     expect(calls.jump).toEqual([]);
     userClick(rs[0]);
+    expect(calls.jump).toHaveLength(1);
+  });
+
+  it("the root is CLOSED unless a caller asks for open: the page cannot reach the rows", () => {
+    const parent = document.createElement("div");
+    const p = mountPanel(parent, { onJump: () => undefined, onClose: () => undefined, onMore: () => undefined });
+    expect(parent.firstElementChild?.shadowRoot).toBeNull();
+    expect(p.host).toBe(parent.firstElementChild);
+    p.destroy();
+  });
+
+  it("a row is bound to its data, not to its attribute: rewriting data-row changes nothing", () => {
+    const { rowBtns, calls, panel } = setup();
+    const rs = rows(3);
+    panel.render(U("usages", 3, 0, rs));
+    (rowBtns()[0] as HTMLElement).dataset.row = "2";
+    userClick(rowBtns()[0]);
+    expect(calls.jump).toEqual([rs[0]]);
+  });
+
+  it("a mouse click jumps only if its pointerdown started on the SAME row and was trusted", () => {
+    const { rowBtns, calls, panel } = setup();
+    panel.render(U("usages", 3, 0, rows(3)));
+    const down = (el: Element | undefined, trusted = true) => {
+      const e = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+      if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+      el?.dispatchEvent(e);
+    };
+    const click = (el: Element | undefined) => {
+      const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, detail: 1 });
+      Object.defineProperty(e, "isTrusted", { value: true });
+      el?.dispatchEvent(e);
+    };
+    const [a, b] = rowBtns();
+    click(a); // no pointerdown at all
+    down(a);
+    click(b); // pressed on one row, released on another
+    down(a, false);
+    click(a); // an untrusted pointerdown
+    expect(calls.jump).toEqual([]);
+    down(a);
+    click(a);
+    expect(calls.jump).toHaveLength(1);
+    click(a); // the press is spent: a second click without a new pointerdown does not jump again
     expect(calls.jump).toHaveLength(1);
   });
 
