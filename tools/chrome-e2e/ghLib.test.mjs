@@ -16,6 +16,7 @@ import {
   escapeHtml,
   evaluateDelivery,
   evaluateDormancy,
+  fixtureApiAnswer,
   GITHUB_CSP,
   isLazyUrl,
   jsonForScript,
@@ -23,6 +24,7 @@ import {
   judgeCsp,
   lazyNetworkRequests,
   MOD,
+  OTHER_SHA,
   pickIsolatedContext,
   sourceLines,
   tokenPointExpression,
@@ -377,4 +379,46 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
   assert.equal(judgeCsp([sig("page", "blocked chrome-extension://x/lazy.js")], [], expected).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
+});
+
+test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {
+  const spec = { owner: "fixture-owner", repo: "fixture-repo", repoId: 424242, shas: [IDENTITY.sha, OTHER_SHA] };
+  const get = (u) => fixtureApiAnswer("GET", u, spec);
+  const api = "https://api.github.com";
+  assert.deepEqual(get(`${api}/repos/fixture-owner/fixture-repo`)?.body, {
+    id: 424242,
+    full_name: "fixture-owner/fixture-repo",
+  });
+  for (const kind of ["heads", "tags"])
+    assert.deepEqual(get(`${api}/repositories/424242/git/matching-refs/${kind}/${IDENTITY.sha}?per_page=100`), {
+      status: 200,
+      body: [],
+    });
+  assert.deepEqual(get(`${api}/repositories/424242/git/commits/${IDENTITY.sha}`), {
+    status: 200,
+    body: { sha: IDENTITY.sha },
+  });
+  assert.deepEqual(get(`${api}/repositories/424242/git/commits/${OTHER_SHA}`), {
+    status: 200,
+    body: { sha: OTHER_SHA },
+  });
+  assert.equal(get(`${api}/repositories/424242/git/commits/${"c".repeat(40)}`)?.status, 404);
+  for (const bad of [
+    `${api}/repos/other/fixture-repo`,
+    `${api}/repos/fixture-owner/other`,
+    `${api}/repositories/1/git/commits/${IDENTITY.sha}`,
+    `${api}/repositories/424242/git/matching-refs/heads/main`,
+    `${api}/repositories/424242/git/matching-refs/heads/${"c".repeat(40)}`,
+    `${api}/repositories/424242/git/trees/${IDENTITY.sha}`,
+    `${api}/repositories/424242/git/commits/${IDENTITY.sha}/extra`,
+    `${api}/user`,
+    `http://api.github.com/repos/fixture-owner/fixture-repo`,
+    `https://api.github.com:444/repos/fixture-owner/fixture-repo`,
+    `https://codeload.github.com/fixture-owner/fixture-repo`,
+    `https://evil.example/repos/fixture-owner/fixture-repo`,
+    "::",
+  ])
+    assert.equal(get(bad), null, bad);
+  assert.equal(fixtureApiAnswer("POST", `${api}/repos/fixture-owner/fixture-repo`, spec), null);
+  assert.notEqual(OTHER_SHA, IDENTITY.sha);
 });
