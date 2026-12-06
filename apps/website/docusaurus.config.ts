@@ -43,10 +43,11 @@ const config: Config = {
           type: "dropdown",
           label: "More",
           position: "left",
-          // The blog route exists but has no navbar entry until a real post exists (the placeholder post says it has not started).
           items: [
+            { to: "/docs/developer/", label: "Developer docs" },
             { to: "/docs/evidence/", label: "Evidence" },
             { to: "/docs/adr/", label: "Architecture decisions" },
+            { to: "/blog/", label: "Engineering blog" },
           ],
         },
         {
