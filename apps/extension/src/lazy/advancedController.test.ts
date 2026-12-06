@@ -310,7 +310,7 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     expect(rowButtons()).toHaveLength(20);
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent.map((m) => (m as { page: number }).page)).toEqual([0, 1]);
     expect(rowButtons()).toHaveLength(25);
@@ -713,7 +713,7 @@ describe("advanced controller: stage interleavings", () => {
     await flush();
     expect(rowButtons()).toHaveLength(20);
     t.state.hint = { sha: OTHER, path: PATH };
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent).toHaveLength(1);
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);

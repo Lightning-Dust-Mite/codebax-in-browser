@@ -292,7 +292,7 @@ describe("paging", () => {
     const { panel, root, region, calls, rowBtns, moreBtn } = setup();
     panel.render(U("usages", 45, 0, rows(20)));
     expect([rowBtns().length, moreBtn()?.textContent]).toEqual([20, "Show 20 more"]);
-    moreBtn()?.click();
+    userClick(moreBtn());
     expect([calls.more, root.activeElement]).toEqual([[1], region]);
     panel.render(U("usages", 45, 1, rows(20, 21)));
     expect([rowBtns().length, moreBtn()?.textContent, rowBtns()[39]?.textContent, root.activeElement]).toEqual([
