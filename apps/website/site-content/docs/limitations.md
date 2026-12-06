@@ -46,7 +46,7 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 | A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
 | Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
-| Alt-click opens the Find Usages panel | PASS | Pierced-DOM check in draft PR #258 (fixture). Earlier hosted runs could not see inside the panel, so they reported NOT_VERIFIED. |
+| Alt-click opens the Find Usages panel | PASS | Pierced-DOM check in draft PR #258 (fixture; that PR is not merged yet). Earlier hosted runs could not see inside the panel, so they reported NOT_VERIFIED. |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
