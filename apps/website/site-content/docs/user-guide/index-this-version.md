@@ -33,7 +33,10 @@ The progress line moves through steps such as **Downloading 3.2 MB of 5.0 MB**, 
 | Another indexing job is already running. | Only one job runs at a time. |
 | This page is out of date. Reload it to index. | Reload the page first. |
 
-*Screenshot pending: the indexing progress view. Not verified.*
+![A note at the bottom left reading This version is not indexed yet, with the buttons Index this version and Dismiss.](/img/preview/not-indexed-offer-desktop.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* There is no screenshot of the progress view yet.
+
 
 ## What is downloaded
 

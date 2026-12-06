@@ -18,3 +18,8 @@
   --ifm-color-primary-lighter: #b9d6f7;
   --ifm-color-primary-lightest: #e0eefc;
 }
+
+/* Phone-sized screenshots are tall; keep them narrow on the page. */
+.markdown img[src$="-mobile.png"] {
+  max-width: 320px;
+}

@@ -39,4 +39,11 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
   not detected.
 - Moving between GitHub pages without a full reload (GitHub does this often) has not been checked on the live site.
 
-*Screenshot pending: the yellow out-of-date chip. Not verified.*
+![A note at the bottom left reading Back to line 4 with a Back button, under a list of three usages.](/img/preview/back-chip-desktop.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* This image was captured by the screenshot run; the Back note itself has no passing automated check (NOT_VERIFIED).
+
+![A yellow chip at the bottom right reading This page may be out of date, with a Refresh button. The usages list behind it is left over from the test.](/img/preview/stale-chip-desktop.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).*
+
