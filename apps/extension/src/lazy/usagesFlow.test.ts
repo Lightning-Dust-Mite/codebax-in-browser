@@ -202,6 +202,34 @@ describe("Find Usages through boot", () => {
     expect(w.assign).toHaveBeenCalledTimes(1);
   });
 
+  it("a synthetic click on a row, a trusted click outside the panel followed by a script click on a row, and a trusted click too late never navigate", async () => {
+    const w = world();
+    const outside = document.createElement("div");
+    document.body.appendChild(outside);
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const row = rowButtons()[0] as HTMLButtonElement;
+    // 1. a synthetic click on the row
+    mouse(row, {}, false);
+    expect(w.assign).not.toHaveBeenCalled();
+    // 2. a trusted click outside the panel, then a script click on the row
+    mouse(outside, {});
+    mouse(row, {}, false);
+    row.click();
+    expect(w.assign).not.toHaveBeenCalled();
+    // 3. the user's own click on the row, but later than the age limit by the time the jump is judged
+    const now = vi.spyOn(performance, "now");
+    let t = 0;
+    now.mockImplementation(() => (t += 6_000)); // every reading is 6 s after the last: the jump is judged long after the capture
+    mouse(row, {});
+    expect(w.assign).not.toHaveBeenCalled();
+    now.mockRestore();
+    // and the same user click with no delay jumps once
+    mouse(row, {});
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
   it("no user activation: a trusted row click does nothing", async () => {
     const w = world();
     bootChunk();

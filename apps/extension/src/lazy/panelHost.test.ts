@@ -196,6 +196,18 @@ describe("keyboard", () => {
     expect([press("Enter").defaultPrevented, calls.jump]).toEqual([true, [rs[1]]]);
   });
 
+  it("a script-made click or Enter on a row never calls onJump (isTrusted false), but a trusted one does", () => {
+    const { rowBtns, calls, panel } = setup();
+    panel.render(U("usages", 3, 0, rows(3)));
+    const rs = rowBtns();
+    rs[0]?.click();
+    rs[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    rs[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    expect(calls.jump).toEqual([]);
+    userClick(rs[0]);
+    expect(calls.jump).toHaveLength(1);
+  });
+
   it("click on a row jumps and makes it the roving stop; click elsewhere does nothing", () => {
     const { panel, calls, rowBtns, region, root } = setup();
     const rs = rows(3);
