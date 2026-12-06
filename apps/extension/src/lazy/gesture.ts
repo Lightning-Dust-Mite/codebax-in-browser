@@ -30,3 +30,21 @@ export function classifyGesture(e: GestureEvent, isMac: boolean): Gesture | null
   const other = isMac ? e.ctrlKey : e.metaKey;
   return primary === true && other === false ? "definition" : null;
 }
+
+/**
+ * A plain activation of a usages row: a trusted, not-yet-handled primary click or Enter with NO modifier. It is not a definition
+ * gesture and never classifies as one; only navigate.ts `mint` with `via: "row"` accepts it. Strict `=== true`/`=== false` checks.
+ */
+export function isPlainActivation(e: GestureEvent): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    e.isTrusted === true &&
+    e.defaultPrevented === false &&
+    e.button === 0 &&
+    e.metaKey === false &&
+    e.ctrlKey === false &&
+    e.altKey === false &&
+    e.shiftKey === false
+  );
+}

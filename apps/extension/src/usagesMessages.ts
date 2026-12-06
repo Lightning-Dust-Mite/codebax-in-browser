@@ -1,6 +1,6 @@
-// Find-usages protocol (CIB-31, ADR-0012 section 11; PROPOSED, behaviour only in the service worker, no client yet). It lives beside
+// Find-usages protocol (CIB-31, ADR-0012 section 11; PROPOSED, behaviour only in the service worker, the client is lazy/usagesClient.ts). It lives beside
 // `messages.ts` and not in it because `messages.ts` is imported by the lazy chunk (`lazy/transport.ts`), whose gzip budget has no room
-// for a new import (`isSafePath` pulls in the analyzer protocol). Pure; imported by the service worker only.
+// for a new import (`isSafePath` now lives in pathSafety.ts). Pure; imported by the service worker and, since CIB-27, by the lazy chunk's usages client.
 //
 // Request `{kind: "usages", href, observed, path, line, start, page}`: exactly these seven keys. `observed` is the hint of ADR-0013
 // (untrusted, only able to make the worker refuse). `path`, `line` and `start` select a symbol (the declaring file and the position of
@@ -17,10 +17,10 @@
 //   { ok: true, status: "unindexed" }
 //   { ok: false, reason }  the shard reasons except `too-large`, which this query never produces.
 
-import { isSafePath } from "./analyzer/protocol";
 import type { UsagesState } from "./analyzer/refCoverage";
 import { MAX_COLUMN, MAX_LINE } from "./defShard";
 import { FAILURES, MAX_HREF, SHA40, type ShardQueryFailure } from "./messages";
+import { isSafePath } from "./pathSafety";
 import { type BlobRoute, parseGithubUrl } from "./route";
 
 export const USAGES_PAGE_SIZE = 20;

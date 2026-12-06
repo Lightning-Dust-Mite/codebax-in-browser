@@ -2,7 +2,7 @@ import { lookup as shardLookup } from "../defShard";
 import { parseGithubUrl } from "../route";
 import { routeKey } from "../routeWatch";
 import type { PageHint } from "./pageHint";
-import type { ShardResult } from "./transport";
+import type { ShardIdentity, ShardResult } from "./transport";
 
 // Lookup contract between the lazy chunk and the shard client below (the transport is transport.ts).
 // A request carries the page href and the token POSITION only: never a key, a path or text read from the page (threat model T2/T3).
@@ -21,9 +21,13 @@ export type DefinitionTarget = { readonly path: string; readonly line: number; r
 /** Answers that are not a definition: no navigation target, but the UI may say why. */
 export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol";
 
+/**
+ * An answer from a held shard names the {sha, path} that shard was validated for (transport.ts); `unindexed` has no shard and so no
+ * identity. The caller compares the identity with the page before acting on the answer.
+ */
 export type LookupReply =
-  | { readonly ok: true; readonly target: DefinitionTarget | null }
-  | { readonly ok: true; readonly status: LookupStatus }
+  | { readonly ok: true; readonly target: DefinitionTarget | null; readonly identity: ShardIdentity }
+  | { readonly ok: true; readonly status: LookupStatus; readonly identity?: ShardIdentity }
   | { readonly ok: false; readonly reason: "unavailable" | "refused" | "stale" };
 
 export interface LookupClient {
@@ -99,9 +103,11 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
       if (r.status !== "indexed")
         return r.status === "unindexed" ? { ok: true, status: r.status } : { ok: false, reason: r.status };
       const hit = shardLookup(r.shard, request.line, request.start);
-      if (hit === null) return { ok: true, status: "no-symbol" };
-      if (hit.kind === "definition") return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start } };
-      return { ok: true, status: hit.kind };
+      const identity = r.identity;
+      if (hit === null) return { ok: true, status: "no-symbol", identity };
+      if (hit.kind === "definition")
+        return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start }, identity };
+      return { ok: true, status: hit.kind, identity };
     },
   };
 }
