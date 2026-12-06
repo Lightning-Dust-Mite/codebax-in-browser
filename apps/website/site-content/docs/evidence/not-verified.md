@@ -6,12 +6,17 @@ sidebar_position: 4
 This page lists what the project does not know yet. It exists so that a missing result is visible instead of implied.
 Each item is NOT_VERIFIED (no evidence) or NOT_RUN (nothing was executed). None of them is a failure; none is a pass.
 
+For what these gaps mean for a user, see [Limitations](../limitations.md) and [Security and Privacy](../security-and-privacy.md).
+
 ## Product behaviour
 
 | Item | Status | Why |
 |---|---|---|
 | Behaviour on live github.com: real DOM, real CSP, real network | NOT_VERIFIED | Hosted runs use a fixture page and a fake API. The DOM and CSP are a dated approximation. |
-| Soft navigation re-arms the intent in a real page | NOT_VERIFIED | The fixture is a single document. Step `soft-navigation-rearms-intent`. |
+| Soft navigation re-arms the intent in a real page | NOT_VERIFIED | Step `soft-navigation-rearms-intent` is NOT_VERIFIED on `main`. A fixture check is in open PR #262; even when it merges it covers a fixture document, not GitHub's own routing. |
+| A usages row in the displayed file jumps within the page | NOT_VERIFIED | Not exercised in the fixture run. |
+| Find Usages for Python | NOT_VERIFIED | Only the TypeScript reference producer is wired (PR #267). |
+| Which commit a row targets, read from the DOM | NOT_VERIFIED | Rows carry no commit attribute; the navigation chain and its unit tests cover it, and one exact permalink was observed. |
 | The lazy chunk body executed | NOT_VERIFIED | Parsing is observed; evaluation has no effect visible to the page yet. Step `chunk-body-executed`. |
 | Touch Navigate toggle and bottom sheet; index offer progress and cancel UI | NOT_VERIFIED | Not exercised in real Chrome. |
 | Mac behaviour (Cmd versus Ctrl detection), Firefox, Safari | NOT_VERIFIED | Not claimed. |
