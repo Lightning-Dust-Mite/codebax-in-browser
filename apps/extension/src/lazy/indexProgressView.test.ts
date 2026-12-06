@@ -29,6 +29,13 @@ afterEach(() => {
   document.body.textContent = "";
 });
 
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
+}
+
 describe("text per state and phase", () => {
   it.each<[IndexViewState, string]>([
     [S({ status: "idle" }), "This version is not indexed yet."],
@@ -135,14 +142,28 @@ describe("controls and accessibility", () => {
     }
   });
 
+  it("a script's click or dispatched click on Start or Cancel calls nothing (isTrusted false)", () => {
+    const t = setup();
+    t.view.render(S({ status: "idle" }));
+    t.start().click();
+    t.start().dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    t.view.render(S({ status: "running" }));
+    t.cancel().click();
+    t.cancel().dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(t.onStart).not.toHaveBeenCalled();
+    expect(t.onCancel).not.toHaveBeenCalled();
+    userClick(t.cancel());
+    expect(t.onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it("native buttons call the callbacks on click", () => {
     const t = setup();
     t.view.render(S({ status: "idle" }));
     expect(t.start().tagName).toBe("BUTTON");
-    t.start().click();
+    userClick(t.start());
     expect(t.onStart).toHaveBeenCalledTimes(1);
     t.view.render(S({ status: "running", phase: "python" }));
-    t.cancel().click();
+    userClick(t.cancel());
     expect(t.onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -153,7 +174,7 @@ describe("controls and accessibility", () => {
       },
     });
     t.view.render(S({ status: "idle" }));
-    expect(() => t.start().click()).not.toThrow();
+    expect(() => userClick(t.start())).not.toThrow();
     t.view.render(S({ status: "failed" }));
     expect(t.text().textContent).toBe("Indexing failed.");
   });
@@ -306,7 +327,7 @@ describe("destroy", () => {
     expect(t.parent.childElementCount).toBe(0);
     t.view.render(S({ status: "failed" }));
     expect(t.text().textContent).toBe("This version is not indexed yet.");
-    start.click();
+    userClick(start);
     expect(t.onStart).not.toHaveBeenCalled();
   });
 
