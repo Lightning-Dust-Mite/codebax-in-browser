@@ -1,6 +1,6 @@
 // One GET of a public github.com blob page, judged by canary.mjs. Usage: node tools/chrome-e2e/live-canary/run.mjs [url]
 // Env: CANARY_URL (default below), CANARY_OUT (optional JSON report path, written for EVERY outcome).
-// Exit codes: 0 ok; 1 structural drift; 2 github.com unreachable; 3 non-200 status (429/5xx/redirect/404: not drift); 4 URL refused.
+// Exit codes: 0 ok; 1 structural drift; 2 github.com unreachable; 3 non-200 status (429/5xx/redirect/404: not drift); 4 URL refused; 5 body too large (not parsed).
 
 import fs from "node:fs";
 import { runCanary } from "./canary.mjs";
