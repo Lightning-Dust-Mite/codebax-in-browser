@@ -17,7 +17,7 @@ NOT_RUN, and it never says PASS.
 - [Quality gates](./quality-gates.md): what each automated gate enforces.
 - [Installable build from CI](./ci-build.md): how to get the extension zip that a hosted run built.
 - [Contributing](./contributing.md): pull requests only, independent review, and the protected paths.
-- [Architecture overview](./architecture.md): three conceptual diagrams of how the pieces fit.
+- [Architecture overview](./architecture.md): four conceptual diagrams of how the pieces fit.
 
 ## Where the other audiences live
 

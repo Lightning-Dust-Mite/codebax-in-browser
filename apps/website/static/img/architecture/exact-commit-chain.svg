@@ -57,5 +57,5 @@
     <text x="654" y="478">Raw-text lint limits: the</text>
     <text x="654" y="496">runtime guards are the control</text>
   </g>
-  <text x="20" y="552" font-size="11" fill="#374151">Sources: src/lazy/*.ts at main 8c194cb; hosted run 47598502976.</text>
+  <text x="20" y="552" font-size="11" fill="#374151">Sources: src/lazy/*.ts at main 8c194cb; hosted runs 47598502976 and 47647126048.</text>
 </svg>
