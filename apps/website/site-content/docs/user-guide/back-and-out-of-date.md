@@ -1,0 +1,42 @@
+---
+title: Back and out-of-date notes
+sidebar_position: 5
+description: The "Back to line N" chip and the "This page may be out of date" chip with Refresh.
+---
+
+**Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the
+out-of-date chip appear when a page named a different commit (that check passed). Nobody has yet seen the Back chip or the
+Refresh button work in a real browser.
+
+## Back to line N
+
+**What it does.** After a jump inside the same file, the page scrolls to the definition and shows a small note at the bottom
+left: **Back to line N** with a **Back** button. N is the line you jumped from.
+
+**How to use it.** Click **Back**. The page scrolls to line N. Up to 20 jumps are remembered; each click goes back one jump.
+
+**Limits.**
+
+- It remembers the line only, not your scroll position, text selection or panel state.
+- A jump to a different file is a normal page load. Use your browser's own Back button for that. The chip never changes the
+  address bar or the browser history.
+- The chip goes away when you move to another page.
+
+## This page may be out of date, with Refresh
+
+**What it does.** The extension only answers when the page you see and the index agree on the commit. If they disagree, or if
+the page was changed by GitHub without a full reload and the extension lost track of it, it refuses to guess and shows a
+yellow chip at the bottom right: **This page may be out of date** with a **Refresh** button.
+
+**How to use it.** Click **Refresh**. This reloads the page once. It never reloads by itself.
+
+**What you will see.** After the reload, try your click again. If the chip keeps coming back, see
+[Troubleshooting](../troubleshooting.md).
+
+**Limits.**
+
+- It only appears when the extension notices a mismatch. A page that is out of date but looks consistent to the extension is
+  not detected.
+- Soft navigation (moving between GitHub pages without a full reload) has not been checked on the live site.
+
+*Screenshot pending: the yellow out-of-date chip. Not verified.*
