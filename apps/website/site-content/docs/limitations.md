@@ -9,6 +9,7 @@ it says so.
 
 ## Where the project stands
 
+- **It does not work on the live github.com site yet.** In the first live run (2026-12-06) the extension loaded without errors, but clicking a name showed nothing. GitHub's page markup no longer matches what the extension looks for. A fix is in progress. Everything below that says PASS was seen on a test page only.
 - **Find Usages has been seen working only on a fixture.** Usage rows and the jump from a row were seen in the automated run attached to your download, on a fake GitHub page. Not checked on the live site or in your own browser.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
@@ -27,6 +28,7 @@ it says so.
 | NOT_VERIFIED | Built, but no check has seen it work in the setting that matters. It may work. |
 | NOT_RUN | A check exists or is planned, and it has not been run. |
 | NOT_AVAILABLE | Not built, or not in this download. |
+| FAIL | A check ran and it did not work. |
 
 In this table, PASS means: seen in an automated test on a fake GitHub page (a fixture), in one Chrome version on Linux. It does
 not mean it works on the real github.com or on your computer.
@@ -42,6 +44,7 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
+| Works on live github.com | FAIL | Observed 2026-12-06 on logged-out pages (`ky`, `vuejs/core`): the extension loads and makes only the expected api.github.com lookups, but Ctrl/Cmd-click and Alt-click show nothing. Cause: the page markup differs from what the extension looks for. Fix in progress. |
 | Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows) in run 47647126048 |
 | Jump from a usages row goes once to the exact commit | PASS (fixture) | Check `row-click-navigates-exactly-once-to-displayed-commit` in run 47647126048 |
 | A script's click on a row, or a page naming another commit, never navigates | PASS (fixture) | Same run: script click never navigates; wrong-commit hint never navigates and shows the out-of-date chip |
@@ -56,7 +59,6 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
 | Index storage settings page | NOT_VERIFIED | Unit tests only |
-| Works on the live github.com site (real page layout, security rules) | NOT_VERIFIED | The tests use a dated approximation of GitHub's page (`live-github-dom-and-csp`) |
 | Works after moving between GitHub pages without reload | NOT_VERIFIED | `soft-navigation-rearms-intent`, same run |
 | Works in your own Chrome, on macOS, on Windows | NOT_VERIFIED | Only Chrome for Testing on Linux was used |
 | Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Hosted Linux runners are not evidence for these |
