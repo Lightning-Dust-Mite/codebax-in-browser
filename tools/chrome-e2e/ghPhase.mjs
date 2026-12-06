@@ -14,6 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { runPhaseExtras } from "./extras.mjs";
 import { FILES, IDENTITY, locate } from "./fixture.mjs";
 import {
   addedNames,
@@ -21,6 +22,7 @@ import {
   buildBlobPage,
   centreOf,
   classifyGithubRequest,
+  closedPanelFromTree,
   DEFERRED_STEPS,
   definitionModifier,
   EXPECTED_PAGE_CSP,
@@ -457,7 +459,21 @@ export async function runGithubPhase(ctx) {
         );
     };
     const clicks = async () => (await evalPage("window.__cibClicks.slice()")) ?? [];
-    const uiState = () => evalPage(UI_STATE_EXPRESSION).catch(() => null);
+    // The usages panel is in a closed shadow root (#250): the page expression cannot see it, the DevTools DOM domain can.
+    const domPanel = async () => {
+      try {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+        return closedPanelFromTree(root);
+      } catch {
+        return closedPanelFromTree(null);
+      }
+    };
+    const uiState = async () => {
+      const s = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      if (s === null) return null;
+      const d = await domPanel();
+      return { ...s, usages: s.usages || d.usages, panelState: d.state, panelRows: d.rowIds.length };
+    };
     const outsidePoint = { x: 4, y: 4 }; // the page margin: not inside the code lines and not a link
     const tokenCol = locate(FIXTURE_FILE, INTENT_LINE, "add");
     const tokenPoint = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
@@ -524,13 +540,24 @@ export async function runGithubPhase(ctx) {
         8_000,
       ).catch(() => null);
       evidence.informational.altClickUi = ui;
+      // The panel is in a CLOSED shadow root: the page's own world must NOT see it (the DevTools DOM domain above can). With no panel
+      // there is nothing to judge: the row is recorded as a failure, never skipped.
+      const pageView = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+      assertion(
+        "usages-panel-closed-to-the-page-world",
+        ui?.usages === true && pageView !== null && pageView.usages === false,
+        {
+          panelMounted: ui?.usages === true,
+          pageView,
+        },
+      );
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
         ui === null
           ? "no view appeared within the window: the worker answered unavailable or the token had no answer in this fixture (not a pass)"
           : ui.usages
-            ? "the usages panel is present in the page DOM"
+            ? `the usages panel is MOUNTED in a closed shadow root (read through the DevTools DOM domain): data-state ${ui.panelState}, ${ui.panelRows} row button(s). Mounted only: this does not say usages are shown`
             : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
       );
       const mainGlobalsLater = await globalsOf();
@@ -538,6 +565,36 @@ export async function runGithubPhase(ctx) {
       const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
       evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
       assertion("no-handle-published-on-the-page", published.length === 0, { published });
+
+      // Extras (extras/*.mjs): further evidence on the indexed fixture page while the chunk is loaded and the panel is open. They must leave
+      // the page as they found it and must not navigate; the negative controls and the navigating definition click come after them.
+      evidence.informational.extras = await runPhaseExtras(
+        {
+          cdp,
+          sleep,
+          now,
+          assertion,
+          step,
+          evidence,
+          evalPage,
+          waitFor,
+          pageSession,
+          isolated,
+          press,
+          clicks,
+          uiState,
+          tokenPoint,
+          defMod,
+          line: INTENT_LINE,
+          tokenCol,
+          fixtureFile: FIXTURE_FILE,
+          identity: IDENTITY,
+          sessions,
+          extensionId: ctx.extensionId,
+          network,
+        },
+        new URL("./extras/", import.meta.url),
+      );
 
       // Negative control N1: the page's own embedded data now names ANOTHER commit than the URL. The hint is then refused, so the click
       // must send nothing, show the stale chip and navigate nowhere. The data is restored afterwards.
