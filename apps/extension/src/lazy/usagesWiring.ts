@@ -69,17 +69,6 @@ const realScheduler: Scheduler = {
   clear: (token) => clearTimeout(token as ReturnType<typeof setTimeout>),
 };
 
-const PANEL_REGION = '[aria-label="Code navigation: usages"]';
-
-/** Did this event pass through the usages panel (an open shadow root that holds its region)? Read from the event's composed path. */
-function inPanel(e: Event): boolean {
-  try {
-    return e.composedPath().some((n) => n instanceof Element && n.shadowRoot?.querySelector(PANEL_REGION) != null);
-  } catch {
-    return false;
-  }
-}
-
 /** `source` is the event object itself, kept only to be compared by identity with the one a row jump names; its fields are read from `event`. */
 type Activation = {
   readonly event: GestureEvent;
@@ -95,6 +84,15 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   let back: BackChip | null = null;
   let stale: Handle | null = null;
   const subscribers = new Set<(key: string) => void>();
+  let panelHost: Element | null = null; // the usages panel's host node, told by the advanced controller (its shadow root is closed)
+  /** Did this event pass through the panel host? The composed path of an event from inside a closed root still names the host. */
+  const inPanelHost = (e: Event): boolean => {
+    try {
+      return panelHost !== null && e.composedPath().includes(panelHost);
+    } catch {
+      return false;
+    }
+  };
   let toggle: NavigateToggle | null = null;
   let down: { id: number; x: number; y: number } | null = null;
   let pointers = 0; // pointers currently down: a second finger makes the gesture a pinch or a scroll, never a tap
@@ -115,7 +113,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
         defaultPrevented: e.defaultPrevented,
       }),
       source: e,
-      inPanel: inPanel(e),
+      inPanel: inPanelHost(e),
       at: performance.now(),
     };
   }
@@ -148,7 +146,14 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     activation = null; // one use, whatever happens next
     // The jump must be the one the user's own event activated: the same TRUSTED event object the core captured, one that passed through the
     // usages panel; never a script's click or key event, and never an older or outside trusted event of the user's.
-    if (act === null || request.event !== act.source || request.event.isTrusted !== true || !act.inPanel) return false;
+    if (
+      act === null ||
+      request.event !== act.source ||
+      request.event.isTrusted !== true ||
+      !act.inPanel ||
+      panelHost === null
+    )
+      return false;
     if (!d.userActive() || performance.now() - act.at > MAX_ACTIVATION_AGE_MS) return false;
     const view = { readHint: d.readHint, readRoute: d.readRoute };
     const minted = mint(
@@ -229,6 +234,9 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     root: document,
     scheduler: realScheduler,
     getHref: d.getHref,
+    onPanelHost: (host) => {
+      panelHost = host;
+    },
     inScope: (t) => isCodeRegionTarget(t) && !inLink(t),
     async locate(x, y) {
       const outcome = await d.chunk.lookupAt(x, y);

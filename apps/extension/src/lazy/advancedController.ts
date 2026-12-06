@@ -59,6 +59,8 @@ export type AdvancedDeps = {
   root: Document;
   scheduler: Scheduler;
   getHref(): string;
+  /** Told about the usages panel's host element when one is mounted, and `null` when it goes away (the core tests events against it). */
+  onPanelHost?(host: Element | null): void;
   /**
    * Is the click target one this controller may claim? Absent means every target. The gesture is claimed (default prevented) only when
    * this answers true, so the host can keep an Alt-click on a link or the file tree entirely to the page.
@@ -350,6 +352,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     panel = null;
     ask = null;
     p?.destroy();
+    if (p !== null) deps.onPanelHost?.(null);
   };
 
   const toView = (r: ClientResult, a: Ask): ViewResult =>
@@ -449,6 +452,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
           if (!busy && ask !== null) void lookupPage(ask.target, page);
         },
       });
+      deps.onPanelHost?.(panel.host);
     } finally {
       busy = false;
     }

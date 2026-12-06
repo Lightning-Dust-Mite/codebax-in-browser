@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { ACK_MS, BOUND_MS, createAdvancedController, MAX_FAILED_POLLS, POLL_MS } from "./advancedController";
 import type { ChunkOutcome } from "./chunk";
 import { HANDLE_VERSION, type HandleRequest } from "./handle";
+
+captureShadowRoots(); // the panel's root is closed in production
 
 // MOCK/UNIT ONLY: the handle, the scheduler, the root and every worker reply are fakes built here. Nothing below says anything about a
 // real browser, a real page or the real service worker (NOT_VERIFIED).
@@ -144,7 +148,7 @@ function setup(net: Net = {}) {
   return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers };
 }
 
-const shadows = () => [...document.body.children].map((c) => c.shadowRoot).filter((r): r is ShadowRoot => r !== null);
+const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
 const usagesRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
 const rowButtons = () => [...(usagesRoot()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
 const moreButton = () => usagesRoot()?.querySelector<HTMLButtonElement>("button[data-more]") ?? null;

@@ -18,6 +18,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   document.body.append(parent);
   const calls = { jump: [] as UsageRow[], close: 0, more: [] as number[] };
   const panel = mountPanel(parent, {
+    shadow: "open",
     onJump: (r) => calls.jump.push(r),
     onClose: () => {
       calls.close += 1;
@@ -248,7 +249,7 @@ describe("render robustness", () => {
       return proto as EventTarget;
     };
 
-    it("registers exactly two listeners and destroy removes those same two", () => {
+    it("registers exactly three listeners and destroy removes those same three", () => {
       const add = vi.spyOn(ownerOf("addEventListener"), "addEventListener");
       const rem = vi.spyOn(ownerOf("removeEventListener"), "removeEventListener");
       try {
@@ -257,7 +258,7 @@ describe("render robustness", () => {
         panel.render({ status: "loading" });
         panel.destroy();
         const pairs = (calls: unknown[][]) => calls.map((c) => [c[0], c[1]]);
-        expect(add.mock.calls.map((c) => c[0])).toEqual(["keydown", "click"]);
+        expect(add.mock.calls.map((c) => c[0])).toEqual(["keydown", "click", "pointerdown"]);
         expect(pairs(rem.mock.calls)).toEqual(pairs(add.mock.calls));
       } finally {
         add.mockRestore();
