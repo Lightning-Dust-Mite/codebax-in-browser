@@ -20,6 +20,16 @@ Reports are most useful when we can reproduce them. Please use
 6. **Errors,** if any, from the extension's card in `chrome://extensions` (the **Errors** button).
 7. **A screenshot,** if helpful. Check it does not show anything private.
 
+## Tell us when it worked
+
+A short issue titled "It worked" is just as useful as a bug report. Say which steps worked, on which Chrome and operating
+system.
+
+## Linux: Alt-click
+
+Many Linux window managers use Alt-click to move windows, so Find Usages may appear to do nothing. Change that window-manager
+setting or try another one before reporting it.
+
 ## What to leave out
 
 - Do not post passwords, tokens, cookies, API keys or anything from a private repository.
