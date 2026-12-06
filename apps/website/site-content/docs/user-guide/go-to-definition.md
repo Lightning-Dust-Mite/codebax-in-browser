@@ -4,7 +4,7 @@ sidebar_position: 2
 description: Ctrl-click or Cmd-click a name on a GitHub file page to jump to where it is defined.
 ---
 
-**Status: available, checked on a fixture.** Not checked on live github.com, on a Mac or on a real device.
+**Status: available, checked on a fixture** (see [Known limitations](../limitations.md)).
 
 ## What it does
 
@@ -46,4 +46,3 @@ The first time you do this for a repository version, the version has to be index
 - TypeScript only. Python is not yet available.
 - Names defined in libraries, `node_modules` or the standard library are not followed.
 - Private repositories are not supported.
-- The extension is checked only on a fixture page. GitHub's real page layout may behave differently.

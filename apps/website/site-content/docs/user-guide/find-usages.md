@@ -8,11 +8,11 @@ description: Alt-click a name on a GitHub file page to open the usages panel. In
 **Today (Developer Preview): the panel opens, but it does not list usages yet.** After an Alt-click you will see
 **Usages could not be determined for this symbol.** That is the expected result in this build, not a fault in your setup.
 
-**Why:** the part of the extension that records where each name is used is built but not yet connected to the indexer. A change
-to connect it is in progress.
+**Why:** the part of the extension that records where each name is used is not connected to the part that builds the index.
+A change to connect them is in progress.
 
-**Status:** panel opening PASS (checked on a fixture); usage rows NOT_AVAILABLE. Evidence: hosted runs 47604551558 and
-47604884168, and the panel-opening check in draft PR #258.
+**Status:** usage rows are NOT_AVAILABLE. That the panel opens was seen in a later automated test, not in the build you
+download, so for your download it is NOT_VERIFIED.
 :::
 
 ## What works today
@@ -27,9 +27,7 @@ If the version is not indexed yet, the same Alt-click shows the indexing view in
 
 The extension says it cannot tell rather than showing an empty or guessed list. That is deliberate.
 
-*Screenshot: real captures from the hosted browser run exist in PR #256 (artifact `preview-screenshots`). They are not
-embedded here until the image files are on this branch. See the
-[screenshot list](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/PREVIEW-SCREENSHOTS.md).*
+*Screenshot pending: the panel with the message above. Real captures exist and will be added here. Not verified.*
 
 ## Planned: the usages list
 
@@ -52,4 +50,4 @@ This section describes what is **planned once usages are indexed**. None of it w
 
 - TypeScript only. A `.py` file says **Usages aren't available for this language.**
 - Usages in libraries and the standard library are not planned for the first release.
-- Accuracy against a reference tool (Gate B) has not been run.
+- Accuracy has not been measured against a reference tool (a planned test called Gate B).

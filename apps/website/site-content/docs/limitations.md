@@ -9,13 +9,13 @@ it says so.
 
 ## Where the project stands
 
-- **Find Usages does not list usages yet.** The Alt-click panel opens and says **Usages could not be determined for this symbol.** The part that records usages is not connected to the indexer yet (status NOT_AVAILABLE for usage rows; evidence: hosted runs 47604551558 and 47604884168; panel-opening check in draft PR #258). A change is in progress.
+- **Find Usages does not list usages yet.** The Alt-click panel opens and says **Usages could not be determined for this symbol.** This is expected in this preview. A change to fix it is in progress.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
 - **Not ready for release.** The project's `READY_FOR_RELEASE` flag is false. No release claim is made.
 - **TypeScript only.** Python is planned and is not in this download.
 - **No store listing.** It is not on the Chrome Web Store, Firefox or Safari.
-- **No accuracy claim.** The accuracy test against a reference tool ("Gate B") has not been run. Results may be wrong or
+- **No accuracy claim.** The accuracy test that compares results with a reference tool (called "Gate B") has not been run. Results may be wrong or
   incomplete, and the extension says so (for example "Partial results") instead of guessing.
 - **No performance claim.** Memory and speed budgets have not been measured on real computers or devices.
 
@@ -28,8 +28,8 @@ it says so.
 | NOT_RUN | A check exists or is planned, and it has not been run. |
 | NOT_AVAILABLE | Not built, or not in this download. |
 
-Unless a row says otherwise, "PASS" means: one pinned Chrome for Testing 158 on Linux, a fixture page, hosted CI. That is not
-the live github.com site and not your computer.
+In this table, PASS means: seen in an automated test on a fake GitHub page (a fixture), in one Chrome version on Linux. It does
+not mean it works on the real github.com or on your computer.
 
 ## The table
 
@@ -46,7 +46,7 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 | A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
 | Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
-| Alt-click opens the Find Usages panel | PASS | Pierced-DOM check in draft PR #258 (fixture; that PR is not merged yet). Earlier hosted runs could not see inside the panel, so they reported NOT_VERIFIED. |
+| Alt-click opens the Find Usages panel | NOT_VERIFIED in your download | Seen to open in a later automated test (PASS, draft PR #258, not merged). Earlier hosted runs could not see inside the panel. |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |

@@ -94,10 +94,12 @@ If all of these are right, nothing happening may be a real bug on the live site,
 ### Find Usages says "Usages could not be determined for this symbol."
 
 - **Cause.** Expected in this preview. The panel opens, but the part that records where names are used is not connected to the
-  indexer yet, so no usages can be listed.
+  index builder yet, so no usages can be listed.
 - **Do.** Nothing. This is not caused by your setup. See [Find Usages](./user-guide/find-usages.md).
 
 ### Find Usages does not open a panel at all
+
+- **Linux:** your window manager may take Alt-click for moving windows. Change that setting.
 
 - **Cause.** The version may not be indexed (then you get the indexing view), or you used the wrong key.
 - **Do.** Hold Alt (Option on Mac) and click a name in the code lines of an indexed version. If still no panel or indexing view
