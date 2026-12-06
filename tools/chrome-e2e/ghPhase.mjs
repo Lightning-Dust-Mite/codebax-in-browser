@@ -539,6 +539,13 @@ export async function runGithubPhase(ctx) {
         8_000,
       ).catch(() => null);
       evidence.informational.altClickUi = ui;
+      if (ui?.usages) {
+        // The panel is in a CLOSED shadow root: the page's own world must NOT see it (the DevTools DOM domain above can).
+        const pageView = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
+        assertion("usages-panel-closed-to-the-page-world", pageView !== null && pageView.usages === false, {
+          pageView,
+        });
+      }
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
