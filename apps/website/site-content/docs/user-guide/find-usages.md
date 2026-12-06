@@ -30,7 +30,14 @@ It shows a panel listing the places in the repository where a name is used, at t
 - A row jump goes to the exact same commit you are viewing, never the latest version or another commit. A jump to another
   file loads that file at the same commit; a jump inside the same file scrolls there.
 
-*Screenshot pending: the Find Usages panel with grouped rows. Real captures exist and will be added here. Not verified.*
+![A plain page listing three usages: src/main.ts line 1, src/main.ts line 4 and src/util.ts line 7, with the declaration at src/util.ts line 1.](/img/preview/usages-panel-desktop.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain because the fixture page is plain.
+
+![On a narrow phone-sized screen, the same three usages in a sheet at the bottom of the page.](/img/preview/usages-sheet-mobile.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* Narrow-screen layout; not seen on a real device.
+
 
 ## Messages when the list is not complete
 
