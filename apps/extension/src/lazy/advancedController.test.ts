@@ -316,6 +316,18 @@ describe("advanced controller: Find Usages", () => {
     expect(rowButtons()).toHaveLength(25);
   });
 
+  it("a script's click on Show more requests no page", async () => {
+    const t = setup({ usages: () => usagesReply({ total: 25, rows: rowsOf(20) }) });
+    t.gesture();
+    await flush();
+    const before = t.sent.length;
+    moreButton()?.click();
+    moreButton()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await flush();
+    expect(t.sent).toHaveLength(before);
+    expect(rowButtons()).toHaveLength(20);
+  });
+
   it("a row jump goes only through handle.navigate with the displayed commit and file as binding", async () => {
     const t = setup();
     t.gesture();

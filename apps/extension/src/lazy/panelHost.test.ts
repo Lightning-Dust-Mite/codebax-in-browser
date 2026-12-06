@@ -307,6 +307,37 @@ describe("paging", () => {
     expect(rowBtns()).toHaveLength(20);
   });
 
+  it("Show more asks for the next page only for the user's own click: a script's click does nothing", () => {
+    const { panel, calls, moreBtn, rowBtns } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    moreBtn()?.click();
+    moreBtn()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(calls.more).toEqual([]);
+    userClick(moreBtn());
+    expect(calls.more).toEqual([1]);
+    // a trusted press on a row released on Show more is not a click on Show more
+    const down = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+    Object.defineProperty(down, "isTrusted", { value: true });
+    rowBtns()[0]?.dispatchEvent(down);
+    const up = new MouseEvent("click", { bubbles: true, composed: true, detail: 1 });
+    Object.defineProperty(up, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(up);
+    expect(calls.more).toEqual([1]);
+  });
+
+  it("a press that began before a re-render does not count for the new buttons", () => {
+    const { panel, calls, moreBtn } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    const down = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+    Object.defineProperty(down, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(down); // pressed on Show more, dragged out, never released on it
+    panel.render(U("usages", 45, 0, rows(20))); // the buttons are replaced
+    const click = new MouseEvent("click", { bubbles: true, composed: true, detail: 1 });
+    Object.defineProperty(click, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(click);
+    expect(calls.more).toEqual([]);
+  });
+
   it("a replayed page does not duplicate rows", () => {
     const { panel, rowBtns } = setup();
     panel.render(U("usages", 45, 0, rows(20)));
