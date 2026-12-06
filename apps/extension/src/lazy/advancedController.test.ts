@@ -310,10 +310,22 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     expect(rowButtons()).toHaveLength(20);
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent.map((m) => (m as { page: number }).page)).toEqual([0, 1]);
     expect(rowButtons()).toHaveLength(25);
+  });
+
+  it("a script's click on Show more requests no page", async () => {
+    const t = setup({ usages: () => usagesReply({ total: 25, rows: rowsOf(20) }) });
+    t.gesture();
+    await flush();
+    const before = t.sent.length;
+    moreButton()?.click();
+    moreButton()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await flush();
+    expect(t.sent).toHaveLength(before);
+    expect(rowButtons()).toHaveLength(20);
   });
 
   it("a row jump goes only through handle.navigate with the displayed commit and file as binding", async () => {
@@ -713,7 +725,7 @@ describe("advanced controller: stage interleavings", () => {
     await flush();
     expect(rowButtons()).toHaveLength(20);
     t.state.hint = { sha: OTHER, path: PATH };
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent).toHaveLength(1);
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
