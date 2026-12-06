@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="t1 d1" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <title id="t1">Illustration (conceptual): from the dormant bootstrap to the lazy chunk, service worker and offscreen document</title>
+  <desc id="d1">Five numbered steps. The bootstrap content script waits. After a trusted user intent it imports lazy.js from the extension package. The lazy chunk sends one shard request to the service worker. The service worker answers from IndexedDB. Only when the user asks to index does the service worker download a snapshot and ask the offscreen document to analyse it.</desc>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2937"/></marker>
+  </defs>
+  <rect width="960" height="470" fill="#ffffff"/>
+  <text x="20" y="28" font-size="16" font-weight="700" fill="#111827">Illustration (conceptual): bootstrap, lazy chunk, service worker, offscreen document</text>
+  <rect x="20" y="44" width="450" height="150" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="32" y="66" font-size="13" font-weight="700" fill="#1e3a8a">github.com page (extension's isolated world)</text>
+  <rect x="40" y="82" width="190" height="90" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="52" y="104" font-size="13" font-weight="700" fill="#111827">1. content.js (bootstrap)</text>
+  <text x="52" y="124" font-size="12" fill="#111827">dormant, 2151 B gzip</text>
+  <text x="52" y="142" font-size="12" fill="#111827">watches the route; no network</text>
+  <text x="52" y="160" font-size="12" fill="#111827">until a trusted intent</text>
+  <rect x="262" y="82" width="190" height="90" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="274" y="104" font-size="13" font-weight="700" fill="#111827">3. lazy.js (one chunk)</text>
+  <text x="274" y="124" font-size="12" fill="#111827">17311 B gzip in run 47598502976</text>
+  <text x="274" y="142" font-size="12" fill="#111827">click, lookup, guards, panel;</text>
+  <text x="274" y="160" font-size="12" fill="#111827">one message per route</text>
+  <path d="M232 127H258" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+  <text x="236" y="76" font-size="11" fill="#111827">2. trusted intent</text>
+  <rect x="500" y="44" width="440" height="150" rx="8" fill="#f0fdf4" stroke="#166534" stroke-width="1.5"/>
+  <text x="512" y="66" font-size="13" font-weight="700" fill="#14532d">Extension package and workers</text>
+  <rect x="520" y="82" width="190" height="90" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="532" y="104" font-size="13" font-weight="700" fill="#111827">4. service worker</text>
+  <text x="532" y="124" font-size="12" fill="#111827">background.js, no kept state</text>
+  <text x="532" y="142" font-size="12" fill="#111827">checks sender, resolves commit,</text>
+  <text x="532" y="160" font-size="12" fill="#111827">answers from the shard store</text>
+  <rect x="740" y="82" width="180" height="90" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="752" y="104" font-size="13" font-weight="700" fill="#111827">IndexedDB shards</text>
+  <text x="752" y="124" font-size="12" fill="#111827">immutable, keyed by</text>
+  <text x="752" y="142" font-size="12" fill="#111827">repo, commit, analyzer</text>
+  <text x="752" y="160" font-size="12" fill="#111827">and schema version</text>
+  <path d="M454 127H516" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+  <text x="456" y="118" font-size="11" fill="#111827">shard request</text>
+  <path d="M712 127H736" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)" marker-start="url(#a1)"/>
+  <rect x="20" y="226" width="920" height="214" rx="8" fill="#fffbeb" stroke="#92400e" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="32" y="248" font-size="13" font-weight="700" fill="#78350f">Only when the user presses "Index this version" (nothing is sent before that)</text>
+  <rect x="40" y="268" width="260" height="110" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="52" y="290" font-size="13" font-weight="700" fill="#111827">5a. service worker</text>
+  <text x="52" y="310" font-size="12" fill="#111827">downloads one commit as a tarball</text>
+  <text x="52" y="328" font-size="12" fill="#111827">from codeload.github.com,</text>
+  <text x="52" y="346" font-size="12" fill="#111827">extracts it under size caps</text>
+  <rect x="350" y="268" width="270" height="110" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="362" y="290" font-size="13" font-weight="700" fill="#111827">5b. offscreen document</text>
+  <text x="362" y="310" font-size="12" fill="#111827">created on demand, closed after</text>
+  <text x="362" y="328" font-size="12" fill="#111827">the job; runs the TypeScript</text>
+  <text x="362" y="346" font-size="12" fill="#111827">compiler, no network API</text>
+  <rect x="670" y="268" width="250" height="110" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="682" y="290" font-size="13" font-weight="700" fill="#111827">5c. pyWorker.js (optional)</text>
+  <text x="682" y="310" font-size="12" fill="#111827">one worker built by the offscreen</text>
+  <text x="682" y="328" font-size="12" fill="#111827">document; present only in builds</text>
+  <text x="682" y="346" font-size="12" fill="#111827">that include a Python engine</text>
+  <path d="M302 323H346" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+  <path d="M622 323H666" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+  <text x="40" y="408" font-size="12" fill="#111827">Shards return to the service worker, which stores them in IndexedDB (step 4's store).</text>
+  <text x="40" y="428" font-size="12" fill="#111827">Observed only in a hosted Chrome on fixture pages. Not verified on live github.com.</text>
+  <text x="20" y="462" font-size="11" fill="#374151">Sources: entrypoints/content.ts, lazy.ts, background.ts, offscreen/main.ts; ADR-0002, ADR-0009.</text>
+</svg>

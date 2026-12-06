@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-labelledby="t2 d2" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <title id="t2">Illustration (conceptual): the exact-commit navigation chain</title>
+  <desc id="d2">Six checks in order. A trusted modifier click, a lookup, an identity comparison with the page right now, minting a one-use capability with a URL built only from the verified commit, committing it with re-checks and a user activation, and finally a sink that accepts only a same-origin permalink at a full commit SHA in the displayed repository. Any failed check ends in a notice or a chip and never in a navigation.</desc>
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2937"/></marker>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="20" y="28" font-size="16" font-weight="700" fill="#111827">Illustration (conceptual): one click to one permalink, or nothing</text>
+  <g font-size="12" fill="#111827">
+    <rect x="20" y="48" width="560" height="64" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="34" y="70" font-size="13" font-weight="700">1. Trusted gesture (gesture.ts, definitionController.ts)</text>
+    <text x="34" y="90">isTrusted, primary button, Cmd (Mac) or Ctrl only, not already handled, inside the code lines</text>
+    <rect x="20" y="132" width="560" height="64" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="34" y="154" font-size="13" font-weight="700">2. Lookup (chunk.ts, transport.ts)</text>
+    <text x="34" y="174">token under the point; reply is used only if it names the commit and file the page shows</text>
+    <rect x="20" y="216" width="560" height="64" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="34" y="238" font-size="13" font-weight="700">3. Identity compared with the page now (pageHint.ts, navigate.ts mint)</text>
+    <text x="34" y="258">reply {sha, path} must equal the embedded commit hint and the route read at this moment</text>
+    <rect x="20" y="300" width="560" height="64" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="34" y="322" font-size="13" font-weight="700">4. Mint a one-use capability (navTarget.ts sameCommitUrl)</text>
+    <text x="34" y="342">URL is built only from the verified 40-hex commit and a safe encoded path; the object is frozen</text>
+    <rect x="20" y="384" width="560" height="64" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="34" y="406" font-size="13" font-weight="700">5. Commit (navigate.ts commit)</text>
+    <text x="34" y="426">spends the capability, re-checks route, hint and URL shape, needs user activation, no await before the sink</text>
+    <rect x="20" y="468" width="560" height="64" rx="6" fill="#f0fdf4" stroke="#166534" stroke-width="1.5"/>
+    <text x="34" y="490" font-size="13" font-weight="700">6. Sink (sink.ts assignSink)</text>
+    <text x="34" y="510">accepts only a same-origin permalink at a 40-hex commit in the displayed repository, then location.assign</text>
+  </g>
+  <g stroke="#1f2937" stroke-width="1.5" fill="none">
+    <path d="M300 112V130" marker-end="url(#a2)"/>
+    <path d="M300 196V214" marker-end="url(#a2)"/>
+    <path d="M300 280V298" marker-end="url(#a2)"/>
+    <path d="M300 364V382" marker-end="url(#a2)"/>
+    <path d="M300 448V466" marker-end="url(#a2)"/>
+  </g>
+  <rect x="640" y="48" width="300" height="300" rx="8" fill="#fef2f2" stroke="#991b1b" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <g font-size="12" fill="#111827">
+    <text x="654" y="72" font-size="13" font-weight="700">If any check fails</text>
+    <text x="654" y="96">Stale commit: "page out of date" chip</text>
+    <text x="654" y="116">Not indexed: notice, offer to index</text>
+    <text x="654" y="136">External target: no navigation</text>
+    <text x="654" y="156">Same file: scroll, no page load</text>
+    <text x="654" y="176">Untrusted or replayed click: nothing</text>
+    <text x="654" y="206" font-size="13" font-weight="700">Never</text>
+    <text x="654" y="228">a retry, a timer, or a guess</text>
+    <text x="654" y="248">at a different commit or repository</text>
+    <text x="654" y="278" font-size="13" font-weight="700">Observed (fixture only)</text>
+    <text x="654" y="300">wrong-sha hint: 0 navigations</text>
+    <text x="654" y="320">other-commit file: 0 navigations</text>
+  </g>
+  <rect x="640" y="372" width="300" height="160" rx="8" fill="#fffbeb" stroke="#92400e" stroke-width="1.5"/>
+  <g font-size="12" fill="#111827">
+    <text x="654" y="396" font-size="13" font-weight="700">Not covered</text>
+    <text x="654" y="418">Live github.com DOM and CSP</text>
+    <text x="654" y="438">Soft navigation in a real page</text>
+    <text x="654" y="458">Mac and real devices</text>
+    <text x="654" y="478">Raw-text lint limits: the</text>
+    <text x="654" y="496">runtime guards are the control</text>
+  </g>
+  <text x="20" y="552" font-size="11" fill="#374151">Sources: src/lazy/*.ts at main 8c194cb; hosted run 47598502976.</text>
+</svg>
