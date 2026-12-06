@@ -23,7 +23,7 @@ In the words of the [status table](../limitations.md): "checked on a fixture" me
 | Feature | Page | Status |
 |---|---|---|
 | Ctrl/Cmd-click Go to Definition | [Go to Definition](./go-to-definition.md) | Available, checked on a fixture |
-| Alt-click Find Usages panel and usage rows | [Find Usages](./find-usages.md) | Available, checked on a fixture. Row jump: NOT_VERIFIED |
+| Alt-click Find Usages panel and usage rows | [Find Usages](./find-usages.md) | Available, checked on a fixture, including the jump from a row to another file. Same-file jump and Back note: NOT_VERIFIED |
 | "Index this version" and its progress view | [Index this version](./index-this-version.md) | Available, NOT_VERIFIED |
 | Out-of-date chip | [Back and out-of-date notes](./back-and-out-of-date.md) | Available, checked on a fixture |
 | Back chip and Refresh button | [Back and out-of-date notes](./back-and-out-of-date.md) | Available, NOT_VERIFIED |

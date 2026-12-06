@@ -5,10 +5,10 @@ description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
 :::note Status box (the one place to update when this changes)
-**Available, seen on a fixture.** Usage rows were seen in an automated test of the same code (3 rows on a fixture, a fake
-GitHub page). The automated check attached to your download only confirms that the panel opens.
+**Available, seen on a fixture.** In the automated Chrome run attached to your download, the panel listed 3 usage rows and a click
+on a row went once to the exact same commit. That run used a fixture (a fake GitHub page).
 
-**Not verified:** the live github.com site, your own Chrome, a Mac, and a click on a row in a real browser (NOT_VERIFIED).
+**Not verified:** the live github.com site, your own Chrome and a Mac (NOT_VERIFIED), and a jump to a place in the same file from a row.
 :::
 
 ## What it does
@@ -60,5 +60,5 @@ a file in the repository.
 
 - TypeScript only. A `.py` file says **Usages aren't available for this language.**
 - It needs the version indexed first, and that step is itself NOT_VERIFIED on a real repository.
-- The Back note after a row jump has not been checked in a real browser (NOT_VERIFIED).
+- A row that jumps within the same file, and the Back note after it, have not been seen in a real browser (NOT_VERIFIED).
 - Accuracy has not been measured against a reference tool (a planned test called Gate B).
