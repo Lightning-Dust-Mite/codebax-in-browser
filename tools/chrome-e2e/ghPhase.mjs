@@ -550,6 +550,14 @@ export async function runGithubPhase(ctx) {
           pageView,
         },
       );
+      // CIB-31 producer wiring: the stored snapshot now holds CBXR and coverage, so the worker's answer for a symbol of the fixture must
+      // carry rows (state usages or partial, never unknown or none with no rows). The panel is for the DISPLAYED commit only: the worker
+      // refuses another sha (negative control N1 below), so rows of another commit never appear.
+      assertion(
+        "usages-panel-shows-rows-for-displayed-commit",
+        ui?.usages === true && (ui.panelState === "usages" || ui.panelState === "partial") && ui.panelRows >= 1,
+        { panelState: ui?.panelState ?? null, panelRows: ui?.panelRows ?? null },
+      );
       step(
         "alt-click-opens-usages",
         ui?.usages ? "PASS" : "NOT_VERIFIED",
