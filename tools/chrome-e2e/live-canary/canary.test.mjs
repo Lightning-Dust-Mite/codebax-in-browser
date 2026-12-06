@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GITHUB_CSP } from "../ghLib.mjs";
-import { EXIT, judgeCsp, judgeLive, judgePage, parseCsp, runCanary, validateCanaryUrl } from "./canary.mjs";
+import {
+  EXIT,
+  judgeCsp,
+  judgeLive,
+  judgePage,
+  MAX_BODY_CHARS,
+  parseCsp,
+  runCanary,
+  validateCanaryUrl,
+} from "./canary.mjs";
 
 const OID = "a".repeat(40);
 const page = (route) =>
@@ -66,6 +75,15 @@ test("validateCanaryUrl: only https://github.com/<owner>/<repo>/blob/... is allo
     "https://github.com/o/r/tree/m/f",
     "https://github.com/o/r/blob/m",
     "https://github.com/o/r/blob/m/../f",
+    "https://github.com/o/r/blob/a/b/../f",
+    "https://github.com/o/r/blob/%2e%2e/f",
+    "https://github.com/o/r/blob/m/%2E/f",
+    "https://github.com/o/r/blob/m/a%2Fb",
+    "https://github.com/o/r/blob/m/a%5Cb",
+    "https://@github.com/o/r/blob/m/f",
+    "https://:@github.com/o/r/blob/m/f",
+    "https://github.com\\@evil.example/o/r/blob/m/f",
+    "https://github.com/o/r/blob/m/f\n",
     "https://github.com/o/r/blob/m/f?x=1",
     "https://github.com/o/r/blob/m/f#L1",
     "https://api.github.com/o/r/blob/m/f",
@@ -140,4 +158,109 @@ test("runCanary: fetch is asked not to follow redirects, and nothing is written 
   });
   assert.deepEqual(seen, [URL_OK, "manual"]);
   assert.equal(r.exitCode, EXIT.OK);
+});
+
+const spyWrite = () => {
+  const calls = [];
+  return { calls, writeFile: (p, t) => calls.push([p, JSON.parse(t)]) };
+};
+
+test("M1: a throwing writeFile does not change the verdict's exit code and is reported on stderr", async () => {
+  const errors = [];
+  const r = await runCanary({
+    url: URL_OK,
+    out: "out.json",
+    fetchImpl: async () => resp(200, { html: "<html></html>" }),
+    writeFile: () => {
+      throw new Error("EACCES: permission denied");
+    },
+    onError: (m) => errors.push(m),
+    now: () => "T",
+  });
+  assert.equal(r.exitCode, EXIT.DRIFT); // still the verdict (drift), not a crash
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /could not write the report: EACCES/);
+});
+
+test("M2: a refused URL is never echoed (no credentials or tokens in the report or the written file)", async () => {
+  const secret = "https://user:hunter2-token@evil.example/o/r/blob/m/f?access_token=abc123";
+  const spy = spyWrite();
+  const r = await runCanary({
+    url: secret,
+    out: "out.json",
+    writeFile: spy.writeFile,
+    fetchImpl: async () => assert.fail("no fetch"),
+    now: () => "T",
+  });
+  assert.equal(r.exitCode, EXIT.BAD_URL);
+  for (const text of [JSON.stringify(r.report), JSON.stringify(spy.calls)]) {
+    assert.equal(text.includes("hunter2"), false);
+    assert.equal(text.includes("access_token"), false);
+    assert.equal(text.includes("evil.example"), false);
+  }
+  assert.equal(r.report.inputLength, secret.length);
+});
+
+test("L2: a hung fetch is UNREACHABLE (timeout signal passed), an oversized body is TOO_LARGE and never parsed", async () => {
+  let signal;
+  const hung = await runCanary({
+    url: URL_OK,
+    timeoutMs: 20,
+    fetchImpl: (_u, init) => {
+      signal = init.signal;
+      return new Promise((_res, rej) =>
+        init.signal.addEventListener("abort", () => rej(new Error("The operation was aborted due to timeout"))),
+      );
+    },
+    now: () => "T",
+  });
+  assert.ok(signal instanceof AbortSignal);
+  assert.equal(hung.exitCode, EXIT.UNREACHABLE);
+  const big = await runCanary({
+    url: URL_OK,
+    fetchImpl: async () => resp(200, { html: "x".repeat(MAX_BODY_CHARS + 1) }),
+    now: () => "T",
+  });
+  assert.equal(big.exitCode, EXIT.TOO_LARGE);
+  assert.equal(big.report.verdict, "TOO_LARGE");
+});
+
+test("L4: no write without an out path (spy), a report is written for DRIFT and HTTP_STATUS, good HTML with a bad CSP is drift", async () => {
+  const none = spyWrite();
+  await runCanary({
+    url: URL_OK,
+    writeFile: none.writeFile,
+    fetchImpl: async () => resp(200, { html: goodHtml }),
+    now: () => "T",
+  });
+  assert.equal(none.calls.length, 0);
+
+  const drift = spyWrite();
+  await runCanary({
+    url: URL_OK,
+    out: "o.json",
+    writeFile: drift.writeFile,
+    fetchImpl: async () => resp(200, { html: "<html></html>" }),
+    now: () => "T",
+  });
+  assert.equal(drift.calls[0][1].verdict, "DRIFT");
+
+  const status = spyWrite();
+  await runCanary({
+    url: URL_OK,
+    out: "o.json",
+    writeFile: status.writeFile,
+    fetchImpl: async () => resp(429),
+    now: () => "T",
+  });
+  assert.equal(status.calls[0][1].verdict, "HTTP_STATUS");
+
+  const badCsp = await runCanary({
+    url: URL_OK,
+    fetchImpl: async () => resp(200, { html: goodHtml, csp: "default-src *; script-src 'unsafe-inline'" }),
+    now: () => "T",
+  });
+  assert.equal(badCsp.exitCode, EXIT.DRIFT);
+  assert.equal(badCsp.report.page.ok, true);
+  assert.equal(badCsp.report.csp.ok, false);
 });
