@@ -40,9 +40,9 @@ This block is the one place that names the exact build. If the build is replaced
 | Item | Value |
 |---|---|
 | Repository | `Lightning-Dust-Mite/codebax-in-browser` |
-| Code version | `main` at commit `8c194cb` (the extension code is identical to the checked build below) |
-| Hosted CI run | `47601998438` |
-| Artifact name | `chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a` |
+| Code version | `main` at commit `4d86374` (the extension code is identical to the checked build below) |
+| Hosted CI run | `47645663607` |
+| Artifact name | `chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898` |
 | Zip file | `codebax-extension-chrome-mv3.zip` |
 | Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 | Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
@@ -50,7 +50,7 @@ This block is the one place that names the exact build. If the build is replaced
 The zip's SHA-256 checksum (a fingerprint of the file):
 
 ```text
-ed890ca0c9ff001ba1701874c5c6af8ee19abbabc50ae106b71d2e070818b7b8
+cad657d87d34414b6ef3a03b3c0a9a5a91c0a45065137e115a73ca8d8059f340
 ```
 
 If the artifact has expired, ask the project team for a newer one through [feedback](./feedback.md). Do not use any other file
@@ -62,9 +62,9 @@ unless its checksum matches a value the team gave you.
 
 ```bash
 mkdir codebax-preview && cd codebax-preview
-gh run download 47601998438 \
+gh run download 47645663607 \
   --repo Lightning-Dust-Mite/codebax-in-browser \
-  -n chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a \
+  -n chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898 \
   -D .
 ls
 ```
@@ -73,20 +73,20 @@ You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-
 `report.json` and `network-log.json`) are the test run's records. You can ignore them.
 
 **Option B, browser.** Open
-[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47601998438), scroll to **Artifacts** and
-download `chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a`. The browser gives you **one zip that contains the files**,
+[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47645663607), scroll to **Artifacts** and
+download `chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898`. The browser gives you **one zip that contains the files**,
 including the extension zip. Unzip the outer zip into a new empty folder first. The extension zip,
 `codebax-extension-chrome-mv3.zip`, stays zipped until step 3.
 
 ```bash
 # macOS or Linux: replace the file name with the one you downloaded
-unzip -d codebax-preview chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a.zip
+unzip -d codebax-preview chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898.zip
 cd codebax-preview
 ```
 
 ```powershell
 # Windows (NOT_VERIFIED)
-Expand-Archive chrome-e2e-f3a080b373899e5206d02411f2d1464b0b5df31a.zip -DestinationPath codebax-preview
+Expand-Archive chrome-e2e-aac5ab8fdbe6d9c530c85abe1b586493e6323898.zip -DestinationPath codebax-preview
 cd codebax-preview
 ```
 
@@ -188,16 +188,14 @@ Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or vari
   definition. Use the browser's Back button to return.
 - If you see **No definition found.**, the name may come from a library or the standard library. Those are not supported yet.
 
-## Step 7. Try Find Usages (opens, but no list yet)
+## Step 7. Try Find Usages
 
-Hold **Alt** (**Option** on a Mac) and click a name. A panel opens.
+Hold **Alt** (**Option** on a Mac) and click a name that is used in several places, such as `HTTPError`. A panel opens and lists
+where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
-:::caution Usages are not listed yet in this preview
-In this Developer Preview the panel opens but does **not** list usages. It says **Usages could not be determined for this
-symbol.** That is expected today. The part that records where names are used is not connected yet. This was seen in a later
-automated test than the build you downloaded, not in the build itself. Press **Escape** to close the panel. See
-[Find Usages](./user-guide/find-usages.md).
-:::
+This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
+[Find Usages](./user-guide/find-usages.md). It has been seen listing rows only on a fixture in an automated Chrome run, not on
+the live site. Jumping from a row has not been checked in a real browser (NOT_VERIFIED).
 
 On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
 window manager.
