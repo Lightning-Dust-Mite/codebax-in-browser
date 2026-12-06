@@ -27,6 +27,13 @@ The harness reports assertions and fixture steps. They differ.
 
 A green run therefore does not mean every step passed. Read the step list.
 
+This difference has bitten the project twice. The positive row-click check in PR #268 was first written as a step, so a
+missing navigation left the run green; the independent review failed it, and it became an assertion that records FAILED
+on every early exit. And after the usages panel moved into a closed shadow root (#250), the step `alt-click-opens-usages`
+quietly fell from PASS to NOT_VERIFIED in later runs, because the probe could no longer see the panel. #258 reads the
+closed panel through the DevTools DOM domain and adds an assertion that the page's own world must not see it. The blog
+post "Making a test that cannot pass by accident" tells both stories.
+
 ## Fixture, not live
 
 The page that the extension acts on is a fixture. The harness uses CDP `Fetch` interception to answer requests for
@@ -49,10 +56,16 @@ Observed in one pinned Chrome, on fixtures:
 - `lazy.js` is not requested before a trusted user intent, then is delivered exactly once.
 - A trusted Cmd or Ctrl click on a token navigates to exactly one same-commit URL; a page that claims a different
   commit, or a file at an unindexed commit, never navigates.
+- Alt-click shows rows in the closed usages panel (3 rows on the fixture), and a trusted click on a row navigates exactly
+  once to the permalink at the displayed commit. A script's click and a wrong-commit hint navigate nowhere. Run
+  47647126048 (head `b5305bc`): 51 assertions PASS, 0 failed.
 
 ## What it does not prove
 
-- Behaviour on live github.com: its real DOM, CSP, soft navigation and network (NOT_VERIFIED).
+- Behaviour on live github.com: its real DOM, CSP and network (NOT_VERIFIED).
+- Soft navigation in a real page. A fixture check exists in the open PR #262; until it merges the step
+  `soft-navigation-rearms-intent` is NOT_VERIFIED on `main`.
+- A usages row in the displayed file, which jumps within the page without a document request (NOT_VERIFIED).
 - Behaviour on a Mac or on a real device, and performance there. A hosted Linux runner is not evidence for the 30 MiB
   memory budget.
 - That the lazy chunk body executed. Parsing is observed; evaluation has no effect visible to the page today
@@ -63,6 +76,13 @@ Observed in one pinned Chrome, on fixtures:
 - Accuracy of definitions and references (Gate B, NOT_RUN).
 - Python in the shipped extension. The Python job calls the production analysis step directly; it does not go through
   click or routing.
+
+## Adding more evidence
+
+`tools/chrome-e2e/extras/<name>.mjs` files that export `run(env)` are executed in name order after the Alt-click step of the
+fixture phase. An extra that throws, or has no `run`, is recorded as a failed assertion, so each new check can live in
+its own small pull request. There is no per-extra timeout yet (a tracked Low), so a hung extra fails the job at its time
+limit instead of passing.
 
 ## Run it yourself
 
