@@ -11,7 +11,13 @@ const SRC = { "a.ts": "export function foo() {}\nfoo();\n", "b.ts": "const x = 1
 
 /** The verdict as the service worker receives it: serialised by the handler, then validated by the wire parser. */
 function overTheWire(inputComplete: boolean): WireVerdict {
-  const v = analyze({ language: "typescript", files: snapshotOf(SRC), inputComplete, libFiles, inferredLib: ["lib.es5.d.ts"] });
+  const v = analyze({
+    language: "typescript",
+    files: snapshotOf(SRC),
+    inputComplete,
+    libFiles,
+    inferredLib: ["lib.es5.d.ts"],
+  });
   if (v.status === "cancelled" || v.status === "unavailable") throw new Error(`unexpected ${v.status}`);
   const parsed = parseOffscreenToSw({
     channel: CHANNEL,
