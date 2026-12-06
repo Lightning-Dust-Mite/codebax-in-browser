@@ -50,4 +50,3 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
 ![A yellow chip at the bottom right reading This page may be out of date, with a Refresh button. The usages list behind it is left over from the test.](/img/preview/stale-chip-desktop.png)
 
 *Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).*
-
