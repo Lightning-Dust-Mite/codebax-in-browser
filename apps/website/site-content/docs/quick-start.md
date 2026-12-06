@@ -42,10 +42,15 @@ This block is the one place that names the exact build. If the build is replaced
 | Repository | `Lightning-Dust-Mite/codebax-in-browser` |
 | Code version | `main` at commit `063af8a` (the extension code is identical to the checked build below) |
 | Hosted CI run | `47647126048` |
-| Artifact name | `chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24` |
 | Zip file | `codebax-extension-chrome-mv3.zip` |
 | Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
 | Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
+
+The artifact name:
+
+```text
+chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24
+```
 
 The zip's SHA-256 checksum (a fingerprint of the file):
 
