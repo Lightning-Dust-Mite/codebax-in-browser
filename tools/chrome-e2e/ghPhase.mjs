@@ -14,7 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { FILES, IDENTITY } from "./fixture.mjs";
+import { FILES, IDENTITY, locate } from "./fixture.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -22,13 +22,20 @@ import {
   centreOf,
   classifyGithubRequest,
   DEFERRED_STEPS,
+  definitionModifier,
   EXPECTED_PAGE_CSP,
   evaluateDelivery,
   evaluateDormancy,
+  fixtureApiAnswer,
   isLazyUrl,
+  judgeClickNavigation,
   judgeCsp,
   lazyNetworkRequests,
+  MOD,
+  OTHER_SHA,
   pickIsolatedContext,
+  tokenPointExpression,
+  UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
 
@@ -64,7 +71,14 @@ export async function runGithubPhase(ctx) {
   const state = { lazyHost: null };
   const allowance = {
     allowedCategory: (entry) =>
-      entry.phase === GITHUB_PHASE ? allowedCategory(entry, { handledIds, lazyHost: state.lazyHost }) : null,
+      entry.phase === GITHUB_PHASE
+        ? allowedCategory(entry, {
+            handledIds,
+            lazyHost: state.lazyHost,
+            extensionId: ctx.extensionId,
+            apiExpect: { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId },
+          })
+        : null,
   };
 
   // 1. A page target at about:blank, ready (its session's domains are enabled by run.mjs's setupSession).
@@ -76,25 +90,72 @@ export async function runGithubPhase(ctx) {
     20_000,
   );
 
+  // The worker's GitHub API, answered by the harness (Fetch interception on the worker target): only the fixture repository, only the GETs
+  // the worker makes, exactly two commits. Nothing leaves the machine; every request is logged, answered or not.
+  const swSession =
+    [...sessions.entries()].find(
+      ([, s]) =>
+        s.type === "service_worker" && s.url === `chrome-extension://${ctx.extensionId}/background.js` && !s.detached,
+    )?.[0] ?? null;
+  const apiSpec = {
+    owner: IDENTITY.owner,
+    repo: IDENTITY.repo,
+    repoId: IDENTITY.repoId,
+    shas: [IDENTITY.sha, OTHER_SHA],
+  };
+  const apiLog = [];
+  const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
+  const answerApi = (params) => {
+    const { url, method } = params.request;
+    const a = fixtureApiAnswer(method, url, apiSpec);
+    apiLog.push({ t: now(), method, url, answered: a !== null, status: a?.status ?? 404 });
+    cdp
+      .send(
+        "Fetch.fulfillRequest",
+        {
+          requestId: params.requestId,
+          responseCode: a?.status ?? 404,
+          responseHeaders: [
+            { name: "content-type", value: "application/json; charset=utf-8" },
+            { name: "access-control-allow-origin", value: "*" },
+          ],
+          body: Buffer.from(JSON.stringify(a?.body ?? { message: "not part of the fixture" }), "utf8").toString(
+            "base64",
+          ),
+        },
+        swSession,
+        20_000,
+      )
+      .catch((e) => apiLog.push({ t: now(), url, error: e.message }));
+  };
+
   const prev = cdp.onEvent;
   try {
     // Phase listener on top of run.mjs's collector (which still sees every event).
     cdp.onEvent = (msg) => {
       prev(msg);
       const { method, params, sessionId } = msg;
+      if (method === "Fetch.requestPaused" && swSession !== null && sessionId === swSession) return answerApi(params);
       if (sessionId !== pageSession) return;
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
-        const kind = classifyGithubRequest(url, page.url);
-        handled.push({ t: now(), url, kind, networkId: params.networkId ?? null });
+        const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
+        const doc = kind === "page" ? page : kind === "page-other-commit" ? pageB : null;
+        handled.push({
+          t: now(),
+          url,
+          kind,
+          resourceType: params.resourceType ?? null,
+          networkId: params.networkId ?? null,
+        });
         handledIds.add(params.requestId);
         if (params.networkId) handledIds.add(params.networkId);
         const answer =
-          kind === "page"
+          doc !== null
             ? {
                 responseCode: 200,
-                responseHeaders: page.headers,
-                body: Buffer.from(page.html, "utf8").toString("base64"),
+                responseHeaders: doc.headers,
+                body: Buffer.from(doc.html, "utf8").toString("base64"),
               }
             : {
                 responseCode: 404,
@@ -127,6 +188,13 @@ export async function runGithubPhase(ctx) {
       { patterns: [{ urlPattern: "https://github.com/*", requestStage: "Request" }] },
       pageSession,
     );
+    if (swSession !== null)
+      await cdp.send(
+        "Fetch.enable",
+        { patterns: [{ urlPattern: "https://api.github.com/*", requestStage: "Request" }] },
+        swSession,
+        20_000,
+      );
     await cdp.send("Debugger.enable", {}, pageSession);
     await cdp.send("Page.bringToFront", {}, pageSession).catch(() => {});
     const evalPage = (expression, extra = {}) => evalIn(pageSession, expression, extra);
@@ -350,7 +418,7 @@ export async function runGithubPhase(ctx) {
     evidence.informational.publishedByChunk = {
       isolatedWorldGlobalsAdded: addedNames(isolatedGlobalsBefore, isolatedGlobalsAfter),
       mainWorldGlobalsAdded: addedNames(mainGlobalsBefore, mainGlobalsAfter),
-      note: "nothing is published today: entrypoints/lazy.ts discards bootChunk()'s result (the controllers are unwired). A later PR asserts the handle handshake here.",
+      note: "nothing may be published: the core handle is a closure inside the chunk (single chunk, Option A). Recomputed after the click steps below.",
     };
     evidence.informational.exceptionsInIsolatedWorld = exceptions.filter(
       (e) => isolated !== null && e.executionContextId === isolated.id,
@@ -359,6 +427,249 @@ export async function runGithubPhase(ctx) {
       "chunk-body-executed",
       "NOT_VERIFIED",
       "lazy.js parsing is observed; its evaluation has no observable effect on the page today",
+    );
+
+    // 6b. The click path of CIB-27 (needs the wired chunk). Order matters: the claims first, the Alt-click next, and the Ctrl-click that may
+    // navigate the page LAST (the harness answers the permalink with a 404 document, and the page is gone afterwards).
+    const platform = await evalPage("navigator.platform").catch(() => "");
+    const defMod = definitionModifier(platform);
+    const press = async (point, modifiers) => {
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x: point.x, y: point.y, modifiers },
+        pageSession,
+        20_000,
+      );
+      for (const type of ["mousePressed", "mouseReleased"])
+        await cdp.send(
+          "Input.dispatchMouseEvent",
+          {
+            type,
+            x: point.x,
+            y: point.y,
+            button: "left",
+            buttons: type === "mousePressed" ? 1 : 0,
+            clickCount: 1,
+            modifiers,
+          },
+          pageSession,
+          20_000,
+        );
+    };
+    const clicks = async () => (await evalPage("window.__cibClicks.slice()")) ?? [];
+    const uiState = () => evalPage(UI_STATE_EXPRESSION).catch(() => null);
+    const outsidePoint = { x: 4, y: 4 }; // the page margin: not inside the code lines and not a link
+    const tokenCol = locate(FIXTURE_FILE, INTENT_LINE, "add");
+    const tokenPoint = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+    evidence.informational.clickPath = {
+      platform,
+      definitionModifier: defMod,
+      line: INTENT_LINE,
+      tokenCol,
+      tokenPoint,
+    };
+    if (tokenPoint === null) {
+      for (const id of [
+        "ctrl-click-in-code-lines-claimed",
+        "click-outside-code-lines-left-to-the-page",
+        "advanced-code-dormant-before-alt-click",
+        "alt-click-claimed-in-code-lines",
+        "alt-click-opens-usages",
+        "no-handle-published-on-the-page",
+        "click-never-navigates-to-wrong-commit",
+        "click-navigates-to-exact-commit-url",
+      ])
+        step(id, "NOT_VERIFIED", "the token point could not be measured in the fixture page");
+    } else {
+      await evalPage(
+        `window.__cibClicks = []; window.addEventListener("click", (e) => window.__cibClicks.push({ alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, trusted: e.isTrusted, prevented: e.defaultPrevented }));`,
+      );
+      // Negative control first: a modified click outside the code lines is the page's own.
+      await press(outsidePoint, defMod);
+      await sleep(600);
+      const outside = (await clicks()).at(-1) ?? null;
+      assertion(
+        "click-outside-code-lines-left-to-the-page",
+        outside !== null && outside.trusted === true && outside.prevented === false,
+        { outside },
+      );
+
+      const uiBefore = await uiState();
+      assertion(
+        "advanced-code-dormant-before-alt-click",
+        uiBefore !== null && !uiBefore.usages && !uiBefore.indexing && !uiBefore.stale && !uiBefore.back,
+        { uiBefore },
+      );
+
+      // Alt-click: the gesture is claimed, and the worker's answer decides what appears.
+      await press(tokenPoint, MOD.alt);
+      const altEntry = await waitFor(
+        "the Alt-click reaches the page",
+        async () => (await clicks()).find((c) => c.alt && !c.ctrl && !c.meta) ?? null,
+        8_000,
+      ).catch(() => null);
+      assertion(
+        "alt-click-claimed-in-code-lines",
+        altEntry !== null && altEntry.trusted === true && altEntry.prevented === true,
+        {
+          altEntry,
+        },
+      );
+      const ui = await waitFor(
+        "a usages, indexing or stale view",
+        async () => {
+          const s = await uiState();
+          return s !== null && (s.usages || s.indexing || s.stale) ? s : null;
+        },
+        8_000,
+      ).catch(() => null);
+      evidence.informational.altClickUi = ui;
+      step(
+        "alt-click-opens-usages",
+        ui?.usages ? "PASS" : "NOT_VERIFIED",
+        ui === null
+          ? "no view appeared within the window: the worker answered unavailable or the token had no answer in this fixture (not a pass)"
+          : ui.usages
+            ? "the usages panel is present in the page DOM"
+            : `the Alt-click was claimed but the view was ${ui.indexing ? "the indexing offer (snapshot not indexed in this harness)" : "the stale chip"}: usages themselves are not shown`,
+      );
+      const mainGlobalsLater = await globalsOf();
+      // __cibClicks is the harness's own click recorder (installed above), not something the chunk published.
+      const published = addedNames(mainGlobalsBefore, mainGlobalsLater).filter((n) => n !== "__cibClicks");
+      evidence.informational.publishedByChunk.mainWorldGlobalsAddedAfterClicks = published;
+      assertion("no-handle-published-on-the-page", published.length === 0, { published });
+
+      // Negative control N1: the page's own embedded data now names ANOTHER commit than the URL. The hint is then refused, so the click
+      // must send nothing, show the stale chip and navigate nowhere. The data is restored afterwards.
+      const EMBEDDED = `document.querySelector('script[data-target="react-app.embeddedData"]')`;
+      const originalEmbedded = await evalPage(`${EMBEDDED}.textContent`);
+      const apiBeforeN1 = apiLog.length;
+      await evalPage(
+        `(() => { const s = ${EMBEDDED}; const j = JSON.parse(s.textContent); j.payload.codeViewLayoutRoute.refInfo.currentOid = ${JSON.stringify("f".repeat(40))}; s.textContent = JSON.stringify(j); return true; })()`,
+      );
+      const n1At = now();
+      await press(tokenPoint, defMod);
+      await sleep(2500);
+      const n1Nav = judgeClickNavigation(handled, IDENTITY, n1At, []);
+      const n1Ui = await uiState();
+      const n1Api = apiLog.length - apiBeforeN1;
+      await evalPage(`${EMBEDDED}.textContent = ${JSON.stringify(originalEmbedded)}`);
+      assertion("wrong-sha-hint-never-navigates", n1Nav.exact.length === 0 && n1Nav.wrong.length === 0, {
+        n1Nav,
+        newWorkerApiRequests: n1Api,
+      });
+      step(
+        "wrong-sha-hint-refuses-with-the-stale-chip",
+        n1Ui?.stale && n1Api === 0 ? "PASS" : "NOT_VERIFIED",
+        `stale chip shown: ${n1Ui?.stale === true}; new worker API requests: ${n1Api}`,
+      );
+
+      // Definition click: claimed in the code lines; the document navigations after it are judged. This may navigate the page.
+      const clickAt = now();
+      await press(tokenPoint, defMod);
+      await sleep(4000); // observation window: a navigation request, if any, lands here
+      // The first modified click is the negative control outside the code lines; the definition click is the LAST one.
+      const defClicks = (await clicks().catch(() => [])).filter(
+        (c) => (defMod === MOD.meta ? c.meta : c.ctrl) && !c.alt,
+      );
+      const ctrlEntry = defClicks.length >= 2 ? (defClicks.at(-1) ?? null) : null;
+      assertion(
+        "ctrl-click-in-code-lines-claimed",
+        ctrlEntry === null ? true : ctrlEntry.trusted === true && ctrlEntry.prevented === true,
+        { ctrlEntry, note: "ctrlEntry null means the page was already replaced by the navigation (read after it)" },
+      );
+      const expectedUrl = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`;
+      const nav = judgeClickNavigation(handled, IDENTITY, clickAt, [expectedUrl]);
+      evidence.informational.clickNavigation = nav;
+      assertion("click-never-navigates-to-wrong-commit", nav.wrong.length === 0, nav);
+      step(
+        "click-navigates-to-exact-commit-url",
+        nav.exact.length === 1 && nav.exact[0] === expectedUrl ? "PASS" : "NOT_VERIFIED",
+        nav.exact.length === 1 && nav.exact[0] === expectedUrl
+          ? `one document request to ${expectedUrl}`
+          : "no navigation was observed: the worker did not answer this fixture with an indexed snapshot (not a pass; the wrong-commit assertion above still holds)",
+      );
+
+      // Negative control N2: the SAME file at ANOTHER commit. The fake API says that commit exists, but no snapshot of it is stored, so a
+      // definition click must answer "not indexed" and navigate nowhere (a shard of another commit is never used).
+      await cdp.send("Page.navigate", { url: pageB.url }, pageSession);
+      const bReady = await waitFor(
+        "the other-commit fixture document",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(pageB.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!bReady)
+        step("other-commit-snapshot-never-navigates", "NOT_VERIFIED", "the other-commit fixture page did not load");
+      else {
+        await mouse("mouseMoved", header.x, header.y, 1);
+        await sleep(300);
+        const rectB = await evalPage(
+          `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+        );
+        const targetB = centreOf(rectB);
+        await mouse("mouseMoved", targetB.x, targetB.y, 1);
+        await sleep(3000); // the chunk loads and asks for the shard of THIS commit
+        const tokenPointB = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+        const apiBeforeB = apiLog.length;
+        const clickB = now();
+        if (tokenPointB !== null) await press(tokenPointB, defMod);
+        await sleep(3500);
+        const navB = judgeClickNavigation(handled, IDENTITY, clickB, []);
+        const uiTextB = await evalPage(
+          `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
+        ).catch(() => "");
+        assertion(
+          "other-commit-snapshot-never-navigates",
+          tokenPointB !== null && navB.exact.length === 0 && navB.wrong.length === 0,
+          {
+            navB,
+            tokenPointB,
+          },
+        );
+        step(
+          "other-commit-snapshot-says-not-indexed",
+          /not indexed/i.test(uiTextB) ? "PASS" : "NOT_VERIFIED",
+          `worker API requests for that page: ${apiLog.length - apiBeforeB}; page text: ${JSON.stringify(uiTextB).slice(0, 160)}`,
+        );
+      }
+    }
+
+    // 6c. The shard request reaches the service worker: its GitHub API lookup for the FIXTURE repository is observed (it fails at the
+    // resolver: nothing leaves the machine). Seen only after the chunk was delivered and a trusted click or intent primed the route.
+    const swApi = network.filter(
+      (n) =>
+        n.phase === GITHUB_PHASE &&
+        allowedCategory(n, {
+          handledIds,
+          lazyHost: state.lazyHost,
+          extensionId: ctx.extensionId,
+          apiExpect: { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId },
+        }) === "extension-service-worker-fixture-api-request",
+    );
+    evidence.informational.serviceWorkerApiRequests = swApi.map((n) => ({ method: n.method, url: n.url }));
+    step(
+      "shard-request-reaches-service-worker",
+      swApi.length > 0 ? "PASS" : "NOT_VERIFIED",
+      swApi.length > 0
+        ? `the worker looked up ${swApi[0].url} (blocked by the resolver rule, as designed)`
+        : "no service-worker request for the fixture repository was observed: the chunk's message may not have reached the worker, or the worker answered without a lookup",
+    );
+
+    evidence.informational.workerApiLog = apiLog;
+    assertion(
+      "every-worker-api-request-was-an-expected-fixture-get",
+      apiLog.length > 0 && apiLog.every((l) => l.answered && l.error === undefined),
+      { total: apiLog.length, unexpected: apiLog.filter((l) => !l.answered || l.error !== undefined).slice(0, 5) },
     );
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
@@ -401,6 +712,7 @@ export async function runGithubPhase(ctx) {
   } finally {
     cdp.onEvent = prev;
     await cdp.send("Fetch.disable", {}, pageSession).catch(() => {});
+    if (swSession !== null) await cdp.send("Fetch.disable", {}, swSession).catch(() => {});
     await cdp.send("Target.closeTarget", { targetId: pageTargetId }).catch(() => {});
   }
   return allowance;

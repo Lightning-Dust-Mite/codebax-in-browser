@@ -18,6 +18,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   document.body.append(parent);
   const calls = { jump: [] as UsageRow[], close: 0, more: [] as number[] };
   const panel = mountPanel(parent, {
+    shadow: "open",
     onJump: (r) => calls.jump.push(r),
     onClose: () => {
       calls.close += 1;
@@ -39,10 +40,18 @@ function setup(extra: Partial<PanelOptions> = {}) {
   ) => {
     const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, composed: true, ...init });
     for (const [n, value] of Object.entries(flags)) Object.defineProperty(ev, n, { value });
+    Object.defineProperty(ev, "isTrusted", { value: true }); // a key the user pressed
     (to ?? root.activeElement ?? region).dispatchEvent(ev);
     return ev;
   };
   return { parent, host, root, region, live, panel, calls, rowBtns, moreBtn, press };
+}
+
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
 }
 
 afterEach(() => {
@@ -133,7 +142,7 @@ describe("panel states and ARIA", () => {
       [shown, `${shown} (1 shown)`],
       [`${shown} (2)`, `${shown} (2) (1 shown)`],
     ]);
-    rowBtns()[1]?.click();
+    userClick(rowBtns()[1]);
     expect(calls.jump.map((r) => r.path)).toEqual([mk("CB")]);
     panel.render(U("usages", 1, 0, rows(1)));
     expect(root.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("a.py");
@@ -188,11 +197,67 @@ describe("keyboard", () => {
     expect([press("Enter").defaultPrevented, calls.jump]).toEqual([true, [rs[1]]]);
   });
 
+  it("a script-made click or Enter on a row never calls onJump (isTrusted false), but a trusted one does", () => {
+    const { rowBtns, calls, panel } = setup();
+    panel.render(U("usages", 3, 0, rows(3)));
+    const rs = rowBtns();
+    rs[0]?.click();
+    rs[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    rs[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    expect(calls.jump).toEqual([]);
+    userClick(rs[0]);
+    expect(calls.jump).toHaveLength(1);
+  });
+
+  it("the root is CLOSED unless a caller asks for open: the page cannot reach the rows", () => {
+    const parent = document.createElement("div");
+    const p = mountPanel(parent, { onJump: () => undefined, onClose: () => undefined, onMore: () => undefined });
+    expect(parent.firstElementChild?.shadowRoot).toBeNull();
+    expect(p.host).toBe(parent.firstElementChild);
+    p.destroy();
+  });
+
+  it("a row is bound to its data, not to its attribute: rewriting data-row changes nothing", () => {
+    const { rowBtns, calls, panel } = setup();
+    const rs = rows(3);
+    panel.render(U("usages", 3, 0, rs));
+    (rowBtns()[0] as HTMLElement).dataset.row = "2";
+    userClick(rowBtns()[0]);
+    expect(calls.jump).toEqual([rs[0]]);
+  });
+
+  it("a mouse click jumps only if its pointerdown started on the SAME row and was trusted", () => {
+    const { rowBtns, calls, panel } = setup();
+    panel.render(U("usages", 3, 0, rows(3)));
+    const down = (el: Element | undefined, trusted = true) => {
+      const e = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+      if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+      el?.dispatchEvent(e);
+    };
+    const click = (el: Element | undefined) => {
+      const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, detail: 1 });
+      Object.defineProperty(e, "isTrusted", { value: true });
+      el?.dispatchEvent(e);
+    };
+    const [a, b] = rowBtns();
+    click(a); // no pointerdown at all
+    down(a);
+    click(b); // pressed on one row, released on another
+    down(a, false);
+    click(a); // an untrusted pointerdown
+    expect(calls.jump).toEqual([]);
+    down(a);
+    click(a);
+    expect(calls.jump).toHaveLength(1);
+    click(a); // the press is spent: a second click without a new pointerdown does not jump again
+    expect(calls.jump).toHaveLength(1);
+  });
+
   it("click on a row jumps and makes it the roving stop; click elsewhere does nothing", () => {
     const { panel, calls, rowBtns, region, root } = setup();
     const rs = rows(3);
     panel.render(U("usages", 3, 0, rs));
-    rowBtns()[2]?.click();
+    userClick(rowBtns()[2]);
     expect([calls.jump, rowBtns().map((x) => x.tabIndex), root.activeElement]).toEqual([
       [rs[2]],
       [-1, -1, 0],
@@ -227,7 +292,7 @@ describe("paging", () => {
     const { panel, root, region, calls, rowBtns, moreBtn } = setup();
     panel.render(U("usages", 45, 0, rows(20)));
     expect([rowBtns().length, moreBtn()?.textContent]).toEqual([20, "Show 20 more"]);
-    moreBtn()?.click();
+    userClick(moreBtn());
     expect([calls.more, root.activeElement]).toEqual([[1], region]);
     panel.render(U("usages", 45, 1, rows(20, 21)));
     expect([rowBtns().length, moreBtn()?.textContent, rowBtns()[39]?.textContent, root.activeElement]).toEqual([
@@ -240,6 +305,37 @@ describe("paging", () => {
     expect([rowBtns().length, moreBtn()]).toEqual([45, null]);
     panel.render(U("usages", 45, 0, rows(20)));
     expect(rowBtns()).toHaveLength(20);
+  });
+
+  it("Show more asks for the next page only for the user's own click: a script's click does nothing", () => {
+    const { panel, calls, moreBtn, rowBtns } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    moreBtn()?.click();
+    moreBtn()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(calls.more).toEqual([]);
+    userClick(moreBtn());
+    expect(calls.more).toEqual([1]);
+    // a trusted press on a row released on Show more is not a click on Show more
+    const down = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+    Object.defineProperty(down, "isTrusted", { value: true });
+    rowBtns()[0]?.dispatchEvent(down);
+    const up = new MouseEvent("click", { bubbles: true, composed: true, detail: 1 });
+    Object.defineProperty(up, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(up);
+    expect(calls.more).toEqual([1]);
+  });
+
+  it("a press that began before a re-render does not count for the new buttons", () => {
+    const { panel, calls, moreBtn } = setup();
+    panel.render(U("usages", 45, 0, rows(20)));
+    const down = new PointerEvent("pointerdown", { bubbles: true, composed: true });
+    Object.defineProperty(down, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(down); // pressed on Show more, dragged out, never released on it
+    panel.render(U("usages", 45, 0, rows(20))); // the buttons are replaced
+    const click = new MouseEvent("click", { bubbles: true, composed: true, detail: 1 });
+    Object.defineProperty(click, "isTrusted", { value: true });
+    moreBtn()?.dispatchEvent(click);
+    expect(calls.more).toEqual([]);
   });
 
   it("a replayed page does not duplicate rows", () => {

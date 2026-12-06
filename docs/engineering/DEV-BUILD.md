@@ -39,6 +39,12 @@ gh run download <run-id> --repo Lightning-Dust-Mite/codebax-in-browser -n chrome
 cd <that dir> && sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
+`chrome-e2e` does not run on a push to `main`: after a merge there is no run named for the merge commit. Use the artifact of the last pull request run whose
+head tree is identical to `main` (`git diff <head sha> origin/main` prints nothing; a merge of a pull request whose head already contained `main` has the
+same tree as that head), or start a run with `workflow_dispatch`. Example, verified for `main` at 96e53fe (the merge of #244): run 47597287675, artifact
+`chrome-e2e-6ce17b8d82a8a6533c5f811fd3de60f19e60064b`, zip sha256 `f54d4f414cb636c19b77b1d2949042e4d80cb670fbe69ea756c641cdcff61623`, `lazy.js` 17311 B gzip;
+it holds Go to Definition, Alt-click usages, the index offer and the touch Navigate toggle. It expires after 7 days.
+
 Verify the sha256 before loading, and compare it with `extensionZipSha256` in `provenance.json`. A matching sha256 shows the file is the one that run
 packaged. It is not a signature, and the zip is not reproducible-build evidence (NOT_VERIFIED). Treat a downloaded archive as untrusted data: extract it
 into its own new, empty directory.
@@ -63,6 +69,14 @@ verified on live github.com.
   definition and reference positions expected by the harness.
 - No CSP violation and no prohibited network request on any observed target, other than the harness's own negative controls (with the coverage stated
   in that document's "CSP coverage, stated precisely").
+- Go to Definition and Alt-click usages on the github.com FIXTURE page (hosted real Chrome, `github-fixture-evidence.json`, observed at `main` 940c923d):
+  a trusted Cmd/Ctrl-click inside the code lines is claimed and a modified click outside them or on a link is left to the page; `alt-click-opens-usages`
+  PASS (the usages panel is in the page DOM); `click-navigates-to-exact-commit-url` PASS (exactly one document request, to
+  `/fixture-owner/fixture-repo/blob/<fixture sha>/src/util.ts`); a page whose embedded data names another commit refuses and navigates nowhere; the same
+  file at another commit says "not indexed" and navigates nowhere; every worker API request was an expected fixture GET. What the evidence is, exactly:
+  the page's request is answered by the extension's own service worker (`background.js`), whose GitHub API lookups are answered by the harness through
+  Fetch interception (nothing leaves the machine), against a snapshot that the harness-composed analysis step stored earlier in the run (the production
+  modules composed inside the worker, not `background.js`'s own indexing flow). It is fixture evidence, not live github.com and not a real device.
 - Delivery on a fixture page (github.com fixture phase): no `lazy.js` request before a trusted user intent, then `lazy.js` delivered exactly once after
   it, running in the bootstrap's isolated world (the last item is NOT_VERIFIED when the debugger channel does not report it).
 - Python, in the hosted `chrome-e2e-python` job only: the offscreen document constructs one `pyWorker.js` worker, which analyses a three-file fixture.
@@ -73,8 +87,8 @@ verified on live github.com.
 
 | Item | State | Source |
 |---|---|---|
-| Click path (modifier-click to Go to Definition) | NOT wired. Go to Definition is refused, not answered wrongly. The gate patch that allows the lazy chunk to message the service worker and navigate is not authorized | ADR-0009 "Protected-operation context"; FOUNDER-DECISIONS-2026-12-04.md P4-1 |
-| Usages panel (Alt-click), progress and cancel UI | NOT_VERIFIED; no verification exists, and the click path they depend on is not wired | HOSTED-CHROME-E2E.md, github fixture phase "does NOT verify" list |
+| Click path (modifier-click to Go to Definition) | Wired (CIB-27, #243). A trusted Cmd-click (macOS) or Ctrl-click (elsewhere) on a token in the code lines looks up the definition in the stored snapshot and, only when the worker's reply names exactly the commit and file the page displays, does ONE hard load of the permalink at that full commit SHA in the same repository (a same-file target scrolls instead). Wrong commit, other file, no page hint or an unindexed snapshot: a notice or the "page out of date" chip, never a navigation. A repository that is not indexed yet shows "This version is not indexed yet." (with an "Index this version" button). Real-Chrome fixture PASS (section 4); NOT_VERIFIED on live github.com and on any real device or Mac | `src/lazy/boot.ts`, `sink.ts`, `navigate.ts`; HOSTED-CHROME-E2E.md, github fixture phase; PR #243, #248 |
+| Usages panel (Alt-click), index offer, mobile Navigate toggle | Wired (CIB-27, #244; panel hardening merged in #250). A trusted Alt-click on a token in the code lines opens a usages panel for the displayed commit; a row jump is ONE hard load of the same-commit permalink and is accepted only for the user's own trusted click or Enter on that row (a script's click never navigates: #250 closed the panel's shadow root and ties the jump to the user's own trusted event). A same-file jump scrolls and leaves a "Back to line N" chip. An unindexed repository offers "Index this version"; nothing is sent until the user presses Start. On a touch device a "Navigate" toggle (off by default) lets a single-finger tap on a token open the same lookup in a bottom sheet. Real-Chrome fixture PASS for the Alt-click and the exact-commit navigation (section 4); NOT_VERIFIED: the touch toggle and sheet, the index offer and its progress and cancel UI in real Chrome, and every real-device and live github.com behaviour | `src/lazy/usagesWiring.ts`, `advancedController.ts`, `panelHost.ts`; PR #244, #248 |
 | Python routing | build-derived (`PYTHON_ANALYSIS_ENABLED` is on only in a build that names an engine) and OFF in engine-less builds, including the TS-only zip | HOSTED-CHROME-E2E.md; P4-2 (PR #229) |
 | Python-capable zip | pending PR #233 and its hosted verification | section 1 |
 | Accuracy (definitions, references, either language) | NOT_VERIFIED. Gate B is `NOT_RUN`. The fake-engine routing tests are routing evidence, not Pyright accuracy evidence | P4-2 |
@@ -93,7 +107,7 @@ numeric budget is set by P4-4. Figures below are only those already recorded in 
 | Item | Value | Source and limits |
 |---|---|---|
 | Bootstrap (`content.js`) gzip | 2151 to 2173 B. Gate: at most 5 KiB gzip | FOUNDER-DECISIONS-2026-12-04.md P4-1 (hosted CI, composed with inert stubs); ADR-0009 |
-| Lazy chunk (`lazy.js`) gzip | `main` 9760 B raw / 4060 B gz. Enforced gate today: 4096 B. Option A composed single chunk 15369 B gz / 44120 B raw is a MEASURED candidate, not shipped; the 17920 B bound is a candidate, not applied | P4-1, ADR-0009. Measured with inert stubs, so it under-states the product; real-build re-derivation is pending |
+| Lazy chunk (`lazy.js`) gzip | MEASURED in hosted CI on `main` 96e53fef (the merge of #244, run 47597287675): 51490 B raw, 17311 B gzip, with the Go to Definition, Alt-click usages, index offer and Navigate toggle wired. Enforced gate today: `LAZY_CHUNK_BUDGET_GZ_BYTES` = 17920 B gzip (`src/gates/size-gate.ts`, #246). The earlier figures in the project documents (9760 B raw / 4060 B gz with the controllers unwired, a 4096 B gate, and the 15369 B gz composed-with-stubs candidate) are superseded | `scripts/check-built.ts` "built file" lines in the `real-chrome` job log; gzip is Node `zlib.gzipSync(bytes, { level: 9 })` over each built file, on a hosted Linux runner. Not the browser's transfer encoding and not the zip |
 | Python engine | `codebaxEngine.js` 3,278,197 B raw (sha256 `d5e0bda2...c318`, the current lock); its gz size and the combined raw/gz totals are NOT_VERIFIED (the 741,874 B gz figure belongs to the superseded `fc947cc9...` engine). `typeshed-stdlib.js` 3,016,626 B raw / 475,838 B gz (unchanged) | `apps/extension/py-engine.lock.json`; [BUILD-OVERLAY-1.1.415.md](../discovery/py-engine/BUILD-OVERLAY-1.1.415.md) (CIB-75 addendum, line 143). Files from the overlay build; file sizes on disk, not the in-extension footprint. The TS-only zip does not contain them |
 | TypeScript engine | NOT_VERIFIED. No size is recorded in the documents read for this page | none |
 | Typeshed and analyzer data | the stdlib stubs file above (475,838 B gz). Any other analyzer data: NOT_VERIFIED | BUILD-OVERLAY-1.1.415.md |

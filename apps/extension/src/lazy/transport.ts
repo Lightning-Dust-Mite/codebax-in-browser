@@ -14,8 +14,11 @@ export interface RuntimePort {
   sendMessage(message: unknown): Promise<unknown>;
 }
 
+/** The commit and file a reply named, accepted only after it equalled the page's own hint exactly. Exact keys, never anything else. */
+export type ShardIdentity = { readonly sha: string; readonly path: string };
+
 export type ShardResult =
-  | { status: "indexed"; shard: DefShard }
+  | { status: "indexed"; shard: DefShard; identity: ShardIdentity }
   | { status: "unindexed" }
   | { status: "stale" }
   | { status: "unavailable" };
@@ -40,7 +43,9 @@ export async function requestShard(port: RuntimePort, href: string, hint: PageHi
     const bytes = decodeShardData(reply);
     if (bytes === null) return UNAVAILABLE;
     const decoded = decodeShard(bytes, reply.path);
-    return decoded.ok ? { status: "indexed", shard: decoded.shard } : UNAVAILABLE;
+    return decoded.ok
+      ? { status: "indexed", shard: decoded.shard, identity: Object.freeze({ sha: reply.sha, path: reply.path }) }
+      : UNAVAILABLE;
   } catch {
     return UNAVAILABLE; // closed channel, invalidated extension context, or a synchronous throw
   }
