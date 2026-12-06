@@ -218,18 +218,47 @@ export function violationNamesLazy(v) {
 }
 
 /**
+ * Is this entry a GET from this extension's service worker to api.github.com for the fixture repository (by name or by id)?
+ * @param {{ method?: string, targetType?: string, targetUrl?: string }} entry
+ * @param {URL} u the parsed entry URL
+ * @param {{ owner: string, repo: string, repoId: number }} apiExpect
+ */
+function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "api.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== ""
+  )
+    return false;
+  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
+  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+    return false;
+  const byName = `/repos/${apiExpect.owner}/${apiExpect.repo}`;
+  const byId = `/repositories/${apiExpect.repoId}`;
+  return [byName, byId].some((p) => u.pathname === p || u.pathname.startsWith(`${p}/`));
+}
+
+/**
  * The network verdict of an entry of THIS phase, or null when the phase has no special allowance for it:
  *  - a github.com request the harness itself answered through Fetch.fulfillRequest (its requestId is in `handledIds`): no real network;
  *  - the lazy chunk on the dynamic-URL host the isolated world reported for this extension (`lazyHost`), exactly path /lazy.js.
+ *  - the wired chunk's shard request reaches THIS extension's service worker, which asks the GitHub API about the FIXTURE repository
+ *    (`apiExpect`, with `extensionId`): a GET from that service worker to api.github.com for exactly that repository. The resolver rule
+ *    still fails the lookup (nothing leaves the machine), so this records that the page -> chunk -> worker path ran; it allows no other
+ *    host, method, path, repository or target.
  * Anything else, including a github.com request the harness did NOT answer, gets no allowance and so fails the run's network verdict.
  */
-export function allowedCategory(entry, { handledIds, lazyHost }) {
+export function allowedCategory(entry, { handledIds, lazyHost, extensionId = null, apiExpect = null }) {
   let u;
   try {
     u = new URL(entry.url);
   } catch {
     return null;
   }
+  if (extensionId !== null && apiExpect !== null && isFixtureApiRequest(entry, u, extensionId, apiExpect))
+    return "extension-service-worker-fixture-api-request";
   if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
     return "github-fixture-fulfilled-by-harness";
   if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")

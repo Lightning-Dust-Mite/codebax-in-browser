@@ -207,6 +207,45 @@ test("allowedCategory: harness-answered github.com and the dynamic-host lazy chu
   assert.equal(allowedCategory({ url: "::", requestId: "R1" }, c), null);
 });
 
+test("allowedCategory: only a GET from THIS extension's service worker to api.github.com for the fixture repository", () => {
+  const ok = {
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: "chrome-extension://abc/background.js",
+    url: "https://api.github.com/repos/fixture-owner/fixture-repo",
+    requestId: "S1",
+  };
+  const c = {
+    handledIds: new Set(),
+    lazyHost: null,
+    extensionId: "abc",
+    apiExpect: { owner: "fixture-owner", repo: "fixture-repo", repoId: 424242 },
+  };
+  const WHY = "extension-service-worker-fixture-api-request";
+  assert.equal(allowedCategory(ok, c), WHY);
+  assert.equal(
+    allowedCategory({ ...ok, url: "https://api.github.com/repositories/424242/git/matching-refs/heads/main" }, c),
+    WHY,
+  );
+  for (const bad of [
+    { url: "https://api.github.com/repos/other/fixture-repo" },
+    { url: "https://api.github.com/repos/fixture-owner/fixture-repo-2" },
+    { url: "https://api.github.com/repositories/1/git/ref" },
+    { url: "https://api.github.com/user" },
+    { url: "https://evil.example/repos/fixture-owner/fixture-repo" },
+    { url: "http://api.github.com/repos/fixture-owner/fixture-repo" },
+    { url: "https://codeload.github.com/fixture-owner/fixture-repo" },
+    { method: "POST" },
+    { targetType: "page" },
+    { targetUrl: "chrome-extension://other/background.js" },
+    { targetUrl: "https://github.com/" },
+  ])
+    assert.equal(allowedCategory({ ...ok, ...bad }, c), null, JSON.stringify(bad));
+  assert.equal(allowedCategory(ok, { ...c, extensionId: null }), null);
+  assert.equal(allowedCategory(ok, { ...c, apiExpect: null }), null);
+  assert.equal(allowedCategory(ok, { handledIds: new Set(), lazyHost: null }), null);
+});
+
 test("unhandledGithubRequests lists github.com entries the harness did not answer", () => {
   const net = [
     { url: "https://github.com/a", requestId: "R1" },

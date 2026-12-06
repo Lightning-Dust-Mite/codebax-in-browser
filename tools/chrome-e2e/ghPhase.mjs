@@ -69,7 +69,14 @@ export async function runGithubPhase(ctx) {
   const state = { lazyHost: null };
   const allowance = {
     allowedCategory: (entry) =>
-      entry.phase === GITHUB_PHASE ? allowedCategory(entry, { handledIds, lazyHost: state.lazyHost }) : null,
+      entry.phase === GITHUB_PHASE
+        ? allowedCategory(entry, {
+            handledIds,
+            lazyHost: state.lazyHost,
+            extensionId: ctx.extensionId,
+            apiExpect: { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId },
+          })
+        : null,
   };
 
   // 1. A page target at about:blank, ready (its session's domains are enabled by run.mjs's setupSession).
@@ -504,6 +511,27 @@ export async function runGithubPhase(ctx) {
           : "no navigation was observed: the worker did not answer this fixture with an indexed snapshot (not a pass; the wrong-commit assertion above still holds)",
       );
     }
+
+    // 6c. The shard request reaches the service worker: its GitHub API lookup for the FIXTURE repository is observed (it fails at the
+    // resolver: nothing leaves the machine). Seen only after the chunk was delivered and a trusted click or intent primed the route.
+    const swApi = network.filter(
+      (n) =>
+        n.phase === GITHUB_PHASE &&
+        allowedCategory(n, {
+          handledIds,
+          lazyHost: state.lazyHost,
+          extensionId: ctx.extensionId,
+          apiExpect: { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId },
+        }) === "extension-service-worker-fixture-api-request",
+    );
+    evidence.informational.serviceWorkerApiRequests = swApi.map((n) => ({ method: n.method, url: n.url }));
+    step(
+      "shard-request-reaches-service-worker",
+      swApi.length > 0 ? "PASS" : "NOT_VERIFIED",
+      swApi.length > 0
+        ? `the worker looked up ${swApi[0].url} (blocked by the resolver rule, as designed)`
+        : "no service-worker request for the fixture repository was observed: the chunk's message may not have reached the worker, or the worker answered without a lookup",
+    );
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
     const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE);
