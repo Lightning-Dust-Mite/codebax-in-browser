@@ -22,7 +22,7 @@ extension has. There are no other options.
 - A summary such as **2 snapshots in 1 repository** with the space used compared with a 256 MiB budget. The budget is a
   provisional default, not a setting you can change.
 - Each repository, shown as `Repository <number>`, with each stored commit (first characters of the commit ID), the name and version of the tool
-  that built it, how many pieces (called shards) it has and its size.
+  that built it, how many pieces (called shards, the files the index is split into) it has and its size.
 - Buttons: **Refresh**, **Clear this repository**, and **Clear all** (which asks you to **Confirm clear all**).
 
 Clearing frees disk space and sends nothing anywhere. An index you clear is rebuilt the next time you ask for it.
