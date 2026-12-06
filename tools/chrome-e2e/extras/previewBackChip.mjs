@@ -2,10 +2,19 @@
 // load, which an extra must not cause. So only a row whose text names the current file is clicked: a real trusted click on the real row.
 
 export async function run(env) {
-  const { cdp, pageSession, sleep, waitFor, press, uiState, domPanel, shoot, step, fixtureFile, evalPage } = env;
+  const need = (id, reason) => {
+    // Must-happen: with rows in the fixture an unreached state is a FAILED assertion, never only a NOT_VERIFIED step.
+    env.assertion(`${id}-observed`, false, { reason });
+    env.step(id, "NOT_VERIFIED", reason);
+  };
+  const happened = (id, detail) => {
+    env.assertion(`${id}-observed`, true, { detail });
+    env.step(id, "PASS", detail);
+  };
+  const { cdp, pageSession, sleep, waitFor, press, uiState, domPanel, shoot, fixtureFile, evalPage } = env;
   const panel = await domPanel();
   if (!panel.usages || panel.rowIds.length === 0) {
-    step("preview-back-chip", "NOT_VERIFIED", "no usages rows are present to click");
+    need("preview-back-chip", "no usages rows are present to click");
     return;
   }
   let target = null;
@@ -18,16 +27,12 @@ export async function run(env) {
     }
   }
   if (target === null) {
-    step(
-      "preview-back-chip",
-      "NOT_VERIFIED",
-      `no usages row names ${fixtureFile}; a row elsewhere would navigate the page`,
-    );
+    need("preview-back-chip", `no usages row names ${fixtureFile}; a row elsewhere would navigate the page`);
     return;
   }
   const box = await cdp.send("DOM.getBoxModel", { nodeId: target }, pageSession, 20_000).catch(() => null);
   if (box === null) {
-    step("preview-back-chip", "NOT_VERIFIED", "the row has no box to click");
+    need("preview-back-chip", "the row has no box to click");
     return;
   }
   const q = box.model.content;
@@ -36,11 +41,11 @@ export async function run(env) {
     () => null,
   );
   if (shown === null) {
-    step("preview-back-chip", "NOT_VERIFIED", "the row click did not produce a Back chip");
+    need("preview-back-chip", "the row click did not produce a Back chip");
     return;
   }
   await shoot("back-chip");
-  step("preview-back-chip", "PASS", "Back chip captured after a trusted click on a same-file usages row");
+  happened("preview-back-chip", "Back chip captured after a trusted click on a same-file usages row");
   // Leave the page as found: use the chip (a trusted click on its real button) to scroll back.
   const back = await evalPage(`(() => {
     for (const c of document.body.children) {

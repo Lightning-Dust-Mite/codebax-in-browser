@@ -5,9 +5,18 @@
 import { locate } from "../fixture.mjs";
 
 export async function run(env) {
-  const { cdp, pageSession, isolated, evidence, identity, step } = env;
+  const need = (id, reason) => {
+    // Must-happen: with rows in the fixture an unreached state is a FAILED assertion, never only a NOT_VERIFIED step.
+    env.assertion(`${id}-observed`, false, { reason });
+    env.step(id, "NOT_VERIFIED", reason);
+  };
+  const happened = (id, detail) => {
+    env.assertion(`${id}-observed`, true, { detail });
+    env.step(id, "PASS", detail);
+  };
+  const { cdp, pageSession, isolated, evidence, identity } = env;
   if (isolated === null) {
-    step("usages-worker-reply", "NOT_VERIFIED", "the extension's isolated world was not found");
+    need("usages-worker-reply", "the extension's isolated world was not found");
     return;
   }
   const col = locate("src/util.ts", 1, "add");
@@ -36,11 +45,10 @@ export async function run(env) {
   }
   evidence.informational.usagesWorkerReplies = out;
   const rows = out.find((o) => typeof o.reply === "string" && /"state":"usages"|"state":"partial"/.test(o.reply));
-  step(
-    "usages-worker-reply",
-    rows ? "PASS" : "NOT_VERIFIED",
-    rows
-      ? `rows for ${rows.label}`
-      : "no probe position returned usages rows; replies are in informational.usagesWorkerReplies",
-  );
+  if (rows) happened("usages-worker-reply", `rows for ${rows.label}`);
+  else
+    need(
+      "usages-worker-reply",
+      "no probe position returned usages rows; replies are in informational.usagesWorkerReplies",
+    );
 }

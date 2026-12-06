@@ -61,6 +61,9 @@ test("buildBlobPage: DOM shape the extension's selectors expect", () => {
   const lines = sourceLines(FILES["src/main.ts"]);
   assert.equal(p.url, blobUrl(SPEC));
   assert.equal(p.lineCount, lines.length);
+  // github.com's blob page has a device-width viewport meta; without it a mobile emulation lays out at 980 px and the panel's
+  // max-width:600px bottom sheet never applies (found while capturing the usages sheet).
+  assert.match(p.html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.match(p.html, /<textarea id="read-only-cursor-text-area"/);
   assert.match(p.html, /<div class="react-code-lines">/);
   const rows = [
