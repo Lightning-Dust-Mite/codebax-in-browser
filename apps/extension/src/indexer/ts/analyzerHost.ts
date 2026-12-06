@@ -9,9 +9,11 @@
 // with the verified key it requested, and pass that same key to `cacheVerdict`.
 // Not wired into the offscreen entry yet: bundling the compiler is a separate, measured step.
 
-import { decodeShard, type Hit, lookup } from "../../defShard";
+import type { RefCoverage } from "../../analyzer/refCoverage";
+import { type DefShard, decodeShard, type Hit, lookup } from "../../defShard";
 import type { SnapshotKey } from "../../snapshot";
 import type { PutResult, ShardStore } from "../../store/shardStore";
+import { refsOf } from "../refsOf";
 import type { LibFiles, SnapshotBytes } from "./host";
 import { type CancellationToken, type IndexCoverage, indexSnapshot } from "./indexSnapshot";
 
@@ -33,7 +35,18 @@ export type PartialReason = "input-incomplete" | "index-partial" | "files-skippe
 export type AnalyzeVerdict =
   | { status: "unavailable"; reason: "unsupported-language" | "analyzer-error" }
   | { status: "cancelled" }
-  | { status: "complete"; cacheable: true; shards: Map<string, Uint8Array>; coverage: IndexCoverage }
+  /**
+   * `refs` (CBXR) and `refCoverage` (ADR-0012 sections 5a, 12) are derived from `shards` for a complete verdict only; both are absent
+   * when the shards did not decode (a reader then says unknown), and `refs` alone is absent when `refCoverage.omitted` is set.
+   */
+  | {
+      status: "complete";
+      cacheable: true;
+      shards: Map<string, Uint8Array>;
+      refs?: Map<string, Uint8Array>;
+      refCoverage?: RefCoverage;
+      coverage: IndexCoverage;
+    }
   | {
       status: "partial";
       cacheable: false;
@@ -43,6 +56,21 @@ export type AnalyzeVerdict =
     };
 
 const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
+
+/** The CBXR set and coverage of a complete shard set, or nothing when a shard does not decode (fail closed: the reader says unknown). */
+function derivedRefs(
+  shards: ReadonlyMap<string, Uint8Array>,
+  multi: number,
+): { refs?: Map<string, Uint8Array>; refCoverage: RefCoverage } | Record<string, never> {
+  const defs = new Map<string, DefShard>();
+  for (const [path, bytes] of shards) {
+    const decoded = decodeShard(bytes, path);
+    if (!decoded.ok) return {};
+    defs.set(path, decoded.shard);
+  }
+  const { refs, coverage } = refsOf(defs, shards, multi);
+  return { ...(refs === undefined ? {} : { refs }), refCoverage: coverage };
+}
 
 /** Never throws. Only TypeScript and JavaScript are supported; every other language is an explicit `unavailable`. */
 export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
@@ -60,8 +88,10 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
     if (out.status === "partial") reasons.push("index-partial");
     // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
     if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
-    if (reasons.length === 0)
-      return { status: "complete", cacheable: true, shards: out.shards, coverage: out.coverage };
+    if (reasons.length === 0) {
+      const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
+      return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
+    }
     return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage };
   } catch {
     return { status: "unavailable", reason: "analyzer-error" };
