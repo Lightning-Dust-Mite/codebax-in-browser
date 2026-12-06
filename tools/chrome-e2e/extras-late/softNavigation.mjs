@@ -118,6 +118,7 @@ export async function run(env) {
       12_000,
     ).catch(() => 0);
   }
+  const uiAfter = await uiState().catch(() => null);
   const final = await evalPage(`({ href: location.href, marker: window.__softMarker })`).catch(() => null);
 
   const verdict = judgeSoftNavigation({
@@ -133,6 +134,8 @@ export async function run(env) {
     lazyAfterNavigation,
     lazyAfterIntent,
     panelRows,
+    uiAfter,
+    token,
   });
   step(
     "soft-navigation-arms-intent",
