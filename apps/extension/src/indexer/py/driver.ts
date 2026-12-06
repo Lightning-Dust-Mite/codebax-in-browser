@@ -26,16 +26,15 @@
 // import the Pyright overlay, which is not in the offscreen chunk. It is not wired into the offscreen handler yet.
 
 import { isSafePath, LIMITS, type PartialReason } from "../../analyzer/protocol";
-import type { RefCoverage, RefsOmitted } from "../../analyzer/refCoverage";
 import { type DefShard, decodeShard } from "../../defShard";
-import { buildRefShards, DEFAULT_REF_CAPS } from "../usages";
+import { refsOf } from "../refsOf";
 import type { PyCoverage } from "./port";
 import { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, toWirePyVerdict } from "./wirePyVerdict";
 import { createPyWorkerRunner, type PyWorkerRunner, type WorkerLike } from "./workerRunner";
 
 // The verdict, request and analyzer types and `toWirePyVerdict` live in wirePyVerdict.ts so the offscreen handler can import them
 // without reaching this module (and with it the worker runner and the shard codec); re-exported here for existing callers.
-export { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, toWirePyVerdict };
+export { type PyAnalyzeRequest, type PyAnalyzer, type PyAnalyzeVerdict, refsOf, toWirePyVerdict };
 
 export type PyTimers = { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
 
@@ -109,55 +108,6 @@ function checkedReply(
     defs.set(path, decoded.shard);
   }
   return defs;
-}
-
-/**
- * The CBXR set of a sound complete reply plus its coverage record (ADR-0012 section 5a). `refs` is undefined when it would not fit the
- * message's byte budget together with the shards (`coverage.omitted` "over-budget") or when producing it throws (`coverage.omitted`
- * "derivation-failed", counters zero): the analysis itself never fails because of them, and the omission is never silent. The shards are
- * never altered. Nothing consumes the result yet (PYTHON_ANALYSIS_ENABLED is false and nothing stores it). The derivation runs
- * synchronously after the job timer is cleared; its cost is bounded by the CBXR caps, acceptable while routing is off.
- */
-export function refsOf(
-  defs: ReadonlyMap<string, DefShard>,
-  shards: ReadonlyMap<string, Uint8Array>,
-  multi: number,
-  maxTotal: number = LIMITS.maxTotalBytes,
-): { refs?: Map<string, Uint8Array>; coverage: RefCoverage } {
-  // A withheld set carries all-zero counters: they never exceed the wire caps, whatever the derivation produced, so a size or
-  // derivation path can never make the verdict unparseable. A consumer ignores the counters when `omitted` is set.
-  const withheld = (omitted: RefsOmitted): { coverage: RefCoverage } => ({
-    coverage: {
-      shardsComplete: 0,
-      shardsPartial: 0,
-      shardsOmittedCap: 0,
-      shardsOmittedCodec: 0,
-      symbols: 0,
-      symbolsPartial: 0,
-      abstained: 0,
-      multi: 0,
-      omitted,
-    },
-  });
-  try {
-    const built = buildRefShards(defs, DEFAULT_REF_CAPS);
-    const c = built.coverage;
-    const declaring = c.shardsComplete + c.shardsPartial + c.shardsOmittedCap + c.shardsOmittedCodec;
-    let total = 0;
-    for (const b of shards.values()) total += b.byteLength;
-    for (const b of built.shards.values()) total += b.byteLength;
-    const fitsWire =
-      declaring <= LIMITS.maxFiles &&
-      c.symbols <= LIMITS.maxCount &&
-      c.symbolsPartial <= LIMITS.maxCount &&
-      c.abstained <= LIMITS.maxCount &&
-      multi <= LIMITS.maxCount;
-    return built.shards.size <= LIMITS.maxFiles && total <= maxTotal && fitsWire
-      ? { refs: built.shards, coverage: { ...c, multi } }
-      : withheld("over-budget");
-  } catch {
-    return withheld("derivation-failed");
-  }
 }
 
 const MAX_TIMER_MS = 2_147_483_647;
