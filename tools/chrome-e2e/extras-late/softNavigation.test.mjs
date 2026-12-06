@@ -7,11 +7,10 @@ const good = {
   softNavigated: true,
   lazyAfterNavigation: 0,
   lazyAfterIntent: 1,
-  panelRows: 3,
   sameDocument: true,
 };
 
-test("judgeSoftNavigation: non-blob start, dormant through the navigation, one chunk load after the intent, rows after the click", () => {
+test("judgeSoftNavigation: non-blob start, dormant through the navigation, one chunk load after the intent", () => {
   assert.equal(judgeSoftNavigation(good).ok, true);
 });
 
@@ -21,7 +20,6 @@ test("judgeSoftNavigation: each missing property is a failure naming it", () => 
     softNavigated: false,
     lazyAfterNavigation: 1,
     lazyAfterIntent: 0,
-    panelRows: 0,
     sameDocument: false,
   })) {
     const r = judgeSoftNavigation({ ...good, [k]: v });
