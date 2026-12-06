@@ -76,6 +76,8 @@ two flaws of its own; that is the next post.
 
 ## What is not covered
 
+The user-facing version of these limits is on the [Limitations](/docs/limitations) page.
+
 - Live github.com. The embedded-data shape (`codeViewLayoutRoute`) is a dated observation of GitHub. If it changes, no
   hint is read and the extension refuses rather than guesses.
 - Soft navigation in a real page, a Mac, and real devices: NOT_VERIFIED.
