@@ -31,7 +31,9 @@ is from live github.com.
 | The Python worker runs in the offscreen document and analyses a fixture | Job `chrome-e2e-python` in run [47598502947](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47598502947): 71 assertions, 0 failed | Read the job log | PASS (fixture, hosted); not wired to clicks in the TypeScript-only build |
 | Real-compiler index and click path work on live github.com | None | None | NOT_VERIFIED |
 | A usages row in the displayed file jumps within the page | Step `row-click-in-the-displayed-file-jumps-within-the-page` | Run 47647126048 | NOT_VERIFIED |
-| Soft navigation re-arms the intent | Fixture check in open PR [#262](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/262) (not merged) | None on `main` | NOT_VERIFIED until #262 merges |
+| After an in-app navigation Codebax fails closed (nothing sent, no navigation, stale chip with Refresh, no automatic reload) | Assertions `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works`; PRs [#273](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/273) and [#274](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/274), merged | Hosted fixture run on #274 (`history.pushState` on a test page) | PASS (fixture) |
+| The same on GitHub's own client navigation | None | None | NOT_VERIFIED |
+| The code-row selector fix works on live github.com | PR [#272](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/272), merged; fixture only | None | NOT_RUN |
 | Definitions and references are accurate | None reported (Gate B) | None | NOT_RUN |
 | The extension fits the 30 MiB idle memory budget | Hosted heap figures are informational | None | NOT_VERIFIED |
 

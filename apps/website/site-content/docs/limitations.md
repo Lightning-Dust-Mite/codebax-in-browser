@@ -9,7 +9,8 @@ it says so.
 
 ## Where the project stands
 
-- **It does not work on the live github.com site yet.** In the first live run (2026-12-06) the extension loaded without errors, but clicking a name showed nothing. GitHub's page markup no longer matches what the extension looks for. A fix is in progress. Everything below that says PASS was seen on a test page only.
+- **Live github.com is NOT_VERIFIED.** In the first live run (2026-12-06, an older build) the extension loaded without errors, but clicking a name showed nothing, because GitHub's page markup no longer matched what the extension looks for. The fix for that (the code-row selector, PR #272) is merged and checked on a test page. The live re-check has not been run (NOT_RUN; the host could not reach the Chrome for Testing download). Everything below that says PASS was seen on a test page only.
+- **Moving between files without a page reload.** After you open another file without a page reload (the GitHub file tree, or Back/Forward), Codebax cannot confirm which commit the page shows. It sends nothing, does not navigate, and shows "This page may be out of date" with a Refresh button. Click Refresh or open the file directly. It never reloads by itself. Seen on a test page only; GitHub's own navigation is NOT_VERIFIED.
 - **Find Usages has been seen working only on a fixture.** Usage rows and the jump from a row were seen in the automated run attached to your download, on a fake GitHub page. Not checked on the live site or in your own browser.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
@@ -44,7 +45,7 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
-| Works on live github.com | FAIL | Observed 2026-12-06 on logged-out pages (`ky`, `vuejs/core`): the extension loads and makes only the expected api.github.com lookups, but Ctrl/Cmd-click and Alt-click show nothing. Cause: the page markup differs from what the extension looks for. Fix in progress. |
+| Works on live github.com | NOT_VERIFIED | Older build, 2026-12-06 on logged-out pages (`ky`, `vuejs/core`): the extension loaded and made only the expected api.github.com lookups, but Ctrl/Cmd-click and Alt-click showed nothing (FAIL for that build). The fix, PR #272, is merged; the live re-check is NOT_RUN. |
 | Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows) in run 47647126048 |
 | Jump from a usages row goes once to the exact commit | PASS (fixture) | Check `row-click-navigates-exactly-once-to-displayed-commit` in run 47647126048 |
 | A script's click on a row, or a page naming another commit, never navigates | PASS (fixture) | Same run: script click never navigates; wrong-commit hint never navigates and shows the out-of-date chip |
@@ -59,7 +60,8 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
 | Index storage settings page | NOT_VERIFIED | Unit tests only |
-| Works after moving between GitHub pages without reload | NOT_VERIFIED | `soft-navigation-rearms-intent`, same run |
+| After opening another file without a reload: nothing is sent, no navigation, "This page may be out of date" with Refresh, no automatic reload | PASS (fixture) | Checks `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works` (PR #274, test page with `history.pushState`) |
+| The same on live github.com (file tree, Back/Forward) | NOT_VERIFIED | GitHub's own navigation was not exercised |
 | Works in your own Chrome, on macOS, on Windows | NOT_VERIFIED | Only Chrome for Testing on Linux was used |
 | Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Hosted Linux runners are not evidence for these |
 | Accuracy of definitions and usages (Gate B) | NOT_RUN | Build guide section 5 |
