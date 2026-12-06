@@ -5,7 +5,7 @@ description: The "Back to line N" chip and the "This page may be out of date" ch
 ---
 
 :::danger Live site status
-Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+Seen working on a test page only. In the first live check (2026-12-06, an older build) it showed **nothing** on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN).
 :::
 
 **Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the
@@ -41,7 +41,15 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
 
 - It only appears when the extension notices a mismatch. A page that is out of date but looks consistent to the extension is
   not detected.
-- Moving between GitHub pages without a full reload (GitHub does this often) has not been checked on the live site.
+- Moving between GitHub pages without a full reload (GitHub does this often) is handled as described below. It has not been checked on the live site (NOT_VERIFIED).
+
+## After you open another file without a page reload
+
+GitHub often changes the file on screen without reloading the page (for example when you click a file in the file tree, or use your browser's Back or Forward button). After that, Codebax cannot confirm which commit the page shows. So it sends nothing, does not navigate, and shows **This page may be out of date** with a **Refresh** button.
+
+To use Go to Definition and Find Usages on that file, click **Refresh** or open the file directly (for example from its address). Codebax never reloads the page by itself.
+
+Evidence: an automated real-Chrome run on a test page that simulates this (merged in PR #274; checks `soft-nav-fail-closed`, `soft-nav-refresh-reloads-current-url-once`, `soft-nav-open-file-directly-works`). GitHub's own file tree and Back/Forward on the live site are NOT_VERIFIED.
 
 ![A note at the bottom left reading Back to line 4 with a Back button, under a list of three usages.](/img/preview/back-chip-desktop.png)
 

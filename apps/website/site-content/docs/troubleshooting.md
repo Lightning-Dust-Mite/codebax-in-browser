@@ -80,10 +80,12 @@ If all of these are right, nothing happening may be a real bug on the live site,
 
 ### "This page may be out of date" and Refresh
 
-- **Cause.** The page and the index do not agree on the commit, or GitHub changed the page without a full reload and the
-  extension lost track.
-- **Do.** Click **Refresh** (or reload the page yourself) and try again. If the chip keeps returning on the same page,
-  [report it](./feedback.md).
+- **Cause.** The page and the index do not agree on the commit. This also happens after you open another file without a page
+  reload (the GitHub file tree, or your browser's Back or Forward button): Codebax cannot confirm which commit the page shows,
+  so it sends nothing, does not navigate, and shows this note.
+- **Do.** Click **Refresh**, or open the file directly, and try again. Codebax never reloads the page by itself. That this
+  works on the live GitHub site is NOT_VERIFIED (it was checked on a test page only).
+- **Still there?** If the chip keeps returning on the same page, [report it](./feedback.md).
 
 ### "This page is out of date. Reload it to navigate."
 

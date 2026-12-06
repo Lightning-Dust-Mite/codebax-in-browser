@@ -23,5 +23,5 @@ extension.
 ## Limits
 
 - GitHub often moves between pages without a full reload. The extension notices this through a browser feature for watching page changes (the Navigation API). It
-  has not been checked on the live site; see [Troubleshooting](../troubleshooting.md) if clicks stop working after you move between pages.
+  has not been checked on the live site. If the extension cannot confirm the commit after such a move, it does nothing and shows the out-of-date note with Refresh; see [After you open another file without a page reload](./back-and-out-of-date.md#after-you-open-another-file-without-a-page-reload).
 - Pages other than file pages (pull request diffs, search results, the file tree, issues) are not supported.
