@@ -378,3 +378,13 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
   assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
 });
+
+test("judgeClickNavigation with an exact list: a clean permalink that is not one of the expected URLs is WRONG too", () => {
+  const want = `${PREFIX}src/util.ts`;
+  const r = judgeClickNavigation([doc(want), doc(`${PREFIX}src/other.ts`)], NAV, 0, [want]);
+  assert.deepEqual(r, { exact: [want], wrong: [`${PREFIX}src/other.ts`] });
+  // an empty list is a control that must not navigate at all
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), { exact: [], wrong: [want] });
+  // no list keeps the earlier meaning: any clean permalink at the displayed commit is exact
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), { exact: [want], wrong: [] });
+});
