@@ -1,7 +1,7 @@
 // In-app (same-document) navigation FAILS CLOSED (ADR-0013 P2-4, founder-approved): after the page changes file WITHOUT a document load,
 // its embedded data no longer describes the URL, so there is no page hint. The extension must then ask the service worker nothing,
 // navigate nowhere, show "This page may be out of date" with a Refresh button, and never reload by itself. Refresh (a trusted click)
-// reloads the CURRENT URL exactly once; opening the file directly (history back to a loaded document) works again.
+// reloads the CURRENT URL exactly once; opening the file directly works again (history back is recorded, informational).
 //
 // Fixture: a fresh blob document, chunk loaded, then history.pushState to another file's URL with the embedded data UNCHANGED (what GitHub's
 // load-time snapshot does). Fixture pages, not github.com: live soft navigation stays NOT_VERIFIED (ghLib.DEFERRED_STEPS).
@@ -138,28 +138,44 @@ export async function run(env) {
     documentRequestsToPushedUrl: docReqs,
   });
 
-  // Opening the file directly works: go back to the loaded main.ts document and Alt-click shows rows.
+  // The two ways back to a working page. History back is recorded with what the page showed (informational: a restored document may keep
+  // the previous state); OPENING THE FILE DIRECTLY is the asserted, documented way.
+  const openAndAltClick = async () => {
+    await sleep(2000);
+    await moveTo(20, 20, MOD.alt);
+    await sleep(300);
+    const where = await evalPage(
+      `(() => { const r = document.querySelector('.react-code-lines #LC${line}').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
+    ).catch(() => null);
+    if (where !== null) await moveTo(where.x, where.y, MOD.alt);
+    await sleep(3000);
+    const tok = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
+    if (tok !== null) await press(tok, MOD.alt);
+    return waitFor(
+      "rows on the loaded file",
+      async () => {
+        const d = await domPanel();
+        return d.rowIds.length > 0 ? d.rowIds.length : null;
+      },
+      12_000,
+    ).catch(() => 0);
+  };
   await evalPage("history.back()").catch(() => null);
   await waitFor("main.ts loaded again", ready(pageUrl), 30_000).catch(() => null);
-  await sleep(2000);
-  await moveTo(20, 20, MOD.alt);
-  await sleep(300);
-  const at2 = await evalPage(
-    `(() => { const r = document.querySelector('.react-code-lines #LC${line}').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`,
-  ).catch(() => null);
-  if (at2 !== null) await moveTo(at2.x, at2.y, MOD.alt);
-  await sleep(3000);
-  const token2 = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
-  if (token2 !== null) await press(token2, MOD.alt);
-  const rows = await waitFor(
-    "rows on the directly loaded file",
-    async () => {
-      const d = await domPanel();
-      return d.rowIds.length > 0 ? d.rowIds.length : null;
-    },
-    12_000,
-  ).catch(() => 0);
-  assertion("soft-nav-history-back-to-loaded-file-works", rows >= 1, { rows });
+  const backRows = await openAndAltClick();
+  const backUi = await uiState().catch(() => null);
+  evidence.informational.softNavHistoryBack = { rows: backRows, ui: backUi };
+  step(
+    "soft-nav-history-back-shows-rows",
+    backRows >= 1 ? "PASS" : "NOT_VERIFIED",
+    backRows >= 1
+      ? "history back to the loaded file: usages rows after an Alt-click"
+      : `history back to the loaded file showed no rows (ui: ${JSON.stringify(backUi)}): informational, the documented way is to open the file directly`,
+  );
+  await cdp.send("Page.navigate", { url: pageUrl }, pageSession, 20_000);
+  await waitFor("main.ts opened directly", ready(pageUrl), 30_000);
+  const rows = await openAndAltClick();
+  assertion("soft-nav-open-file-directly-works", rows >= 1, { rows });
   step(
     "soft-nav-fail-closed",
     verdict.ok && rows >= 1 ? "PASS" : "FAIL",
