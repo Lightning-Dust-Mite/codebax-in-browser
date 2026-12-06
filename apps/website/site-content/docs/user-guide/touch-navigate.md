@@ -11,7 +11,7 @@ description: A Navigate button for touch screens that opens the same lookup as A
 
 A touch screen has no Alt or Ctrl key. On a device whose main input is a touch screen, the extension shows a round
 **Navigate** button at the bottom right of a GitHub file page. It is **off by default**. While it is on, tapping a name in the
-code opens the same lookup as an Alt-click, shown in a bottom sheet. As with Alt-click, the sheet does not list usages yet in this preview.
+code opens the same lookup as an Alt-click, shown in a bottom sheet.
 
 ## How to use it
 

@@ -1,53 +1,64 @@
 ---
 title: Find Usages
 sidebar_position: 3
-description: Alt-click a name on a GitHub file page to open the usages panel. In this preview it opens but does not yet list usages.
+description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
-:::caution Status box (the one place to update when this changes)
-**Today (Developer Preview): the panel opens, but it does not list usages yet.** After an Alt-click you will see
-**Usages could not be determined for this symbol.** That is the expected result in this build, not a fault in your setup.
+:::note Status box (the one place to update when this changes)
+**Available, seen on a fixture.** In an automated Chrome run on a fixture (a fake GitHub page), the panel opened and listed 3
+usage rows.
 
-**Why:** the part of the extension that records where each name is used is not connected to the part that builds the index.
-A change to connect them is in progress.
-
-**Status:** usage rows are NOT_AVAILABLE. That the panel opens was seen in a later automated test, not in the build you
-download, so for your download it is NOT_VERIFIED.
+**Not verified:** the live github.com site, your own Chrome, a Mac, and a click on a row in a real browser (NOT_VERIFIED).
 :::
 
-## What works today
+## What it does
 
-1. Open a TypeScript file page on a repository version that is already indexed (see
-   [Index this version](./index-this-version.md)).
+It shows a panel listing the places in the repository where a name is used, at the commit you are viewing.
+
+## How to use it
+
+1. Open a TypeScript file page on a repository version that is already indexed. If it is not, Alt-click shows the indexing
+   view instead; see [Index this version](./index-this-version.md).
 2. Hold **Alt** (**Option** on a Mac) and click a name in the code lines.
-3. A panel opens and says **Usages could not be determined for this symbol.**
-4. Press **Escape** to close it.
+3. Read the list. Click a row, or focus it and press **Enter**, to jump there.
+4. Press **Escape** to close the panel.
 
-If the version is not indexed yet, the same Alt-click shows the indexing view instead.
+## What you will see
 
-The extension says it cannot tell rather than showing an empty or guessed list. That is deliberate.
+- A heading **Usages in this snapshot**, then rows grouped by file, each saying the file and line number.
+- **Show more** (or **Show 20 more**) at the bottom of a long list. Results come 20 at a time.
+- A row jump goes to the exact same commit you are viewing, never the latest version or another commit. A jump to another
+  file loads that file at the same commit; a jump inside the same file scrolls there.
 
-*Screenshot pending: the panel with the message above. Real captures exist and will be added here. Not verified.*
+*Screenshot pending: the Find Usages panel with grouped rows. Real captures exist and will be added here. Not verified.*
 
-## Planned: the usages list
+## Messages when the list is not complete
 
-This section describes what is **planned once usages are indexed**. None of it works in this preview.
+The extension prefers saying "I cannot tell" to guessing.
 
-- A list of places where the name is used, grouped by file, with line numbers.
-- **Show more** for long lists, 20 at a time.
-- Clicking a row (or pressing Enter on it) to jump there, at the same commit. A jump inside the same file would show a
-  **Back to line N** note.
-- Honest messages when the list is incomplete, such as **Partial results. Usages may be incomplete.** and **No usages found in
-  this snapshot**.
+| Message | Meaning |
+|---|---|
+| Looking up usages | Working. |
+| Partial results. Usages may be incomplete. | The index covered only part of the repository, for example because a file was too big. There may be more usages than shown. |
+| No usages found in this snapshot | The index is complete and the name is not used anywhere else. |
+| Usages could not be determined for this symbol. | The extension cannot tell where this name comes from, or it comes from outside the repository. It does not guess. |
+| This version isn't indexed yet. | Index it first. |
+| This page is out of date. Reload it to navigate. | The page and the index disagree. Reload. |
+| Usages aren't available for this language. | Only TypeScript is supported. |
 
-## Safety rules (apply now)
+Names from the standard library or `node_modules` are treated as outside the repository. They are shown as external, never as
+a file in the repository.
+
+## Safety rules
 
 - It reacts only to your own real Alt-click. A script on the page cannot trigger it.
+- A row only jumps when **you** click it or press Enter. A script cannot click it for you.
 - The panel is built so that the web page cannot read or click inside it.
-- Any future jump will only open the same repository at the same full commit.
+- A jump only opens the same repository at the same full 40-character commit.
 
 ## Limits
 
 - TypeScript only. A `.py` file says **Usages aren't available for this language.**
-- Usages in libraries and the standard library are not planned for the first release.
+- It needs the version indexed first, and that step is itself NOT_VERIFIED on a real repository.
+- The Back note after a row jump has not been checked in a real browser (NOT_VERIFIED).
 - Accuracy has not been measured against a reference tool (a planned test called Gate B).

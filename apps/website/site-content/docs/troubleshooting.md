@@ -93,9 +93,15 @@ If all of these are right, nothing happening may be a real bug on the live site,
 
 ### Find Usages says "Usages could not be determined for this symbol."
 
-- **Cause.** Expected in this preview. The panel opens, but the part that records where names are used is not connected to the
-  index builder yet, so no usages can be listed.
-- **Do.** Nothing. This is not caused by your setup. See [Find Usages](./user-guide/find-usages.md).
+- **Cause.** The extension cannot tell where the name comes from, or it comes from outside the repository (the standard library
+  or `node_modules`). It never guesses.
+- **Do.** Try a name defined in the same repository and used in several files. If a name that should work says this, please
+  [tell us](./feedback.md).
+
+### Find Usages says "Partial results"
+
+- **Cause.** The index skipped some files (for example very large ones), so the list may be missing usages.
+- **Do.** Nothing. Treat the list as a lower bound.
 
 ### Find Usages does not open a panel at all
 
