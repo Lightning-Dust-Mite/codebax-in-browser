@@ -218,18 +218,47 @@ export function violationNamesLazy(v) {
 }
 
 /**
+ * Is this entry a GET from this extension's service worker to api.github.com for the fixture repository (by name or by id)?
+ * @param {{ method?: string, targetType?: string, targetUrl?: string }} entry
+ * @param {URL} u the parsed entry URL
+ * @param {{ owner: string, repo: string, repoId: number }} apiExpect
+ */
+function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "api.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== ""
+  )
+    return false;
+  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
+  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+    return false;
+  const byName = `/repos/${apiExpect.owner}/${apiExpect.repo}`;
+  const byId = `/repositories/${apiExpect.repoId}`;
+  return [byName, byId].some((p) => u.pathname === p || u.pathname.startsWith(`${p}/`));
+}
+
+/**
  * The network verdict of an entry of THIS phase, or null when the phase has no special allowance for it:
  *  - a github.com request the harness itself answered through Fetch.fulfillRequest (its requestId is in `handledIds`): no real network;
  *  - the lazy chunk on the dynamic-URL host the isolated world reported for this extension (`lazyHost`), exactly path /lazy.js.
+ *  - the wired chunk's shard request reaches THIS extension's service worker, which asks the GitHub API about the FIXTURE repository
+ *    (`apiExpect`, with `extensionId`): a GET from that service worker to api.github.com for exactly that repository. The resolver rule
+ *    still fails the lookup (nothing leaves the machine), so this records that the page -> chunk -> worker path ran; it allows no other
+ *    host, method, path, repository or target.
  * Anything else, including a github.com request the harness did NOT answer, gets no allowance and so fails the run's network verdict.
  */
-export function allowedCategory(entry, { handledIds, lazyHost }) {
+export function allowedCategory(entry, { handledIds, lazyHost, extensionId = null, apiExpect = null }) {
   let u;
   try {
     u = new URL(entry.url);
   } catch {
     return null;
   }
+  if (extensionId !== null && apiExpect !== null && isFixtureApiRequest(entry, u, extensionId, apiExpect))
+    return "extension-service-worker-fixture-api-request";
   if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
     return "github-fixture-fulfilled-by-harness";
   if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")
@@ -248,22 +277,10 @@ export const unhandledGithubRequests = (network, handledIds) =>
   });
 
 /**
- * The steps of the phase as the evidence reports them. Steps that need the controllers the merged main does not wire yet
- * (entrypoints/lazy.ts discards bootChunk()'s result; the shard request is contained in src/lazy/boot.ts) are NOT_VERIFIED with the
- * reason; a later PR flips a status here and adds its assertion in ghPhase.mjs without restructuring the phase.
+ * The steps of the phase that stay NOT_VERIFIED with their reason (the click, usages and dormancy steps are observed in ghPhase.mjs
+ * since CIB-27; they need the wired chunk, which only builds once the lazy-chunk gate allows its three calls).
  */
 export const DEFERRED_STEPS = [
-  {
-    id: "click-navigates-to-exact-commit-url",
-    reason:
-      "entrypoints/lazy.ts discards the chunk result and boot.ts contains the shard request: a definition click cannot navigate yet",
-  },
-  { id: "alt-click-opens-usages", reason: "the controllers are merged but not wired into entrypoints/lazy.ts/boot.ts" },
-  { id: "advanced-chunk-not-loaded-until-needed", reason: "no advanced chunk exists in the build yet" },
-  {
-    id: "shard-request-reaches-service-worker",
-    reason: "boot.ts's runtime port rejects every send (TEMPORARY CONTAINMENT, CIB-27)",
-  },
   {
     id: "soft-navigation-rearms-intent",
     reason: "needs the Navigation API on a live GitHub page; the fixture is a single document",
@@ -311,4 +328,184 @@ export function judgeCsp(violations, failures, expected = EXPECTED_PAGE_CSP) {
     lazyNamed,
     blockedRequests,
   };
+}
+
+/** Modifier bits of Input.dispatchMouseEvent. */
+export const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
+
+/** The definition-click modifier for the browser's platform string (Cmd on a Mac, Ctrl elsewhere), as the extension decides it. */
+export const definitionModifier = (platform) => (/^Mac/i.test(String(platform)) ? MOD.meta : MOD.ctrl);
+
+/**
+ * Judge the document navigations the harness answered after a definition click. A navigation is EXACT when it is a document request to
+ * the same repository at exactly the displayed commit with a clean path (no empty, dot or dot-dot segment, no encoded dot or separator,
+ * no query). Any other github.com document request after the click is WRONG: wrong-commit or wrong-repository navigation is
+ * release-blocking and fails the phase.
+ * `only`, when given, is the exact list of URLs the click may navigate to (for example the one expected declaration URL, or `[]` for a
+ * control that must not navigate at all): a clean permalink at the displayed commit that is not in the list is WRONG too.
+ * @param {{url: string, kind: string, resourceType?: string, t: number}[]} handled
+ * @param {readonly string[] | null} [only]
+ */
+export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT, only = null) {
+  const prefix = `https://github.com/${owner}/${repo}/blob/${sha}/`;
+  const docs = handled.filter((h) => h.t >= sinceT && h.kind === "not-in-fixture" && h.resourceType === "Document");
+  const clean = (url) => {
+    if (!url.startsWith(prefix)) return false;
+    const rest = url.slice(prefix.length);
+    return (
+      rest !== "" &&
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+      !/[?\\]|%(?:2e|2f|5c)|[\u0000-\u001f]/i.test(rest) &&
+      !rest.split("/").some((s) => s === "" || s === "." || s === "..")
+    );
+  };
+  return {
+    exact: docs.map((d) => d.url).filter((u) => clean(u) && (only === null || only.includes(u))),
+    wrong: docs.map((d) => d.url).filter((u) => !clean(u) || (only !== null && !only.includes(u))),
+  };
+}
+
+/** Page expression: which of this extension's page UIs exist (open shadow roots under body), read from the DOM only. */
+export const UI_STATE_EXPRESSION = `(() => {
+  const out = { usages: false, indexing: false, stale: false, back: false, hosts: 0 };
+  for (const c of document.body.children) {
+    const r = c.shadowRoot;
+    if (!r) continue;
+    out.hosts += 1;
+    if (r.querySelector('[aria-label="Code navigation: usages"]')) out.usages = true;
+    if (r.querySelector('[aria-label="Code indexing"]')) out.indexing = true;
+    const t = r.textContent || "";
+    if (t.includes("This page may be out of date")) out.stale = true;
+    if (t.includes("Back to line")) out.back = true;
+  }
+  return out;
+})()`;
+
+/**
+ * The usages panel lives in a CLOSED shadow root, which no page expression can read. The DevTools DOM domain can (DOM.getDocument with
+ * pierce). Read the tree it returns: is the panel region present, in which state, and which row buttons does it hold (their nodeIds, so a
+ * caller can ask DOM.getBoxModel for a click point). Pure; an unreadable tree is "not present".
+ * @param {any} root a DOM.getDocument result's `root`
+ */
+export function closedPanelFromTree(root) {
+  const out = { usages: false, state: null, rowIds: [], regionId: null };
+  const attr = (n, name) => {
+    const a = n?.attributes ?? [];
+    for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
+    return null;
+  };
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  // Only a region that is (1) inside a CLOSED shadow root, (2) whose host is a DIV that is a direct child of the page's BODY (where the
+  // panel is mounted), (3) never nested under another shadow root, and (4) a DIV with the panel's label AND a non-null data-state (a
+  // mounted view) counts. A light-DOM element a page script made with the same label, or one under a page shadow root, does not.
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const findRegion = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages" && attr(n, "data-state") !== null)
+      return n;
+    for (const k of light(n)) {
+      const f = findRegion(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const buttons = (n, acc) => {
+    if (n === null || typeof n !== "object") return acc;
+    if (n.nodeName === "BUTTON") acc.push(n.nodeId);
+    for (const k of light(n)) buttons(k, acc);
+    return acc;
+  };
+  const body = findBody(root);
+  if (body === null) return out;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) {
+      if (sr.shadowRootType !== "closed") continue;
+      const region = findRegion(sr);
+      if (region === null) continue;
+      out.usages = true;
+      out.state = attr(region, "data-state");
+      out.regionId = region.nodeId ?? null;
+      out.rowIds = buttons(region, []);
+      return out;
+    }
+  }
+  return out;
+}
+
+/** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
+export const tokenPointExpression = (line, col, len) => `(() => {
+  const el = document.querySelector('.react-code-lines .react-file-line[data-line-number="${line}"]');
+  if (!el) return null;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent || "";
+    if (${col} >= at && ${col} + ${len} <= at + text.length) {
+      const range = document.createRange();
+      range.setStart(n, ${col} - at);
+      range.setEnd(n, ${col} + ${len} - at);
+      const r = range.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }
+    at += text.length;
+  }
+  return null;
+})()`;
+
+/** A second commit of the fixture repository that exists for the fake API but has NO stored snapshot (a negative control). */
+export const OTHER_SHA = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+/**
+ * The fake GitHub API the extension's service worker is given in the github phase (answered through Fetch interception on the worker
+ * target; nothing leaves the machine). It answers ONLY the GETs the worker really makes to resolve a SHA route of the fixture repository,
+ * and nothing else:
+ *   /repos/<owner>/<repo>                                  -> { id }
+ *   /repositories/<id>/git/matching-refs/heads|tags/<sha>  -> []   (no branch or tag is named like the commit)
+ *   /repositories/<id>/git/commits/<sha>                   -> { sha } for a commit in `shas`, else 404
+ * Any other method, host, path, repository id or sha is `null` (the caller answers 404 and records it as unexpected).
+ * @param {string} method
+ * @param {string} url
+ * @param {{ owner: string, repo: string, repoId: number, shas: readonly string[] }} spec
+ * @returns {{ status: number, body: unknown } | null}
+ */
+export function fixtureApiAnswer(method, url, spec) {
+  if (method !== "GET") return null;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "api.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== ""
+  )
+    return null;
+  const p = u.pathname;
+  if (p === `/repos/${spec.owner}/${spec.repo}`)
+    return { status: 200, body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` } };
+  const base = `/repositories/${spec.repoId}/git/`;
+  if (!p.startsWith(base)) return null;
+  const rest = p.slice(base.length);
+  const sha = /^[0-9a-f]{40}$/;
+  let m = /^matching-refs\/(?:heads|tags)\/([0-9a-f]{40})$/.exec(rest);
+  if (m !== null && sha.test(m[1] ?? "")) return spec.shas.includes(m[1] ?? "") ? { status: 200, body: [] } : null;
+  m = /^commits\/([0-9a-f]{40})$/.exec(rest);
+  if (m !== null)
+    return spec.shas.includes(m[1] ?? "")
+      ? { status: 200, body: { sha: m[1] } }
+      : { status: 404, body: { message: "Not Found" } };
+  return null;
 }

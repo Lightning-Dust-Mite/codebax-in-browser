@@ -87,6 +87,7 @@ function chips<T extends { id: string; label: string }>(
       panel?.destroy();
       mount.replaceChildren();
       const p = mountPanel(mount, {
+        shadow: "open", // a preview page that shows the panel, not the extension: nothing here is the page's to protect
         context: { currentPath: DECLARATION.path, declaration: DECLARATION },
         restoreFocus: trigger,
         onJump: (row) => c.log(`onJump ${row.path}:${row.line} (mock: nothing navigates)`),

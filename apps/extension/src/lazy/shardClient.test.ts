@@ -10,7 +10,11 @@ const mk = (source: ShardSource) => createShardClient(source, () => null);
 const A = "https://github.com/o/r/blob/main/a.py";
 const B = "https://github.com/o/r/blob/main/b.py";
 const req = (href: string, line: number, start: number): LookupRequest => ({ href, line, start, end: start + 1 });
-const indexed = (shard: DefShard = sampleShard()): ShardResult => ({ status: "indexed", shard });
+const indexed = (shard: DefShard = sampleShard()): ShardResult => ({
+  status: "indexed",
+  shard,
+  identity: { sha: "a".repeat(40), path: "a.py" },
+});
 
 function deferred() {
   let resolve!: (r: ShardResult) => void;
@@ -40,11 +44,11 @@ describe("shard client", () => {
 
   it("maps occurrences to definition, abstain, external and no-symbol", async () => {
     const c = mk(() => Promise.resolve(indexed()));
-    expect(await c.lookup(req(A, 2, 4))).toEqual({ ok: true, target: { path: "b.py", line: 7, start: 4 } });
-    expect(await c.lookup(req(A, 3, 0))).toEqual({ ok: true, status: "abstain" });
-    expect(await c.lookup(req(A, 4, 0))).toEqual({ ok: true, status: "external" });
-    expect(await c.lookup(req(A, 9, 0))).toEqual({ ok: true, status: "no-symbol" });
-    expect(await c.lookup(req(A, 2, 9))).toEqual({ ok: true, status: "no-symbol" }); // end is exclusive
+    expect(await c.lookup(req(A, 2, 4))).toMatchObject({ ok: true, target: { path: "b.py", line: 7, start: 4 } });
+    expect(await c.lookup(req(A, 3, 0))).toMatchObject({ ok: true, status: "abstain" });
+    expect(await c.lookup(req(A, 4, 0))).toMatchObject({ ok: true, status: "external" });
+    expect(await c.lookup(req(A, 9, 0))).toMatchObject({ ok: true, status: "no-symbol" });
+    expect(await c.lookup(req(A, 2, 9))).toMatchObject({ ok: true, status: "no-symbol" }); // end is exclusive
   });
 
   it("unindexed is an outcome, unavailable is a failure, and neither is retried", async () => {
@@ -84,7 +88,7 @@ describe("shard client", () => {
     const source = vi.fn((href: string) => Promise.resolve(href.startsWith(A) ? indexed() : indexed(other)));
     const c = mk(source);
     expect(await c.lookup(req(A, 2, 4))).toMatchObject({ ok: true, target: { path: "b.py" } });
-    expect(await c.lookup(req(B, 2, 4))).toEqual({ ok: true, status: "abstain" });
+    expect(await c.lookup(req(B, 2, 4))).toMatchObject({ ok: true, status: "abstain" });
     expect(source).toHaveBeenCalledTimes(2);
     // back to A: the dropped shard is not kept around, so it is requested again
     await c.lookup(req(A, 2, 4));

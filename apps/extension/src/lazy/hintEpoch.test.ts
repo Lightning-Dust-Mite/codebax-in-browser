@@ -105,7 +105,7 @@ describe("hint per route epoch", () => {
     p.show(SHA1, "x/src/a.py", "feature"); // branch `feature`, file `x/src/a.py`
     const source = vi
       .fn<(href: string, hint?: PageHint | null) => Promise<ShardResult>>()
-      .mockResolvedValueOnce({ status: "indexed", shard: sampleShard() })
+      .mockResolvedValueOnce({ status: "indexed", shard: sampleShard(), identity: { sha: SHA1, path: "x/src/a.py" } })
       .mockResolvedValueOnce({ status: "unindexed" });
     const client = createShardClient(source, (href) => readPageHint(p.root, href));
     expect(await client.lookup(req(nested))).toMatchObject({ ok: true, target: { path: "b.py" } });
@@ -130,7 +130,7 @@ describe("hint per route epoch", () => {
     p.show(SHA2, "a.py");
     const late = client.lookup(req(A));
     resolvers[1]?.({ status: "unindexed" });
-    resolvers[0]?.({ status: "indexed", shard: sampleShard() });
+    resolvers[0]?.({ status: "indexed", shard: sampleShard(), identity: { sha: SHA1, path: "x/src/a.py" } });
     expect(await late).toEqual({ ok: true, status: "unindexed" });
     expect(await early).toEqual({ ok: false, reason: "unavailable" });
   });
@@ -159,7 +159,7 @@ describe("hint per route epoch", () => {
     const late = client.lookup(req(A)); // epoch 2: request 2 pending
     const shard = sampleShard();
     resolvers[1]?.({ status: "unindexed" }); // epoch 2 answers first
-    resolvers[0]?.({ status: "indexed", shard }); // epoch 1 answers last, with a definition
+    resolvers[0]?.({ status: "indexed", shard, identity: { sha: SHA1, path: "a.py" } }); // epoch 1 answers last, with a definition
     expect(await late).toEqual({ ok: true, status: "unindexed" });
     expect(await early).toEqual({ ok: false, reason: "unavailable" });
     expect(source).toHaveBeenCalledTimes(2);

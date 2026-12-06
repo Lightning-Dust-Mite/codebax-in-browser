@@ -277,17 +277,142 @@ export function urlsIn(src: string): string[] {
 
 /** window/self/globalThis-prefixed (dot or bracket) access to network, eval, window-opening, navigation and messaging APIs. */
 const GLOBAL_PREFIXED_ESCAPE =
-  /\b(?:window|self|globalThis|top|parent)\s*(?:\.\s*|\[\s*["'`])(?:fetch|eval|Function|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|open|location|Image)\b/;
+  /\b(?:window|self|globalThis|top|parent)\s*(?:\.\s*|\[\s*["'`])(?:fetch|eval|Function|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|open|location|Image|chrome|browser)\b/;
+
+/** How many of each of the three approved call shapes a chunk may contain (an upper bound, not a requirement). */
+export interface ChunkCallAllowance {
+  readonly send: number;
+  readonly assign: number;
+  readonly reload: number;
+}
+/** Default for `lintChunk`: a chunk that may contain none of the three calls. */
+export const NO_CHUNK_CALLS: ChunkCallAllowance = Object.freeze({ send: 0, assign: 0, reload: 0 });
+/** The single lazy chunk (`lazy.js`): at most one transport send, one navigation sink and one Refresh reload (ADR-0009 T-L3). */
+export const LAZY_CHUNK_CALLS: ChunkCallAllowance = Object.freeze({ send: 1, assign: 1, reload: 1 });
+
+/**
+ * Token separator: whitespace, block comments and line comments, so `navigation/**\/.navigate(u)` is read like `navigation.navigate(u)`.
+ * Comments are bounded to 100 characters so no input makes a rule quadratic (an unbounded `/*` alternative cost seconds on 200 KB);
+ * a longer comment right after `history`, `navigation`, `open`, a dot or a location property is rejected by its own alternative.
+ * Not a general tokenizer: the checks stay lint on raw text.
+ */
+const SEP = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/)){0,100}\*\/|\/\/[^\n]{0,100}(?:\n|$))*`;
+
+/**
+ * The one approved message send: exactly one argument that is a bare identifier. Not preceded by an identifier character or by a dot, with
+ * or without whitespace after it (`opener. location.assign(u)` is a receiver, not the page's own `location`), so
+ * `window.chrome.runtime.sendMessage(e)` is not an approved shape.
+ * The three call regexes carry `g` (used with `match`/`replace`, which reset `lastIndex`): never use them with `.test` or `.exec`.
+ */
+export const CHUNK_SEND = /(?<![\w$])(?<!\.\s*)chrome\.runtime\.sendMessage\(([A-Za-z_$][\w$]*)\)/g;
+/** The one approved navigation sink: `location.assign(<identifier>)`, not preceded by an identifier character or a dot (even spaced). */
+export const CHUNK_ASSIGN = /(?<![\w$])(?<!\.\s*)location\.assign\(([A-Za-z_$][\w$]*)\)/g;
+/** The one approved Refresh: `location.reload()` with no argument, not preceded by an identifier character or a dot (even spaced). */
+export const CHUNK_RELOAD = /(?<![\w$])(?<!\.\s*)location\.reload\(\)/g;
+/**
+ * Any `location` token that is not a plain read of one of its URL string properties (assignment, compound assignment and `++`/`--` of
+ * such a property still count as "other"): aliasing, bracket access, `.replace(`, `.assign(`, `.reload(`, `.hash =`, `.href +=`.
+ * No `g`: used with `.test`.
+ */
+export const CHUNK_LOCATION_OTHER = new RegExp(
+  String.raw`(?<![\w$])location\b(?!${SEP}\.${SEP}(?:href|hash|pathname|search|origin|host|hostname|protocol|port)\b(?!${SEP}(?:\+\+|--|(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*/%&|^])?=(?!=))))`,
+);
+/**
+ * `location` as an assignment target other than the plain forms: destructuring (`[location.href]=x`, `({a:location.href}=o)`), a
+ * parenthesized or nested target (`(location.href)=x`, `[[location.href]]=x`, `({a:{b:location.href}}=o)`), a loop target
+ * (`for(location.href of x)`, `for await(...)`), a read followed directly by a comment opener, and a `location` inside an opening bracket or
+ * brace that is followed (within 500 characters, no `;`, `=`, `(` or `)` in between) by a closer and then `=`: this covers nested patterns after
+ * the read (`[location.href,[b[0]]]=x`, `({a:location.href,b:{c}}=o)`) and long bodies on either side of it up to 500 characters. The bracket and brace rules start at the (rare)
+ * `location` token and look back at most 300 characters for the opening bracket, so their cost does not depend on how many brackets
+ * the input has. A `location` inside an open bracket or brace whose closer is more than 300 characters away is rejected outright
+ * (fail closed: a long destructuring body cannot be used to hide a target). Fail-closed false positives by design: a computed key
+ * such as `cache[location.href]=1`, and a read inside a bracket or brace group longer than 300 characters. LIMIT: a pattern with
+ * more than 300 characters both before and after `location` and does not match the nested rule above (500-character bounds, brackets or
+ * `;=()` between the opener and `location`) is not recognized. No `g`.
+ */
+export const CHUNK_LOCATION_TARGET = new RegExp(
+  [
+    String.raw`\blocation\b(?:(?<=\[[^\]]{0,300}location)(?:[^\]]{0,300}\]\s*=(?!=)|(?![^\]]{0,300}\]))|(?<=\{[^}]{0,300}location)(?:[^}]{0,300}\}\s*=(?!=)|(?![^}]{0,300}\})))`,
+    String.raw`\blocation\b(?<=[\[{][^\[\]{};=()]{0,500}location)[^;=()]{0,500}[\]}]\s*[\]}]*\s*=(?![=>])`,
+    String.raw`\bfor${SEP}(?:await${SEP})?\(${SEP}(?:[\w$]+${SEP}\.${SEP})?location`,
+    String.raw`\bfor\s*(?:await\s*)?(?:\(\s*)?\/[*\/]`,
+    String.raw`\blocation${SEP}\.${SEP}[\w$]+${SEP}(?:[\])}]${SEP})+(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*/%&|^])?=(?![=>])`,
+    String.raw`\blocation${SEP}\.${SEP}[\w$]+\s*\/[*\/]`,
+    String.raw`\blocation${SEP}\.${SEP}[\w$]+${SEP}(?:[\])}]${SEP})*[\])}]\s*\/[*\/]`,
+  ].join("|"),
+);
+/**
+ * Other ways to start a navigation or a form/link action (including optional-call and comment-separated forms), and bracket access to
+ * the members the allowed calls use. No `g`.
+ */
+export const CHUNK_NAVIGATION_DENY = new RegExp(
+  [
+    String.raw`\bhistory${SEP}(?:\?\.|[.[])`,
+    String.raw`\bnavigation${SEP}(?:\?\.|\.)${SEP}(?:navigate|reload|traverseTo|back|forward)\b`,
+    String.raw`\b(?:pushState|replaceState)\b`,
+    String.raw`\bopen${SEP}(?:\?\.${SEP})?\(`,
+    String.raw`(?:\.|\?\.)${SEP}(?:click|submit|requestSubmit)\b`,
+    String.raw`\brequestSubmit\b`,
+    String.raw`\[${SEP}["'\x60](?:assign|replace|reload|href|sendMessage|connect|location|click|submit|open|navigate|pushState|replaceState)\b`,
+    String.raw`(?:\+\+|--)${SEP}(?:\(${SEP})*(?:[\w$]+${SEP}\.${SEP})?location\b`,
+    String.raw`\b(?:history|navigation|open)\s*\/[*\/]`,
+    String.raw`(?:\.|\?\.)\s*\/[*\/]`,
+  ].join("|"),
+);
+/** Extension API access: `chrome.`/`browser.` (also `?.` and bracket, even after a dot) and any `.runtime`. No `g`. */
+export const CHUNK_EXTENSION_API = new RegExp(String.raw`\b(?:chrome|browser)${SEP}(?:\?\.|[.[])|\.runtime\b`);
+/** The `chrome`/`browser` global used at all (aliasing: `const c = chrome`). Applied after the approved send is removed. No `g`. */
+export const CHUNK_EXTENSION_GLOBAL = /(?<![\w$.])(?:chrome|browser)\b/;
+
+const countMatches = (src: string, re: RegExp): number => (src.match(re) ?? []).length;
+
+/** Occurrences of the three approved call shapes in `src` (used by the lazy-source containment test). */
+export function chunkCallCounts(src: string): ChunkCallAllowance {
+  return {
+    send: countMatches(src, CHUNK_SEND),
+    assign: countMatches(src, CHUNK_ASSIGN),
+    reload: countMatches(src, CHUNK_RELOAD),
+  };
+}
+
+/** `src` with its first `allowed` matches of `re` replaced by `void 0`; later matches stay and are judged by the general rules. */
+function withoutAllowed(src: string, re: RegExp, allowed: number): string {
+  let left = allowed;
+  return src.replace(re, (m) => (left-- > 0 ? "void 0" : m));
+}
 
 /**
  * Lint of the separately built, web-accessible lazy chunk (ADR-0009). Same residue rules as the shipped bundles, plus: no `import()`
  * and no static `import` (it must be self-contained: Octohint's transitive chunk was denied under use_dynamic_url), no network or page
- * messaging (no transport yet), no URL beyond `CHUNK_URL_ALLOWLIST`, nothing credential-shaped, and no reference to private extension
- * files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
+ * messaging beyond the one approved send, no URL beyond `CHUNK_URL_ALLOWLIST`, nothing credential-shaped, and no reference to private
+ * extension files or analyzer assets. Lint, not a proof: obfuscated forms are not detected.
+ *
+ * `allow` is an upper bound on the three approved call shapes (`chrome.runtime.sendMessage(<id>)`, `location.assign(<id>)`,
+ * `location.reload()`). More than the allowance is an error. The allowed matches are replaced by `void 0` and every other rule then
+ * runs on the remainder, so the listed variations of those shapes (extra argument, literal argument, alias, bracket access, spaced or newline receiver) still fail. Lint on raw text: obfuscated forms (identifier escapes, string-built names) are NOT detected; the runtime guards are the control.
  */
-export function lintChunk(src: string): string[] {
-  const raw = src; // every denylist check runs on the raw text: no comment stripping (see import-scan.ts)
-  const errors = [...bundleResidue(raw), ...typescriptResidue(raw)];
+export function lintChunk(input: string, allow: ChunkCallAllowance = NO_CHUNK_CALLS): string[] {
+  for (const k of ["send", "assign", "reload"] as const)
+    if (!Number.isInteger(allow[k]) || allow[k] < 0)
+      return [`lazy chunk allowance ${k} must be a non-negative integer (got ${String(allow[k])})`];
+  const counts = chunkCallCounts(input);
+  const errors: string[] = [];
+  if (counts.send > allow.send)
+    errors.push(
+      `lazy chunk has ${counts.send} chrome.runtime.sendMessage(<identifier>) calls; at most ${allow.send} allowed`,
+    );
+  if (counts.assign > allow.assign)
+    errors.push(`lazy chunk has ${counts.assign} location.assign(<identifier>) calls; at most ${allow.assign} allowed`);
+  if (counts.reload > allow.reload)
+    errors.push(`lazy chunk has ${counts.reload} location.reload() calls; at most ${allow.reload} allowed`);
+  // Every denylist check runs on the raw text (no comment stripping, see import-scan.ts), after the allowed calls are removed.
+  const src = withoutAllowed(
+    withoutAllowed(withoutAllowed(input, CHUNK_SEND, allow.send), CHUNK_ASSIGN, allow.assign),
+    CHUNK_RELOAD,
+    allow.reload,
+  );
+  const raw = src;
+  errors.push(...bundleResidue(raw), ...typescriptResidue(raw));
   if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("lazy chunk must not use eval/Function");
   if (
     /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|\bimportScripts\b|\bnew\s+Image\b/.test(
@@ -299,9 +424,20 @@ export function lintChunk(src: string): string[] {
     errors.push("lazy chunk must not reach network, eval, navigation or window APIs through window/self/globalThis");
   if (/\blocation\s*(?:\.\s*(?:href|assign|replace)\b\s*)?=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(/.test(src))
     errors.push("lazy chunk must not navigate (location assignment)");
+  if (CHUNK_LOCATION_OTHER.test(src) || CHUNK_LOCATION_TARGET.test(src))
+    errors.push(
+      "lazy chunk must use location only to read its URL properties (no aliasing, bracket access, replace, hash or href updates)",
+    );
+  if (CHUNK_NAVIGATION_DENY.test(src))
+    errors.push(
+      "lazy chunk must not use the history or Navigation API, window.open, click or submit, or bracket access to navigation members",
+    );
   if (/\bdocument\s*\.\s*cookie\b/.test(src)) errors.push("lazy chunk must not touch document.cookie");
-  if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b/.test(src))
-    errors.push("lazy chunk must not use extension APIs (chrome./browser./.runtime)");
+  if (CHUNK_EXTENSION_API.test(src)) errors.push("lazy chunk must not use extension APIs (chrome./browser./.runtime)");
+  if (CHUNK_EXTENSION_GLOBAL.test(src))
+    errors.push(
+      "lazy chunk must not reference the chrome or browser global outside the one approved send (aliasing, bare use)",
+    );
   const imports = scanImports(src);
   if (imports.dynamic.length > 0) errors.push("lazy chunk must not contain import() (self-contained: ADR-0009)");
   if (imports.static.length > 0)

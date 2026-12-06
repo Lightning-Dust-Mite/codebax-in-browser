@@ -6,6 +6,7 @@ import path from "node:path";
 // apps/extension/src/gates/boundaries.ts; this module covers the two zones that file does not scan, `tools/<name>/` and
 // `apps/extension/scripts/`. Relative imports only (bare packages are governed by package.json). Lint-level: specifiers built
 // at runtime are not seen. The specifier regex mirrors boundaries.ts (that file is TypeScript, not importable from plain node).
+// Build-time aliases (ALIASES) are resolved to their repo path before the check, so an alias cannot be used to cross a boundary.
 
 /** `tools/<name>` of a tools file, `apps/extension/scripts` for build scripts, else null (file is out of scope). */
 export function zoneOf(file) {
@@ -23,6 +24,12 @@ export const SELF_TEST = "tools/quality-gates/tool-boundaries.test.mjs";
  * `fixtures/` holds JS/TS under tools/ or apps/extension/scripts/); the real-tree test fails if an entry goes stale.
  */
 export const SKIP_DIRS = ["tools/pyright-browser/overlay/"];
+
+/**
+ * Import aliases used by tooling builds, as `specifier prefix` -> repo-relative directory. `@lazy/` is mapped by
+ * tools/fixture-preview/build.mjs (vite `resolve.alias`); a bare package name is never an alias here.
+ */
+export const ALIASES = { "@lazy/": "apps/extension/src/lazy/" };
 
 /** Files that are scanned. */
 export function inScope(file) {
@@ -49,6 +56,11 @@ export const ALLOW = [
     to: ["tools/chrome-e2e/cdp.mjs"],
     reason: "shares the CDP client; cdp.mjs is the one module exported across tools",
   },
+  {
+    from: "tools/fixture-preview/main.ts",
+    to: ["apps/extension/src/lazy/"],
+    reason: "local-only preview of the real lazy views; never bundled",
+  },
 ];
 
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
@@ -61,9 +73,38 @@ export function relativeSpecifiers(source) {
   return [...stripComments(source).matchAll(SPECIFIER)].map((m) => m[1]).filter((s) => s.startsWith("."));
 }
 
-/** Repo-relative target of a relative specifier, or null when it escapes the repository. */
+/** Every quoted specifier in the RAW source. Comments are NOT stripped: stripComments can swallow the tail of a specifier that contains `//`. */
+export function rawSpecifiers(source) {
+  return [...source.matchAll(SPECIFIER)].map((m) => m[1]);
+}
+
+/**
+ * Problem for a relative or aliased specifier whose spelling defeats the lexical check, or null: a bare alias name (`@lazy`), `//`,
+ * `%` (percent-encoding such as `%2e%2e`) or a backslash. LIMIT: the check is lexical; a tracked symlink under an allowed directory
+ * would pass it, so the real-tree test also forbids tracked symlinks.
+ */
+export function specifierShapeProblem(spec) {
+  const prefixes = Object.keys(ALIASES);
+  if (prefixes.some((p) => spec === p.slice(0, -1))) return `"${spec}" is a bare alias; an alias needs a path`;
+  if (!spec.startsWith(".") && !prefixes.some((p) => spec.startsWith(p))) return null;
+  return /\/\/|%|\\/.test(spec) ? `"${spec}" contains "//", "%" or a backslash` : null;
+}
+
+/** Specifiers that start with an `ALIASES` prefix (`@lazy/...`). */
+export function aliasSpecifiers(source) {
+  const prefixes = Object.keys(ALIASES);
+  return [...stripComments(source).matchAll(SPECIFIER)]
+    .map((m) => m[1])
+    .filter((s) => prefixes.some((p) => s.startsWith(p)));
+}
+
+/** Repo-relative target of a relative or aliased specifier, or null when it escapes the repository. */
 export function resolveTarget(file, specifier) {
-  const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+  const prefix = Object.keys(ALIASES).find((p) => specifier.startsWith(p));
+  const target =
+    prefix === undefined
+      ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))
+      : path.posix.normalize(`${ALIASES[prefix]}${specifier.slice(prefix.length)}`);
   return target.startsWith("..") ? null : target;
 }
 
@@ -95,7 +136,12 @@ export function scan(files, read, allow = ALLOW) {
   const problems = [];
   const used = new Set();
   for (const file of files.filter(inScope)) {
-    for (const spec of new Set(relativeSpecifiers(read(file)))) {
+    const source = read(file);
+    for (const spec of new Set(rawSpecifiers(source))) {
+      const shape = specifierShapeProblem(spec);
+      if (shape !== null) problems.push(`${file}: ${shape}`);
+    }
+    for (const spec of new Set([...relativeSpecifiers(source), ...aliasSpecifiers(source)])) {
       const p = importProblem(file, spec, allow, used);
       if (p !== null) problems.push(`${file}: ${p}`);
     }

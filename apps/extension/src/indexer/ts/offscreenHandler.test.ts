@@ -83,6 +83,32 @@ describe("request handling", () => {
     expect(types(port)).toEqual(["progress", "progress", "result"]);
     expect(last(port)).toMatchObject({ id: ID, verdict: { status: "complete", coverage: { indexed: 1, skipped: 0 } } });
   });
+  it("sends the refs and refCoverage of a complete verdict, and none for a partial one", () => {
+    const refCoverage = {
+      shardsComplete: 1,
+      shardsPartial: 0,
+      shardsOmittedCap: 0,
+      shardsOmittedCodec: 0,
+      symbols: 0,
+      symbolsPartial: 0,
+      abstained: 0,
+      multi: 0,
+    };
+    analyzeSpy.mockImplementationOnce(() => ({
+      status: "complete",
+      cacheable: true,
+      shards: new Map([["a.ts", new Uint8Array(1)]]),
+      refs: new Map([["a.ts", new Uint8Array(2)]]),
+      refCoverage,
+      coverage: emptyCov,
+    }));
+    start();
+    port.deliver(analyzeMsg(), FROM_SW);
+    flush();
+    const sent = (last(port)["verdict"] as Record<string, unknown>) ?? {};
+    expect(sent["refs"]).toEqual([{ path: "a.ts", bytes: new Uint8Array(2) }]);
+    expect(sent["refCoverage"]).toEqual(refCoverage);
+  });
   describe("counted progress", () => {
     const counted = (): Record<string, unknown>[] =>
       port.sent.filter((m) => (m as Record<string, unknown>)["done"] !== undefined) as Record<string, unknown>[];

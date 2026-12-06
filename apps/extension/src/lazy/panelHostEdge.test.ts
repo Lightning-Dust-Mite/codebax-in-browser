@@ -18,6 +18,7 @@ function setup(extra: Partial<PanelOptions> = {}) {
   document.body.append(parent);
   const calls = { jump: [] as UsageRow[], close: 0, more: [] as number[] };
   const panel = mountPanel(parent, {
+    shadow: "open",
     onJump: (r) => calls.jump.push(r),
     onClose: () => {
       calls.close += 1;
@@ -39,10 +40,18 @@ function setup(extra: Partial<PanelOptions> = {}) {
   ) => {
     const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, composed: true, ...init });
     for (const [n, value] of Object.entries(flags)) Object.defineProperty(ev, n, { value });
+    Object.defineProperty(ev, "isTrusted", { value: true }); // a key the user pressed
     (to ?? root.activeElement ?? region).dispatchEvent(ev);
     return ev;
   };
   return { parent, host, root, region, live, panel, calls, rowBtns, moreBtn, press };
+}
+
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
 }
 
 afterEach(() => {
@@ -135,7 +144,7 @@ describe("keyboard edge cases", () => {
     panel.render(U("usages", 2, 0, rows(2)));
     panel.focus();
     press("Escape");
-    rowBtns()[0]?.click();
+    userClick(rowBtns()[0]);
     press("Enter");
     expect([closed.mock.calls.length, jumped.mock.calls.length]).toEqual([1, 2]);
     press("ArrowDown");
@@ -183,7 +192,7 @@ describe("keyboard edge cases", () => {
     });
     const { panel, moreBtn, region, root, rowBtns } = setup({ onMore: more });
     panel.render(U("usages", 45, 0, rows(20)));
-    moreBtn()?.click();
+    userClick(moreBtn());
     expect([more.mock.calls.length, root.activeElement]).toEqual([1, region]);
     panel.render(U("usages", 45, 1, rows(20, 21)));
     expect(rowBtns()).toHaveLength(40);
@@ -240,7 +249,7 @@ describe("render robustness", () => {
       return proto as EventTarget;
     };
 
-    it("registers exactly two listeners and destroy removes those same two", () => {
+    it("registers exactly three listeners and destroy removes those same three", () => {
       const add = vi.spyOn(ownerOf("addEventListener"), "addEventListener");
       const rem = vi.spyOn(ownerOf("removeEventListener"), "removeEventListener");
       try {
@@ -249,7 +258,7 @@ describe("render robustness", () => {
         panel.render({ status: "loading" });
         panel.destroy();
         const pairs = (calls: unknown[][]) => calls.map((c) => [c[0], c[1]]);
-        expect(add.mock.calls.map((c) => c[0])).toEqual(["keydown", "click"]);
+        expect(add.mock.calls.map((c) => c[0])).toEqual(["keydown", "click", "pointerdown"]);
         expect(pairs(rem.mock.calls)).toEqual(pairs(add.mock.calls));
       } finally {
         add.mockRestore();
@@ -281,12 +290,12 @@ describe("render robustness", () => {
       const got: UsageRow[] = [];
       const { panel, rowBtns } = setup({ onJump: (r) => got.push(r) });
       panel.render(U("usages", 2, 0, rs));
-      rowBtns()[0]?.click();
-      rowBtns()[0]?.click();
+      userClick(rowBtns()[0]);
+      userClick(rowBtns()[0]);
       const [a, b] = got as [UsageRow, UsageRow];
       expect([a === rs[0], a === b, a]).toEqual([false, false, rs[0]]);
       a.path = "evil";
-      rowBtns()[0]?.click();
+      userClick(rowBtns()[0]);
       expect(got[2]).toEqual(rs[0]);
     });
   });
