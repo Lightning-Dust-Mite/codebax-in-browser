@@ -9,7 +9,7 @@ it says so.
 
 ## Where the project stands
 
-- **Find Usages lists usages only on a fixture so far.** Rows were seen in an automated Chrome run on a fake GitHub page. Not checked on the live site, and clicking a row has not been checked in a real browser.
+- **Find Usages lists usages only on a fixture so far.** Rows were seen in an automated test of the same code on a fake GitHub page. The check attached to your download only confirms the panel opens. Not checked on the live site, and clicking a row has not been checked in a real browser.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
 - **Not ready for release.** The project's `READY_FOR_RELEASE` flag is false. No release claim is made.
@@ -40,14 +40,14 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
-| Find Usages lists usage rows (3 rows seen) | PASS (fixture) | Hosted run 47644785933, on draft PR #268 (the test is not merged yet). The extension code is the same as in the build named in Quick Start. |
+| Find Usages lists usage rows (3 rows seen) | PASS (fixture), in a different run | Hosted run 47644785933 on draft PR #268 (not merged) saw 3 rows with the same extension code. The run attached to your download (47645663607) only shows the panel mounted with 0 rows. |
 | Jump from a usages row to the exact commit; Back note after it | NOT_VERIFIED | No real-Chrome row-click check yet; a check is in progress |
 | Ctrl/Cmd-click Go to Definition opens the exact commit (fixture) | PASS | Check `click-navigates-to-exact-commit-url` in run 47645663607 |
 | A page that names a different commit is refused and shows the out-of-date chip | PASS | Check `wrong-sha-hint-refuses-with-the-stale-chip`, same run |
 | A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
 | Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
-| Alt-click opens the Find Usages panel | PASS (fixture) | Check `alt-click-opens-usages` in run 47645663607 |
+| Alt-click opens the Find Usages panel | PASS (fixture) | Check `alt-click-opens-usages` in run 47645663607 (panel mounted, loading state, 0 rows) |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |

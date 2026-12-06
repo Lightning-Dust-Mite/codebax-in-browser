@@ -194,8 +194,7 @@ Hold **Alt** (**Option** on a Mac) and click a name that is used in several plac
 where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
-[Find Usages](./user-guide/find-usages.md). It has been seen listing rows only on a fixture in an automated Chrome run, not on
-the live site. Jumping from a row has not been checked in a real browser (NOT_VERIFIED).
+[Find Usages](./user-guide/find-usages.md). Rows have been seen only in an automated test on a fixture, not on the live site, and the check attached to this download only confirms the panel opens. Jumping from a row has not been checked in a real browser (NOT_VERIFIED).
 
 On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
 window manager.

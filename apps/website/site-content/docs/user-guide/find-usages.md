@@ -5,8 +5,8 @@ description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
 :::note Status box (the one place to update when this changes)
-**Available, seen on a fixture.** In an automated Chrome run on a fixture (a fake GitHub page), the panel opened and listed 3
-usage rows.
+**Available, seen on a fixture.** Usage rows were seen in an automated test of the same code (3 rows on a fixture, a fake
+GitHub page). The automated check attached to your download only confirms that the panel opens.
 
 **Not verified:** the live github.com site, your own Chrome, a Mac, and a click on a row in a real browser (NOT_VERIFIED).
 :::
