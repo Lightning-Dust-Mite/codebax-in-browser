@@ -6,6 +6,10 @@ description: What Codebax in Browser can do today, how to use each feature and w
 
 This guide describes every feature the Developer Preview has today. Each page says what the feature does, how to use it, what you will see and what its limits are.
 
+## Live site status
+
+Every feature below was seen working on a test page only. In the current build none of them shows anything on the live github.com site. A fix is in progress.
+
 ## How to read the status labels
 
 Every feature carries one of these labels. They mean exactly this:
