@@ -9,8 +9,8 @@ been run on the live site. Where that is true, the entry says so.
 
 ## Nothing happens when I click a name
 
-- **Cause.** With the current build this is **expected on the live github.com site**. GitHub's page markup no longer matches what the extension looks for, so it shows nothing. It worked only on our test page. This was found in a live run on 2026-12-06.
-- **Do.** Wait for the next build. Nothing you change in Chrome or on the page will fix it. If you would like to help, tell us through [feedback](./feedback.md) which page you tried.
+- **Cause.** This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED, so a click that shows nothing may be a real bug. Other causes: the page is not a file page, the file is not TypeScript, or you opened the file without a page reload (see "This page may be out of date" below).
+- **Do.** Reload the page, hold Ctrl/Cmd (or Alt for usages) and click a name again. If nothing happens, tell us on the [feedback page](./feedback.md): the address of the page, your Chrome version and what you saw.
 
 ## Installing
 

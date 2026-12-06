@@ -8,7 +8,7 @@ This guide describes every feature the Developer Preview has today. Each page sa
 
 ## Live site status
 
-Every feature below was seen working on a test page only. In the first live check (2026-12-06, an older build) none of them showed anything on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN), because the machine that was to run it could not reach the Chrome for Testing download.
+Every feature below was seen working on a test page only. This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED. If nothing happens, tell us on the [feedback page](../feedback.md).
 
 ## How to read the status labels
 
@@ -20,7 +20,7 @@ Every feature carries one of these labels. They mean exactly this:
 | **Available, NOT_VERIFIED** | The feature is built in and has automated unit tests, but nobody has seen it work in a real browser yet. It may still work. Please tell us. |
 | **Not yet available** | Not built, or built but switched off in this download. |
 
-In the words of the [status table](../limitations.md): "checked on a fixture" means PASS, "NOT_VERIFIED" means NOT_VERIFIED, and "not yet available" means NOT_AVAILABLE. Nothing here has been checked on the live github.com site, a Mac or a phone.
+In the words of the [status table](../limitations.md): "checked on a fixture" means PASS, "NOT_VERIFIED" means NOT_VERIFIED, and "not yet available" means NOT_AVAILABLE. Nothing here has been checked on the live github.com site (NOT_VERIFIED), a Mac or a phone.
 
 ## The features
 

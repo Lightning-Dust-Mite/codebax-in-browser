@@ -4,8 +4,8 @@ sidebar_position: 5
 description: The "Back to line N" chip and the "This page may be out of date" chip with Refresh.
 ---
 
-:::danger Live site status
-Seen working on a test page only. In the first live check (2026-12-06, an older build) it showed **nothing** on github.com. A fix for the cause (the code-row selector, PR #272) is merged and checked on the test page. Whether it works on the live site is NOT_VERIFIED: the live re-check has not been run (NOT_RUN).
+:::warning Live site status
+Seen working on a test page only. This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED. If nothing happens, tell us on the [feedback page](../feedback.md).
 :::
 
 **Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the

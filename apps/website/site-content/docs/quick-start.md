@@ -6,8 +6,8 @@ description: Install the Codebax in Browser Developer Preview and try Go to Defi
 
 This page takes you from nothing to your first Go to Definition click. Allow about 20 minutes.
 
-:::danger Known problem: not checked on the live site
-In the first live check (2026-12-06, an older build), clicking a name on github.com showed **nothing**. A fix for the cause (PR #272) is merged and checked on a test page (a fake GitHub page). Whether the current build works on live github.com is NOT_VERIFIED, because the live re-check has not been run (NOT_RUN). Steps 4 to 7 may show nothing on the live site. Please report what you see.
+:::warning Not checked on the live site
+This build includes the fix for GitHub's current page layout (PR #272), checked on a test page only. Live github.com behaviour is NOT_VERIFIED. If nothing happens, tell us on the [feedback page](./feedback.md).
 :::
 
 :::warning Developer Preview, controlled testing only
@@ -158,10 +158,6 @@ checksum shows the file is the one the CI run packaged. It is not a signature.
    for a preview. Its description mentions Python; Python is **not** in this download.
 
 No screenshot of the extensions page exists yet.
-
-:::danger Steps 4 to 7 need a build that works on the live site
-This download does not yet. On live GitHub, steps 4 to 7 will show nothing. They describe what should happen once a new build replaces this one. Until then, you can still do steps 1 to 3 to check the install works.
-:::
 
 ## Step 4. Choose a TypeScript repository
 
