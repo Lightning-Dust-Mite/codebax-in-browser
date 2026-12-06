@@ -8,7 +8,7 @@ Authority: ADR-0002 decision 4 (analysis in an offscreen document, reason `WORKE
 
 ## Founder decision 2026-12-04 (Option A, recorded)
 
-The founder approved ADR-0010 Option A: authorise exactly ONE identity-bound Python dedicated-worker construction site in the existing offscreen document, `new Worker("/pyWorker.js")` (decisions 5 and 10). It is not a general weakening. It keeps: the exact construction-site and argument validation; exactly one approved shape; separate offscreen, worker, engine and typeshed lint profiles; artifact hash identity; strict reachability boundaries; no arbitrary Worker URLs; no remote code; no additional construction sites; no network; no new manifest permissions; the existing CSP; and the negative-control and mutation tests. Python routing stays OFF until the real-browser verification (PR I2) passes.
+The founder approved ADR-0010 Option A: authorise exactly ONE identity-bound Python dedicated-worker construction site in the existing offscreen document, `new Worker("/pyWorker.js")` (decisions 5 and 10). It is not a general weakening. It keeps: the exact construction-site and argument validation; exactly one approved shape; separate offscreen, worker, engine and typeshed lint profiles; artifact hash identity; strict reachability boundaries; no arbitrary Worker URLs; no remote code; no additional construction sites; no network; no new manifest permissions; the existing CSP; and the negative-control and mutation tests. Python routing stays OFF until the real-browser verification (PR I2) passes. (Amended 2026-12-06: see "Amendment 2026-12-06 (CIB-77)" below.)
 
 Source: `../FOUNDER-DECISIONS-2026-12-04.md` row D1, the durable repository record of this decision (a faithful summary relayed by the campaign coordinator; no founder message is stored in the repository).
 
@@ -18,6 +18,47 @@ What this PR (PR G, CIB-29) implements, and what is still NOT_VERIFIED:
 - NOT_VERIFIED (no browser run; PR I2): that the default MV3 CSP lets the worker script load from `chrome-extension://<id>/pyWorker.js`; that `importScripts` of the two packaged files works; that the minified production chunk keeps the exact shape (CI `check-built` is the evidence of record, read from its log, not a local build); cancel latency; engine reload cost; real-Chrome refusal of a SAB-backed view (`crossOriginIsolated` and `SharedArrayBuffer` in the worker are MEASURED, PR #157: false and `function`).
 - No network containment is claimed. As of this PR (G) the default extension CSP did not restrict the worker's network access (no `connect-src`), which the CIB-29 E1 hosted probes measured (fetch, XMLHttpRequest, WebSocket, EventSource and FontFace each reached a local server). That was corrected afterwards by CIB-29 E2 (PR #150): the manifest now carries an `extension_pages` CSP with `connect-src` limited to two GitHub hosts (decision 4 and the "Network isolation after E2" section below). That is an egress allowlist, not zero network and not containment: requests to the two hosts, DNS and browser-level traffic, and WebRTC remain. The offscreen allowance narrows a ban on a live capability; it does not make the capability contained.
 - The hosted `chrome-e2e` minimal observation ("the worker constructs and loads with zero CSP violations") is NOT part of this PR: triggering a Python job needs harness and routing changes that PR H and PR I2 own. NOT_RUN.
+
+## Amendment 2026-12-06 (CIB-77): the Python routing hold is amended
+
+Source: founder decision of 2026-12-06, item P4-2 in `../FOUNDER-DECISIONS-2026-12-04.md` (the durable record; the founder message itself is not stored in the repository). It amends the "Routing" condition of row D1 and the sentence above that keeps Python routing OFF until PR I2 passes. Nothing else in the founder decision of 2026-12-04 is changed: the single worker construction site, the lint profiles, hash identity, the CSP and the other conditions stand. The earlier text is kept as written for the record.
+
+### What is approved
+
+- **Python routing is approved in explicitly designated development and E2E builds that contain the validated Python engine.** It is **OFF in engine-less builds** (including the default TS-only build and any build where the engine state is not INCLUDED). It is **not unconditional in production**.
+- **The build-derived flag is approved** (merged as PR #229): the routing flag derives from the build (engine present and verified), defaults to false, and `check-built` asserts the flag is on only when the engine state is INCLUDED. A bare constant flip is not approved, because an engine-less build would download, spawn and fail with an analyzer error.
+- **The fake-engine routing tests (merged as PR #230) are routing evidence only.** They show that requests route, keys do not collide and wrong-commit shards are refused under a fake engine. They are **not** Pyright accuracy evidence and say nothing about real-engine correctness.
+
+### What production enablement still requires (all NOT_VERIFIED today)
+
+1. Real-browser verification of the full chain: click, routing, offscreen worker, engine, shard read, lazy chunk (hosted real-Chrome run on the exact head).
+2. Engine artifact identity: the engine and typeshed hashes match the lock and the analyzer key carries the engine hash.
+3. CSP and worker-boundary verification, including the network-isolation limits recorded below (an allowlist of two hosts is not containment).
+4. Snapshot and analyzer identity: wrong-commit and stale-tip refusal with the Python analyzer, mixed TypeScript and Python repositories, TypeScript-first and Python-first order, invalidation on a rebuilt engine, and the shared one-job slot. The ADR risk row "Python and TypeScript shards collide or a wrong-commit shard is served" stays release-blocking and NOT_VERIFIED until those tests exist.
+5. Python and TypeScript isolation.
+6. Resource lifecycle and cancellation (worker termination, engine reload cost, memory and reclamation), each measured; all NOT_RUN today.
+7. The mandatory accuracy criteria (Gate B: definition precision, reference precision and reference recall thresholds on the held-out set, the spot check and the statistical review) and the security criteria. Gate B is NOT_RUN; nothing here claims it.
+8. Licence compliance of the engine and its bundled dependencies (typeshed stub licences included). The audit is NOT_RUN.
+
+### Build and artifact classes
+
+Four artifact classes are distinguished and must not be conflated in names, reports or claims:
+
+| Class | Contents | Routing | Use |
+|---|---|---|---|
+| TS-only | TypeScript analysis, no Python engine (what `chrome-e2e.yml` zips today) | OFF | developer use |
+| Python-capable development | validated Python engine included, flag on by build derivation | ON | controlled development and verification |
+| E2E verification | engine included, built for the hosted real-Chrome runs | ON | verification only |
+| Release-ready | all production-enablement items above satisfied | decided separately | not reachable today |
+
+- **Hosted CI produces the Python-capable developer ZIP.** Preference: extend the existing `pyright-overlay-build` workflow (zip, hash, upload with a short retention). Editing a workflow is a protected operation: it needs its own authorization and is **not made or granted by this change**. Until it lands nobody can download a Python-capable installable build from CI (NOT_VERIFIED by reading the workflows; the E2E job builds with the engine but does not zip).
+- **A developer preview is allowed before Gate B** but must carry no release or IDE-grade accuracy claims: a preview build labels accuracy NOT_VERIFIED.
+- **Licence audit before external distribution.** The engine and bundled-dependency licence audit must be completed before any build leaves controlled development and verification. Until then the Python-capable build is for controlled development and verification only. MPL-licensed runtime dependencies are not approved.
+- **`READY_FOR_RELEASE` stays false.** Release, deployment or publication needs a separate, explicit founder approval.
+
+### Not changed by this amendment
+
+No code, workflow, manifest, protected path or size-gate constant is edited by the change that records this amendment. Browser behaviour, accuracy and licence status remain NOT_VERIFIED or NOT_RUN as labelled above.
 
 ## Context
 
