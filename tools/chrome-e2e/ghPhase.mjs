@@ -437,11 +437,7 @@ export async function runGithubPhase(ctx) {
     evidence.informational.exceptionsInIsolatedWorld = exceptions.filter(
       (e) => isolated !== null && e.executionContextId === isolated.id,
     );
-    step(
-      "chunk-body-executed",
-      "NOT_VERIFIED",
-      "lazy.js parsing is observed; its evaluation has no observable effect on the page today",
-    );
+    // "chunk-body-executed" is judged by extras/chunkExecuted.mjs (listeners the running chunk leaves on the isolated document).
 
     // 6b. The click path of CIB-27 (needs the wired chunk). Order matters: the claims first, the Alt-click next, and the Ctrl-click that may
     // navigate the page LAST (the harness answers the permalink with a 404 document, and the page is gone afterwards).
