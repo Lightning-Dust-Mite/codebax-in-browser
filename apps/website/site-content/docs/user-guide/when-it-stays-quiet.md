@@ -12,8 +12,8 @@ not been checked on the live site.
 The extension only reacts on GitHub **file pages** (addresses that look like `github.com/<owner>/<repo>/blob/...`). Everywhere
 else on github.com, and on every other website, it does nothing, makes no requests and loads no analysis code.
 
-Even on a file page, the heavier part of the extension is not loaded until you first hold a modifier key (Ctrl, Cmd or Alt)
-or move the pointer over the code lines. Before that, no request is made.
+Even on a file page, the heavier part of the extension is not loaded until your first real (not script-made) Ctrl, Cmd or Alt key press,
+or your first pointer movement over the code lines. Before that, no request is made.
 
 ## What you will see
 

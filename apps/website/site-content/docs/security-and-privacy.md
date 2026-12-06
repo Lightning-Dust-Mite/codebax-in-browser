@@ -44,7 +44,7 @@ While an indexing job that you started is running, the page asks the extension a
 GitHub can see these requests like any other visit, including your network address. The extension's own pages are blocked by
 the browser from contacting any other host. There is no idle polling and nothing is sent when you are not using it.
 
-In a first live run (logged-out pages, Chrome for Testing, 2026-12-06) the extension made only four `api.github.com` lookups after a click and nothing else. No download from `codeload.github.com` happened, because indexing could not start. What is **not** verified: a full indexing round trip to GitHub under this policy. The automated checks used fake GitHub answers and
+In a first live run (logged-out pages, Chrome for Testing, 2026-12-06) the extension made only four `api.github.com` lookups after a click and nothing else (seen once, in an older build; not re-checked on this build). No download from `codeload.github.com` happened, because indexing could not start. What is **not** verified: a full indexing round trip to GitHub under this policy. The automated checks used fake GitHub answers and
 saw no request to any other host.
 
 ## Permissions it asks for, and why
@@ -55,8 +55,8 @@ Read from `manifest.json` in the checked build.
 |---|---|
 | Runs on `https://github.com/*` | So it can notice your clicks on file pages. Chrome describes this as reading and changing your data on github.com. It does nothing on other pages. |
 | `offscreen` | Lets the extension run its code analysis in a hidden page that belongs to the extension, away from GitHub's page. |
-| Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. |
-| One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first Ctrl/Cmd/Alt action. |
+| Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. The manifest lists no host access for `api.github.com`. |
+| One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first real (not script-made) Ctrl, Cmd or Alt key press or pointer movement over the code lines. |
 
 It does **not** ask for access to all websites, tabs, your browsing history, cookies, downloads or the clipboard. A page on
 github.com can in principle tell that the extension is installed, because the extension emits one page-visible event; this
@@ -64,6 +64,7 @@ is a known, accepted residual.
 
 ## What it cannot do
 
+- **After you open another file without a page reload** (the GitHub file tree, or Back/Forward), it cannot confirm which commit the page shows. On such a page it sends nothing and does not navigate. See [Known limitations](./limitations.md).
 - **It cannot send you to another commit.** A jump is only allowed to the same repository at the full 40-character commit
   the page shows. Any other answer is refused with a note.
 - **It ignores script-made clicks.** Only your own real clicks and key presses trigger it. A script on the page that pretends to click is ignored.

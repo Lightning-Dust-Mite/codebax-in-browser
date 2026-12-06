@@ -64,7 +64,7 @@ Which run supports what:
 | Ctrl/Cmd-click Go to Definition opens the exact commit (fixture) | PASS | Check `click-navigates-to-exact-commit-url` in run 47647126048 |
 | A page that names a different commit is refused and shows the out-of-date chip | PASS | Check `wrong-sha-hint-refuses-with-the-stale-chip`, same run |
 | A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
-| Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
+| Does nothing before your first real Ctrl/Cmd/Alt key press or pointer movement over the code lines; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
 | Alt-click opens the Find Usages panel | PASS (fixture) | Check `alt-click-opens-usages` in run 47647126048  |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
