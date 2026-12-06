@@ -2,18 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judgeSoftNavigation } from "./softNavigation.mjs";
 
-const good = { softNavigated: true, lazyAfterNavigation: 0, lazyAfterIntent: 1, staleChip: true, sameDocument: true };
+const good = {
+  startedOnNonBlobPage: true,
+  softNavigated: true,
+  lazyAfterNavigation: 0,
+  lazyAfterIntent: 1,
+  panelRows: 3,
+  sameDocument: true,
+};
 
-test("judgeSoftNavigation: dormant through the navigation, loaded once by the intent, refusing on the stale hint", () => {
+test("judgeSoftNavigation: non-blob start, dormant through the navigation, one chunk load after the intent, rows after the click", () => {
   assert.equal(judgeSoftNavigation(good).ok, true);
 });
 
 test("judgeSoftNavigation: each missing property is a failure naming it", () => {
   for (const [k, v] of Object.entries({
+    startedOnNonBlobPage: false,
     softNavigated: false,
     lazyAfterNavigation: 1,
     lazyAfterIntent: 0,
-    staleChip: false,
+    panelRows: 0,
     sameDocument: false,
   })) {
     const r = judgeSoftNavigation({ ...good, [k]: v });
