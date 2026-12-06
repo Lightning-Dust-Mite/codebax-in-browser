@@ -109,6 +109,12 @@ export async function runGithubPhase(ctx) {
   };
   const apiLog = [];
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+  // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
+  const rootPage = {
+    url: `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}`,
+    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${IDENTITY.owner}/${IDENTITY.repo}</title>${/<style>[\s\S]*?<\/style>/.exec(page.html)?.[0] ?? ""}</head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
+    headers: page.headers,
+  };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
@@ -147,7 +153,15 @@ export async function runGithubPhase(ctx) {
         const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
-          kind === "page" ? page : kind === "page-other-commit" ? pageB : url === targetPage.url ? targetPage : null;
+          kind === "page"
+            ? page
+            : kind === "page-other-commit"
+              ? pageB
+              : url === targetPage.url
+                ? targetPage
+                : url === rootPage.url
+                  ? rootPage
+                  : null;
         handled.push({
           t: now(),
           url,
@@ -224,7 +238,7 @@ export async function runGithubPhase(ctx) {
     );
     const dom = await evalPage(`({
     href: location.href,
-    lines: document.querySelectorAll(".react-code-lines .react-file-line[data-line-number]").length,
+    lines: document.querySelectorAll(".react-code-lines .react-file-line").length,
     cursorArea: document.querySelector("#read-only-cursor-text-area") !== null,
     embeddedScripts: document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]').length,
     hint: (() => { try { const r = JSON.parse(document.querySelector('script[data-target="react-app.embeddedData"]').textContent).payload.codeViewLayoutRoute; return { sha: r.refInfo.currentOid, path: r.path }; } catch { return null; } })(),
@@ -349,7 +363,7 @@ export async function runGithubPhase(ctx) {
     const header = { x: 20, y: 20 };
     await sleep(1500); // observation window 1: the page just sits there
     const synthetic = await evalPage(`(() => {
-    const line = document.querySelector(".react-file-line[data-line-number]");
+    const line = document.querySelector(".react-code-lines .react-file-line");
     const p = new PointerEvent("pointerover", { bubbles: true, composed: true }); line.dispatchEvent(p);
     const k = new KeyboardEvent("keydown", { key: "Alt", bubbles: true }); document.dispatchEvent(k);
     return { pointerTrusted: p.isTrusted, keyTrusted: k.isTrusted };
@@ -372,7 +386,7 @@ export async function runGithubPhase(ctx) {
 
     // 5. The trusted intent: a pointer move with Alt over a code line (pointerover is what the bootstrap listens for).
     const rect = await evalPage(
-      `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+      `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
     );
     const target = centreOf(rect);
     intentAt = now();
@@ -719,7 +733,7 @@ export async function runGithubPhase(ctx) {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
         const rectB = await evalPage(
-          `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
         );
         const targetB = centreOf(rectB);
         await mouse("mouseMoved", targetB.x, targetB.y, 1);
@@ -772,7 +786,7 @@ export async function runGithubPhase(ctx) {
           await mouse("mouseMoved", header.x, header.y, 1);
           await sleep(300);
           const rect = await evalPage(
-            `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+            `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
           );
           const centre = centreOf(rect);
           await mouse("mouseMoved", centre.x, centre.y, 1);
@@ -832,6 +846,12 @@ export async function runGithubPhase(ctx) {
         fixtureFile: FIXTURE_FILE,
         identity: IDENTITY,
         pageUrl: page.url,
+        targetUrl: targetPage.url,
+        handled,
+        apiLog,
+        rootPageUrl: rootPage.url,
+        blobBodyHtml: /<body>([\s\S]*)<\/body>/.exec(page.html)?.[1] ?? "",
+        network,
         extensionId: ctx.extensionId,
       },
       new URL("./extras-late/", import.meta.url),

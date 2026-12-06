@@ -219,19 +219,16 @@ describe("requestShard", () => {
     expect(p.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("sends observed only when the page gave a hint; without one no reply is ever accepted", async () => {
+  it("sends observed with the hint's commit; without a hint NOTHING is sent (zero sendMessage) and the answer is unavailable", async () => {
     const bytes = encodeShard(sampleShard());
-    const p = port(() => indexedReply(bytes));
-    expect(await ask(p, HREF, null)).toEqual({ status: "unavailable" });
-    expect(p.sendMessage).toHaveBeenCalledWith({ kind: "shard", href: HREF });
-    // even an indexed or unindexed reply is not used when there was no hint to bind it to
-    expect(
-      await ask(
-        port(() => ({ ok: true, status: "unindexed" })),
-        HREF,
-        null,
-      ),
-    ).toEqual({ status: "unavailable" });
+    const withHint = port(() => indexedReply(bytes));
+    await ask(withHint, HREF);
+    expect(withHint.sendMessage).toHaveBeenCalledWith({ kind: "shard", href: HREF, observed: HINT.sha });
+    for (const reply of [indexedReply(bytes), { ok: true, status: "unindexed" }, { ok: false, reason: "stale" }]) {
+      const p = port(() => reply);
+      expect(await ask(p, HREF, null)).toEqual({ status: "unavailable" });
+      expect(p.sendMessage).not.toHaveBeenCalled();
+    }
   });
 
   it("a reply for another commit than the page displays is unavailable (forged or stale hint, wrong sha)", async () => {
