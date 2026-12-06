@@ -154,6 +154,13 @@ const indexButton = (label: string) =>
 const indexText = () => indexRoot()?.textContent ?? "";
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
 
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
+}
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -310,11 +317,12 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     const sentBefore = t.sent.length;
-    rowButtons()[1]?.click();
+    userClick(rowButtons()[1]);
     expect(t.handle.navigate).toHaveBeenCalledTimes(1);
     expect(t.handle.navigate).toHaveBeenCalledWith({
       binding: { sha: SHA, path: PATH },
       target: { path: "src/u.ts", line: 2 },
+      event: expect.any(Event), // the very event the panel received: the core compares it with the activation it captured
     });
     expect(t.sent).toHaveLength(sentBefore); // the jump sent nothing of its own
     expect(t.handle.showStale).not.toHaveBeenCalled();
@@ -325,7 +333,7 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     t.state.hint = { sha: OTHER, path: PATH };
-    rowButtons()[0]?.click();
+    userClick(rowButtons()[0]);
     expect(t.handle.navigate).not.toHaveBeenCalled();
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
   });
@@ -388,6 +396,23 @@ describe("advanced controller: Find Usages", () => {
     t.controller?.openUsagesAt(3, 4);
     await flush();
     expect(t.locate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lookup that settles after the route changed shows, offers and mounts nothing", async () => {
+    for (const outcome of [ANSWER, { kind: "unindexed" } as ChunkOutcome]) {
+      const t = setup();
+      const late = defer<ChunkOutcome>();
+      t.locate.mockImplementationOnce(() => late.promise);
+      t.gesture();
+      await flush();
+      t.state.route = { ...ROUTE, key: `${SHA}/other.ts` }; // soft navigation: the hint is unchanged, the route is not
+      late.resolve(outcome);
+      await flush();
+      expect(usagesRoot()).toBeUndefined();
+      expect(indexRoot()).toBeUndefined();
+      expect(kinds(t.sent)).toEqual([]);
+      t.controller?.destroy();
+    }
   });
 
   it("offerIndex mounts the indexing view once, sends nothing and arms no timer until Start", async () => {

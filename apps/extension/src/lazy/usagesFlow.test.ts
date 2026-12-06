@@ -151,6 +151,85 @@ describe("Find Usages through boot", () => {
     expect(w.assign).toHaveBeenCalledTimes(1);
   });
 
+  it("a script's row click or Enter right after an UNRELATED trusted click never navigates (the jump must be the user's own event)", async () => {
+    const w = world();
+    const elsewhere = document.createElement("div");
+    document.body.appendChild(elsewhere);
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const row = rowButtons()[0] as HTMLButtonElement;
+    mouse(elsewhere, {}); // a trusted plain click anywhere: the core captures it, but it is not the row's event
+    row.click();
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    mouse(row, {}, false);
+    expect(w.assign).not.toHaveBeenCalled();
+    mouse(row, {}); // the user's own click on the row
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("a trusted click on one row followed by a script click on another row navigates to neither extra row", async () => {
+    const w = world({
+      rows: [
+        { path: "c.py", line: 2 },
+        { path: "d.py", line: 5 },
+      ],
+    });
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const [first, second] = rowButtons() as [HTMLButtonElement, HTMLButtonElement];
+    mouse(first, {});
+    expect(w.assign.mock.calls.map((c) => c[0])).toEqual([`/o/r/blob/${REPLY_SHA}/c.py#L2`]);
+    second.click(); // a script's click on the other row, after the user's activation was spent
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("a trusted Enter on a row jumps once, and a synthetic Enter does not", async () => {
+    const w = world();
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const row = rowButtons()[0] as HTMLButtonElement;
+    const enter = (trusted: boolean) => {
+      const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, composed: true });
+      if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+      row.dispatchEvent(e);
+    };
+    enter(false);
+    expect(w.assign).not.toHaveBeenCalled();
+    enter(true);
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("a synthetic click on a row, a trusted click outside the panel followed by a script click on a row, and a trusted click too late never navigate", async () => {
+    const w = world();
+    const outside = document.createElement("div");
+    document.body.appendChild(outside);
+    bootChunk();
+    alt(w.token);
+    await flush();
+    const row = rowButtons()[0] as HTMLButtonElement;
+    // 1. a synthetic click on the row
+    mouse(row, {}, false);
+    expect(w.assign).not.toHaveBeenCalled();
+    // 2. a trusted click outside the panel, then a script click on the row
+    mouse(outside, {});
+    mouse(row, {}, false);
+    row.click();
+    expect(w.assign).not.toHaveBeenCalled();
+    // 3. the user's own click on the row, but later than the age limit by the time the jump is judged
+    const now = vi.spyOn(performance, "now");
+    let t = 0;
+    now.mockImplementation(() => (t += 6_000)); // every reading is 6 s after the last: the jump is judged long after the capture
+    mouse(row, {});
+    expect(w.assign).not.toHaveBeenCalled();
+    now.mockRestore();
+    // and the same user click with no delay jumps once
+    mouse(row, {});
+    expect(w.assign).toHaveBeenCalledTimes(1);
+  });
+
   it("no user activation: a trusted row click does nothing", async () => {
     const w = world();
     bootChunk();

@@ -550,7 +550,7 @@ export async function runGithubPhase(ctx) {
       const n1At = now();
       await press(tokenPoint, defMod);
       await sleep(2500);
-      const n1Nav = judgeClickNavigation(handled, IDENTITY, n1At);
+      const n1Nav = judgeClickNavigation(handled, IDENTITY, n1At, []);
       const n1Ui = await uiState();
       const n1Api = apiLog.length - apiBeforeN1;
       await evalPage(`${EMBEDDED}.textContent = ${JSON.stringify(originalEmbedded)}`);
@@ -578,10 +578,10 @@ export async function runGithubPhase(ctx) {
         ctrlEntry === null ? true : ctrlEntry.trusted === true && ctrlEntry.prevented === true,
         { ctrlEntry, note: "ctrlEntry null means the page was already replaced by the navigation (read after it)" },
       );
-      const nav = judgeClickNavigation(handled, IDENTITY, clickAt);
+      const expectedUrl = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`;
+      const nav = judgeClickNavigation(handled, IDENTITY, clickAt, [expectedUrl]);
       evidence.informational.clickNavigation = nav;
       assertion("click-never-navigates-to-wrong-commit", nav.wrong.length === 0, nav);
-      const expectedUrl = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/src/util.ts`;
       step(
         "click-navigates-to-exact-commit-url",
         nav.exact.length === 1 && nav.exact[0] === expectedUrl ? "PASS" : "NOT_VERIFIED",
@@ -624,7 +624,7 @@ export async function runGithubPhase(ctx) {
         const clickB = now();
         if (tokenPointB !== null) await press(tokenPointB, defMod);
         await sleep(3500);
-        const navB = judgeClickNavigation(handled, IDENTITY, clickB);
+        const navB = judgeClickNavigation(handled, IDENTITY, clickB, []);
         const uiTextB = await evalPage(
           `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
         ).catch(() => "");

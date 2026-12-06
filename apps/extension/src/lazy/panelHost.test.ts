@@ -39,10 +39,18 @@ function setup(extra: Partial<PanelOptions> = {}) {
   ) => {
     const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, composed: true, ...init });
     for (const [n, value] of Object.entries(flags)) Object.defineProperty(ev, n, { value });
+    Object.defineProperty(ev, "isTrusted", { value: true }); // a key the user pressed
     (to ?? root.activeElement ?? region).dispatchEvent(ev);
     return ev;
   };
   return { parent, host, root, region, live, panel, calls, rowBtns, moreBtn, press };
+}
+
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
 }
 
 afterEach(() => {
@@ -133,7 +141,7 @@ describe("panel states and ARIA", () => {
       [shown, `${shown} (1 shown)`],
       [`${shown} (2)`, `${shown} (2) (1 shown)`],
     ]);
-    rowBtns()[1]?.click();
+    userClick(rowBtns()[1]);
     expect(calls.jump.map((r) => r.path)).toEqual([mk("CB")]);
     panel.render(U("usages", 1, 0, rows(1)));
     expect(root.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("a.py");
@@ -188,11 +196,23 @@ describe("keyboard", () => {
     expect([press("Enter").defaultPrevented, calls.jump]).toEqual([true, [rs[1]]]);
   });
 
+  it("a script-made click or Enter on a row never calls onJump (isTrusted false), but a trusted one does", () => {
+    const { rowBtns, calls, panel } = setup();
+    panel.render(U("usages", 3, 0, rows(3)));
+    const rs = rowBtns();
+    rs[0]?.click();
+    rs[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    rs[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    expect(calls.jump).toEqual([]);
+    userClick(rs[0]);
+    expect(calls.jump).toHaveLength(1);
+  });
+
   it("click on a row jumps and makes it the roving stop; click elsewhere does nothing", () => {
     const { panel, calls, rowBtns, region, root } = setup();
     const rs = rows(3);
     panel.render(U("usages", 3, 0, rs));
-    rowBtns()[2]?.click();
+    userClick(rowBtns()[2]);
     expect([calls.jump, rowBtns().map((x) => x.tabIndex), root.activeElement]).toEqual([
       [rs[2]],
       [-1, -1, 0],

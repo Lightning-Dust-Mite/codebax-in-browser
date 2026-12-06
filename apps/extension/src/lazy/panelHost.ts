@@ -14,7 +14,7 @@
 // native click). Escape acts anywhere inside the panel.
 //   ArrowDown / ArrowUp  move the roving tabindex over ALL rows in display order and WRAP (last -> first, first -> last).
 //   Home / End           first / last row.
-//   Enter                on a row: `onJump(row)`. A held key (`repeat`) is consumed but jumps nothing.
+//   Enter                on a row: `onJump(row, event)`. A held key (`repeat`) is consumed but jumps nothing.
 //   Escape               focus returns to `restoreFocus` when it is still connected, THEN `onClose()` runs. A held Escape (`repeat`)
 //                        is consumed and does nothing, so the close callback runs once per press.
 // Every key the panel handles gets preventDefault AND stopPropagation, so the page's own single-key shortcuts never see it.
@@ -35,7 +35,7 @@ import { type Carry, type UsageRow, type UsagesResult, type View, type ViewConte
 export type PanelOptions = {
   ariaLabel?: string;
   context?: Omit<ViewContext, "carry">;
-  onJump: (row: UsageRow) => void;
+  onJump: (row: UsageRow, event: Event) => void;
   onClose: () => void;
   onMore: (page: number) => void;
   restoreFocus?: HTMLElement | null;
@@ -174,7 +174,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     } else if (k === "Enter") {
       handled();
       const row = rowData[at];
-      if (row && !ev.repeat) safely(() => opts.onJump(copy(row)));
+      if (row && !ev.repeat && ev.isTrusted === true) safely(() => opts.onJump(copy(row), ev));
     }
   };
   const onClick = (e: Event) => {
@@ -184,7 +184,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       const i = Number(b.dataset.row);
       const row = rowData[i];
       setRoving(i);
-      if (row) safely(() => opts.onJump(copy(row)));
+      if (row && e.isTrusted === true) safely(() => opts.onJump(copy(row), e)); // a script-made click never jumps
     } else if (b.dataset.more !== undefined) {
       region.focus();
       safely(() => opts.onMore(Number(b.dataset.more)));

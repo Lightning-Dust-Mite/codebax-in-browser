@@ -341,9 +341,12 @@ export const definitionModifier = (platform) => (/^Mac/i.test(String(platform)) 
  * the same repository at exactly the displayed commit with a clean path (no empty, dot or dot-dot segment, no encoded dot or separator,
  * no query). Any other github.com document request after the click is WRONG: wrong-commit or wrong-repository navigation is
  * release-blocking and fails the phase.
+ * `only`, when given, is the exact list of URLs the click may navigate to (for example the one expected declaration URL, or `[]` for a
+ * control that must not navigate at all): a clean permalink at the displayed commit that is not in the list is WRONG too.
  * @param {{url: string, kind: string, resourceType?: string, t: number}[]} handled
+ * @param {readonly string[] | null} [only]
  */
-export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT) {
+export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT, only = null) {
   const prefix = `https://github.com/${owner}/${repo}/blob/${sha}/`;
   const docs = handled.filter((h) => h.t >= sinceT && h.kind === "not-in-fixture" && h.resourceType === "Document");
   const clean = (url) => {
@@ -357,8 +360,8 @@ export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT) {
     );
   };
   return {
-    exact: docs.map((d) => d.url).filter(clean),
-    wrong: docs.map((d) => d.url).filter((u) => !clean(u)),
+    exact: docs.map((d) => d.url).filter((u) => clean(u) && (only === null || only.includes(u))),
+    wrong: docs.map((d) => d.url).filter((u) => !clean(u) || (only !== null && !only.includes(u))),
   };
 }
 
