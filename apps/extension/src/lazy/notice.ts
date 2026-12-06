@@ -1,7 +1,8 @@
 // Click-path notice (CIB-27, ux-spec 3): one short line of text that says why a Go to Definition click did nothing. Text only
 // (textContent, never markup), `position: fixed` so it shifts no layout, no focus, no selection change, no timer and no observer: it
 // stays until the next notice, the next click, a route change or a dismissal by the user's own trusted click on its button.
-// The "index this version" offer is NOT shown: indexing is not wired in this slice, so a button for it would do nothing.
+// An `unindexed` notice also shows its offer button; a trusted click runs the offer (the controller re-checks user activation) and the
+// notice goes away. The notice itself never indexes anything.
 
 import type { Handle, Notice } from "./definitionController";
 
@@ -27,7 +28,25 @@ export function showNotice(parent: Element, notice: Notice): Handle {
   button.type = "button";
   button.textContent = NOTICE_DISMISS;
   button.addEventListener("click", dismiss);
-  box.append(text, button);
+  box.append(text);
+  if (notice.kind === "unindexed") {
+    const offer = notice.offer;
+    const offerButton = doc.createElement("button");
+    offerButton.type = "button";
+    offerButton.textContent = offer.label;
+    offerButton.addEventListener("click", (event) => {
+      if (event.isTrusted !== true || destroyed) return;
+      try {
+        offer.run();
+      } catch {
+        // a failing offer is the host's concern; the notice still goes away
+      } finally {
+        destroy();
+      }
+    });
+    box.append(offerButton);
+  }
+  box.append(button);
   root.append(style, box);
   parent.appendChild(host);
   let destroyed = false;

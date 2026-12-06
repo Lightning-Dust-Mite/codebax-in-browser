@@ -370,6 +370,40 @@ describe("commit", () => {
   });
 });
 
+describe("mint via a usages row", () => {
+  const plain = (over: Partial<GestureEvent> = {}): GestureEvent => click({ ctrlKey: false, ...over });
+
+  it("a plain trusted activation mints only with via row, and the result commits to the same-commit permalink", () => {
+    const w = world();
+    expect(mint(input({ event: plain() }), mintDeps(w))).toBeNull(); // no via: only a definition click mints
+    const nav = mintNav(w, { event: plain(), via: "row" });
+    expect(nav.url).toBe(URL_B);
+    expect(commit(nav, commitDeps(w))).toBe(true);
+    expect(w.calls).toEqual([URL_B]);
+  });
+
+  it("via row still refuses an untrusted, handled, modified or secondary activation", () => {
+    const w = world();
+    for (const over of [
+      { isTrusted: false },
+      { defaultPrevented: true },
+      { ctrlKey: true },
+      { altKey: true },
+      { button: 2 },
+    ])
+      expect(mint(input({ event: plain(over), via: "row" }), mintDeps(w))).toBeNull();
+  });
+
+  it("via row keeps every identity check: another binding or a hint-less page mints nothing", () => {
+    const w = world();
+    expect(
+      mint(input({ event: plain(), via: "row", binding: { sha: SHA2, path: "src/a.py" } }), mintDeps(w)),
+    ).toBeNull();
+    w.hint = null;
+    expect(mint(input({ event: plain(), via: "row" }), mintDeps(w))).toBeNull();
+  });
+});
+
 describe("commit refuses a URL the load would resolve elsewhere", () => {
   it("a literal percent in the target path becomes %25 in the URL and is refused at commit (sink not called)", () => {
     const w = world();
@@ -423,7 +457,7 @@ describe("source containment", () => {
     expect(lintChunk(src).filter((e) => e.includes("extension APIs") || e.includes("navigate"))).toEqual([]);
   });
 
-  it("is imported by no other non-test lazy file than the chunk wiring (boot.ts)", () => {
+  it("is imported by no other non-test lazy file than the chunk wiring (boot.ts, usagesWiring.ts)", () => {
     const importers = fs
       .readdirSync(LAZY)
       .filter(
@@ -432,7 +466,8 @@ describe("source containment", () => {
           !f.endsWith(".test.ts") &&
           f !== "navigate.ts" &&
           f !== "definitionController.ts" &&
-          f !== "boot.ts",
+          f !== "boot.ts" &&
+          f !== "usagesWiring.ts",
       )
       .filter((f) => /from\s+["']\.\/navigate["']/.test(fs.readFileSync(path.join(LAZY, f), "utf8")));
     expect(importers).toEqual([]);

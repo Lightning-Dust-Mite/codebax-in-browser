@@ -3,6 +3,8 @@
 // one shard request for the current route is started here. A soft navigation drops the shard at once and arms a fresh intent
 // trigger for the new route; clicks are answered from the in-memory shard and send nothing.
 //
+// Find Usages (Alt-click) is composed in usagesWiring.ts and advancedController.ts, in this same chunk (no second file, no global handle).
+//
 // Go to Definition (Cmd-click on macOS, Ctrl-click elsewhere) is composed here from parts that each own one check:
 //   click in the code lines (this file) -> trusted-gesture and no-default check (definitionController.ts) -> token lookup (chunk.ts)
 //   -> reply identity vs. the page NOW (definitionController.ts, navigate.ts) -> mint a one-use capability -> commit -> sink.ts.
@@ -26,6 +28,7 @@ import { scrollToLine } from "./scroll";
 import { assignSink } from "./sink";
 import { createStaleChip } from "./staleChip";
 import { type RuntimePort, requestShard } from "./transport";
+import { inLink, type UsagesWiring, wireUsages } from "./usagesWiring";
 
 const browserResolver: CaretResolver = {
   caretAt(x, y) {
@@ -49,7 +52,12 @@ function readRoute(): RouteView | null {
 
 const userActive = (): boolean => navigator.userActivation?.isActive === true;
 
-function newController(chunk: Chunk): DefinitionController {
+/** The stale chip's Refresh: needs the chip's trusted click (staleChip.ts) and, here, a live user activation: a script cannot reload the page. */
+function refreshPage(): void {
+  if (userActive()) reloadPage();
+}
+
+function newController(chunk: Chunk, usages: UsagesWiring): DefinitionController {
   return createDefinitionController({
     lookupAt: (x, y) => chunk.lookupAt(x, y),
     readHint: () => readPageHint(document, location.href),
@@ -61,27 +69,19 @@ function newController(chunk: Chunk): DefinitionController {
     scrollToLine: (line) => {
       scrollToLine(document, line);
     },
-    // Refresh needs the chip's trusted click (staleChip.ts) and, here, a live user activation: a script cannot reload the page.
-    refresh: () => {
-      if (userActive()) reloadPage();
-    },
+    refresh: refreshPage,
     showStale: (onRefresh) => createStaleChip({ parent: document.body, onRefresh }),
     notify: (notice) => showNotice(document.body, notice),
-    // The jump stack and the index offer belong to the usages slice: nothing is kept or offered here.
-    session: { pushJump: () => undefined },
-    onAdvanced: () => undefined,
+    // A same-file jump leaves a position on the stack the Back chip pops (usagesWiring.ts).
+    session: { pushJump: (position) => usages.pushJump(position) },
+    // The notice's "Index this version" button (trusted click, live activation: definitionController.ts) mounts the indexing view.
+    onAdvanced: () => usages.offerIndex(),
     isActive: userActive,
   });
 }
 
 /** Marks this world's document once the chunk booted, so a second evaluation of the file installs nothing more. */
 export const BOOTED = Symbol.for("cib.lazy.booted");
-
-/** True when the click landed on or inside a link: a Ctrl/Cmd-click there is the page's own (open in a new tab) and is never ours. */
-function inLink(target: unknown): boolean {
-  const closest = (target as { closest?: unknown } | null)?.closest;
-  return typeof closest === "function" && (closest as (s: string) => unknown).call(target, "a") !== null;
-}
 
 export function bootChunk(): Chunk {
   const again = (document as unknown as Record<symbol, Chunk | undefined>)[BOOTED];
@@ -92,6 +92,19 @@ export function bootChunk(): Chunk {
   );
   const chunk = createChunk({ root: document, resolver: browserResolver, client, getHref: () => location.href });
   (document as unknown as Record<symbol, Chunk>)[BOOTED] = chunk;
+  // Find Usages (Alt-click): the core handle and the advanced controller, built as closures. The controller mounts nothing and arms no
+  // timer until the first trusted Alt-click in the code lines.
+  const usages = wireUsages({
+    send: (m) => runtimePort.sendMessage(m),
+    chunk,
+    readHint: () => readPageHint(document, location.href),
+    readRoute,
+    userActive,
+    refresh: refreshPage,
+    getHref: () => location.href,
+    coarse: () =>
+      (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || navigator.maxTouchPoints > 0,
+  });
   let controller: DefinitionController | null = null;
   let trigger: IntentTrigger | null = null;
   let first = true;
@@ -113,7 +126,8 @@ export function bootChunk(): Chunk {
       trigger?.setRoute(null);
       trigger = null;
       controller?.destroy(); // a route change drops a pending lookup, the chip and any notice
-      controller = route === null ? null : newController(chunk);
+      usages.onRoute(route === null ? "" : route.refAndPath); // closes the panel and job, clears the jump stack and the Back chip
+      controller = route === null ? null : newController(chunk, usages);
       if (first) {
         first = false;
         if (route !== null) client.prime(location.href);

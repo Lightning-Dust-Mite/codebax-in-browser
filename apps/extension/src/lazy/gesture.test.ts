@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, type GestureEvent, isPlainActivation } from "./gesture";
 
 const ev = (over: Partial<GestureEvent> = {}): GestureEvent => ({
   isTrusted: true,
@@ -109,5 +109,29 @@ describe("classifyGesture: malformed fields in every branch", () => {
   });
   it("a null, undefined or non-object event returns null instead of throwing", () => {
     for (const e of [null, undefined, 5, "x"] as never[]) expect(classifyGesture(e, true)).toBeNull();
+  });
+});
+
+describe("isPlainActivation", () => {
+  it("accepts only a trusted, unhandled, primary, unmodified activation", () => {
+    expect(isPlainActivation(ev())).toBe(true);
+    for (const over of [
+      { isTrusted: false },
+      { isTrusted: 1 as never },
+      { defaultPrevented: true },
+      { button: 1 },
+      { metaKey: true },
+      { ctrlKey: true },
+      { altKey: true },
+      { shiftKey: true },
+      { altKey: undefined as never },
+    ])
+      expect(isPlainActivation(ev(over))).toBe(false);
+    expect(isPlainActivation(null as never)).toBe(false);
+  });
+
+  it("is never a definition or usages gesture", () => {
+    expect(classifyGesture(ev(), true)).toBeNull();
+    expect(classifyGesture(ev(), false)).toBeNull();
   });
 });

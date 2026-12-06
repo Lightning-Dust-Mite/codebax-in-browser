@@ -43,18 +43,38 @@ describe("click-path notice", () => {
     expect(document.body.children).toHaveLength(0);
   });
 
-  it("the unindexed offer is not rendered: no second button, only the text", () => {
+  it("the unindexed offer is a second button: only a trusted click runs it, once, and the notice goes away", () => {
     const run = vi.fn();
-    const handle = showNotice(document.body, {
+    showNotice(document.body, {
       kind: "unindexed",
       text: "This version is not indexed yet.",
       offer: { label: "Index this version", run },
     });
     const host = document.body.lastElementChild as Element;
-    expect(host.shadowRoot?.querySelectorAll("button")).toHaveLength(1);
-    expect(host.shadowRoot?.textContent).not.toContain("Index this version");
+    const buttons = [...(host.shadowRoot?.querySelectorAll("button") ?? [])];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Index this version", NOTICE_DISMISS]);
     expect(run).not.toHaveBeenCalled();
-    handle.destroy();
+    (buttons[0] as HTMLButtonElement).click(); // a script's click
+    expect(run).not.toHaveBeenCalled();
+    userClick(buttons[0] as Element);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(document.body.children).toHaveLength(0);
+  });
+
+  it("a throwing offer still removes the notice and never leaks the error", () => {
+    showNotice(document.body, {
+      kind: "unindexed",
+      text: "x",
+      offer: {
+        label: "o",
+        run: () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    const host = document.body.lastElementChild as Element;
+    expect(() => userClick(host.shadowRoot?.querySelector("button") as Element)).not.toThrow();
+    expect(document.body.children).toHaveLength(0);
   });
 
   it("installs no timer and no observer, and takes no focus", () => {

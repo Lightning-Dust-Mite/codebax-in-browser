@@ -277,18 +277,10 @@ export const unhandledGithubRequests = (network, handledIds) =>
   });
 
 /**
- * The steps of the phase as the evidence reports them. Steps that need the controllers the merged main does not wire yet
- * (entrypoints/lazy.ts discards bootChunk()'s result; the shard request is contained in src/lazy/boot.ts) are NOT_VERIFIED with the
- * reason; a later PR flips a status here and adds its assertion in ghPhase.mjs without restructuring the phase.
+ * The steps of the phase that stay NOT_VERIFIED with their reason (the click, usages and dormancy steps are observed in ghPhase.mjs
+ * since CIB-27; they need the wired chunk, which only builds once the lazy-chunk gate allows its three calls).
  */
 export const DEFERRED_STEPS = [
-  {
-    id: "click-navigates-to-exact-commit-url",
-    reason:
-      "entrypoints/lazy.ts discards the chunk result and boot.ts contains the shard request: a definition click cannot navigate yet",
-  },
-  { id: "alt-click-opens-usages", reason: "the controllers are merged but not wired into entrypoints/lazy.ts/boot.ts" },
-  { id: "advanced-chunk-not-loaded-until-needed", reason: "no advanced chunk exists in the build yet" },
   {
     id: "soft-navigation-rearms-intent",
     reason: "needs the Navigation API on a live GitHub page; the fixture is a single document",
@@ -337,3 +329,74 @@ export function judgeCsp(violations, failures, expected = EXPECTED_PAGE_CSP) {
     blockedRequests,
   };
 }
+
+/** Modifier bits of Input.dispatchMouseEvent. */
+export const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
+
+/** The definition-click modifier for the browser's platform string (Cmd on a Mac, Ctrl elsewhere), as the extension decides it. */
+export const definitionModifier = (platform) => (/^Mac/i.test(String(platform)) ? MOD.meta : MOD.ctrl);
+
+/**
+ * Judge the document navigations the harness answered after a definition click. A navigation is EXACT when it is a document request to
+ * the same repository at exactly the displayed commit with a clean path (no empty, dot or dot-dot segment, no encoded dot or separator,
+ * no query). Any other github.com document request after the click is WRONG: wrong-commit or wrong-repository navigation is
+ * release-blocking and fails the phase.
+ * `only`, when given, is the exact list of URLs the click may navigate to (for example the one expected declaration URL, or `[]` for a
+ * control that must not navigate at all): a clean permalink at the displayed commit that is not in the list is WRONG too.
+ * @param {{url: string, kind: string, resourceType?: string, t: number}[]} handled
+ * @param {readonly string[] | null} [only]
+ */
+export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT, only = null) {
+  const prefix = `https://github.com/${owner}/${repo}/blob/${sha}/`;
+  const docs = handled.filter((h) => h.t >= sinceT && h.kind === "not-in-fixture" && h.resourceType === "Document");
+  const clean = (url) => {
+    if (!url.startsWith(prefix)) return false;
+    const rest = url.slice(prefix.length);
+    return (
+      rest !== "" &&
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+      !/[?\\]|%(?:2e|2f|5c)|[\u0000-\u001f]/i.test(rest) &&
+      !rest.split("/").some((s) => s === "" || s === "." || s === "..")
+    );
+  };
+  return {
+    exact: docs.map((d) => d.url).filter((u) => clean(u) && (only === null || only.includes(u))),
+    wrong: docs.map((d) => d.url).filter((u) => !clean(u) || (only !== null && !only.includes(u))),
+  };
+}
+
+/** Page expression: which of this extension's page UIs exist (open shadow roots under body), read from the DOM only. */
+export const UI_STATE_EXPRESSION = `(() => {
+  const out = { usages: false, indexing: false, stale: false, back: false, hosts: 0 };
+  for (const c of document.body.children) {
+    const r = c.shadowRoot;
+    if (!r) continue;
+    out.hosts += 1;
+    if (r.querySelector('[aria-label="Code navigation: usages"]')) out.usages = true;
+    if (r.querySelector('[aria-label="Code indexing"]')) out.indexing = true;
+    const t = r.textContent || "";
+    if (t.includes("This page may be out of date")) out.stale = true;
+    if (t.includes("Back to line")) out.back = true;
+  }
+  return out;
+})()`;
+
+/** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
+export const tokenPointExpression = (line, col, len) => `(() => {
+  const el = document.querySelector('.react-code-lines .react-file-line[data-line-number="${line}"]');
+  if (!el) return null;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent || "";
+    if (${col} >= at && ${col} + ${len} <= at + text.length) {
+      const range = document.createRange();
+      range.setStart(n, ${col} - at);
+      range.setEnd(n, ${col} + ${len} - at);
+      const r = range.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }
+    at += text.length;
+  }
+  return null;
+})()`;
