@@ -6,6 +6,7 @@
       "tools/bench/**",
       "tools/chrome-e2e/**",
       "tools/fixture-preview/**",
+      "tools/live-canary/**",
       "tools/panel-driver/**",
       "tools/pyright-browser/**",
       "tools/quality-gates/**",
