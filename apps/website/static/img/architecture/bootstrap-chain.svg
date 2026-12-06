@@ -15,7 +15,7 @@
   <text x="52" y="160" font-size="12" fill="#111827">until a trusted intent</text>
   <rect x="262" y="82" width="190" height="90" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
   <text x="274" y="104" font-size="13" font-weight="700" fill="#111827">3. lazy.js (one chunk)</text>
-  <text x="274" y="124" font-size="12" fill="#111827">17311 B gzip in run 47598502976</text>
+  <text x="274" y="124" font-size="12" fill="#111827">17394 B gzip in run 47647126048</text>
   <text x="274" y="142" font-size="12" fill="#111827">click, lookup, guards, panel;</text>
   <text x="274" y="160" font-size="12" fill="#111827">one message per route</text>
   <path d="M232 127H258" stroke="#1f2937" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
