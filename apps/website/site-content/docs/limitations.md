@@ -41,6 +41,8 @@ The run named below is [CI run 47647126048](https://github.com/Lightning-Dust-Mi
 the [developer-preview build guide](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DEV-BUILD.md)
 and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md).
 
+The checks in the table were read from that run. The build you download now comes from a newer run (47661533620, see the Build details on the Quick Start page). That run passed, but this table has not been re-checked item by item against it.
+
 *On a phone, scroll the table sideways.*
 
 | Feature or claim | Status | Evidence |

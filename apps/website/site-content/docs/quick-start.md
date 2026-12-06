@@ -45,22 +45,25 @@ This block is the one place that names the exact build. If the build is replaced
 | Item | Value |
 |---|---|
 | Repository | `Lightning-Dust-Mite/codebax-in-browser` |
-| Code version | `main` at commit `063af8a` (the extension code is identical to the checked build below) |
-| Hosted CI run | `47647126048` |
+| Code version | Built from head `f0228dc` of pull request #270 (the preview website branch), which contains `main` at `5ff3d2b`. The extension code tree (`e99fcdb`) is identical to `main` at `5ff3d2b`. This is a pull request run: `chrome-e2e` does not run on `main` itself, so no build of `main` exists |
+| Hosted CI run | `47661533620` (PASS, verdict PASS in its `report.json`) |
 | Zip file | `codebax-extension-chrome-mv3.zip` |
 | Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
-| Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
+| Zip size | 1,413,080 bytes |
+| Extension name and version in `manifest.json` | Codebax in Browser, 0.0.0 (Manifest V3) |
+| Permissions in `manifest.json` | `offscreen`; host permission `https://codeload.github.com/*` |
+| Artifact expires | 2026-12-13 14:36 UTC (GitHub keeps these for 7 days) |
 
 The artifact name:
 
 ```text
-chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24
+chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb
 ```
 
 The zip's SHA-256 checksum (a fingerprint of the file):
 
 ```text
-cad657d87d34414b6ef3a03b3c0a9a5a91c0a45065137e115a73ca8d8059f340
+45f12db731ec1385f890ad79827f7ec85716f90bc193a73210871158585c9d96
 ```
 
 If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
@@ -74,9 +77,9 @@ This download expires on 2026-12-13. After that, open a [feedback](./feedback.md
 
 ```bash
 mkdir codebax-preview && cd codebax-preview
-gh run download 47647126048 \
+gh run download 47661533620 \
   --repo Lightning-Dust-Mite/codebax-in-browser \
-  -n chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24 \
+  -n chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb \
   -D .
 ls
 ```
@@ -85,20 +88,20 @@ You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-
 `report.json` and `network-log.json`) are the test run's records. You can ignore them.
 
 **Option B, browser.** Open
-[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048), scroll to **Artifacts** and
-download `chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24`. The browser gives you **one zip that contains the files**,
+[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47661533620), scroll to **Artifacts** and
+download `chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb`. The browser gives you **one zip that contains the files**,
 including the extension zip. Unzip the outer zip into a new empty folder first. The extension zip,
 `codebax-extension-chrome-mv3.zip`, stays zipped until step 3.
 
 ```bash
 # macOS or Linux: replace the file name with the one you downloaded
-unzip -d codebax-preview chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip
+unzip -d codebax-preview chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb.zip
 cd codebax-preview
 ```
 
 ```powershell
 # Windows (NOT_VERIFIED)
-Expand-Archive chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip -DestinationPath codebax-preview
+Expand-Archive chrome-e2e-f0228dc42d04f8519fe39671a9c818ff3b7e30eb.zip -DestinationPath codebax-preview
 cd codebax-preview
 ```
 
