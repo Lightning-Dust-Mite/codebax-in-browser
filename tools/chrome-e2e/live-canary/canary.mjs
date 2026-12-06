@@ -106,7 +106,8 @@ export function validateCanaryUrl(input) {
   }
   if (u.protocol !== "https:" || u.hostname !== "github.com" || u.port !== "" || u.username !== "" || u.password !== "")
     return null;
-  if (u.search !== "" || u.hash !== "") return null;
+  // A bare "?" or "#" leaves u.search/u.hash empty after parsing, so the raw text is checked too.
+  if (u.search !== "" || u.hash !== "" || /[?#]/.test(raw)) return null;
   const parts = u.pathname.split("/");
   if (
     parts.length < 6 ||
