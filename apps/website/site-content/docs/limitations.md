@@ -38,6 +38,8 @@ The run named below is [CI run 47647126048](https://github.com/Lightning-Dust-Mi
 the [developer-preview build guide](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DEV-BUILD.md)
 and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md).
 
+*On a phone, scroll the table sideways.*
+
 | Feature or claim | Status | Evidence |
 |---|---|---|
 | Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows) in run 47647126048 |

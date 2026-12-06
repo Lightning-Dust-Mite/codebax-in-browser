@@ -8,7 +8,7 @@ This page takes you from nothing to your first Go to Definition click. Allow abo
 
 :::warning Developer Preview, controlled testing only
 This build is not released and is not in any store. The licence audit needed before wider distribution has not been run, so
-please do not pass the file on. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
+please do not pass the build file on. This documentation site is public and anyone may read it; only the preview **build** is for controlled testing. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
 fake GitHub page that automated tests use), not on the live github.com site, your own Chrome or a Mac. Read
 [Known limitations](./limitations.md) before you start.
 :::
@@ -58,10 +58,12 @@ The zip's SHA-256 checksum (a fingerprint of the file):
 cad657d87d34414b6ef3a03b3c0a9a5a91c0a45065137e115a73ca8d8059f340
 ```
 
-If the artifact has expired, ask the project team for a newer one through [feedback](./feedback.md). Do not use any other file
+If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
 unless its checksum matches a value the team gave you.
 
 ## Step 1. Download the build
+
+This download expires on 2026-12-13. After that, open a [feedback](./feedback.md) issue titled "New preview build please".
 
 **Option A, command line.** These lines create a new empty folder and download into it. `gh` unpacks the download for you.
 
@@ -107,7 +109,7 @@ shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256
 sha256sum -c codebax-extension-chrome-mv3.zip.sha256
 ```
 
-You should see `codebax-extension-chrome-mv3.zip: OK`. That only compares the file with the `.sha256` file that came with it, so also run `shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with the checksum on this page. On Windows (NOT_VERIFIED), run
+You should see `codebax-extension-chrome-mv3.zip: OK`. If `shasum` prints "no properly formatted checksum lines", do not worry: run the second command below and compare the printed hash with the checksum above by eye. That only compares the file with the `.sha256` file that came with it, so also run `shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with the checksum on this page. On Windows (NOT_VERIFIED), run
 `Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell, or `certutil -hashfile
 codebax-extension-chrome-mv3.zip SHA256`, and compare the result with the checksum above by eye.
 
@@ -203,15 +205,15 @@ Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or vari
 Hold **Alt** (**Option** on a Mac) and click a name that is used in several places, such as `HTTPError`. A panel opens and lists
 where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
+On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
+window manager.
+
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
 [Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, on a fixture only.
 
 ![A plain page showing three usages grouped under src/main.ts, two rows, and src/util.ts, one row, under the heading Usages in this snapshot.](/img/preview/usages-panel-desktop.png)
 
 *Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain here because the fixture page is plain; real GitHub pages look different.
-
-On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
-window manager.
 
 ## What to do next
 

@@ -20,6 +20,8 @@ In the words of the [status table](../limitations.md): "checked on a fixture" me
 
 ## The features
 
+*On a phone, scroll the table sideways.*
+
 | Feature | Page | Status |
 |---|---|---|
 | Ctrl/Cmd-click Go to Definition | [Go to Definition](./go-to-definition.md) | Available, checked on a fixture |
