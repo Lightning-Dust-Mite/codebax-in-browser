@@ -249,4 +249,65 @@ describe("live github.com markup (CIB-27: hydrated rows carry no data-line-numbe
     expect(scrollToLine(d, 5)).toBe(false);
     expect(scrollToLine(d, 0)).toBe(false);
   });
+
+  it("M2: a second .react-code-lines region (another file's snippet) makes the page ambiguous: nothing resolves, nothing scrolls", () => {
+    const d = loadFixture("blob-live-hydrated.html");
+    const other = d.createElement("div");
+    other.className = "react-code-lines";
+    other.innerHTML = '<div id="LC2" class="react-code-text react-file-line html-div">other file line</div>';
+    d.body.appendChild(other);
+    const row = d.querySelector("#LC4") as Element;
+    expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "no-code-view",
+    });
+    expect(hitTestCaret(d, { node: textNodeWith(other, "other"), offset: 1 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "no-code-view",
+    });
+    expect(scrollToLine(d, 2)).toBe(false);
+    expect(scrollToLine(d, 4)).toBe(false);
+  });
+  it("M1: a row holding hidden or aria-hidden content is refused as a text mismatch", () => {
+    for (const attr of ["hidden", 'aria-hidden="true"']) {
+      const d = loadFixture("blob-live-hydrated.html");
+      const row = d.querySelector("#LC4") as Element;
+      row.insertAdjacentHTML("beforeend", `<span ${attr}>decoy</span>`);
+      expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+        kind: "unsupported-dom",
+        reason: "text-mismatch",
+      });
+    }
+  });
+  it("L2: ids that are not exactly LC<digits> never resolve (whitespace, 10 digits, huge, case)", () => {
+    for (const id of ["LC4 ", " LC4", "LC4\n", "LC1234567890", "LC999999999999", "Lc4", "LC-4", "LC4x"]) {
+      const d = loadFixture("blob-live-hydrated.html");
+      const row = d.querySelector("#LC4") as Element;
+      row.setAttribute("id", id);
+      expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toEqual({
+        kind: "unsupported-dom",
+        reason: "bad-line-number",
+      });
+    }
+    const d = loadFixture("blob-live-hydrated.html");
+    const row = d.querySelector("#LC4") as Element;
+    row.setAttribute("id", "LC999999999"); // nine digits is the largest accepted shape
+    expect(hitTestCaret(d, { node: textNodeWith(row, "supportsRequestStreams"), offset: 3 })).toMatchObject({
+      kind: "token",
+      line: 999999999,
+    });
+  });
+  it("L2: scrollToLine refuses duplicate rows for one number, a mismatched row and a row nested in another row", () => {
+    const dup = loadFixture("blob-live-hydrated.html");
+    const clone = (dup.querySelector("#LC3") as Element).cloneNode(true) as Element;
+    (dup.querySelector(".react-code-lines") as Element).appendChild(clone);
+    expect(scrollToLine(dup, 3)).toBe(false);
+    const mismatch = loadFixture("blob-live-hydrated.html");
+    (mismatch.querySelector("#LC3") as Element).setAttribute("data-line-number", "4");
+    expect(scrollToLine(mismatch, 3)).toBe(false);
+    expect(scrollToLine(mismatch, 4)).toBe(true); // LC4 itself is still the only well-formed row for 4
+    const nested = loadFixture("blob-live-hydrated.html");
+    (nested.querySelector("#LC1") as Element).appendChild(nested.querySelector("#LC2") as Element);
+    expect(scrollToLine(nested, 2)).toBe(false);
+  });
 });
