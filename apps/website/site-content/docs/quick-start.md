@@ -142,18 +142,15 @@ Hold **Ctrl** (or **Cmd** on a Mac) and click the name of a function or variable
   line selected. Use the browser's Back button to return.
 - If you see **No definition found.**, the name may come from a library or the standard library. Those are not supported yet.
 
-## Step 7. Try Find Usages
+## Step 7. Try Find Usages (opens, but no list yet)
 
-Hold **Alt** (Option on a Mac) and click the name of a function. A panel lists the places where that name is used, grouped by
-file. Click a row to jump there, or press **Escape** to close the panel. If the list is long, use **Show more**.
+Hold **Alt** (Option on a Mac) and click the name of a function. A panel opens.
 
-:::caution Find Usages is NOT_VERIFIED on this build
-In the latest automated real-Chrome run, the check that the usages panel appears did not pass: the result was NOT_VERIFIED,
-not FAIL. An earlier run before a later change had it passing. Please tell us what you see. See
-[Known limitations](./limitations.md).
+:::caution Usages are not listed yet in this preview
+In this Developer Preview the panel opens but does **not** list usages. It says **Usages could not be determined for this
+symbol.** That is expected today. The part that records where names are used is not connected yet, and a change to connect it
+is in progress. Press **Escape** to close the panel. See [Find Usages](./user-guide/find-usages.md).
 :::
-
-*Screenshot pending: the Find Usages panel. Not verified.*
 
 ## What to do next
 

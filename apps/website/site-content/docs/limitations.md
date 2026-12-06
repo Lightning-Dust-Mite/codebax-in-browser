@@ -9,6 +9,7 @@ it says so.
 
 ## Where the project stands
 
+- **Find Usages does not list usages yet.** The Alt-click panel opens and says **Usages could not be determined for this symbol.** The part that records usages is not connected to the indexer yet (status NOT_AVAILABLE for usage rows; evidence: hosted runs 47604551558 and 47604884168; panel-opening check in draft PR #258). A change is in progress.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
 - **Not ready for release.** The project's `READY_FOR_RELEASE` flag is false. No release claim is made.
@@ -39,12 +40,13 @@ and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
+| Usage rows, Show more, jump from a row | NOT_AVAILABLE | The panel says "Usages could not be determined for this symbol." Runs 47604551558 and 47604884168. |
 | Ctrl/Cmd-click Go to Definition opens the exact commit (fixture) | PASS | Check `click-navigates-to-exact-commit-url` in run 47601998438 |
 | A page that names a different commit is refused and shows the out-of-date chip | PASS | Check `wrong-sha-hint-refuses-with-the-stale-chip`, same run |
 | A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
 | Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
 | The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
-| Alt-click Find Usages panel opens | NOT_VERIFIED | `alt-click-opens-usages` was PASS in an earlier run before a later change ([run 47598502976](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47598502976)) and NOT_VERIFIED in the latest runs. Not shown as a failure. |
+| Alt-click opens the Find Usages panel | PASS | Pierced-DOM check in draft PR #258 (fixture). Earlier hosted runs could not see inside the panel, so they reported NOT_VERIFIED. |
 | "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
 | Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |

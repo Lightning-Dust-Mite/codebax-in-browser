@@ -10,7 +10,7 @@ Refresh button work in a real browser.
 
 ## Back to line N
 
-**What it does.** After a jump inside the same file, the page scrolls to the definition and shows a small note at the bottom
+**What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note at the bottom
 left: **Back to line N** with a **Back** button. N is the line you jumped from.
 
 **How to use it.** Click **Back**. The page scrolls to line N. Up to 20 jumps are remembered; each click goes back one jump.

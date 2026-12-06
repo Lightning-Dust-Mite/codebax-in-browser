@@ -91,12 +91,17 @@ If all of these are right, nothing happening may be a real bug on the live site,
   background part was not running.
 - **Do.** Reload the page and try again. If it persists, [report it](./feedback.md).
 
-### Find Usages shows nothing, or the panel never opens
+### Find Usages says "Usages could not be determined for this symbol."
 
-- **Cause.** In the latest automated run the panel check did not pass (NOT_VERIFIED). It may also be that the version is
-  not indexed or you used the wrong key.
-- **Do.** Check that the version is indexed, hold Alt (Option on Mac) and click a name. If no panel appears, please
-  [tell us](./feedback.md) with your Chrome version and operating system.
+- **Cause.** Expected in this preview. The panel opens, but the part that records where names are used is not connected to the
+  indexer yet, so no usages can be listed.
+- **Do.** Nothing. This is not caused by your setup. See [Find Usages](./user-guide/find-usages.md).
+
+### Find Usages does not open a panel at all
+
+- **Cause.** The version may not be indexed (then you get the indexing view), or you used the wrong key.
+- **Do.** Hold Alt (Option on Mac) and click a name in the code lines of an indexed version. If still no panel or indexing view
+  appears, please [tell us](./feedback.md) with your Chrome version and operating system.
 
 ### The page looks slow or my computer is busy
 
