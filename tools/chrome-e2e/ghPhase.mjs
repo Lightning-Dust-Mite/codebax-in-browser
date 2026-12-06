@@ -16,7 +16,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { runPhaseExtras } from "./extras.mjs";
 import { FILES, IDENTITY, locate } from "./fixture.mjs";
-import { runRowClick } from "./rowClick.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -41,6 +40,7 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { runRowClick } from "./rowClick.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";

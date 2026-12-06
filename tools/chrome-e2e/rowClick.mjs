@@ -24,21 +24,7 @@ export const rowUrl = ({ owner, repo, sha }, path) => `https://github.com/${owne
  *   identity, openPanel (an async function that Alt-clicks the fixture token and resolves when the panel left "loading", or null).
  */
 export async function runRowClick(c) {
-  const {
-    cdp,
-    pageSession,
-    sleep,
-    now,
-    waitFor,
-    assertion,
-    step,
-    evidence,
-    evalPage,
-    press,
-    uiState,
-    handled,
-    identity,
-  } = c;
+  const { cdp, pageSession, sleep, now, assertion, step, evidence, evalPage, press, uiState, handled, identity } = c;
   const send = (method, params) => cdp.send(method, params, pageSession, 20_000);
   const rows = async () => {
     const { root } = await send("DOM.getDocument", { depth: -1, pierce: true });
