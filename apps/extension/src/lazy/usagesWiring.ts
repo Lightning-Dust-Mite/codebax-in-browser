@@ -3,9 +3,9 @@
 // this handle: its one send is the core's, a row jump is `navigate` here (the core mints and commits), and its stale chip is the core's.
 //
 // navigate. A row jump needs a user event the CORE captured itself: a capture-phase listener keeps the last trusted plain click or
-// Enter (frozen field snapshot, one use) and refuses a jump unless that event is fresh (at most MAX_ACTIVATION_AGE_MS old), the page
+// Enter (frozen field snapshot plus the event object, one use) and refuses a jump unless the row names that very event and it is fresh (at most MAX_ACTIVATION_AGE_MS old), the page
 // reports live user activation, and navigate.ts mint (via "row") and commit accept it with every identity re-checked. The advanced half
-// can neither supply an event nor reach the sink. The panel's open shadow root is no obstacle: composed events reach the document.
+// can only name the event it received (it cannot make one the core did not capture) and never reaches the sink. The panel's open shadow root is no obstacle: composed events reach the document.
 //
 // Nothing here arms a timer of its own; the scheduler given to the advanced controller is the one place timers come from, and it holds
 // at most the two slots documented there, none while idle. The advanced code mounts nothing until the first trusted Alt-click.
@@ -69,7 +69,8 @@ const realScheduler: Scheduler = {
   clear: (token) => clearTimeout(token as ReturnType<typeof setTimeout>),
 };
 
-type Activation = { readonly event: GestureEvent; readonly at: number };
+/** `source` is the event object itself, kept only to be compared by identity with the one a row jump names; its fields are read from `event`. */
+type Activation = { readonly event: GestureEvent; readonly source: Event; readonly at: number };
 
 export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   let activation: Activation | null = null;
@@ -97,6 +98,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
         shiftKey: k.shiftKey,
         defaultPrevented: e.defaultPrevented,
       }),
+      source: e,
       at: performance.now(),
     };
   }
@@ -127,7 +129,10 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   function navigateRow(request: NavigateRequest): boolean {
     const act = activation;
     activation = null; // one use, whatever happens next
-    if (act === null || !d.userActive() || performance.now() - act.at > MAX_ACTIVATION_AGE_MS) return false;
+    // The jump must be the one the user's own event activated: the same event object the core captured, never a script's click or key
+    // event, and never an older trusted event of the user's.
+    if (act === null || request.event !== act.source) return false;
+    if (!d.userActive() || performance.now() - act.at > MAX_ACTIVATION_AGE_MS) return false;
     const view = { readHint: d.readHint, readRoute: d.readRoute };
     const minted = mint(
       { event: act.event, via: "row", binding: request.binding, target: request.target },

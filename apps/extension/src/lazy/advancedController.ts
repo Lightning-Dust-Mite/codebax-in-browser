@@ -408,7 +408,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     }
   }
 
-  function jump(row: UsageRow): void {
+  function jump(row: UsageRow, event: Event): void {
     const a = ask;
     if (destroyed || a === null) return;
     try {
@@ -416,7 +416,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
         h.showStale();
         return;
       }
-      h.navigate({ binding: { sha: a.sha, path: a.path }, target: { path: row.path, line: row.line } });
+      h.navigate({ binding: { sha: a.sha, path: a.path }, target: { path: row.path, line: row.line }, event });
     } catch {
       // a throwing core is not an answer; nothing else is done
     }

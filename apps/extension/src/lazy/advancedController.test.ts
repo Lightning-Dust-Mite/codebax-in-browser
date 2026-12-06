@@ -315,6 +315,7 @@ describe("advanced controller: Find Usages", () => {
     expect(t.handle.navigate).toHaveBeenCalledWith({
       binding: { sha: SHA, path: PATH },
       target: { path: "src/u.ts", line: 2 },
+      event: expect.any(Event), // the very event the panel received: the core compares it with the activation it captured
     });
     expect(t.sent).toHaveLength(sentBefore); // the jump sent nothing of its own
     expect(t.handle.showStale).not.toHaveBeenCalled();
