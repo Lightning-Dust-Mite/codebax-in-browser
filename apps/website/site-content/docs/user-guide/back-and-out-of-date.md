@@ -4,6 +4,10 @@ sidebar_position: 5
 description: The "Back to line N" chip and the "This page may be out of date" chip with Refresh.
 ---
 
+:::danger Live site status
+Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::
+
 **Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the
 out-of-date chip appear when a page named a different commit (that check passed). Nobody has yet seen the Back chip or the
 Refresh button work in a real browser.

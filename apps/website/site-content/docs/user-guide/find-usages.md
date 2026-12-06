@@ -4,6 +4,10 @@ sidebar_position: 3
 description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
+:::danger Live site status
+Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::
+
 :::note Status box (the one place to update when this changes)
 **Available, seen on a fixture.** In the automated Chrome run attached to your download, the panel listed 3 usage rows and a click
 on a row went once to the exact same commit. That run used a fixture (a fake GitHub page).

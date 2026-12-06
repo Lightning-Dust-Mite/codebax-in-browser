@@ -7,6 +7,11 @@ description: Symptoms, likely causes and fixes for Codebax in Browser.
 Each entry gives the **symptom**, the likely **cause** and what to **do**. Some causes are guesses because the preview has not
 been run on the live site. Where that is true, the entry says so.
 
+## Nothing happens when I click a name
+
+- **Cause.** With the current build this is **expected on the live github.com site**. GitHub's page markup no longer matches what the extension looks for, so it shows nothing. It worked only on our test page. This was found in a live run on 2026-12-06.
+- **Do.** Wait for the next build. Nothing you change in Chrome or on the page will fix it. If you would like to help, tell us through [feedback](./feedback.md) which page you tried.
+
 ## Installing
 
 ### The checksum does not say OK

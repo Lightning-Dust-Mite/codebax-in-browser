@@ -4,6 +4,10 @@ sidebar_position: 4
 description: How the extension builds its local lookup table for a repository version, and how to cancel it.
 ---
 
+:::danger Live site status
+Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::
+
 **Status: available, NOT_VERIFIED in a real browser.** The offer, its buttons and the progress text have unit tests. A real
 download and indexing run has not been seen in real Chrome.
 

@@ -4,6 +4,10 @@ sidebar_position: 6
 description: A Navigate button for touch screens that opens the same lookup as Alt-click in a bottom sheet.
 ---
 
+:::danger Live site status
+Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::
+
 **Status: available, NOT_VERIFIED.** It has unit tests only. It has not been tried in any real browser or on any device.
 **No mobile browser is a supported target for this preview.**
 

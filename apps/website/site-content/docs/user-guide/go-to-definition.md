@@ -4,6 +4,10 @@ sidebar_position: 2
 description: Ctrl-click or Cmd-click a name on a GitHub file page to jump to where it is defined.
 ---
 
+:::danger Live site status
+Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::
+
 **Status: available, checked on a fixture** (see [Known limitations](../limitations.md)).
 
 ## What it does

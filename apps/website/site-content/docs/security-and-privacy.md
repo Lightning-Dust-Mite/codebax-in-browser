@@ -44,7 +44,7 @@ While an indexing job that you started is running, the page asks the extension a
 GitHub can see these requests like any other visit, including your network address. The extension's own pages are blocked by
 the browser from contacting any other host. There is no idle polling and nothing is sent when you are not using it.
 
-What is **not** verified: a real round trip to GitHub under this policy. The automated checks used fake GitHub answers and
+In a first live run (logged-out pages, Chrome for Testing, 2026-12-06) the extension made only four `api.github.com` lookups after a click and nothing else. No download from `codeload.github.com` happened, because indexing could not start. What is **not** verified: a full indexing round trip to GitHub under this policy. The automated checks used fake GitHub answers and
 saw no request to any other host.
 
 ## Permissions it asks for, and why
