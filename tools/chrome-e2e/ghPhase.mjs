@@ -743,6 +743,8 @@ export async function runGithubPhase(ctx) {
         fixtureFile: FIXTURE_FILE,
         identity: IDENTITY,
         pageUrl: page.url,
+        otherPageUrl: pageB.url,
+        network,
         extensionId: ctx.extensionId,
       },
       new URL("./extras-late/", import.meta.url),
