@@ -95,6 +95,7 @@ verified on live github.com.
 | Release, IDE-grade navigation | no claim is made. `READY_FOR_RELEASE` is false | P4-2 |
 | External targets (stdlib, site-packages, typeshed, `node_modules`, `lib.d.ts`) | shown as external or unresolved; never mapped to an invented repository location. Navigating into external libraries is a future enhancement, not MVP 1.0 | FOUNDER-DECISIONS-2026-12-04.md third packet; ADR-0004 "Note 2026-12-06" |
 | Live github.com DOM and CSP, soft navigation, real network | NOT_VERIFIED | HOSTED-CHROME-E2E.md |
+| After you open another file without a page reload (GitHub file tree, or Back/Forward) | Codebax cannot confirm which commit the page shows. It does not navigate; it shows "This page may be out of date" with a Refresh button. Refresh, or open the file directly, to use Go to Definition and Find Usages there. Codebax never reloads the page by itself. Fixture evidence (history.pushState, unchanged embedded data); GitHub's own navigation NOT_VERIFIED in the harness | ADR-0013 A5; PR #273, #274 |
 | 30 MiB memory budget, Mac and device performance, mobile | NOT_VERIFIED; a hosted Linux runner is not evidence for them | HOSTED-CHROME-E2E.md, "Design limits" |
 | Licence compliance for external distribution | audit NOT_RUN; inventory and attribution work exist ([PY-ENGINE-LICENCE-INVENTORY.md](PY-ENGINE-LICENCE-INVENTORY.md), [DEPENDENCY-LICENSES.md](../DEPENDENCY-LICENSES.md)), described there as not legal clearance | DEPENDENCY-LICENSES.md; P4-2 |
 
