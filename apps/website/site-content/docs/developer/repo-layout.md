@@ -49,5 +49,5 @@ The repository is a pnpm monorepo (`pnpm-workspace.yaml` globs `apps/*`). Node 2
 | `docs/engineering` | Engineering notes: dev build, hosted e2e, quality gates, snapshot caps, licence inventory. |
 | `docs/discovery` | Discovery results and the founder decision records. |
 
-Source of this page: the directory tree of `main` at `8c194cb` and `.github/workflows`. The layout changes; check
+Source of this page: the directory tree of `main` at `063af8a` and `.github/workflows`. The layout changes; check
 the tree if a path is missing.

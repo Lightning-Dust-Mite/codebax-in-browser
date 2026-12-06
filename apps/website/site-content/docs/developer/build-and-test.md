@@ -4,7 +4,7 @@ sidebar_position: 3
 ---
 
 All commands run from the repository root. The scripts below exist in the root `package.json` and
-`apps/extension/package.json` at `main` `8c194cb`; the CI step list is in `.github/workflows/ci.yml`.
+`apps/extension/package.json` at `main` `063af8a`; the CI step list is in `.github/workflows/ci.yml`.
 
 ## Install
 
