@@ -69,8 +69,24 @@ const realScheduler: Scheduler = {
   clear: (token) => clearTimeout(token as ReturnType<typeof setTimeout>),
 };
 
+const PANEL_REGION = '[aria-label="Code navigation: usages"]';
+
+/** Did this event pass through the usages panel (an open shadow root that holds its region)? Read from the event's composed path. */
+function inPanel(e: Event): boolean {
+  try {
+    return e.composedPath().some((n) => n instanceof Element && n.shadowRoot?.querySelector(PANEL_REGION) != null);
+  } catch {
+    return false;
+  }
+}
+
 /** `source` is the event object itself, kept only to be compared by identity with the one a row jump names; its fields are read from `event`. */
-type Activation = { readonly event: GestureEvent; readonly source: Event; readonly at: number };
+type Activation = {
+  readonly event: GestureEvent;
+  readonly source: Event;
+  readonly inPanel: boolean;
+  readonly at: number;
+};
 
 export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   let activation: Activation | null = null;
@@ -99,6 +115,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
         defaultPrevented: e.defaultPrevented,
       }),
       source: e,
+      inPanel: inPanel(e),
       at: performance.now(),
     };
   }
@@ -129,9 +146,9 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
   function navigateRow(request: NavigateRequest): boolean {
     const act = activation;
     activation = null; // one use, whatever happens next
-    // The jump must be the one the user's own event activated: the same event object the core captured, never a script's click or key
-    // event, and never an older trusted event of the user's.
-    if (act === null || request.event !== act.source) return false;
+    // The jump must be the one the user's own event activated: the same TRUSTED event object the core captured, one that passed through the
+    // usages panel; never a script's click or key event, and never an older or outside trusted event of the user's.
+    if (act === null || request.event !== act.source || request.event.isTrusted !== true || !act.inPanel) return false;
     if (!d.userActive() || performance.now() - act.at > MAX_ACTIVATION_AGE_MS) return false;
     const view = { readHint: d.readHint, readRoute: d.readRoute };
     const minted = mint(

@@ -154,6 +154,13 @@ const indexButton = (label: string) =>
 const indexText = () => indexRoot()?.textContent ?? "";
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
 
+/** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
+function userClick(el: Element | null | undefined): void {
+  const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  el?.dispatchEvent(e);
+}
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -310,7 +317,7 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     const sentBefore = t.sent.length;
-    rowButtons()[1]?.click();
+    userClick(rowButtons()[1]);
     expect(t.handle.navigate).toHaveBeenCalledTimes(1);
     expect(t.handle.navigate).toHaveBeenCalledWith({
       binding: { sha: SHA, path: PATH },
@@ -326,7 +333,7 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     t.state.hint = { sha: OTHER, path: PATH };
-    rowButtons()[0]?.click();
+    userClick(rowButtons()[0]);
     expect(t.handle.navigate).not.toHaveBeenCalled();
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
   });

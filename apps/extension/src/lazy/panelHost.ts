@@ -174,7 +174,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     } else if (k === "Enter") {
       handled();
       const row = rowData[at];
-      if (row && !ev.repeat) safely(() => opts.onJump(copy(row), ev));
+      if (row && !ev.repeat && ev.isTrusted === true) safely(() => opts.onJump(copy(row), ev));
     }
   };
   const onClick = (e: Event) => {
@@ -184,7 +184,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
       const i = Number(b.dataset.row);
       const row = rowData[i];
       setRoving(i);
-      if (row) safely(() => opts.onJump(copy(row), e));
+      if (row && e.isTrusted === true) safely(() => opts.onJump(copy(row), e)); // a script-made click never jumps
     } else if (b.dataset.more !== undefined) {
       region.focus();
       safely(() => opts.onMore(Number(b.dataset.more)));
