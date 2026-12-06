@@ -1,6 +1,7 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "../live-canary/canary.test.mjs"; // the live canary's pure checks ride along (no workflow edit needed)
 import "./ghLib.test.mjs"; // chrome-e2e.yml runs this file only: the fixture-phase helper tests ride along
 import { ALLOWLIST_PROBES, BODY, isRejectedOutcome, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
 import {
