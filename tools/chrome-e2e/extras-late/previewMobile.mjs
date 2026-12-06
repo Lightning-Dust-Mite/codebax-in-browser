@@ -11,7 +11,16 @@ const toggleRect = `(() => {
 })()`;
 
 export async function run(env) {
-  const { cdp, pageSession, sleep, waitFor, evalPage, domPanel, shoot, shooter, step, pageUrl, line } = env;
+  const need = (id, reason) => {
+    // Must-happen: with rows in the fixture an unreached state is a FAILED assertion, never only a NOT_VERIFIED step.
+    env.assertion(`${id}-observed`, false, { reason });
+    env.step(id, "NOT_VERIFIED", reason);
+  };
+  const happened = (id, detail) => {
+    env.assertion(`${id}-observed`, true, { detail });
+    env.step(id, "PASS", detail);
+  };
+  const { cdp, pageSession, sleep, waitFor, evalPage, domPanel, shoot, shooter, pageUrl, line } = env;
   const tap = async (p) => {
     for (const type of ["touchStart", "touchEnd"])
       await cdp.send(
@@ -53,11 +62,11 @@ export async function run(env) {
       15_000,
     ).catch(() => null);
     if (at === null) {
-      step("preview-mobile-toggle", "NOT_VERIFIED", "no Navigate toggle appeared under emulated touch within 15 s");
+      need("preview-mobile-toggle", "no Navigate toggle appeared under emulated touch within 15 s");
       return;
     }
     await shoot("navigate-toggle", { viewports: ["mobile"], keep: true });
-    step("preview-mobile-toggle", "PASS", "the Navigate toggle is present under emulated touch and was captured");
+    happened("preview-mobile-toggle", "the Navigate toggle is present under emulated touch and was captured");
     await tap(at);
     await sleep(500);
     const token = await evalPage(`(() => {
@@ -70,7 +79,7 @@ export async function run(env) {
       return null;
     })()`);
     if (token === null) {
-      step("preview-mobile-sheet", "NOT_VERIFIED", "the token point could not be measured at the phone width");
+      need("preview-mobile-sheet", "the token point could not be measured at the phone width");
       return;
     }
     await tap(token);
@@ -80,13 +89,12 @@ export async function run(env) {
       10_000,
     ).catch(() => null);
     if (rows === null) {
-      step("preview-mobile-sheet", "NOT_VERIFIED", "a tap in Navigate mode did not open the usages sheet");
+      need("preview-mobile-sheet", "a tap in Navigate mode did not open the usages sheet");
       return;
     }
     await shoot("usages-sheet", { viewports: ["mobile"], keep: true });
-    step(
+    happened(
       "preview-mobile-sheet",
-      "PASS",
       "the usages bottom sheet is present after a tap in Navigate mode and was captured",
     );
   } finally {

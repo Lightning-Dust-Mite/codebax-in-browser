@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "./closedPanel.test.mjs";
 import "./extras.test.mjs";
+import "./extras/chunkExecuted.test.mjs";
 import "./shots.test.mjs";
 import "./extras-late/idleCost.test.mjs";
 import "./ghLib.test.mjs"; // chrome-e2e.yml runs this file only: the fixture-phase helper tests ride along
