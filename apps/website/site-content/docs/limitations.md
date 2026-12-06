@@ -34,7 +34,7 @@ not mean it works on the real github.com or on your computer.
 ## The table
 
 The run named below is [CI run 47647126048](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048)
-(artifact kept 7 days). Its record is the file `github-fixture-evidence.json` inside the artifact. The long-term sources are
+(artifact kept 7 days). Its records are the files `github-fixture-evidence.json` and `report.json` inside the artifact. The long-term sources are
 the [developer-preview build guide](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DEV-BUILD.md)
 and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md).
 
