@@ -203,15 +203,15 @@ Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or vari
 Hold **Alt** (**Option** on a Mac) and click a name that is used in several places, such as `HTTPError`. A panel opens and lists
 where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
 
+On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
+window manager.
+
 This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
 [Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, on a fixture only.
 
 ![A plain page showing three usages grouped under src/main.ts, two rows, and src/util.ts, one row, under the heading Usages in this snapshot.](/img/preview/usages-panel-desktop.png)
 
 *Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain here because the fixture page is plain; real GitHub pages look different.
-
-On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
-window manager.
 
 ## What to do next
 
