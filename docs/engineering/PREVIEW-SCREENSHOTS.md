@@ -20,3 +20,9 @@ demonstration" and must not claim live github.com.
 | `stale-chip.png` | Back and out-of-date notes | A yellow chip at the bottom right reading "This page may be out of date" with a Refresh button. | Fixture demonstration. |
 | `navigate-toggle.png` | Touch Navigate toggle | A round Navigate button at the bottom right of a code page. | Not verified on any device. |
 | `options-page.png` | Index storage | The Codebax index storage page listing stored snapshots with Refresh and Clear all buttons. | Not verified in a real browser. |
+
+## Capture source (added after the slots above)
+
+Real captures from the hosted real-Chrome run exist as the `preview-screenshots` artifact of PR #256. They are not embedded
+yet: embed a file only after it exists under `apps/website/static/img/preview/` on the branch. The Find Usages capture shows
+the panel opening with "Usages could not be determined for this symbol." in the current build, so its caption must say so.
