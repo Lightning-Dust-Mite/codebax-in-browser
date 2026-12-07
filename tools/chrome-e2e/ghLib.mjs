@@ -324,6 +324,47 @@ export const DEFERRED_STEPS = [
 ];
 
 /**
+ * CIB-99: when the service worker idle-stops and restarts, DevTools replays the entries it already delivered (same target, same
+ * original timestamps) while the worker is attached; measured on a real run: two bursts of 10 entries, each a copy of the controls'.
+ * Identity of a recorded signal is therefore NOT its text but where and when it originated:
+ *  - a log / console entry: the target id, the channel, the detail AND the entry's original `entryTimestamp` (sub-millisecond);
+ *  - an Audits issue (no timestamp exists): the target id, the channel and the full detail, which names the script id, line and column
+ *    of the blocked call or eval and the blocked URL.
+ * Signals of other channels (DOM event, blocked request) are live events and are never replayed, so never set aside.
+ */
+export function replayIdentity(v) {
+  if (typeof v.targetId !== "string" || v.targetId === "" || v.targetId === "?") return null;
+  const base = [v.channel, v.targetType, v.targetId, v.detail];
+  if (v.channel === "audits") return JSON.stringify(base);
+  if (["log", "runtime-console", "runtime-exception"].includes(v.channel) && typeof v.entryTimestamp === "number")
+    return JSON.stringify([...base, v.entryTimestamp]);
+  return null;
+}
+
+/**
+ * Splits the phase's recorded signals into those that count and those that replay a signal of another phase: same identity (see
+ * replayIdentity). A genuine new violation never matches: it has its own timestamp (or script location), even when its text is the same.
+ * Replayed signals are returned, not dropped, so the evidence lists them.
+ */
+export function splitReplayedSignals(violations, phaseName) {
+  const earlier = new Set(
+    violations
+      .filter((v) => v.phase !== phaseName)
+      .map(replayIdentity)
+      .filter((k) => k !== null),
+  );
+  const counted = [];
+  const replayed = [];
+  for (const v of violations) {
+    if (v.phase !== phaseName) continue;
+    const id = replayIdentity(v);
+    if (id !== null && earlier.has(id)) replayed.push(v);
+    else counted.push(v);
+  }
+  return { counted, replayed };
+}
+
+/**
  * Page-target CSP signals the phase may see without failing, each with a justification. EMPTY today: the fixture page has no
  * sub-resource and no inline script, so any page CSP signal is unexpected. An entry matches when its `contains` text occurs in the
  * signal's JSON.

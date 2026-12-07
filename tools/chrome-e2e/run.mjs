@@ -158,8 +158,17 @@ const who = (sessionId) => {
   const s = sess(sessionId);
   return { targetId: s.targetId, targetType: s.type, targetUrl: s.url };
 };
-function recordViolation(channel, sessionId, detail) {
-  violations.push({ seq: ++seq, t: now(), phase, channel, ...who(sessionId), detail });
+// entryTimestamp: the ORIGINAL time DevTools stamps on a log or console entry; a replay after a worker restart carries the same value.
+function recordViolation(channel, sessionId, detail, entryTimestamp = undefined) {
+  violations.push({
+    seq: ++seq,
+    t: now(),
+    phase,
+    channel,
+    ...who(sessionId),
+    detail,
+    entryTimestamp,
+  });
 }
 
 const HOOK = `(() => { try {
@@ -240,20 +249,20 @@ function onEvent(msg) {
       const e = params.entry;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "log", ...who(sessionId), detail: e });
       if (e.source === "security" || isCspText(e.text))
-        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url });
+        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url }, e.timestamp);
       break;
     }
     case "Runtime.consoleAPICalled": {
       const text = params.args?.map((a) => a.value ?? a.description ?? "").join(" ");
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: `console.${params.type}`, ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text }, params.timestamp);
       break;
     }
     case "Runtime.exceptionThrown": {
       const d = params.exceptionDetails;
       const text = `${d.text} ${d.exception?.description ?? ""}`;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "exception", ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text }, params.timestamp);
       break;
     }
     case "Audits.issueAdded": {
