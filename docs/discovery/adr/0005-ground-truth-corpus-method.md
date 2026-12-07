@@ -46,6 +46,7 @@ The table below uses exact one-sided 95% Clopper-Pearson upper bounds on an erro
 4. **Reproducible.** Repository selection criteria (popularity, size, licence, activity; written before selection), pinned 40-hex SHAs,
    sampling frame, seed, tool versions and the engines used for proposals are recorded; sampling and label export are typed, tested scripts.
 5. **Nothing silently dropped.** Abstentions, unresolved and external targets are separate from precision (scorer v3 rules).
+6. **Partial outcomes are a separate bucket (amended 2026-12-07, CIB-89).** Gate B scores complete outcomes only. Outcomes from an explicitly marked partial index (ADR-0007 addendum of 2026-12-07) are a separate bucket, never pooled with complete outcomes and never presented as meeting the gate. The precision and recall requirements of this ADR are not relaxed for either bucket.
 
 ## 3. Label sources
 | Source | How | Used for |
