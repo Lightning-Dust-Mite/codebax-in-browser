@@ -68,6 +68,9 @@ Every tracked JS/TS file in the repository (any directory, including new top-lev
 - Performance regression thresholds beyond the content-script size budget (added with the first product bundle that has a baseline).
 - Unit tests for the `ts_eval.ts` main loop (covered only by a byte-identical fixture comparison, see AUDIT.md).
 
+## Partial outcomes and the gates (CIB-89, 2026-12-07)
+Gate B scores complete outcomes only; partial outcomes are a separate bucket, never pooled and never presented as meeting the gate (ADR-0005 item 6; storage contract in the ADR-0007 addendum of 2026-12-07). This is a reporting rule; no gate code or threshold changes here.
+
 ## Why tier 2 is not hosted CI
 - The V2 memory measurement reads per-process `footprint` on macOS; a hosted Linux runner cannot produce it, and runner hardware and neighbours vary, so its timings are not evidence for the Intel Mac target.
 - V1 runs against the live github.com DOM, which changes without notice; a green/red CI signal there would measure GitHub, not the product.

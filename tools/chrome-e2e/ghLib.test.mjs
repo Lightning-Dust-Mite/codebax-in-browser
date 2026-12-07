@@ -472,3 +472,23 @@ test("the drift guard fails when the fixture row regains data-line-number or los
   const noClass = page.replace("react-code-line-contents-no-virtualization ", "");
   assert.notDeepEqual(signature(noClass), sample);
 });
+
+test("buildBlobPage: the cursor textarea overlays the code and holds the file text, as on live github.com (CIB-85)", () => {
+  const p = buildBlobPage(SPEC);
+  const m = /<textarea id="read-only-cursor-text-area"[^>]*>([\s\S]*?)<\/textarea>/.exec(p.html);
+  assert.ok(m, "textarea present");
+  // The HTML parser drops one leading newline; the page sends one so the value is exactly the file text.
+  const fromHtml = (s) =>
+    s
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&");
+  assert.equal(fromHtml(m[1]).slice(1), p.lines.join("\n"));
+  const css = /#read-only-cursor-text-area\{([^}]*)\}/.exec(p.html)?.[1] ?? "";
+  assert.match(css, /position:absolute/);
+  assert.match(css, /z-index:1/);
+  assert.match(css, /pointer-events:auto/);
+  assert.doesNotMatch(css, /-9999px/, "not parked off-screen: a parked textarea hides the live hit-test defect");
+});

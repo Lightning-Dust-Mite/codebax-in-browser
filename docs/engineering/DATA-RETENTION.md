@@ -17,6 +17,8 @@ Only data that locates or identifies things, never data that reproduces the user
 - symbol metadata (flags such as abstain, external and partial; counts; coverage records);
 - navigation locations (file paths inside the snapshot, line and column positions).
 
+A partial index entry (ADR-0007 addendum of 2026-12-07) is the same content class as a complete one and shares the same quotas, eviction and delete controls.
+
 ## 3. What may not persist at rest
 
 - Raw source text of any granularity: whole files, lines, line context for usage rows, code snippets, previews, comments.
