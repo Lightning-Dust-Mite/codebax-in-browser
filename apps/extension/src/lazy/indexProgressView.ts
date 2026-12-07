@@ -15,6 +15,8 @@
 // of the aria-busy region (a live region inside a busy region is not announced) and is updated only when status or phase changes,
 // never for a count, so a poll every 500 ms does not flood a screen reader.
 
+import { CARD, SR } from "./surface";
+
 export type IndexViewState = {
   status: string;
   phase?: string;
@@ -38,7 +40,7 @@ export type IndexProgress = { render(state: IndexViewState): void; destroy(): vo
 
 export const FIXTURE_LABEL = "PREBUILT FIXTURE PREVIEW";
 const DEFAULT_LABEL = "Code indexing";
-const CSS = "p{margin:0 0 4px}.fx{font-weight:bold}";
+const CSS = `${CARD}${SR}p{margin:0 0 4px}.fx{font-weight:bold}`;
 
 const STATIC: Record<string, string> = {
   idle: "This version is not indexed yet.",
@@ -132,6 +134,7 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
   live.setAttribute("aria-atomic", "true");
+  live.className = "sr";
   const region = make("div");
   region.setAttribute("role", "region");
   region.setAttribute("aria-label", typeof opts.label === "string" && opts.label !== "" ? opts.label : DEFAULT_LABEL);

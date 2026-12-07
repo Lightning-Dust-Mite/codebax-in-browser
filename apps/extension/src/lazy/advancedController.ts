@@ -32,12 +32,14 @@
 // the views. All resources are released when a job completes, fails, is cancelled or abandoned, on a route change and on destroy.
 
 import type { ChunkOutcome } from "./chunk";
+import type { Handle } from "./definitionController";
 import { classifyGesture, type GestureEvent } from "./gesture";
 import { type CoreHandle, parseCoreHandle } from "./handle";
 import { createIndexClient, type IndexClient } from "./indexClient";
 import { type IndexProgress, mountIndexProgress } from "./indexProgressView";
 import { mountPanel, type Panel } from "./panelHost";
 import { createSession, type PanelPort, type Session, type SessionClient } from "./session";
+import { type Slot as Place, present } from "./surface";
 import { type UsagesResult as ClientResult, requestUsages } from "./usagesClient";
 import type { UsageRow, UsagesResult as ViewResult } from "./usagesView";
 
@@ -183,6 +185,8 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   let panel: Panel | null = null;
   let indexClient: IndexClient | null = null;
   let indexView: IndexProgress | null = null;
+  let indexHeld: Place<Handle> | null = null; // its place in the one-message slot (surface.ts); progress outranks a result
+  let panelHeld: Place<Handle> | null = null;
   let jobHeld = false;
   let failedPolls = 0;
   let cancelInFlight = false;
@@ -196,9 +200,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     hint !== null && hint.sha === a.sha && hint.path === a.path;
 
   // ---- indexing -------------------------------------------------------------------------------------------------------------
+  const showIndex = (s: { status: string; cancelUnconfirmed?: boolean }): void => {
+    // A running job is progress (rank 1); idle or finished it is only a result (rank 2) and gives way to the next one.
+    if (indexHeld !== null) indexHeld.rank = ["starting", "running", "cancelling"].includes(s.status) ? 1 : 2;
+    indexView?.render({ ...s, fixture: false });
+  };
   const renderIndex = (override?: { status: string; cancelUnconfirmed?: boolean }): void => {
-    if (indexView === null || indexClient === null) return;
-    indexView.render({ ...indexClient.state, ...override, fixture: false });
+    if (indexClient !== null) showIndex({ ...indexClient.state, ...override });
   };
 
   const stopIndexTimers = (): void => indexSlot.clear();
@@ -222,10 +230,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     startInFlight = false;
     const c = indexClient;
     const v = indexView;
+    const held = indexHeld;
     indexClient = null;
     indexView = null;
+    indexHeld = null;
     c?.destroy(); // sends the best-effort cancel for a job id still held
     v?.destroy();
+    held?.h.destroy(); // frees the message slot (a no-op second pass when the slot itself evicted this view)
   }
 
   function giveUpIndex(): void {
@@ -236,7 +247,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     cancelInFlight = false;
     startInFlight = false;
     indexClient?.destroy();
-    indexView?.render({ status: "unavailable", fixture: false });
+    showIndex({ status: "unavailable" });
   }
 
   function armPoll(): void {
@@ -267,10 +278,10 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     failedPolls = failed ? failedPolls + 1 : 0;
     if (failed && failedPolls >= MAX_FAILED_POLLS) {
       jobHeld = true; // the id is kept: Cancel and destroy still reach the job
-      indexView?.render({ status: "unavailable", fixture: false });
+      showIndex({ status: "unavailable" });
       return; // polling stops
     }
-    if (r === TIMED_OUT) indexView?.render({ status: "unavailable", fixture: false });
+    if (r === TIMED_OUT) showIndex({ status: "unavailable" });
     else renderIndex();
     afterIndexState();
   }
@@ -337,11 +348,15 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
 
   function offerIndex(): void {
     if (destroyed || indexView !== null) return;
-    indexClient = createIndexClient({ port: { sendMessage: (m) => h.send(m) } });
-    indexView = mountIndexProgress(parent(), {
-      onStart: () => guard(startIndex()),
-      onCancel: () => guard(cancelIndex()),
-      fixture: false,
+    // A better message (a stale chip) keeps the offer from showing; a better one arriving later evicts the view and the job with it.
+    indexHeld = present(2, () => {
+      indexClient = createIndexClient({ port: { sendMessage: (m) => h.send(m) } });
+      indexView = mountIndexProgress(parent(), {
+        onStart: () => guard(startIndex()),
+        onCancel: () => guard(cancelIndex()),
+        fixture: false,
+      });
+      return { destroy: tearDownIndex };
     });
     renderIndex({ status: "idle" });
   }
@@ -349,10 +364,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   // ---- usages ---------------------------------------------------------------------------------------------------------------
   const closePanel = (): void => {
     const p = panel;
+    const held = panelHeld;
     panel = null;
+    panelHeld = null;
     ask = null;
     p?.destroy();
     if (p !== null) deps.onPanelHost?.(null);
+    held?.h.destroy(); // frees the message slot (a no-op second pass when the slot itself evicted the panel)
   };
 
   const toView = (r: ClientResult, a: Ask): ViewResult =>
@@ -444,15 +462,23 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       closePanel();
       const target = { path: outcome.target.path, line: outcome.target.line, start: outcome.target.start };
       ask = { sha: hint.sha, path: hint.path, target };
-      panel = mountPanel(parent(), {
-        context: { currentPath: hint.path, declaration: { path: target.path, line: target.line } },
-        onJump: jump,
-        onClose: closePanel,
-        onMore: (page) => {
-          if (!busy && ask !== null) void lookupPage(ask.target, page);
-        },
+      // While a job runs (progress outranks a result) or an error is shown, the panel is not mounted.
+      panelHeld = present(2, () => {
+        panel = mountPanel(parent(), {
+          context: { currentPath: hint.path, declaration: { path: target.path, line: target.line } },
+          onJump: jump,
+          onClose: closePanel,
+          onMore: (page) => {
+            if (!busy && ask !== null) void lookupPage(ask.target, page);
+          },
+        });
+        return { destroy: closePanel };
       });
-      deps.onPanelHost?.(panel.host);
+      if (panel === null) {
+        ask = null;
+        return;
+      }
+      deps.onPanelHost?.((panel as Panel).host);
     } finally {
       busy = false;
     }

@@ -487,6 +487,7 @@ describe("string literals are not lookup targets (ADR-0004; CIB-88)", () => {
     });
   });
   it("an identifier inside a template substitution is code (the nearest highlighted ancestor decides)", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the template literal source is the text under test
     const line = "msg = `a ${userName} b`";
     const { d, area } = miniDoc(
       [line],

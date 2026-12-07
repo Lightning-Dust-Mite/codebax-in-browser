@@ -31,6 +31,7 @@
 // rows and announcement) and drops its carry. The carry survives a `loading` render only (the same key continues, another key does
 // not); every other view resets it.
 
+import { CARD, SR } from "./surface";
 import { type Carry, type UsageRow, type UsagesResult, type View, type ViewContext, viewOf } from "./usagesView";
 
 export type PanelOptions = {
@@ -54,12 +55,13 @@ export type Panel = {
   destroy: () => void;
 };
 
-const CSS = `:host{display:block}
+const CSS = `${CARD}${SR}
+:host{max-height:60vh;overflow:auto}
 [role=region]{font:14px/1.4 system-ui,sans-serif;padding:8px}
 button{display:block;width:100%;min-width:48px;min-height:48px;text-align:start;font:inherit;cursor:pointer}
 .h{font-weight:600;margin-top:8px}
 @media (forced-colors:active){button:focus{outline:2px solid CanvasText}}
-@media (max-width:600px){:host{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:60vh;overflow:auto;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);background:Canvas;color:CanvasText;border-top:1px solid CanvasText;box-shadow:0 -2px 8px rgba(0,0,0,.25)}}`;
+@media (max-width:600px){:host{left:0;right:0;bottom:0;max-width:none;padding-bottom:env(safe-area-inset-bottom);border-width:1px 0 0;border-radius:0;box-shadow:0 -2px 8px rgba(0,0,0,.25)}}`;
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, text?: string, cls?: string) {
   const e = doc.createElement(tag);
@@ -87,6 +89,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
   live.setAttribute("aria-atomic", "true");
+  live.className = "sr";
   const region = el(doc, "div");
   region.setAttribute("role", "region");
   region.setAttribute("aria-label", opts.ariaLabel ?? "Code navigation: usages");

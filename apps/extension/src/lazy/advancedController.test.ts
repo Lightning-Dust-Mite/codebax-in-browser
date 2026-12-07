@@ -612,10 +612,10 @@ describe("advanced controller: indexing", () => {
   });
 
   it("timer count never exceeds two (one poll timer plus one usages bound) and none is armed idle", async () => {
-    const gate = defer<unknown>();
+    const gate = defer<ChunkOutcome>();
     const t = await running();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
-    t.handlers.usages = () => gate.promise;
+    t.locate.mockImplementationOnce(() => gate.promise);
     t.gesture();
     await flush();
     expect(
@@ -624,7 +624,7 @@ describe("advanced controller: indexing", () => {
         .map((x) => x.ms)
         .sort(),
     ).toEqual([POLL_MS, BOUND_MS].sort());
-    gate.resolve(usagesReply());
+    gate.resolve(ANSWER); // a running job outranks the result: the panel is not mounted and the usages bound is released
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
     t.controller?.destroy();
