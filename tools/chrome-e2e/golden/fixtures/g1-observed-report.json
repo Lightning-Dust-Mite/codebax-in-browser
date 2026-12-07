@@ -1,5 +1,5 @@
 {
-  "_note": "Subset of a real tools/chrome-e2e run.mjs report (Tier A switch-ON child, local Chrome for Testing 143, CIB-99 head f6ad3e5): the index-flow trace, tarball API log entries and index-flow assertions. Used by g1.test.mjs only.",
+  "_note": "A real observation: the Tier A switch-ON child report of one harness run (headed Chrome for Testing, local), trimmed to the index flows, the worker API log and the Open tab URL. Recorded at CIB-103 (three index flows, progress samples, Open). Used only by the unit tests.",
   "chrome": {
     "binary": "Google Chrome for Testing",
     "args": [
@@ -46,16 +46,38 @@
       "id": "index-flow-1-finished-view-offers-dismiss-only",
       "result": "PASS",
       "detail": {
-        "reasons": []
+        "reasons": [],
+        "cards": [
+          {
+            "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+            "buttons": [
+              {
+                "nodeId": 2057,
+                "label": "Try again",
+                "visible": false
+              },
+              {
+                "nodeId": 2059,
+                "label": "Cancel",
+                "visible": false
+              },
+              {
+                "nodeId": 2061,
+                "label": "Dismiss",
+                "visible": true
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": "index-flow-1-next-click-works-after-indexing",
       "result": "PASS",
       "detail": {
+        "reasons": [],
         "marker": 1,
-        "documentRequestsAfterClick": 0,
-        "reasons": []
+        "documentRequestsAfterClick": 0
       }
     },
     {
@@ -76,7 +98,29 @@
       "id": "index-flow-2-finished-view-offers-dismiss-only",
       "result": "PASS",
       "detail": {
-        "reasons": []
+        "reasons": [],
+        "cards": [
+          {
+            "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+            "buttons": [
+              {
+                "nodeId": 2057,
+                "label": "Try again",
+                "visible": false
+              },
+              {
+                "nodeId": 2059,
+                "label": "Cancel",
+                "visible": false
+              },
+              {
+                "nodeId": 2061,
+                "label": "Dismiss",
+                "visible": true
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -90,9 +134,68 @@
       "id": "index-flow-2-next-click-works-after-indexing",
       "result": "PASS",
       "detail": {
+        "reasons": [],
         "marker": 2,
-        "documentRequestsAfterClick": 0,
+        "documentRequestsAfterClick": 0
+      }
+    },
+    {
+      "id": "index-flow-3-idle-view-offers-start-and-dismiss",
+      "result": "PASS",
+      "detail": {
         "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-3-idle-view-is-dismissed-by-button",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-3-finished-view-offers-dismiss-only",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "cards": [
+          {
+            "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+            "buttons": [
+              {
+                "nodeId": 9031,
+                "label": "Try again",
+                "visible": false
+              },
+              {
+                "nodeId": 9033,
+                "label": "Cancel",
+                "visible": false
+              },
+              {
+                "nodeId": 9035,
+                "label": "Dismiss",
+                "visible": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "index-flow-3-finished-view-is-dismissed-by-escape",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-3-next-click-works-after-indexing",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "marker": 3,
+        "documentRequestsAfterClick": 0
       }
     }
   ],
@@ -101,7 +204,7 @@
       "indexFlowTrace": [
         {
           "step": "after-first-gesture",
-          "t": 134574,
+          "t": 135548,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -112,7 +215,7 @@
         },
         {
           "step": "idle-view",
-          "t": 134591,
+          "t": 135593,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -123,13 +226,13 @@
         },
         {
           "step": "after-idle-dismiss",
-          "t": 135222,
+          "t": 136220,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": []
         },
         {
           "step": "job-ended",
-          "t": 136377,
+          "t": 138458,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -140,7 +243,7 @@
         },
         {
           "step": "next-click",
-          "t": 136542,
+          "t": 138643,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -151,7 +254,7 @@
         },
         {
           "step": "after-first-gesture",
-          "t": 201123,
+          "t": 203263,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -162,7 +265,7 @@
         },
         {
           "step": "idle-view",
-          "t": 201139,
+          "t": 203280,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -173,13 +276,13 @@
         },
         {
           "step": "after-idle-dismiss",
-          "t": 201745,
+          "t": 203888,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": []
         },
         {
           "step": "job-ended",
-          "t": 202432,
+          "t": 206261,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -189,9 +292,76 @@
           ]
         },
         {
-          "step": "next-click",
-          "t": 203240,
+          "step": "after-finished-dismiss",
+          "t": 206875,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "next-click",
+          "t": 207063,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": [
+            {
+              "text": "Partial index: definition at src/util.ts, line 1.",
+              "shown": ["Open", "Dismiss"]
+            }
+          ]
+        },
+        {
+          "step": "after-first-gesture",
+          "t": 271558,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet.",
+              "shown": ["Index this version", "Dismiss"]
+            }
+          ]
+        },
+        {
+          "step": "idle-view",
+          "t": 271774,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet. | This version is not indexed yet.",
+              "shown": ["Start indexing", "Dismiss"]
+            }
+          ]
+        },
+        {
+          "step": "after-idle-dismiss",
+          "t": 272390,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "progress-samples",
+          "t": 275017,
+          "states": ["Indexing 0 of 1002 files", "Indexing 1002 of 1002 files"]
+        },
+        {
+          "step": "job-ended",
+          "t": 275032,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
+          "cards": [
+            {
+              "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+              "shown": ["Dismiss"]
+            }
+          ]
+        },
+        {
+          "step": "after-finished-dismiss",
+          "t": 275867,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "next-click",
+          "t": 276042,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": [
             {
               "text": "Partial index: definition at src/util.ts, line 1.",
@@ -202,7 +372,7 @@
       ],
       "workerApiLog": [
         {
-          "t": 135306,
+          "t": 136344,
           "method": "GET",
           "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/5555555555555555555555555555555555555555",
           "answered": true,
@@ -210,14 +380,26 @@
           "tarball": true
         },
         {
-          "t": 201819,
+          "t": 204054,
           "method": "GET",
           "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/6666666666666666666666666666666666666666",
           "answered": true,
           "status": 200,
           "tarball": true
+        },
+        {
+          "t": 272501,
+          "method": "GET",
+          "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/7777777777777777777777777777777777777777",
+          "answered": true,
+          "status": 200,
+          "tarball": true
         }
-      ]
+      ],
+      "openTrace": {
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1",
+        "pressed": true
+      }
     }
   }
 }

@@ -13,41 +13,9 @@ import { EXPECT } from "./scenarios.mjs";
 const OPEN_URL =
   "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1";
 
-// The recorded report (fixtures/g1-observed-report.json) is a real observation. Until it is re-recorded with flow 3 (CIB-103: Escape on the
-// finished view, progress samples, the Open tab URL), a SYNTHETIC flow 3 and Open trace are derived from the recorded flow 2 here; a report
-// that already carries them is used as recorded.
-const load = () => {
-  const r = JSON.parse(
-    fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"),
-  );
-  const info = r.github.informational;
-  if (!info.indexFlowTrace.some((e) => e.step === "progress-samples")) {
-    const second = info.indexFlowTrace.slice(5).map((e) => structuredClone(e));
-    const ended = second.findIndex((e) => e.step === "job-ended");
-    second.splice(
-      ended + 1,
-      0,
-      {
-        step: "progress-samples",
-        states: ["Indexing 1 of 405 files", "Indexing 130 of 405 files", "Indexing 405 of 405 files"],
-      },
-      { step: "after-finished-dismiss", cards: [] },
-    );
-    info.indexFlowTrace.push(...second);
-    for (const a of r.assertions.filter((x) => x.id.startsWith("index-flow-2-"))) {
-      const c = structuredClone(a);
-      c.id = c.id.replace("index-flow-2-", "index-flow-3-").replace("dismissed-by-button", "dismissed-by-escape");
-      if (c.detail?.marker === 2) c.detail.marker = 3;
-      r.assertions.push(c);
-    }
-    info.workerApiLog.push({
-      ...info.workerApiLog[1],
-      url: info.workerApiLog[1].url.replace(/6{40}$/, "7".repeat(40)),
-    });
-  }
-  info.openTrace ??= { url: OPEN_URL, pressed: true };
-  return r;
-};
+// fixtures/g1-observed-report.json is a real observation (CIB-103 run: three index flows, progress samples, the Open tab URL).
+const load = () =>
+  JSON.parse(fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"));
 const byId = (results, id) => results.find((r) => r.id === id);
 
 test("the real observed harness run passes every judged G1 scenario", () => {
