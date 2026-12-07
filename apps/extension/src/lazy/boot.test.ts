@@ -114,7 +114,7 @@ describe("bootChunk: load", () => {
     expect(w.reload).not.toHaveBeenCalled();
   });
 
-  it("a soft navigation and a trusted intent re-arm the trigger: one new shard message for the new route, still no navigation", async () => {
+  it("a soft navigation and a trusted intent re-arm the trigger; the page hint has not caught up with the new route, so nothing is sent and nothing navigates", async () => {
     const w = world();
     const nav = fakeNavigation();
     bootChunk();
@@ -127,7 +127,7 @@ describe("bootChunk: load", () => {
     expect(w.send).toHaveBeenCalledTimes(1); // armed, not yet asked
     (keydown()[1] as unknown as (e: object) => void)({ type: "keydown", key: "Control", isTrusted: true });
     await settle();
-    expect(w.send).toHaveBeenCalledTimes(2);
+    expect(w.send).toHaveBeenCalledTimes(1); // the embedded data still describes the previous route: no hint, so nothing is asked
     expect(w.assign).not.toHaveBeenCalled();
     expect(w.reload).not.toHaveBeenCalled();
   });
@@ -287,6 +287,58 @@ describe("bootChunk: Go to Definition", () => {
     expect(plain.defaultPrevented).toBe(false);
     expect(w.assign).not.toHaveBeenCalled();
   });
+});
+
+describe("bootChunk: the next click after indexing (CIB-99)", () => {
+  const J = "00000000-0000-4000-8000-000000000001";
+  const trusted = (b: Element) => {
+    const e = new MouseEvent("click", { bubbles: true, composed: true });
+    Object.defineProperty(e, "isTrusted", { value: true });
+    b.dispatchEvent(e);
+  };
+  const button = (label: string) =>
+    Array.from(document.body.children)
+      .flatMap((c) => Array.from(c.shadowRoot?.querySelectorAll("button") ?? []))
+      .find((b) => b.textContent === label);
+
+  it.each(["complete", "partial"])(
+    "a %s job re-asks the worker, so the very next Ctrl-click answers without a reload",
+    async (phase) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        let stored = false;
+        const w = world({
+          reply: () => undefined,
+        });
+        w.send.mockImplementation(((m: { kind: string }) => {
+          if (m.kind === "shard")
+            return Promise.resolve(
+              stored ? indexedReply(encodeShard(sampleShard())) : { ok: true, status: "unindexed" },
+            );
+          if (m.kind === "index")
+            return Promise.resolve({ ok: true, status: "started", jobId: J, sha: REPLY_SHA, path: "a.py" });
+          stored = true;
+          return Promise.resolve({ ok: true, status: "job", jobId: J, phase, unit: "none" });
+        }) as never);
+        bootChunk();
+        click(w.token);
+        await settle();
+        trusted(button("Index this version") as Element);
+        trusted(button("Start indexing") as Element);
+        await settle();
+        vi.advanceTimersByTime(500);
+        await settle();
+        expect(button("Dismiss")).toBeDefined();
+        click(w.token);
+        await settle();
+        expect(w.assign).toHaveBeenCalledTimes(1);
+        expect(w.assign).toHaveBeenCalledWith(`/o/r/blob/${REPLY_SHA}/b.py#L7`);
+        expect(w.reload).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });
 
 describe("bootChunk: stale chip Refresh", () => {

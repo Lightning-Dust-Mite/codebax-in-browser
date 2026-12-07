@@ -46,6 +46,38 @@ describe("requestShard", () => {
       ).toEqual({ status: "unavailable" });
   });
 
+  describe("an incomplete reply (partial index)", () => {
+    const incomplete = (sha = REPLY_SHA, path = "a.py") => ({ ok: true, status: "incomplete", sha, path });
+
+    it("is accepted only for the displayed commit and file, and carries the frozen replied {sha, path}", async () => {
+      const r = await ask(
+        port(() => incomplete()),
+        HREF,
+      );
+      expect(r).toEqual({ status: "incomplete", identity: { sha: REPLY_SHA, path: "a.py" } });
+      if (r.status !== "incomplete") throw new Error("expected incomplete");
+      expect(Object.keys(r.identity)).toEqual(["sha", "path"]);
+      expect(Object.isFrozen(r.identity)).toBe(true);
+    });
+
+    it.each([
+      ["another commit", incomplete("f".repeat(40))],
+      ["another path", incomplete(REPLY_SHA, "b.py")],
+      ["a path that only ends the same", incomplete(REPLY_SHA, "x/a.py")],
+      ["an extra key", { ...incomplete(), data: "AAAA" }],
+      ["an extra size key", { ...incomplete(), size: 0 }],
+      ["a missing path", { ok: true, status: "incomplete", sha: REPLY_SHA }],
+      ["a malformed sha", incomplete("not-a-sha")],
+    ])("%s is unavailable, never incomplete", async (_n, reply) => {
+      expect(
+        await ask(
+          port(() => reply),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
+    });
+  });
+
   it("passes unindexed through", async () => {
     expect(
       await ask(
@@ -219,19 +251,16 @@ describe("requestShard", () => {
     expect(p.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("sends observed only when the page gave a hint; without one no reply is ever accepted", async () => {
+  it("sends observed with the hint's commit; without a hint NOTHING is sent (zero sendMessage) and the answer is unavailable", async () => {
     const bytes = encodeShard(sampleShard());
-    const p = port(() => indexedReply(bytes));
-    expect(await ask(p, HREF, null)).toEqual({ status: "unavailable" });
-    expect(p.sendMessage).toHaveBeenCalledWith({ kind: "shard", href: HREF });
-    // even an indexed or unindexed reply is not used when there was no hint to bind it to
-    expect(
-      await ask(
-        port(() => ({ ok: true, status: "unindexed" })),
-        HREF,
-        null,
-      ),
-    ).toEqual({ status: "unavailable" });
+    const withHint = port(() => indexedReply(bytes));
+    await ask(withHint, HREF);
+    expect(withHint.sendMessage).toHaveBeenCalledWith({ kind: "shard", href: HREF, observed: HINT.sha });
+    for (const reply of [indexedReply(bytes), { ok: true, status: "unindexed" }, { ok: false, reason: "stale" }]) {
+      const p = port(() => reply);
+      expect(await ask(p, HREF, null)).toEqual({ status: "unavailable" });
+      expect(p.sendMessage).not.toHaveBeenCalled();
+    }
   });
 
   it("a reply for another commit than the page displays is unavailable (forged or stale hint, wrong sha)", async () => {

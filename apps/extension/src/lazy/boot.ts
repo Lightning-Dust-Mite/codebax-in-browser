@@ -102,6 +102,8 @@ export function bootChunk(): Chunk {
     userActive,
     refresh: refreshPage,
     getHref: () => location.href,
+    // A finished index replaces the held "not indexed" answer: the very next gesture asks again, so it is answered without a reload.
+    onIndexed: client.drop,
     coarse: () =>
       (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || navigator.maxTouchPoints > 0,
   });

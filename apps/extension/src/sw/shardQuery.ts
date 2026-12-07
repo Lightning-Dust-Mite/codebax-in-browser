@@ -18,9 +18,13 @@
 // The configuration fingerprint is part of the stored key but is only known after a download, so it is not matched here. Instead the
 // lookup requires an exact match on host, repository id, commit, analyzer id and version and schema version, and refuses to guess when
 // more than one complete snapshot matches (different fingerprints for one commit): that answer is `unindexed`.
+//
+// A snapshot stored as an explicitly PARTIAL index (ADR-0007 addendum of 2026-12-07) is found by the same exact identity but is never
+// served under the default policy (A6, A8): the reply is `incomplete`, whatever the file, and its shard is not even read. Only a build with
+// the Tier A switch on (ADR-0016 section 6.2) serves a hit from it, as `partial`, and only from an entry carrying the CURRENT serving tag.
 
 import { type AnalyzerLanguage, languageOfPath, PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
-import { decodeShard } from "../defShard";
+import { decodeShard, FLAG_EXTERNAL } from "../defShard";
 import {
   MAX_SHARD_BYTES,
   parseShardRequest,
@@ -32,7 +36,7 @@ import {
 import { type GithubApi, resolveRoute } from "../refResolver";
 import type { BlobRoute } from "../route";
 import { identifyCommit, SNAPSHOT_SCHEMA_VERSION } from "../snapshot";
-import type { ShardStore } from "../store/shardStore";
+import { SERVING_TAG, type ShardStore } from "../store/shardStore";
 import { type CallBudget, type CallRefusal, tabBucket } from "./callBudget";
 import type { DecodedCache } from "./decodedCache";
 import type { RefMemo } from "./refMemo";
@@ -55,6 +59,12 @@ export type ShardQueryDeps = {
   tips: TipCoalescer;
   /** Bounded cache of decoded immutable shards (decodedCache.ts); ONE instance for the worker lifetime. Absent: every request decodes. */
   decoded?: DecodedCache;
+  /**
+   * Build-time switch (swWiring.ts SERVE_PARTIAL_TIER_A, ADR-0016 section 6.2): off (absent or false) never answers `partial`. On, a partial entry
+   * that carries the current serving tag answers `partial` for a shard that exists and holds no external occurrence; every other partial case
+   * stays `incomplete`.
+   */
+  servePartialTierA?: boolean;
   /** Same switch as `SwDeps.pythonEnabled`: off (absent or false) answers a Python file `unsupported-language`. */
   pythonEnabled?: boolean;
 };
@@ -131,8 +141,10 @@ export async function resolveDisplayed(
 }
 
 /**
- * The ONE complete snapshot whose key equals host, repository id, commit, analyzer id and version and schema version. Zero or several
- * matches (different fingerprints for one commit) are `undefined`: never a guess.
+ * The ONE snapshot whose key equals host, repository id, commit, analyzer id and version and schema version. Zero or several
+ * matches (different fingerprints for one commit) are `undefined`: never a guess. A complete match wins; a partial entry is considered
+ * only when no complete match exists, and several matches of the same completeness are still `undefined` (ADR-0007 A3). The caller must
+ * look at `completeness`: a partial entry is never a source of hits under the default policy.
  */
 export async function exactSnapshot(
   store: Pick<ShardStore, "list">,
@@ -140,7 +152,7 @@ export async function exactSnapshot(
   sha: string,
   analyzer: { id: string; version: string },
 ): Promise<Awaited<ReturnType<ShardStore["list"]>>[number] | undefined> {
-  const matches = (await store.list()).filter(
+  const all = (await store.list({ includePartial: true })).filter(
     (e) =>
       e.key.host === "github.com" &&
       e.key.repoId === repoId &&
@@ -149,6 +161,8 @@ export async function exactSnapshot(
       e.key.analyzer.version === analyzer.version &&
       e.key.schemaVersion === SNAPSHOT_SCHEMA_VERSION,
   );
+  const complete = all.filter((e) => e.completeness === "complete");
+  const matches = complete.length > 0 ? complete : all;
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -173,18 +187,25 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     try {
       const entry = await exactSnapshot(store, repoId, identity.sha, analyzer);
       if (entry === undefined) return { ok: true, status: "unindexed" };
-      const got = await store.getShard(entry.key, identity.path);
+      // A6/A8: a partial entry is never served by default; a miss in it proves nothing, so `incomplete`, never `unindexed` or "not found".
+      const partial = entry.completeness === "partial";
+      const incomplete: ShardReply = { ok: true, status: "incomplete", sha: identity.sha, path: identity.path };
+      if (partial && !(deps.servePartialTierA === true && entry.serving === SERVING_TAG)) return incomplete;
+      const got = await store.getShard(entry.key, identity.path, partial ? { acceptPartial: true } : undefined);
+      // Serving a partial entry fails closed to `incomplete` at every step: no shard, an oversized or undecodable one, or any external occurrence.
+      if (partial && (!got.ok || got.serving !== SERVING_TAG)) return incomplete;
       if (!got.ok) return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
-      if (got.bytes.byteLength > MAX_SHARD_BYTES) return fail("too-large");
+      if (got.bytes.byteLength > MAX_SHARD_BYTES) return partial ? incomplete : fail("too-large");
       const bytes = got.bytes;
       const decoded =
         deps.decoded === undefined
           ? decodeShard(bytes, identity.path)
           : deps.decoded.decode("def", entry.key, identity.path, bytes, () => decodeShard(bytes, identity.path));
-      if (!decoded.ok) return fail("unavailable");
+      if (!decoded.ok) return partial ? incomplete : fail("unavailable");
+      if (partial && decoded.shard.flags.some((f) => (f & FLAG_EXTERNAL) !== 0)) return incomplete;
       return {
         ok: true,
-        status: "indexed",
+        status: partial ? "partial" : "indexed",
         sha: identity.sha,
         path: identity.path,
         size: got.bytes.byteLength,

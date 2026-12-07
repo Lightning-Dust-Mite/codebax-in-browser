@@ -101,8 +101,8 @@ describe("the whole service-worker path against a fake offscreen side", () => {
       runtime: pair.sw,
       offscreenApi: api,
       openStore: async () => ({
-        putSnapshot: async (k, shards) => {
-          stored.push([k, [...shards.keys()]]);
+        putSnapshot: async (k, shards, options) => {
+          stored.push(options === undefined ? [k, [...shards.keys()]] : [k, [...shards.keys()], options]);
           return { ok: true, deduped: false, evicted: 0 };
         },
         close: () => undefined,
@@ -136,20 +136,20 @@ describe("the whole service-worker path against a fake offscreen side", () => {
     await vi.waitFor(() => expect(api.closes).toBe(1));
   });
 
-  it("reports an incomplete input as partial and stores nothing", async () => {
+  it("reports an incomplete input as partial and stores it flagged partial, never as complete (ADR-0007 A5)", async () => {
     const analyze: Analyze = () =>
       ({
         status: "partial",
         cacheable: false,
         reasons: ["input-incomplete"],
-        shards: new Map(),
+        shards: new Map([["src/a.ts", Uint8Array.of(1)]]),
         coverage: { files: { indexed: 1, skipped: 0 } },
       }) as never;
     const { sw, stored, stop } = setup(analyze);
     const files = new Map([["src/a.ts", Uint8Array.of(1)]]);
     const reply = await sw.analyze({ identity, language: "typescript", files, coverage: { complete: false } });
     stop();
-    expect(reply).toEqual({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0 });
-    expect(stored).toEqual([]);
+    expect(reply).toEqual({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0, cached: true });
+    expect(stored).toEqual([[expect.anything(), ["src/a.ts"], { completeness: "partial" }]]);
   });
 });

@@ -27,6 +27,7 @@ import {
   OTHER_SHA,
   pickIsolatedContext,
   sourceLines,
+  splitReplayedSignals,
   tokenPointExpression,
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
@@ -61,20 +62,20 @@ test("buildBlobPage: DOM shape the extension's selectors expect", () => {
   const lines = sourceLines(FILES["src/main.ts"]);
   assert.equal(p.url, blobUrl(SPEC));
   assert.equal(p.lineCount, lines.length);
+  // github.com's blob page has a device-width viewport meta; without it a mobile emulation lays out at 980 px and the panel's
+  // max-width:600px bottom sheet never applies (found while capturing the usages sheet).
+  assert.match(p.html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.match(p.html, /<textarea id="read-only-cursor-text-area"/);
   assert.match(p.html, /<div class="react-code-lines">/);
-  const rows = [
-    ...p.html.matchAll(
-      /<div class="react-file-line html-div"[^>]*data-line-number="(\d+)"[^>]*data-code-text="([^"]*)">(.*?)<\/div><\/div><\/div>/g,
-    ),
-  ];
+  const rows = [...p.html.matchAll(/<div id="LC(\d+)" class="([^"]*)">(.*?)<\/div>/g)];
   assert.equal(rows.length, lines.length);
   rows.forEach((m, i) => {
     assert.equal(Number(m[1]), i + 1);
-    const declared = stripTags(m[2]);
-    assert.equal(declared, lines[i]); // data-code-text is the line text...
-    assert.equal(stripTags(m[3]), lines[i]); // ...and equals the rendered text (domHit's text-mismatch rule)
+    assert.equal(stripTags(m[3]), lines[i]); // the rendered text is the line (the number lives on the id and the gutter only)
   });
+  // The gutter carries the numbers, as on github.com; no row carries data-line-number.
+  assert.equal([...p.html.matchAll(/<div data-line-number="(\d+)" class="react-line-number/g)].length, lines.length);
+  assert.equal(/<div id="LC\d+"[^>]*data-line-number/.test(p.html), false);
   assert.equal(
     p.html.includes("<script>"),
     false,
@@ -97,7 +98,7 @@ test("buildBlobPage escapes markup in source and keeps comments classed pl-c", (
   const p = buildBlobPage({ ...SPEC, source: 'const s = "<b>&</b>"; // note <x>\n' });
   assert.equal(p.html.includes("<b>&</b>"), false);
   assert.match(p.html, /<span class="pl-c">\/\/ note &lt;x&gt;<\/span>/);
-  const m = p.html.match(/data-code-text="([^"]*)"/);
+  const m = p.html.match(/<div id="LC1" class="[^"]*">(.*?)<\/div>/);
   assert.equal(stripTags(m[1]), 'const s = "<b>&</b>"; // note <x>');
 });
 
@@ -186,6 +187,33 @@ test("pickIsolatedContext finds this extension's isolated world, never the main 
   assert.equal(pickIsolatedContext([], { extensionId: id, extensionName: undefined }), null);
 });
 
+test("allowedCategory (CIB-99): only the exact fixture tarball GET from the extension's service worker", () => {
+  const EXT = "abcdefghijklmnopabcdefghijklmnop";
+  const SHA = "1".repeat(40);
+  const apiExpect = { owner: "o", repo: "r", repoId: 1, tarballShas: [SHA] };
+  const c = { handledIds: new Set(), lazyHost: null, extensionId: EXT, apiExpect };
+  const ok = {
+    url: `https://codeload.github.com/o/r/tar.gz/${SHA}`,
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: `chrome-extension://${EXT}/background.js`,
+  };
+  assert.equal(allowedCategory(ok, c), "extension-service-worker-fixture-tarball-request");
+  for (const bad of [
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${"2".repeat(40)}` },
+    { ...ok, url: `https://codeload.github.com/o/other/tar.gz/${SHA}` },
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${SHA}?x=1` },
+    { ...ok, url: `https://codeload.github.com:444/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `http://codeload.github.com/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `https://evil.example/o/r/tar.gz/${SHA}` },
+    { ...ok, method: "POST" },
+    { ...ok, targetType: "page" },
+    { ...ok, targetUrl: "chrome-extension://someoneelse/background.js" },
+  ])
+    assert.equal(allowedCategory(bad, c), null, bad.url + bad.method + bad.targetType);
+  assert.equal(allowedCategory(ok, { ...c, apiExpect: { owner: "o", repo: "r", repoId: 1 } }), null);
+});
+
 test("allowedCategory: harness-answered github.com and the dynamic-host lazy chunk only", () => {
   const handledIds = new Set(["R1"]);
   const lazyHost = "11111111-2222-3333-4444-555555555555";
@@ -271,7 +299,7 @@ test("every deferred step names a reason, so a later PR flips a status instead o
   const ids = DEFERRED_STEPS.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of DEFERRED_STEPS) assert.ok(s.reason.length > 10);
-  for (const need of ["soft-navigation-rearms-intent", "live-github-dom-and-csp"]) assert.ok(ids.includes(need));
+  for (const need of ["live-github-dom-and-csp"]) assert.ok(ids.includes(need));
   // The click, usages and dormancy steps are observed by the phase itself now, so they are no longer deferred.
   for (const gone of [
     "click-navigates-to-exact-commit-url",
@@ -332,7 +360,7 @@ test("definitionModifier is Meta on a Mac and Ctrl elsewhere, as the extension d
 
 test("tokenPointExpression is a closed expression naming the line and the column range, nothing interpolated but numbers", () => {
   const e = tokenPointExpression(4, 6, 3);
-  assert.ok(e.includes('data-line-number="4"'));
+  assert.ok(e.includes("#LC4"));
   assert.ok(e.includes("6 >= at") && e.includes("6 + 3 <= at"));
   assert.ok(UI_STATE_EXPRESSION.includes("Code navigation: usages") && UI_STATE_EXPRESSION.includes("Code indexing"));
 });
@@ -379,6 +407,95 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
   assert.equal(judgeCsp([sig("page", "blocked chrome-extension://x/lazy.js")], [], expected).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
+});
+
+// CIB-99 negative controls: the replay exemption must never hide a genuine CSP signal of the GitHub phase.
+const GH = "github-fixture";
+const T0 = 1796629866472.095;
+const rec = (phase, text, extra = {}) => ({
+  phase,
+  targetId: "SW1",
+  targetType: "service_worker",
+  channel: "log",
+  detail: { text },
+  entryTimestamp: T0,
+  ...extra,
+});
+const audit = (phase, extra = {}) => ({
+  phase,
+  targetId: "SW1",
+  targetType: "service_worker",
+  channel: "audits",
+  detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "14", lineNumber: 0, columnNumber: 16 } },
+  ...extra,
+});
+const EVAL_TEXT = "Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed";
+const verdict = (all) => judgeCsp(splitReplayedSignals(all, GH).counted, []);
+
+test("replay: the same entry (target, channel, detail and original timestamp) seen again is set aside and listed, not dropped", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT)];
+  const r = splitReplayedSignals(all, GH);
+  assert.equal(r.counted.length, 0);
+  assert.equal(r.replayed.length, 1);
+  assert.equal(verdict(all).ok, true);
+});
+
+test("replay: an audit issue with the same target and script location is a replay", () => {
+  const all = [audit("controls"), audit(GH)];
+  assert.equal(splitReplayedSignals(all, GH).replayed.length, 1);
+  assert.equal(verdict(all).ok, true);
+});
+
+test("NEGATIVE CONTROL: a genuine violation in the github phase FAILS even when its text equals an earlier-phase signal (new timestamp)", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: T0 + 90_000 })];
+  assert.equal(splitReplayedSignals(all, GH).counted.length, 1);
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: identical text with NO original timestamp is never set aside", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: undefined })];
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: the same text and timestamp on ANOTHER target (a different worker or page) FAILS", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { targetId: "PAGE1", targetType: "page" })];
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: an audit issue at a NEW script location, or blocking a new URL, FAILS", () => {
+  const moved = audit(GH, {
+    detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "31", lineNumber: 7, columnNumber: 2 } },
+  });
+  assert.equal(verdict([audit("controls"), moved]).ok, false);
+  const other = audit(GH, { detail: { blockedURL: "https://evil.example/x.js", violatedDirective: "connect-src" } });
+  assert.equal(verdict([audit("controls"), other]).ok, false);
+});
+
+test("NEGATIVE CONTROL: a signal with no earlier counterpart at all, and a blocked request or DOM event even if repeated, FAIL", () => {
+  assert.equal(verdict([rec(GH, "Refused to load the script 'https://evil.example/x.js'")]).ok, false);
+  const dom = (phase) => ({
+    phase,
+    targetId: "P",
+    targetType: "page",
+    channel: "dom-securitypolicyviolation",
+    detail: { x: 1 },
+  });
+  assert.equal(splitReplayedSignals([dom("controls"), dom(GH)], GH).counted.length, 1);
+});
+
+test("NEGATIVE CONTROL: a genuine violation naming lazy.js FAILS beside a legitimate replay", () => {
+  const all = [
+    rec("controls", EVAL_TEXT),
+    rec(GH, EVAL_TEXT),
+    rec(GH, "Refused to load chrome-extension://abc/lazy.js", {
+      targetId: "PAGE1",
+      targetType: "page",
+      entryTimestamp: T0 + 5,
+    }),
+  ];
+  const r = verdict(all);
+  assert.equal(r.ok, false);
+  assert.equal(r.lazyNamed.length, 1);
 });
 
 test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {
@@ -431,4 +548,106 @@ test("judgeClickNavigation with an exact list: a clean permalink that is not one
   assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), { exact: [], wrong: [want] });
   // no list keeps the earlier meaning: any clean permalink at the displayed commit is exact
   assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), { exact: [want], wrong: [] });
+});
+
+// DRIFT GUARD: the harness fixture's row markup must be the live sample recorded in apps/extension/tests/fixtures/github/
+// blob-live-hydrated.html (observed on github.com, logged out, 2026-12-06): same tag, id pattern, class list and attribute NAMES for the
+// row, the gutter cell and the region. If either side changes alone this test fails, so the hosted real-Chrome run cannot silently go
+// back to testing an invented DOM.
+const SAMPLE = new URL("../../apps/extension/tests/fixtures/github/blob-live-hydrated.html", import.meta.url);
+const firstTag = (html, re) => {
+  const m = re.exec(html);
+  assert.ok(m, `no element matches ${re}`);
+  const tag = /^<(\w+)([^>]*)>/.exec(m[0]);
+  const attrs = [...tag[2].matchAll(/\s([\w-]+)="([^"]*)"/g)];
+  return {
+    tag: tag[1],
+    attrNames: attrs.map((a) => a[1]).sort(),
+    classes: (attrs.find((a) => a[1] === "class")?.[2] ?? "").split(/\s+/).sort(),
+  };
+};
+const signature = (html) => ({
+  row: firstTag(html, /<div id="LC1"[^>]*>/),
+  gutter: firstTag(html, /<div data-line-number="1"[^>]*>/),
+  gutterColumn: firstTag(html, /<div class="react-line-numbers"[^>]*>/),
+  region: firstTag(html, /<div class="react-code-lines"[^>]*>/),
+});
+
+test("the harness fixture page's row, gutter and region markup equals the recorded live sample (drift guard)", async () => {
+  const fs = await import("node:fs");
+  const sample = fs.readFileSync(SAMPLE, "utf8");
+  const page = buildBlobPage(SPEC).html;
+  assert.deepEqual(signature(page), signature(sample));
+  assert.deepEqual(signature(sample).row.attrNames, ["class", "id"]); // the live row: id and class only
+});
+
+test("the drift guard fails when the fixture row regains data-line-number or loses a live class", () => {
+  const page = buildBlobPage(SPEC).html;
+  const sample = signature(page);
+  const withAttr = page.replace('<div id="LC1" class=', '<div id="LC1" data-line-number="1" class=');
+  assert.notDeepEqual(signature(withAttr), sample);
+  const noClass = page.replace("react-code-line-contents-no-virtualization ", "");
+  assert.notDeepEqual(signature(noClass), sample);
+});
+
+test("buildBlobPage: the cursor textarea overlays the code and holds the file text, as on live github.com (CIB-85)", () => {
+  const p = buildBlobPage(SPEC);
+  const m = /<textarea id="read-only-cursor-text-area"[^>]*>([\s\S]*?)<\/textarea>/.exec(p.html);
+  assert.ok(m, "textarea present");
+  // The HTML parser drops one leading newline; the page sends one so the value is exactly the file text.
+  const fromHtml = (s) =>
+    s
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, "&");
+  assert.equal(fromHtml(m[1]).slice(1), p.lines.join("\n"));
+  const css = /#read-only-cursor-text-area\{([^}]*)\}/.exec(p.html)?.[1] ?? "";
+  assert.match(css, /position:absolute/);
+  assert.match(css, /z-index:1/);
+  assert.match(css, /pointer-events:auto/);
+  assert.doesNotMatch(css, /-9999px/, "not parked off-screen: a parked textarea hides the live hit-test defect");
+});
+
+test("closedNoticeFromTree reads text and buttons of a closed root under a BODY child DIV only", async () => {
+  const { closedNoticeFromTree } = await import("./ghLib.mjs");
+  const t = (v) => ({ nodeType: 3, nodeName: "#text", nodeValue: v });
+  const btn = (id, l) => ({ nodeName: "BUTTON", nodeId: id, children: [t(l)] });
+  const root = (type, parent = "DIV") => ({
+    nodeName: "#document",
+    children: [
+      {
+        nodeName: "BODY",
+        children: [
+          {
+            nodeName: parent,
+            shadowRoots: [
+              {
+                shadowRootType: type,
+                nodeName: "#document-fragment",
+                children: [
+                  { nodeName: "STYLE", children: [t("x{}")] },
+                  {
+                    nodeName: "DIV",
+                    children: [{ nodeName: "SPAN", children: [t("Label")] }, btn(7, "Open"), btn(8, "Dismiss")],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(closedNoticeFromTree(root("closed")), {
+    text: "LabelOpenDismiss",
+    buttons: [
+      { nodeId: 7, label: "Open" },
+      { nodeId: 8, label: "Dismiss" },
+    ],
+  });
+  assert.deepEqual(closedNoticeFromTree(root("open")), { text: "", buttons: [] });
+  assert.deepEqual(closedNoticeFromTree(root("closed", "SECTION")), { text: "", buttons: [] });
+  assert.deepEqual(closedNoticeFromTree(null), { text: "", buttons: [] });
 });

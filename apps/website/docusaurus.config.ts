@@ -5,7 +5,7 @@ import type { Config } from "@docusaurus/types";
 // `url` is a reserved placeholder host: hosting is deferred (ADR-0015 section 7) and no deployment exists.
 const config: Config = {
   title: "codebax-in-browser",
-  tagline: "IDE-grade navigation. Without the IDE footprint.",
+  tagline: "Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.",
   url: "https://codebax.invalid",
   baseUrl: "/",
   favicon: "img/favicon.svg",

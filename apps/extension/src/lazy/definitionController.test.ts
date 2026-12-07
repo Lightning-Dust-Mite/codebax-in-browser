@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { answer, deferred, FakeClick, PATH, setup, URL_B } from "../../tests/definition-controller-fixture";
-import { NO_DEFINITION_TEXT, OFFER_LABEL, UNAVAILABLE_TEXT, UNINDEXED_TEXT } from "./definitionController";
+import { answer, deferred, FakeClick, PATH, SHA, setup, URL_B } from "../../tests/definition-controller-fixture";
+import {
+  INCOMPLETE_TEXT,
+  NO_DEFINITION_TEXT,
+  OFFER_LABEL,
+  UNAVAILABLE_TEXT,
+  UNINDEXED_TEXT,
+  UNREADABLE_TEXT,
+} from "./definitionController";
 import { mint } from "./navigate";
 
 // MOCK/UNIT ONLY: real gesture, mint and commit; fake sinks. No real browser, no real GitHub DOM.
@@ -66,6 +73,21 @@ describe("definition controller: behaviour", () => {
     expect(w.navigated).toEqual([]);
   });
 
+  it("a partial index says so in one message with no offer: not 'No definition found', no navigation, no sink", async () => {
+    const { w, controller, lookupAt } = setup(() =>
+      Promise.resolve({ kind: "incomplete", identity: { sha: SHA, path: PATH } }),
+    );
+    expect(await controller.onClick(new FakeClick())).toBe("incomplete");
+    expect(lookupAt).toHaveBeenCalledTimes(1);
+    expect(w.notices).toEqual([{ kind: "incomplete", text: INCOMPLETE_TEXT }]);
+    expect(INCOMPLETE_TEXT).toBe("Not found in this version's partial index.");
+    expect(w.notices[0]).not.toHaveProperty("offer");
+    expect(w.navigated).toEqual([]);
+    expect(w.scrolled).toEqual([]);
+    expect(w.advanced).toBe(0);
+    expect(w.chips).toEqual([]);
+  });
+
   it("an offer used after destroy does nothing", async () => {
     const { w, controller } = setup(() => Promise.resolve({ kind: "unindexed" }));
     await controller.onClick(new FakeClick());
@@ -119,8 +141,25 @@ describe("definition controller: behaviour", () => {
     expect(w.navigated).toEqual([]);
   });
 
-  it("no token under the pointer is silent", async () => {
-    const { w, controller } = setup(() => Promise.resolve({ kind: "no-token" }));
+  it.each([
+    ["an unreadable row", { kind: "unsupported-dom" as const, reason: "text-mismatch" as const }],
+    ["no line", { kind: "unsupported-dom" as const, reason: "no-line" as const }],
+  ])("%s under the pointer says so, never navigates (CIB-85)", async (_n, outcome) => {
+    const { w, controller } = setup(() => Promise.resolve(outcome));
+    expect(await controller.onClick(new FakeClick())).toBe("unreadable");
+    expect(w.notices).toEqual([{ kind: "unavailable", text: UNREADABLE_TEXT }]);
+    expect(w.navigated).toEqual([]);
+    expect(w.chips).toEqual([]);
+  });
+
+  it.each([
+    ["a comment", { kind: "unsupported-dom" as const, reason: "comment" as const }],
+    // CIB-88: the line WAS readable (whitespace, punctuation, a number): a click there says nothing. A string literal never navigates (ADR-0004).
+    ["no token (whitespace, punctuation, a number)", { kind: "no-token" as const }],
+    ["a string literal", { kind: "unsupported-dom" as const, reason: "string" as const }],
+    ["a non-blob route", { kind: "not-a-blob-route" as const }],
+  ])("%s stays silent", async (_n, outcome) => {
+    const { w, controller } = setup(() => Promise.resolve(outcome));
     expect(await controller.onClick(new FakeClick())).toBe("silent");
     expect(w.notices).toEqual([]);
     expect(w.chips).toEqual([]);

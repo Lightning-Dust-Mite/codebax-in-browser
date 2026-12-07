@@ -20,6 +20,8 @@ export type ChunkOutcome =
       target: DefinitionTarget | null;
       /** The {sha, path} the worker's reply named; the controller compares it with the page before it acts. */
       identity: ShardIdentity;
+      /** The target comes from a tagged partial index: the controller labels it and never navigates without an explicit Open. */
+      partial?: true;
     }
   | { kind: "no-token" }
   | { kind: "not-a-blob-route" }
@@ -30,7 +32,8 @@ export type ChunkOutcome =
   | { kind: "external"; identity?: ShardIdentity } // the definition is outside the snapshot (library, stdlib): never navigate
   | { kind: "abstain"; identity?: ShardIdentity } // the indexer knows the token but gives no answer (dynamic, unresolved)
   | { kind: "unindexed" } // no complete snapshot of this commit: nothing was asked for indexing
-  | { kind: "no-symbol"; identity?: ShardIdentity }; // the shard has no occurrence under the token
+  | { kind: "no-symbol"; identity?: ShardIdentity }
+  | { kind: "incomplete"; identity?: ShardIdentity }; // a partial index cannot answer: never a definitive absence // the shard has no occurrence under the token
 
 export type Chunk = { lookupAt(x: number, y: number): Promise<ChunkOutcome> };
 
@@ -55,6 +58,7 @@ export function createChunk(deps: ChunkDeps): Chunk {
           token: { line: hit.line, start: hit.start, end: hit.end, text: hit.text },
           target: reply.target,
           identity: reply.identity,
+          ...(reply.partial === true ? { partial: true as const } : {}),
         };
       } catch {
         return { kind: "unavailable" }; // a closed port or a failed transport is never an answer
