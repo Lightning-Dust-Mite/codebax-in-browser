@@ -9,7 +9,8 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "lint": "biome check --error-on-warnings .",
+    "lint": "biome check --error-on-warnings --diagnostic-level=warn .",
+    "lint:all": "biome check --error-on-warnings --max-diagnostics=none .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present typecheck",
     "test": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present test",
