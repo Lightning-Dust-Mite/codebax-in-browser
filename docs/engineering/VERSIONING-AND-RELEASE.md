@@ -53,23 +53,31 @@ Reconciliation (no history rewrite, no revert, no force-push):
 - `mvp-1.0` was created on 2026-12-07 at that exact commit.
 - No further MVP 1.0 work goes to `main`.
 - At the founder's release GO, the tag and GitHub Release are cut from the accepted `mvp-1.0` commit, and then `mvp-1.0` is merged back into `main` (merge commit).
-- MVP 0.0 is a historical evidence milestone with no separate tag. Whether it gets one, and at which commit, is an open founder decision.
+- MVP 0.0 is a historical evidence milestone. No retrospective MVP 0.0 tag is created unless its exact accepted historical commit AND its acceptance evidence can be established.
 
 Open PRs at that time: #276 and #236 were retargeted to `mvp-1.0`; #257, #259, #261, #264 and #270 stack on the #236 branch; #218 and #227 are measurement-only drafts that never merge. Merge order and the review and gate procedure are unchanged.
 
+## Naming: two identities (founder decision 2026-12-07)
+MVP milestone identity and SemVer software-release identity are separate:
+- Milestone: branch `mvp-1.0` with milestone tag `mvp-1.0`; branch `mvp-1.1` with tag `mvp-1.1`.
+- Software release: branch `v0.0.1` with SemVer release tag `v0.0.1`.
+- The mapping between a milestone and a SemVer number is not decided here; the founder assigns it if any.
+- Which identity an item carries: the milestone tag sits on the accepted version-branch commit; SemVer goes in package and manifest versions, the CHANGELOG and the release notes, once assigned.
+
+This is a naming decision only. Tags and GitHub Releases still need the founder's separate release GO: release first, merge back second.
+
+Ref ambiguity: a tag and a branch with the same name (`mvp-1.0`) are legal in git but ambiguous for plain `git checkout mvp-1.0` or `git push origin mvp-1.0`. Use fully qualified refs (`refs/tags/mvp-1.0`, `refs/heads/mvp-1.0`) in release commands and scripts, and give `gh release create` the explicit tag.
+
 ## Release correspondence checklist
 All items refer to the exact commit sha being released:
-- [ ] Version in `apps/extension` (manifest and `package.json`) and the root `package.json` matches the release.
-- [ ] `CHANGELOG` entry and release notes exist for this version.
+- [ ] SemVer identity (once the founder assigns it): versions in `apps/extension` (manifest and `package.json`) and the root `package.json`, the `CHANGELOG` entry and the release notes all carry it.
 - [ ] Artifact checksums (sha256) are recorded against the commit sha.
 - [ ] The Docusaurus site is built from that exact commit and shows that version.
-- [ ] The tag points at the accepted commit on the version branch, and the GitHub Release lists the artifacts.
+- [ ] The milestone tag points at the accepted commit on the version branch, and the GitHub Release (created with the explicit tag) lists the artifacts.
 - [ ] Release and artifacts verified (download, checksum, install) before the next step.
 - [ ] Jira Fix Version marked released only after that verification.
 - [ ] Merge-back PR from the version branch into `main` merged (merge commit), and `main` contains the tag commit (`git merge-base --is-ancestor <tag> origin/main`).
 
 ## Open founder decisions
-These are not decided here:
-1. Release tag naming and the mapping from "MVP 1.0" to a tag (names mentioned: `mvp-1.0`, `mvp-1.1`, `v0.0.1`).
-2. Whether MVP 0.0 gets a tag, and at which commit.
-3. Installation of the staged policy entry in `version-branches.json`: `branches` = [`mvp-1.0`], `future_head_prefixes` = [].
+1. The SemVer number mapping for a milestone, if any.
+2. Policy file: the founder reviews the exact staged JSON (`branches` = [`mvp-1.0`], `future_head_prefixes` = []) and installs it via the supported owner procedure.
