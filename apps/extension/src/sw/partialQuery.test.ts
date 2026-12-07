@@ -136,7 +136,7 @@ describe("definition query against a partial entry", () => {
     expect(parseShardReply({ ok: true, status: "incomplete" })).toBeNull();
     expect(parseShardReply({ ok: true, status: "incomplete", sha: "A".repeat(40), path: FILE })).toBeNull();
     expect(parseShardReply({ ok: true, status: "incomplete", sha: SHA_A, path: "a\u0000b.ts" })).toBeNull();
-    expect(parseShardReply({ ok: true, status: "partial", sha: SHA_A, path: FILE, size: 1, data: "AA==" })).toBeNull();
+    expect(parseShardReply({ ok: true, status: "partial", sha: SHA_A, path: FILE })).toBeNull(); // `partial` carries size and data
   });
 
   it("the status `partial` is never emitted under the default policy", async () => {
