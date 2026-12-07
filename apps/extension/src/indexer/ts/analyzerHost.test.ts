@@ -2,6 +2,9 @@ import type tsType from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { locate } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
+import { PY_ANALYZER, TS_ANALYZER } from "../../analyzer/analysisKey";
+import { usagesState } from "../../analyzer/refCoverage";
+import { decodeRefShard, usagesOf } from "../../refShard";
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../../snapshot";
 import { type AnalyzeRequest, analyze, answerDefinition, cacheVerdict } from "./analyzerHost";
 
@@ -30,6 +33,8 @@ const KEY: SnapshotKey = {
   analyzer: { id: "ts", version: "1" },
   schemaVersion: SNAPSHOT_SCHEMA_VERSION,
 };
+
+const TS_KEY: SnapshotKey = { ...KEY, analyzer: { ...TS_ANALYZER } };
 
 function req(over: Partial<AnalyzeRequest> = {}): AnalyzeRequest {
   return {
@@ -82,15 +87,34 @@ describe("cacheVerdict", () => {
     expect(putSnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["incomplete input", () => analyze(req({ inputComplete: false }))],
-    ["unsupported language", () => analyze(req({ language: "python" }))],
-  ])("never touches the store for %s", async (_n, make) => {
+  it("publishes a partial verdict flagged partial, never as complete (ADR-0007 A5)", async () => {
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    const v = analyze(req({ inputComplete: false }));
+    expect(v.status).toBe("partial");
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledTimes(1);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, expect.any(Map), { completeness: "partial" });
+  });
+
+  it("Python stays not cacheable when partial: the key's analyzer decides", async () => {
     const putSnapshot = vi.fn();
-    const r = await cacheVerdict({ putSnapshot }, KEY, make());
-    expect(r).toEqual({ ok: false, reason: "not-cacheable" });
+    const py = { ...KEY, analyzer: { ...PY_ANALYZER } };
+    expect(await cacheVerdict({ putSnapshot }, py, analyze(req({ inputComplete: false })))).toEqual({
+      ok: false,
+      reason: "not-cacheable",
+    });
     expect(putSnapshot).not.toHaveBeenCalled();
   });
+
+  it.each([["unsupported language", () => analyze(req({ language: "python" }))]])(
+    "never touches the store for %s",
+    async (_n, make) => {
+      const putSnapshot = vi.fn();
+      const r = await cacheVerdict({ putSnapshot }, KEY, make());
+      expect(r).toEqual({ ok: false, reason: "not-cacheable" });
+      expect(putSnapshot).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("answerDefinition", () => {
@@ -147,9 +171,9 @@ describe("when the indexer hits a bound", () => {
     expect(v.cacheable).toBe(false);
     expect(v.reasons).toContain("index-partial");
     expect(answerDefinition(v, "a.ts", 1, 0)).toEqual({ kind: "incomplete" });
-    const putSnapshot = vi.fn();
-    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
-    expect(putSnapshot).not.toHaveBeenCalled();
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, v.shards, { completeness: "partial" });
   });
 });
 
@@ -163,9 +187,83 @@ describe("a complete indexer outcome that skipped files", () => {
     if (v.status !== "partial") return;
     expect(v.reasons).toContain("files-skipped");
     expect(v.cacheable).toBe(false);
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, v.shards, { completeness: "partial" });
+    expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
+  });
+});
+
+describe("refs of a complete verdict (ADR-0012 section 12)", () => {
+  const declCol = locate(SRC["a.ts"], 1, "foo");
+  const refsOfA = (v: ReturnType<typeof analyze>) => {
+    if (v.status !== "complete" || v.refs === undefined) throw new Error("no refs");
+    const bytes = v.refs.get("a.ts");
+    if (bytes === undefined) throw new Error("no CBXR for a.ts");
+    const d = decodeRefShard(bytes, "a.ts");
+    if (!d.ok) throw new Error("CBXR does not decode");
+    return d.shard;
+  };
+
+  it("derives a CBXR whose symbol at the declaration lists the usage, and a coverage record", () => {
+    const v = analyze(req());
+    const shard = refsOfA(v);
+    const hit = usagesOf(shard, 1, declCol);
+    expect(hit?.rows.length).toBe(4);
+    expect([shard.paths[hit?.rows[0] as number], hit?.rows[1], hit?.rows[2]]).toEqual(["a.ts", 2, fooCol]);
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(v.refCoverage).toMatchObject({ shardsPartial: 0, symbolsPartial: 0, abstained: 0, multi: 0 });
+    expect(v.refCoverage?.omitted).toBeUndefined();
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 1, partial: false } })).toBe("usages");
+  });
+
+  it("never lists a symbol with no usages as having rows, and proves it only when nothing abstained", () => {
+    const v = analyze(req({ files: snapshotOf({ "a.ts": "export function foo() {}\n" }) }));
+    const hit = usagesOf(refsOfA(v), 1, declCol);
+    expect(hit?.rows.length).toBe(0);
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("none");
+  });
+
+  it("counts an unresolved reference as abstained, so a symbol with no rows is unknown, never none", () => {
+    const v = analyze(
+      req({ files: snapshotOf({ "a.ts": 'import { nope } from "./missing";\nexport const x = 1;\nnope();\n' }) }),
+    );
+    if (v.status !== "complete") throw new Error("not complete");
+    expect(v.refCoverage?.abstained).toBeGreaterThan(0);
+    expect(usagesState(v.refCoverage, { shard: true, symbol: { rowCount: 0, partial: false } })).toBe("unknown");
+  });
+
+  it("derives no refs for a partial verdict", () => {
+    const v = analyze(req({ inputComplete: false }));
+    expect(v.status).toBe("partial");
+    expect(v).not.toHaveProperty("refs");
+    expect(v).not.toHaveProperty("refCoverage");
+  });
+});
+
+// CIB-87: a real repository whose tsconfig extends a package (ky: "@sindresorhus/tsconfig") skips no file, yet is never published.
+describe("a tsconfig that extends a package (CIB-87)", () => {
+  const files = {
+    "tsconfig.json": JSON.stringify({ extends: "@sindresorhus/tsconfig", include: ["source"] }),
+    "package.json": '{"name":"ky","type":"module"}',
+    "source/index.ts": 'import {KyError} from "./errors/KyError.js";\nexport const x = new KyError("a");\n',
+    "source/errors/KyError.ts": "export class KyError extends Error {}\n",
+  };
+
+  it("is partial with index-partial only, skipped 0, and its config says why", () => {
+    const v = analyze(req({ files: snapshotOf(files) }));
+    if (v.status !== "partial") throw new Error(`expected partial, got ${v.status}`);
+    expect(v.reasons).toEqual(["index-partial"]);
+    expect(v.coverage.files.skipped).toBe(0);
+    expect(v.coverage.files.indexed).toBeGreaterThan(0);
+    expect(v.coverage.configs.map((c) => c.partialReasons)).toEqual([["extends-not-relative:@sindresorhus/tsconfig"]]);
+  });
+
+  it("never reaches the store, so the snapshot stays unindexed (0 manifests, 0 shards)", async () => {
+    const v = analyze(req({ files: snapshotOf(files) }));
     const putSnapshot = vi.fn();
     expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
     expect(putSnapshot).not.toHaveBeenCalled();
-    expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
   });
 });

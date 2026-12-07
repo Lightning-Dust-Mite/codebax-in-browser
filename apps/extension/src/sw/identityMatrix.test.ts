@@ -555,3 +555,102 @@ describe("identity fields isolate the store", () => {
     expect(await ask({ heads: moved }, blob("main"), {}, SHA_A)).toEqual({ ok: false, reason: "stale" });
   });
 });
+
+// ADR-0007 A3, A6, A7: the same matrix against PARTIAL entries (CIB-91). Every refusal and every `unindexed` expectation above is
+// unchanged when the tempting snapshots are partial: a partial entry never answers for another repository, commit, ref spelling or analyzer.
+// The positive controls become `incomplete`, which echoes the verified commit and path (a client compares both, exactly as for `indexed`).
+describe("the identity matrix against partial entries", () => {
+  async function seedPartial(key: SnapshotKey, shards: Record<string, Uint8Array>): Promise<void> {
+    const s = await openShardStore({ factory });
+    expect((await s.putSnapshot(key, new Map(Object.entries(shards)), { completeness: "partial" })).ok).toBe(true);
+    s.close();
+  }
+  const incomplete = (sha: string, path = FILE) => ({ ok: true, status: "incomplete", sha, path });
+
+  beforeEach(async () => {
+    factory = new IDBFactory();
+    await seedPartial(keyOf({ sha: SHA_A }), { [FILE]: shardFor(FILE, 1) });
+    await seedPartial(keyOf({ sha: SHA_B }), { [FILE]: shardFor(FILE, 2) });
+  });
+
+  it("controls: a branch URL, a confirmed SHA, the longest branch and a prefix-sharing tag answer `incomplete` for their own commit", async () => {
+    expect(await ask({ heads: MAIN }, blob("main"))).toEqual(incomplete(SHA_A));
+    expect(await ask({ commit: { ok: true, value: true } }, blob(SHA_B))).toEqual(incomplete(SHA_B));
+    const heads: Head[] = [
+      { name: "feature", sha: SHA_A },
+      { name: "feature/x", sha: SHA_B },
+    ];
+    expect(await ask({ heads }, blob("feature/x"))).toEqual(incomplete(SHA_B));
+    expect(await ask({ heads: MAIN, tags: [{ name: "mainline", sha: SHA_B }] }, blob("main"))).toEqual(
+      incomplete(SHA_A),
+    );
+  });
+
+  it.each([
+    ["a tag named like the branch", { heads: MAIN, tags: [{ name: "main", sha: SHA_B }] }, blob("main")],
+    ["a tag named like a path prefix", { heads: MAIN, tags: [{ name: "main/src", sha: SHA_B }] }, blob("main")],
+    [
+      "a tag named like the whole ref-and-path",
+      { heads: MAIN, tags: [{ name: `main/${FILE}`, sha: SHA_B }] },
+      blob("main"),
+    ],
+    ["a truncated branch list", { headsResult: { ok: true, value: { heads: MAIN, complete: false } } }, blob("main")],
+    [
+      "a truncated tag list",
+      { heads: MAIN, tagsResult: { ok: true, value: { heads: [], complete: false } } },
+      blob("main"),
+    ],
+    ["a SHA the repository does not know", { commit: { ok: true, value: false } }, blob(SHA_B)],
+    [
+      "a branch named like the SHA",
+      { heads: [{ name: SHA_B, sha: SHA_B }], commit: { ok: true, value: true } },
+      blob(SHA_B),
+    ],
+    [
+      "a tag named like the SHA",
+      { tags: [{ name: SHA_B, sha: SHA_A }], commit: { ok: true, value: true } },
+      blob(SHA_B),
+    ],
+    ["a short SHA", { commit: { ok: true, value: true } }, blob(SHA_B.slice(0, 7))],
+    ["an upper-case SHA", { commit: { ok: true, value: true } }, blob(SHA_B.toUpperCase())],
+    ["a branch that does not exist", { heads: MAIN }, blob("gone")],
+    ["a refs/heads/ spelling", { heads: MAIN }, blob("refs/heads/main")],
+  ] as [string, Fake, string][])("refuses %s, answering nothing", async (_n, f, href) => {
+    expect(await ask(f, href)).toEqual(NO_ANSWER);
+  });
+
+  it("a failing repository id, branch lookup, tag lookup or commit check is a typed refusal, never `incomplete`", async () => {
+    for (const make of [
+      (r: ApiFailure): Fake => ({ heads: MAIN, repoId: r }),
+      (r: ApiFailure): Fake => ({ heads: MAIN, headsResult: r }),
+      (r: ApiFailure): Fake => ({ heads: MAIN, tagsResult: r }),
+    ]) {
+      expect(await ask(make(FAIL.limited), blob("main"))).toEqual({ ok: false, reason: "rate-limited" });
+      for (const r of [FAIL.missing, FAIL.error]) expect(await ask(make(r), blob("main"))).toEqual(NO_ANSWER);
+    }
+    expect(await ask({ commit: FAIL.limited }, blob(SHA_B))).toEqual({ ok: false, reason: "rate-limited" });
+  });
+
+  it("another repository id, another analyzer and another commit are `unindexed`; a stale hint is `stale`", async () => {
+    expect(await ask({ heads: MAIN, repoId: { ok: true, value: 99 } }, blob("main"))).toEqual(UNINDEXED);
+    const py = "a.py";
+    await seedPartial(keyOf({ configFingerprint: "fp-ts" }), { [py]: shardFor(py, 4) }); // under the TypeScript analyzer only
+    expect(await ask({ heads: MAIN }, blob("main", py), { pythonEnabled: true })).toEqual(UNINDEXED);
+    await seedPartial(keyOf({ sha: SHA_C, analyzer: { ...PY_ANALYZER } }), { [FILE]: shardFor(FILE, 7) });
+    expect(await ask({ heads: [{ name: "main", sha: SHA_C }] }, blob("main"))).toEqual(UNINDEXED);
+    expect(await ask({ heads: MAIN }, blob("main"), {}, SHA_B)).toEqual({ ok: false, reason: "stale" });
+  });
+
+  it("a moved branch: the old hint is stale, the new tip is `unindexed` until that commit is stored, then `incomplete` for it", async () => {
+    const moved: Head[] = [{ name: "main", sha: SHA_C }];
+    expect(await ask({ heads: moved }, blob("main"))).toEqual(UNINDEXED);
+    expect(await ask({ heads: moved }, blob("main"), {}, SHA_A)).toEqual({ ok: false, reason: "stale" });
+    await seedPartial(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 8) });
+    expect(await ask({ heads: moved }, blob("main"))).toEqual(incomplete(SHA_C));
+  });
+
+  it("a tempting complete entry of ANOTHER commit never lends itself to a partial one", async () => {
+    await seed(keyOf({ sha: SHA_C }), { [FILE]: shardFor(FILE, 9) });
+    expect(await ask({ heads: MAIN }, blob("main"))).toEqual(incomplete(SHA_A)); // A stays partial: C's complete shard is not A's
+  });
+});

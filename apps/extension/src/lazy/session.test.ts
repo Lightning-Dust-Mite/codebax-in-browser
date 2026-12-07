@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSession, MAX_JUMPS, type PanelPort, type SessionClient, type SessionResult } from "./session";
+import { createSession, type PanelPort, type SessionClient, type SessionResult } from "./session";
 import type { UsagesResult } from "./usagesClient";
 
 // MOCK/UNIT ONLY. The panel and the client are fakes written here; nothing says anything about the real panel, worker, browser or page.
@@ -38,7 +38,7 @@ const fakeClient = (hint: { sha: string; path: string } | null = { sha: SHA, pat
 const setup = (hint?: { sha: string; path: string } | null) => {
   const p = fakePanel();
   const c = fakeClient(hint);
-  const session = createSession({ route: "r1", panel: p.panel, client: c.client, now: () => 42 });
+  const session = createSession({ route: "r1", panel: p.panel, client: c.client });
   return { ...p, ...c, session };
 };
 
@@ -69,7 +69,7 @@ describe("session", () => {
     const t = setup(null);
     await t.session.lookupUsages(TARGET);
     expect(t.pending).toHaveLength(0);
-    expect(t.session.state).toEqual({ kind: "needs-reload", at: 42 });
+    expect(t.session.state).toEqual({ kind: "needs-reload" });
     expect(t.calls).toEqual([{ kind: "close" }]);
   });
 
@@ -80,7 +80,7 @@ describe("session", () => {
       const done = t.session.lookupUsages(TARGET);
       t.pending[0]?.resolve({ status });
       await done;
-      expect(t.session.state).toEqual({ kind: "stale", at: 42 });
+      expect(t.session.state).toEqual({ kind: "stale" });
       expect(t.calls).toEqual([{ kind: "close" }]);
     },
   );
@@ -141,34 +141,5 @@ describe("session", () => {
     t.session.onRouteChange("r9");
     expect(t.pending).toHaveLength(1);
     expect(t.calls).toEqual([{ kind: "close" }]);
-  });
-
-  it("[mock port] jumps pop last-in first-out, keep only the newest 20, and are cleared by a route change", () => {
-    const t = setup();
-    for (let i = 1; i <= MAX_JUMPS + 3; i++) t.session.pushJump({ line: i, start: 0 });
-    expect(t.session.back()).toEqual({ line: 23, start: 0 });
-    for (let i = 0; i < MAX_JUMPS - 1; i++) t.session.back();
-    expect(t.session.back()).toBeUndefined(); // 20 kept: 23 down to 4 popped, lines 1..3 were dropped
-    t.session.pushJump({ line: 5, start: 1 });
-    t.session.onRouteChange("r2");
-    expect(t.session.back()).toBeUndefined();
-  });
-
-  it("[mock port] the oldest jump kept is line 4 after 23 pushes", () => {
-    const t = setup();
-    for (let i = 1; i <= 23; i++) t.session.pushJump({ line: i, start: 0 });
-    const popped: number[] = [];
-    for (let p = t.session.back(); p !== undefined; p = t.session.back()) popped.push(p.line);
-    expect(popped).toHaveLength(20);
-    expect(popped.at(-1)).toBe(4);
-  });
-
-  it("[mock port] stores a copy of the pushed position and never touches the panel", () => {
-    const t = setup();
-    const pos = { line: 3, start: 2 };
-    t.session.pushJump(pos);
-    pos.line = 99;
-    expect(t.session.back()).toEqual({ line: 3, start: 2 });
-    expect(t.calls).toEqual([]);
   });
 });

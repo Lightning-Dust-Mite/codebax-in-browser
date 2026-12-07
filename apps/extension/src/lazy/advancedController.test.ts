@@ -5,6 +5,8 @@ import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { ACK_MS, BOUND_MS, createAdvancedController, MAX_FAILED_POLLS, POLL_MS } from "./advancedController";
 import type { ChunkOutcome } from "./chunk";
 import { HANDLE_VERSION, type HandleRequest } from "./handle";
+import { showNotice } from "./notice";
+import { createStaleChip } from "./staleChip";
 
 captureShadowRoots(); // the panel's root is closed in production
 
@@ -127,7 +129,8 @@ function setup(net: Net = {}) {
   } as unknown as Document;
   const scheduler = fakeScheduler();
   const locate = vi.fn(async (): Promise<ChunkOutcome> => ANSWER);
-  const controller = createAdvancedController({ handle, root, scheduler, getHref: () => HREF, locate });
+  const onIndexed = vi.fn();
+  const controller = createAdvancedController({ handle, root, scheduler, getHref: () => HREF, locate, onIndexed });
   const gesture = (over: Record<string, unknown> = {}) => {
     const ev = {
       isTrusted: true,
@@ -145,7 +148,7 @@ function setup(net: Net = {}) {
     for (const l of [...listeners]) l(ev);
     return ev;
   };
-  return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers };
+  return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers, onIndexed };
 }
 
 const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
@@ -156,6 +159,11 @@ const indexRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code
 const indexButton = (label: string) =>
   [...(indexRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
 const indexText = () => indexRoot()?.textContent ?? "";
+const escapeKey = (): void => {
+  const e = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  document.dispatchEvent(e);
+};
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
 
 /** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
@@ -310,10 +318,22 @@ describe("advanced controller: Find Usages", () => {
     t.gesture();
     await flush();
     expect(rowButtons()).toHaveLength(20);
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent.map((m) => (m as { page: number }).page)).toEqual([0, 1]);
     expect(rowButtons()).toHaveLength(25);
+  });
+
+  it("a script's click on Show more requests no page", async () => {
+    const t = setup({ usages: () => usagesReply({ total: 25, rows: rowsOf(20) }) });
+    t.gesture();
+    await flush();
+    const before = t.sent.length;
+    moreButton()?.click();
+    moreButton()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await flush();
+    expect(t.sent).toHaveLength(before);
+    expect(rowButtons()).toHaveLength(20);
   });
 
   it("a row jump goes only through handle.navigate with the displayed commit and file as binding", async () => {
@@ -550,6 +570,53 @@ describe("advanced controller: indexing", () => {
     expect(kinds(t.sent).filter((k) => k === "indexCancel")).toHaveLength(1); // never a second one while one is in flight
   });
 
+  it("CIB-88: a cancel the worker answers late says 'still cancelling', never 'not confirmed', and ends cancelled", async () => {
+    // Live github.com: the offscreen indexer is synchronous, so the worker's 250 ms ack bound passes ("ack-timeout") although the job
+    // does stop a moment later. The user must not be told the cancel failed.
+    let state = "running";
+    const t = await running({
+      indexCancel: () => {
+        state = "cancelled";
+        return { ok: true, status: "cancel", jobId: J1, outcome: "ack-timeout" };
+      },
+      indexStatus: () =>
+        state === "cancelled"
+          ? job({ phase: "cancelled", unit: "none" })
+          : job({ phase: "indexing", unit: "files", done: 1, total: 4 }),
+    });
+    userClick(indexButton("Cancel"));
+    await flush();
+    expect(indexText()).toContain("Still cancelling");
+    expect(indexText()).not.toContain("not confirmed");
+    expect(indexButton("Cancel")?.hidden).toBe(false); // it can be asked again
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(indexText()).toContain("Indexing was cancelled.");
+    expect(indexText()).not.toContain("not confirmed");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("CIB-88: after Cancelled, and after the 8 s give-up, 'Try again' starts a second job", async () => {
+    const t = await running({ indexCancel: () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" }) });
+    userClick(indexButton("Cancel"));
+    await flush();
+    expect(indexText()).toContain("cancelled");
+    userClick(indexButton("Try again"));
+    await flush();
+    expect(kinds(t.sent).filter((k) => k === "index")).toHaveLength(2);
+    t.handlers.indexCancel = () => new Promise(() => {});
+    userClick(indexButton("Cancel"));
+    await flush();
+    t.scheduler.fire(ACK_MS);
+    await flush();
+    t.scheduler.fire(BOUND_MS - ACK_MS);
+    await flush();
+    expect(indexText()).toContain("isn't available");
+    userClick(indexButton("Try again"));
+    await flush();
+    expect(kinds(t.sent).filter((k) => k === "index")).toHaveLength(3);
+  });
+
   it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
     const t = await offered({ index: () => new Promise(() => {}) });
     userClick(indexButton("Start indexing"));
@@ -572,10 +639,10 @@ describe("advanced controller: indexing", () => {
   });
 
   it("timer count never exceeds two (one poll timer plus one usages bound) and none is armed idle", async () => {
-    const gate = defer<unknown>();
+    const gate = defer<ChunkOutcome>();
     const t = await running();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
-    t.handlers.usages = () => gate.promise;
+    t.locate.mockImplementationOnce(() => gate.promise);
     t.gesture();
     await flush();
     expect(
@@ -584,7 +651,7 @@ describe("advanced controller: indexing", () => {
         .map((x) => x.ms)
         .sort(),
     ).toEqual([POLL_MS, BOUND_MS].sort());
-    gate.resolve(usagesReply());
+    gate.resolve(ANSWER); // a running job outranks the result: the panel is not mounted and the usages bound is released
     await flush();
     expect(t.scheduler.armed().map((x) => x.ms)).toEqual([POLL_MS]);
     t.controller?.destroy();
@@ -713,11 +780,156 @@ describe("advanced controller: stage interleavings", () => {
     await flush();
     expect(rowButtons()).toHaveLength(20);
     t.state.hint = { sha: OTHER, path: PATH };
-    moreButton()?.click();
+    userClick(moreButton());
     await flush();
     expect(t.sent).toHaveLength(1);
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
     expect(usagesRoot()).toBeUndefined();
     expect(t.scheduler.armed()).toHaveLength(0);
+  });
+});
+
+describe("advanced controller: one message surface at a time (CIB-88)", () => {
+  const offer = { kind: "unindexed" as const, text: "t", offer: { label: "Index this version", run: () => undefined } };
+
+  it("an indexing offer replaces a result notice, and a stale chip keeps the offer from showing at all", () => {
+    const t = setup();
+    showNotice(document.body, { kind: "no-definition", text: "No definition found." });
+    t.controller?.offerIndex();
+    expect(document.body.children).toHaveLength(1);
+    expect(indexRoot()).toBeDefined();
+    t.controller?.destroy();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    const u = setup();
+    u.controller?.offerIndex();
+    expect(indexRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(1);
+  });
+
+  it("while a job runs an unindexed notice is dropped, and the usages panel waits until the job is over", async () => {
+    const t = setup({ indexStatus: () => job({ phase: "indexing", unit: "files", done: 1, total: 4 }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    showNotice(document.body, offer);
+    expect(document.body.children).toHaveLength(1);
+    t.gesture(); // an answer arrives while indexing runs: a result must not push the progress away
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    expect(indexText()).toContain("Indexing");
+    expect(t.sent.filter((m) => m.kind === "usages")).toEqual([]);
+    t.handlers.indexStatus = () => job({ phase: "complete", unit: "none" });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(indexText()).toContain("Indexing complete");
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(indexRoot()).toBeUndefined(); // one message at a time: the result replaced the finished job
+  });
+
+  it("a stale chip evicts a running job and the job is cancelled, not left running unseen", async () => {
+    const t = setup();
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    await flush();
+    expect(indexRoot()).toBeUndefined();
+    expect(kinds(t.sent)).toContain("indexCancel");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("a stale chip does not lock results out: the user's next Alt-click clears it and opens the panel (hosted row-click flow)", async () => {
+    const t = setup();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    expect(document.body.children).toHaveLength(1);
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(document.body.children).toHaveLength(1); // the panel replaced the chip
+  });
+
+  it("a stale chip stays for a click this controller does not claim", async () => {
+    const t = setup();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    t.gesture({ altKey: false });
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(1);
+  });
+});
+
+describe("advanced controller: after the index is done (CIB-99)", () => {
+  async function finished(phase: "complete" | "partial" | "cancelled" | "failed") {
+    const t = setup({ indexStatus: () => job({ phase, unit: "none" }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    return t;
+  }
+
+  it.each(["complete", "partial"] as const)(
+    "a %s job tells the core once, so the held 'not indexed' answer is replaced",
+    async (phase) => {
+      const t = await finished(phase);
+      expect(t.onIndexed).toHaveBeenCalledTimes(1);
+      expect(t.scheduler.armed()).toHaveLength(0);
+    },
+  );
+
+  it.each(["cancelled", "failed"] as const)(
+    "negative control: a %s job leaves the held answer alone",
+    async (phase) => {
+      const t = await finished(phase);
+      expect(t.onIndexed).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a partial result offers no second 'Index this version' (A9) but can be dismissed", async () => {
+    const t = await finished("partial");
+    const shown = [...(indexRoot()?.querySelectorAll("button") ?? [])].filter((b) => !b.hidden);
+    expect(shown.map((b) => b.textContent)).toEqual(["Dismiss"]);
+    userClick(indexButton("Dismiss"));
+    expect(indexRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(0);
+    expect(kinds(t.sent)).toEqual(["index", "indexStatus"]); // nothing to cancel: the job is over
+  });
+
+  it("Escape dismisses a cancelled view and the offer can be mounted again", async () => {
+    const t = await finished("cancelled");
+    expect(indexButton("Try again")).toBeDefined();
+    escapeKey();
+    expect(indexRoot()).toBeUndefined();
+    t.controller?.offerIndex();
+    expect(indexRoot()).toBeDefined();
+  });
+
+  it("negative control: Escape and Dismiss do not touch a running job", async () => {
+    const t = setup({ indexStatus: () => job({ phase: "indexing", unit: "files", done: 1, total: 4 }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    escapeKey();
+    expect(indexRoot()).toBeDefined();
+    expect(kinds(t.sent)).not.toContain("indexCancel");
+  });
+
+  it("the next result replaces the finished view (it never holds the slot against a result)", async () => {
+    const t = await finished("partial");
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(indexRoot()).toBeUndefined();
   });
 });

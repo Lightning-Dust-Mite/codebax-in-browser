@@ -21,6 +21,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Cdp } from "./cdp.mjs";
 import {
   ALLOWLIST_PROBES,
@@ -30,7 +31,15 @@ import {
   probeSource,
   WORKER_SELF_SOURCE,
 } from "./egress.mjs";
-import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
+import {
+  EXPECTED_DEFINITIONS,
+  EXPECTED_REFERENCES,
+  FILES,
+  IDENTITY,
+  locate,
+  PARTIAL_FILES,
+  PARTIAL_IDENTITY,
+} from "./fixture.mjs";
 import { GITHUB_PHASE, runGithubPhase } from "./ghPhase.mjs";
 import {
   classifyAllowlisted,
@@ -43,6 +52,7 @@ import {
   summarizeEgress,
   tableOf,
 } from "./lib.mjs";
+import { judgePartialStore, summarizeTimes } from "./partialFixture.mjs";
 import { flushPythonEvidence, pythonNotRun, runPythonPhase } from "./pyPhase.mjs";
 
 // The reviewed manifest policy, spelled out here independently of apps/extension/src/gates/extensionPagesCsp.ts: the build lint and this
@@ -61,11 +71,15 @@ const SW_BUNDLE = path.resolve(need("SW_BUNDLE"));
 const OUT_DIR = path.resolve(need("OUT_DIR"));
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
+// CIB-97: this process is the CHILD run of the Tier A switch-ON verification when CBX_TIER_A_CHILD=1 (see tierAOnRun below).
+const TIER_A_CHILD = process.env.CBX_TIER_A_CHILD === "1";
+
 // PY_VERIFY=1 (the pyright-overlay-build workflow's chrome-e2e-python job only): the extension under test carries the CI-built Python
 // engine and the Python phase (pyPhase.mjs) runs between the network controls and the egress probes. Without it the run is unchanged.
 const PY_VERIFY = process.env.PY_VERIFY === "1";
 const started = Date.now();
-const DEADLINE_MS = (PY_VERIFY ? 30 : 12) * 60 * 1000;
+// CIB-103: 14 minutes (was 12): the Tier A child run carries one more index flow (a 61 s call-budget wait plus a real job).
+const DEADLINE_MS = (PY_VERIFY ? 30 : 14) * 60 * 1000;
 const tally = (items, key) => {
   const out = {};
   for (const i of items) out[key(i)] = (out[key(i)] ?? 0) + 1;
@@ -145,8 +159,17 @@ const who = (sessionId) => {
   const s = sess(sessionId);
   return { targetId: s.targetId, targetType: s.type, targetUrl: s.url };
 };
-function recordViolation(channel, sessionId, detail) {
-  violations.push({ seq: ++seq, t: now(), phase, channel, ...who(sessionId), detail });
+// entryTimestamp: the ORIGINAL time DevTools stamps on a log or console entry; a replay after a worker restart carries the same value.
+function recordViolation(channel, sessionId, detail, entryTimestamp = undefined) {
+  violations.push({
+    seq: ++seq,
+    t: now(),
+    phase,
+    channel,
+    ...who(sessionId),
+    detail,
+    entryTimestamp,
+  });
 }
 
 const HOOK = `(() => { try {
@@ -227,20 +250,20 @@ function onEvent(msg) {
       const e = params.entry;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "log", ...who(sessionId), detail: e });
       if (e.source === "security" || isCspText(e.text))
-        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url });
+        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url }, e.timestamp);
       break;
     }
     case "Runtime.consoleAPICalled": {
       const text = params.args?.map((a) => a.value ?? a.description ?? "").join(" ");
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: `console.${params.type}`, ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text }, params.timestamp);
       break;
     }
     case "Runtime.exceptionThrown": {
       const d = params.exceptionDetails;
       const text = `${d.text} ${d.exception?.description ?? ""}`;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "exception", ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text }, params.timestamp);
       break;
     }
     case "Audits.issueAdded": {
@@ -610,6 +633,7 @@ async function run() {
     peakJsHeapUsedBytes: used.length ? Math.max(...used) : null,
   };
   report.informational.analysisReply = result.reply;
+  report.informational.storedReferenceShards = result.refs;
   assertion(
     "analysis-complete-through-real-messaging",
     result.reply.status === "complete" && result.reply.cached === true && result.storeEntries === 1,
@@ -674,6 +698,26 @@ async function run() {
     expected: expectedRefs,
     actual: actualRefs,
   });
+
+  // 4b. The extends-a-package variant (CIB-91, ADR-0007 addendum): the real compiler cannot see the base, so the build is partial and is STORED
+  // flagged partial (not dropped): invisible to a default reader, visible to an opted-in one, and the complete fixture above stays complete.
+  const partialResult = await evalIn(
+    swSession,
+    `globalThis.__cbx.analyzePartial(${JSON.stringify({ files: PARTIAL_FILES, identity: PARTIAL_IDENTITY })})`,
+    { awaitPromise: true },
+  );
+  report.informational.partialAnalysis = partialResult;
+  const partialJudged = judgePartialStore(partialResult);
+  assertion("partial-index-stored-flagged-partial-and-invisible-by-default", partialJudged.ok, {
+    reasons: partialJudged.reasons,
+    reply: partialResult.reply,
+    allEntries: partialResult.allEntries,
+    defaultEntries: partialResult.defaultEntries,
+  });
+
+  // 4c. Browser index time of the ky-like fixture with and without the Tier A pass (ADR-0016 section 6.2.3). Before the controls and the
+  // network verdict, so any request or violation it caused is judged. A distinct repository id keeps its entries apart from the fixtures above.
+  if (!TIER_A_CHILD && !PY_VERIFY) await recordTierAIndexTime(swSession);
 
   // 5. CSP: nothing so far, then the negative controls on the SAME offscreen document (and the service worker).
   const beforeControls = violations.filter((v) => v.phase !== "controls");
@@ -1187,6 +1231,79 @@ async function run() {
     url: x.url,
   }));
   report.informational.sessions = [...sessions.values()].map((s) => ({ type: s.type, url: s.url, domains: s.domains }));
+
+  if (!TIER_A_CHILD && !PY_VERIFY) await tierAOnRun();
+}
+
+/**
+ * ADR-0016 section 6.2.3: browser index time of the ky-like fixture with and without the Tier A pass, through the production analysis path in
+ * the real service worker and offscreen document. Informational only (a hosted Linux runner): never an assertion on a number.
+ */
+async function recordTierAIndexTime(swSession) {
+  try {
+    const t = await evalIn(
+      swSession,
+      `globalThis.__cbx.timeIndex(${JSON.stringify({ identity: { ...PARTIAL_IDENTITY, repoId: PARTIAL_IDENTITY.repoId + 1 }, runs: 7 })})`,
+      { awaitPromise: true },
+    );
+    report.informational.tierAIndexTimeMs = {
+      fixture:
+        "ky-like (tests/support/tierAFixtures.ts: 4 source files, package extends, ./x.js imports, export * barrel)",
+      withTierAPass: summarizeTimes(t.withPass),
+      withoutTierAPass: summarizeTimes(t.withoutPass),
+      withoutMeans: "input incomplete: the build gate is closed, so the per-hop pass is skipped for every file",
+      warmUp: "one discarded analysis first",
+      note: "wall time of the whole analysis in the service worker, offscreen round trip included; hosted Linux, informational; the live ky@3541888 build is NOT_RUN here (no network)",
+    };
+  } catch (e) {
+    report.informational.tierAIndexTimeMs = { status: "NOT_RUN", reason: String(e).slice(0, 200) };
+  }
+}
+
+/**
+ * CIB-97: the whole verification again, in a child process, against a COPY of the build whose SERVE_PARTIAL_TIER_A literal is flipped ON.
+ * The shipped build keeps the switch OFF, so the serving path is otherwise never exercised in a browser. The flip is the one literal
+ * `servePartialTierA:!1}` that the bundler's define leaves in background.js (exactly one occurrence is required), the same bytes
+ * `CODEBAX_SERVE_PARTIAL_TIER_A=1 pnpm build` produces; the child runs ghPhase with the Tier A expectations (TIER_A_ON).
+ */
+async function tierAOnRun() {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-tier-a-on-"));
+  fs.cpSync(EXT_DIR, copy, { recursive: true });
+  const bg = path.join(copy, "background.js");
+  const src = fs.readFileSync(bg, "utf8");
+  const OFF = "servePartialTierA:!1}";
+  const count = src.split(OFF).length - 1;
+  if (!assertion("tier-a-switch-literal-found-once-in-the-build", count === 1, { occurrences: count })) return;
+  fs.writeFileSync(bg, src.replace(OFF, "servePartialTierA:!0}"));
+  const childOut = path.join(OUT_DIR, "tier-a-on");
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+    env: { ...process.env, CBX_TIER_A_CHILD: "1", EXT_DIR: copy, OUT_DIR: childOut, PROVENANCE_JSON: "" },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  const code = await new Promise((resolve) => child.on("exit", (c) => resolve(c)));
+  let childReport = null;
+  try {
+    childReport = JSON.parse(fs.readFileSync(path.join(childOut, "report.json"), "utf8"));
+  } catch {
+    // judged below
+  }
+  report.informational.tierAOnRun = {
+    exitCode: code,
+    verdict: childReport?.verdict ?? null,
+    assertions: childReport?.assertions?.length ?? 0,
+    failed: childReport?.failedAssertions ?? null,
+    tierAAssertions: (childReport?.assertions ?? [])
+      .filter((a) => a.id.startsWith("tier-a-"))
+      .map((a) => `${a.result} ${a.id}`),
+    evidence: "tier-a-on/report.json",
+  };
+  assertion(
+    "tier-a-switch-on-run-passed",
+    code === 0 &&
+      childReport?.verdict === "PASS" &&
+      (childReport?.assertions ?? []).filter((a) => a.id.startsWith("tier-a-") && a.result === "PASS").length >= 4,
+    report.informational.tierAOnRun,
+  );
 }
 
 let finished = false;
