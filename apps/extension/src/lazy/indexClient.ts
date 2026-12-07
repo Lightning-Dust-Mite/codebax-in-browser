@@ -22,7 +22,7 @@
 // No timers, observers or storage here. Polling is the caller's: the future controller arms a 500 ms `poll()` timer only while a job
 // is shown and clears it on destroy. Replies that arrive after `destroy()` or after a newer job started are dropped.
 
-import { MAX_PATH_BYTES } from "../defShard";
+import { isSafePath } from "../pathSafety";
 import { parseGithubUrl } from "../route";
 
 export type IndexRequest =
@@ -77,19 +77,6 @@ export interface IndexClient {
 export const MAX_COUNT = 2 ** 31 - 1; // the service worker's bound
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA40 = /^[0-9a-f]{40}$/;
-// The worker's path rules (isSafePath in analyzer/protocol.ts), restated: nothing of the analyzer is imported into this file.
-const utf8 = new TextEncoder();
-// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const FORMAT_CHARS = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
-const DRIVE_LETTER = /^[A-Za-z]:/;
-const isSafePath = (x: unknown): x is string => {
-  if (typeof x !== "string" || x.length === 0 || x.length > MAX_PATH_BYTES) return false;
-  if (utf8.encode(x).length > MAX_PATH_BYTES || x !== x.normalize("NFC") || x !== x.toWellFormed()) return false;
-  if (x.startsWith("/") || x.includes("\\") || CONTROL.test(x) || FORMAT_CHARS.test(x) || DRIVE_LETTER.test(x))
-    return false;
-  return x.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-};
 // Each phase allows one measurable unit, and `none` (then no counts). Terminal phases are `ended`.
 const UNITS: Record<string, readonly string[]> = {
   downloading: ["bytes", "none"],
