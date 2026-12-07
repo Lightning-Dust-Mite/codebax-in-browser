@@ -69,7 +69,7 @@ const INTENT_LINE = 4; // `c.inc(add(1, 2));`
 // CIB-103: a third commit for flow 3 (Escape on the finished view, progress sampling, screenshots). Its tarball carries many small extra
 // source files so the real job runs long enough for several distinct "Indexing N of M files" states to be observable.
 const INDEX_SHAS = ["5".repeat(40), "6".repeat(40), "7".repeat(40)];
-const PROGRESS_FILLER_FILES = 3000;
+const PROGRESS_FILLER_FILES = 1000;
 const progressFiles = () => ({
   ...PARTIAL_FILES,
   ...Object.fromEntries(
