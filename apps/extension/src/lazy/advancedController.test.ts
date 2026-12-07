@@ -896,8 +896,8 @@ describe("advanced controller: after the index is done (CIB-99)", () => {
 
   it("a partial result offers no second 'Index this version' (A9) but can be dismissed", async () => {
     const t = await finished("partial");
-    expect(indexButton("Start indexing")).toBeUndefined();
-    expect(indexButton("Try again")).toBeUndefined();
+    const shown = [...(indexRoot()?.querySelectorAll("button") ?? [])].filter((b) => !b.hidden);
+    expect(shown.map((b) => b.textContent)).toEqual(["Dismiss"]);
     userClick(indexButton("Dismiss"));
     expect(indexRoot()).toBeUndefined();
     expect(document.body.children).toHaveLength(0);

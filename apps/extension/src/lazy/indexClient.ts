@@ -204,7 +204,7 @@ const percentOf = (done?: number, total?: number): number | undefined =>
   done !== undefined && total !== undefined && total > 0 && done <= total
     ? Math.floor((done * 100) / total)
     : undefined;
-const ACTIVE: IndexStatus[] = ["starting", "running", "cancelling"];
+export const ACTIVE: readonly string[] = ["starting", "running", "cancelling"];
 
 export function createIndexClient(opts: { port: IndexPort; now?: () => number }): IndexClient {
   const { port } = opts;

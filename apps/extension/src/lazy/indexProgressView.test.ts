@@ -61,10 +61,7 @@ describe("text per state and phase", () => {
     [S({ status: "cancelling", cancelUnconfirmed: true }), "Still cancelling. This is taking longer than expected."],
     [S({ status: "cancelled" }), "Indexing was cancelled."],
     [S({ status: "completed" }), "Indexing complete"],
-    [
-      S({ status: "completed", partial: true }),
-      "Partial index: definitions are shown only where they can be verified.",
-    ],
+    [S({ status: "completed", partial: true }), "Partial index: definitions are shown only where verified."],
     [S({ status: "failed" }), "Indexing failed."],
     [S({ status: "interrupted" }), "Indexing was interrupted. It can be started again."],
     [S({ status: "busy" }), "Another indexing job is already running."],
@@ -346,10 +343,10 @@ describe("destroy", () => {
     const add = vi.spyOn(owner("addEventListener") as EventTarget, "addEventListener");
     const rem = vi.spyOn(owner("removeEventListener") as EventTarget, "removeEventListener");
     const t = setup();
-    const added = add.mock.calls.filter((c) => c[0] === "click");
-    expect(added).toHaveLength(2);
+    const added = add.mock.calls.filter((c) => c[0] === "click" || c[0] === "keydown");
+    expect(added.map((c) => c[0]).sort()).toEqual(["click", "click", "click", "keydown"]);
     t.view.destroy();
-    const removed = rem.mock.calls.filter((c) => c[0] === "click");
+    const removed = rem.mock.calls.filter((c) => c[0] === "click" || c[0] === "keydown");
     expect(removed.map((c) => c[1])).toEqual(added.map((c) => c[1]));
     add.mockRestore();
     rem.mockRestore();
@@ -381,7 +378,11 @@ describe("the page's view carries no preview label (CIB-88: the label lives in t
   it("mountIndexView shows state text and never the fixture label, whatever the state says", () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = mountIndexView(parent, { onStart: () => undefined, onCancel: () => undefined });
+    const view = mountIndexView(parent, {
+      onStart: () => undefined,
+      onCancel: () => undefined,
+      onDismiss: () => undefined,
+    });
     const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
     view.render({ status: "running", phase: "indexing", done: 1, total: 2, fixture: true } as never);
     expect(root.textContent).toContain("Indexing 1 of 2 files");
