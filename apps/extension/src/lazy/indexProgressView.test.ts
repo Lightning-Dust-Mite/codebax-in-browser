@@ -58,7 +58,7 @@ describe("text per state and phase", () => {
     [S({ status: "cancelling", cancelUnconfirmed: true }), "Cancel was not confirmed. Indexing may still be running."],
     [S({ status: "cancelled" }), "Indexing was cancelled."],
     [S({ status: "completed" }), "Indexing complete"],
-    [S({ status: "completed", partial: true }), "Partial index: some files were skipped"],
+    [S({ status: "completed", partial: true }), "Partial index: not everything could be analysed"],
     [S({ status: "failed" }), "Indexing failed."],
     [S({ status: "interrupted" }), "Indexing was interrupted. It can be started again."],
     [S({ status: "busy" }), "Another indexing job is already running."],
