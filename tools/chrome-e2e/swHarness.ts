@@ -69,6 +69,26 @@ function b64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** Every manifest record exactly as stored, read through a plain IndexedDB connection (not through the store's validators). */
+function rawManifests(): Promise<Record<string, unknown>[]> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("codebax-shards");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const all = db.transaction("manifests").objectStore("manifests").getAll();
+      all.onsuccess = () => {
+        db.close();
+        resolve(all.result as Record<string, unknown>[]);
+      };
+      all.onerror = () => {
+        db.close();
+        reject(all.error);
+      };
+    };
+  });
+}
+
 const harness = {
   extensionId: runtime.id,
   offscreenUrl,
@@ -136,6 +156,15 @@ const harness = {
       });
       const allEntries = (await store.list({ includePartial: true })).map(view);
       const defaultEntries = (await store.list()).map(view);
+      // The raw record as stored (what a build that predates partial entries would also see): which fields exist and whether any value
+      // carries repository text. Only the flag may be stored, never a reason string (they can embed repository text).
+      const rawPartialManifests = (await rawManifests())
+        .filter((m) => m["completeness"] === "partial")
+        .map((m) => ({
+          state: m["state"],
+          keys: Object.keys(m).sort(),
+          carriesReasonText: JSON.stringify(m).includes("missing-base"),
+        }));
       const def = await store.getShard(key, "src/main.ts");
       const opted = await store.getShard(key, "src/main.ts", { acceptPartial: true });
       return {
@@ -144,7 +173,7 @@ const harness = {
         defaultEntries,
         defaultRead: def.ok ? "ok" : def.reason,
         partialRead: opted.ok ? (opted.partial === true ? "partial" : "complete") : opted.reason,
-        leakedReasonText: JSON.stringify(allEntries).includes("missing-base"),
+        rawPartialManifests,
       };
     } finally {
       store.close();

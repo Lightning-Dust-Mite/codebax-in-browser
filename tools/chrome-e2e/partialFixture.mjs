@@ -1,6 +1,19 @@
 // Pure judges for the partial-index variant of the hosted run (CIB-91, ADR-0007 addendum A1 to A8, ADR-0016 default policy). Kept out of
 // run.mjs and ghPhase.mjs so they are unit-tested (harness.test.mjs) without a browser.
 
+/** The only fields a stored manifest has (ADR-0007 A1: the flag only, never a reason string). */
+const RAW_MANIFEST_KEYS = [
+  "bytes",
+  "completeness",
+  "createdAt",
+  "id",
+  "key",
+  "lastUsed",
+  "repoId",
+  "shardCount",
+  "state",
+];
+
 /** What the store holds after the plain fixture (complete) and the extends-a-package variant (partial) were analysed. */
 export function judgePartialStore(r) {
   const reasons = [];
@@ -21,7 +34,20 @@ export function judgePartialStore(r) {
     reasons.push(`a default read of the partial entry answered ${JSON.stringify(r?.defaultRead)}, expected "missing"`);
   if (r?.partialRead !== "partial")
     reasons.push(`the opted-in read answered ${JSON.stringify(r?.partialRead)}, expected "partial"`);
-  if (r?.leakedReasonText === true) reasons.push("a stored manifest carries reason text (only the flag may be stored)");
+  const raw = r?.rawPartialManifests ?? [];
+  if (raw.length !== 1) reasons.push(`${raw.length} raw partial manifests, expected exactly 1`);
+  for (const m of raw) {
+    if (m.state !== "partial")
+      reasons.push(
+        `the raw state is ${JSON.stringify(m.state)}: an older build would accept anything but "partial" (downgrade guard)`,
+      );
+    if (JSON.stringify(m.keys) !== JSON.stringify(RAW_MANIFEST_KEYS))
+      reasons.push(
+        `the raw manifest keys are ${JSON.stringify(m.keys)}, expected ${JSON.stringify(RAW_MANIFEST_KEYS)}: only the flag may be stored`,
+      );
+    if (m.carriesReasonText === true)
+      reasons.push("a stored manifest carries reason text (only the flag may be stored)");
+  }
   return { ok: reasons.length === 0, reasons };
 }
 

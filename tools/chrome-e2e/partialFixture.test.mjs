@@ -9,7 +9,13 @@ const good = {
   defaultEntries: [{ completeness: "complete" }],
   defaultRead: "missing",
   partialRead: "partial",
-  leakedReasonText: false,
+  rawPartialManifests: [
+    {
+      state: "partial",
+      keys: ["bytes", "completeness", "createdAt", "id", "key", "lastUsed", "repoId", "shardCount", "state"],
+      carriesReasonText: false,
+    },
+  ],
 };
 
 test("the partial fixture differs from the plain one only by its commit and its extends of a package", () => {
@@ -29,6 +35,14 @@ test("judgePartialStore accepts the expected state and names every violated expe
   assert.equal(judgePartialStore({ ...good, partialRead: "missing" }).ok, false);
   assert.equal(judgePartialStore({ ...good, allEntries: [{ completeness: "partial" }] }).ok, false);
   assert.equal(judgePartialStore(undefined).ok, false);
+  const raw = good.rawPartialManifests[0];
+  assert.equal(judgePartialStore({ ...good, rawPartialManifests: [{ ...raw, state: "complete" }] }).ok, false);
+  assert.equal(
+    judgePartialStore({ ...good, rawPartialManifests: [{ ...raw, keys: [...raw.keys, "reasons"] }] }).ok,
+    false,
+  );
+  assert.equal(judgePartialStore({ ...good, rawPartialManifests: [{ ...raw, carriesReasonText: true }] }).ok, false);
+  assert.equal(judgePartialStore({ ...good, rawPartialManifests: [] }).ok, false);
 });
 
 test("judgePartialClickText wants the unavailable message and neither a miss nor an offer", () => {

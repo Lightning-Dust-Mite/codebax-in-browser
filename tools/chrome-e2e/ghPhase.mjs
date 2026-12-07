@@ -812,6 +812,40 @@ export async function runGithubPhase(ctx) {
         const textP = judgePartialClickText(uiTextP);
         const extraP = unexpectedPartialRequests(apiLog, apiBeforeP);
         const downloads = handled.slice(handledBeforeP).filter((h) => /codeload|tarball|zipball/i.test(h.url));
+        // The unavailable text alone cannot tell `incomplete` from rate-limited, stale or a store error: ask the worker the exact request the
+        // chunk sends, from the extension's isolated world on this page, and require the raw `incomplete` reply that echoes commit and path.
+        const manifestNameP = report.provenance.manifest?.name;
+        const isoP = contexts
+          .filter(
+            (c) =>
+              c.auxData?.type === "isolated" &&
+              c.auxData?.isDefault !== true &&
+              (c.name === manifestNameP || String(c.origin ?? "").startsWith(`chrome-extension://${ctx.extensionId}`)),
+          )
+          .at(-1);
+        let rawReplyP = null;
+        if (isoP !== undefined) {
+          rawReplyP = await cdp
+            .send(
+              "Runtime.evaluate",
+              {
+                expression: `(async () => JSON.stringify(await chrome.runtime.sendMessage({ kind: "shard", href: location.href, observed: ${JSON.stringify(PARTIAL_IDENTITY.sha)} })))()`,
+                contextId: isoP.id,
+                awaitPromise: true,
+                returnByValue: true,
+              },
+              pageSession,
+              20_000,
+            )
+            .then((r) => r.result?.value ?? null)
+            .catch(() => null);
+        }
+        assertion(
+          "partial-index-worker-reply-is-incomplete",
+          rawReplyP ===
+            JSON.stringify({ ok: true, status: "incomplete", sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE }),
+          { rawReply: rawReplyP, isolatedWorldFound: isoP !== undefined },
+        );
         assertion(
           "partial-index-click-says-unavailable",
           tokenPointP !== null &&
