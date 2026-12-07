@@ -101,6 +101,7 @@ The order of the four tickets against D3 to D6 follows the dispatch (CIB-77 to C
 - **The `lintChunk` edit** remains an outstanding host-authorization issue. Respect the denial; no workaround. Keep the integration task open with the shared-configuration owner.
 - **Containment:** keep the temporary containment (#181) until the integration, negative controls, security review and real-browser verification are all complete.
 - **Status:** BLOCKED on the host authorization of the `lintChunk` edit; the integration is NOT_VERIFIED.
+- **Implementation status, appended 2026-12-08 (CIB-77; the decision text above is unchanged):** the `lintChunk` edit merged in PR #247 and the real send was wired in PR #243, both 2026-12-06; the status line above is superseded by that. Independent exact-head reviews on record: PR #247 head `4dee2e1` and PR #243 head `de58081` (`security-review-CIB-77-runtime-messaging.md`). Fixture-page round trip in hosted Chrome: PASS (`docs/engineering/RUNTIME-MESSAGING-ROUNDTRIP-CIB-77.md`); live github.com NOT_RUN. The containment condition "integration, negative controls, security review and real-browser verification all complete" is therefore met except: live-site verification NOT_RUN, a review of the current tip NOT_VERIFIED, and the CIB-77 criterion "runtime port narrowed to the shard request type" NOT MET (needs a source change and a scope decision, ADR-0009 note of 2026-12-08). Whether the founder accepts a fixture-page round trip as the real-browser verification is not recorded here.
 
 ### P2-4 (packet D4). Stale page behaviour
 
