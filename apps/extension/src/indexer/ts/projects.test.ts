@@ -388,3 +388,46 @@ describe("file selection semantics and config parse budget", () => {
     ).toBe(true);
   });
 });
+
+const CD = "$" + "{configDir}";
+
+describe("configDir in files/include/exclude", () => {
+  it("anchors a leading configDir in the config's own include at the config's directory", () => {
+    const c = plan({
+      "app/tsconfig.json": `{"include":["${CD}/src"]}`,
+      "app/src/a.ts": "",
+      "app/lib/b.ts": "",
+    }).configs[0];
+    expect(c?.rootNames).toEqual(["/app/src/a.ts"]);
+  });
+
+  it("anchors configDir of an inherited include at the extending config, not at the base", () => {
+    const c = plan({
+      "shared/base.json": `{"include":["${CD}/src"],"exclude":["${CD}/src/skip"]}`,
+      "app/tsconfig.json": '{"extends":"../shared/base.json"}',
+      "app/src/a.ts": "",
+      "app/src/skip/c.ts": "",
+      "shared/src/z.ts": "",
+    }).configs.find((x) => x.path === "app/tsconfig.json");
+    expect(c?.rootNames).toEqual(["/app/src/a.ts"]);
+  });
+
+  it("keeps a non-template spec of the same inherited list relative to the base", () => {
+    const c = plan({
+      "shared/base.json": `{"include":["${CD}/src","./lib"]}`,
+      "app/tsconfig.json": '{"extends":"../shared/base.json"}',
+      "app/src/a.ts": "",
+      "shared/lib/l.ts": "",
+      "app/lib/n.ts": "",
+    }).configs.find((x) => x.path === "app/tsconfig.json");
+    expect([...(c?.rootNames ?? [])].sort()).toEqual(["/app/src/a.ts", "/shared/lib/l.ts"]);
+  });
+
+  it("treats only a leading configDir as the template", () => {
+    const c = plan({
+      "tsconfig.json": `{"include":["src/${CD}"]}`,
+      "src/a.ts": "",
+    }).configs[0];
+    expect(c?.rootNames).toEqual([]);
+  });
+});
