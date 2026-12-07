@@ -2,12 +2,13 @@ import type { StoreEntry } from "../store/shardStore";
 
 // Index storage page (ADR-0011, CIB-33): lists the snapshots in the local shard store and lets the user clear one repository or
 // everything. The page runs in the extension origin and opens the store directly (IndexedDB is shared with the service worker): no
-// message, no network, no timer. Every string is placed with textContent, so a hostile repository, sha or analyzer string in a stored
+// message, no network, no timer. It lists with `includePartial` (ADR-0007 A3): a partial entry is stored data of the user, so it is shown
+// (labelled `· partial`), counted in the usage total and cleared like any other. Every string is placed with textContent, so a hostile repository, sha or analyzer string in a stored
 // record is only ever text. Destructive "clear all" needs a second, in-page confirmation (no browser dialog).
 
 /** The slice of the shard store this page uses. */
 export type OptionsStore = {
-  list(): Promise<StoreEntry[]>;
+  list(options?: { includePartial?: boolean }): Promise<StoreEntry[]>;
   deleteRepository(repoId: number): Promise<number>;
   deleteAll(): Promise<void>;
   close(): void;
@@ -202,7 +203,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
         list.append(
           el(
             "li",
-            `${shortSha(e.key.sha)} · ${clip(e.key.analyzer.id, 32)} ${clip(e.key.analyzer.version, 32)} · ${e.shardCount} ${e.shardCount === 1 ? "shard" : "shards"} · ${formatBytes(e.bytes)}`,
+            `${shortSha(e.key.sha)} · ${clip(e.key.analyzer.id, 32)} ${clip(e.key.analyzer.version, 32)} · ${e.shardCount} ${e.shardCount === 1 ? "shard" : "shards"} · ${formatBytes(e.bytes)}${e.completeness === "partial" ? " · partial" : ""}`,
           ),
         );
       }
@@ -214,7 +215,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
 
   /** Loads the list. On failure the previous list is dropped (it may be stale) and the typed failure is shown. */
   const load = async (): Promise<void> => {
-    const r = await withStore(deps, "read-failed", (s) => s.list());
+    const r = await withStore(deps, "read-failed", (s) => s.list({ includePartial: true }));
     if (r.ok) state.entries = r.value;
     else {
       state.entries = [];

@@ -84,3 +84,18 @@ export const EXPECTED_REFERENCES = {
     at("src/util.ts", 7, "add"),
   ],
 };
+
+/**
+ * The partial-index variant (CIB-91, ADR-0007 addendum of 2026-12-07): the same repository at another commit, whose tsconfig `extends` a
+ * package that is not in the snapshot. The indexer cannot see that base, so the build ends partial; it is stored flagged partial and is never
+ * served as a hit. Source files are identical to FILES, so the (file, line, token) positions above are the same here.
+ */
+export const PARTIAL_IDENTITY = { ...IDENTITY, sha: "fedcba0987654321fedcba0987654321fedcba09" };
+export const PARTIAL_FILES = {
+  ...FILES,
+  "tsconfig.json": `{
+  "extends": "@scope/missing-base/tsconfig.json",
+  "include": ["src"]
+}
+`,
+};

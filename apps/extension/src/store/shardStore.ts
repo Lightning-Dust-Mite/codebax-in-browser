@@ -2,8 +2,13 @@
 // order, eviction and limits are specified in docs/discovery/adr/0007-shard-store.md.
 //
 // Invariants:
-//  - A snapshot is visible only through a manifest record in state "complete". It is written LAST, in a transaction of its own
-//    after the shards committed, so a crash or failure in between leaves an invisible "writing" record that is swept.
+//  - A snapshot is visible only through a manifest record in state "complete" or "partial". It is written LAST, in a transaction of
+//    its own after the shards committed, so a crash or failure in between leaves an invisible "writing" record that is swept.
+//  - Partial entries (ADR-0007 addendum 2026-12-07): a build that could not see all of its configuration is stored with
+//    `completeness: "partial"` and, once published, the state "partial". The state value is the physical downgrade guard (A9): a build
+//    that predates partial entries validates `state` as "writing" | "complete", so it drops a "partial" record as malformed and can
+//    never serve it. Every reader excludes partial entries unless the caller opts in. Completeness only moves from partial to
+//    complete: a partial put never replaces a complete entry, re-checked inside transaction 1 (A2).
 //  - A read answers only when checkShard(wanted, storedKey) is ok. A stale or foreign key is never answered.
 //  - Eviction removes whole snapshots, least recently used first, never one marked in use. Eviction is committed BEFORE the
 //    write, so a put that then fails may already have evicted snapshots; but every transaction is atomic, so a failure never
@@ -28,12 +33,15 @@ type ManifestRecord = {
   id: string;
   key: SnapshotKey;
   repoId: number;
-  state: "writing" | "complete";
+  state: "writing" | "complete" | "partial";
+  /** Absent on a record written before partial entries existed: it reads as "complete". */
+  completeness?: Completeness;
   bytes: number;
   shardCount: number;
   createdAt: number;
   lastUsed: number;
 };
+export type Completeness = "complete" | "partial";
 type ShardRecord = { id: string; name: string; bytes: Uint8Array };
 
 export type StoreEntry = {
@@ -44,12 +52,16 @@ export type StoreEntry = {
   shardCount: number;
   createdAt: number;
   lastUsed: number;
+  completeness: Completeness;
 };
 
 export type PutResult =
   | { ok: true; deduped: boolean; evicted: number }
   | { ok: false; reason: "bad-key" | "bad-shard" | "too-large" | "over-budget" | "quota" | "error" };
-export type GetResult = { ok: true; bytes: Uint8Array } | { ok: false; reason: "missing" | "refused" | "bad-key" };
+/** `partial: true` appears only when the caller opted in with `acceptPartial` and the entry is partial; otherwise a partial entry is `missing`. */
+export type GetResult =
+  | { ok: true; bytes: Uint8Array; partial?: true }
+  | { ok: false; reason: "missing" | "refused" | "bad-key" };
 
 export type ShardStoreOptions = {
   /** Aggregate byte budget for stored shards. PROVISIONAL default: DEFAULT_BUDGET_BYTES. */
@@ -63,12 +75,20 @@ export type ShardStoreOptions = {
 };
 
 export type ShardStore = {
-  /** Store every shard of one snapshot, then publish it. Re-putting a key that is already complete is a no-op (shards are immutable). */
-  putSnapshot(key: SnapshotKey, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult>;
-  /** Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. */
-  getShard(key: SnapshotKey, name: string): Promise<GetResult>;
-  /** Complete snapshots only, most recently used first. */
-  list(): Promise<StoreEntry[]>;
+  /**
+   * Store every shard of one snapshot, then publish it. Re-putting a key that is already published is a no-op (shards are immutable),
+   * except that a complete put replaces a partial entry. A partial put (`completeness: "partial"`) never replaces a complete entry.
+   */
+  putSnapshot(
+    key: SnapshotKey,
+    shards: ReadonlyMap<string, Uint8Array>,
+    options?: { completeness?: Completeness },
+  ): Promise<PutResult>;
+  /** Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. A partial entry is `missing` unless `acceptPartial`. */
+  getShard(key: SnapshotKey, name: string, options?: { acceptPartial?: boolean }): Promise<GetResult>;
+  /** Complete snapshots, plus partial ones when `includePartial`; most recently used first. */
+  list(options?: { includePartial?: boolean }): Promise<StoreEntry[]>;
+  /** Bytes of every published snapshot, partial ones included: they share the one budget (A4). */
   totalBytes(): Promise<number>;
   /** Evict least recently used snapshots until the total fits `budgetBytes` (default: the store's budget). Returns evicted ids. */
   evictTo(budgetBytes?: number): Promise<string[]>;
@@ -98,7 +118,10 @@ function isManifest(v: unknown): v is ManifestRecord {
     m.key.analyzer !== null &&
     idOf(m.key) === m.id &&
     typeof m.repoId === "number" &&
-    (m.state === "writing" || m.state === "complete") &&
+    (m.state === "writing" || m.state === "complete" || m.state === "partial") &&
+    (m.completeness === undefined || m.completeness === "complete" || m.completeness === "partial") &&
+    (m.state !== "partial" || m.completeness === "partial") && // a published partial record must say so
+    (m.state !== "complete" || m.completeness !== "partial") && // a record an older build would serve must not claim to be partial
     typeof m.bytes === "number" &&
     typeof m.shardCount === "number" &&
     typeof m.createdAt === "number" &&
@@ -137,8 +160,20 @@ function shardRange(id: string): IDBKeyRange {
 
 function toEntry(m: ManifestRecord): StoreEntry {
   const { id, key, repoId, bytes, shardCount, createdAt, lastUsed } = m;
-  return { id, key, repoId, bytes, shardCount, createdAt, lastUsed };
+  return {
+    id,
+    key,
+    repoId,
+    bytes,
+    shardCount,
+    createdAt,
+    lastUsed,
+    completeness: m.state === "partial" ? "partial" : "complete",
+  };
 }
+
+/** A record readers can see: complete or partial (a "writing" record is never visible). */
+const published = (m: ManifestRecord): boolean => m.state === "complete" || m.state === "partial";
 
 function deleteSnapshotIn(tx: IDBTransaction, id: string): Promise<unknown> {
   return Promise.all([
@@ -169,8 +204,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     return rows.filter(isManifest);
   }
 
-  async function completeEntries(): Promise<ManifestRecord[]> {
-    return (await allManifests()).filter((m) => m.state === "complete");
+  /** Every published snapshot, partial included: the budget, eviction and totals count all of them (A4). */
+  async function publishedEntries(): Promise<ManifestRecord[]> {
+    return (await allManifests()).filter(published);
   }
 
   function policyEntries(ms: readonly ManifestRecord[]): PolicyEntry[] {
@@ -208,8 +244,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     shards: ReadonlyMap<string, Uint8Array>,
     size: number,
     forceFree: boolean,
-  ): Promise<{ ok: true; evicted: number } | { ok: false; reason: "over-budget" | "quota" }> {
-    const others = policyEntries((await completeEntries()).filter((m) => m.id !== id));
+    completeness: Completeness,
+  ): Promise<{ ok: true; evicted: number; deduped?: true } | { ok: false; reason: "over-budget" | "quota" }> {
+    const others = policyEntries((await publishedEntries()).filter((m) => m.id !== id));
     const target = forceFree ? Math.min(budget - size, totalBytes(others) - size) : budget - size;
     const plan = evictionPlan(others, target, pinned(id));
     if (forceFree && plan.evict.length === 0) return { ok: false, reason: "quota" }; // nothing left to give back
@@ -221,13 +258,24 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       key,
       repoId: key.repoId,
       state: "writing",
+      completeness,
       bytes: size,
       shardCount: shards.size,
       createdAt: created,
       lastUsed: created,
     };
+    let supersededByComplete = false;
     await inTransaction(db, [MANIFESTS, SHARDS], "readwrite", async (tx) => {
-      await deleteSnapshotIn(tx, id); // residue of an earlier abandoned write of the same key
+      if (completeness === "partial") {
+        // A2: re-check inside the transaction. Another handle (the options page) may have published a complete entry for this key since
+        // the queue-level check; the residue delete below would destroy it, so a partial put leaves it untouched and writes nothing.
+        const current: unknown = await request(tx.objectStore(MANIFESTS).get(id));
+        if (isManifest(current) && current.state === "complete") {
+          supersededByComplete = true;
+          return;
+        }
+      }
+      await deleteSnapshotIn(tx, id); // residue of an earlier abandoned write of the same key (or the partial entry a complete put replaces)
       const store = tx.objectStore(SHARDS);
       const puts: Promise<unknown>[] = [];
       for (const [name, bytes] of shards) {
@@ -237,8 +285,10 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       puts.push(observed(request(tx.objectStore(MANIFESTS).put(writing))));
       await Promise.all(puts);
     });
+    if (supersededByComplete) return { ok: true, evicted: plan.evict.length, deduped: true };
     try {
-      const complete: ManifestRecord = { ...writing, state: "complete" };
+      // A partial record is published under its own state value, which a build that predates partial entries rejects (A9).
+      const complete: ManifestRecord = { ...writing, state: completeness === "partial" ? "partial" : "complete" };
       await inTransaction(db, MANIFESTS, "readwrite", async (tx) => {
         // Publish only if OUR writing record is still there: another handle on the same database (the options page) may have deleted
         // it, with its shards, between the two transactions. Publishing then would leave a complete record without shards.
@@ -261,7 +311,12 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     return n === m.shardCount;
   }
 
-  async function putSnapshot(key: SnapshotKey, shards: ReadonlyMap<string, Uint8Array>): Promise<PutResult> {
+  async function putSnapshot(
+    key: SnapshotKey,
+    shards: ReadonlyMap<string, Uint8Array>,
+    options: { completeness?: Completeness } = {},
+  ): Promise<PutResult> {
+    const completeness: Completeness = options.completeness === "partial" ? "partial" : "complete";
     let id: string;
     try {
       id = keyString(key);
@@ -274,17 +329,20 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     if (size > budget) return { ok: false, reason: "too-large" };
     return exclusive(async () => {
       try {
-        const found = (await allManifests()).find((m) => m.id === id && m.state === "complete");
-        // A complete record whose shards are gone (deleted by another handle) is treated as absent and rewritten.
-        const existing = found !== undefined && (await shardsIntact(found)) ? found : undefined;
+        const found = (await allManifests()).find((m) => m.id === id && published(m));
+        // A published record whose shards are gone (deleted by another handle) is treated as absent and rewritten.
+        const intact = found !== undefined && (await shardsIntact(found)) ? found : undefined;
+        // Monotonic (A2): an existing entry satisfies the put unless a complete put meets a partial entry, which it replaces.
+        const existing =
+          intact !== undefined && (completeness === "partial" || intact.state === "complete") ? intact : undefined;
         if (existing !== undefined) {
           await touch(id);
           return { ok: true, deduped: true, evicted: 0 };
         }
         for (const forceFree of [false, true]) {
           try {
-            const r = await putOnce(key, id, shards, size, forceFree);
-            return r.ok ? { ok: true, deduped: false, evicted: r.evicted } : r;
+            const r = await putOnce(key, id, shards, size, forceFree, completeness);
+            return r.ok ? { ok: true, deduped: r.deduped === true, evicted: r.evicted } : r;
           } catch (e) {
             if (!isQuotaError(e)) throw e;
             // First quota failure: loop once more, forcing room for this snapshot by evicting LRU snapshots.
@@ -301,11 +359,16 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     await inTransaction(db, MANIFESTS, "readwrite", async (tx) => {
       const store = tx.objectStore(MANIFESTS);
       const m: unknown = await request(store.get(id));
-      if (isManifest(m) && m.state === "complete") await request(store.put({ ...m, lastUsed: now() }));
+      if (isManifest(m) && published(m)) await request(store.put({ ...m, lastUsed: now() }));
     });
   }
 
-  async function getShard(key: SnapshotKey, name: string): Promise<GetResult> {
+  async function getShard(
+    key: SnapshotKey,
+    name: string,
+    options: { acceptPartial?: boolean } = {},
+  ): Promise<GetResult> {
+    const acceptPartial = options.acceptPartial === true;
     let id: string;
     try {
       id = keyString(key);
@@ -314,12 +377,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     }
     const result = await inTransaction(db, [MANIFESTS, SHARDS], "readonly", async (tx): Promise<GetResult> => {
       const m: unknown = await request(tx.objectStore(MANIFESTS).get(id));
-      if (!isManifest(m) || m.state !== "complete") return { ok: false, reason: "missing" };
+      if (!isManifest(m) || !(m.state === "complete" || (m.state === "partial" && acceptPartial)))
+        return { ok: false, reason: "missing" };
       if (!checkShard(key, m.key).ok) return { ok: false, reason: "refused" };
       const s: unknown = await request(tx.objectStore(SHARDS).get([id, name]));
       if (typeof s !== "object" || s === null || !((s as ShardRecord).bytes instanceof Uint8Array))
         return { ok: false, reason: "missing" };
-      return { ok: true, bytes: (s as ShardRecord).bytes };
+      const bytes = (s as ShardRecord).bytes;
+      return m.state === "partial" ? { ok: true, bytes, partial: true } : { ok: true, bytes };
     });
     // LRU touch in its own transaction, best effort: a failed touch (for example under quota pressure) must not fail the read.
     if (result.ok) await touch(id).catch(() => undefined);
@@ -329,15 +394,18 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
   return {
     putSnapshot,
     getShard,
-    async list() {
-      return (await completeEntries()).map(toEntry).sort((a, b) => b.lastUsed - a.lastUsed || (a.id < b.id ? -1 : 1));
+    async list(options = {}) {
+      return (await publishedEntries())
+        .filter((m) => m.state === "complete" || options.includePartial === true)
+        .map(toEntry)
+        .sort((a, b) => b.lastUsed - a.lastUsed || (a.id < b.id ? -1 : 1));
     },
     async totalBytes() {
-      return totalBytes(policyEntries(await completeEntries()));
+      return totalBytes(policyEntries(await publishedEntries()));
     },
     evictTo(budgetBytes = budget) {
       return exclusive(async () => {
-        const plan = evictionPlan(policyEntries(await completeEntries()), budgetBytes, pinned());
+        const plan = evictionPlan(policyEntries(await publishedEntries()), budgetBytes, pinned());
         await deleteIds(plan.evict);
         return plan.evict;
       });
