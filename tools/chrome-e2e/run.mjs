@@ -30,7 +30,15 @@ import {
   probeSource,
   WORKER_SELF_SOURCE,
 } from "./egress.mjs";
-import { EXPECTED_DEFINITIONS, EXPECTED_REFERENCES, FILES, IDENTITY, locate } from "./fixture.mjs";
+import {
+  EXPECTED_DEFINITIONS,
+  EXPECTED_REFERENCES,
+  FILES,
+  IDENTITY,
+  locate,
+  PARTIAL_FILES,
+  PARTIAL_IDENTITY,
+} from "./fixture.mjs";
 import { GITHUB_PHASE, runGithubPhase } from "./ghPhase.mjs";
 import {
   classifyAllowlisted,
@@ -43,6 +51,7 @@ import {
   summarizeEgress,
   tableOf,
 } from "./lib.mjs";
+import { judgePartialStore } from "./partialFixture.mjs";
 import { flushPythonEvidence, pythonNotRun, runPythonPhase } from "./pyPhase.mjs";
 
 // The reviewed manifest policy, spelled out here independently of apps/extension/src/gates/extensionPagesCsp.ts: the build lint and this
@@ -674,6 +683,22 @@ async function run() {
     definition: tKey,
     expected: expectedRefs,
     actual: actualRefs,
+  });
+
+  // 4b. The extends-a-package variant (CIB-91, ADR-0007 addendum): the real compiler cannot see the base, so the build is partial and is STORED
+  // flagged partial (not dropped): invisible to a default reader, visible to an opted-in one, and the complete fixture above stays complete.
+  const partialResult = await evalIn(
+    swSession,
+    `globalThis.__cbx.analyzePartial(${JSON.stringify({ files: PARTIAL_FILES, identity: PARTIAL_IDENTITY })})`,
+    { awaitPromise: true },
+  );
+  report.informational.partialAnalysis = partialResult;
+  const partialJudged = judgePartialStore(partialResult);
+  assertion("partial-index-stored-flagged-partial-and-invisible-by-default", partialJudged.ok, {
+    reasons: partialJudged.reasons,
+    reply: partialResult.reply,
+    allEntries: partialResult.allEntries,
+    defaultEntries: partialResult.defaultEntries,
   });
 
   // 5. CSP: nothing so far, then the negative controls on the SAME offscreen document (and the service worker).
