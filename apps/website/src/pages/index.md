@@ -1,11 +1,12 @@
 ---
+
 title: Codebax in Browser
-description: IDE-grade navigation. Without the IDE footprint.
+description: Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.
 ---
 
 # Codebax in Browser
 
-IDE-grade navigation. Without the IDE footprint.
+Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.
 
 Codebax in Browser is a browser extension for code navigation on GitHub. It is a Developer Preview and is not ready for release.
 

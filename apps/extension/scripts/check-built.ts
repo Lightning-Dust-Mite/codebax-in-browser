@@ -19,6 +19,14 @@ import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLi
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
 import { PY_FLAG_DEFINE, PY_FLAG_REPORT_FILE, parsePyFlagReport } from "./pyFlag.ts";
+import {
+  parseServePartialReport,
+  SERVE_PARTIAL_DEFINE,
+  SERVE_PARTIAL_LITERAL,
+  SERVE_PARTIAL_REPORT_FILE,
+  servePartialFlagFromEnv,
+  servePartialFlagProblems,
+} from "./servePartialFlag.ts";
 import { type NoticesLockHolder, noticesProblems } from "./thirdPartyNotices.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
@@ -112,6 +120,34 @@ const pyFlagReport = ((): unknown => {
 const pyFlagUnreplaced = allFiles.filter(
   (f) => f.endsWith(".js") && fs.readFileSync(path.join(outDir, f), "utf8").includes(PY_FLAG_DEFINE),
 );
+// CIB-97: the Tier A partial-serving switch (scripts/servePartialFlag.ts) is judged the same way: the recorded flag must equal the environment
+// and no script may still name the define. Its state is printed on every run; ON is a developer-preview build and is never a release build.
+const servePartialReport = ((): unknown => {
+  try {
+    return JSON.parse(
+      fs.readFileSync(path.join(pkgRoot, ".output-report", SERVE_PARTIAL_REPORT_FILE), "utf8"),
+    ) as unknown;
+  } catch {
+    return undefined;
+  }
+})();
+const servePartial = servePartialFlagProblems(
+  {
+    enabled: parseServePartialReport(servePartialReport),
+    literals: ((): string[] => {
+      const bg = path.join(outDir, "background.js");
+      return fs.existsSync(bg)
+        ? [...fs.readFileSync(bg, "utf8").matchAll(SERVE_PARTIAL_LITERAL)].map((m) => m[1] as string)
+        : [];
+    })(),
+    unreplaced: allFiles.filter(
+      (f) => f.endsWith(".js") && fs.readFileSync(path.join(outDir, f), "utf8").includes(SERVE_PARTIAL_DEFINE),
+    ),
+  },
+  servePartialFlagFromEnv(process.env),
+);
+console.log(`serve partial tier A: ${servePartial.state}`);
+offscreenErrors.push(...servePartial.errors);
 // The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
 // engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
 offscreenErrors.push(

@@ -11,6 +11,18 @@ export interface GestureEvent {
   readonly defaultPrevented: boolean;
 }
 
+/** A frozen copy of the gesture fields, read once. A throwing getter throws: the callers wrap this in their own try. */
+export const freezeGesture = (e: GestureEvent): GestureEvent =>
+  Object.freeze({
+    isTrusted: e.isTrusted,
+    button: e.button,
+    metaKey: e.metaKey,
+    ctrlKey: e.ctrlKey,
+    altKey: e.altKey,
+    shiftKey: e.shiftKey,
+    defaultPrevented: e.defaultPrevented,
+  });
+
 export type Gesture = "definition" | "usages";
 
 /**
