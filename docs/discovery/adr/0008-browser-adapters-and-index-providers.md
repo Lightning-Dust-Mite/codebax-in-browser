@@ -102,7 +102,7 @@ type BuildOutcome = IndexOutcome | PyIndexOutcome;
 // { status: "cancelled"; coverage }
 ```
 
-`QueryOutcome` applies only to answering a lookup from shards (the Transport and IndexProvider seams). A `partial` build is stored and served as `partial` queries only if the shard store marks it so; today the store has no partial flag, so a partial build is NOT published (existing rule "never publish as complete"); adding a flag is a store change outside this ADR.
+`QueryOutcome` applies only to answering a lookup from shards (the Transport and IndexProvider seams). A `partial` build is stored and served as `partial` queries only if the shard store marks it so; a partial build is stored with an explicit flag and is never served or published as complete (ADR-0007 addendum of 2026-12-07; proposed, not yet implemented, so today a partial build is still NOT published).
 
 ### 5.1 HostCapabilities
 
