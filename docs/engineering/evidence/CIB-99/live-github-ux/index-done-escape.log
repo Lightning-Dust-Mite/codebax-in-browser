@@ -1,0 +1,20 @@
+loaded https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts
+LC4: import {KyError} from './KyError.js';
+unindexed: [{"text":"This version is not indexed yet. | Index this version | Dismiss","buttons":["Index this version","Dismiss"]}]
+offer-view: [{"text":"This version is not indexed yet. | This version is not indexed yet. | Start indexing | Cancel | Dismiss","buttons":["Start indexing","Dismiss"]}]
++23ms Starting indexing | Starting indexing | Try again | Cancel | Dismiss
++348ms Indexing | Indexing | Try again | Cancel | Dismiss
++669ms Downloading 40.5 KB of 416.4 KB (9%) | Downloading 40.5 KB of 416.4 KB (9%) | Try again | Cancel | Dismiss
++1432ms Indexing | Indexing | Try again | Cancel | Dismiss
++2390ms Indexing | Indexing 28 of 98 files (28%) | Try again | Cancel | Dismiss
++2711ms Indexing | Indexing 57 of 98 files (58%) | Try again | Cancel | Dismiss
++3351ms Indexing | Indexing 69 of 98 files (70%) | Try again | Cancel | Dismiss
++3680ms Indexing | Indexing 94 of 98 files (95%) | Try again | Cancel | Dismiss
++4325ms Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified. | Try again | Cancel | Dismiss
+index-done: [{"text":"Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified. | Try again | Cancel | Dismiss","buttons":["Dismiss"]}]
+marker before next gesture: no-reload-marker
+after-escape: []
+after-meta-click: [{"text":"Partial index: definition at source/errors/KyError.ts, line 8. | Open | Dismiss","buttons":["Open","Dismiss"]}]
+marker still set (no reload): no-reload-marker url https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts
+press Open: true
+after Open url: https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/KyError.ts#L8

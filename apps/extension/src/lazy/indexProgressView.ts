@@ -11,9 +11,12 @@
 //
 // All text is set with textContent (hostile strings are inert). No timers, observers or storage. A throw in a callback is swallowed.
 // Cancel is enabled while running, starting and when a cancel is unconfirmed; disabled only in plain cancelling (a request is in flight).
-// Exactly the two click listeners added in mount are removed in destroy; render after destroy is a no-op. The status node is a SIBLING
+// Exactly the listeners added in mount (three clicks and the Escape keydown) are removed in destroy; render after destroy is a no-op. The status node is a SIBLING
 // of the aria-busy region (a live region inside a busy region is not announced) and is updated only when status or phase changes,
 // never for a count, so a poll every 500 ms does not flood a screen reader.
+
+import { ACTIVE } from "./indexClient";
+import { CARD, SR } from "./surface";
 
 export type IndexViewState = {
   status: string;
@@ -29,6 +32,8 @@ export type IndexViewState = {
 export type IndexProgressOptions = {
   onStart: () => void;
   onCancel: () => void;
+  /** The user dismissed a finished view (Dismiss or Escape); the owner removes it. */
+  onDismiss: () => void;
   label?: string;
   /** Required: whether the view shows a preview built on prebuilt fixtures (no default, so it cannot be forgotten). */
   fixture: boolean;
@@ -38,7 +43,7 @@ export type IndexProgress = { render(state: IndexViewState): void; destroy(): vo
 
 export const FIXTURE_LABEL = "PREBUILT FIXTURE PREVIEW";
 const DEFAULT_LABEL = "Code indexing";
-const CSS = "p{margin:0 0 4px}.fx{font-weight:bold}";
+const CSS = `${CARD}${SR}p{margin:0 0 4px}`;
 
 const STATIC: Record<string, string> = {
   idle: "This version is not indexed yet.",
@@ -53,7 +58,6 @@ const STATIC: Record<string, string> = {
   unavailable: "Indexing isn't available right now.",
 };
 const STARTABLE = ["idle", "cancelled", "failed", "interrupted", "busy", "unavailable"];
-const ACTIVE = ["starting", "running", "cancelling"];
 
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const bytes = (n: number): string => {
@@ -107,19 +111,23 @@ function describe(s: Raw): { text: string; key: string; status: string } {
   if (status === "running") return { ...running(s), status };
   if (status === "completed")
     return {
-      text: s.partial === true ? "Partial index: some files were skipped" : "Indexing complete",
+      text: s.partial === true ? "Partial index: definitions are shown only where verified." : "Indexing complete",
       key: status,
       status,
     };
   const base = STATIC[status] as string;
   const text =
     status === "cancelling" && s.cancelUnconfirmed === true
-      ? "Cancel was not confirmed. Indexing may still be running."
+      ? "Still cancelling. This is taking longer than expected."
       : base;
   return { text, key: `${status}${text === base ? "" : "!"}`, status };
 }
 
-export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): IndexProgress {
+/** The view itself, as the page gets it: no preview label. `region` is returned only so the preview wrapper below can prepend its label. */
+export function mountIndexView(
+  parent: Node,
+  opts: Omit<IndexProgressOptions, "fixture">,
+): { render(state: Omit<IndexViewState, "fixture">): void; destroy(): void; region: HTMLElement } {
   const doc = parent.ownerDocument ?? (parent as Document);
   const make = (tag: string, text?: string): HTMLElement => {
     const e = doc.createElement(tag);
@@ -132,21 +140,20 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
   live.setAttribute("aria-atomic", "true");
+  live.className = "sr";
   const region = make("div");
   region.setAttribute("role", "region");
   region.setAttribute("aria-label", typeof opts.label === "string" && opts.label !== "" ? opts.label : DEFAULT_LABEL);
   region.setAttribute("aria-busy", "false");
-  const fixture = make("p", FIXTURE_LABEL);
-  fixture.className = "fx";
-  fixture.hidden = true;
   const text = make("p");
   const start = make("button", "Start indexing") as HTMLButtonElement;
   const cancel = make("button", "Cancel") as HTMLButtonElement;
-  for (const b of [start, cancel]) {
+  const dismiss = make("button", "Dismiss") as HTMLButtonElement;
+  for (const b of [start, cancel, dismiss]) {
     b.type = "button";
     b.hidden = true;
   }
-  region.append(fixture, text, start, cancel);
+  region.append(text, start, cancel, dismiss);
   root.append(make("style", CSS), live, region);
   parent.appendChild(host);
 
@@ -162,12 +169,26 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   };
   const onStart = call(() => opts.onStart());
   const onCancel = call(() => opts.onCancel());
+  const onDismiss = call(() => opts.onDismiss());
+  // Escape, like Dismiss, only on a finished view; it is never prevented, so the page keeps its own Escape.
+  const onKey = (e: Event) => {
+    const k = e as KeyboardEvent;
+    if (
+      k.key === "Escape" &&
+      !(k.repeat || k.shiftKey || k.ctrlKey || k.altKey || k.metaKey || k.isComposing) &&
+      !dismiss.hidden
+    )
+      onDismiss(e);
+  };
   start.addEventListener("click", onStart);
   cancel.addEventListener("click", onCancel);
+  dismiss.addEventListener("click", onDismiss);
+  doc.addEventListener("keydown", onKey);
 
   let destroyed = false;
   let lastKey: string | null = null;
   return {
+    region,
     render(state) {
       if (destroyed) return;
       // Fields are read once, inside a try: a throwing getter shows the unavailable text, never an exception.
@@ -183,7 +204,6 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
             percent: o.percent,
             partial: o.partial,
             cancelUnconfirmed: o.cancelUnconfirmed,
-            fixture: o.fixture,
           };
         }
       } catch {
@@ -192,9 +212,11 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       const d = describe(s);
       text.textContent = d.text;
       region.setAttribute("aria-busy", d.status === "running" || d.status === "starting" ? "true" : "false");
-      fixture.hidden = opts.fixture === false && s.fixture === false;
       start.hidden = !STARTABLE.includes(d.status);
+      start.textContent = d.status === "idle" ? "Start indexing" : "Try again";
       cancel.hidden = !ACTIVE.includes(d.status);
+      // A finished view can go; a running job stays, and so does `unavailable`, which may still hold a job that Dismiss would cancel.
+      dismiss.hidden = d.status === "unavailable" || ACTIVE.includes(d.status);
       // Cancel rule (matches the client): enabled while running, while starting (the client sends the cancel when the job id arrives) and
       // when a cancel is unconfirmed (it can be retried); disabled only in plain `cancelling`, where a request is already in flight.
       cancel.disabled = !(
@@ -212,7 +234,35 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       destroyed = true;
       start.removeEventListener("click", onStart);
       cancel.removeEventListener("click", onCancel);
+      dismiss.removeEventListener("click", onDismiss);
+      doc.removeEventListener("keydown", onKey);
       host.remove();
     },
+  };
+}
+
+/**
+ * The developer-preview mount (tools/fixture-preview and the unit tests): the same view plus the FIXTURE label, which is hidden only
+ * when the mount option and the state field are both exactly `false` (a missing or odd value FAILS TOWARD SHOWING it). The page never
+ * imports this, so neither the label nor this wrapper is in the lazy chunk.
+ */
+export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): IndexProgress {
+  const view = mountIndexView(parent, opts);
+  const label = (view.region.ownerDocument ?? document).createElement("p");
+  label.textContent = FIXTURE_LABEL;
+  label.style.fontWeight = "bold"; // here, not in the shared CSS: the page's chunk never carries the preview label
+  view.region.prepend(label);
+  return {
+    render(state) {
+      let real = false;
+      try {
+        real = opts.fixture === false && (state as Raw).fixture === false;
+      } catch {
+        // a throwing getter shows the label
+      }
+      label.hidden = real;
+      view.render(state);
+    },
+    destroy: view.destroy,
   };
 }

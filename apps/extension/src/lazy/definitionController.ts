@@ -15,10 +15,11 @@
 //   "uncertain", never as a clean failure.
 
 import type { ChunkOutcome } from "./chunk";
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import type { CommitDeps, MintDeps, MintInput, RouteView, SameFile, VerifiedNav } from "./navigate";
 import { MAX_PATH } from "./navTarget";
 import type { PageHint } from "./pageHint";
+import { clearError } from "./surface";
 
 /** A chunk outcome whose answer carries the {sha, path} the service-worker reply named (validated here, not trusted). */
 export type IdentifiedOutcome = ChunkOutcome extends infer O
@@ -39,12 +40,17 @@ export type Handle = { destroy(): void };
 export type Notice =
   | { readonly kind: "unindexed"; readonly text: string; readonly offer: { readonly label: string; run(): void } }
   | { readonly kind: "no-definition"; readonly text: string }
+  | { readonly kind: "incomplete"; readonly text: string }
+  | { readonly kind: "partial"; readonly text: string; follow?(event: GestureEvent): void }
   | { readonly kind: "unavailable"; readonly text: string };
 
 export const UNINDEXED_TEXT = "This version is not indexed yet.";
 export const OFFER_LABEL = "Index this version";
 export const NO_DEFINITION_TEXT = "No definition found.";
+export const INCOMPLETE_TEXT = "Not found in this version's partial index.";
+const partialText = (path: string, line: number): string => `Partial index: definition at ${path}, line ${line}.`;
 export const UNAVAILABLE_TEXT = "Go to definition is unavailable.";
+export const UNREADABLE_TEXT = "Could not read this line. Try clicking directly on the name.";
 export const UNCERTAIN_TEXT = "Navigation may not have completed.";
 
 export interface DefinitionControllerDeps {
@@ -80,7 +86,10 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
-  | "silent" // no token / not a code view: nothing to say
+  | "partial" // a Tier A hit from a partial index in ANOTHER file: labelled, with an Open action; nothing is minted until Open is clicked
+  | "incomplete" // a partial index cannot answer: said plainly, no offer (ADR-0007 A9)
+  | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
+  | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
   | "scrolled"
   | "navigated"
   | "uncertain" // the sink threw: it may or may not have started a navigation
@@ -92,7 +101,7 @@ export interface DefinitionController {
   destroy(): void;
 }
 
-const MESSAGE_KINDS: ReadonlySet<string> = new Set(["unindexed", "external", "abstain", "no-symbol"]);
+const MESSAGE_KINDS: ReadonlySet<string> = new Set(["unindexed", "external", "abstain", "no-symbol", "incomplete"]);
 
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -108,19 +117,7 @@ type Snapshot = { readonly gesture: GestureEvent; readonly x: number; readonly y
 
 function snapshot(e: ClickEvent): Snapshot | null {
   try {
-    return Object.freeze({
-      gesture: Object.freeze({
-        isTrusted: e.isTrusted,
-        button: e.button,
-        metaKey: e.metaKey,
-        ctrlKey: e.ctrlKey,
-        altKey: e.altKey,
-        shiftKey: e.shiftKey,
-        defaultPrevented: e.defaultPrevented,
-      }),
-      x: e.clientX,
-      y: e.clientY,
-    });
+    return Object.freeze({ gesture: freezeGesture(e), x: e.clientX, y: e.clientY });
   } catch {
     return null; // a throwing getter is not a click we can trust
   }
@@ -173,6 +170,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     return "unavailable";
   }
 
+  function unreadable(): DefinitionResult {
+    say({ kind: "unavailable", text: UNREADABLE_TEXT });
+    return "unreadable";
+  }
+
   function drifted(asked: PageHint | null, claimed: unknown): boolean {
     // True when the page no longer shows what it showed at click time, or a reply that names an identity names another one.
     const now = deps.readHint();
@@ -180,6 +182,26 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     if (claimed === undefined) return false;
     const id = parseIdentity(claimed);
     return id === null || id.sha !== now.sha || id.path !== now.path;
+  }
+
+  /** The one commit path: re-checks and spends the capability, then the injected sink. A sink that threw is "uncertain", never a clean failure. */
+  function go(minted: VerifiedNav): DefinitionResult {
+    let sinkCalled = false;
+    const ok = deps.commit(minted, {
+      readHint: deps.readHint,
+      readRoute: deps.readRoute,
+      isActive: deps.isActive,
+      sink: (url) => {
+        sinkCalled = true;
+        deps.navigate(url);
+      },
+    });
+    if (ok) return "navigated";
+    if (sinkCalled) {
+      unavailable(UNCERTAIN_TEXT);
+      return "uncertain";
+    }
+    return unavailable();
   }
 
   function decide(out: IdentifiedOutcome, event: GestureEvent, asked: PageHint | null): DefinitionResult {
@@ -220,6 +242,32 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
           return "stale";
         }
         const target2 = { path: target.path, line: target.line };
+        const label = partialText(target.path, target.line);
+        // A hit from a partial index in another file is only OFFERED: the capability is minted at the Open click (a plain trusted click), not here.
+        if (out.partial === true && target.path !== identity.path) {
+          let spent = false;
+          say({
+            kind: "partial",
+            text: label,
+            follow(click) {
+              if (destroyed || spent) return;
+              spent = true;
+              let minted: VerifiedNav | SameFile | null = null;
+              try {
+                minted = deps.mint(
+                  { event: freezeGesture(click), via: "row", binding: identity, target: target2 },
+                  { readHint: deps.readHint, readRoute: deps.readRoute, isMac: deps.isMac },
+                );
+              } catch {
+                // fail closed below
+              }
+              if (minted?.kind === "verified-nav") go(minted);
+              else if (drifted(asked, identity)) stale();
+              else unavailable();
+            },
+          });
+          return "partial";
+        }
         const minted = deps.mint(
           { event, binding: identity, target: target2 },
           { readHint: deps.readHint, readRoute: deps.readRoute, isMac: deps.isMac },
@@ -228,24 +276,10 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
         if (minted.kind === "same-file") {
           deps.session.pushJump({ line: tok.line, start: tok.start });
           deps.scrollToLine(minted.line);
+          if (out.partial === true) say({ kind: "partial", text: label });
           return "scrolled";
         }
-        let sinkCalled = false;
-        const ok = deps.commit(minted, {
-          readHint: deps.readHint,
-          readRoute: deps.readRoute,
-          isActive: deps.isActive,
-          sink: (url) => {
-            sinkCalled = true;
-            deps.navigate(url);
-          },
-        });
-        if (ok) return "navigated";
-        if (sinkCalled) {
-          unavailable(UNCERTAIN_TEXT);
-          return "uncertain";
-        }
-        return unavailable();
+        return go(minted);
       }
       case "stale":
         stale();
@@ -269,9 +303,15 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       case "no-symbol":
         say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
         return "no-definition";
-      case "no-token":
-      case "not-a-blob-route":
+      case "incomplete":
+        say({ kind: "incomplete", text: INCOMPLETE_TEXT });
+        return "incomplete";
+      case "no-token": // the line was readable and holds no name under the pointer (whitespace, punctuation, a number): nothing to say
+        return "silent";
       case "unsupported-dom":
+        // A token inside a comment or a string is deliberately not a lookup target; any other unreadable row is said, not swallowed.
+        return out.reason === "comment" || out.reason === "string" ? "silent" : unreadable();
+      case "not-a-blob-route":
         return "silent";
       default: // refused, unavailable and any unknown kind: fail closed
         return unavailable();
@@ -288,6 +328,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       // a failing preventDefault must not stop the (already trusted) gesture from being handled
     }
     if (pending) return "busy";
+    clearError();
     try {
       if (deps.readHint() === null) {
         stale(); // soft navigation left no hint: nothing is sent, the user can refresh

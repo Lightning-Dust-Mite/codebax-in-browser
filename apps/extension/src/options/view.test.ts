@@ -27,17 +27,35 @@ function entry(n: number, over: Partial<StoreEntry> = {}, keyOver: Partial<Snaps
     schemaVersion: 1,
     ...keyOver,
   };
-  return { id: `id-${n}`, key, repoId: key.repoId, bytes: MIB, shardCount: 3, createdAt: 1, lastUsed: n, ...over };
+  return {
+    id: `id-${n}`,
+    key,
+    repoId: key.repoId,
+    bytes: MIB,
+    shardCount: 3,
+    createdAt: 1,
+    lastUsed: n,
+    completeness: "complete",
+    ...over,
+  };
 }
 
-type Calls = { open: number; close: number; list: number; deleteAll: number; deleteRepository: number[] };
+type Calls = {
+  open: number;
+  close: number;
+  list: number;
+  listArgs: unknown[];
+  deleteAll: number;
+  deleteRepository: number[];
+};
 
 function stub(initial: StoreEntry[]) {
   let entries = [...initial];
-  const calls: Calls = { open: 0, close: 0, list: 0, deleteAll: 0, deleteRepository: [] };
+  const calls: Calls = { open: 0, close: 0, list: 0, listArgs: [], deleteAll: 0, deleteRepository: [] };
   const store: OptionsStore = {
-    list: async () => {
+    list: async (opts) => {
       calls.list++;
+      calls.listArgs.push(opts);
       return [...entries];
     },
     deleteRepository: async (id) => {
@@ -131,6 +149,18 @@ describe("renderOptions: listing", () => {
     expect(items(root)).toEqual(["2000000 · ts 1.2.3 · 1 shard · 3.0 MiB", "1000000 · ts 1.2.3 · 3 shards · 1.0 MiB"]);
     expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Repository 100", "Repository 7"]);
     expect(root.querySelector("progress")?.value).toBeCloseTo(1.56, 1);
+  });
+
+  it("asks the store for partial entries too and marks them with a `· partial` suffix (ADR-0007 A3)", async () => {
+    const s = stub([entry(2, { completeness: "partial" }), entry(1)]);
+    const root = mount();
+    await renderOptions(root, s.deps).idle();
+    expect(s.calls.listArgs).toEqual([{ includePartial: true }]);
+    expect(items(root)).toEqual([
+      "2000000 · ts 1.2.3 · 3 shards · 1.0 MiB · partial",
+      "1000000 · ts 1.2.3 · 3 shards · 1.0 MiB",
+    ]);
+    expect(root.textContent).toContain("2 snapshots in 1 repository: 2.0 MiB");
   });
 
   it("says so when nothing is stored, and disables Clear all", async () => {

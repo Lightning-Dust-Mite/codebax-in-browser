@@ -9,6 +9,7 @@ export type UnsupportedReason =
   | "no-line" // inside the code lines but not inside a recognizable line
   | "bad-line-number"
   | "text-mismatch" // `data-code-text` disagrees with the rendered text: the structure no longer means what we think
+  | "string" // token inside a string literal: not a lookup target (ADR-0004: keywords, strings and comments never navigate)
   | "comment"; // token inside a comment: not a lookup target
 
 export type TokenHit =
@@ -55,15 +56,65 @@ function columnOf(line: Element, caret: Caret): number | null {
   return found;
 }
 
-function inComment(from: Element, line: Element): boolean {
-  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement)
-    if (e.classList.contains(COMMENT_CLASS)) return true;
-  return false;
+/**
+ * Why a token may not be a lookup target: any ancestor is a comment, or the NEAREST highlighted ancestor is a string (`pl-s`, `pl-pds`;
+ * code inside a template substitution is `pl-s1`, so it still resolves).
+ */
+function opaque(from: Element, line: Element): "comment" | "string" | null {
+  let near: "string" | "" | undefined;
+  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement) {
+    const c = e.classList;
+    if (c.contains(COMMENT_CLASS)) return "comment";
+    near ??=
+      c.contains("pl-s") || c.contains("pl-pds") ? "string" : [...c].some((x) => x.startsWith("pl-")) ? "" : undefined;
+  }
+  return near || null;
 }
 
-export function hitTestCaret(root: ParentNode, caret: Caret): TokenHit {
+/**
+ * Live github.com lays the cursor textarea over the code, so a point on a token yields a caret INSIDE that textarea, whose value is the
+ * file text. Map its offset to (line, column), find the rendered row of that line and require the row's text to equal the textarea's
+ * line (fail closed otherwise); the caret is then re-expressed as a text node of that row and judged by the ordinary path below.
+ */
+function overlayCaret(region: Element, area: Element, offset: number): Caret | TokenHit {
+  const value = (area as HTMLTextAreaElement).value;
+  if (typeof value !== "string" || !Number.isInteger(offset) || offset < 0 || offset > value.length)
+    return unsupported("no-line");
+  const before = value.slice(0, offset);
+  const lineNo = before.split("\n").length;
+  const col = offset - (before.lastIndexOf("\n") + 1);
+  const rows = Array.from(region.querySelectorAll(SEL.row));
+  const row = rows.find((r) => lineNumberOf(r) === lineNo);
+  if (row === undefined) return unsupported("no-line");
+  const lines = value.split("\n");
+  // The textarea must hold the whole file the rows come from. A windowed value has fewer lines than the highest rendered row; and when
+  // every row 1..N is rendered it has exactly N (one trailing newline allowed). Otherwise its line K need not be the row's line K.
+  const top = Math.max(...rows.map((r) => lineNumberOf(r) ?? 0));
+  const spare = lines.length - (lines[lines.length - 1] === "" ? 1 : 0) - top;
+  if (spare < 0 || (spare !== 0 && rows.length === top)) return unsupported("text-mismatch");
+  const shown = row.textContent ?? "";
+  // A blank row renders as a lone "\n" on live github.com (observed 2026-12-07), while the textarea line is empty.
+  if ((shown === "\n" ? "" : shown) !== (lines[lineNo - 1] ?? "")) return unsupported("text-mismatch");
+  let seen = 0;
+  const walker = row.ownerDocument.createTreeWalker(row, 4); // SHOW_TEXT
+  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+    const len = (n.textContent ?? "").length;
+    if (col <= seen + len) return { node: n, offset: col - seen };
+    seen += len;
+  }
+  return unsupported("no-line");
+}
+
+export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const region = mainRegion(root); // null when there is none OR more than one: ambiguous, fail closed
-  if (root.querySelector(SEL.cursorArea) === null || region === null) return unsupported("no-code-view");
+  const area = root.querySelector(SEL.cursorArea);
+  if (area === null || region === null) return unsupported("no-code-view");
+  let caret = input;
+  if (input.node === area && area.tagName === "TEXTAREA") {
+    const mapped = overlayCaret(region, area, input.offset);
+    if ("kind" in mapped) return mapped;
+    caret = mapped;
+  }
   const el = elementOf(caret.node);
   if (el === null) return { kind: "no-token" };
   if (!region.contains(el)) return { kind: "no-token" }; // outside the code lines: ordinary page
@@ -78,7 +129,8 @@ export function hitTestCaret(root: ParentNode, caret: Caret): TokenHit {
   if (declared !== null && declared !== text) return unsupported("text-mismatch");
   const col = columnOf(line, caret);
   if (col === null) return unsupported("no-line");
-  if (inComment(el, line)) return unsupported("comment");
+  const why = opaque(el, line);
+  if (why !== null) return unsupported(why);
 
   let at = col;
   if (!IDENT_UNIT.test(text.charAt(at))) at -= 1; // caret at the end of a word

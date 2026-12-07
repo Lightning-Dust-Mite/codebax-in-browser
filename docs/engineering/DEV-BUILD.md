@@ -108,7 +108,7 @@ numeric budget is set by P4-4. Figures below are only those already recorded in 
 | Item | Value | Source and limits |
 |---|---|---|
 | Bootstrap (`content.js`) gzip | 2151 to 2173 B. Gate: at most 5 KiB gzip | FOUNDER-DECISIONS-2026-12-04.md P4-1 (hosted CI, composed with inert stubs); ADR-0009 |
-| Lazy chunk (`lazy.js`) gzip | MEASURED in hosted CI on `main` 96e53fef (the merge of #244, run 47597287675): 51490 B raw, 17311 B gzip, with the Go to Definition, Alt-click usages, index offer and Navigate toggle wired. Enforced gate today: `LAZY_CHUNK_BUDGET_GZ_BYTES` = 17920 B gzip (`src/gates/size-gate.ts`, #246). The earlier figures in the project documents (9760 B raw / 4060 B gz with the controllers unwired, a 4096 B gate, and the 15369 B gz composed-with-stubs candidate) are superseded | `scripts/check-built.ts` "built file" lines in the `real-chrome` job log; gzip is Node `zlib.gzipSync(bytes, { level: 9 })` over each built file, on a hosted Linux runner. Not the browser's transfer encoding and not the zip |
+| Lazy chunk (`lazy.js`) gzip | MEASURED in hosted CI on `main` 96e53fef (the merge of #244, run 47597287675): 51490 B raw, 17311 B gzip, with the Go to Definition, Alt-click usages, index offer and Navigate toggle wired. Enforced gate: `LAZY_CHUNK_BUDGET_GZ_BYTES` = 20480 B gzip (20 KiB) since the 2026-12-07 whole-scope founder decision (`src/gates/size-gate.ts`; 18432 B, then 17920 B from #246, before). The earlier figures in the project documents (9760 B raw / 4060 B gz with the controllers unwired, a 4096 B gate, and the 15369 B gz composed-with-stubs candidate) are superseded | `scripts/check-built.ts` "built file" lines in the `real-chrome` job log; gzip is Node `zlib.gzipSync(bytes, { level: 9 })` over each built file, on a hosted Linux runner. Not the browser's transfer encoding and not the zip |
 | Python engine | `codebaxEngine.js` 3,278,197 B raw (sha256 `d5e0bda2...c318`, the current lock); its gz size and the combined raw/gz totals are NOT_VERIFIED (the 741,874 B gz figure belongs to the superseded `fc947cc9...` engine). `typeshed-stdlib.js` 3,016,626 B raw / 475,838 B gz (unchanged) | `apps/extension/py-engine.lock.json`; [BUILD-OVERLAY-1.1.415.md](../discovery/py-engine/BUILD-OVERLAY-1.1.415.md) (CIB-75 addendum, line 143). Files from the overlay build; file sizes on disk, not the in-extension footprint. The TS-only zip does not contain them |
 | TypeScript engine | NOT_VERIFIED. No size is recorded in the documents read for this page | none |
 | Typeshed and analyzer data | the stdlib stubs file above (475,838 B gz). Any other analyzer data: NOT_VERIFIED | BUILD-OVERLAY-1.1.415.md |
@@ -123,3 +123,16 @@ candidates above as results.
 
 [HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md) (what the harness proves and does not), [PYRIGHT-OVERLAY-CI.md](PYRIGHT-OVERLAY-CI.md) (the engine build),
 [QUALITY-GATES.md](QUALITY-GATES.md), [WORKLOAD-CLASSIFICATION.md](WORKLOAD-CLASSIFICATION.md) (local resource rules), ADR-0009 and ADR-0010.
+
+## Tier A partial-serving preview switch (CIB-97)
+
+Release builds and the hosted `chrome-e2e` zip keep `SERVE_PARTIAL_TIER_A` OFF: a stored partial index answers `incomplete` ("Not found in this version's partial index.") and nothing is served from it ([ADR-0016](../discovery/adr/0016-missing-external-tsconfig-settings.md) section 6.2: precision of served partial results is NOT_VERIFIED until Gate B measures it).
+
+A developer-preview build can turn the switch ON at build time, by environment variable (default OFF; any value but exactly `1` is OFF):
+
+```sh
+cd apps/extension
+CODEBAX_SERVE_PARTIAL_TIER_A=1 pnpm build        # load apps/extension/.output/chrome-mv3 unpacked
+```
+
+`check-built` prints `serve partial tier A: ON (developer preview: accuracy NOT_VERIFIED, never a release build)` and fails if the build's recorded flag differs from the environment. With the switch ON, a Cmd/Ctrl-click on a Tier A name (a plain import chain proven under every module resolution) in a repository whose index is partial shows "Partial index: definition at <path>, line N." with [Open] [Dismiss]; Open navigates to the same-commit permalink. Member accesses, abstentions and misses show "Not found in this version's partial index.". The hosted `chrome-e2e` run exercises this on a copy of its own build whose one switch literal is flipped (`tier-a-on/report.json` in the evidence artifact); the workflow itself cannot be given the variable without editing it.
