@@ -7,121 +7,165 @@ description: Install the Codebax in Browser developer preview and try Go to Defi
 Install the developer preview, open one test file, and jump to a definition. Allow about 15 minutes.
 
 :::warning Developer preview, for testing only
-This build is not released and is not in any store. It works on **TypeScript** only, and only in **Chrome on a computer**. Its accuracy has not been measured yet. When a result comes from an incomplete index, the extension says so. Read [Known limitations](./limitations.md) before you start, and please do not pass the build file on.
+- **Mac only.** This build was tested on macOS with Chrome. Windows, Linux, phones and tablets are not supported or not checked.
+- **TypeScript only.** Python is not supported.
+- **Accuracy has not been measured yet.** When a result comes from an incomplete index, the extension says "Partial index".
+- It is not released and is not in any store. Please do not pass the build file on. Read [Known limitations](./limitations.md) first.
 :::
 
-:::info How to read the pictures
-Every picture below is a **real screenshot** from the developer preview build running on the live github.com site, on `sindresorhus/ky` at commit `3541888`, taken on 2026-12-07. Nothing is mocked up. The screenshot of `chrome://extensions` is also a real capture.
+:::info The pictures are real
+Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up.
 :::
 
 ## 1. What you get
 
-Hold **Cmd** and click a name in a TypeScript file on GitHub. A small note appears and offers to open the place where that name is defined, at the same commit.
+Hold **Cmd** and click a name in a TypeScript file on GitHub. A small note offers to open the place where that name is defined, in the same version of the code.
 
-![A GitHub code page for HTTPError.ts. A note at the bottom right reads: Partial index: definition at source/errors/KyError.ts, line 8, with Open and Dismiss buttons.](/img/quick-start/definition-label.png)
+![A GitHub code page for HTTPError.ts. A note at the bottom right reads: Partial index: definition at source/errors/KyError.ts, line 8, with Open and Dismiss buttons.](/img/quick-start/definition-label.jpg)
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. GitHub's own Symbols panel on the right is GitHub's, not ours.*
 
 ## 2. Install
 
-1. Get the build file from the project team (the interim build is `extension.tar.gz`; see "Build details" at the end of this page). Check that its checksum matches the one the team gave you, then unzip it into a **new, empty** folder.
-2. Open Chrome with a **spare profile**, not your everyday one. On a Mac: `open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"`.
-3. In that window, go to `chrome://extensions`, turn on **Developer mode** (top right), and choose **Load unpacked**.
-4. Pick the unzipped folder that contains `manifest.json`. **Codebax in Browser** should appear in the list.
+1. **Get the file** `extension.tar.gz` from the project team (ask through [feedback](./feedback.md)). Check it in Terminal:
+
+   ```bash
+   shasum -a 256 extension.tar.gz
+   ```
+
+   The result must be exactly this (this build is interim and will be replaced):
+
+   ```text
+   031adb754104eeb8356dcab92b8152e72aa70e800852d0e55f5975c0fc0a8603
+   ```
+
+   If it differs, stop and ask the team.
+2. **Extract it** into a new, empty folder:
+
+   ```bash
+   mkdir codebax-preview && tar -xzf extension.tar.gz -C codebax-preview
+   ```
+
+3. **Open a spare Chrome profile**, not your everyday one:
+
+   ```bash
+   open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
+   ```
+
+4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear.
 
 ![The Chrome Extensions page showing one extension, Codebax in Browser, switched on, with Details and Remove buttons.](/img/quick-start/chrome-extensions-loaded.png)
 
-*Real screenshot of chrome://extensions from a preview browser, 2026-12-07. That browser loaded the extension from the command line, so its Developer mode switch looks off; on your profile you turn Developer mode on to load the folder. The description mentions Python, but Python is not supported.*
+*Real screenshot of chrome://extensions, 2026-12-07.*
+
+<details>
+<summary>About this screenshot</summary>
+
+It comes from a preview browser that loaded the extension from the command line, so its Developer mode switch looks off. On your profile you turn Developer mode on to load the folder. The extension's description mentions Python; Python is not supported.
+
+</details>
 
 ## 3. Open the test file
 
-Open this page in the spare profile:
+Open this page in the spare profile. It is a short TypeScript file at one fixed version, so everyone sees the same code:
 
 [`https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts)
 
-It is a short TypeScript file in a public repository, pinned to one commit so everyone sees the same code.
-
-![The GitHub page for source/errors/HTTPError.ts at commit 3541888, showing the first 21 lines of code.](/img/quick-start/ky-file-page.png)
+![The GitHub page for source/errors/HTTPError.ts at version 3541888, showing the first 21 lines of code.](/img/quick-start/ky-file-page.jpg)
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
 
-## 4. Index this version
+## 4. Prepare this version for navigation
 
-The extension needs a private lookup table of the repository at this commit, built on your computer. Hold **Cmd** and click `KyError` on line 4. You should see **This version is not indexed yet.** Click **Index this version**, then **Start indexing**. **Cancel** stops it at any time.
+The extension has to read this version of the code once and build a small private lookup on your computer. This is called indexing.
 
-![A note at the bottom right of the code page reading: This version is not indexed yet, with buttons Index this version and Dismiss.](/img/quick-start/not-indexed-offer.png)
+1. Hold **Cmd** and click `KyError` on line 4. A note says **This version is not indexed yet.**
+2. Click **Index this version**.
+3. Click **Start indexing**. **Cancel** stops it at any time.
+4. Wait about 5 seconds. The note says **Partial index: some files were skipped.**
+5. **Reload the page.**
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+![A note at the bottom right of the code page reading: This version is not indexed yet, with buttons Index this version and Dismiss.](/img/quick-start/not-indexed-offer.jpg)
 
-![A small box at the bottom right showing the word Indexing and a Cancel button.](/img/quick-start/indexing-progress.png)
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 1.*
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+![A note at the bottom right reading: This version is not indexed yet, with a Start indexing button.](/img/quick-start/start-indexing.jpg)
 
-It took about 4 seconds in our run. When it ends, the note says **Partial index: some files were skipped**.
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 3.*
 
-![A note at the bottom right reading: Partial index: some files were skipped.](/img/quick-start/partial-index-done.png)
+![A small box at the bottom right showing the word Indexing and a Cancel button.](/img/quick-start/indexing-progress.jpg)
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. While indexing runs.*
 
-:::caution Reload the page after indexing
-The note stays on screen and clicks do nothing new until you **reload the page**. A fix is in progress. Also, the words "some files were skipped" are misleading: in our run no file was skipped.
+![A note at the bottom right reading: Partial index: some files were skipped.](/img/quick-start/partial-index-done.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 4.*
+
+:::caution Why reload, and what "some files were skipped" means
+In the live test, clicks showed nothing new after indexing until the page was reloaded. Improvements are being worked on under ticket CIB-99; no date is promised.
+
+The words "some files were skipped" are misleading here. An offline analysis of the same repository version (ticket CIB-87, pull request #278) found 98 files indexed and none skipped. The index is labelled partial because this project's `tsconfig` extends a package that is not in the repository, so results are limited.
 :::
 
 ## 5. Go to Definition
 
-After the reload, hold **Cmd** and click `KyError` on line 4 (or on line 15, after `extends`). The note should read **Partial index: definition at source/errors/KyError.ts, line 8.** Click **Open**. You land on line 8 of `KyError.ts` at the same commit. Use the browser's Back button to return.
+After the reload, hold **Cmd** and click `KyError` on line 4 of `HTTPError.ts` (line 15, after `extends`, works too). The note reads **Partial index: definition at source/errors/KyError.ts, line 8.** Click **Open**. You land on line 8 of `KyError.ts` in the same version. Use the browser's Back button to return.
 
-![The page for source/errors/KyError.ts at commit 3541888 after clicking Open, with the GitHub symbols panel showing the class KyError.](/img/quick-start/definition-opened.png)
+![The page for source/errors/KyError.ts at version 3541888 after clicking Open, with GitHub's symbols panel showing the class KyError.](/img/quick-start/definition-opened.jpg)
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
 
-What you should see in the test file:
+Optional: more things to try. Hold **Cmd** and click the name on the line shown.
 
-| You click | You should get |
-|---|---|
-| `KyError`, line 4 or line 15 of `HTTPError.ts` | `source/errors/KyError.ts`, line 8 |
-| `Ky`, line 3 of `source/index.ts` | `source/core/Ky.ts`, line 348 |
-| `createRequest`, line 35 of `source/index.ts` | The same file scrolls to its definition at line 17, and a **Back to line 35** note appears |
-| A member access such as `this.#options` | **Not found in this version's partial index.** The extension does not guess. |
+| Page | Click | You should get |
+|---|---|---|
+| [`source/index.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/index.ts) | `Ky`, line 3 | **Open** leads to `source/core/Ky.ts`, line 348 |
+| [`source/index.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/index.ts) | `createRequest`, line 35 | The page scrolls in place to its definition at line 17, and a **Back to line 35** note appears. Click **Back**. |
+| [`source/core/Ky.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/core/Ky.ts) | `request` in `this.request`, line 549 (scroll there with your mouse wheel first) | **Not found in this version's partial index.** The extension does not guess. |
 
-![A note at the bottom right reading: Not found in this version's partial index, with a Dismiss button.](/img/quick-start/not-found-partial.png)
+![A note at the bottom right reading: Not found in this version's partial index, with a Dismiss button.](/img/quick-start/not-found-partial.jpg)
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Clicked on `request` in `this.request`.*
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. This is `source/core/Ky.ts`, line 549, `this.request`.*
 
 ## 6. What "partial" means
 
-- The extension indexed only part of the information it could use, so it may miss some definitions.
-- When it finds one, it says **Partial index**. When it cannot find one, it says so instead of guessing.
-- Accuracy has not been measured yet. Treat results as hints and tell us when one is wrong.
+- The extension has only part of the information it could use, so it may miss some definitions.
+- When it finds one it says **Partial index**. When it cannot find one it says so instead of guessing.
+- Accuracy has not been measured yet. Treat results as hints, and tell us when one is wrong.
 
 ## 7. Find Usages
 
-Hold **Alt** and click a name. In this build the answer is **Usages could not be determined for this symbol.** No list of usages is shown for a partial index, and that is expected.
+Hold **Alt** and click `KyError` on line 4. In this build the answer is **Usages could not be determined for this symbol.** No list is shown for a partial index, and that is expected.
 
-![A note at the bottom right reading: Usages could not be determined for this symbol.](/img/quick-start/usages-unknown.png)
+![A note at the bottom right reading: Usages could not be determined for this symbol.](/img/quick-start/usages-unknown.jpg)
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
 
 ## 8. Stale pages
 
-GitHub changes pages without a full reload when you click through its file tree. If the extension is not sure the page still matches, it shows **This page may be out of date**. Click **Refresh**; this reloads the whole page.
+Optional. GitHub sometimes changes the page without a full reload. If the extension is not sure the page still matches, it says so. To see this:
 
-![A note at the bottom right reading: This page may be out of date, with a Refresh button.](/img/quick-start/stale-chip.png)
+1. Open the `HTTPError.ts` page from step 3.
+2. In the breadcrumb at the top, click `errors`. In GitHub's file list, click `KyError.ts`. This moves inside the page without a reload.
+3. Hold **Cmd** and click `KyError` on line 8.
+4. The note says **This page may be out of date.** Click **Refresh**. This reloads the whole page.
+
+![A note at the bottom right reading: This page may be out of date, with a Refresh button.](/img/quick-start/stale-chip.jpg)
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
 
 ## Known limitations of this build
 
-- After indexing, reload the page before you click (a fix is in progress).
-- The message "some files were skipped" appears even when none were (a fix is in progress).
+- After indexing, reload the page before you click (see ticket CIB-99).
+- The message "some files were skipped" can be wrong (see step 4).
 - GitHub's own Symbols panel can open next to our note when you click.
-- On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click is not supported there. Keys on Windows and Linux were not checked in this run.
-- Phones and tablets are not supported. We only checked that the note fits inside a small window.
-- TypeScript only. Python is not supported.
+- On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click is not supported there.
+- Phones and tablets: we only checked that the note fits inside a small window.
+- TypeScript only. No Python.
 
 ## 9. Send feedback
 
-Tell us what worked and what did not, with the page address and what you clicked: [Send feedback](./feedback.md). Other pages: [Troubleshooting](./troubleshooting.md), [Security and Privacy](./security-and-privacy.md), [User Guide](./user-guide/index.md).
+Open an issue at [Send feedback](./feedback.md) and include the build commit and checksum from the block below, the page address, and what you clicked. See also [Troubleshooting](./troubleshooting.md), [Security and Privacy](./security-and-privacy.md) and the [User Guide](./user-guide/index.md).
 
 <details>
 <summary>Build details (for developers)</summary>
@@ -133,10 +177,10 @@ This build is **interim** and will be replaced. Do not treat any value here as f
 | Source | Pull request #288, commit `405219330b580a83ec1fd07fc00d8e32a1d93011`, with the "serve partial results" switch on |
 | File | `extension.tar.gz` |
 | SHA-256 | `031adb754104eeb8356dcab92b8152e72aa70e800852d0e55f5975c0fc0a8603` |
-| Location | `founder-test/preview-405219330/` on the project machine |
-| Test browser | Chrome for Testing 143, fresh profile |
+| Kept by | The project team (ask for it; there is no public download yet) |
+| Test browser | Chrome for Testing 143 on macOS, fresh profile |
 | Test date | 2026-12-07 |
 
-What the status words mean in the project's reports: **PASS** means a check ran and saw it work; **NOT_VERIFIED** means it is built but nobody has confirmed it works in the real setting; **NOT_RUN** means a check has not been run yet. The live-site run recorded no failures, and accuracy remains NOT_VERIFIED. Phones and tablets were checked only for the note being inside the window.
+What the status words mean in the project's reports: **PASS** means a check ran and saw it work; **NOT_VERIFIED** means it is built but nobody has confirmed it in the real setting; **NOT_RUN** means a check has not been run yet. The live-site run recorded no failures, and accuracy remains NOT_VERIFIED. Phones and tablets were checked only for the note being inside the window.
 
 </details>
