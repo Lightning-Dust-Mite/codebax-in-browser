@@ -121,7 +121,11 @@ function describe(s: Raw): { text: string; key: string; status: string } {
   return { text, key: `${status}${text === base ? "" : "!"}`, status };
 }
 
-export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): IndexProgress {
+/** The view itself, as the page gets it: no preview label. `region` is returned only so the preview wrapper below can prepend its label. */
+export function mountIndexView(
+  parent: Node,
+  opts: Omit<IndexProgressOptions, "fixture">,
+): { render(state: Omit<IndexViewState, "fixture">): void; destroy(): void; region: HTMLElement } {
   const doc = parent.ownerDocument ?? (parent as Document);
   const make = (tag: string, text?: string): HTMLElement => {
     const e = doc.createElement(tag);
@@ -139,9 +143,6 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   region.setAttribute("role", "region");
   region.setAttribute("aria-label", typeof opts.label === "string" && opts.label !== "" ? opts.label : DEFAULT_LABEL);
   region.setAttribute("aria-busy", "false");
-  const fixture = make("p", FIXTURE_LABEL);
-  fixture.className = "fx";
-  fixture.hidden = true;
   const text = make("p");
   const start = make("button", "Start indexing") as HTMLButtonElement;
   const cancel = make("button", "Cancel") as HTMLButtonElement;
@@ -149,7 +150,7 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
     b.type = "button";
     b.hidden = true;
   }
-  region.append(fixture, text, start, cancel);
+  region.append(text, start, cancel);
   root.append(make("style", CSS), live, region);
   parent.appendChild(host);
 
@@ -171,6 +172,7 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
   let destroyed = false;
   let lastKey: string | null = null;
   return {
+    region,
     render(state) {
       if (destroyed) return;
       // Fields are read once, inside a try: a throwing getter shows the unavailable text, never an exception.
@@ -186,7 +188,6 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
             percent: o.percent,
             partial: o.partial,
             cancelUnconfirmed: o.cancelUnconfirmed,
-            fixture: o.fixture,
           };
         }
       } catch {
@@ -195,7 +196,6 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       const d = describe(s);
       text.textContent = d.text;
       region.setAttribute("aria-busy", d.status === "running" || d.status === "starting" ? "true" : "false");
-      fixture.hidden = opts.fixture === false && s.fixture === false;
       start.hidden = !STARTABLE.includes(d.status);
       start.textContent = d.status === "idle" ? "Start indexing" : "Try again";
       cancel.hidden = !ACTIVE.includes(d.status);
@@ -218,5 +218,31 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       cancel.removeEventListener("click", onCancel);
       host.remove();
     },
+  };
+}
+
+/**
+ * The developer-preview mount (tools/fixture-preview and the unit tests): the same view plus the FIXTURE label, which is hidden only
+ * when the mount option and the state field are both exactly `false` (a missing or odd value FAILS TOWARD SHOWING it). The page never
+ * imports this, so neither the label nor this wrapper is in the lazy chunk.
+ */
+export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): IndexProgress {
+  const view = mountIndexView(parent, opts);
+  const label = (view.region.ownerDocument ?? document).createElement("p");
+  label.textContent = FIXTURE_LABEL;
+  label.className = "fx";
+  view.region.prepend(label);
+  return {
+    render(state) {
+      let real = false;
+      try {
+        real = opts.fixture === false && (state as Raw).fixture === false;
+      } catch {
+        // a throwing getter shows the label
+      }
+      label.hidden = real;
+      view.render(state);
+    },
+    destroy: view.destroy,
   };
 }

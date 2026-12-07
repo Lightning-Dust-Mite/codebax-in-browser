@@ -36,7 +36,7 @@ import type { Handle } from "./definitionController";
 import { classifyGesture, type GestureEvent } from "./gesture";
 import { type CoreHandle, parseCoreHandle } from "./handle";
 import { createIndexClient, type IndexClient } from "./indexClient";
-import { type IndexProgress, mountIndexProgress } from "./indexProgressView";
+import { mountIndexView } from "./indexProgressView";
 import { mountPanel, type Panel } from "./panelHost";
 import { createSession, type PanelPort, type Session, type SessionClient } from "./session";
 import { type Slot as Place, present } from "./surface";
@@ -184,7 +184,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   let ask: Ask | null = null;
   let panel: Panel | null = null;
   let indexClient: IndexClient | null = null;
-  let indexView: IndexProgress | null = null;
+  let indexView: ReturnType<typeof mountIndexView> | null = null;
   let indexHeld: Place<Handle> | null = null; // its place in the one-message slot (surface.ts); progress outranks a result
   let panelHeld: Place<Handle> | null = null;
   let jobHeld = false;
@@ -203,7 +203,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   const showIndex = (s: { status: string; cancelUnconfirmed?: boolean }): void => {
     // A running job is progress (rank 1); idle or finished it is only a result (rank 2) and gives way to the next one.
     if (indexHeld !== null) indexHeld.rank = ["starting", "running", "cancelling"].includes(s.status) ? 1 : 2;
-    indexView?.render({ ...s, fixture: false });
+    indexView?.render(s);
   };
   const renderIndex = (override?: { status: string; cancelUnconfirmed?: boolean }): void => {
     if (indexClient !== null) showIndex({ ...indexClient.state, ...override });
@@ -351,10 +351,9 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     // A better message (a stale chip) keeps the offer from showing; a better one arriving later evicts the view and the job with it.
     indexHeld = present(2, () => {
       indexClient = createIndexClient({ port: { sendMessage: (m) => h.send(m) } });
-      indexView = mountIndexProgress(parent(), {
+      indexView = mountIndexView(parent(), {
         onStart: () => guard(startIndex()),
         onCancel: () => guard(cancelIndex()),
-        fixture: false,
       });
       return { destroy: tearDownIndex };
     });
