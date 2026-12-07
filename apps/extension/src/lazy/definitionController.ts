@@ -45,6 +45,7 @@ export const UNINDEXED_TEXT = "This version is not indexed yet.";
 export const OFFER_LABEL = "Index this version";
 export const NO_DEFINITION_TEXT = "No definition found.";
 export const UNAVAILABLE_TEXT = "Go to definition is unavailable.";
+export const UNREADABLE_TEXT = "Could not read this line. Try clicking directly on the name.";
 export const UNCERTAIN_TEXT = "Navigation may not have completed.";
 
 export interface DefinitionControllerDeps {
@@ -80,7 +81,8 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
-  | "silent" // no token / not a code view: nothing to say
+  | "unreadable" // no token could be read under the pointer: a neutral message, nothing sent
+  | "silent" // not a blob route, or a comment (not a lookup target): nothing to say
   | "scrolled"
   | "navigated"
   | "uncertain" // the sink threw: it may or may not have started a navigation
@@ -171,6 +173,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
   function unavailable(text = UNAVAILABLE_TEXT): DefinitionResult {
     say({ kind: "unavailable", text });
     return "unavailable";
+  }
+
+  function unreadable(): DefinitionResult {
+    say({ kind: "unavailable", text: UNREADABLE_TEXT });
+    return "unreadable";
   }
 
   function drifted(asked: PageHint | null, claimed: unknown): boolean {
@@ -270,8 +277,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
         say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
         return "no-definition";
       case "no-token":
-      case "not-a-blob-route":
+        return unreadable();
       case "unsupported-dom":
+        // A token inside a comment is deliberately not a lookup target; any other unreadable row is said, not swallowed.
+        return out.reason === "comment" ? "silent" : unreadable();
+      case "not-a-blob-route":
         return "silent";
       default: // refused, unavailable and any unknown kind: fail closed
         return unavailable();
