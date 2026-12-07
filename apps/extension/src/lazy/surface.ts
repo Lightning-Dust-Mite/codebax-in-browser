@@ -18,29 +18,22 @@ export const SR = ".sr{position:absolute;width:1px;height:1px;overflow:hidden;op
 
 export const INERT: Handle = { destroy() {} };
 
-export type Slot<T extends Handle> = { readonly h: T; rank: number };
-type Held = { readonly rank: number; readonly host: Element | null; end(): void };
-let cur: Held | null = null;
+export type Slot<T extends Handle> = { readonly h: T; rank: number; readonly host: Element | null };
+let cur: Slot<Handle> | null = null;
 
 export function present<T extends Handle>(rank: number, mount: () => T): Slot<T> | null {
   if (cur?.host?.isConnected) {
     if (cur.rank < rank) return null;
-    cur.end();
+    cur.h.destroy();
   }
-  const slot = { h: mount(), rank };
-  const orig = slot.h.destroy.bind(slot.h);
-  const held: Held = {
-    get rank() {
-      return slot.rank;
-    },
-    host: document.body.lastElementChild,
-    end: () => slot.h.destroy(),
+  const h = mount();
+  const slot = { h, rank, host: document.body.lastElementChild };
+  const end = h.destroy.bind(h);
+  h.destroy = () => {
+    if (cur === slot) cur = null;
+    end();
   };
-  slot.h.destroy = () => {
-    if (cur === held) cur = null;
-    orig();
-  };
-  cur = held;
+  cur = slot;
   return slot;
 }
 
