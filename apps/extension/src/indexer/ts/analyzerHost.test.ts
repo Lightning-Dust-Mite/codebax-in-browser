@@ -241,3 +241,29 @@ describe("refs of a complete verdict (ADR-0012 section 12)", () => {
     expect(v).not.toHaveProperty("refCoverage");
   });
 });
+
+// CIB-87: a real repository whose tsconfig extends a package (ky: "@sindresorhus/tsconfig") skips no file, yet is never published.
+describe("a tsconfig that extends a package (CIB-87)", () => {
+  const files = {
+    "tsconfig.json": JSON.stringify({ extends: "@sindresorhus/tsconfig", include: ["source"] }),
+    "package.json": '{"name":"ky","type":"module"}',
+    "source/index.ts": 'import {KyError} from "./errors/KyError.js";\nexport const x = new KyError("a");\n',
+    "source/errors/KyError.ts": "export class KyError extends Error {}\n",
+  };
+
+  it("is partial with index-partial only, skipped 0, and its config says why", () => {
+    const v = analyze(req({ files: snapshotOf(files) }));
+    if (v.status !== "partial") throw new Error(`expected partial, got ${v.status}`);
+    expect(v.reasons).toEqual(["index-partial"]);
+    expect(v.coverage.files.skipped).toBe(0);
+    expect(v.coverage.files.indexed).toBeGreaterThan(0);
+    expect(v.coverage.configs.map((c) => c.partialReasons)).toEqual([["extends-not-relative:@sindresorhus/tsconfig"]]);
+  });
+
+  it("never reaches the store, so the snapshot stays unindexed (0 manifests, 0 shards)", async () => {
+    const v = analyze(req({ files: snapshotOf(files) }));
+    const putSnapshot = vi.fn();
+    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
+    expect(putSnapshot).not.toHaveBeenCalled();
+  });
+});
