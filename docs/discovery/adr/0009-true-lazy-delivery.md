@@ -1,6 +1,6 @@
 # ADR-0009: True lazy delivery of the lazy chunk (CIB-29 / CIB-27)
 
-Update 2026-12-06: the founder chose Option A (one deferred lazy chunk) for MVP 1.0, with a CANDIDATE bound of 17920 B gzip that is not applied; see "Decision (2026-12-06, CIB-77)". The header below is otherwise the status at CIB-29.
+Update 2026-12-06: the founder chose Option A (one deferred lazy chunk) for MVP 1.0, with a CANDIDATE bound of 17920 B gzip that is not applied; see "Decision (2026-12-06, CIB-77)". The header below is otherwise the status at CIB-29. Superseded in part: the lazy budget is now 20480 B gzip (notes of 2026-12-07) and the transport allowance has merged (note of 2026-12-08, CIB-77).
 
 Status: follow-up A IMPLEMENTED and built in CI (CIB-29, PR #103: separate `lazy.js`, exact WAR entry, built-output gates; see "Follow-up A: implemented" below). The load mechanism is still PROPOSED as a browser behaviour (nothing has run in a browser); the WAR allowlist POLICY below is ACCEPTED WITH CONDITIONS under the delegated authority, citing the founder decision of 2026-12-03 "packet B" (durable record: `FOUNDER-DECISIONS-2026-12-03b.md`, section B2; `FOUNDER-DECISIONS-2026-12-03.md` itself lists rows 1-12 only). The status moves to ACCEPTED only on an independent reviewer PASS.
 
@@ -136,6 +136,7 @@ The lazy chunk (never the bootstrap) may read one value from the page DOM: the c
 - **Re-enable steps (the integration task):** (1) an operator edit of `src/gates/manifest-lint.ts` adding a narrow allowance for exactly one `chrome.runtime.sendMessage(<identifier>)` call, a general extension-API check run on the source with that text removed, and an error on more than one such call; (2) negative controls and mutation tests in `chunk-gate.test.ts` (second call, two-argument external messaging, literal or object argument, callback, `onMessage`, `connect`, `getURL`, `storage`, `id`, `tabs`, `browser.*`, alias); (3) narrow `RuntimePort.sendMessage` to `ShardRequest` and wire it in `boot.ts`; (4) update T-L3 in this ADR and the threat model (a transport now exists, forged-message tests), plus the founder record row D6; (5) remove the containment guard `src/lazy/containment.test.ts` assertion for the one approved call; (6) real-Chrome verification in a separate harness PR.
 - **Owner and trigger:** the operator who may edit `manifest-lint.ts` (the host classifier refused the agent edit five times); trigger: that edit lands.
 - **Not cancelled:** Go to Definition and the architecture in T-L3 / the shard-query design are unchanged; only the send is off.
+- **Status 2026-12-08: ENDED.** The gate allowance merged in PR #247 and the real send was wired in PR #243 (`src/lazy/boot.ts` calls `chrome.runtime.sendMessage(m)`); see "Note 2026-12-08 (CIB-77)" at the end. The text above stays as the record of the containment.
 
 ## Addendum (2026-12-05, CIB-17): content-side timers in the lazy chunk
 - **Question:** `apps/extension/src/lazy/transport.ts` says "no timeout: timers are forbidden", while ux-spec 3.2 bounds a loading state at 8 s (CANDIDATE) with a timer.
@@ -199,7 +200,7 @@ The architect's two-sided rule chose B only if all of: (1) B shortens the cold-c
 
 ### Protected-operation context
 
-Recorded so the chunk decision is not mistaken for authorization. The narrow runtime messaging (`chrome.runtime.sendMessage` for the validated request), exact-commit `location.assign` cross-file navigation, and a `location.reload` only on a trusted user action were **approved at product-design level** (founder items P2-3 and P3-1). **Host-level authorization of the gate edits is separate and has NOT been granted**; the edit of the protected paths (`apps/extension/src/gates/**`, the containment test, `tools/quality-gates/**`) is pending an operator-reviewed patch (a campaign working document, not in the repository). The size-gate constant is a protected operation too. Until each is authorized, the containment addendum of 2026-12-04 stays in force and Go to Definition is refused, not answered wrongly. A static call-count restriction is not proof of runtime safety; negative controls and an independent security review remain required.
+Recorded so the chunk decision is not mistaken for authorization. The narrow runtime messaging (`chrome.runtime.sendMessage` for the validated request), exact-commit `location.assign` cross-file navigation, and a `location.reload` only on a trusted user action were **approved at product-design level** (founder items P2-3 and P3-1). **Host-level authorization of the gate edits is separate and has NOT been granted**; the edit of the protected paths (`apps/extension/src/gates/**`, the containment test, `tools/quality-gates/**`) is pending an operator-reviewed patch (a campaign working document, not in the repository). The size-gate constant is a protected operation too. Until each is authorized, the containment addendum of 2026-12-04 stays in force and Go to Definition is refused, not answered wrongly. Update 2026-12-08: the gate edit was committed and merged in PR #247 (`a2802f2`, 2026-12-06); its description states the protected paths were committed under the operator's native commit approval. No separate authorization record is in the repository. A static call-count restriction is not proof of runtime safety; negative controls and an independent security review remain required.
 
 ### Package-size reporting requirement (founder item P4-4)
 
@@ -219,6 +220,8 @@ Install size is **not** dormant cost and **not** first-use cost: a large engine 
 ## Proposed addendum (not applied): T-L3 transport re-enabled, three approved calls, two-slot timer rule
 
 Status: **PROPOSED** text. It describes the end state once the gate patch and the wiring land and **must not take effect before then**. It supersedes the "Containment 2026-12-04" addendum only when the wiring change merges, and then replaces the "exactly ONE timer" sentence of the CIB-17 addendum. Nothing here is implemented in a browser; real-browser behaviour is NOT_VERIFIED. Several files named below (`lazy/sink.ts`, `lazy/refresh.ts`, `routeWatch.ts`) are the intended homes of the code and are not on `main` today (`navigate.ts`, `transport.ts` and `advancedController.ts` are).
+
+Update 2026-12-08 (CIB-77): the gate patch (PR #247) and the wiring (PR #243) have merged, and `lazy/sink.ts`, `lazy/refresh.ts` and `routeWatch.ts` exist on `mvp-1.0`. Section 1 below now describes the merged state; the "not applied" wording above is the original text. Evidence and remaining gaps: "Note 2026-12-08 (CIB-77)".
 
 ### 1. T-L3 (forged messages and events): the transport is re-enabled
 
@@ -256,6 +259,7 @@ The CIB-17 addendum allowed exactly one timer, armed only while a request is in 
 - Local build: `wxt build` was NOT_RUN on the author's machine for CIB-29 (heavy admission refused); the build, bundle inspection and sizes above come from CI only. The 3244 B figure for the inlined bootstrap is the coordinator's, not re-measured.
 - Built `manifest.json` and `lazy.js` contents were not downloaded or read by the author; the built gates passing on them is the evidence.
 - Firefox and Safari behaviour; mobile (<= 30 KiB) measurement; forged-message tests (no transport exists).
+  - Update 2026-12-08: a transport now exists. A fixture-page round trip in hosted Chrome is PASS; forged-message tests against the real service-worker handler are still NOT_RUN ("Note 2026-12-08 (CIB-77)").
 - Durable record of packet B.
 
 ## Open questions
@@ -278,3 +282,16 @@ Founder decision (2026-12-07): `LAZY_CHUNK_BUDGET_GZ_BYTES` 17920 -> 18432 B (72
 Founder decision (2026-12-07, product-design approval only): `LAZY_CHUNK_BUDGET_GZ_BYTES` 18432 -> 20480 B (80 x 256 B, 20 KiB), sized for the whole foreseeable feature scope. Option A (one deferred chunk) stands.
 - Unchanged: bootstrap 5 KiB, the 50 KiB bootstrap + chunk bound, latency and memory budgets.
 - Review triggers (an architecture review is opened; the budget does NOT increase automatically): (1) the actual `lazy.js` exceeds 19968 B gzip; (2) a single slice adds more than 500 B gzip.
+
+## Note 2026-12-08 (CIB-77): runtime messaging re-enabled; status of the review, round-trip and record items
+
+Records only; no decision changes. Founder approval of the narrow messaging and the three sinks is the product-design approval of P2-3 and P3-1 (`FOUNDER-DECISIONS-2026-12-04.md`); budget decisions stay as in the two notes above.
+
+- **T-L3 transport: Implemented.** PR #247 (`a2802f2`, merged 2026-12-06) added `LAZY_CHUNK_CALLS = { send: 1, assign: 1, reload: 1 }` to `lintChunk` (`manifest-lint.ts`), with owner pins and negative controls in `chunk-gate.test.ts` and `containment.test.ts`. PR #243 replaced the containment stub in `boot.ts` with `chrome.runtime.sendMessage(m)`. The allowance is three shapes, wider than the "exactly one send" wording of the CIB-77 ticket; the two extra shapes are the founder-approved Option A sinks of section 1 above.
+- **Refresh trusted gesture: Implemented** (the gap named in section 1): the stale chip ignores a click with `isTrusted` not exactly `true` (`staleChip.ts`, tested in `staleChip.test.ts`) and `boot.ts` requires `navigator.userActivation.isActive` before reloading.
+- **Independent exact-head reviews: on record, transcribed** in `security-review-CIB-77-runtime-messaging.md`: PR #247 head `4dee2e1` PASS blocking=0 (after an earlier FAIL at `40b1d0a`), PR #243 head `de58081` PASS blocking=0. A review of the current tip is NOT_VERIFIED.
+- **Real-browser round trip: PASS on a fixture page, hosted Chrome for Testing 158**, run 47851149092 on an identical `apps/extension` tree (`docs/engineering/RUNTIME-MESSAGING-ROUNDTRIP-CIB-77.md`). Live github.com is NOT_RUN. The minified `chrome.runtime.sendMessage(e)` shape passes the built gate in CI, which settles the "minified forms NOT_VERIFIED" residual of section 1 for that build.
+- **Size:** `lazy.js` 18530 B gzip in CI run 47859668866 (budget 20480 B, review trigger 19968 B); the later headroom is the founder's to track, not changed here.
+- **Not met, needs a code change (not made here):** the CIB-77 criterion "the runtime port is narrowed to the shard request type". `RuntimePort.sendMessage(message: unknown)` in `transport.ts` is unchanged, and `boot.ts` also sends usages and index requests (`kind: "index"`, `indexStatus`, `indexCancel`, in `indexClient.ts`) through the same port. The types-only `ChunkPort` in `port.ts` is imported by no chunk source file (a test imports its `ChunkRequest` type). Narrowing needs an operator or founder scope decision (shard only, or the `ChunkRequest` union of `port.ts`) and a source change in the lazy chunk; it is open.
+- **Still owed (NOT_RUN):** forged-message negative tests against the real service-worker handler; unit tests of `validateSender` exist (`messages.test.ts`) and were not re-run for this note.
+- The threat model carries the matching row, "T-L3" below the table.
