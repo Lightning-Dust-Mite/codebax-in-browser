@@ -30,6 +30,12 @@ BLIND = {
     "corpus_admit",
     "corpus_eligibility",
     "corpus_stats",
+    "corpus_partial_frame",
+    "corpus_partial_split",
+    "corpus_partial_sample",
+    "corpus_partial_score",
+    "corpus_partial_dryrun",
+    "corpus_partial_scan",
 }
 # Modules allowed to touch the network or run tools, with the reason. They select and fetch repositories; they never see
 # labels, candidates or analyzer output.
