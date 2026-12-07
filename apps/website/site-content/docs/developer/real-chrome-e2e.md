@@ -63,8 +63,8 @@ Observed in one pinned Chrome, on fixtures:
 ## What it does not prove
 
 - Behaviour on live github.com: its real DOM, CSP and network (NOT_VERIFIED).
-- Soft navigation in a real page. A fixture check exists in the open PR #262; until it merges the step
-  `soft-navigation-rearms-intent` is NOT_VERIFIED on `main`.
+- Soft navigation in a real page. A fixture check was merged in PR #262 and covers a fixture document, not GitHub's own routing; the step
+  `soft-navigation-rearms-intent` stays NOT_VERIFIED for a real page.
 - A usages row in the displayed file, which jumps within the page without a document request (NOT_VERIFIED).
 - Behaviour on a Mac or on a real device, and performance there. A hosted Linux runner is not evidence for the 30 MiB
   memory budget.
