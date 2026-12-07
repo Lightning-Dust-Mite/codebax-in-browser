@@ -41,6 +41,7 @@ export async function requestShard(port: RuntimePort, href: string, hint: PageHi
     if (reply === null) return UNAVAILABLE;
     if (!reply.ok) return { status: reply.reason === "stale" ? "stale" : "unavailable" }; // stale: page out of date, no answer
     if (reply.status === "unindexed") return { status: "unindexed" };
+    if (reply.status === "incomplete") return UNAVAILABLE; // S1: a partial index is never a hit; the dedicated message is the lazy slice's
     if (reply.sha !== hint.sha || reply.path !== hint.path) return UNAVAILABLE;
     const bytes = decodeShardData(reply);
     if (bytes === null) return UNAVAILABLE;
