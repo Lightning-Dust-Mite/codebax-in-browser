@@ -73,7 +73,7 @@ click, a wrong-commit hint, the stale chip and the exact permalink all passing.
 - The reviewers tracked remaining Lows: two early exits after the stale check and the reload failure were verified by
   reading the code only; the pre-press chip check runs right after the state flips; and the inherited step
   `click-navigates-to-exact-commit-url` is still a step.
-- Soft navigation is NOT_VERIFIED on `main`; a fixture check is in the open PR #262.
+- Soft navigation is NOT_VERIFIED on `main`; a fixture check was merged in PR #262 and covers a fixture document, not the live site.
 
 Status: a draft for founder review. Authorship and disclosure rules for the blog are an open question (ADR-0015, section
 12); this post was drafted with AI assistance and has no named author.
