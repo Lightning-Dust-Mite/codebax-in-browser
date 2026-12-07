@@ -42,5 +42,9 @@ export function showNotice(parent: Element, notice: Notice): Handle {
     });
   }
   actions.push({ label: NOTICE_DISMISS, run: (end) => end() });
-  return present(notice.kind === "unindexed" ? 3 : 2, () => mountChip(parent, notice.text, actions))?.h ?? INERT;
+  return (
+    present(notice.kind === "unindexed" ? 3 : 2, () =>
+      mountChip(parent, notice.text, actions, undefined, notice.kind === "partial"),
+    )?.h ?? INERT
+  );
 }

@@ -162,6 +162,6 @@ describe("partial-index notice (Tier A hit)", () => {
     showNotice(document.body, { kind: "partial", text: LABEL });
     showNotice(document.body, { kind: "unindexed", text: "x", offer: { label: "Index", run: () => undefined } });
     expect(document.body.children).toHaveLength(1);
-    expect(document.body.lastElementChildquerySelector("span")?.textContent).toBe(LABEL);
+    expect(rootOf(document.body.lastElementChild)?.querySelector("span")?.textContent).toBe(LABEL);
   });
 });
