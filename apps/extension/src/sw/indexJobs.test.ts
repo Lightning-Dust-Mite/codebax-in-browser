@@ -297,7 +297,7 @@ describe("index: start, progress and completion", () => {
     await start(d);
     ld.finish(LOADED);
     await flush();
-    an.finish({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 2 });
+    an.finish({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 2, cached: true });
     await flush();
     expect(await status(d, uuid(1))).toMatchObject({ phase: "partial", indexed: 1, skipped: 2 });
   });

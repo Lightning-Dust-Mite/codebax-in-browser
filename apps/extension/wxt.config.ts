@@ -1,6 +1,11 @@
 import { defineConfig } from "wxt";
 import { offscreenLibsPlugin } from "./scripts/offscreenLibs.ts";
 import { PY_FLAG_DEFINE, pyAnalysisFlagFromEnv, pyFlagReportPlugin } from "./scripts/pyFlag.ts";
+import {
+  SERVE_PARTIAL_DEFINE,
+  servePartialFlagFromEnv,
+  servePartialFlagReportPlugin,
+} from "./scripts/servePartialFlag.ts";
 import { typescriptSourceReportPlugin } from "./scripts/typescriptSourceReport.ts";
 import { EXTENSION_PAGES_CSP } from "./src/gates/extensionPagesCsp.ts";
 
@@ -10,13 +15,23 @@ export default defineConfig({
   // The offscreen document's TypeScript lib files are packed into its bundle by a build plugin (scripts/offscreenLibs.ts): no network.
   // scripts/typescriptSourceReport.ts records the sha256 of the compiler source each chunk bundled (`.output-report/`, outside the extension);
   // check-built binds the offscreen lint's compiler exemptions to it.
+  // CIB-97: the Tier A partial-serving switch (scripts/servePartialFlag.ts) is defined the same way, default OFF.
   // CIB-26: the Python routing flag is computed here from the build environment (before copyPyEngine runs) and defined into every bundle.
   vite: () => {
     const pyFlag = pyAnalysisFlagFromEnv(process.env);
+    const servePartial = servePartialFlagFromEnv(process.env);
     return {
       build: { modulePreload: { polyfill: false } },
-      define: { [PY_FLAG_DEFINE]: JSON.stringify(pyFlag) },
-      plugins: [offscreenLibsPlugin(), typescriptSourceReportPlugin(), pyFlagReportPlugin(pyFlag)],
+      define: {
+        [PY_FLAG_DEFINE]: JSON.stringify(pyFlag),
+        [SERVE_PARTIAL_DEFINE]: JSON.stringify(servePartial),
+      },
+      plugins: [
+        offscreenLibsPlugin(),
+        typescriptSourceReportPlugin(),
+        pyFlagReportPlugin(pyFlag),
+        servePartialFlagReportPlugin(servePartial),
+      ],
     };
   },
   // ADR-0011 (CIB-33): the options page is built in its own pass. WXT builds all HTML pages in one Rollup run and splits any module two

@@ -319,6 +319,7 @@ describe("definition controller: drift, coordinates, token, offer", () => {
     ["external", { kind: "external" as const }],
     ["abstain", { kind: "abstain" as const }],
     ["no-symbol", { kind: "no-symbol" as const }],
+    ["incomplete", { kind: "incomplete" as const, identity: { sha: SHA, path: PATH } }],
     ["a null-target answer", answer(null)],
   ])("a late %s reply after the page changed shows the chip, not a message", async (_n, outcome) => {
     const d = deferred<IdentifiedOutcome>();
@@ -329,6 +330,45 @@ describe("definition controller: drift, coordinates, token, offer", () => {
     expect(await pending).toBe("stale");
     expect(w.notices).toEqual([]);
     expect(w.chips).toHaveLength(1);
+  });
+
+  it.each([
+    ["another commit", { sha: SHA2, path: PATH }],
+    ["another path", { sha: SHA, path: "src/other.ts" }],
+    ["a malformed sha", { sha: "short", path: PATH }],
+  ])("an incomplete reply naming %s is stale, never a message", async (_n, identity) => {
+    const { w, controller } = setup(() => Promise.resolve({ kind: "incomplete", identity }));
+    expect(await controller.onClick(new FakeClick())).toBe("stale");
+    expect(w.notices).toEqual([]);
+    expect(w.navigated).toEqual([]);
+  });
+
+  it("an incomplete message has no action to trigger: inactive user, no sink, no onAdvanced, no mint", async () => {
+    const { w, controller } = setup(() => Promise.resolve({ kind: "incomplete", identity: { sha: SHA, path: PATH } }));
+    w.active = false;
+    expect(await controller.onClick(new FakeClick())).toBe("incomplete");
+    expect(w.navigated).toEqual([]);
+    expect(w.advanced).toBe(0);
+    expect(w.notices.map((n) => n.kind)).toEqual(["incomplete"]);
+  });
+
+  it("an untrusted click never asks for an incomplete message", async () => {
+    const { w, controller, lookupAt } = setup(() =>
+      Promise.resolve({ kind: "incomplete", identity: { sha: SHA, path: PATH } }),
+    );
+    expect(await controller.onClick(new FakeClick({ isTrusted: false }))).toBe("ignored");
+    expect(lookupAt).not.toHaveBeenCalled();
+    expect(w.notices).toEqual([]);
+  });
+
+  it("destroy while an incomplete lookup is pending shows nothing", async () => {
+    const d = deferred<IdentifiedOutcome>();
+    const { w, controller } = setup(() => d.promise);
+    const pending = controller.onClick(new FakeClick());
+    controller.destroy();
+    d.resolve({ kind: "incomplete", identity: { sha: SHA, path: PATH } });
+    expect(await pending).toBe("dropped");
+    expect(w.notices).toEqual([]);
   });
 
   it("a message reply that names another identity is stale", async () => {
@@ -401,12 +441,13 @@ describe("definition controller: unwired", () => {
       .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith("definitionController.ts"))
       .filter((f) => /definitionController/.test(fs.readFileSync(f, "utf8")))
       .map((f) => path.relative(SRC, f).split(path.sep).join("/"));
-    // backChip.ts, navigateToggle.ts, notice.ts and usagesWiring.ts import only the Notice and Handle TYPES (erased at build); boot.ts is the one runtime importer.
+    // advancedController.ts, navigateToggle.ts, notice.ts, surface.ts and usagesWiring.ts import only the Notice and Handle TYPES (erased at build); boot.ts is the one runtime importer.
     expect(importers).toEqual([
-      "lazy/backChip.ts",
+      "lazy/advancedController.ts",
       "lazy/boot.ts",
       "lazy/navigateToggle.ts",
       "lazy/notice.ts",
+      "lazy/surface.ts",
       "lazy/usagesWiring.ts",
     ]);
   });

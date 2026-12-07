@@ -1,0 +1,33 @@
+import fs from "node:fs";
+import path from "node:path";
+import { it } from "vitest";
+import { loadLibFiles } from "../../../tests/support/tsLibs";
+import { createSnapshotVfs } from "./host";
+import { planProjects } from "./projects";
+
+function walk(root: string, dir: string, out: Map<string, Uint8Array>): void {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue; // data only, never follow links
+    if (e.isDirectory()) walk(root, p, out);
+    else if (e.isFile()) out.set(path.relative(root, p).split(path.sep).join("/"), new Uint8Array(fs.readFileSync(p)));
+  }
+}
+
+it("corpus config analysis", () => {
+  const inp = JSON.parse(fs.readFileSync(process.env.CBX_IN as string, "utf8")) as { repo: string; sha: string; tree: string }[];
+  const res = inp.map((r) => {
+    const files = new Map<string, Uint8Array>();
+    walk(r.tree, r.tree, files);
+    const t0 = Date.now();
+    const plan = planProjects(createSnapshotVfs(files, loadLibFiles()));
+    return {
+      repo: r.repo, sha: r.sha, files: files.size, packageJsons: [...files.keys()].filter((k) => k.endsWith("package.json")).length,
+      configs: plan.configs.length, configsDropped: plan.configsDropped, ms: Date.now() - t0,
+      partialConfigs: plan.configs.filter((c) => c.partial).map((c) => ({ path: c.path, reasons: c.partialReasons })),
+      buildPartial: plan.configs.some((c) => c.partial),
+      allReasons: [...new Set(plan.configs.flatMap((c) => c.partialReasons))].sort(),
+    };
+  });
+  fs.writeFileSync(process.env.CBX_OUT as string, JSON.stringify(res, null, 1));
+});

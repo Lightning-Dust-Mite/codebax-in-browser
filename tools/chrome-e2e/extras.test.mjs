@@ -51,3 +51,17 @@ test("an extra that throws, or has no run, is a FAILED assertion and the others 
 test("an empty extras directory runs nothing", async () => {
   assert.deepEqual(await runPhaseExtras({ assertion: () => assert.fail("none") }, dirWith({})), []);
 });
+
+test("an extra that never finishes becomes a FAILED assertion naming the timeout, and the next extra still runs", async () => {
+  const dir = dirWith({
+    "a.mjs": "export function run() { return new Promise(() => {}); }",
+    "b.mjs": "export async function run(env) { env.log.push('b'); }",
+  });
+  const failures = [];
+  const env = { log: [], assertion: (id, ok, detail) => failures.push([id, ok, String(detail)]) };
+  assert.deepEqual(await runPhaseExtras(env, dir, { timeoutMs: 50 }), ["b.mjs"]);
+  assert.deepEqual(env.log, ["b"]);
+  assert.equal(failures.length, 1);
+  assert.deepEqual(failures[0].slice(0, 2), ["extra-a-ran", false]);
+  assert.match(failures[0][2], /did not finish within 50 ms/);
+});

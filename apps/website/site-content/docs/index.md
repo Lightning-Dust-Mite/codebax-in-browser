@@ -4,7 +4,7 @@ title: Documentation
 sidebar_position: 1
 ---
 
-codebax-in-browser is a browser extension for IDE-grade code navigation without the IDE footprint. This site is a
+codebax-in-browser is a local-first browser extension for go to definition and find usages on GitHub (Developer Preview). This site is a
 scaffold (CIB-84, ADR-0015). It publishes only documents that a reviewed allowlist names; the allowlist and sync script
 arrive in a later change, so for now each section links to the canonical Markdown on GitHub.
 
