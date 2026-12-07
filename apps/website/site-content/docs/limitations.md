@@ -9,8 +9,9 @@ it says so.
 
 ## Where the project stands
 
-- **It does not work on the live github.com site yet.** In the first live run (2026-12-06) the extension loaded without errors, but clicking a name showed nothing. GitHub's page markup no longer matches what the extension looks for. A fix is in progress. Everything below that says PASS was seen on a test page only.
-- **Find Usages has been seen working only on a fixture.** Usage rows and the jump from a row were seen in the automated run attached to your download, on a fake GitHub page. Not checked on the live site or in your own browser.
+- **One live test so far.** On 2026-12-07 an interim preview build (commit `405219330`) was tested on the live github.com site, in Chrome for Testing 143 on macOS, on one repository (`sindresorhus/ky`, version `3541888`). Go to Definition, indexing, Cancel, the Back note and the out-of-date note worked there. See the [Quick Start](./quick-start.md).
+- **Results can be partial.** Indexing that repository finished as "Partial index" because its `tsconfig` extends a package that is not in the repository. Definitions found this way are labelled "Partial index". Member accesses such as `this.request` say "Not found in this version's partial index" instead of guessing. Find Usages says "Usages could not be determined" and shows no rows for a partial index.
+- **Mac only so far.** Windows, Linux, other browsers and phones were not checked (NOT_VERIFIED). Phone-sized and tablet-sized windows were checked only to see that the note fits in the window.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
   before wider distribution has not been run (NOT_RUN).
 - **Not ready for release.** The project's `READY_FOR_RELEASE` flag is false. No release claim is made.
@@ -30,49 +31,46 @@ it says so.
 | NOT_AVAILABLE | Not built, or not in this download. |
 | FAIL | A check ran and it did not work. |
 
-In this table, PASS means: seen in an automated test on a fake GitHub page (a fixture), in one Chrome version on Linux. It does
-not mean it works on the real github.com or on your computer.
+In this table, "PASS (live)" means seen in the 2026-12-07 live test on a Mac. "PASS (fixture)" means seen in an automated test on a fake GitHub page, in one Chrome version on Linux. Neither means it works on every site, browser or computer.
 
 ## The table
 
-The run named below is [CI run 47647126048](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048)
-(artifact kept 7 days). Its records are the files `github-fixture-evidence.json` and `report.json` inside the artifact. The long-term sources are
-the [developer-preview build guide](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DEV-BUILD.md)
-and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md).
+Sources: the live test report of 2026-12-07 (kept by the project team), and [CI run 47647126048](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048) for the fixture rows (its artifact has expired). Long-term sources: the [developer-preview build guide](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DEV-BUILD.md) and the [hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md).
 
 *On a phone, scroll the table sideways.*
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
-| Works on live github.com | FAIL | Observed 2026-12-06 on logged-out pages (`ky`, `vuejs/core`): the extension loads and makes only the expected api.github.com lookups, but Ctrl/Cmd-click and Alt-click show nothing. Cause: the page markup differs from what the extension looks for. Fix in progress. |
-| Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows) in run 47647126048 |
+| Go to Definition on the live site, partial index | PASS (live) | `KyError` line 4 and 15 gave `source/errors/KyError.ts` line 8; `Ky` gave `source/core/Ky.ts` line 348; **Open** went to the same version. One repository, one Mac. |
+| Same-file jump and Back note | PASS (live) | `createRequest` scrolled in place to line 17; **Back** returned to line 35 |
+| Member accesses (`this.request`) | PASS (live) | Said "Not found in this version's partial index"; no guess |
+| Comment words and strings | PASS (live) | Nothing shown |
+| "Index this version", progress and Cancel | PASS (live) | Finished in about 4 seconds as "Partial index"; Cancel said "Indexing was cancelled." The "Still cancelling" and "Cancel was not confirmed" messages were not seen. |
+| Out-of-date note after moving inside the page | PASS (live) | Appeared after using GitHub's file list; **Refresh** reloaded the whole page |
+| Network use | PASS (live) | Only `api.github.com` and `codeload.github.com`; no console errors |
+| Clicks right after indexing, without a reload | FAIL (live) | The old note stayed; it worked after a reload (ticket CIB-99) |
+| "Some files were skipped" wording | FAIL (live) | Misleading: an offline check found 98 files indexed, none skipped (CIB-87, PR #278) |
+| Find Usages says it cannot tell for a partial index | PASS (live) | "Usages could not be determined for this symbol."; no rows |
+| Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows). Not seen on the live site. |
 | Jump from a usages row goes once to the exact commit | PASS (fixture) | Check `row-click-navigates-exactly-once-to-displayed-commit` in run 47647126048 |
-| A script's click on a row, or a page naming another commit, never navigates | PASS (fixture) | Same run: script click never navigates; wrong-commit hint never navigates and shows the out-of-date chip |
-| Same-file jump from a row and the Back note after it | NOT_VERIFIED | Not seen in a real browser |
-| Ctrl/Cmd-click Go to Definition opens the exact commit (fixture) | PASS | Check `click-navigates-to-exact-commit-url` in run 47647126048 |
-| A page that names a different commit is refused and shows the out-of-date chip | PASS | Check `wrong-sha-hint-refuses-with-the-stale-chip`, same run |
-| A different commit that was not indexed says so and goes nowhere | PASS | Check `other-commit-snapshot-says-not-indexed`, same run |
-| Does nothing before your first Ctrl/Cmd/Alt action; the heavy part loads once | PASS | Check `dormancy-status`, same run; build guide section 4 |
-| The extension loads in real Chrome; no blocked-network violation seen | PASS | Run report `report.json`, same artifact; hosted Chrome checks |
-| Alt-click opens the Find Usages panel | PASS (fixture) | Check `alt-click-opens-usages` in run 47647126048  |
-| "Index this version": real download, indexing, progress and Cancel | NOT_VERIFIED | Build guide section 5: not seen in real Chrome |
-| Back to line N chip; Refresh button | NOT_VERIFIED | Unit tests only |
-| Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no device run |
+| A script's click never navigates | PASS (fixture) | Same run |
+| Same-file jump from a usages row | NOT_VERIFIED | Not seen in a real browser |
+| Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no touch or device run |
 | Index storage settings page | NOT_VERIFIED | Unit tests only |
-| Works after moving between GitHub pages without reload | NOT_VERIFIED | `soft-navigation-rearms-intent`, same run |
-| Works in your own Chrome, on macOS, on Windows | NOT_VERIFIED | Only Chrome for Testing on Linux was used |
-| Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Hosted Linux runners are not evidence for these |
-| Accuracy of definitions and usages (Gate B) | NOT_RUN | Build guide section 5 |
-| Python navigation | NOT_AVAILABLE | Build guide section 1; the Python switch is off in this download |
+| Phone and tablet windows | NOT_VERIFIED | Only checked that the note is inside the window |
+| Windows, Linux, your own Chrome profile | NOT_VERIFIED | The live test used a fresh profile on a Mac |
+| Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Not measured on real devices |
+| Accuracy of definitions and usages on a labelled set (Gate B) | NOT_RUN | Not run |
+| Python navigation | NOT_AVAILABLE | The Python switch is off in this build |
 | Firefox, Safari, Chrome Web Store, any mobile browser | NOT_AVAILABLE | [Mobile capability report](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/discovery/mobile/runtime-capabilities.md) says nothing is a supported target |
 | Private repositories, library and standard-library definitions | NOT_AVAILABLE | [ADR-0004 note](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/discovery/adr/0004-navigation-conventions.md) |
-| Licence audit for external distribution | NOT_RUN | Build guide, top of page |
+| Licence audit for external distribution | NOT_RUN | Not run |
 | Release readiness | NOT_AVAILABLE | `READY_FOR_RELEASE` is false |
 | These documentation pages built and checked by hosted CI | NOT_RUN | The website build is not yet in CI; links were checked by hand |
 
 ## Size and limits worth knowing
 
-- The part loaded on first use (`lazy.js`) was 17311 bytes after compression in the measured run, against a 17920-byte limit.
+- The part loaded on first use (`lazy.js`) was 18418 bytes after compression in the 2026-12-07 build.
   The size of the whole extension has not been recorded.
 - Indexing limits (ceilings set in code, not tested on real repositories): 64 MB download, 256 MB unpacked, 4 MiB per file,
   100,000 files, 2 minutes download, 2 minutes unpacking, 5 minutes indexing.
