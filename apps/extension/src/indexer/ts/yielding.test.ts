@@ -33,6 +33,18 @@ const FAMILIES: [string, Record<string, string>, Partial<IndexOptions>][] = [
   ["Tier A partial (export =)", exportEq, { inputComplete: true }],
   ["Tier A partial (tsx)", tsx, { inputComplete: true }],
   [
+    "node16 resolution with a package.json type (implied module format per file)",
+    {
+      "package.json": '{"type":"module"}',
+      "tsconfig.json":
+        '{"compilerOptions":{"module":"node16","moduleResolution":"node16","lib":["es2015"],"types":[]},"include":["src"]}',
+      "src/a.ts": "export const a = 1;\n",
+      "src/b.mts": 'import { a } from "./a.js";\nexport const b = a;\n',
+      "src/c.cts": "export const c = 1;\nmodule.exports = { c };\n",
+    },
+    {},
+  ],
+  [
     "no config: inferred project only",
     { "a.ts": "export const a = 1;\n", "b.ts": 'import { a } from "./a";\na;\n' },
     {},
@@ -267,7 +279,7 @@ describe("offscreen handler with the yielding analyzer", () => {
     expect(turns).toBeLessThanOrEqual(turnOfCancel + 1);
   });
 
-  it("measured: the ack of a cancel sent mid-build arrives within 250 ms (informational on a loaded machine)", async () => {
+  it("measured in node: a cancel sent mid-build is acknowledged before the job finishes (duration logged, not asserted; the 250 ms gate is measured in real Chrome, see the evidence README)", async () => {
     const files: Record<string, string> = {
       "tsconfig.json": '{"compilerOptions":{"lib":["es5"],"types":[]},"include":["src"]}',
     };
@@ -299,7 +311,159 @@ describe("offscreen handler with the yielding analyzer", () => {
       if (performance.now() - sentAt > 5000) throw new Error("cancel never acknowledged");
       await new Promise((r) => setTimeout(r, 1));
     }
-    expect(performance.now() - sentAt).toBeLessThanOrEqual(250);
+    console.info(
+      `CIB-154 informational: cancel ack ${(performance.now() - sentAt).toFixed(1)} ms after the cancel (node, this machine)`,
+    );
     expect(typesOf(port)).not.toContain("result");
   }, 30000);
+
+  describe("overlapping jobs and a failing analyzer", () => {
+    const idA = "req-0000a154";
+    const idB = "req-0000b154";
+    const msgFor = (id: string, sha: string): Record<string, unknown> => ({
+      ...analyzeMsg(ky),
+      id,
+      key: key(sha),
+    });
+    const cancelFor = (id: string): Record<string, unknown> => ({ ...cancelMsg, id });
+    const ofId = (port: ReturnType<typeof fakePort>, id: string): string[] =>
+      port.sent
+        .filter((m) => (m as Record<string, string>).id === id)
+        .map((m) => (m as Record<string, string>).type as string);
+    const resultKind = (port: ReturnType<typeof fakePort>, id: string): unknown =>
+      (
+        port.sent.find(
+          (m) => (m as Record<string, string>).id === id && (m as Record<string, string>).type === "result",
+        ) as { verdict: { status: string; shards: unknown[] } } | undefined
+      )?.verdict;
+
+    function overlapSetup(): { port: ReturnType<typeof fakePort>; release: () => void; started: string[] } {
+      const port = fakePort();
+      const started: string[] = [];
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      startOffscreenHandler({
+        port,
+        runtimeId: RUNTIME_ID,
+        swUrl: SW_URL,
+        getLibFiles: () => libFiles,
+        resolveRef: () => null,
+        analyze: (req) => {
+          started.push(String(req.files.size));
+          const first = started.length === 1;
+          return analyzeYielding(
+            { ...req, inferredLib: SMALL },
+            { everyMs: 0, yieldFn: first ? () => gate : () => Promise.resolve() },
+          );
+        },
+      });
+      return { port, release, started };
+    }
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+
+    it("a second analyze waits while the first is suspended, then runs with its own id and result", async () => {
+      const { port, release, started } = overlapSetup();
+      port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
+      await tick();
+      port.deliver(msgFor(idB, "b".repeat(40)), FROM_SW);
+      await tick();
+      expect(started).toHaveLength(1); // B has not reached the analyzer
+      expect(ofId(port, idB)).toEqual(["progress"]); // only "queued"
+      release();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(ofId(port, idA).at(-1)).toBe("result");
+      expect(ofId(port, idB).at(-1)).toBe("result");
+      expect(started).toHaveLength(2);
+      expect(resultKind(port, idA)).toEqual(resultKind(port, idB)); // same repository, independent and equal results
+    });
+
+    it("a cancel for the queued job acknowledges it at once without running it, and the running job is untouched", async () => {
+      const { port, release, started } = overlapSetup();
+      port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
+      await tick();
+      port.deliver(msgFor(idB, "b".repeat(40)), FROM_SW);
+      await tick();
+      port.deliver(cancelFor(idB), FROM_SW);
+      expect(ofId(port, idB).at(-1)).toBe("cancel-ack");
+      release();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(started).toHaveLength(1);
+      expect(ofId(port, idB).filter((t) => t === "cancel-ack")).toHaveLength(1);
+      expect(ofId(port, idB)).not.toContain("result");
+      expect(ofId(port, idA).at(-1)).toBe("result");
+      expect(ofId(port, idA)).not.toContain("cancel-ack");
+    });
+
+    it("a cancel for the running job leaves the queued one to run afterwards", async () => {
+      const { port, release } = overlapSetup();
+      port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
+      await tick();
+      port.deliver(msgFor(idB, "b".repeat(40)), FROM_SW);
+      await tick();
+      port.deliver(cancelFor(idA), FROM_SW);
+      release();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(ofId(port, idA).at(-1)).toBe("cancel-ack");
+      expect(ofId(port, idA)).not.toContain("result");
+      expect(ofId(port, idB).at(-1)).toBe("result");
+    });
+
+    it("a rejecting analyzer is one internal error, not an unhandled rejection, and the next job still runs", async () => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (e: unknown): void => void unhandled.push(e);
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        const port = fakePort();
+        let calls = 0;
+        startOffscreenHandler({
+          port,
+          runtimeId: RUNTIME_ID,
+          swUrl: SW_URL,
+          getLibFiles: () => libFiles,
+          resolveRef: () => null,
+          analyze: (req) =>
+            ++calls === 1 ? Promise.reject(new Error("boom")) : analyzeYielding({ ...req, inferredLib: SMALL }),
+        });
+        port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
+        port.deliver(msgFor(idB, "b".repeat(40)), FROM_SW);
+        await new Promise((r) => setTimeout(r, 400));
+        expect(
+          port.sent.filter(
+            (m) => (m as Record<string, string>).id === idA && (m as Record<string, string>).type === "error",
+          ),
+        ).toHaveLength(1);
+        expect(ofId(port, idA)).not.toContain("result");
+        expect(ofId(port, idB).at(-1)).toBe("result");
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", onUnhandled);
+      }
+    });
+
+    it("a verdict that cannot be encoded is one internal error, not an unhandled rejection", async () => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (e: unknown): void => void unhandled.push(e);
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        const port = fakePort();
+        startOffscreenHandler({
+          port,
+          runtimeId: RUNTIME_ID,
+          swUrl: SW_URL,
+          getLibFiles: () => libFiles,
+          resolveRef: () => null,
+          analyze: () => Promise.resolve({ status: "partial" } as never), // no `shards`: toWireVerdict throws
+        });
+        port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(ofId(port, idA).at(-1)).toBe("error");
+        expect(ofId(port, idA).filter((t) => t === "error")).toHaveLength(1);
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", onUnhandled);
+      }
+    });
+  });
 });
