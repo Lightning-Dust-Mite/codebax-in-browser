@@ -5,11 +5,11 @@ sidebar_position: 1
 ---
 
 Codebax in Browser is a Chrome extension that adds two code-navigation actions to file pages on github.com: Go to Definition
-and Find Usages. It runs on your own computer. It is a **Developer Preview** and only works for TypeScript today.
+and Find Usages. It runs on your own computer. It is a **Developer Preview**: TypeScript only, tested on a Mac only.
 
 **Start here.** If you want to try it, read these in order:
 
-1. [Quick Start](./quick-start.md): download the preview build, load it into a spare Chrome profile and try it.
+1. [Quick Start](./quick-start.md): get the preview build, load it into a spare Chrome profile and try it.
 2. [User Guide](./user-guide/index.md): what each feature does, what you will see and where it stops.
 3. [Troubleshooting](./troubleshooting.md): what to do when nothing happens.
 4. [Security and Privacy](./security-and-privacy.md): what stays on your machine and which requests are made.

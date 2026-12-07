@@ -15,8 +15,8 @@ Reports are most useful when we can reproduce them. Please use
 1. **What you did,** step by step, starting from the page address.
 2. **What you expected** and **what happened instead.** Copy the exact message from the note or chip, if there was one.
 3. **The page,** for example `https://github.com/<owner>/<repo>/blob/<branch>/<file>.ts`. Public repositories only.
-4. **Your setup:** Chrome version (from `chrome://version`), operating system, and whether it was a fresh profile.
-5. **The build:** the run id and zip SHA-256 from [Quick Start](./quick-start.md).
+4. **Your setup:** Chrome version (from `chrome://version`), macOS version, and whether it was a fresh profile.
+5. **The build:** the commit and SHA-256 shown in the "Build details" block at the end of [Quick Start](./quick-start.md).
 6. **Errors,** if any, from the extension's card in `chrome://extensions` (the **Errors** button).
 7. **A screenshot,** if helpful. Check it does not show anything private.
 

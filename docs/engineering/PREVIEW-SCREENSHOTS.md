@@ -12,3 +12,5 @@ Not used on purpose:
 No image exists for: the extensions page with the extension loaded, the indexing progress view, the options (index storage) page.
 
 Every caption must say "Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383)".
+
+The live-site Quick Start screenshots (`apps/website/static/img/quick-start/`) are a separate set. Their record, with sha256, label, tested commit, edits and NOT_VERIFIED items, is `docs/engineering/evidence/CIB-146/quick-start-screenshots/README.md` (with `manifest.json`).

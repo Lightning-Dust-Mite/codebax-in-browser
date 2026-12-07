@@ -1,232 +1,192 @@
 ---
 title: Quick Start
 sidebar_position: 2
-description: Install the Codebax in Browser Developer Preview and try Go to Definition on a TypeScript repository.
+description: Install the Codebax in Browser developer preview and try Go to Definition on a TypeScript file, with real screenshots.
 ---
 
-This page takes you from nothing to your first Go to Definition click. Allow about 20 minutes.
+Install the developer preview, open one test file, and jump to a definition. Allow about 15 minutes.
 
-:::danger Known problem: nothing shows on the live site
-On the live github.com site today, this build shows **nothing** when you click a name. It worked only on our test page (a fake GitHub page). A fix is in progress, and a new build will replace this one. **Do not spend time on steps 4 to 7 with this build.** Skip ahead to the next build.
+:::warning Developer preview, for testing only
+- **Mac only.** This build was tested on macOS with Chrome. Windows, Linux, phones and tablets are not supported or not checked.
+- **TypeScript only.** Python is not supported.
+- **Accuracy has not been measured yet.** When a result comes from an incomplete index, the extension says "Partial index".
+- It is not released and is not in any store. Please do not pass the build file on. Read [Known limitations](./limitations.md) first.
 :::
 
-:::warning Developer Preview, controlled testing only
-This build is not released and is not in any store. The licence audit needed before wider distribution has not been run, so
-please do not pass the build file on. This documentation site is public and anyone may read it; only the preview **build** is for controlled testing. It is TypeScript only. It has been run in a real browser only against a **fixture** (a small
-fake GitHub page that automated tests use), not on the live github.com site, your own Chrome or a Mac. Read
-[Known limitations](./limitations.md) before you start.
+:::info The pictures are real
+Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up. The one edit is a masked description line in the chrome://extensions picture (see step 2).
+
+The record of what each picture shows, how it was taken, what was edited and what is still NOT_VERIFIED is `docs/engineering/evidence/CIB-146/quick-start-screenshots/README.md` in the project repository.
 :::
 
-## Words used for status
+## 1. What you get
 
-| Word | Meaning |
-|---|---|
-| PASS | An automated check saw it work, and there is a record. |
-| NOT_VERIFIED | It is built, but nobody has seen it work in the setting that matters. |
-| NOT_RUN | A check is planned or exists, and has not been run. |
-| NOT_AVAILABLE | Not built, or not in this download. |
-| FAIL | A check ran and it did not work. |
+Hold **Cmd** and click a name in a TypeScript file on GitHub. A small note offers to open the place where that name is defined, in the same version of the code.
 
-## What you need
+![A GitHub code page for HTTPError.ts. A note at the bottom right reads: Partial index: definition at source/errors/KyError.ts, line 8, with Open and Dismiss buttons.](/img/quick-start/definition-label.jpg)
 
-- **Chrome or another Chromium browser.** The automated checks used Chrome for Testing 158 on Linux. Your own Chrome is
-  NOT_VERIFIED.
-- **The GitHub command-line tool, `gh`,** signed in. GitHub only lets signed-in users download build files. Install it from
-  [cli.github.com](https://cli.github.com), then run `gh auth login` once and follow the prompts. If you prefer not to use `gh`,
-  use option B in step 1.
-- **A spare Chrome profile.** Do not use your everyday profile. Step 3 shows how.
-- **macOS and Linux are the instructions below.** Windows commands are given but are NOT_VERIFIED: nobody on the project has run
-  them.
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. GitHub's own Symbols panel on the right is GitHub's, not ours.*
 
-## Build details
+The screenshots in this guide show source code from `sindresorhus/ky` (MIT, Copyright Sindre Sorhus) and the GitHub web page; see [Third-party notices](./notices.md).
 
-This block is the one place that names the exact build. If the build is replaced, only this block changes.
+## 2. Install
+
+1. **Get the file** `extension.tar.gz` from the project team (ask through [feedback](./feedback.md)). Check it in Terminal:
+
+   ```bash
+   shasum -a 256 extension.tar.gz
+   ```
+
+   The result must be exactly this (this build is interim and will be replaced):
+
+   ```text
+   031adb754104eeb8356dcab92b8152e72aa70e800852d0e55f5975c0fc0a8603
+   ```
+
+   If it differs, stop and ask the team.
+2. **Extract it** into a new, empty folder:
+
+   ```bash
+   mkdir codebax-preview && tar -xzf extension.tar.gz -C codebax-preview
+   ```
+
+3. **Open a spare Chrome profile**, not your everyday one:
+
+   ```bash
+   open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
+   ```
+
+4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear.
+
+![The Chrome Extensions page showing one extension, Codebax in Browser, switched on, with Details and Remove buttons. The extension's description line is blanked out.](/img/quick-start/chrome-extensions-loaded.png)
+
+*Real screenshot of chrome://extensions, 2026-12-07, edited: the extension's description line was masked (see below).*
+
+<details>
+<summary>About this screenshot</summary>
+
+It comes from a preview browser that loaded the extension from the command line, so its Developer mode switch looks off. On your profile you turn Developer mode on to load the folder.
+
+The picture was edited: the description line under the extension name was masked with a solid fill, because the product description wording is pending a decision. Nothing else was changed. On your own screen you will see a description there, and it may mention Python; Python is not supported.
+
+</details>
+
+## 3. Open the test file
+
+Open this page in the spare profile. It is a short TypeScript file at one fixed version, so everyone sees the same code:
+
+[`https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts)
+
+![The GitHub page for source/errors/HTTPError.ts at version 3541888, showing the first 21 lines of code.](/img/quick-start/ky-file-page.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+
+## 4. Prepare this version for navigation
+
+The extension has to read this version of the code once and build a small private lookup on your computer. This is called indexing.
+
+1. Hold **Cmd** and click `KyError` on line 4. A note says **This version is not indexed yet.**
+2. Click **Index this version**.
+3. Click **Start indexing**. Cancel was seen to stop it during the download and during indexing.
+4. Wait about 5 seconds. The note says **Partial index: some files were skipped.**
+5. **Reload the page.**
+
+![A note at the bottom right of the code page reading: This version is not indexed yet, with buttons Index this version and Dismiss.](/img/quick-start/not-indexed-offer.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 1.*
+
+![A note at the bottom right reading: This version is not indexed yet, with a Start indexing button.](/img/quick-start/start-indexing.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 3.*
+
+![A small box at the bottom right showing the word Indexing and a Cancel button.](/img/quick-start/indexing-progress.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. While indexing runs.*
+
+![A note at the bottom right reading: Partial index: some files were skipped.](/img/quick-start/partial-index-done.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. Sub-step 4.*
+
+:::caution Why reload, and what "some files were skipped" means
+In the live test, clicks showed nothing new after indexing until the page was reloaded. Improvements are being worked on under ticket CIB-99; no date is promised.
+
+The words "some files were skipped" are misleading here. An offline analysis of the same repository version (ticket CIB-87, pull request #278) found 98 files indexed and none skipped. The index is labelled partial because this project's `tsconfig` extends a package that is not in the repository, so results are limited.
+:::
+
+## 5. Go to Definition
+
+After the reload, hold **Cmd** and click `KyError` on line 4 of `HTTPError.ts` (line 15, after `extends`, works too). The note reads **Partial index: definition at source/errors/KyError.ts, line 8.** Click **Open**. You land on line 8 of `KyError.ts` in the same version. Use the browser's Back button to return.
+
+![The page for source/errors/KyError.ts at version 3541888 after clicking Open, with GitHub's symbols panel showing the class KyError.](/img/quick-start/definition-opened.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+
+Optional: more things to try. Hold **Cmd** and click the name on the line shown.
+
+| Page | Click | You should get |
+|---|---|---|
+| [`source/index.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/index.ts) | `Ky`, line 3 | **Open** leads to `source/core/Ky.ts`, line 348 |
+| [`source/index.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/index.ts) | `createRequest`, line 35 | The page scrolls in place to its definition at line 17, and a **Back to line 35** note appears. Click **Back**. |
+| [`source/core/Ky.ts`](https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/core/Ky.ts) | `request` in `this.request`, line 549 (scroll there with your mouse wheel first) | **Not found in this version's partial index.** The extension does not guess. |
+
+![A note at the bottom right reading: Not found in this version's partial index, with a Dismiss button.](/img/quick-start/not-found-partial.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. This is `source/core/Ky.ts`, line 549, `this.request`.*
+
+## 6. What "partial" means
+
+- The extension has only part of the information it could use, so it may miss some definitions.
+- When it finds one it says **Partial index**. When it cannot find one it says so instead of guessing.
+- Accuracy has not been measured yet. Treat results as hints, and tell us when one is wrong.
+
+## 7. Find Usages
+
+Hold **Alt** and click `KyError` on line 4. In this build the answer is **Usages could not be determined for this symbol.** No list is shown for a partial index, and that is expected.
+
+![A note at the bottom right reading: Usages could not be determined for this symbol.](/img/quick-start/usages-unknown.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+
+## 8. Stale pages
+
+Optional. GitHub sometimes changes the page without a full reload. If the extension is not sure the page still matches, it says so. The note may not always appear; it was seen once, on this path:
+
+1. Open the `HTTPError.ts` page from step 3.
+2. In the breadcrumb at the top, click `errors`. In GitHub's file list, click `KyError.ts`. This moves inside the page without a reload.
+3. Hold **Cmd** and click `KyError` on line 8.
+4. The note says **This page may be out of date.** Click **Refresh**. This reloads the whole page.
+
+![A note at the bottom right reading: This page may be out of date, with a Refresh button.](/img/quick-start/stale-chip.jpg)
+
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+
+## 9. Send feedback
+
+Open an issue at [Send feedback](./feedback.md) and include the build commit and checksum from the block below, the page address, and what you clicked. See also [Troubleshooting](./troubleshooting.md), [Security and Privacy](./security-and-privacy.md) and the [User Guide](./user-guide/index.md).
+
+## Known limitations of this build
+
+- After indexing, reload the page before you click (see ticket CIB-99).
+- The message "some files were skipped" can be wrong (see step 4).
+- GitHub's own Symbols panel can open next to our note when you click.
+- On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click was not tested; use Cmd.
+- Phones and tablets: we only checked that the note fits inside a small window.
+- TypeScript only. No Python.
+
+<details>
+<summary>Build details (for developers)</summary>
+
+This build is **interim** and will be replaced. Do not treat any value here as final.
 
 | Item | Value |
 |---|---|
-| Repository | `Lightning-Dust-Mite/codebax-in-browser` |
-| Code version | `main` at commit `063af8a` (the extension code is identical to the checked build below) |
-| Hosted CI run | `47647126048` |
-| Zip file | `codebax-extension-chrome-mv3.zip` |
-| Browser used by the automated checks | Chrome for Testing 158.0.8127.107, Linux |
-| Artifact expires | 2026-12-13 (GitHub keeps these for 7 days) |
+| Source | Pull request #288, commit `405219330b580a83ec1fd07fc00d8e32a1d93011`, with the "serve partial results" switch on |
+| File | `extension.tar.gz` |
+| SHA-256 | `031adb754104eeb8356dcab92b8152e72aa70e800852d0e55f5975c0fc0a8603` |
+| Kept by | The project team (ask for it; there is no public download yet) |
+| Test browser | Chrome for Testing 143 on macOS, fresh profile |
+| Test date | 2026-12-07 |
 
-The artifact name:
+What the status words mean in the project's reports: **PASS** means a check ran and saw it work; **NOT_VERIFIED** means it is built but nobody has confirmed it in the real setting; **NOT_RUN** means a check has not been run yet. The live-site run recorded no failures, and accuracy remains NOT_VERIFIED. Phones and tablets were checked only for the note being inside the window.
 
-```text
-chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24
-```
-
-The zip's SHA-256 checksum (a fingerprint of the file):
-
-```text
-cad657d87d34414b6ef3a03b3c0a9a5a91c0a45065137e115a73ca8d8059f340
-```
-
-If the artifact has expired, open a [feedback](./feedback.md) issue titled "New preview build please" and the team will point you to a fresh one. Do not use any other file
-unless its checksum matches a value the team gave you.
-
-## Step 1. Download the build
-
-This download expires on 2026-12-13. After that, open a [feedback](./feedback.md) issue titled "New preview build please".
-
-**Option A, command line.** These lines create a new empty folder and download into it. `gh` unpacks the download for you.
-
-```bash
-mkdir codebax-preview && cd codebax-preview
-gh run download 47647126048 \
-  --repo Lightning-Dust-Mite/codebax-in-browser \
-  -n chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24 \
-  -D .
-ls
-```
-
-You should see `codebax-extension-chrome-mv3.zip` and `codebax-extension-chrome-mv3.zip.sha256`. The other files (such as
-`report.json` and `network-log.json`) are the test run's records. You can ignore them.
-
-**Option B, browser.** Open
-[the CI run](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47647126048), scroll to **Artifacts** and
-download `chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24`. The browser gives you **one zip that contains the files**,
-including the extension zip. Unzip the outer zip into a new empty folder first. The extension zip,
-`codebax-extension-chrome-mv3.zip`, stays zipped until step 3.
-
-```bash
-# macOS or Linux: replace the file name with the one you downloaded
-unzip -d codebax-preview chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip
-cd codebax-preview
-```
-
-```powershell
-# Windows (NOT_VERIFIED)
-Expand-Archive chrome-e2e-b5305bcb98deb475f3287fcb4a43b4b86173ff24.zip -DestinationPath codebax-preview
-cd codebax-preview
-```
-
-## Step 2. Check the file is the right one
-
-If even one byte of a file changes, its checksum changes. In the folder from step 1:
-
-```bash
-# macOS
-shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256
-
-# Linux
-sha256sum -c codebax-extension-chrome-mv3.zip.sha256
-```
-
-You should see `codebax-extension-chrome-mv3.zip: OK`. If `shasum` prints "no properly formatted checksum lines", do not worry: run the second command below and compare the printed hash with the checksum above by eye. That only compares the file with the `.sha256` file that came with it, so also run `shasum -a 256 codebax-extension-chrome-mv3.zip` (macOS) or `sha256sum codebax-extension-chrome-mv3.zip` (Linux) and compare the printed value with the checksum on this page. On Windows (NOT_VERIFIED), run
-`Get-FileHash codebax-extension-chrome-mv3.zip -Algorithm SHA256` in PowerShell, or `certutil -hashfile
-codebax-extension-chrome-mv3.zip SHA256`, and compare the result with the checksum above by eye.
-
-If the result is anything other than `OK` or a match, stop and read [Troubleshooting](./troubleshooting.md). A matching
-checksum shows the file is the one the CI run packaged. It is not a signature.
-
-## Step 3. Unzip and load it into a spare Chrome profile
-
-1. Unzip `codebax-extension-chrome-mv3.zip` into a **new, empty** folder.
-
-   Run this from the same folder as step 2:
-
-   ```bash
-   unzip -d ../codebax-extension codebax-extension-chrome-mv3.zip
-   ```
-
-   Windows (NOT_VERIFIED): `Expand-Archive codebax-extension-chrome-mv3.zip -DestinationPath ..\codebax-extension`.
-   Open the new folder and confirm that `manifest.json` is directly inside it, not inside another folder.
-2. Start Chrome with a throwaway profile, so nothing touches your normal browsing data.
-
-   ```bash
-   # macOS
-   open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
-
-   # Linux (the command may be google-chrome-stable or chromium instead)
-   google-chrome --user-data-dir="$HOME/codebax-test-profile"
-   ```
-
-   ```text
-   Windows (NOT_VERIFIED), in Command Prompt:
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%USERPROFILE%\codebax-test-profile"
-   ```
-
-3. In that new Chrome window, open `chrome://extensions`.
-4. Turn on **Developer mode** (top right).
-5. Choose **Load unpacked** and select the folder you just unzipped into.
-6. You should see **Codebax in Browser** in the list with no error button. Its version reads `0.0.0`, which is expected
-   for a preview. Its description mentions Python; Python is **not** in this download.
-
-No screenshot of the extensions page exists yet.
-
-:::danger Steps 4 to 7 need a build that works on the live site
-This download does not yet. On live GitHub, steps 4 to 7 will show nothing. They describe what should happen once a new build replaces this one. Until then, you can still do steps 1 to 3 to check the install works.
-:::
-
-## Step 4. Choose a TypeScript repository
-
-**Suggested, not yet tested by the project:** [`sindresorhus/ky`](https://github.com/sindresorhus/ky), a small, public HTTP
-library written in TypeScript. Its `source` folder has about 30 short files that import from each other. Open
-`https://github.com/sindresorhus/ky/blob/main/source/core/Ky.ts`. Near the top, `HTTPError` and `NetworkError` are imported
-from other files. Be aware that `ky` writes `.js` in its import lines for files that are really `.ts`; the extension may not follow those lines. Try a use of the name inside a function as well as the import line. Your first attempt is itself part of the test, so tell us what happened.
-
-If you pick your own repository, choose one that is:
-
-- **public** (private repositories are not supported),
-- **mostly TypeScript** (other languages do nothing useful),
-- **small**, ideally a few hundred files (very large ones can exceed the preview's safety limits; see
-  [Limitations](./limitations.md)).
-
-Use a **file page**: an address like `https://github.com/<owner>/<repo>/blob/<branch>/src/something.ts`.
-
-## Step 5. Index the repository version (once per commit)
-
-A **commit** is one saved snapshot of a repository, and a file page shows one commit. The extension needs an **index** for it:
-a private lookup table, built on your computer, of where each name is defined. Each commit needs its own index, built once.
-
-1. Hold **Ctrl** (Windows or Linux) or **Cmd** (Mac) and click a name in the code, such as `HTTPError`.
-2. You should see a note at the bottom left: **This version is not indexed yet.** with the buttons **Index this version** and
-   **Dismiss**.
-3. Click **Index this version**, then **Start indexing**. A progress view shows download and indexing steps. **Cancel** stops
-   it at any time.
-4. Wait for **Indexing complete**.
-
-:::caution This step is NOT_VERIFIED
-Downloading a real repository and indexing it in a real browser has not been run yet. The automated checks used a prepared
-index. If indexing fails or never finishes, that is useful feedback: see [Troubleshooting](./troubleshooting.md) and
-[send feedback](./feedback.md).
-:::
-
-![A plain code page for a fake repository, with a note at the bottom left reading This version is not indexed yet and two buttons, Index this version and Dismiss.](/img/preview/not-indexed-offer-desktop.png)
-
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* There is no screenshot of the indexing progress view yet.
-
-
-## Step 6. Try Go to Definition
-
-Hold **Ctrl** (**Cmd** on a Mac) and click the name of a function, class or variable that is used in the code.
-
-- If it is defined in the **same file**, the page scrolls to it and a **Back to line N** note appears. Click **Back** to
-  return.
-- If it is defined in **another file**, the browser loads that file at the **exact same commit**, at the line of the
-  definition. Use the browser's Back button to return.
-- If you see **No definition found.**, the name may come from a library or the standard library. Those are not supported yet.
-
-## Step 7. Try Find Usages
-
-Hold **Alt** (**Option** on a Mac) and click a name that is used in several places, such as `HTTPError`. A panel opens and lists
-where the name is used, grouped by file, with line numbers. Press **Escape** to close it. Click a row to jump there.
-
-On Linux, many window managers use Alt-click to move windows. If the click does nothing, change that setting or try another
-window manager.
-
-This needs the version to be indexed first (step 5). The list can be partial or say it cannot tell; see
-[Find Usages](./user-guide/find-usages.md). Rows and the row jump were seen in the automated run attached to this download, on a fixture only.
-
-![A plain page showing three usages grouped under src/main.ts, two rows, and src/util.ts, one row, under the heading Usages in this snapshot.](/img/preview/usages-panel-desktop.png)
-
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* The panel looks plain here because the fixture page is plain; real GitHub pages look different.
-
-## What to do next
-
-- Learn every feature in the [User Guide](./user-guide/index.md).
-- Something did not work? Try [Troubleshooting](./troubleshooting.md).
-- Read what the extension can see and send in [Security and Privacy](./security-and-privacy.md).
-- Tell us how it went, good or bad: [Send feedback](./feedback.md).
+</details>
