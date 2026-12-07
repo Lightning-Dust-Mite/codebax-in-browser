@@ -1,6 +1,6 @@
 ---
 title: Third-party notices
-sidebar_position: 4
+sidebar_position: 22
 ---
 
 The website is built with open-source packages that are installed as development dependencies of `apps/website`. They are

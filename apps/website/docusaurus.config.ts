@@ -34,10 +34,22 @@ const config: Config = {
     navbar: {
       title: "codebax-in-browser",
       items: [
-        { to: "/docs/", label: "Docs", position: "left" },
-        { to: "/docs/evidence/", label: "Evidence", position: "left" },
-        { to: "/docs/adr/", label: "ADRs", position: "left" },
-        { to: "/blog/", label: "Blog", position: "left" },
+        { to: "/docs/quick-start", label: "Quick Start", position: "left" },
+        { to: "/docs/user-guide/", label: "User Guide", position: "left" },
+        { to: "/docs/troubleshooting", label: "Troubleshooting", position: "left" },
+        { to: "/docs/security-and-privacy", label: "Security and Privacy", position: "left" },
+        { to: "/docs/limitations", label: "Limitations", position: "left" },
+        { to: "/docs/feedback", label: "Feedback", position: "left" },
+        {
+          type: "dropdown",
+          label: "More",
+          position: "left",
+          // The blog route exists but has no navbar entry until a real post exists (the placeholder post says it has not started).
+          items: [
+            { to: "/docs/evidence/", label: "Evidence" },
+            { to: "/docs/adr/", label: "Architecture decisions" },
+          ],
+        },
         {
           href: "https://github.com/Lightning-Dust-Mite/codebax-in-browser",
           label: "GitHub",

@@ -1,6 +1,6 @@
 ---
 title: Evidence
-sidebar_position: 2
+sidebar_position: 20
 ---
 
 Evidence pages state what was measured, with which tool and revision. A value that was not measured is NOT_VERIFIED or
