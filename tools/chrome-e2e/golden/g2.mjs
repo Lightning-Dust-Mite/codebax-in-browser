@@ -13,7 +13,7 @@ import { cardsFromTree } from "../partialFixture.mjs";
 import { KY } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const FORBIDDEN_PORTS = new Set([9333, 9339]); // other sessions' browsers: never touched
+export const FORBIDDEN_PORTS = new Set([9333, 9339, 9340]); // other sessions' browsers: never touched
 export const MIN_RATE_LIMIT_PER_FLOW = 8; // unauthenticated core calls one flow may use (measured: 4 per flow, a lookup of an unseen commit and one index job)
 const FLOW_BUDGET_MS = 4 * 60_000;
 const START_URL = `https://github.com/${KY.repo}/blob/${KY.sha}/${KY.startPath}`;

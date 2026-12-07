@@ -94,5 +94,5 @@ test("a non-retryable BLOCKED (rate limit) and an observed product failure are n
 });
 
 test("other sessions' debugging ports are forbidden", () => {
-  assert.ok(FORBIDDEN_PORTS.has(9333) && FORBIDDEN_PORTS.has(9339));
+  assert.ok(FORBIDDEN_PORTS.has(9333) && FORBIDDEN_PORTS.has(9339) && FORBIDDEN_PORTS.has(9340));
 });
