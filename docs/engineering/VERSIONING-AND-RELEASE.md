@@ -41,7 +41,7 @@ Convention (not enforced by the gate): the founder creates a version branch, and
 ## Branching and naming
 Working branches keep the format `<phase>/<ticket>/<type>/<summary>`, but their base is the version branch, and PRs target it. The phase prefix must differ from the version-branch name: git cannot hold both `mvp-1.0` and `mvp-1.0/...`. So for MVP 1.0, PRs target `mvp-1.0` and working branches are `mvp1/<ticket>/<type>/<summary>`.
 
-One policy scheme: the founder lists each version branch under `branches` in the policy file BEFORE PRs target it. `future_head_prefixes` is a literal startswith match, only useful for working-branch names that differ from the version-branch name; a prefix such as `mvp-1.1/` cannot coexist with a branch named `mvp-1.1`.
+One policy scheme: each version branch is listed under `branches` in the policy file BEFORE PRs target it. `future_head_prefixes` is a literal startswith match, only useful for working-branch names that differ from the version-branch name; a prefix such as `mvp-1.1/` cannot coexist with a branch named `mvp-1.1`.
 
 Next versions (`mvp-1.1`, `mvp-1.2`, `mvp-2.0`) are cut from the previous accepted version branch or its release tag, never from a `main` that holds unreleased work (convention).
 
@@ -78,6 +78,19 @@ All items refer to the exact commit sha being released:
 - [ ] Jira Fix Version marked released only after that verification.
 - [ ] Merge-back PR from the version branch into `main` merged (merge commit), and `main` contains the tag commit (`git merge-base --is-ancestor <tag> origin/main`).
 
+## What the owner policy supports, and six authorization categories
+Policy support today: an explicit, repository-scoped list of exact branch names. No wildcards, and no per-version prerequisites, status or expiry. Listing a branch that does not exist yet is allowed and inert, because the gate evaluates only the PR base. Prerequisites are by convention: a version branch is created only after its predecessor is accepted and released (Jira entry conditions), so an early listing cannot receive PRs.
+
+Six separate authorizations; none implies another:
+1. Roadmap approval: founder, once. Advance roadmap approval is never permission to publish an unfinished version.
+2. Version-development eligibility: the branch is listed in the policy file.
+3. Routine feature PR merges into the version branch: the owner-merge gate (independent exact-head review, CI, class rules).
+4. Version acceptance: all acceptance gates pass on the version branch, with evidence.
+5. Formal release authorization: founder GO for the tag(s) and GitHub Release.
+6. Post-release merge-back into `main`: founder GO, outside the gate, merge commit, only after the release is verified.
+
+A shared-config improvement (optional `requires_tag` / `status` fields) was proposed to the config owner; this convention does not need it.
+
 ## Open founder decisions
 1. The SemVer number mapping for a milestone, if any.
-2. Policy file: the founder reviews the exact staged JSON (`branches` = [`mvp-1.0`], `future_head_prefixes` = []) and installs it via the supported owner procedure.
+2. Policy file: the founder installs ONE consolidated, explicit entry once, via the supported owner procedure (sha256 `e3fd5fcc717d8c70717cc62aa679df52fe400875cf17e9d7fd8461ee30f0f8ac`, 316 bytes). For `Lightning-Dust-Mite/codebax-in-browser`: `branches` = `mvp-1.0` (1.0), `mvp-1.1` (1.1), `mvp-2.0` (2.0), `mvp-2.1` (2.1), `mvp-3.0` (3.0); `future_head_prefixes` = []. Deliberately not listed: `mvp-1.2` (candidate; entry: MVP 1.1 released and mobile feasibility evidence accepted; adding it later is one line) and `mvp-4.0` (managed cloud, parked).
