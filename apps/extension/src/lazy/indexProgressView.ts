@@ -114,7 +114,7 @@ function describe(s: Raw): { text: string; key: string; status: string } {
   const base = STATIC[status] as string;
   const text =
     status === "cancelling" && s.cancelUnconfirmed === true
-      ? "Cancel was not confirmed. Indexing may still be running."
+      ? "Still cancelling. This is taking longer than expected."
       : base;
   return { text, key: `${status}${text === base ? "" : "!"}`, status };
 }
