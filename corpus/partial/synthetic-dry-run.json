@@ -1,0 +1,181 @@
+{
+ "banner": "SYNTHETIC DRY RUN: constructed data, NOT a Gate B result; supports no accuracy claim. Gate B partial bucket stays NOT_VERIFIED.",
+ "fixture_stratum": {
+  "families": {
+   "allowJs": {
+    "abstained": 2,
+    "correct": 0,
+    "unadjudicable": 0,
+    "unlabelled": 0,
+    "wrong": 4
+   },
+   "moduleSuffixes": {
+    "abstained": 2,
+    "correct": 0,
+    "unadjudicable": 0,
+    "unlabelled": 0,
+    "wrong": 4
+   },
+   "rootDirs": {
+    "abstained": 2,
+    "correct": 0,
+    "unadjudicable": 0,
+    "unlabelled": 0,
+    "wrong": 4
+   },
+   "sibling_candidates": {
+    "abstained": 2,
+    "correct": 0,
+    "unadjudicable": 0,
+    "unlabelled": 0,
+    "wrong": 4
+   }
+  },
+  "note": "constructed traps; no bound or verdict; never pooled with heldout repositories",
+  "stratum": "synthetic fixtures (descriptive)"
+ },
+ "heldout_stand_in": {
+  "banner": "SYNTHETIC DRY RUN: constructed inputs exercise the code path; this is NOT a Gate B result and supports no claim.",
+  "bucket": "partial",
+  "claim_scope": "agreement with agent-adjudicated labels (not human-verified); main-sample population only",
+  "counts": {
+   "abstained": 389,
+   "correct": 646,
+   "unadjudicable": 0,
+   "unlabelled": 0,
+   "wrong": 5
+  },
+  "coverage": {
+   "abstained": 389,
+   "by_kind_group": {
+    "ident": 0.9125000000000031,
+    "import_spec": 0.8875,
+    "member": 0.0
+   },
+   "note": "abstentions are coverage, not errors, and are not pooled with the complete bucket",
+   "sampled_sites": 1040,
+   "served": 651,
+   "weighted_served_fraction": 0.7351190476190521
+  },
+  "definition_precision": {
+   "alpha": 0.05,
+   "blockers": [],
+   "correct": 646,
+   "deff": 1.9994936290785381,
+   "effective_n": 325.5824327382387,
+   "lower_bound": 0.9763165691885943,
+   "method": "min(CP on effective n, cluster bootstrap), approximate",
+   "point_unweighted": 0.9923195084485407,
+   "point_weighted": 0.9937921727395415,
+   "served_labelled_sites": 651,
+   "served_targets": 485,
+   "strongest_claim": null,
+   "target": 0.99,
+   "verdict": "SYNTHETIC_DRY_RUN_NOT_A_GATE_B_RESULT",
+   "weight_deff": 1.1087419888868857
+  },
+  "pooled_with_complete": false,
+  "reference_precision": {
+   "reason": "the partial tier serves no references",
+   "status": "NOT_RUN"
+  },
+  "reference_recall": {
+   "reason": "the partial tier serves no references",
+   "status": "NOT_RUN"
+  },
+  "split_digest": "d8e3fbfaa49049e60f31a583ed4b3140a22f25cd25622a593347a1a5dcf9023e",
+  "verdict": "SYNTHETIC_DRY_RUN_NOT_A_GATE_B_RESULT"
+ },
+ "split": {
+  "assignments": {
+   "synthetic/dryrun00": "heldout",
+   "synthetic/dryrun01": "heldout",
+   "synthetic/dryrun02": "dev",
+   "synthetic/dryrun03": "heldout",
+   "synthetic/dryrun04": "heldout",
+   "synthetic/dryrun05": "heldout",
+   "synthetic/dryrun06": "heldout",
+   "synthetic/dryrun07": "heldout",
+   "synthetic/dryrun08": "dev",
+   "synthetic/dryrun09": "heldout",
+   "synthetic/dryrun10": "dev",
+   "synthetic/dryrun11": "dev"
+  },
+  "assignments_final": true,
+  "counts": {
+   "dev": 4,
+   "heldout": 8
+  },
+  "labelling_allowed": false,
+  "min_dev": 2,
+  "min_heldout": 8,
+  "rank_order": [
+   {
+    "forced_dev": false,
+    "rank_key": "1c106f7588d5d45ff8740a52586bbc38922c80fb4b8f88227caf58e7d254732a",
+    "repo": "synthetic/dryrun09"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "282671168178f164b416f60582ab24e124b22c86a9db981731bfd6077cbd1c2e",
+    "repo": "synthetic/dryrun00"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "2e21161ce5d032dde63acacc300f92e642e2032a1c622e9091cbbabb4b471df0",
+    "repo": "synthetic/dryrun01"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "45f9084334fcee86f55ac9a15c0f116076d7fecff9a744560eb62f1c2f5d5031",
+    "repo": "synthetic/dryrun05"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "6b4701091b3656b2114ec0aee33acac6bd04f898f8d6c40d18fbf7fa842925cb",
+    "repo": "synthetic/dryrun03"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "721ef548f4cf950cd0ec657b6f34ddc5430f53595ebf3e17c2eeabc436dc8a5f",
+    "repo": "synthetic/dryrun07"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "84ddd14e429aeff1585ff75bea5488b0c563baff8e6f0636a7ff498a0786589e",
+    "repo": "synthetic/dryrun04"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "8ae937fb894e07feba7b8ac2fee64e790eaea253fdd2b12a9bee5d5f7c0dc934",
+    "repo": "synthetic/dryrun06"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "9fd0667858c3488f319c768790e2e421e3574e69e7f4a41a640d7414e22cc534",
+    "repo": "synthetic/dryrun10"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "b142985c3d6fa855e30455b7d83c2cf5b708362ed45c7fab48e722407612353b",
+    "repo": "synthetic/dryrun11"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "caaf5a082091002d4e2fdb197ec6d0110b3d47fb13d483ae815dd5a1980be035",
+    "repo": "synthetic/dryrun08"
+   },
+   {
+    "forced_dev": false,
+    "rank_key": "d82e210f2215a67930c0d9606d542eeac020d03fbaabde10bd96b8a2a5683886",
+    "repo": "synthetic/dryrun02"
+   }
+  ],
+  "rule": "gateb-partial-split/v1",
+  "salt": "gateb-partial-v1|",
+  "schema": "gateb-partial-split/v1",
+  "split_digest": "d8e3fbfaa49049e60f31a583ed4b3140a22f25cd25622a593347a1a5dcf9023e",
+  "status": "SUFFICIENT"
+ },
+ "synthetic": true
+}

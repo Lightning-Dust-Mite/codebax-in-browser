@@ -1,0 +1,117 @@
+{
+ "schema": "gateb-partial-cache-scan/v1",
+ "scanned": 40,
+ "not_cached": [],
+ "with_package_extends": [
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@tsconfig/recommended/tsconfig.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@react-native/typescript-config/tsconfig.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:@xyflow/tsconfig/base.json",
+    "extends-not-relative:@xyflow/tsconfig/react.json",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "status": "candidate_unverified",
+   "partial_reasons": [
+    "extends-not-relative:@tih/tsconfig/nextjs.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ]
+  }
+ ],
+ "counts": {
+  "records": 40,
+  "eligible": 0,
+  "candidate_unverified": 9,
+  "excluded": 31
+ }
+}
