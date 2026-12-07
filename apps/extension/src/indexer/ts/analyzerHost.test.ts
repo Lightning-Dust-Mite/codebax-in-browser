@@ -2,6 +2,7 @@ import type tsType from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { locate } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
+import { PY_ANALYZER, TS_ANALYZER } from "../../analyzer/analysisKey";
 import { usagesState } from "../../analyzer/refCoverage";
 import { decodeRefShard, usagesOf } from "../../refShard";
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../../snapshot";
@@ -32,6 +33,8 @@ const KEY: SnapshotKey = {
   analyzer: { id: "ts", version: "1" },
   schemaVersion: SNAPSHOT_SCHEMA_VERSION,
 };
+
+const TS_KEY: SnapshotKey = { ...KEY, analyzer: { ...TS_ANALYZER } };
 
 function req(over: Partial<AnalyzeRequest> = {}): AnalyzeRequest {
   return {
@@ -84,15 +87,34 @@ describe("cacheVerdict", () => {
     expect(putSnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["incomplete input", () => analyze(req({ inputComplete: false }))],
-    ["unsupported language", () => analyze(req({ language: "python" }))],
-  ])("never touches the store for %s", async (_n, make) => {
+  it("publishes a partial verdict flagged partial, never as complete (ADR-0007 A5)", async () => {
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    const v = analyze(req({ inputComplete: false }));
+    expect(v.status).toBe("partial");
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledTimes(1);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, expect.any(Map), { completeness: "partial" });
+  });
+
+  it("Python stays not cacheable when partial: the key's analyzer decides", async () => {
     const putSnapshot = vi.fn();
-    const r = await cacheVerdict({ putSnapshot }, KEY, make());
-    expect(r).toEqual({ ok: false, reason: "not-cacheable" });
+    const py = { ...KEY, analyzer: { ...PY_ANALYZER } };
+    expect(await cacheVerdict({ putSnapshot }, py, analyze(req({ inputComplete: false })))).toEqual({
+      ok: false,
+      reason: "not-cacheable",
+    });
     expect(putSnapshot).not.toHaveBeenCalled();
   });
+
+  it.each([["unsupported language", () => analyze(req({ language: "python" }))]])(
+    "never touches the store for %s",
+    async (_n, make) => {
+      const putSnapshot = vi.fn();
+      const r = await cacheVerdict({ putSnapshot }, KEY, make());
+      expect(r).toEqual({ ok: false, reason: "not-cacheable" });
+      expect(putSnapshot).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("answerDefinition", () => {
@@ -149,9 +171,9 @@ describe("when the indexer hits a bound", () => {
     expect(v.cacheable).toBe(false);
     expect(v.reasons).toContain("index-partial");
     expect(answerDefinition(v, "a.ts", 1, 0)).toEqual({ kind: "incomplete" });
-    const putSnapshot = vi.fn();
-    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
-    expect(putSnapshot).not.toHaveBeenCalled();
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, v.shards, { completeness: "partial" });
   });
 });
 
@@ -165,9 +187,9 @@ describe("a complete indexer outcome that skipped files", () => {
     if (v.status !== "partial") return;
     expect(v.reasons).toContain("files-skipped");
     expect(v.cacheable).toBe(false);
-    const putSnapshot = vi.fn();
-    expect(await cacheVerdict({ putSnapshot }, KEY, v)).toEqual({ ok: false, reason: "not-cacheable" });
-    expect(putSnapshot).not.toHaveBeenCalled();
+    const putSnapshot = vi.fn(async () => ({ ok: true as const, deduped: false, evicted: 0 }));
+    expect((await cacheVerdict({ putSnapshot }, TS_KEY, v)).ok).toBe(true);
+    expect(putSnapshot).toHaveBeenCalledWith(TS_KEY, v.shards, { completeness: "partial" });
     expect(answerDefinition(v, "gone.ts", 1, 0)).toEqual({ kind: "incomplete" });
   });
 });
