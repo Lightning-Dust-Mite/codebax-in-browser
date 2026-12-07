@@ -9,6 +9,7 @@ export type UnsupportedReason =
   | "no-line" // inside the code lines but not inside a recognizable line
   | "bad-line-number"
   | "text-mismatch" // `data-code-text` disagrees with the rendered text: the structure no longer means what we think
+  | "string" // token inside a string literal: not a lookup target (ADR-0004: keywords, strings and comments never navigate)
   | "comment"; // token inside a comment: not a lookup target
 
 export type TokenHit =
@@ -95,6 +96,16 @@ function overlayCaret(region: Element, area: Element, offset: number): Caret | T
   return unsupported("no-line");
 }
 
+/** The nearest highlighted ancestor decides: a word inside a string is refused, but code in a template substitution (`pl-s1`) is not. */
+function inString(from: Element, line: Element): boolean {
+  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement) {
+    const c = e.getAttribute("class") ?? "";
+    if (/(^|\s)pl-(s|pds)(\s|$)/.test(c)) return true;
+    if (/(^|\s)pl-/.test(c)) return false;
+  }
+  return false;
+}
+
 export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const region = mainRegion(root); // null when there is none OR more than one: ambiguous, fail closed
   const area = root.querySelector(SEL.cursorArea);
@@ -120,6 +131,7 @@ export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const col = columnOf(line, caret);
   if (col === null) return unsupported("no-line");
   if (inComment(el, line)) return unsupported("comment");
+  if (inString(el, line)) return unsupported("string");
 
   let at = col;
   if (!IDENT_UNIT.test(text.charAt(at))) at -= 1; // caret at the end of a word
