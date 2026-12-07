@@ -1267,7 +1267,8 @@ export async function runGithubPhase(ctx) {
       };
       await indexFlow(1, "button", "none");
       await indexFlow(2, "escape", "button");
-      await indexFlow(3, "button", "escape");
+      // CIB-103: flow 3 only in the Tier A switch-ON child run, the one the golden judge reads (keeps the shipped-build run as short as before).
+      if (TIER_A_ON) await indexFlow(3, "button", "escape");
 
       // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
       await cdp.send("Page.navigate", { url: page.url }, pageSession);
