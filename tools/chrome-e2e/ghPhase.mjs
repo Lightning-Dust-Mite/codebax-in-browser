@@ -69,7 +69,7 @@ const INTENT_LINE = 4; // `c.inc(add(1, 2));`
 // CIB-103: a third commit for flow 3 (Escape on the finished view, progress sampling, screenshots). Its tarball carries many small extra
 // source files so the real job runs long enough for several distinct "Indexing N of M files" states to be observable.
 const INDEX_SHAS = ["5".repeat(40), "6".repeat(40), "7".repeat(40)];
-const PROGRESS_FILLER_FILES = 1000;
+const PROGRESS_FILLER_FILES = 400;
 const progressFiles = () => ({
   ...PARTIAL_FILES,
   ...Object.fromEntries(
@@ -167,8 +167,17 @@ export async function runGithubPhase(ctx) {
       tarGz(`${IDENTITY.repo}-${sha}`, sha === INDEX_SHAS[2] ? progressFiles() : PARTIAL_FILES),
     ]),
   );
+  // CIB-103: flow 3's tarball is HELD until the progress sampler has recorded a running job card (a card offering Cancel), then released, so
+  // the running state is observable without any machine-tuned sleep. The 30 s failsafe only prevents a hang: without a recorded running
+  // state INDEX-003 fails.
+  let releaseHeldTarball = () => {};
+  const heldTarball = new Promise((resolve) => {
+    releaseHeldTarball = resolve;
+    setTimeout(resolve, 30_000).unref?.();
+  });
   const answerTarball = (params) => {
     const { url, method } = params.request;
+    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? heldTarball : Promise.resolve();
     const body = method === "GET" ? tarballs.get(url) : undefined;
     apiLog.push({
       t: now(),
@@ -178,20 +187,22 @@ export async function runGithubPhase(ctx) {
       status: body === undefined ? 404 : 200,
       tarball: true,
     });
-    cdp
-      .send(
-        "Fetch.fulfillRequest",
-        {
-          requestId: params.requestId,
-          responseCode: body === undefined ? 404 : 200,
-          responseHeaders: [
-            { name: "content-type", value: "application/x-gzip" },
-            { name: "access-control-allow-origin", value: "*" },
-          ],
-          body: (body ?? Buffer.from("not part of the fixture\n", "utf8")).toString("base64"),
-        },
-        swSession,
-        20_000,
+    hold
+      .then(() =>
+        cdp.send(
+          "Fetch.fulfillRequest",
+          {
+            requestId: params.requestId,
+            responseCode: body === undefined ? 404 : 200,
+            responseHeaders: [
+              { name: "content-type", value: "application/x-gzip" },
+              { name: "access-control-allow-origin", value: "*" },
+            ],
+            body: (body ?? Buffer.from("not part of the fixture\n", "utf8")).toString("base64"),
+          },
+          swSession,
+          20_000,
+        ),
       )
       .catch((e) => apiLog.push({ t: now(), url, error: e.message }));
   };
@@ -1118,20 +1129,25 @@ export async function runGithubPhase(ctx) {
         ).catch(() => false);
       // CIB-103: sample the visible "Indexing N of M files" text while a job runs (distinct states, in order of first sight).
       const startProgressSampler = () => {
-        const states = [];
+        const texts = [];
         let live = true;
         let shot = false;
         const loop = (async () => {
           while (live) {
-            const text = (await cardsNow()).map((c) => c.text).join(" | ");
-            const m = /Indexing \d+ of \d+ files/.exec(text);
-            if (m !== null && states.at(-1) !== m[0]) {
-              states.push(m[0]);
+            // job cards only: not the offer ("Index this version") and not the idle view ("Start indexing")
+            const job = (await cardsNow()).filter(
+              (c) => !c.buttons.some((b) => /^(Index this version|Start indexing)$/.test(b.label)),
+            );
+            const text = job.map((c) => c.text).join(" | ");
+            if (text !== "" && texts.at(-1) !== text) {
+              texts.push(text);
               if (!shot) {
                 shot = true;
                 await goldenShot("index-progress");
               }
             }
+            // a running job card offers Cancel: release the held tarball so the job can finish (no sleep, no tuned delay)
+            if (job.some((c) => c.buttons.some((b) => b.label === "Cancel" && b.visible))) releaseHeldTarball();
             await sleep(25);
           }
         })();
@@ -1139,7 +1155,7 @@ export async function runGithubPhase(ctx) {
           async stop() {
             live = false;
             await loop;
-            return states;
+            return texts;
           },
         };
       };
@@ -1217,7 +1233,7 @@ export async function runGithubPhase(ctx) {
               90_000,
             ).catch(() => null)
           : null;
-        if (sampler !== null) flowTrace.push({ step: "progress-samples", t: now(), states: await sampler.stop() });
+        if (sampler !== null) flowTrace.push({ step: "progress-samples", t: now(), texts: await sampler.stop() });
         await trace("job-ended");
         if (golden) await goldenShot("index-finished-partial");
         const done = judgeFinishedIndex(ended ?? []);
