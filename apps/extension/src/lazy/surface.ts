@@ -14,7 +14,7 @@ export const CARD =
   "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
   "button{font:inherit;color:inherit;background:none;border:1px solid;border-radius:4px;padding:2px 8px;cursor:pointer}";
 /** A polite live region that is announced but not drawn (the visible text is the view's own). */
-export const SR = ".sr{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0}";
+export const SR = ".sr{position:fixed;opacity:0;pointer-events:none}";
 
 export const INERT: Handle = { destroy() {} };
 
