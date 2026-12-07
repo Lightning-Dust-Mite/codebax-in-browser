@@ -62,6 +62,13 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 //   { ok: true, status: "unindexed" }                  no complete snapshot for this commit and analyzer, or none holds this
 //                                                        file. Not an error: the caller may ask for indexing (`defShard`) if the user
 //                                                        did.
+//   { ok: true, status: "incomplete", sha, path }       the snapshot of commit `sha` is stored as an explicitly PARTIAL index (ADR-0007
+//                                                        addendum of 2026-12-07): it is never served as a hit, and a miss in it proves
+//                                                        nothing. Not `unindexed` (so no re-offer) and never "no definition". `sha` and
+//                                                        `path` echo the verified identity and the client checks both exactly as for
+//                                                        `indexed`. A client that predates this status refuses the reply (strict parser)
+//                                                        and maps it to `unavailable`. The status `partial` (a hit served from a partial
+//                                                        index) is reserved for ADR-0016 and is never emitted under the default policy.
 //   { ok: false, reason }                              a typed refusal; never a URL, path or free text.
 //     "bad-href"              the request is not `{kind: "shard", href}` or `{kind: "shard", href, observed}` with a supported GitHub blob
 //                             URL and, when present, a 40 lower-case hex `observed`
@@ -111,6 +118,7 @@ export type ShardQueryFailure =
 export type ShardReply =
   | { ok: true; status: "indexed"; sha: string; path: string; size: number; data: string }
   | { ok: true; status: "unindexed" }
+  | { ok: true; status: "incomplete"; sha: string; path: string }
   | { ok: false; reason: ShardQueryFailure };
 
 /** True when the message names the shard query (so the service worker routes it here even when it is malformed). */
@@ -156,6 +164,14 @@ export function parseShardReply(x: unknown): ShardReply | null {
       : null;
   if (o.ok !== true) return null;
   if (o.status === "unindexed") return only("ok", "status") ? { ok: true, status: "unindexed" } : null;
+  if (o.status === "incomplete")
+    return only("ok", "status", "sha", "path") &&
+      typeof o.sha === "string" &&
+      SHA40.test(o.sha) &&
+      typeof o.path === "string" &&
+      isSafeReplyPath(o.path)
+      ? { ok: true, status: "incomplete", sha: o.sha, path: o.path }
+      : null;
   if (
     o.status === "indexed" &&
     only("ok", "status", "sha", "path", "size", "data") &&
