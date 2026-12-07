@@ -8,7 +8,7 @@ This guide describes every feature the Developer Preview has today. Each page sa
 
 ## Live site status
 
-Every feature below was seen working on a test page only. In the current build none of them shows anything on the live github.com site. A fix is in progress.
+On 2026-12-07 an interim preview build was tested once on the live github.com site, in Chrome on a Mac, on `sindresorhus/ky`. Go to Definition, indexing, Cancel, the Back note and the out-of-date note worked there. Accuracy has not been measured. Windows, Linux and phones were not checked. Details: [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
 
 ## How to read the status labels
 
@@ -16,11 +16,12 @@ Every feature carries one of these labels. They mean exactly this:
 
 | Label | Meaning |
 |---|---|
-| **Available, checked on a fixture** | The feature is built in. An automated test drove a real Chrome browser against a fake GitHub page and saw it work. |
-| **Available, NOT_VERIFIED** | The feature is built in and has automated unit tests, but nobody has seen it work in a real browser yet. It may still work. Please tell us. |
-| **Not yet available** | Not built, or built but switched off in this download. |
+| **Seen on the live site** | Seen working in the 2026-12-07 live test described above. |
+| **Checked on a fixture** | An automated test drove a real Chrome browser against a fake GitHub page and saw it work. Not seen on the live site. |
+| **Available, NOT_VERIFIED** | Built in and unit-tested, but nobody has seen it work in a real browser. It may still work. Please tell us. |
+| **Not yet available** | Not built, or switched off in this build. |
 
-In the words of the [status table](../limitations.md): "checked on a fixture" means PASS, "NOT_VERIFIED" means NOT_VERIFIED, and "not yet available" means NOT_AVAILABLE. Nothing here has been checked on the live github.com site, a Mac or a phone.
+("Fixture" means a small made-up page and repository used by automated tests. NOT_VERIFIED means untested in the setting that matters.)
 
 ## The features
 
@@ -28,14 +29,14 @@ In the words of the [status table](../limitations.md): "checked on a fixture" me
 
 | Feature | Page | Status |
 |---|---|---|
-| Ctrl/Cmd-click Go to Definition | [Go to Definition](./go-to-definition.md) | Available, checked on a fixture |
-| Alt-click Find Usages panel and usage rows | [Find Usages](./find-usages.md) | Available, checked on a fixture, including the jump from a row to another file. Same-file jump and Back note: NOT_VERIFIED |
-| "Index this version" and its progress view | [Index this version](./index-this-version.md) | Available, NOT_VERIFIED |
-| Out-of-date chip | [Back and out-of-date notes](./back-and-out-of-date.md) | Available, checked on a fixture |
-| Back chip and Refresh button | [Back and out-of-date notes](./back-and-out-of-date.md) | Available, NOT_VERIFIED |
+| Cmd-click Go to Definition | [Go to Definition](./go-to-definition.md) | Seen on the live site, for definitions found in a partial index. Member accesses are not resolved. |
+| Alt-click Find Usages | [Find Usages](./find-usages.md) | Seen on the live site only as "Usages could not be determined" for a partial index. Usage rows: checked on a fixture only. |
+| "Index this version", progress and Cancel | [Index this version](./index-this-version.md) | Seen on the live site |
+| Back note | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen on the live site (same-file jump) |
+| Out-of-date note and Refresh | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen on the live site (after moving inside the page) |
 | Touch "Navigate" toggle and bottom sheet | [Touch Navigate toggle](./touch-navigate.md) | Available, NOT_VERIFIED |
 | Index storage settings page | [Index storage](./index-storage.md) | Available, NOT_VERIFIED |
-| Does nothing off file pages | [When it stays quiet](./when-it-stays-quiet.md) | Available, checked on a fixture |
+| Does nothing off file pages | [When it stays quiet](./when-it-stays-quiet.md) | Checked on a fixture |
 | Python navigation | [Limitations](../limitations.md) | **Not yet available** |
 | Firefox, Safari, Chrome Web Store | [Limitations](../limitations.md) | **Not yet available** |
 
@@ -45,5 +46,4 @@ In the words of the [status table](../limitations.md): "checked on a fixture" me
   ID such as `1234567890abcdef...`. A file page on GitHub shows a file at one commit.
 - **Index.** A private lookup table the extension builds on your computer, listing where names in the code are defined. It is
   built per commit.
-- **Fixture.** A small, fake, made-up page and repository used by automated tests so results do not depend on the live
-  internet.
+- **Partial index.** The extension had only part of the information it could use. It says so and may miss some definitions.
