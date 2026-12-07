@@ -102,7 +102,12 @@ const LOADED = (): LoadOutcome =>
 
 let factory: IDBFactory;
 
-type WorldOptions = { python?: boolean; gated?: boolean };
+type WorldOptions = {
+  python?: boolean;
+  gated?: boolean;
+  /** Replaces the fake engine's verdict for a request (default: `verdictOf`). */
+  verdict?: (input: AnalyzeInput) => ClientVerdict;
+};
 
 /** One service worker lifetime: ONE set of deps (budget, bound, tips, registry) shared by every handler, as in swHandler. */
 function world(opts: WorldOptions = {}) {
@@ -135,7 +140,7 @@ function world(opts: WorldOptions = {}) {
   const client: AnalyzerClient = {
     async analyze(input) {
       analyzed.push(input);
-      return verdictOf(input);
+      return (opts.verdict ?? verdictOf)(input);
     },
     async cancel() {
       return "not-running";
@@ -542,5 +547,60 @@ describe("a snapshot published under any other identity never answers a Python q
       status: "usages",
       sha: SHA_A,
     });
+  });
+});
+
+// ADR-0007 A5 (open PR #279): a Python partial verdict is NOT cacheable. This pins today's behaviour only, without the partial-store
+// code (CIB-91): `createAnalysis` publishes shards for a complete verdict alone, so a partial or unavailable Python verdict leaves no
+// snapshot and the next lookup is `unindexed`. When the partial store lands, Python must keep this exclusion explicitly.
+describe("a Python verdict that is not complete publishes nothing", () => {
+  const partialPython = (input: AnalyzeInput): ClientVerdict =>
+    input.language === "python"
+      ? {
+          status: "partial",
+          reasons: ["index-partial"],
+          shards: [{ path: PY_FILE, bytes: shardFor(PY_FILE, 3) }],
+          coverage: { indexed: 1, skipped: 1 },
+        }
+      : verdictOf(input);
+
+  async function phaseOf(w: World, jobId: string): Promise<unknown> {
+    return parseStatusReply(await sendIndex(w, { kind: "indexStatus", jobId }, blob(TS_FILE)));
+  }
+
+  it("a partial Python job ends partial with its counts but stores no shard, and shard and usages queries stay unindexed", async () => {
+    const w = world({ verdict: partialPython });
+    const job = await startJob(w, blob(PY_FILE), SHA_A);
+    await vi.waitFor(async () => expect(await phaseOf(w, job)).toMatchObject({ status: "job", phase: "partial" }), {
+      timeout: 5000,
+    });
+    expect(await phaseOf(w, job)).toMatchObject({ indexed: 1, skipped: 1 });
+    expect(w.analyzed).toHaveLength(1);
+    expect(await entries()).toEqual([]);
+    expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
+    expect(await askUsages(w, blob(PY_FILE), SHA_A, PY_FILE)).toEqual(UNINDEXED);
+    expect(w.deps.jobs.busy()).toBe(false);
+  });
+
+  it("an unavailable Python verdict fails the job and stores nothing", async () => {
+    const w = world({
+      verdict: (i) => (i.language === "python" ? { status: "unavailable", reason: "analyzer-error" } : verdictOf(i)),
+    });
+    const job = await startJob(w, blob(PY_FILE), SHA_A);
+    await vi.waitFor(async () => expect(await phaseOf(w, job)).toMatchObject({ status: "job", phase: "failed" }), {
+      timeout: 5000,
+    });
+    expect(await entries()).toEqual([]);
+    expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
+  });
+
+  it("in a mixed repository a complete TypeScript snapshot is kept while the partial Python one is not", async () => {
+    const w = world({ verdict: partialPython });
+    await indexAndWait(w, blob(TS_FILE), SHA_A);
+    const job = await startJob(w, blob(PY_FILE), SHA_A);
+    await vi.waitFor(async () => expect(await phaseOf(w, job)).toMatchObject({ phase: "partial" }), { timeout: 5000 });
+    expect((await entries()).map((e) => e.key.analyzer.id)).toEqual(["codebax-ts"]);
+    expect(await indexedBytes(w, blob(TS_FILE), SHA_A)).toEqual(expectedBytes(TS_FILE, "typescript"));
+    expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
   });
 });
