@@ -1057,23 +1057,30 @@ export async function runGithubPhase(ctx) {
             20_000,
           );
       };
+      const flowTrace = (evidence.informational.indexFlowTrace = []);
+      const trace = async (step) => {
+        const cards = await cardsNow();
+        flowTrace.push({
+          step,
+          t: now(),
+          href: await evalPage("location.href").catch(() => null),
+          cards: cards.map((c) => ({ text: c.text, shown: c.buttons.filter((b) => b.visible).map((b) => b.label) })),
+        });
+        return cards;
+      };
+      // Poll for a card button instead of a fixed pause: the worker may have been restarted after the budget wait.
+      const waitButton = (label, ms = 20_000) =>
+        waitFor(
+          `the "${label}" button`,
+          async () => (await cardsNow()).some((c) => c.buttons.some((b) => b.label === label && b.visible)),
+          ms,
+        ).catch(() => false);
       const indexFlow = async (n, dismissIdleWith, dismissFinishedWith) => {
         const id = `index-flow-${n}`;
         const ipage = indexPages[n - 1];
         // The worker's call budget (callBudget.ts: 12 calls per tab and 24 per worker in a 60 s window; a lookup of an unseen commit costs 4)
         // is already spent by the steps above: wait the window out so this flow measures the index UI, not the budget's refusal.
-        // The wait is spent pinging the worker: left idle for 30 s it would stop and its restart replays old console entries into this phase.
-        for (let waited = 0; waited < BUDGET_WINDOW_MS; waited += 10_000) {
-          await sleep(10_000);
-          await cdp
-            .send(
-              "Runtime.evaluate",
-              { expression: "chrome.runtime.getPlatformInfo().then(() => 1)", awaitPromise: true, returnByValue: true },
-              swSession,
-              20_000,
-            )
-            .catch(() => {});
-        }
+        await sleep(BUDGET_WINDOW_MS);
         await cdp.send("Page.navigate", { url: ipage.url }, pageSession);
         const ready = await waitFor(
           `the index-flow fixture document ${n}`,
@@ -1095,8 +1102,10 @@ export async function runGithubPhase(ctx) {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
         const rect = await evalPage(
-          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
-        );
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}')?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; })()`,
+        ).catch(() => null);
+        if (rect === null)
+          return assertion(`${id}-next-click-works-after-indexing`, false, { reason: "the code line is missing" });
         const centre = centreOf(rect);
         await mouse("mouseMoved", centre.x, centre.y, 1);
         await sleep(3000); // the chunk loads and asks for the shard of THIS commit
@@ -1108,21 +1117,22 @@ export async function runGithubPhase(ctx) {
         };
         // 1. unindexed: the offer, then the idle indexing view with Dismiss (and Escape) that removes it.
         const clicked = await gesture();
-        await sleep(2500);
+        await waitButton("Index this version");
+        await trace("after-first-gesture");
         const offered = await pressCardButton("Index this version");
-        await sleep(800);
-        const idle = judgeIndexOffer(await cardsNow());
+        await waitButton("Start indexing", 5_000);
+        const idle = judgeIndexOffer(await trace("idle-view"));
         assertion(`${id}-idle-view-offers-start-and-dismiss`, clicked && offered && idle.ok, { reasons: idle.reasons });
         if (dismissIdleWith === "button") await pressCardButton("Dismiss");
         else await pressEscape();
         await sleep(600);
-        const gone = judgeNoCards(await cardsNow());
+        const gone = judgeNoCards(await trace("after-idle-dismiss"));
         assertion(`${id}-idle-view-is-dismissed-by-${dismissIdleWith}`, gone.ok, { reasons: gone.reasons });
         // 2. offer again (the answer is still "not indexed"), start the job and wait until it ends.
         await gesture();
-        await sleep(2500);
+        await waitButton("Index this version");
         const offeredAgain = await pressCardButton("Index this version");
-        await sleep(800);
+        await waitButton("Start indexing", 5_000);
         const again = offeredAgain && (await pressCardButton("Start indexing"));
         const ended = again
           ? await waitFor(
@@ -1136,6 +1146,7 @@ export async function runGithubPhase(ctx) {
               90_000,
             ).catch(() => null)
           : null;
+        await trace("job-ended");
         const done = judgeFinishedIndex(ended ?? []);
         assertion(`${id}-finished-view-offers-dismiss-only`, again && ended !== null && done.ok, {
           reasons: done.reasons,
@@ -1151,8 +1162,12 @@ export async function runGithubPhase(ctx) {
         const apiBefore = apiLog.length;
         const handledBefore = handled.length;
         const clicked2 = await gesture();
-        await sleep(3500);
-        const result = judgeNextClickResult(await cardsNow(), {
+        await waitFor(
+          "a result card",
+          async () => (await cardsNow()).some((c) => !/definitions are shown only where verified/.test(c.text)),
+          15_000,
+        ).catch(() => {});
+        const result = judgeNextClickResult(await trace("next-click"), {
           on: TIER_A_ON,
           path: TIER_A_CLICK.targetFile,
           line: TIER_A_CLICK.targetLine,
@@ -1302,7 +1317,11 @@ export async function runGithubPhase(ctx) {
     );
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
-    const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE);
+    // The 60 s waits of the index flows let the worker idle-stop; its restart makes DevTools replay the worker's console and audit entries from
+    // the controls of earlier phases. A signal identical to one already recorded (and judged) in another phase is that replay, not a new signal.
+    const signalKey = (v) => JSON.stringify([v.channel, v.targetType, v.detail]);
+    const judgedBefore = new Set(violations.filter((v) => v.phase !== GITHUB_PHASE).map(signalKey));
+    const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE && !judgedBefore.has(signalKey(v)));
     const phaseFailures = failures.filter((f) => f.phase === GITHUB_PHASE);
     evidence.informational.cspSignals = phaseViolations.map((v) => ({
       channel: v.channel,
