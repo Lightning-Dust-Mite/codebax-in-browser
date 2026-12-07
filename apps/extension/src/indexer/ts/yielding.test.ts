@@ -293,7 +293,7 @@ describe("offscreen handler with the yielding analyzer", () => {
     const files: Record<string, string> = {
       "tsconfig.json": '{"compilerOptions":{"lib":["es5"],"types":[]},"include":["src"]}',
     };
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 150; i++) {
       const body: string[] = [];
       for (let j = 0; j < 80; j++)
         body.push(`export function f${j}(a: number, b: number): number {\n  return a + b + ${j};\n}`);
@@ -313,7 +313,7 @@ describe("offscreen handler with the yielding analyzer", () => {
       if (performance.now() - t0 > 20000) throw new Error("job never started");
       await new Promise((r) => setTimeout(r, 2));
     }
-    await new Promise((r) => setTimeout(r, 80)); // somewhere inside the build
+    // No fixed sleep: cancel as soon as the build is running (at least three messages sent). A sleep raced the build on a fast runner.
     expect(typesOf(port)).not.toContain("result");
     const sentAt = performance.now();
     port.deliver(cancelMsg, FROM_SW);
