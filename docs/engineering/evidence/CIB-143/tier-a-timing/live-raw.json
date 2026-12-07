@@ -1,0 +1,120 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-07T09:20:49.206Z",
+ "phases": {
+  "live": {
+   "href": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+   "startReply": "{\"ok\":true,\"status\":\"started\",\"jobId\":\"078d2212-0b51-4d23-90f9-aafd7762642a\",\"sha\":\"3541888878c4d303a8bc2ad61815f4e048f55a5d\",\"path\":\"source/errors/HTTPError.ts\"}",
+   "startReplyMs": 37.6000000089407,
+   "phases": [
+    {
+     "phase": "downloading",
+     "atMs": 40
+    },
+    {
+     "phase": "extracting",
+     "atMs": 785
+    },
+    {
+     "phase": "indexing",
+     "atMs": 900
+    },
+    {
+     "phase": "partial",
+     "atMs": 3635
+    }
+   ],
+   "final": {
+    "phase": "partial",
+    "atMs": 3634.5,
+    "raw": "{\"ok\":true,\"status\":\"job\",\"jobId\":\"078d2212-0b51-4d23-90f9-aafd7762642a\",\"phase\":\"partial\",\"unit\":\"none\",\"indexed\":98,\"skipped\":0}"
+   }
+  },
+  "liveMemory": {
+   "before": {
+    "page": {
+     "jsHeapUsedBytes": 15495488,
+     "jsHeapTotalBytes": 16777216
+    },
+    "sw": {
+     "jsHeapUsedBytes": 1101172,
+     "jsHeapTotalBytes": 1540096
+    },
+    "offscreen": null
+   },
+   "afterIdle6s": {
+    "page": {
+     "jsHeapUsedBytes": 15498920,
+     "jsHeapTotalBytes": 16777216
+    },
+    "sw": {
+     "jsHeapUsedBytes": 1385124,
+     "jsHeapTotalBytes": 2064384
+    },
+    "offscreen": null
+   },
+   "note": "Runtime.getHeapUsage after HeapProfiler.collectGarbage; page = the github.com tab (page world + the extension's content-script world)"
+  },
+  "liveCoverage": {
+   "entry": {
+    "completeness": "partial",
+    "serving": 1,
+    "shardCount": 98,
+    "bytes": 1379075
+   },
+   "entries": 1,
+   "files": 98,
+   "occurrences": 54921,
+   "served": 3362,
+   "abstained": 51559,
+   "external": 0
+  },
+  "liveLookup": {
+   "note": "real api.github.com for the commit resolution; informational, n=3",
+   "runs": [
+    {
+     "ms": 27.700000002980232,
+     "ok": true,
+     "status": "partial",
+     "bytes": 1952
+    },
+    {
+     "ms": 4.700000002980232,
+     "ok": true,
+     "status": "partial",
+     "bytes": 1952
+    },
+    {
+     "ms": 3.7999999970197678,
+     "ok": true,
+     "status": "partial",
+     "bytes": 1952
+    }
+   ]
+  }
+ },
+ "build": {
+  "extensionTreeSha256": "ed0e316c7c841a8c3b4f6956dd8d1801b5b08c667dc805f8baa6618460abd5fd",
+  "fileCount": 10,
+  "background": "df82d188f59897fb5cae2630baf7e471f7663f80e91cae49cf0f71861b8ebda9",
+  "lazy": "c3dcfb7e5534fbaed60cb363b6e881bd30b2f88a54f8424e862e01c8c3cbfc5a"
+ },
+ "requested": [
+  "live"
+ ],
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "kimepiofnacnpklfgpheioifgfgkpmjf",
+  "debugPort": 9372,
+  "offline": false,
+  "live": true
+ },
+ "finishedAt": "2026-12-07T09:21:08.785Z"
+}
