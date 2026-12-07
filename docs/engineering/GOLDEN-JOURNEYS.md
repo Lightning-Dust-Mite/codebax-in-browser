@@ -131,11 +131,13 @@ A change to `scenarios.mjs` literals, to a judge, to a gap, or to the exit rules
 Adding a scenario, or closing a gap with a stricter check, needs only review. Fixing a harness defect that produced a false FAIL is a
 change to the harness, with a regression test that fails first.
 
-## CI wiring (CIB-103): NOT WIRED, `.github/workflows/**` is protected
+## CI wiring (CIB-103): pushed, hosted green on PRs touching those paths, not a required check
 
-**Status: no mandatory Golden gate exists.** The workflow change below was prepared as one atomic commit touching only
-`.github/workflows/chrome-e2e.yml` and attempted (see "Protected-path attempt"). Until it is merged and a hosted `chrome-e2e` run shows the
-two steps green, G1 is a local command only and must not be described as a required check.
+**Status: pushed and run on hosted CI, NOT a verified required check.** The workflow change below is one atomic commit touching only
+`.github/workflows/chrome-e2e.yml` (`.github/workflows/**` is protected; see "Protected-path attempt"). On PR #297 the hosted `chrome-e2e`
+job runs both steps whenever a PR touches `tools/chrome-e2e/**`, `apps/extension/**` or the other listed paths, and both were green on the
+latest head. There is no branch protection making `chrome-e2e` required, so a merge is not blocked by it: do not describe the Golden G1
+step as a mandatory gate until that check is made required by the owner.
 
 Why this file: `chrome-e2e.yml` already runs the harness on every PR touching `tools/chrome-e2e/**` or `apps/extension/**`, so G1 adds no
 browser time: it judges that run's output (`--reuse "$OUT_DIR"`; `evidenceSource: replayed` is correct here because the judged output is
@@ -174,10 +176,9 @@ on a manual or scheduled workflow with `workflow_dispatch`.
 Command: `git push origin mvp1/CIB-103/test/golden_gaps` with the single workflow commit `28da300` ("Run Golden G1 judge and unit tests in
 the chrome-e2e job", only `.github/workflows/chrome-e2e.yml`, 6 added lines, the diff above) as the last commit of the branch, committed
 and pushed without `--no-verify` or any rerouting. Outcome: the host and classifier did NOT deny it; the push succeeded
-(`76d841f..28da300`). That is the only thing this proves. It is NOT evidence that the gate works: the new steps had not run on hosted CI
-when this was written, a protected-path review (CODEOWNERS) still applies before merge, and the hosted job may stay red for the existing
-lazy-chunk size gate (known on #290) before reaching the golden step. Status stays "not wired" until a hosted `chrome-e2e` run on this
-PR shows both steps green.
+(`76d841f..28da300`). A protected-path review (CODEOWNERS) still applies before merge. Afterwards the hosted `chrome-e2e` job on #297
+ran both new steps green on the head that followed (the first hosted run failed INDEX-003 honestly, see the change-control record), but
+`chrome-e2e` is not a required check (no branch protection), so G1 is not a verified mandatory gate.
 
 ## Measured results and cost
 
@@ -209,12 +210,17 @@ CIB-103 (stacked on CIB-102 head 12cc146; same machine, local equivalent, not ho
 | `--negative-control wrong-commit --reuse` (replay) | DETECTED: FAIL on GJ-TS-OPEN-001 only | under 1 s |
 | `pnpm test:e2e:golden:unit` | PASS (38 tests) | under 1 s |
 
-Held-tarball run (CIB-103 follow-up, after the first hosted run failed INDEX-003 with one observed state): `pnpm test:e2e:golden:typescript` PASS,
-12 PASS / 0 FAIL / 0 NOT_RUN, 678 s, flow 3 with 400 filler files; sampled states "Starting indexing", "Indexing", "Indexing 402 of 402
-files (100%)", then "Partial index: definitions are shown only where verified.".
+Held-tarball run (CIB-103 follow-up). An earlier version of the hold was inert: its 30 s failsafe timer started at phase setup, about
+260 s before flow 3, so it had already released; the hosted pass of that version was luck, and its "held-tarball run" figures are
+withdrawn. Corrected: the failsafe starts when flow 3's tarball request arrives. `pnpm test:e2e:golden:typescript` PASS, 12 PASS / 0 FAIL /
+0 NOT_RUN, 676 s, flow 3 with 400 filler files. Report timestamps (harness ms): tarball request arrived 268839, the running card (visible
+Cancel) was first recorded 269021, the response was released at 269021 by `running-card` (not the failsafe), i.e. the response was
+delayed 182 ms until after the running card was recorded. Sampled states: "Indexing", "Indexing 0 of 402 files (0%)", then
+"Partial index: definitions are shown only where verified.". The product showed no intermediate count on the held job (only "0 of 402";
+an earlier run showed only "402 of 402"), so INDEX-003 on G1 stays running state then finished state.
 
 Observed in the earlier passing run: the Open tab URL was `https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1`;
-progress states "Indexing 0 of 1002 files" then "Indexing 1002 of 1002 files" (superseded by the held-tarball run below); five screenshots were written. The three earlier non-passing
+progress states "Indexing 0 of 1002 files" then "Indexing 1002 of 1002 files" (superseded by the held-tarball run above); five screenshots were written. The three earlier non-passing
 runs are kept above because they changed the design (filler size, flow 3 only in the child, deadline), not to hide them.
 
 Live cost: 12 of the 60 unauthenticated GitHub core API calls per hour for three flows (4 per flow) and three tarball downloads of about
@@ -229,13 +235,13 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 
 ## Known gaps (after CIB-103)
 
-- G1 INDEX-003 proves that a RUNNING job card ("Starting indexing", "Indexing", "Indexing N of M files" when shown) and then the finished
-  view ("Partial index: ...") were observed in that order, and that any N of M text is sane (N <= M, never decreasing). It does NOT
-  prove smooth progression: the fixture job shows start, running and finished states, not a stream of counts (the first hosted run saw a
-  single state because the job ended between two samples). To make the running state observable without a machine-tuned sleep, ghPhase
-  holds flow 3's tarball response until the sampler has recorded a running card (one offering Cancel), then releases it (30 s failsafe
-  against a hang; without a recorded running state the scenario FAILS). G1 requires at least 2 distinct states, G2 keeps its stricter rule
-  (at least one "Indexing N of M files" text).
+- G1 INDEX-003 proves that a RUNNING job card (one offering a visible Cancel button; text "Indexing", "Indexing N of M files" when shown)
+  and then the finished view ("Partial index: ...") were observed in that order, that the held tarball was released by that running card
+  and not by the failsafe, and that any N of M text is sane (N <= M, never decreasing). It does NOT prove smooth progression or
+  intermediate counts: on the held fixture job the product showed "Indexing", "Indexing 0 of 402 files (0%)" and then the finished view.
+  ghPhase holds flow 3's tarball response from the moment the request arrives until the sampler has recorded a running card (30 s failsafe
+  started at the request; without a recorded running card the scenario FAILS). G1 requires at least 2 distinct states; G2 keeps its
+  stricter rule (at least one "Indexing N of M files" text).
 - G1 needs the whole harness (about 11 minutes); a faster G1-only lane would need the harness split into phases. G1 flow 3 runs only in
   the Tier A switch-ON child run (the one the golden judge reads); the harness deadline was raised from 12 to 14 minutes.
 - The G1 `reask-off` control was not re-run in a real browser for CIB-103 (one more 11 minute run); its expected failing ids are the ones
@@ -247,6 +253,23 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 - CI wiring is pushed but unverified on hosted CI (protected workflow); see above.
 - Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED. G2 live
   work was not run for CIB-103 (0 of the 60 unauthenticated API calls per hour spent).
+
+## Change-control record: GJ-TS-INDEX-003 on G1 (CIB-103)
+
+Rule 2 of "Change control for golden tests", for a narrowing of one scenario. This scenario and its G1 judge were introduced in the same
+unreleased PR stack (#291 then #297); no released golden expectation changes.
+
+- Old G1 expectation (written in CIB-102 as a declared gap, then first judged in this PR): at least 2 distinct "Indexing N of M files" texts.
+- What the new G1 rule no longer catches: a regression in how the count text is rendered while the job runs (the product showing no
+  "N of M" at all, or a wrong N or M format), because G1 now accepts "Indexing" alone as the running state. The first hosted run showed
+  the observation is not deterministic (one state), and with the job held the product surfaces only start and end counts.
+- Replacement: (1) G2 keeps the stricter rule live (at least one "Indexing N of M files" text, `requireCounts`), run on demand; (2) the
+  count text and its format are unit-tested in the extension: `apps/extension/src/lazy/indexProgressView.test.ts` ("Indexing 120 of 800 files",
+  with percentage, and the live region "Indexing 1 of 9 files"); (3) G1 still checks N <= M and non-decreasing counts on whatever it sees.
+  DEFERRED: a G1 check of intermediate counts on a held job. Owner: the golden-journey owner (CIB-101 epic). Trigger: the product
+  surfaces intermediate counts on the fixture job (or the fixture gains a stepped release); the check is then restored as a stricter G1 rule.
+- Founder authorization: not needed. This is a narrowing of a scenario introduced in the same unreleased stack; it changes no product
+  guarantee and no shipped expectation. Independent review is required (item 3) and is the review of #297.
 
 ## Known limits of the checks (review notes)
 - `--reuse DIR` replays recorded evidence (`evidenceSource: replayed`). Replay is only for judging the same job's fresh output and must never substitute for a fresh run.
