@@ -212,7 +212,7 @@ export const INDEX_FIXTURES: IndexFixture[] = [
   {
     id: "partial",
     label: "Partial",
-    text: "Partial index: some files were skipped",
+    text: "Partial index: not everything could be analysed",
     state: { status: "completed", partial: true, done: 1264, total: 1280, percent: pct(1264, 1280), fixture: true },
   },
   { id: "failed", label: "Failed", text: "Indexing failed.", state: { status: "failed", fixture: true } },

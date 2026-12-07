@@ -107,7 +107,7 @@ function describe(s: Raw): { text: string; key: string; status: string } {
   if (status === "running") return { ...running(s), status };
   if (status === "completed")
     return {
-      text: s.partial === true ? "Partial index: some files were skipped" : "Indexing complete",
+      text: s.partial === true ? "Partial index: not everything could be analysed" : "Indexing complete",
       key: status,
       status,
     };
