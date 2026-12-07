@@ -15,7 +15,7 @@ import {
   wrap,
 } from "../../analyzer/protocol";
 import { type PyAnalyzer, toWirePyVerdict } from "../py/wirePyVerdict";
-import { type AnalyzeRequest, type AnalyzeVerdict, analyze as analyzeSnapshot } from "./analyzerHost";
+import { type AnalyzeRequest, type AnalyzeVerdict, analyzeYielding } from "./analyzerHost";
 import type { LibFiles, SnapshotBytes } from "./host";
 
 export type HandlerOptions = {
@@ -27,7 +27,11 @@ export type HandlerOptions = {
   getLibFiles: () => LibFiles | null;
   /** Resolve a `ref` file payload to bytes; null when the reference is unknown. */
   resolveRef: (ref: string) => SnapshotBytes | null;
-  analyze?: (request: AnalyzeRequest) => AnalyzeVerdict;
+  /**
+   * The TypeScript analyzer. A synchronous one (tests) is finished inside the message turn; a promise-returning one is awaited.
+   * Default: `analyzeYielding`, which hands the event loop back every few milliseconds so a `cancel` is handled mid-build.
+   */
+  analyze?: (request: AnalyzeRequest) => AnalyzeVerdict | Promise<AnalyzeVerdict>;
   /** Python analyzer (CIB-29), injected so this module never creates a worker. Without it a `python` request is `unsupported-language`. */
   python?: Pick<PyAnalyzer, "analyze" | "cancel">;
   /** Run the job off the message turn so a cancel that is already queued is seen first. Default: macrotask. */
@@ -59,7 +63,7 @@ export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }
 }
 
 export function startOffscreenHandler(opts: HandlerOptions): () => void {
-  const run = opts.analyze ?? analyzeSnapshot;
+  const run = opts.analyze ?? analyzeYielding;
   const now = opts.now ?? Date.now;
   const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
   const active = new Map<string, JobState>();
@@ -113,6 +117,17 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
       lastSent = t;
       send({ type: "progress", id: req.id, phase: "indexing", done, total });
     };
+    const settle = (verdict: AnalyzeVerdict): void => {
+      if (verdict.status === "cancelled" || state.cancelled) {
+        finish({ type: "cancel-ack", id: req.id });
+        return;
+      }
+      try {
+        finish({ type: "result", id: req.id, verdict: toWireVerdict(verdict) });
+      } catch {
+        finish({ type: "error", id: req.id, code: "internal" });
+      }
+    };
     try {
       const verdict = run({
         onProgress,
@@ -122,11 +137,9 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         libFiles,
         cancel: { isCancellationRequested: () => state.cancelled },
       });
-      if (verdict.status === "cancelled" || state.cancelled) {
-        finish({ type: "cancel-ack", id: req.id });
-        return;
-      }
-      finish({ type: "result", id: req.id, verdict: toWireVerdict(verdict) });
+      if (verdict instanceof Promise)
+        verdict.then(settle, () => finish({ type: "error", id: req.id, code: "internal" }));
+      else settle(verdict);
     } catch {
       finish({ type: "error", id: req.id, code: "internal" });
     }
