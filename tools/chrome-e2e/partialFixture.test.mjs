@@ -12,7 +12,8 @@ const good = {
   rawPartialManifests: [
     {
       state: "partial",
-      keys: ["bytes", "completeness", "createdAt", "id", "key", "lastUsed", "repoId", "shardCount", "state"],
+      keys: ["bytes", "completeness", "createdAt", "id", "key", "lastUsed", "repoId", "serving", "shardCount", "state"],
+      serving: 1,
       carriesReasonText: false,
     },
   ],
@@ -42,6 +43,11 @@ test("judgePartialStore accepts the expected state and names every violated expe
     false,
   );
   assert.equal(judgePartialStore({ ...good, rawPartialManifests: [{ ...raw, carriesReasonText: true }] }).ok, false);
+  // The serving tag is the only extra field, and only as the number 1 (positive control: the Tier A fixture must be stored tagged).
+  for (const serving of [undefined, 0, 2, "1", true, null])
+    assert.equal(judgePartialStore({ ...good, rawPartialManifests: [{ ...raw, serving }] }).ok, false);
+  const untagged = { ...raw, serving: undefined, keys: raw.keys.filter((k) => k !== "serving") };
+  assert.equal(judgePartialStore({ ...good, rawPartialManifests: [untagged] }).ok, false);
   assert.equal(judgePartialStore({ ...good, rawPartialManifests: [] }).ok, false);
 });
 

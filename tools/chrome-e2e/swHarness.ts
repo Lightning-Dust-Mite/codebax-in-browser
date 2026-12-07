@@ -163,6 +163,7 @@ const harness = {
         .map((m) => ({
           state: m["state"],
           keys: Object.keys(m).sort(),
+          serving: m["serving"],
           carriesReasonText: JSON.stringify(m).includes("missing-base"),
         }));
       const def = await store.getShard(key, "src/main.ts");

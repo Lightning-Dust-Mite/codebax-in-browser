@@ -1,7 +1,10 @@
 // Pure judges for the partial-index variant of the hosted run (CIB-91, ADR-0007 addendum A1 to A8, ADR-0016 default policy). Kept out of
 // run.mjs and ghPhase.mjs so they are unit-tested (harness.test.mjs) without a browser.
 
-/** The only fields a stored manifest has (ADR-0007 A1: the flag only, never a reason string). */
+/**
+ * The only fields a stored manifest has (ADR-0007 A1: the flag only, never a reason string). A Tier A build also stores the serving tag
+ * `serving: 1` (ADR-0016 section 6.1): a number, never text.
+ */
 const RAW_MANIFEST_KEYS = [
   "bytes",
   "completeness",
@@ -10,6 +13,7 @@ const RAW_MANIFEST_KEYS = [
   "key",
   "lastUsed",
   "repoId",
+  "serving",
   "shardCount",
   "state",
 ];
@@ -44,6 +48,10 @@ export function judgePartialStore(r) {
     if (JSON.stringify(m.keys) !== JSON.stringify(RAW_MANIFEST_KEYS))
       reasons.push(
         `the raw manifest keys are ${JSON.stringify(m.keys)}, expected ${JSON.stringify(RAW_MANIFEST_KEYS)}: only the flag may be stored`,
+      );
+    if (m.serving !== 1)
+      reasons.push(
+        `the serving tag is ${JSON.stringify(m.serving)}, expected 1: the Tier A fixture must be stored tagged`,
       );
     if (m.carriesReasonText === true)
       reasons.push("a stored manifest carries reason text (only the flag may be stored)");
