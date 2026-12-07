@@ -10,6 +10,10 @@ import { flowsFromReport } from "./g1.mjs";
 import { EXIT, evaluate, overall } from "./report.mjs";
 import { EXPECT } from "./scenarios.mjs";
 
+const OPEN_URL =
+  "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1";
+
+// fixtures/g1-observed-report.json is a real observation (CIB-103 run: three index flows, progress samples, the Open tab URL).
 const load = () =>
   JSON.parse(fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"));
 const byId = (results, id) => results.find((r) => r.id === id);
@@ -17,7 +21,7 @@ const byId = (results, id) => results.find((r) => r.id === id);
 test("the real observed harness run passes every judged G1 scenario", () => {
   const results = evaluate("g1", flowsFromReport(load()));
   for (const r of results.filter((x) => x.mandatory)) assert.equal(r.status, "PASS", `${r.id}: ${r.reasons}`);
-  assert.equal(results.filter((r) => r.mandatory).length, 8);
+  assert.equal(results.filter((r) => r.mandatory).length, 11);
   assert.equal(overall(results).exitCode, EXIT.PASS);
 });
 
@@ -77,4 +81,86 @@ test("patchFile requires exactly one occurrence and the re-ask pattern matches t
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("flow 3 and Open are judged: progress states, Escape on the finished view, the Open tab URL", () => {
+  const results = evaluate("g1", flowsFromReport(load()));
+  for (const id of ["GJ-TS-INDEX-003", "GJ-TS-NEXT-003", "GJ-TS-OPEN-001"]) {
+    assert.equal(byId(results, id).status, "PASS", id);
+    assert.equal(byId(results, id).mandatory, true, id);
+  }
+  assert.equal(EXPECT.g1.openUrl, OPEN_URL);
+});
+
+test("progress (G1): a running state then a finished state passes; finished only, running only, a repeat and bad counts FAIL", () => {
+  const run = "Indexing | Indexing";
+  const fin = "Partial index: definitions are shown only where verified.";
+  const withTexts = (texts) => {
+    const r = load();
+    r.github.informational.indexFlowTrace.find((e) => e.step === "progress-samples").texts = texts;
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-INDEX-003");
+  };
+  assert.equal(withTexts([run, fin]).status, "PASS");
+  assert.equal(withTexts([run, "Indexing 9 of 10 files", fin]).status, "PASS");
+  assert.equal(withTexts([fin]).status, "FAIL");
+  assert.equal(withTexts([run]).status, "FAIL");
+  assert.equal(withTexts([fin, run]).status, "FAIL");
+  assert.equal(withTexts([run, run, run]).status, "FAIL");
+  assert.equal(withTexts([run, "Indexing 5 of 10 files", "Indexing 4 of 10 files", fin]).status, "FAIL");
+  assert.equal(withTexts([run, "Indexing 11 of 10 files", fin]).status, "FAIL");
+  assert.equal(withTexts([]).status, "FAIL");
+});
+
+test("Escape on the finished view: a card still shown afterwards FAILS NEXT-003 and fixes nothing else", () => {
+  const r = load();
+  const entry = r.github.informational.indexFlowTrace.filter((e) => e.step === "after-finished-dismiss").at(-1);
+  entry.cards = [{ text: "Partial index: definitions are shown only where verified.", shown: ["Dismiss"] }];
+  const results = evaluate("g1", flowsFromReport(r));
+  assert.equal(byId(results, "GJ-TS-NEXT-003").status, "FAIL");
+  assert.equal(byId(results, "GJ-TS-OPEN-001").status, "PASS");
+});
+
+test("Open: the wrong commit, a missing fragment, no press and no trace each FAIL or are NOT_RUN, never PASS", () => {
+  const url = (u) => {
+    const r = load();
+    r.github.informational.openTrace = { url: u, pressed: u !== null };
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-OPEN-001");
+  };
+  assert.equal(url(OPEN_URL.replace("fedcba09", "fedcba0a")).status, "FAIL");
+  assert.equal(url(OPEN_URL.replace("#L1", "")).status, "FAIL");
+  assert.equal(url(OPEN_URL.replace("#L1", "#L2")).status, "FAIL");
+  assert.equal(url(null).status, "FAIL");
+  const r = load();
+  r.github.informational.openTrace = undefined;
+  assert.equal(byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-OPEN-001").status, "NOT_RUN");
+});
+
+test("negative controls on the G1 observation fail exactly their own scenarios", () => {
+  const failed = (results) => results.filter((r) => r.status === "FAIL").map((r) => r.id);
+  const flows = flowsFromReport(load());
+  assert.deepEqual(failed(evaluate("g1", flows, { expect: tamperedExpect("tamper-line", "g1") })), [
+    "GJ-TS-RESULT-001",
+  ]);
+  assert.deepEqual(failed(evaluate("g1", flows, { expect: tamperedExpect("wrong-commit", "g1") })), ["GJ-TS-OPEN-001"]);
+});
+
+test("INDEX-003 needs a running card with a visible Cancel, and a tarball hold not released by the failsafe", () => {
+  const judge = (edit) => {
+    const r = load();
+    edit(r.github.informational);
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-INDEX-003");
+  };
+  assert.equal(judge(() => {}).status, "PASS");
+  const sample = (i) => i.indexFlowTrace.find((e) => e.step === "progress-samples");
+  assert.equal(judge((i) => (sample(i).cancelSeen = false)).status, "FAIL");
+  assert.equal(judge((i) => delete sample(i).cancelSeen).status, "FAIL");
+  assert.equal(judge((i) => (i.tarballHold.releasedBy = "failsafe-30s")).status, "FAIL");
+  assert.equal(judge((i) => (i.tarballHold.releasedBy = "running-card-already-recorded")).status, "PASS");
+});
+
+test("the recorded hold: the tarball response was released only after the running card was recorded", () => {
+  const hold = load().github.informational.tarballHold;
+  assert.equal(hold.releasedBy, "running-card");
+  assert.ok(hold.runningCardAt >= hold.requestedAt, "the running card was recorded after the request arrived");
+  assert.ok(hold.releasedAt >= hold.runningCardAt, "released no earlier than the running card");
 });

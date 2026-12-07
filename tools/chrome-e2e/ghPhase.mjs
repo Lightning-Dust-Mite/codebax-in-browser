@@ -66,7 +66,19 @@ const FIXTURE_FILE = "src/main.ts";
 const TIER_A_ON = process.env.CBX_TIER_A_CHILD === "1";
 const INTENT_LINE = 4; // `c.inc(add(1, 2));`
 // CIB-99: two more commits of the fixture repository for the index flow (a real job per commit: the worker downloads the harness's tarball).
-const INDEX_SHAS = ["5".repeat(40), "6".repeat(40)];
+// CIB-103: a third commit for flow 3 (Escape on the finished view, progress sampling, screenshots). Its tarball carries many small extra
+// source files so the real job runs long enough for several distinct "Indexing N of M files" states to be observable.
+const INDEX_SHAS = ["5".repeat(40), "6".repeat(40), "7".repeat(40)];
+const PROGRESS_FILLER_FILES = 400;
+const progressFiles = () => ({
+  ...PARTIAL_FILES,
+  ...Object.fromEntries(
+    Array.from({ length: PROGRESS_FILLER_FILES }, (_, i) => [
+      `src/gen/f${i}.ts`,
+      `export const v${i} = ${i};\nexport function g${i}(x: number): number {\n  return x + v${i};\n}\n`,
+    ]),
+  ),
+});
 const BUDGET_WINDOW_MS = 61_000;
 
 /**
@@ -152,11 +164,35 @@ export async function runGithubPhase(ctx) {
   const tarballs = new Map(
     INDEX_SHAS.map((sha) => [
       `https://codeload.github.com/${IDENTITY.owner}/${IDENTITY.repo}/tar.gz/${sha}`,
-      tarGz(`${IDENTITY.repo}-${sha}`, PARTIAL_FILES),
+      tarGz(`${IDENTITY.repo}-${sha}`, sha === INDEX_SHAS[2] ? progressFiles() : PARTIAL_FILES),
     ]),
   );
+  // CIB-103: flow 3's tarball response is HELD from the moment the request arrives until the progress sampler has recorded a running job card
+  // (a visible Cancel button), then released, so the running state is observable without any machine-tuned sleep. The 30 s failsafe starts
+  // when the request arrives (not at phase setup) and only prevents a hang: without a recorded running card INDEX-003 fails.
+  // `tarballHold` is the evidence: when the request arrived, when the running card was first recorded, when and why the response was released.
+  const tarballHold = { requestedAt: null, runningCardAt: null, releasedAt: null, releasedBy: null };
+  let releaseHeld = null;
+  const markRunningCard = () => {
+    tarballHold.runningCardAt ??= now();
+    if (releaseHeld !== null) releaseHeld("running-card");
+  };
+  const holdTarball = () =>
+    new Promise((resolve) => {
+      tarballHold.requestedAt = now();
+      const done = (by) => {
+        if (tarballHold.releasedAt !== null) return;
+        tarballHold.releasedAt = now();
+        tarballHold.releasedBy = by;
+        resolve();
+      };
+      releaseHeld = done;
+      if (tarballHold.runningCardAt !== null) done("running-card-already-recorded");
+      else setTimeout(() => done("failsafe-30s"), 30_000).unref?.();
+    });
   const answerTarball = (params) => {
     const { url, method } = params.request;
+    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? holdTarball() : Promise.resolve();
     const body = method === "GET" ? tarballs.get(url) : undefined;
     apiLog.push({
       t: now(),
@@ -166,20 +202,22 @@ export async function runGithubPhase(ctx) {
       status: body === undefined ? 404 : 200,
       tarball: true,
     });
-    cdp
-      .send(
-        "Fetch.fulfillRequest",
-        {
-          requestId: params.requestId,
-          responseCode: body === undefined ? 404 : 200,
-          responseHeaders: [
-            { name: "content-type", value: "application/x-gzip" },
-            { name: "access-control-allow-origin", value: "*" },
-          ],
-          body: (body ?? Buffer.from("not part of the fixture\n", "utf8")).toString("base64"),
-        },
-        swSession,
-        20_000,
+    hold
+      .then(() =>
+        cdp.send(
+          "Fetch.fulfillRequest",
+          {
+            requestId: params.requestId,
+            responseCode: body === undefined ? 404 : 200,
+            responseHeaders: [
+              { name: "content-type", value: "application/x-gzip" },
+              { name: "access-control-allow-origin", value: "*" },
+            ],
+            body: (body ?? Buffer.from("not part of the fixture\n", "utf8")).toString("base64"),
+          },
+          swSession,
+          20_000,
+        ),
       )
       .catch((e) => apiLog.push({ t: now(), url, error: e.message }));
   };
@@ -417,6 +455,26 @@ export async function runGithubPhase(ctx) {
     // Real screenshots for the Developer Preview docs (shots.mjs): captures of the fixture page, at three viewports, never edited.
     const shooter = makeShooter({ cdp, pageSession, outDir: ctx.outDir, sleep });
     const shoot = (step, opts) => shooter.shoot(step, opts);
+    // CIB-103: real screenshots of key states of the index flow (Page.captureScreenshot as the browser rendered it; never edited). A failed
+    // capture is recorded, never thrown, and no assertion depends on it.
+    const goldenShots = { taken: [], failures: [] };
+    evidence.informational.goldenShots = goldenShots;
+    const goldenShot = async (step) => {
+      try {
+        const { data } = await cdp.send(
+          "Page.captureScreenshot",
+          { format: "png", fromSurface: true },
+          pageSession,
+          30_000,
+        );
+        const dir = path.join(ctx.outDir, "screenshots");
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `golden-${step}.png`), Buffer.from(data, "base64"));
+        goldenShots.taken.push(step);
+      } catch (e) {
+        goldenShots.failures.push({ step, error: String(e?.message ?? e).slice(0, 200) });
+      }
+    };
     // Only the desktop capture is taken before the intent: resizing to a narrower layout can put a code line under the parked pointer,
     // which is a real trusted pointerover and would deliver the chunk before the dormancy window is judged (seen on the first try).
     await shoot("blob-idle", { viewports: ["desktop"] });
@@ -1015,6 +1073,13 @@ export async function runGithubPhase(ctx) {
           const openAt = now();
           if (openPoint !== null) await press(openPoint, 0);
           await sleep(4000);
+          // CIB-103: the tab URL after Open, fragment included (a request URL never carries it). Informational: the golden judge reads it.
+          const tabUrl = await cdp
+            .send("Page.getNavigationHistory", {}, pageSession, 20_000)
+            .then((h) => h.entries[h.currentIndex]?.url ?? null)
+            .catch(() => null);
+          evidence.informational.openTrace = { url: tabUrl, pressed: openPoint !== null };
+          await goldenShot("open-destination");
           const openUrl = `https://github.com/${PARTIAL_IDENTITY.owner}/${PARTIAL_IDENTITY.repo}/blob/${PARTIAL_IDENTITY.sha}/${TIER_A_CLICK.targetFile}`;
           const navO = judgeClickNavigation(handled, PARTIAL_IDENTITY, openAt, [openUrl]);
           assertion(
@@ -1077,8 +1142,45 @@ export async function runGithubPhase(ctx) {
           async () => (await cardsNow()).some((c) => c.buttons.some((b) => b.label === label && b.visible)),
           ms,
         ).catch(() => false);
+      // CIB-103: sample the visible "Indexing N of M files" text while a job runs (distinct states, in order of first sight).
+      const startProgressSampler = () => {
+        const texts = [];
+        let live = true;
+        let shot = false;
+        let cancelSeen = false;
+        const loop = (async () => {
+          while (live) {
+            // job cards only: not the offer ("Index this version") and not the idle view ("Start indexing")
+            const job = (await cardsNow()).filter(
+              (c) => !c.buttons.some((b) => /^(Index this version|Start indexing)$/.test(b.label)),
+            );
+            const text = job.map((c) => c.text).join(" | ");
+            if (text !== "" && texts.at(-1) !== text) {
+              texts.push(text);
+              if (!shot) {
+                shot = true;
+                await goldenShot("index-progress");
+              }
+            }
+            // a running job card offers Cancel (a real, visible button): record it, then release the held tarball (no sleep, no tuned delay)
+            if (job.some((c) => c.buttons.some((b) => b.label === "Cancel" && b.visible))) {
+              cancelSeen = true;
+              markRunningCard();
+            }
+            await sleep(25);
+          }
+        })();
+        return {
+          async stop() {
+            live = false;
+            await loop;
+            return { texts, cancelSeen };
+          },
+        };
+      };
       const indexFlow = async (n, dismissIdleWith, dismissFinishedWith) => {
         const id = `index-flow-${n}`;
+        const golden = n === 3; // flow 3 also samples progress and takes the key-state screenshots
         const ipage = indexPages[n - 1];
         // The worker's call budget (callBudget.ts: 12 calls per tab and 24 per worker in a 60 s window; a lookup of an unseen commit costs 4)
         // is already spent by the steps above: wait the window out so this flow measures the index UI, not the budget's refusal.
@@ -1121,6 +1223,7 @@ export async function runGithubPhase(ctx) {
         const clicked = await gesture();
         await waitButton("Index this version");
         await trace("after-first-gesture");
+        if (golden) await goldenShot("unindexed-offer");
         const offered = await pressCardButton("Index this version");
         await waitButton("Start indexing", 5_000);
         const idle = judgeIndexOffer(await trace("idle-view"));
@@ -1135,6 +1238,7 @@ export async function runGithubPhase(ctx) {
         await waitButton("Index this version");
         const offeredAgain = await pressCardButton("Index this version");
         await waitButton("Start indexing", 5_000);
+        const sampler = golden ? startProgressSampler() : null;
         const again = offeredAgain && (await pressCardButton("Start indexing"));
         const ended = again
           ? await waitFor(
@@ -1148,7 +1252,13 @@ export async function runGithubPhase(ctx) {
               90_000,
             ).catch(() => null)
           : null;
+        if (sampler !== null) {
+          const sampled = await sampler.stop();
+          flowTrace.push({ step: "progress-samples", t: now(), texts: sampled.texts, cancelSeen: sampled.cancelSeen });
+          evidence.informational.tarballHold = tarballHold;
+        }
         await trace("job-ended");
+        if (golden) await goldenShot("index-finished-partial");
         const done = judgeFinishedIndex(ended ?? []);
         assertion(`${id}-finished-view-offers-dismiss-only`, again && ended !== null && done.ok, {
           reasons: done.reasons,
@@ -1159,6 +1269,13 @@ export async function runGithubPhase(ctx) {
           await sleep(600);
           const g2 = judgeNoCards(await cardsNow());
           assertion(`${id}-finished-view-is-dismissed-by-button`, g2.ok, { reasons: g2.reasons });
+          await trace("after-finished-dismiss");
+        } else if (dismissFinishedWith === "escape") {
+          await pressEscape();
+          await sleep(600);
+          const g3 = judgeNoCards(await cardsNow());
+          assertion(`${id}-finished-view-is-dismissed-by-escape`, g3.ok, { reasons: g3.reasons });
+          await trace("after-finished-dismiss");
         }
         // 3. the very next gesture on the same document shows the result (no reload).
         const apiBefore = apiLog.length;
@@ -1174,6 +1291,7 @@ export async function runGithubPhase(ctx) {
           path: TIER_A_CLICK.targetFile,
           line: TIER_A_CLICK.targetLine,
         });
+        if (golden) await goldenShot("definition-label");
         const marker = await evalPage("window.__cibIndexFlowMarker").catch(() => null);
         const documents = handled.slice(handledBefore).filter((h) => h.resourceType === "Document").length;
         assertion(
@@ -1188,6 +1306,8 @@ export async function runGithubPhase(ctx) {
       };
       await indexFlow(1, "button", "none");
       await indexFlow(2, "escape", "button");
+      // CIB-103: flow 3 only in the Tier A switch-ON child run, the one the golden judge reads (keeps the shipped-build run as short as before).
+      if (TIER_A_ON) await indexFlow(3, "button", "escape");
 
       // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
       await cdp.send("Page.navigate", { url: page.url }, pageSession);

@@ -51,20 +51,49 @@ export function judgeIndexing(flow) {
   });
 }
 
-export function judgeProgress(flow) {
+const RUNNING = /Indexing|Downloading|Extracting|Preparing/;
+const FINISHED = /Partial index:|Indexing complete/;
+
+/**
+ * Progress: the distinct states the card showed while the job ran (texts in order of first sight). INDEX-003 proves that a RUNNING job card
+ * and then a state of the job's end were observed, and that every "Indexing N of M files" text is sane (N <= M, never going backwards). It
+ * does not prove a smooth progression: the product may show only start, running and finished states.
+ */
+export function judgeProgress(flow, expected = {}) {
   const reasons = [];
+  const texts = (flow.progress ?? []).filter((t) => typeof t === "string");
+  const isFinished = (t) => FINISHED.test(t);
+  const isRunning = (t) => RUNNING.test(t) && !isFinished(t);
   const counts = [];
-  for (const t of flow.progress ?? []) {
+  for (const t of texts) {
     const m = /Indexing (\d+) of (\d+) files/.exec(t);
     if (m !== null) counts.push([Number(m[1]), Number(m[2])]);
   }
-  if (counts.length === 0) reasons.push('no "Indexing N of M files" text was observed');
   for (let i = 0; i < counts.length; i++) {
     if (counts[i][0] > counts[i][1]) reasons.push(`progress ${counts[i][0]} of ${counts[i][1]} exceeds its total`);
     if (i > 0 && counts[i][0] < counts[i - 1][0])
       reasons.push(`progress went backwards: ${counts[i - 1][0]} then ${counts[i][0]}`);
   }
-  return verdict(reasons, { samples: counts.length, first: counts[0] ?? null, last: counts.at(-1) ?? null });
+  const states = [...new Set(texts.filter((t) => isRunning(t) || isFinished(t)))];
+  const firstRunning = texts.findIndex(isRunning);
+  const lastFinished = texts.findLastIndex(isFinished);
+  const min = expected.minProgressStates ?? 1;
+  if (expected.requireCounts === true && counts.length === 0)
+    reasons.push('no "Indexing N of M files" text was observed');
+  if (expected.requireCancelOnRunning === true && flow.runningCardHasCancel !== true)
+    reasons.push("no running job card with a visible Cancel button was recorded");
+  if (flow.tarballHold?.releasedBy === "failsafe-30s")
+    reasons.push("the held tarball was released by the 30 s failsafe, not by a recorded running card");
+  if (!texts.some(isRunning)) reasons.push("no running-job state (Indexing, Downloading, Extracting) was observed");
+  if (states.length < min) reasons.push(`${states.length} distinct state(s) observed, expected at least ${min}`);
+  if (min > 1 && !(firstRunning >= 0 && lastFinished > firstRunning))
+    reasons.push("a running state followed by a finished state was not observed in that order");
+  return verdict(reasons, {
+    samples: texts.length,
+    distinct: states.length,
+    first: states[0] ?? null,
+    last: states.at(-1) ?? null,
+  });
 }
 
 export function judgeCompletion(flow) {
@@ -155,7 +184,7 @@ export function judgeOpen(flow, expected) {
 export const JUDGES = Object.freeze({
   "GJ-TS-INDEX-001": (f) => judgeOffer(f),
   "GJ-TS-INDEX-002": (f) => judgeIndexing(f),
-  "GJ-TS-INDEX-003": (f) => judgeProgress(f),
+  "GJ-TS-INDEX-003": (f, e) => judgeProgress(f, e),
   "GJ-TS-INDEX-004": (f) => judgeCompletion(f),
   "GJ-TS-IDLE-001": (f) => judgeIdleDismissed(f),
   "GJ-TS-IDLE-002": (f) => judgeIdleDismissed(f),
