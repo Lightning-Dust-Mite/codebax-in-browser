@@ -80,6 +80,10 @@ export function judgeProgress(flow, expected = {}) {
   const min = expected.minProgressStates ?? 1;
   if (expected.requireCounts === true && counts.length === 0)
     reasons.push('no "Indexing N of M files" text was observed');
+  if (expected.requireCancelOnRunning === true && flow.runningCardHasCancel !== true)
+    reasons.push("no running job card with a visible Cancel button was recorded");
+  if (flow.tarballHold?.releasedBy === "failsafe-30s")
+    reasons.push("the held tarball was released by the 30 s failsafe, not by a recorded running card");
   if (!texts.some(isRunning)) reasons.push("no running-job state (Indexing, Downloading, Extracting) was observed");
   if (states.length < min) reasons.push(`${states.length} distinct state(s) observed, expected at least ${min}`);
   if (min > 1 && !(firstRunning >= 0 && lastFinished > firstRunning))

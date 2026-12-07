@@ -26,6 +26,7 @@ export const EXPECT = Object.freeze({
     openUrl:
       "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1",
     minProgressStates: 2,
+    requireCancelOnRunning: true, // the running card is the one that offers Cancel (not only a text match)
   }),
   g2: Object.freeze({
     label: "Partial index: definition at source/errors/KyError.ts, line 8.",

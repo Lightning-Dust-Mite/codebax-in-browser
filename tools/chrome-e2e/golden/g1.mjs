@@ -64,6 +64,8 @@ export function flowsFromReport(report) {
               : [{ text: "(a card is still shown, per the harness judge)", shown: [] }],
       next: cardsOf(at("next-click")),
       progress: at("progress-samples")?.texts ?? at("progress-samples")?.states ?? null,
+      runningCardHasCancel: at("progress-samples")?.cancelSeen ?? null,
+      tarballHold: n === 3 ? (report?.github?.informational?.tarballHold ?? null) : null,
       marker: next?.detail?.marker ?? null,
       markerExpected: n,
       documentRequests: next?.detail?.documentRequestsAfterClick ?? null,
