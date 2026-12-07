@@ -48,7 +48,7 @@ node tools/ticket-id/verify-ticket-id.mjs --check-pr 290
 - Key mode fetches the issue and requires at least half of the intent words (case-folded, plural endings dropped, `[tag]` prefixes and stopwords ignored) to appear in the Jira summary.
 - `--check-pr <number>` reads the PR with `gh pr view`, then flags: no leading `[KEY]` in the title, no `Jira:` line, title key different from the `Jira:` line or the branch key, and a PR title that shares no word with the Jira summary of its key.
 - The word match is a heuristic that catches unrelated tickets. It does not replace reading the summary: a MATCH still needs a human or coordinator check of type, epic and Fix Version.
-- Unit tests use a stub fetch and need no network: `node --test tools/ticket-id/`.
+- Unit tests use a stub fetch and need no network: `node --test tools/ticket-id/*.test.mjs`.
 
 ### Current status
 No credentials are provisioned for this repository yet, so the script cannot run against live Jira here. Until they are, the check stays manual: fetch the issue with the Atlassian MCP `getJiraIssue` and compare, as in the steps above.
@@ -57,7 +57,7 @@ No credentials are provisioned for this repository yet, so the script cannot run
 Workflows are protected, so this is a proposal for the owner. It would run the unit test in the existing `checks` job and, once secrets exist, the PR check:
 
 ```yaml
-- run: node --test tools/ticket-id/
+- run: node --test tools/ticket-id/*.test.mjs
 # after JIRA_BASE_URL, JIRA_EMAIL and JIRA_API_TOKEN exist as repository secrets:
 - run: node tools/ticket-id/verify-ticket-id.mjs --check-pr ${{ github.event.pull_request.number }}
   if: github.event_name == 'pull_request'
