@@ -55,7 +55,7 @@ export function toWireVerdict(v: Exclude<AnalyzeVerdict, { status: "cancelled" }
   const refCoverage = v.status === "complete" && v.refCoverage !== undefined ? { refCoverage: v.refCoverage } : {};
   return v.status === "complete"
     ? { status: "complete", shards, ...refs, ...refCoverage, coverage }
-    : { status: "partial", reasons: v.reasons, shards, coverage };
+    : { status: "partial", reasons: v.reasons, shards, coverage, ...(v.tierA === true ? { serving: 1 } : {}) };
 }
 
 export function startOffscreenHandler(opts: HandlerOptions): () => void {
