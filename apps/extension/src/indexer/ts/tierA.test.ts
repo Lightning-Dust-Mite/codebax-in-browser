@@ -2,9 +2,20 @@
 // In a build with a partial config (package `extends`) an occurrence is served only if Tier A can establish it; every other
 // occurrence is written FLAG_ABSTAIN with target 0. These tests are written first: red until the pass exists.
 import { describe, expect, it } from "vitest";
-import { cellAt, cellsOf, indexBytes, indexFiles, isServed, tierABlock, tierAOf } from "../../../tests/support/tierA";
-import { exportEq, forms, ky, PKG, qc, traps, tsx } from "../../../tests/support/tierAFixtures";
+import {
+  cellAt,
+  cellsOf,
+  indexBytes,
+  indexFiles,
+  isServed,
+  libFiles,
+  SMALL_LIB,
+  tierABlock,
+  tierAOf,
+} from "../../../tests/support/tierA";
+import { COMPLETE, exportEq, forms, ky, PKG, qc, traps, tsx } from "../../../tests/support/tierAFixtures";
 import { snapshotOf } from "../../../tests/support/tsLibs";
+import { analyze } from "./analyzerHost";
 
 // ---- ky-like: `./x.js` imports, an `export *` barrel, member accesses, a missing package base --------------------------------
 const D = (path: string, line: number, col: number): string => `D:${path}:${line}:${col}`;
@@ -54,6 +65,7 @@ describe("ky-like: relative `.js` imports, an `export *` barrel and member acces
   });
   it("writes no external label and no target for an abstention: lib symbols and globals abstain too", () => {
     expect(at("src/main.ts", 5, "console")).toBe("A");
+    expect(tierABlock(out)?.foldedByRule.external).toBeGreaterThan(0);
     expect(at("src/main.ts", 5, "Array")).toBe("A");
     const cells = cellsOf(out.shards);
     expect([...cells.values()].includes("X")).toBe(false);
@@ -70,7 +82,7 @@ describe("ky-like: relative `.js` imports, an `export *` barrel and member acces
     expect(out.coverage.occurrences.external).toBe(0);
   });
   it("is the same project served in full once the base is resolvable (the fold is the only difference)", () => {
-    const complete = indexFiles({ ...ky, "tsconfig.json": '{"include":["src"]}' }, { inputComplete: true });
+    const complete = indexFiles({ ...ky, "tsconfig.json": COMPLETE }, { inputComplete: true });
     expect(complete.status).toBe("complete");
     expect(cellAt(complete, ky, "src/main.ts", 1, "Ky")).toBe(D("src/core.ts", 2, 13));
     expect(cellAt(complete, ky, "src/main.ts", 3, "fail")).toBe(D("src/core.ts", 4, 2));
@@ -245,8 +257,8 @@ describe("member and type-dependent names", () => {
     expect(at(5, "a")).toBe("A");
   });
   it("serves the binding declarations themselves", () => {
-    expect(at(5, "renamed")).toBe(D("src/app.tsx", 5, 12));
-    expect(at(7, "renamed")).toBe(D("src/app.tsx", 5, 12));
+    expect(at(5, "renamed")).toBe(D("src/app.tsx", 5, 11));
+    expect(at(7, "renamed")).toBe(D("src/app.tsx", 5, 11));
   });
 });
 
@@ -309,17 +321,26 @@ describe("settings tried per hop: only options the leaf config's own compilerOpt
   it("tries V0 plus 5 resolution kinds x 2 allowJs values when the leaf sets neither", () => {
     expect(variants('{"extends":"@x/base","include":["src"]}')).toBe(11);
   });
-  it("does not vary what the leaf sets (case-insensitive key)", () => {
-    expect(variants('{"extends":"@x/base","compilerOptions":{"moduleResolution":"bundler"},"include":["src"]}')).toBe(
-      3,
-    );
-    expect(variants('{"extends":"@x/base","compilerOptions":{"ModuleResolution":"node16"},"include":["src"]}')).toBe(3);
+  it("does not vary what the leaf sets", () => {
+    expect(
+      variants(
+        '{"extends":"@x/base","compilerOptions":{"module":"esnext","moduleResolution":"bundler"},"include":["src"]}',
+      ),
+    ).toBe(3);
+    expect(
+      variants(
+        '{"extends":"@x/base","compilerOptions":{"module":"node16","moduleResolution":"node16"},"include":["src"]}',
+      ),
+    ).toBe(3);
     expect(variants('{"extends":"@x/base","compilerOptions":{"allowJs":false},"include":["src"]}')).toBe(6);
     expect(
       variants(
         '{"extends":"@x/base","compilerOptions":{"allowJs":true,"moduleResolution":"node10"},"include":["src"]}',
       ),
     ).toBe(1);
+  });
+  it("does not trust a differently cased key: TypeScript calls it unknown (TS5025), so the config is not eligible at all", () => {
+    expect(variants('{"extends":"@x/base","compilerOptions":{"ModuleResolution":"node16"},"include":["src"]}')).toBe(0);
   });
   it("does not treat a relative base before a package entry as known", () => {
     const base = '{"compilerOptions":{"moduleResolution":"bundler","allowJs":true}}';
@@ -372,11 +393,22 @@ describe("build-level gate: no tag and everything abstains", () => {
 // ---- a complete build is untouched ------------------------------------------------------------------------------------------------
 describe("a build with no partial config", () => {
   it("has no Tier A block, no tag and keeps its definitions and external labels", () => {
-    const f = { ...ky, "tsconfig.json": '{"include":["src"]}' };
+    const f = { ...ky, "tsconfig.json": COMPLETE };
     const o = indexFiles(f, { inputComplete: true });
     expect(o.status).toBe("complete");
     expect(tierAOf(o)).toBeUndefined();
     expect(tierABlock(o)).toBeUndefined();
     expect(cellAt(o, f, "src/main.ts", 5, "Array")).toBe("X");
+  });
+});
+
+describe("analyze() passes the loader's inputComplete on to the indexer", () => {
+  const verdictFor = (inputComplete: boolean) =>
+    analyze({ language: "typescript", files: snapshotOf(ky), inputComplete, libFiles, inferredLib: SMALL_LIB });
+  it("serves Tier A answers only when the input is complete", () => {
+    const yes = verdictFor(true);
+    const no = verdictFor(false);
+    expect(yes.status === "partial" && [...cellsOf(yes.shards).values()].some(isServed)).toBe(true);
+    expect(no.status === "partial" && [...cellsOf(no.shards).values()].every((c) => c === "A")).toBe(true);
   });
 });

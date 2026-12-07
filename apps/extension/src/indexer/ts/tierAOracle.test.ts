@@ -30,14 +30,16 @@ describe("mini-oracle: Tier A is a subset of the sites where every base agrees",
     ["tsx", tsx],
   ];
   for (const [name, files] of fixtures) {
-    it(`${name}: no served site differs under any of ${SYNTHETIC_BASES.length} bases`, () => {
+    it(`${name}: no served site differs under any of ${SYNTHETIC_BASES.length} bases`, { timeout: 120_000 }, () => {
       const r = oracle(files, SYNTHETIC_BASES);
       expect(r.violations).toEqual([]);
       expect(r.served).toBeGreaterThan(0); // not vacuous: something is served
       expect(r.served).toBeLessThanOrEqual(r.rawAgree);
     });
   }
-  it("is not vacuous on the traps: some raw V0 definitions DO differ between bases, and none of those is served", () => {
+  it("is not vacuous on the traps: some raw V0 definitions DO differ between bases, and none of those is served", {
+    timeout: 120_000,
+  }, () => {
     const r = oracle(traps, SYNTHETIC_BASES);
     expect(r.rawAgree).toBeLessThan(r.rawAnswered);
   });

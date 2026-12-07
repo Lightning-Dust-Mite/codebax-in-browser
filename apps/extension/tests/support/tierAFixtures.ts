@@ -1,6 +1,9 @@
 // Test-only fixtures shared by the Tier A unit tests and the oracle (CIB-94). Snapshots are hand-written text; nothing is executed.
 
-export const PKG = '{"extends":"@sindresorhus/tsconfig","include":["src"]}';
+/** The leaf config of the ky-like fixtures: a package `extends` plus the leaf's own `lib` (the test lib set has no default `lib.d.ts`). */
+export const PKG = '{"extends":"@sindresorhus/tsconfig","compilerOptions":{"lib":["es2015","dom"]},"include":["src"]}';
+/** The same project with the base resolvable (no extends): the complete-build twin of `PKG`. */
+export const COMPLETE = '{"compilerOptions":{"lib":["es2015","dom"]},"include":["src"]}';
 
 export const ky: Record<string, string> = {
   "tsconfig.json": PKG,
