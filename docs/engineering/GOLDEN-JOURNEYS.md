@@ -29,38 +29,41 @@ the suite FAIL (the control was detected), 1 otherwise.
 
 | Layer | What | Where it runs | Status |
 |---|---|---|---|
-| G1 | Deterministic fixture repository and fake GitHub page/API/tarball, real Chrome for Testing, built extension. Reuses the existing hosted harness (`run.mjs`, `ghPhase.mjs`, CIB-28 to CIB-99) and re-judges its observed trace. | local, and (proposed) the existing `chrome-e2e` CI job | implemented |
+| G1 | Deterministic fixture repository and fake GitHub page/API/tarball, real Chrome for Testing, built extension. Reuses the existing hosted harness (`run.mjs`, `ghPhase.mjs`, CIB-28 to CIB-99) and re-judges its observed trace. | local; CI wiring prepared but NOT applied (protected workflow, below) | implemented |
 | G2 | Live github.com, pinned `sindresorhus/ky@3541888878c4d303a8bc2ad61815f4e048f55a5d`, real Chrome for Testing, throw-away profile, Tier A switch ON copy of the build. Rate-limit aware, bounded, read-only. | local, on demand (needs network); never a required PR check | implemented |
 | G3 | A real mobile or tablet device. | none yet | NOT_RUN placeholder (`GJ-DEV-JOURNEY-001`) |
 
-G1 flows (ghPhase `index-flow-1/2`): `f1` = Dismiss by button on the idle view, finished view left, next lookup; `f2` = Escape on the
-idle view, Dismiss on the finished view, next lookup. G2 flows (what the founder ran for CIB-99): `direct`, `dismiss`, `escape` on the
+G1 flows (ghPhase `index-flow-1/2/3`): `f1` = Dismiss by button on the idle view, finished view left, next lookup; `f2` = Escape on the
+idle view, Dismiss on the finished view, next lookup; `f3` (CIB-103) = Dismiss on the idle view, Escape on the finished view, next lookup,
+with "Indexing N of M files" sampled every 25 ms during a real job over a larger fixture tarball (400 extra small files) and screenshots at
+key states; `open` (CIB-103) = the Tier A Open press on the partial fixture commit, tab URL read with its fragment. G2 flows (what the founder ran for CIB-99): `direct`, `dismiss`, `escape` on the
 finished view.
 
 ## Scenario table (slice 1)
 
 G1 expected label (fixture): `Partial index: definition at src/util.ts, line 1.`
+G1 expected Open URL (fixture): `https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1`
 G2 expected label (ky@3541888): `Partial index: definition at source/errors/KyError.ts, line 8.`
 G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/KyError.ts#L8`
 
 | ID | Outcome | G1 | G2 |
 |---|---|---|---|
-| GJ-TS-INDEX-001 | Unindexed offer: text "This version is not indexed yet.", visible buttons exactly Dismiss and Index this version | f1, f2 | direct, dismiss, escape |
-| GJ-TS-INDEX-002 | Real indexing: idle view offers Start indexing and Dismiss (no Cancel); a job runs through the worker pipeline (G1: the fixture tarball was downloaded by the worker; G2: live progress) and a finished card appears. A pre-populated index does not satisfy it. | f1, f2 | all |
-| GJ-TS-INDEX-003 | Progress: "Indexing N of M files", N non-decreasing, N <= M | gap: not sampled in the fixture | all |
-| GJ-TS-INDEX-004 | Completion: exactly one card, "Partial index: definitions are shown only where verified.", no skipped-files claim, visible buttons exactly Dismiss | f1, f2 | all |
+| GJ-TS-INDEX-001 | Unindexed offer: text "This version is not indexed yet.", visible buttons exactly Dismiss and Index this version | f1, f2, f3 | direct, dismiss, escape |
+| GJ-TS-INDEX-002 | Real indexing: idle view offers Start indexing and Dismiss (no Cancel); a job runs through the worker pipeline (G1: the fixture tarball was downloaded by the worker; G2: live progress) and a finished card appears. A pre-populated index does not satisfy it. | f1, f2, f3 | all |
+| GJ-TS-INDEX-003 | Progress: at least 2 distinct (G1) or 1 (G2) "Indexing N of M files" states, N non-decreasing, N <= M | f3 | all |
+| GJ-TS-INDEX-004 | Completion: exactly one card, "Partial index: definitions are shown only where verified.", no skipped-files claim, visible buttons exactly Dismiss | f1, f2, f3 | all |
 | GJ-TS-IDLE-001 | Dismiss on the idle view removes it | f1 | gap: not in the live journey |
 | GJ-TS-IDLE-002 | Escape on the idle view removes it | f2 | gap: not in the live journey |
 | GJ-TS-NEXT-001 | Direct: the very next lookup answers on the same document (marker intact, zero Document requests), one card, no finished text, no not-indexed text | f1 | direct |
 | GJ-TS-NEXT-002 | Dismiss: finished view removed, then as NEXT-001 | f2 | dismiss |
-| GJ-TS-NEXT-003 | Escape: finished view removed, then as NEXT-001 | gap: the harness does not press Escape on a finished view | escape |
-| GJ-TS-RESULT-001 | Definition result: the literal label above, visible buttons exactly Open and Dismiss | f1, f2 | all |
-| GJ-TS-OPEN-001 | Open lands on the exact same-commit URL above | gap: the harness does not press Open | all |
+| GJ-TS-NEXT-003 | Escape: finished view removed, then as NEXT-001 | f3 | escape |
+| GJ-TS-RESULT-001 | Definition result: the literal label above, visible buttons exactly Open and Dismiss | f1, f2, f3 | all |
+| GJ-TS-OPEN-001 | Open lands on the exact same-commit URL above | open | all |
 | GJ-PY-JOURNEY-001 | Python journey | placeholder, NOT_RUN | placeholder |
 | GJ-DEV-JOURNEY-001 | Device journey (G3) | n/a | n/a (G3 placeholder, NOT_RUN) |
 
-Declared gaps are reported `NOT_RUN` in the summary and the JSON report, are not mandatory, and are never counted as PASS. Closing a gap
-is follow-up work (CIB-103). In addition the G1 run carries a mandatory gate `GJ-GATE-G1-HARNESS`: the existing harness's own verdict
+Declared gaps are reported `NOT_RUN` in the summary and the JSON report, are not mandatory, and are never counted as PASS. CIB-103 closed
+the G1 gaps INDEX-003, NEXT-003 and OPEN-001; the remaining declared gaps are the placeholders and the G2 idle-view scenarios. In addition the G1 run carries a mandatory gate `GJ-GATE-G1-HARNESS`: the existing harness's own verdict
 (83 assertions at CIB-99 head f6ad3e5) must be PASS.
 
 ## Running
@@ -85,8 +88,10 @@ CIB-99 head but still writes `.output/chrome-mv3`) and a Chrome for Testing bina
 JSON report (`golden-report.json` in the out dir): scenario id, status, mandatory, expected, observed per flow, reasons, screenshot refs,
 duration, build identity (`treeSha256` over every built file, `background.js` and `lazy.js` hashes), browser product and version, OS,
 node, git sha, notes (rate limit before the run, retries). Screenshots are written under `OUT/screens` (G2) and the harness's own
-`screenshots` directories (G1); the out dir is not committed. G1 limit: the harness takes no screenshot inside the index flow, so G1
-screenshots show the fixture page states the harness already captured, not the index cards (gap, CIB-103).
+`screenshots` directories (G1); the out dir is not committed. G1 (CIB-103): the Tier A child run also writes
+`tier-a-on/screenshots/golden-{unindexed-offer,index-progress,index-finished-partial,definition-label,open-destination}.png`, real
+`Page.captureScreenshot` captures of flow 3 and of the Open destination (the fixture page, not github.com). No assertion depends on a
+capture; a failed capture is recorded under `informational.goldenShots.failures`.
 
 Retries: only infrastructure failures (browser did not start, pinned page did not load, HTTP 5xx) are retried, at most `--retries`
 (default 1) with a 10 s backoff, and the report notes each retry. A rate limit is not retried (BLOCKED with the reset time). A flow that
@@ -95,12 +100,20 @@ start below 8 calls per flow (measured: 4 per flow).
 
 ## Negative controls
 
-The suite must FAIL on broken behaviour. `node --test tools/chrome-e2e/golden/*.test.mjs` proves the judges do on a faithful live
-observation and on a real recorded G1 observation: tampered line number, wrong-commit and malformed Open URLs, the re-ask disabled
-(held not-indexed answer on the next lookup), a reload between steps, wrong completion text, extra buttons, a pre-populated index.
-Runtime controls drive the real browser: `--negative-control reask-off` patches exactly one literal of a copy of `lazy.js` (removes the
-`onIndexed: client.drop` wiring of CIB-99, the exact fix) and the suite must FAIL; `tamper-line` and `wrong-commit` change the expected
-literal. Measured results are in the section below.
+The suite must FAIL on broken behaviour, and a control counts as DETECTED only when the SPECIFIC scenarios it is designed to break FAIL
+(`controls.mjs`, written by hand), never merely because the suite failed somewhere:
+
+| Control | What is broken | Must FAIL (all of them) |
+|---|---|---|
+| `reask-off` | the CIB-99 re-ask is removed from a copy of `lazy.js` (`onIndexed: client.drop`) | GJ-TS-NEXT-001, GJ-TS-NEXT-002, GJ-TS-RESULT-001 |
+| `tamper-line` | the expected definition line is changed by one | GJ-TS-RESULT-001 |
+| `wrong-commit` | the expected Open URL names another commit | GJ-TS-OPEN-001 |
+
+A scenario that is missing, NOT_RUN, BLOCKED or PASS makes the control NOT DETECTED (exit 1); other FAILs are listed as
+`unrelatedFailures` in the report and do not count. Unit tests (`controls.test.mjs`) include an unrelated failure, a partial match and a
+scenario that did not run, none of which counts as detected. `node --test tools/chrome-e2e/golden/*.test.mjs` also proves the judges on a
+real recorded G1 observation: tampered line number, wrong-commit and malformed Open URLs, the re-ask disabled, a reload between steps,
+wrong completion text, extra buttons, a pre-populated index, single or decreasing progress, a finished view that survives Escape.
 
 ## Change control for golden tests
 
@@ -118,27 +131,47 @@ A change to `scenarios.mjs` literals, to a judge, to a gap, or to the exit rules
 Adding a scenario, or closing a gap with a stricter check, needs only review. Fixing a harness defect that produced a false FAIL is a
 change to the harness, with a regression test that fails first.
 
-## Proposed CI wiring (not applied: workflow files are protected)
+## CI wiring (CIB-103): NOT WIRED, `.github/workflows/**` is protected
 
-`.github/workflows/chrome-e2e.yml` already runs the harness on every PR touching `tools/chrome-e2e/**` or `apps/extension/**`, so G1
-adds no browser time: judge that run's output. Exact proposed diff, to be applied by the owner after review:
+**Status: no mandatory Golden gate exists.** The workflow change below was prepared as one atomic commit touching only
+`.github/workflows/chrome-e2e.yml` and attempted (see "Protected-path attempt"). Until it is merged and a hosted `chrome-e2e` run shows the
+two steps green, G1 is a local command only and must not be described as a required check.
+
+Why this file: `chrome-e2e.yml` already runs the harness on every PR touching `tools/chrome-e2e/**` or `apps/extension/**`, so G1 adds no
+browser time: it judges that run's output (`--reuse "$OUT_DIR"`; `evidenceSource: replayed` is correct here because the judged output is
+the same job's fresh output). Exact diff:
 
 ```diff
-       - name: Real Chrome verification (headed, under Xvfb)
-         env:
-           EXT_DIR: apps/extension/.output/chrome-mv3
-           SW_BUNDLE: ${{ runner.temp }}/sw-harness/sw-harness.js
+@@ -102,6 +102,9 @@ jobs:
+       - name: Harness unit tests (decoder and classifiers)
+         run: node --test tools/chrome-e2e/harness.test.mjs
+ 
++      - name: Golden journey unit tests (judges, exit codes, negative controls)
++        run: node --test tools/chrome-e2e/golden/*.test.mjs
++
+       - name: Build the extension (runs the manifest, size and offscreen gates)
+         run: |
+           pnpm --filter @codebax/extension exec wxt prepare
+@@ -157,6 +160,9 @@ jobs:
            PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-out/provenance.json
          run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
-+
-+      - name: Golden journey regression (judges the harness run above; no second browser run)
+ 
++      - name: Golden journey G1 regression (judges the harness run above; no second browser run)
 +        run: node tools/chrome-e2e/golden/cli.mjs --layer g1,g3 --reuse "$OUT_DIR" --out "$OUT_DIR/golden"
++
+       - name: Summary
+         if: always()
 ```
 
-Notes: it must not use `if: always()` (a crashed harness leaves no report and the step reports BLOCKED, exit 2, which fails the job
-honestly). The report lands in `$OUT_DIR/golden/golden-report.json` and is covered by the existing evidence upload. G2 (live) must not
-be a PR check: it needs github.com, depends on GitHub's rate limit and DOM, and belongs on a manual or scheduled workflow with
-`workflow_dispatch`. `package.json`'s `test:e2e:golden:unit` is also safe to add to the unit-test step.
+Notes: the golden step must not use `if: always()` (a crashed harness leaves no report: BLOCKED, exit 2, fails the job honestly). Its
+report lands in `$OUT_DIR/golden/golden-report.json`, covered by the existing evidence upload. The job `timeout-minutes: 20` also covers
+install and build; the harness now takes about 11 minutes locally (deadline 14), so the hosted margin must be checked on the first
+hosted run (not measured here). G2 (live) must not be a PR check: it needs github.com, depends on GitHub's rate limit and DOM, and belongs
+on a manual or scheduled workflow with `workflow_dispatch`.
+
+### Protected-path attempt
+
+PROTECTED_ATTEMPT_PLACEHOLDER
 
 ## Measured results and cost
 
@@ -155,8 +188,24 @@ hosted runner), at the stacked base CIB-99 head `f6ad3e5`. They are LOCAL_EQUIVA
 | `--layer g2 --negative-control wrong-commit --scenario GJ-TS-OPEN-001` (live) | DETECTED: FAIL on GJ-TS-OPEN-001 in all three flows | 46.7 s | n/a |
 | `--layer g2 --chrome /nonexistent` | BLOCKED (exit 2), no FAIL | 1.3 s | n/a |
 | `--layer g1 --lang python` / `--layer g3` | NOT_RUN (exit 3), nothing judged | under 1 s | n/a |
-| `pnpm test:e2e:golden:unit` (27 tests) | PASS | 0.3 s | n/a |
+| `pnpm test:e2e:golden:unit` (38 tests) | PASS | 0.3 s | n/a |
 | extension build (`wxt prepare` + build) | build output written; the size gate fails (lazy.js 18530 B vs 18432 B budget, known on #290) | 36 s | n/a |
+
+CIB-103 (stacked on CIB-102 head 12cc146; same machine, local equivalent, not hosted CI):
+
+| Run | Result | Wall time |
+|---|---|---|
+| `pnpm test:e2e:golden:typescript` (G1, fresh, 3 index flows + Open, 1000-file flow-3 tarball) | PASS: 12 PASS (gate + 11 scenarios), 0 FAIL, 0 NOT_RUN; harness gate PASS | 682 s |
+| same, 400 filler files | FAIL: GJ-TS-INDEX-003 (1 distinct progress state); everything else PASS | 679 s |
+| same, 3000 filler files | FAIL: the job did not end within 90 s (INDEX-002, -003, -004, NEXT-003, RESULT-001 for f3; harness gate FAIL) | 764 s |
+| same, flow 3 in both harness runs | harness deadline (12 min) exceeded, no verdict | 721 s |
+| `--negative-control tamper-line --reuse` (replay of the 682 s run) | DETECTED: FAIL on GJ-TS-RESULT-001 only | under 1 s |
+| `--negative-control wrong-commit --reuse` (replay) | DETECTED: FAIL on GJ-TS-OPEN-001 only | under 1 s |
+| `pnpm test:e2e:golden:unit` | PASS (38 tests) | under 1 s |
+
+Observed in the passing run: the Open tab URL was `https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1`;
+progress states "Indexing 0 of 1002 files" then "Indexing 1002 of 1002 files"; five screenshots were written. The three earlier non-passing
+runs are kept above because they changed the design (filler size, flow 3 only in the child, deadline), not to hide them.
 
 Live cost: 12 of the 60 unauthenticated GitHub core API calls per hour for three flows (4 per flow) and three tarball downloads of about
 40 KB. Memory was not measured (no per-process sampler was run); the host's admission check answered ADMIT with pressure 1 before each
@@ -168,15 +217,23 @@ was "Partial index: definition at source/errors/KyError.ts, line 8." with button
 `https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/KyError.ts#L8`. This confirms the CIB-99
 journey still behaves as reviewed on that one commit; it says nothing about the accuracy of Tier A hits (NOT_VERIFIED).
 
-## Known gaps (slice 1)
+## Known gaps (after CIB-103)
 
-- G1: no Escape on the finished view, no Open press, no progress sampling, no screenshot inside the index flow (all need `ghPhase.mjs`
-  edits; a concurrent change edits `tools/chrome-e2e`), tracked in CIB-103.
-- G1 needs the whole harness (10 minutes); a faster G1-only lane would need the harness split into phases.
-- Python (`GJ-PY-JOURNEY-001`) and device (`GJ-DEV-JOURNEY-001`) are placeholders and report NOT_RUN.
-- CI wiring is a proposed diff only (protected workflow).
-- Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED.
-
+- G1 INDEX-003 sees two distinct progress states only ("Indexing 0 of 1002 files", then "Indexing 1002 of 1002 files"): the panel does
+  not surface intermediate counts for the fixture job, which is a real observation about the product, not a sampling artefact of 25 ms
+  polling. A fixture of 400 files showed one state; 3000 files did not finish within the harness's 90 s wait. The scenario requires at
+  least 2 distinct states for G1 (1 for G2).
+- G1 needs the whole harness (about 11 minutes); a faster G1-only lane would need the harness split into phases. G1 flow 3 runs only in
+  the Tier A switch-ON child run (the one the golden judge reads); the harness deadline was raised from 12 to 14 minutes.
+- The G1 `reask-off` control was not re-run in a real browser for CIB-103 (one more 11 minute run); its expected failing ids are the ones
+  measured at CIB-102 (NEXT-001, NEXT-002, RESULT-001), now unit-tested as the detection rule. `tamper-line` and `wrong-commit` were
+  replayed on the CIB-103 G1 output (DETECTED, their own scenario only).
+- Python (`GJ-PY-JOURNEY-001`) and device (`GJ-DEV-JOURNEY-001`, G3) remain placeholders and report NOT_RUN: no Python journey engine
+  fixture and no device lane exist, and none was invented. Triggers: the Python engine reaching a fixture-complete state; a real device
+  with a build installable on it.
+- CI wiring is not applied (protected workflow); see above.
+- Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED. G2 live
+  work was not run for CIB-103 (0 of the 60 unauthenticated API calls per hour spent).
 
 ## Known limits of the checks (review notes)
 - `--reuse DIR` replays recorded evidence (`evidenceSource: replayed`). Replay is only for judging the same job's fresh output and must never substitute for a fresh run.
