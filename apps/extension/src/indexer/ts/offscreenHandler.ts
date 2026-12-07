@@ -67,6 +67,11 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
   const now = opts.now ?? Date.now;
   const schedule = opts.schedule ?? ((fn: () => void): void => void setTimeout(fn, 0));
   const active = new Map<string, JobState>();
+  // TypeScript jobs are serialised here (CIB-154): the analyzer yields, so without this a second analyze could start while the first is
+  // suspended and both would hold their snapshot and compiler state. The service-worker client allows one job in flight, but a
+  // forced release or a timed-out cancel can let a new one arrive while the old one still runs, so the handler does not rely on it.
+  let tsRunning = false;
+  const tsWaiting = new Map<string, () => void>();
   const seen = new Set<string>();
   const send = (m: Parameters<typeof wrap>[0]): void => {
     try {
@@ -108,7 +113,41 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
       finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "libs-unavailable" } });
       return;
     }
-    send({ type: "progress", id: req.id, phase: "indexing" });
+    const startTs = (): void => {
+      send({ type: "progress", id: req.id, phase: "indexing" });
+      runTs(req, state, files, libFiles, finish);
+    };
+    if (tsRunning) {
+      tsWaiting.set(req.id, startTs);
+      return;
+    }
+    tsRunning = true;
+    startTs();
+  }
+
+  function releaseTs(): void {
+    tsRunning = false;
+    const next = tsWaiting.entries().next();
+    if (next.done) return;
+    tsWaiting.delete(next.value[0]);
+    tsRunning = true;
+    next.value[1]();
+  }
+
+  function runTs(
+    req: AnalyzeRequestMsg,
+    state: JobState,
+    files: SnapshotBytes,
+    libFiles: LibFiles,
+    finishJob: (m: Parameters<typeof wrap>[0]) => void,
+  ): void {
+    let ended = false;
+    const finish = (m: Parameters<typeof wrap>[0]): void => {
+      if (ended) return; // one terminal message and one release per job, whatever path reaches here first
+      ended = true;
+      finishJob(m);
+      releaseTs();
+    };
     let lastSent: number | undefined;
     const onProgress = (done: number, total: number): void => {
       if (state.cancelled) return;
@@ -138,7 +177,8 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         cancel: { isCancellationRequested: () => state.cancelled },
       });
       if (verdict instanceof Promise)
-        verdict.then(settle, () => finish({ type: "error", id: req.id, code: "internal" }));
+        // never an unhandled rejection: a rejection, or a throw inside `settle`, is the same internal error as the synchronous path
+        verdict.then(settle).catch(() => finish({ type: "error", id: req.id, code: "internal" }));
       else settle(verdict);
     } catch {
       finish({ type: "error", id: req.id, code: "internal" });
@@ -203,6 +243,12 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         return;
       }
       state.cancelled = true;
+      if (tsWaiting.delete(msg.id)) {
+        // queued behind another TypeScript job: acknowledge now, it never runs
+        active.delete(msg.id);
+        send({ type: "cancel-ack", id: msg.id });
+        return;
+      }
       try {
         state.cancelPy?.();
       } catch {
