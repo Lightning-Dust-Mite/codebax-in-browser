@@ -254,6 +254,47 @@ describe("resolveRoute with remembered facts", () => {
     expect(learned).toEqual([{ repoId: 42, tagNames: ["mainline"] }]);
   });
 
+  it("asks the branch and tag lists together, but only after the repository id (the id pins both)", async () => {
+    const events: string[] = [];
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = api(MAIN_A);
+    const slow: GithubApi = {
+      ...inner,
+      repoId: async () => {
+        events.push("repoId:start");
+        const r = await inner.repoId("o", "r");
+        events.push("repoId:end");
+        return r;
+      },
+      matchingHeads: async (o, r, p) => {
+        events.push("heads:start");
+        await gate;
+        return inner.matchingHeads(o, r, p);
+      },
+      matchingTags: async (o, r, p) => {
+        events.push("tags:start");
+        await gate;
+        return inner.matchingTags(o, r, p);
+      },
+    };
+    const pending = resolveRoute(route("main/a.ts"), slow);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["repoId:start", "repoId:end", "heads:start", "tags:start"]);
+    release?.();
+    expect(await pending).toEqual({ ok: true, repoId: 42, resolution: { kind: "branch", name: "main", sha: SHA_A } });
+  });
+
+  it("judges the branch list before the tag list: a failed branch read wins over a failed tag read", async () => {
+    const out = await resolveRoute(
+      route("main/a.ts"),
+      api({ headsResult: { ok: false, reason: "not-found" }, tagsResult: { ok: false, reason: "rate-limited" } }),
+    );
+    expect(out).toEqual({ ok: false, reason: "missing" });
+  });
+
   it("known facts skip the id and tag reads, pin the adapter to the known id, and still read the branch list", async () => {
     const log: string[] = [];
     const learned: RefFacts[] = [];
