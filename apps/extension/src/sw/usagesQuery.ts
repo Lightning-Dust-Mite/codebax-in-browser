@@ -5,7 +5,8 @@
 //   1 parse (a malformed field is `bad-href`), 2 sender check, 3 no `observed` key -> `identity-unverifiable` (0 API calls),
 //   4 to 7 `resolveDisplayed` (shared with the shard query): SHA URL whose `observed` is not the URL's SHA -> `stale`; per-route bound
 //     and ONE budgeted commit resolution, a branch tip read fresh after this request arrived; resolved commit not `observed` -> `stale`,
-//   8 language of the declaring `path`, 9 exact snapshot key (zero or several matches -> `unindexed`), 10 `readRefs`,
+//   8 language of the declaring `path`, 9 exact snapshot key (zero or several matches -> `unindexed`; a snapshot stored as an explicitly
+//     PARTIAL index answers `unknown` with no rows and reads nothing, ADR-0007 A6 and A8: never rows, never `none`), 10 `readRefs`,
 //   11 `usagesState` computed here from the symbol at (line, start), 12 one page of rows; the reply echoes `sha` and `path`.
 // The hint only ever makes this module REFUSE. Rows are paths and positions only: no source text is read, stored or sent. The reply is
 // validated with the wire parser before it is returned, so the worker can never send a shape its own client would refuse.
@@ -49,6 +50,19 @@ export async function handleUsagesQuery(deps: UsagesQueryDeps, message: unknown,
     try {
       const entry = await exactSnapshot(store, displayed.repoId, displayed.identity.sha, analyzerFor(language));
       if (entry === undefined) return { ok: true, status: "unindexed" };
+      if (entry.completeness === "partial") {
+        const unknown: UsagesReply = {
+          ok: true,
+          status: "usages",
+          sha: displayed.identity.sha,
+          path,
+          state: "unknown",
+          total: 0,
+          page,
+          rows: [],
+        };
+        return parseUsagesReply(unknown) ?? fail("unavailable");
+      }
       const read = await readRefs(store, entry.key, path, deps.decoded?.decode);
       const hit = read.shard === undefined ? null : usagesOf(read.shard, line, start);
       const count = hit === null ? 0 : hit.rows.length / 4;

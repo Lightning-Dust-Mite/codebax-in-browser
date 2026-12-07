@@ -1,7 +1,7 @@
 // Service-worker analysis step (CIB-28): turns a loaded snapshot into a verdict summary for the content script. The files the loader
 // extracted go to the analyzer client as ONE payload object (the client's duplicate check compares distinct buffers only up to 4 MiB,
 // so every retry passes the same reference), the verdict is paired with the key this module built, and the shards are published to
-// the store only for a complete verdict. The reply carries counts and reasons, never shards or paths. Fail closed: every failure is an
+// the store for a complete verdict and, flagged partial, for a TypeScript/JavaScript partial verdict (ADR-0007 A5). The reply carries counts and reasons, never shards or paths. Fail closed: every failure is an
 // `unavailable` reply, and "not found" is never derived here (that needs a complete verdict and a shard lookup).
 
 import { isWellFormedKey, type SnapshotKey } from "../snapshot";
@@ -9,17 +9,20 @@ import type { SnapshotIdentity } from "../snapshot/identity";
 import type { Coverage } from "../snapshotLoader";
 import type { ShardStore } from "../store/shardStore";
 import { cacheClientVerdict } from "./analysisCache";
-import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor } from "./analysisKey";
+import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor, TS_ANALYZER } from "./analysisKey";
 import type { AnalyzerClient, CancelOutcome, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
 /** `internal-error`: this module failed before or around the client (e.g. the client could not be constructed); never a wire fault. */
 export type AnalysisUnavailableReason = ClientUnavailableReason | "payload-too-large" | "internal-error";
 
-/** What the content script learns: a verdict summary. `cached` says the shards were published to the store for this key. */
+/**
+ * What the content script learns: a verdict summary. `cached` says the shards were published to the store for this key: as a complete
+ * snapshot for a `complete` reply, as an explicitly partial entry for a `partial` reply (never as complete).
+ */
 export type AnalysisReply =
   | { status: "complete"; indexed: number; skipped: number; cached: boolean }
-  | { status: "partial"; reasons: readonly PartialReason[]; indexed: number; skipped: number }
+  | { status: "partial"; reasons: readonly PartialReason[]; indexed: number; skipped: number; cached: boolean }
   | { status: "unavailable"; reason: AnalysisUnavailableReason };
 
 export type AnalysisJob = {
@@ -148,20 +151,23 @@ export function createAnalysis(deps: AnalysisDeps): AnalyzeSnapshot {
         case "unavailable":
           return unavailable(verdict.reason);
         case "partial":
-          return { status: "partial", reasons: verdict.reasons, ...verdict.coverage };
         case "complete": {
           let cached = false;
           try {
-            const store = await deps.openStore();
-            try {
-              cached = (await cacheClientVerdict(store, key, verdict)).ok;
-            } finally {
-              store.close();
+            if (verdict.status === "complete" || key.analyzer.id === TS_ANALYZER.id) {
+              const store = await deps.openStore();
+              try {
+                cached = (await cacheClientVerdict(store, key, verdict)).ok;
+              } finally {
+                store.close();
+              }
             }
           } catch {
             // A store that cannot be opened or written does not change the verdict: the index was built, it is just not kept.
           }
-          return { status: "complete", ...verdict.coverage, cached };
+          return verdict.status === "partial"
+            ? { status: "partial", reasons: verdict.reasons, ...verdict.coverage, cached }
+            : { status: "complete", ...verdict.coverage, cached };
         }
       }
     } catch {

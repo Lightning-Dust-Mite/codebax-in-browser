@@ -18,6 +18,9 @@
 // The configuration fingerprint is part of the stored key but is only known after a download, so it is not matched here. Instead the
 // lookup requires an exact match on host, repository id, commit, analyzer id and version and schema version, and refuses to guess when
 // more than one complete snapshot matches (different fingerprints for one commit): that answer is `unindexed`.
+//
+// A snapshot stored as an explicitly PARTIAL index (ADR-0007 addendum of 2026-12-07) is found by the same exact identity but is never
+// served under the default policy (A6, A8): the reply is `incomplete`, whatever the file, and its shard is not even read.
 
 import { type AnalyzerLanguage, languageOfPath, PY_ANALYZER, TS_ANALYZER } from "../analyzer/analysisKey";
 import { decodeShard } from "../defShard";
@@ -131,8 +134,10 @@ export async function resolveDisplayed(
 }
 
 /**
- * The ONE complete snapshot whose key equals host, repository id, commit, analyzer id and version and schema version. Zero or several
- * matches (different fingerprints for one commit) are `undefined`: never a guess.
+ * The ONE snapshot whose key equals host, repository id, commit, analyzer id and version and schema version. Zero or several
+ * matches (different fingerprints for one commit) are `undefined`: never a guess. A complete match wins; a partial entry is considered
+ * only when no complete match exists, and several matches of the same completeness are still `undefined` (ADR-0007 A3). The caller must
+ * look at `completeness`: a partial entry is never a source of hits under the default policy.
  */
 export async function exactSnapshot(
   store: Pick<ShardStore, "list">,
@@ -140,7 +145,7 @@ export async function exactSnapshot(
   sha: string,
   analyzer: { id: string; version: string },
 ): Promise<Awaited<ReturnType<ShardStore["list"]>>[number] | undefined> {
-  const matches = (await store.list()).filter(
+  const all = (await store.list({ includePartial: true })).filter(
     (e) =>
       e.key.host === "github.com" &&
       e.key.repoId === repoId &&
@@ -149,6 +154,8 @@ export async function exactSnapshot(
       e.key.analyzer.version === analyzer.version &&
       e.key.schemaVersion === SNAPSHOT_SCHEMA_VERSION,
   );
+  const complete = all.filter((e) => e.completeness === "complete");
+  const matches = complete.length > 0 ? complete : all;
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -173,6 +180,9 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     try {
       const entry = await exactSnapshot(store, repoId, identity.sha, analyzer);
       if (entry === undefined) return { ok: true, status: "unindexed" };
+      // A6/A8: a partial entry is never served; a miss in it proves nothing, so `incomplete`, never `unindexed` or "not found".
+      if (entry.completeness === "partial")
+        return { ok: true, status: "incomplete", sha: identity.sha, path: identity.path };
       const got = await store.getShard(entry.key, identity.path);
       if (!got.ok) return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
       if (got.bytes.byteLength > MAX_SHARD_BYTES) return fail("too-large");

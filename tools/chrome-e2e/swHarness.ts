@@ -69,6 +69,26 @@ function b64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** Every manifest record exactly as stored, read through a plain IndexedDB connection (not through the store's validators). */
+function rawManifests(): Promise<Record<string, unknown>[]> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("codebax-shards");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const all = db.transaction("manifests").objectStore("manifests").getAll();
+      all.onsuccess = () => {
+        db.close();
+        resolve(all.result as Record<string, unknown>[]);
+      };
+      all.onerror = () => {
+        db.close();
+        reject(all.error);
+      };
+    };
+  });
+}
+
 const harness = {
   extensionId: runtime.id,
   offscreenUrl,
@@ -111,6 +131,50 @@ const harness = {
       }
       refs["/c/refs"] = (await store.getShard(key, "/c/refs")).ok;
       return { reply, shards, storeEntries: entries.length, refs };
+    } finally {
+      store.close();
+    }
+  },
+  /**
+   * The extends-a-package variant (CIB-91): the same production path as `analyze`, then what the store holds. Reads the store the way a
+   * default reader does (partial entries invisible) and the way an opted-in reader does, so the harness can judge the physical guard.
+   */
+  async analyzePartial(input: Input) {
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("partial fixture identity rejected");
+    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const language = languageOfPath("src/main.ts");
+    if (language === null) throw new Error("no language");
+    const reply = await analyze({ identity, language, files, coverage: { complete: true } });
+    const key = snapshotKeyFor(identity, await configFingerprint(files, language), language);
+    const store = await openShardStore();
+    try {
+      const view = (e: { completeness: string; bytes: number; shardCount: number }) => ({
+        completeness: e.completeness,
+        bytes: e.bytes,
+        shardCount: e.shardCount,
+      });
+      const allEntries = (await store.list({ includePartial: true })).map(view);
+      const defaultEntries = (await store.list()).map(view);
+      // The raw record as stored (what a build that predates partial entries would also see): which fields exist and whether any value
+      // carries repository text. Only the flag may be stored, never a reason string (they can embed repository text).
+      const rawPartialManifests = (await rawManifests())
+        .filter((m) => m["completeness"] === "partial")
+        .map((m) => ({
+          state: m["state"],
+          keys: Object.keys(m).sort(),
+          carriesReasonText: JSON.stringify(m).includes("missing-base"),
+        }));
+      const def = await store.getShard(key, "src/main.ts");
+      const opted = await store.getShard(key, "src/main.ts", { acceptPartial: true });
+      return {
+        reply,
+        allEntries,
+        defaultEntries,
+        defaultRead: def.ok ? "ok" : def.reason,
+        partialRead: opted.ok ? (opted.partial === true ? "partial" : "complete") : opted.reason,
+        rawPartialManifests,
+      };
     } finally {
       store.close();
     }
