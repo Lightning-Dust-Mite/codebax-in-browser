@@ -76,13 +76,15 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
   const html =
     `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
     `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
-    `#cv{display:flex}.react-line-numbers{width:68px;flex:none}.react-code-lines{flex:1}` +
+    `#cv{display:flex;position:relative}.react-line-numbers{width:68px;flex:none}.react-code-lines{flex:1}` +
     `.react-line-number{height:20px;text-align:right;box-sizing:border-box;padding-right:8px !important}.react-file-line{height:20px;white-space:pre}` +
-    `#read-only-cursor-text-area{position:absolute;left:-9999px;top:0;width:1px;height:1px}</style></head>\n<body>\n` +
+    // Live github.com (LIVE-REPORT.md, CIB-85): the textarea is an absolutely positioned, transparent overlay on the code (pointer-events
+    // auto, above the rows), holding the whole file text. It, not a row, is what elementFromPoint and caretPositionFromPoint return.
+    `#read-only-cursor-text-area{position:absolute;z-index:1;left:68px;top:0;width:calc(100% - 68px);height:${lines.length * 20}px;` +
+    `margin:0;padding:0;border:0;resize:none;overflow:hidden;white-space:pre;font:inherit;color:transparent;background:transparent;pointer-events:auto}</style></head>\n<body>\n` +
     `<header id="repos-header"><a id="header-link" href="/${owner}/${repo}">${escapeHtml(`${owner}/${repo}`)}</a></header>\n` +
     `<script type="application/json" data-target="react-app.embeddedData">${jsonForScript(embedded)}</script>\n` +
-    `<textarea id="read-only-cursor-text-area" aria-label="file content" readonly></textarea>\n` +
-    `<div id="cv"><div class="react-line-numbers" style="pointer-events:auto">${lines.map((_, i) => gutterHtml(i + 1)).join("")}</div>` +
+    `<div id="cv"><textarea id="read-only-cursor-text-area" aria-label="file content" readonly>\n${escapeHtml(lines.join("\n"))}</textarea><div class="react-line-numbers" style="pointer-events:auto">${lines.map((_, i) => gutterHtml(i + 1)).join("")}</div>` +
     `<div class="react-code-lines">${lines.map((t, i) => lineHtml(t, i + 1)).join("")}</div></div>\n</body>\n</html>\n`;
   const headers = [
     { name: "content-type", value: "text/html; charset=utf-8" },

@@ -61,9 +61,43 @@ function inComment(from: Element, line: Element): boolean {
   return false;
 }
 
-export function hitTestCaret(root: ParentNode, caret: Caret): TokenHit {
+/**
+ * Live github.com lays the cursor textarea over the code, so a point on a token yields a caret INSIDE that textarea, whose value is the
+ * file text. Map its offset to (line, column), find the rendered row of that line and require the row's text to equal the textarea's
+ * line (fail closed otherwise); the caret is then re-expressed as a text node of that row and judged by the ordinary path below.
+ */
+function overlayCaret(region: Element, area: Element, offset: number): Caret | TokenHit {
+  const value = (area as HTMLTextAreaElement).value;
+  if (typeof value !== "string" || !Number.isInteger(offset) || offset < 0 || offset > value.length)
+    return { kind: "no-token" };
+  const before = value.slice(0, offset);
+  const lineNo = before.split("\n").length;
+  const col = offset - (before.lastIndexOf("\n") + 1);
+  const row = Array.from(region.querySelectorAll(SEL.row)).find((r) => lineNumberOf(r) === lineNo);
+  if (row === undefined) return unsupported("no-line");
+  const shown = row.textContent ?? "";
+  // A blank row renders as a lone "\n" on live github.com (observed 2026-12-07), while the textarea line is empty.
+  if ((shown === "\n" ? "" : shown) !== (value.split("\n")[lineNo - 1] ?? "")) return unsupported("text-mismatch");
+  let seen = 0;
+  const walker = row.ownerDocument.createTreeWalker(row, 4); // SHOW_TEXT
+  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+    const len = (n.textContent ?? "").length;
+    if (col <= seen + len) return { node: n, offset: col - seen };
+    seen += len;
+  }
+  return { kind: "no-token" };
+}
+
+export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const region = mainRegion(root); // null when there is none OR more than one: ambiguous, fail closed
-  if (root.querySelector(SEL.cursorArea) === null || region === null) return unsupported("no-code-view");
+  const area = root.querySelector(SEL.cursorArea);
+  if (area === null || region === null) return unsupported("no-code-view");
+  let caret = input;
+  if (input.node === area) {
+    const mapped = overlayCaret(region, area, input.offset);
+    if ("kind" in mapped) return mapped;
+    caret = mapped;
+  }
   const el = elementOf(caret.node);
   if (el === null) return { kind: "no-token" };
   if (!region.contains(el)) return { kind: "no-token" }; // outside the code lines: ordinary page
