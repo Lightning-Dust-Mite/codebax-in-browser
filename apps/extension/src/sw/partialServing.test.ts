@@ -212,6 +212,29 @@ describe("with the switch ON only a tagged, intact, non-external partial shard i
   });
 });
 
+describe("the entry-level serving guard stands alone", () => {
+  it("a listed partial entry without the current tag is `incomplete` and its shard is never read, even if the store would tag the read", async () => {
+    await seed(keyOf(), TAGGED);
+    const calls: string[] = [];
+    const d = deps({
+      ...ON,
+      openStore: async () => {
+        const s = await openShardStore({ factory });
+        return {
+          close: s.close,
+          list: async (o) => (await s.list(o)).map(({ serving: _dropped, ...e }) => e),
+          getShard: (key, name, options) => {
+            calls.push(name);
+            return s.getShard(key, name, options);
+          },
+        };
+      },
+    });
+    expect(await defQuery(d)).toEqual(INCOMPLETE);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("identity matrix for `partial`: nothing answers for another identity", () => {
   beforeEach(async () => {
     await seed(keyOf(), TAGGED);

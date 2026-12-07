@@ -18,7 +18,7 @@ import { createSwPort, offscreenUrlOf } from "../../apps/extension/src/analyzer/
 import type { SnapshotKey } from "../../apps/extension/src/snapshot";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
-import { ky } from "../../apps/extension/tests/support/tierAFixtures";
+import { ky } from "./kyFixture.mjs";
 
 declare const chrome: unknown;
 
