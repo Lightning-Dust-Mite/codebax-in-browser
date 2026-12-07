@@ -4,20 +4,17 @@ sidebar_position: 5
 description: The "Back to line N" chip and the "This page may be out of date" chip with Refresh.
 ---
 
-:::danger Live site status
-Seen working on a test page only. In the current build this shows **nothing** on the live github.com site. A fix is in progress.
+:::note Developer preview status (live test, 2026-12-07)
+Seen working on the live github.com site once, in a Mac Chrome test of an interim preview build, on one repository (`sindresorhus/ky`). Accuracy has not been measured, and Windows, Linux and phones were not checked. See [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
 :::
 
-**Status: available, NOT_VERIFIED in a real browser.** Both chips have unit tests. The real-Chrome fixture run saw the
-out-of-date chip appear when a page named a different commit (that check passed). Nobody has yet seen the Back chip or the
-Refresh button work in a real browser.
+**Status: Back note seen once on the live site; out-of-date note partly seen** (2026-12-07, Mac Chrome). After a same-file jump from line 35 to line 17 the **Back to line 35** note appeared and **Back** returned to line 35. After moving inside the page through GitHub's file list, the out-of-date note appeared once and **Refresh** reloaded the whole page (one path tried).
 
 ## Back to line N
 
-**What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note at the bottom
-left: **Back to line N** with a **Back** button. N is the line you jumped from.
+**What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note near the bottom of the page: **Back to line N** with a **Back** button. N is the line you jumped from.
 
-**How to use it.** Click **Back**. The page scrolls to line N. Up to 20 jumps are remembered; each click goes back one jump.
+**How to use it.** Click **Back**. The page scrolls to line N. One **Back** click was seen to return to the line you jumped from. Repeated jumps and how many are remembered were not checked on the live site.
 
 **Limits.**
 
@@ -32,7 +29,7 @@ left: **Back to line N** with a **Back** button. N is the line you jumped from.
 the page was changed by GitHub without a full reload and the extension lost track of it, it refuses to guess and shows a
 yellow chip at the bottom right: **This page may be out of date** with a **Refresh** button.
 
-**How to use it.** Click **Refresh**. This reloads the page once. It never reloads by itself.
+**How to use it.** Click **Refresh**. This reloads the whole page once. It never reloads by itself. In the live test no lookup was shown after the reload; click again.
 
 **What you will see.** After the reload, try your click again. If the chip keeps coming back, see
 [Troubleshooting](../troubleshooting.md).
@@ -41,12 +38,12 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
 
 - It only appears when the extension notices a mismatch. A page that is out of date but looks consistent to the extension is
   not detected.
-- Moving between GitHub pages without a full reload (GitHub does this often) has not been checked on the live site.
+- Moving between GitHub pages without a full reload (GitHub does this often) was seen once on the live site: the note appeared. Other ways of moving were not checked.
 
 ![A note at the bottom left reading Back to line 4 with a Back button, under a list of three usages.](/img/preview/back-chip-desktop.png)
 
 *Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* This image was captured by the screenshot run; the Back note itself has no passing automated check (NOT_VERIFIED).
 
-![A yellow chip at the bottom right reading This page may be out of date, with a Refresh button. The usages list behind it is left over from the test.](/img/preview/stale-chip-desktop.png)
+![A note at the bottom right reading: This page may be out of date, with a Refresh button.](/img/quick-start/stale-chip.jpg)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).*
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.* There is no real screenshot of the Back note yet (the Back note above is a fixture demonstration).
