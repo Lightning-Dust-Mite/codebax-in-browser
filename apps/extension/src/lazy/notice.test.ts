@@ -48,7 +48,9 @@ describe("click-path notice", () => {
     const host = document.body.lastElementChild as Element;
     const box = host.shadowRoot?.querySelector('[role="status"]');
     expect(box?.querySelector("span")?.textContent).toBe("Not found in this version's partial index.");
-    expect([...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([NOTICE_DISMISS]);
+    expect([...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+      NOTICE_DISMISS,
+    ]);
     userClick(button(host));
     expect(document.body.children).toHaveLength(0);
   });

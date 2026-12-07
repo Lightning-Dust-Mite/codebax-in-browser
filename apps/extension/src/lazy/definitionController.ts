@@ -39,11 +39,13 @@ export type Handle = { destroy(): void };
 export type Notice =
   | { readonly kind: "unindexed"; readonly text: string; readonly offer: { readonly label: string; run(): void } }
   | { readonly kind: "no-definition"; readonly text: string }
+  | { readonly kind: "incomplete"; readonly text: string }
   | { readonly kind: "unavailable"; readonly text: string };
 
 export const UNINDEXED_TEXT = "This version is not indexed yet.";
 export const OFFER_LABEL = "Index this version";
 export const NO_DEFINITION_TEXT = "No definition found.";
+export const INCOMPLETE_TEXT = "Not found in this version's partial index.";
 export const UNAVAILABLE_TEXT = "Go to definition is unavailable.";
 export const UNREADABLE_TEXT = "Could not read this line. Try clicking directly on the name.";
 export const UNCERTAIN_TEXT = "Navigation may not have completed.";
@@ -81,6 +83,7 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
+  | "incomplete" // a partial index cannot answer: said plainly, no offer (ADR-0007 A9)
   | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
   | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
   | "scrolled"
@@ -94,7 +97,7 @@ export interface DefinitionController {
   destroy(): void;
 }
 
-const MESSAGE_KINDS: ReadonlySet<string> = new Set(["unindexed", "external", "abstain", "no-symbol"]);
+const MESSAGE_KINDS: ReadonlySet<string> = new Set(["unindexed", "external", "abstain", "no-symbol", "incomplete"]);
 
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -264,6 +267,9 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       case "no-symbol":
         say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
         return "no-definition";
+      case "incomplete":
+        say({ kind: "incomplete", text: INCOMPLETE_TEXT });
+        return "incomplete";
       case "no-token": // the line was readable and holds no name under the pointer (whitespace, punctuation, a number): nothing to say
         return "silent";
       case "unsupported-dom":
