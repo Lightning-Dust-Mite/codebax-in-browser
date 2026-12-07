@@ -1,0 +1,232 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-07T23:02:10.217Z",
+ "phases": {
+  "kyIngest": {
+   "status": "complete",
+   "extractMs": 30.299999997019768,
+   "files": 102,
+   "bytes": 1085970,
+   "tsFiles": 98,
+   "tarballBytes": 416433,
+   "tarballSha256": "d1459746065d3c45dc1470ebf058b9cf5795351e1f5ad8032393a62cf3d568ea"
+  },
+  "kyStored": {
+   "reply": {
+    "status": "partial",
+    "reasons": [
+     "index-partial"
+    ],
+    "indexed": 98,
+    "skipped": 0,
+    "cached": true
+   },
+   "ms": 2516.7999999970198,
+   "entry": {
+    "completeness": "partial",
+    "serving": 1,
+    "shardCount": 98,
+    "bytes": 1379075
+   },
+   "shardPaths": 98
+  },
+  "kyMemory": {
+   "before": {
+    "sw": {
+     "jsHeapUsedBytes": 1066724,
+     "jsHeapTotalBytes": 1540096
+    },
+    "offscreen": {
+     "jsHeapUsedBytes": 10045372,
+     "jsHeapTotalBytes": 10989568
+    }
+   },
+   "afterIdle5s": {
+    "sw": {
+     "jsHeapUsedBytes": 1274352,
+     "jsHeapTotalBytes": 1802240
+    },
+    "offscreen": {
+     "jsHeapUsedBytes": 17130068,
+     "jsHeapTotalBytes": 19378176
+    }
+   },
+   "note": "JSHeapUsedSize after HeapProfiler.collectGarbage; offscreen document and service worker targets (no github.com tab in this phase)"
+  },
+  "kyCoverage": {
+   "files": 98,
+   "occurrences": 54921,
+   "served": 3362,
+   "abstained": 51559,
+   "external": 0,
+   "definitionOccurrences": 0,
+   "servedDefinitions": 3362,
+   "note": "decoded from the shards stored for the real commit; served = occurrences with an answer, abstained = abstain flag, external = external labels"
+  },
+  "lookup": {
+   "path": "source/core/Ky.ts",
+   "kind": "worker round trip chrome.runtime.sendMessage({kind:'shard'}) from the content-script world (page and API on a local HTTPS server mapped to github.com); NOT click to paint",
+   "first": {
+    "ms": 60.70000000298023,
+    "ok": true,
+    "status": "partial",
+    "bytes": 63968
+   },
+   "warm": {
+    "n": 10,
+    "served": 10,
+    "notServed": {},
+    "ms": {
+     "n": 10,
+     "min": 27.4,
+     "median": 36.8,
+     "p95": 41.3,
+     "max": 41.3,
+     "mean": 36.85
+    },
+    "shardBase64Chars": 63968
+   },
+   "cold": {
+    "n": 20,
+    "workerStoppedBeforeLookup": 20,
+    "served": 20,
+    "notServed": {},
+    "ms": {
+     "n": 20,
+     "min": 140.6,
+     "median": 146.7,
+     "p95": 150.3,
+     "max": 150.8,
+     "mean": 146.1
+    },
+    "state": []
+   },
+   "raw": {
+    "warm": [
+     27.4,
+     41.3,
+     35.5,
+     39.7,
+     35.5,
+     37,
+     38.4,
+     40.4,
+     36.5,
+     36.8
+    ],
+    "cold": [
+     {
+      "ms": 146.7,
+      "stopped": true
+     },
+     {
+      "ms": 145.4,
+      "stopped": true
+     },
+     {
+      "ms": 149.1,
+      "stopped": true
+     },
+     {
+      "ms": 140.6,
+      "stopped": true
+     },
+     {
+      "ms": 147.1,
+      "stopped": true
+     },
+     {
+      "ms": 147.4,
+      "stopped": true
+     },
+     {
+      "ms": 140.6,
+      "stopped": true
+     },
+     {
+      "ms": 144.9,
+      "stopped": true
+     },
+     {
+      "ms": 150.8,
+      "stopped": true
+     },
+     {
+      "ms": 149.5,
+      "stopped": true
+     },
+     {
+      "ms": 143.4,
+      "stopped": true
+     },
+     {
+      "ms": 144.7,
+      "stopped": true
+     },
+     {
+      "ms": 144.4,
+      "stopped": true
+     },
+     {
+      "ms": 144.7,
+      "stopped": true
+     },
+     {
+      "ms": 147.2,
+      "stopped": true
+     },
+     {
+      "ms": 146.8,
+      "stopped": true
+     },
+     {
+      "ms": 147.8,
+      "stopped": true
+     },
+     {
+      "ms": 147.9,
+      "stopped": true
+     },
+     {
+      "ms": 142.7,
+      "stopped": true
+     },
+     {
+      "ms": 150.3,
+      "stopped": true
+     }
+    ]
+   },
+   "apiRequests": {
+    "total": 85,
+    "first": 5,
+    "duringWarm": 0,
+    "duringCold": 80,
+    "note": "each lookup resolves the displayed commit through the (local) API unless the worker remembers it; real api.github.com latency would be added on top"
+   }
+  }
+ },
+ "build": {
+  "extensionTreeSha256": "f585521b009073a0ffdc2b73c84dadc18340591683be274a251c53899375022b",
+  "fileCount": 43,
+  "background": "b3bab5f4bafc8c5ddc7fcaf39870e7c790a4ec579180b2abe8c341e52d0501a3",
+  "lazy": "fd4c5247a1dd1f253d609e6a3f996731d2a690cb084f1b98c75393eba773623a"
+ },
+ "requested": [
+  "lookup"
+ ],
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "jifalemapbcfmkboppdjbggcoahcgddm",
+  "debugPort": 9382,
+  "offline": true
+ },
+ "finishedAt": "2026-12-07T23:02:35.257Z"
+}
