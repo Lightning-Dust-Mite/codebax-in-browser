@@ -18,11 +18,13 @@ pnpm --filter @codebax/extension exec wxt prepare
 ## The four checks CI runs
 
 ```sh
-pnpm lint        # biome check --error-on-warnings .
+pnpm lint        # biome check --error-on-warnings --diagnostic-level=warn .
 pnpm typecheck   # tsc --noEmit for apps and tools, except the website
 pnpm test        # vitest run for apps and tools, except the website
 pnpm build       # wxt build, then the post-build gates (see below)
 ```
+
+`pnpm lint` reports only warnings and errors; every rule keeps its severity and warnings still fail the run. `pnpm lint:all` also prints the info-level diagnostics (such as `useLiteralKeys`), which never fail the run.
 
 The root `typecheck`, `test` and `build` scripts filter out `@codebax/website`, so a website problem never runs inside the extension job.
 
