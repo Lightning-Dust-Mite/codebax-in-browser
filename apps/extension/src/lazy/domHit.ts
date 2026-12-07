@@ -69,15 +69,22 @@ function inComment(from: Element, line: Element): boolean {
 function overlayCaret(region: Element, area: Element, offset: number): Caret | TokenHit {
   const value = (area as HTMLTextAreaElement).value;
   if (typeof value !== "string" || !Number.isInteger(offset) || offset < 0 || offset > value.length)
-    return { kind: "no-token" };
+    return unsupported("no-line");
   const before = value.slice(0, offset);
   const lineNo = before.split("\n").length;
   const col = offset - (before.lastIndexOf("\n") + 1);
-  const row = Array.from(region.querySelectorAll(SEL.row)).find((r) => lineNumberOf(r) === lineNo);
+  const rows = Array.from(region.querySelectorAll(SEL.row));
+  const row = rows.find((r) => lineNumberOf(r) === lineNo);
   if (row === undefined) return unsupported("no-line");
+  const lines = value.split("\n");
+  // The textarea must hold the whole file the rows come from. A windowed value has fewer lines than the highest rendered row; and when
+  // every row 1..N is rendered it has exactly N (one trailing newline allowed). Otherwise its line K need not be the row's line K.
+  const total = lines.length - (lines[lines.length - 1] === "" ? 1 : 0);
+  const top = Math.max(...rows.map((r) => lineNumberOf(r) ?? 0));
+  if (total < top || (rows.length === top && total !== top)) return unsupported("text-mismatch");
   const shown = row.textContent ?? "";
   // A blank row renders as a lone "\n" on live github.com (observed 2026-12-07), while the textarea line is empty.
-  if ((shown === "\n" ? "" : shown) !== (value.split("\n")[lineNo - 1] ?? "")) return unsupported("text-mismatch");
+  if ((shown === "\n" ? "" : shown) !== (lines[lineNo - 1] ?? "")) return unsupported("text-mismatch");
   let seen = 0;
   const walker = row.ownerDocument.createTreeWalker(row, 4); // SHOW_TEXT
   for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
@@ -85,7 +92,7 @@ function overlayCaret(region: Element, area: Element, offset: number): Caret | T
     if (col <= seen + len) return { node: n, offset: col - seen };
     seen += len;
   }
-  return { kind: "no-token" };
+  return unsupported("no-line");
 }
 
 export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
@@ -93,7 +100,7 @@ export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const area = root.querySelector(SEL.cursorArea);
   if (area === null || region === null) return unsupported("no-code-view");
   let caret = input;
-  if (input.node === area) {
+  if (input.node === area && area.tagName === "TEXTAREA") {
     const mapped = overlayCaret(region, area, input.offset);
     if ("kind" in mapped) return mapped;
     caret = mapped;
