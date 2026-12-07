@@ -1,0 +1,49 @@
+# PROPOSAL (CIB-84, ADR-0015 section 7). NOT ACTIVE: it lives under docs/ because .github/workflows is a protected path for
+# this change. To adopt it, a human reviewer copies it to .github/workflows/website.yml in a separate reviewed PR.
+# Status: NOT_VERIFIED (never run). It is a path-filtered, NOT-required check; ci.yml is unchanged and keeps running on every PR.
+name: website
+
+on:
+  pull_request:
+    paths:
+      - "apps/website/**"
+      - "pnpm-lock.yaml"
+      - "docs/**"
+      - ".github/workflows/website.yml"
+
+permissions:
+  contents: read
+
+env:
+  # Docusaurus has no telemetry setting; the CLI's update check is its only network call. Disable it.
+  NO_UPDATE_NOTIFIER: "1"
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Set up pnpm (pinned action and version)
+        uses: pnpm/action-setup@a15d269cd4658e1107c09f1fabf4cbd7bd1f308a # v4.4.0
+        with:
+          version: 12.25.1
+
+      - name: Install (frozen lockfile, no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck
+        run: pnpm --filter @codebax/website typecheck
+
+      - name: Build (onBrokenLinks throws)
+        run: pnpm --filter @codebax/website build
+
+      - name: Output has no remote scripts or analytics hosts
+        run: pnpm --filter @codebax/website check:output
