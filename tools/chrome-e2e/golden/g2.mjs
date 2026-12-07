@@ -14,7 +14,7 @@ import { KY } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const FORBIDDEN_PORTS = new Set([9333, 9339]); // other sessions' browsers: never touched
-export const MIN_RATE_LIMIT_PER_FLOW = 15; // unauthenticated core calls one flow may use (a lookup of an unseen commit and one index job)
+export const MIN_RATE_LIMIT_PER_FLOW = 8; // unauthenticated core calls one flow may use (measured: 4 per flow, a lookup of an unseen commit and one index job)
 const FLOW_BUDGET_MS = 4 * 60_000;
 const START_URL = `https://github.com/${KY.repo}/blob/${KY.sha}/${KY.startPath}`;
 export const MARKER = "golden-no-reload-marker";
@@ -79,6 +79,10 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     ],
     { stdio: "ignore" },
   );
+  let spawnError = null;
+  chrome.on("error", (e) => {
+    spawnError = e;
+  });
   let cdp = null;
   const flow = {
     offer: null,
@@ -96,6 +100,12 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
   };
   let browser = { product: null };
   try {
+    await sleep(500);
+    if (spawnError !== null)
+      return {
+        blocked: `the browser could not be started: ${String(spawnError.message).slice(0, 120)}`,
+        retryable: false,
+      };
     const version = await waitFor(
       async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).json(),
       30_000,
