@@ -148,8 +148,8 @@ hosted runner), at the stacked base CIB-99 head `f6ad3e5`. They are LOCAL_EQUIVA
 
 | Run | Result | Wall time | CPU (user+sys, process tree waited for) |
 |---|---|---|---|
-| `pnpm test:e2e:golden:typescript` (G1, fresh browser run: parent harness plus Tier A switch-ON child) | PASS: 9 PASS (gate + 8 scenarios), 0 FAIL, 3 declared-gap NOT_RUN; harness 83 assertions | 608 s | 32 s + 9 s |
-| `--negative-control reask-off` (G1, real browser, CIB-99 re-ask removed from a copy of `lazy.js`) | DETECTED: FAIL on GJ-TS-NEXT-001, GJ-TS-NEXT-002, GJ-TS-RESULT-001 (finished view or "not indexed" shown on the next lookup); 5 PASS, 3 NOT_RUN | 637 s | 32 s + 9 s |
+| `pnpm test:e2e:golden:typescript` (G1, fresh browser run: parent harness plus Tier A switch-ON child) | PASS: 9 PASS (gate + 8 scenarios), 0 FAIL, 4 NOT_RUN (3 declared gaps INDEX-003, NEXT-003, OPEN-001, plus the Python placeholder); harness 83 assertions | 608 s | 32 s + 9 s |
+| `--negative-control reask-off` (G1, real browser, CIB-99 re-ask removed from a copy of `lazy.js`) | DETECTED: FAIL on GJ-TS-NEXT-001, GJ-TS-NEXT-002, GJ-TS-RESULT-001 (finished view or "not indexed" shown on the next lookup; the harness gate also failed); 5 PASS, 3 NOT_RUN | 637 s | 32 s + 9 s |
 | `--negative-control tamper-line` (G1, replaying the fresh run) | DETECTED: FAIL on GJ-TS-RESULT-001 only | under 1 s | n/a |
 | `pnpm test:e2e:golden:live` (G2, 3 live flows on ky@3541888) | PASS: 9 PASS, 0 FAIL, 3 NOT_RUN (declared gaps) | 48.5 s | 36 s + 9 s |
 | `--layer g2 --negative-control wrong-commit --scenario GJ-TS-OPEN-001` (live) | DETECTED: FAIL on GJ-TS-OPEN-001 in all three flows | 46.7 s | n/a |
@@ -176,3 +176,9 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 - Python (`GJ-PY-JOURNEY-001`) and device (`GJ-DEV-JOURNEY-001`) are placeholders and report NOT_RUN.
 - CI wiring is a proposed diff only (protected workflow).
 - Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED.
+
+
+## Known limits of the checks (review notes)
+- `--reuse DIR` replays recorded evidence (`evidenceSource: replayed`). Replay is only for judging the same job's fresh output and must never substitute for a fresh run.
+- G1 NEXT-002 ("no card after Dismiss on the finished view") is inferred from the harness's own assertion verdict, not from an independent trace.
+- G2 INDEX-002/INDEX-003 both rely on the observed "Indexing N of M files" text; a very fast job may FAIL closed on the live layer.
