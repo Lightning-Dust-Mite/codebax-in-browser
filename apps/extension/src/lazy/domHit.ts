@@ -56,10 +56,19 @@ function columnOf(line: Element, caret: Caret): number | null {
   return found;
 }
 
-function inComment(from: Element, line: Element): boolean {
-  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement)
-    if (e.classList.contains(COMMENT_CLASS)) return true;
-  return false;
+/**
+ * Why a token may not be a lookup target: any ancestor is a comment, or the NEAREST highlighted ancestor is a string (`pl-s`, `pl-pds`;
+ * code inside a template substitution is `pl-s1`, so it still resolves).
+ */
+function opaque(from: Element, line: Element): "comment" | "string" | null {
+  let near: "string" | "" | undefined;
+  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement) {
+    const c = e.classList;
+    if (c.contains(COMMENT_CLASS)) return "comment";
+    near ??=
+      c.contains("pl-s") || c.contains("pl-pds") ? "string" : [...c].some((x) => x.startsWith("pl-")) ? "" : undefined;
+  }
+  return near || null;
 }
 
 /**
@@ -96,16 +105,6 @@ function overlayCaret(region: Element, area: Element, offset: number): Caret | T
   return unsupported("no-line");
 }
 
-/** The nearest highlighted ancestor decides: a word inside a string is refused, but code in a template substitution (`pl-s1`) is not. */
-function inString(from: Element, line: Element): boolean {
-  for (let e: Element | null = from; e !== null && e !== line; e = e.parentElement) {
-    const c = e.getAttribute("class") ?? "";
-    if (/(^|\s)pl-(s|pds)(\s|$)/.test(c)) return true;
-    if (/(^|\s)pl-/.test(c)) return false;
-  }
-  return false;
-}
-
 export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   const region = mainRegion(root); // null when there is none OR more than one: ambiguous, fail closed
   const area = root.querySelector(SEL.cursorArea);
@@ -130,8 +129,8 @@ export function hitTestCaret(root: ParentNode, input: Caret): TokenHit {
   if (declared !== null && declared !== text) return unsupported("text-mismatch");
   const col = columnOf(line, caret);
   if (col === null) return unsupported("no-line");
-  if (inComment(el, line)) return unsupported("comment");
-  if (inString(el, line)) return unsupported("string");
+  const why = opaque(el, line);
+  if (why !== null) return unsupported(why);
 
   let at = col;
   if (!IDENT_UNIT.test(text.charAt(at))) at -= 1; // caret at the end of a word

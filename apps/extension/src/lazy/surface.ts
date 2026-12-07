@@ -9,10 +9,10 @@ import type { Handle } from "./definitionController";
 
 /** The card: fixed on :host, light card with a dark border and text (about 14:1 contrast) that reads on GitHub's light and dark themes. */
 export const CARD =
-  ":host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;box-sizing:border-box;max-width:min(420px,calc(100vw - 32px));" +
+  ":host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;box-sizing:border-box;max-width:calc(100vw - 32px);" +
   "padding:6px 10px;border:1px solid #57606a;border-radius:6px;background:#f6f8fa;color:#1f2328;font:13px system-ui,sans-serif}" +
   "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
-  "button{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:2px 8px;cursor:pointer}";
+  "button{font:inherit;color:inherit;background:none;border:1px solid;border-radius:4px;padding:2px 8px;cursor:pointer}";
 /** A polite live region that is announced but not drawn (the visible text is the view's own). */
 export const SR = ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}";
 
@@ -29,7 +29,6 @@ export function present<T extends Handle>(rank: number, mount: () => T): Slot<T>
   }
   const slot = { h: mount(), rank };
   const orig = slot.h.destroy.bind(slot.h);
-  let done = false;
   const held: Held = {
     get rank() {
       return slot.rank;
@@ -38,8 +37,6 @@ export function present<T extends Handle>(rank: number, mount: () => T): Slot<T>
     end: () => slot.h.destroy(),
   };
   slot.h.destroy = () => {
-    if (done) return;
-    done = true;
     if (cur === held) cur = null;
     orig();
   };

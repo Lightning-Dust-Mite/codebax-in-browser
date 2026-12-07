@@ -18,6 +18,7 @@ function dummy(log: string[], name: string) {
     document.body.append(h);
     return {
       destroy() {
+        if (!h.isConnected) return;
         log.push(name);
         h.remove();
       },

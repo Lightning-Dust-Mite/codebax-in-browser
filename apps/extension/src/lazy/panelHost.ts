@@ -57,8 +57,8 @@ export type Panel = {
 
 const CSS = `${CARD}${SR}
 :host{max-height:60vh;overflow:auto}
-[role=region]{font:14px/1.4 system-ui,sans-serif;padding:8px}
-button{display:block;width:100%;min-width:48px;min-height:48px;text-align:start;font:inherit;cursor:pointer}
+[role=region]{line-height:1.4}
+button{display:block;width:100%;min-height:48px;text-align:start}
 .h{font-weight:600;margin-top:8px}
 @media (forced-colors:active){button:focus{outline:2px solid CanvasText}}
 @media (max-width:600px){:host{left:0;right:0;bottom:0;max-width:none;padding-bottom:env(safe-area-inset-bottom);border-width:1px 0 0;border-radius:0;box-shadow:0 -2px 8px rgba(0,0,0,.25)}}`;
