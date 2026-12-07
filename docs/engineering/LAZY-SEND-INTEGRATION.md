@@ -1,5 +1,7 @@
 # Lazy chunk shard send: remaining integration task (CIB-27)
 
+Update 2026-12-08: the containment ended. Steps 1, 2 and the wiring part of step 3 landed in PR #247 and PR #243 (2026-12-06); step 3's narrowing of `RuntimePort.sendMessage` to `ShardRequest` did NOT (the port still takes `unknown`); steps 4 and 5 are recorded in `docs/discovery/adr/0009-true-lazy-delivery.md` (note of 2026-12-08), `docs/discovery/security-review-CIB-77-runtime-messaging.md` and `docs/engineering/RUNTIME-MESSAGING-ROUNDTRIP-CIB-77.md`. The text below is the original task list, kept for history.
+
 Status as of 2026-12-04: **contained**. The lazy chunk (`lazy.js`) has no extension messaging; every shard request is `unavailable`, so Go to Definition is refused and never answered wrongly. The shard client, transport validation and tests are in place and unchanged. See ADR-0009, addendum "Containment 2026-12-04".
 
 Remaining work, in order:
