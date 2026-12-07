@@ -1,4 +1,5 @@
 ---
+
 title: Codebax in Browser
 description: Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.
 ---
@@ -15,7 +16,7 @@ commit you are looking at, without an IDE. It is a Developer Preview: TypeScript
 
 ![A plain page listing three usages: src/main.ts line 1, src/main.ts line 4 and src/util.ts line 7, with the declaration at src/util.ts line 1.](/img/preview/usages-panel-desktop.png)
 
-*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).*
+_Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383)._
 
 Read more: [Quick Start](/docs/quick-start), [User Guide](/docs/user-guide/) and [Known limitations](/docs/limitations).
 The documentation site is public. Only the preview build is limited to controlled testing.
