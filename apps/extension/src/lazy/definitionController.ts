@@ -81,8 +81,8 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
-  | "unreadable" // no token could be read under the pointer: a neutral message, nothing sent
-  | "silent" // not a blob route, or a comment (not a lookup target): nothing to say
+  | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
+  | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
   | "scrolled"
   | "navigated"
   | "uncertain" // the sink threw: it may or may not have started a navigation
@@ -276,11 +276,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       case "no-symbol":
         say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
         return "no-definition";
-      case "no-token":
-        return unreadable();
+      case "no-token": // the line was readable and holds no name under the pointer (whitespace, punctuation, a number): nothing to say
+        return "silent";
       case "unsupported-dom":
-        // A token inside a comment is deliberately not a lookup target; any other unreadable row is said, not swallowed.
-        return out.reason === "comment" ? "silent" : unreadable();
+        // A token inside a comment or a string is deliberately not a lookup target; any other unreadable row is said, not swallowed.
+        return out.reason === "comment" || out.reason === "string" ? "silent" : unreadable();
       case "not-a-blob-route":
         return "silent";
       default: // refused, unavailable and any unknown kind: fail closed
