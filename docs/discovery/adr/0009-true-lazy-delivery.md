@@ -272,3 +272,9 @@ Founder decision (2026-12-07): `LAZY_CHUNK_BUDGET_GZ_BYTES` 17920 -> 18432 B (72
 - Why: the live-journey fixes (hit-test through GitHub's overlay textarea, a visible placement for the index view and panel, one host with priority, string refusal, retry) cost about +380 B gzip over the 17876 B of #276, and the partial-index lazy slice (ADR-0007 addendum, ADR-0016) is forecast at +100 to +200 B. Eight size-only cuts brought the UX PR from 18258 B to 17973 B; the remaining cuts would have removed safeguards (line-count guard, string-literal refusal) and were not taken.
 - Unchanged: bootstrap 5 KiB, the 50 KiB bootstrap + chunk bound, mobile initial JS, dormant-runtime, aggregate, memory and latency budgets.
 - Headroom policy: routine optimisation inside the approved budget is delegated. Track headroom and forecast upcoming costs per PR; when a budget is genuinely insufficient, evaluate the whole foreseeable feature scope instead of asking for repeated small increases. If growth becomes material, revisit the multi-chunk alternative (Option B above) with measured performance and maintainability evidence.
+
+## Note 2026-12-07 (second): lazy chunk budget raised to 20480 B gzip, whole-scope
+
+Founder decision (2026-12-07, product-design approval only): `LAZY_CHUNK_BUDGET_GZ_BYTES` 18432 -> 20480 B (80 x 256 B, 20 KiB), sized for the whole foreseeable feature scope. Option A (one deferred chunk) stands.
+- Unchanged: bootstrap 5 KiB, the 50 KiB bootstrap + chunk bound, latency and memory budgets.
+- Review triggers (an architecture review is opened; the budget does NOT increase automatically): (1) the actual `lazy.js` exceeds 19968 B gzip; (2) a single slice adds more than 500 B gzip.
