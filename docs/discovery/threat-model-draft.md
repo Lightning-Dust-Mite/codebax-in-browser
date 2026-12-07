@@ -30,8 +30,7 @@ The table above is unchanged. This section records what changed for T2 and for f
 | No `onMessage` or `connect` in the chunk, so nothing can be pushed into it | Implemented | rejected by the extension-API rule (`chunk-gate.test.ts`) |
 | Sender validated by the service worker (extension id, frame 0, tab, github.com origin, URL equals the request href; no `externally_connectable`) | PARTIALLY_VERIFIED: static read and unit tests (`messages.test.ts`) | not exercised by a forged message against the real handler: **NOT_RUN** |
 | Reply must carry its own `{sha, path}` and match the displayed commit and file | Implemented, unit tested (`transport.ts`, `transport.test.ts`) | hosted fixture run 47851149092: reply leg PASS (`docs/engineering/RUNTIME-MESSAGING-ROUNDTRIP-CIB-77.md`) |
-| Refresh needs a trusted click and a live user activation | Implemented | `staleChip.ts` (`isTrusted`), `boot.ts` (`userActivation.isActive`) |
+| Refresh needs a trusted click and a live user activation | Implemented | `lazy/surface.ts` (`e.isTrusted === true`, tested in `staleChip.test.ts`), `boot.ts` (`userActivation.isActive`) |
 | Independent exact-head review | On record for the gate (PR #247, head `4dee2e1`) and the wiring (PR #243, head `de58081`); current tip NOT_VERIFIED | `docs/discovery/security-review-CIB-77-runtime-messaging.md` |
 
 Accepted residuals recorded by the reviewer (raw-text lint limits): identifier escapes, history or navigation aliases, `dispatchEvent` click, string-built names. The runtime guards (mint and commit guard in `navigate.ts`, user-activation checks, controller identity checks, `validateSender`) are the control for those, not the lint. The status line of this document ("PROPOSED, unreviewed") is not changed by this section: no review of the threat model itself was found.
-

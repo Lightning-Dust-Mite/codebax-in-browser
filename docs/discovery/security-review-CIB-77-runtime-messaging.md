@@ -7,11 +7,11 @@ Written 2026-12-08 by an agent that did not perform any review. This file record
 
 | Item | Value |
 |---|---|
-| Change | `lintChunk` allowance for the lazy chunk: PR #247, `[CIB-77] (gates): Allow three lazy-chunk navigation/messaging sinks` |
+| Change | `lintChunk` allowance for the lazy chunk: PR #247, `[CIB-77] 🔒 (gates): Allow three lazy-chunk navigation/messaging sinks` |
 | Merge | `a2802f2223c41a8eabb6e7a265834f062068eeeb`, merged 2026-12-06T01:46:26Z |
 | Reviewed head | `4dee2e1cdfdf884634b6d27d0ead6a314529424c` (the PR's `headRefOid`, an ancestor of the current tip) |
 | Protected files touched | `apps/extension/src/gates/built-gate.ts`, `apps/extension/src/gates/chunk-gate.test.ts`, `apps/extension/src/gates/manifest-lint.ts`, `apps/extension/src/lazy/containment.test.ts`, `tools/quality-gates/tool-boundaries.mjs`, `tools/quality-gates/tool-boundaries.test.mjs` |
-| Wiring of the send | PR #243, `[CIB-27] (wiring): Wire the TypeScript Go to Definition click path`, merged 2026-12-06T02:07:16Z; replaced the stub in `apps/extension/src/lazy/boot.ts` with `chrome.runtime.sendMessage(m)` (commit `427a000`) |
+| Wiring of the send | PR #243, `[CIB-27] ✨ (wiring): Wire the TypeScript Go to Definition click path`, merged 2026-12-06T02:07:16Z; replaced the stub in `apps/extension/src/lazy/boot.ts` with `chrome.runtime.sendMessage(m)` (commit `427a000`) |
 | Wiring reviewed head | `de5808137f09d8c72fe3c499c7bdbeca2d7320c1` |
 
 ## 2. What the allowance is (read from `apps/extension/src/gates/manifest-lint.ts` at the current tip)
@@ -51,7 +51,7 @@ Reading of the record: this review is of the navigation and identity chain with 
 
 - `validateSender` in `apps/extension/src/messages.ts` is covered by unit tests in `apps/extension/src/messages.test.ts` (the ADR-0009 T-L3 text states: extension id, frame 0, a tab, a github.com origin, the sender URL equal to the request href; the manifest has no `externally_connectable`). I did not re-run these tests.
 - The lazy chunk registers no `onMessage` listener and no `connect`: the lint rejects both (`chunk-gate.test.ts`, "runtime.connect", "runtime.onMessage" negative controls).
-- Refresh: the stale chip ignores a click whose `isTrusted` is not exactly `true` (`staleChip.ts`, `staleChip.test.ts`) and `boot.ts` additionally requires `navigator.userActivation.isActive` before `reloadPage()`. This closes the "trusted Refresh not enforced" gap that ADR-0009 listed while the allowance was proposed.
+- Refresh: the stale chip ignores a click whose `isTrusted` is not exactly `true` (`lazy/surface.ts`, `staleChip.test.ts`) and `boot.ts` additionally requires `navigator.userActivation.isActive` before `reloadPage()`. This closes the "trusted Refresh not enforced" gap that ADR-0009 listed while the allowance was proposed.
 
 ## 6. Criterion status for the review item of CIB-77
 
