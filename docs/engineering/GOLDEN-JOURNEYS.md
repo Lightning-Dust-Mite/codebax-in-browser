@@ -171,7 +171,13 @@ on a manual or scheduled workflow with `workflow_dispatch`.
 
 ### Protected-path attempt
 
-PROTECTED_ATTEMPT_PLACEHOLDER
+Command: `git push origin mvp1/CIB-103/test/golden_gaps` with the single workflow commit `28da300` ("Run Golden G1 judge and unit tests in
+the chrome-e2e job", only `.github/workflows/chrome-e2e.yml`, 6 added lines, the diff above) as the last commit of the branch, committed
+and pushed without `--no-verify` or any rerouting. Outcome: the host and classifier did NOT deny it; the push succeeded
+(`76d841f..28da300`). That is the only thing this proves. It is NOT evidence that the gate works: the new steps had not run on hosted CI
+when this was written, a protected-path review (CODEOWNERS) still applies before merge, and the hosted job may stay red for the existing
+lazy-chunk size gate (known on #290) before reaching the golden step. Status stays "not wired" until a hosted `chrome-e2e` run on this
+PR shows both steps green.
 
 ## Measured results and cost
 
