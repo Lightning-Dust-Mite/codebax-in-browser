@@ -370,3 +370,63 @@ describe("hardening pins", () => {
     expect(senderIsServiceWorker({ id: RUNTIME_ID, url: SW_URL, tab: { id: 1 } }, RUNTIME_ID, SW_URL)).toBe(false);
   });
 });
+
+describe("the partial verdict's serving tag (ADR-0016 section 6.1)", () => {
+  const tagged = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+    reply("result", { verdict: { ...complete, status: "partial", reasons: ["index-partial"], serving: 1, ...over } });
+
+  it("accepts serving 1 on an index-partial verdict and keeps it on the parsed value", () => {
+    const r = parseOffscreenToSw(tagged());
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((r.value as { verdict: unknown }).verdict).toMatchObject({ status: "partial", serving: 1 });
+  });
+
+  it("a partial verdict without the tag parses with no serving key", () => {
+    const r = parseOffscreenToSw(
+      reply("result", { verdict: { ...complete, status: "partial", reasons: ["index-partial"] } }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((r.value as { verdict: object }).verdict).not.toHaveProperty("serving");
+  });
+
+  it.each([
+    ["0", { serving: 0 }],
+    ["2", { serving: 2 }],
+    ["-1", { serving: -1 }],
+    ["1.5", { serving: 1.5 }],
+    ["the string 1", { serving: "1" }],
+    ["true", { serving: true }],
+    ["null", { serving: null }],
+    ["undefined", { serving: undefined }],
+    ["an array", { serving: [1] }],
+    ["an object", { serving: { v: 1 } }],
+    ["NaN", { serving: Number.NaN }],
+  ])("rejects serving %s", (_n, over) => {
+    expect(parseOffscreenToSw(tagged(over)).ok).toBe(false);
+  });
+
+  it.each([
+    ["input-incomplete", ["input-incomplete"]],
+    ["index-partial and input-incomplete", ["index-partial", "input-incomplete"]],
+    ["files-skipped", ["files-skipped"]],
+    ["index-partial and files-skipped", ["index-partial", "files-skipped"]],
+  ])("rejects serving with reasons %s: an eligible build is index-partial only", (_n, reasons) => {
+    expect(parseOffscreenToSw(tagged({ reasons })).ok).toBe(false);
+  });
+
+  it("rejects serving on a build that skipped a file", () => {
+    expect(parseOffscreenToSw(tagged({ coverage: { indexed: 1, skipped: 1 } })).ok).toBe(false);
+  });
+
+  it("rejects serving on a complete verdict and on an unavailable one", () => {
+    expect(parseOffscreenToSw(reply("result", { verdict: { ...complete, serving: 1 } })).ok).toBe(false);
+    expect(
+      parseOffscreenToSw(reply("result", { verdict: { status: "unavailable", reason: "analyzer-error", serving: 1 } }))
+        .ok,
+    ).toBe(false);
+  });
+
+  it("still rejects unknown extra keys on a partial verdict", () => {
+    expect(parseOffscreenToSw(tagged({ tierA: true })).ok).toBe(false);
+  });
+});

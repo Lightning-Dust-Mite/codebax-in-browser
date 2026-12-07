@@ -212,7 +212,7 @@ export const INDEX_FIXTURES: IndexFixture[] = [
   {
     id: "partial",
     label: "Partial",
-    text: "Partial index: some files were skipped",
+    text: "Partial index: definitions are shown only where verified.",
     state: { status: "completed", partial: true, done: 1264, total: 1280, percent: pct(1264, 1280), fixture: true },
   },
   { id: "failed", label: "Failed", text: "Indexing failed.", state: { status: "failed", fixture: true } },
@@ -230,8 +230,8 @@ export const INDEX_FIXTURES: IndexFixture[] = [
   },
   {
     id: "cancel-unconfirmed",
-    label: "Cancel not confirmed",
-    text: "Cancel was not confirmed. Indexing may still be running.",
+    label: "Cancel slow to confirm",
+    text: "Still cancelling. This is taking longer than expected.",
     state: { status: "cancelling", cancelUnconfirmed: true, fixture: true },
   },
   {

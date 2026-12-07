@@ -22,6 +22,16 @@ declare const __CODEBAX_PY_ANALYSIS__: boolean | undefined;
 export const PYTHON_ANALYSIS_ENABLED: boolean =
   typeof __CODEBAX_PY_ANALYSIS__ === "undefined" ? false : __CODEBAX_PY_ANALYSIS__;
 
+/** Replaced by the bundler with a boolean literal (wxt.config.ts `define`, scripts/servePartialFlag.ts); not defined in unit tests. */
+declare const __CODEBAX_SERVE_PARTIAL_TIER_A__: boolean | undefined;
+
+/**
+ * Serving switch handed to `ShardQueryDeps.servePartialTierA` by the background entry (CIB-97, ADR-0016 section 6.2): on only for a build made
+ * with CODEBAX_SERVE_PARTIAL_TIER_A=1 (developer preview), default false. Release builds keep it off; check-built asserts the flag state.
+ */
+export const SERVE_PARTIAL_TIER_A: boolean =
+  typeof __CODEBAX_SERVE_PARTIAL_TIER_A__ === "undefined" ? false : __CODEBAX_SERVE_PARTIAL_TIER_A__;
+
 export type SwAnalyzerEnv = {
   runtime: RuntimeLike;
   offscreenApi: OffscreenApi;

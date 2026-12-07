@@ -87,7 +87,8 @@ describe("the bundled lib set", () => {
         expect(out.coverage.missingLibs, target).toEqual([]);
       }
       expect(indexSnapshot(snapshotOf(src), { libFiles: decoded }).coverage.missingLibs).toEqual([]);
-    });
+      // Six real compiler runs with no time assertion (serial 1.9 s, 7.4 s under parallel load): the timeout only guards a hang.
+    }, 60_000);
 
     it("reports a lib it does not ship instead of pretending it was there", () => {
       const files = {

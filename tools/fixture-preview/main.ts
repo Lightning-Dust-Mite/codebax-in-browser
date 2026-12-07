@@ -126,6 +126,7 @@ function chips<T extends { id: string; label: string }>(
       c.log("onStart (the consent click; mock: nothing is downloaded)");
       view.render(RUN_SCRIPT[0] as IndexFixtureState);
     },
+    onDismiss: () => c.log("onDismiss (mock: the view stays so the other states can be shown)"),
     onCancel: () => {
       cancelling = true;
       c.log("onCancel (mock: no request is sent)");

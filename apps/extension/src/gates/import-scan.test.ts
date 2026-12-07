@@ -110,8 +110,11 @@ describe("the lints see imports hidden by comments and line terminators", () => 
 });
 
 describe("linear time on hostile input (a quadratic or exponential scan would take seconds to minutes)", () => {
-  // The bound is generous for a loaded CI runner; the regressions it catches are 10^2 to 10^6 times slower.
-  const LIMIT_MS = 2000;
+  // The bound is generous for a loaded machine; the regressions it catches are 10^2 to 10^6 times slower. Serial runs take under 1 s per input
+  // and 12 parallel vitest files measured up to 3.1 s (CPU contention, CIB-99 note), so 10 s keeps a 10x margin against a true regression
+  // (a quadratic scan of these inputs takes minutes). The per-test timeout must exceed the bound, or vitest's 5 s default would fire first.
+  const LIMIT_MS = 10_000;
+  const TEST_TIMEOUT_MS = 60_000;
   const timed = (src: string): number => {
     const t = performance.now();
     scanImports(src);
@@ -133,9 +136,13 @@ describe("linear time on hostile input (a quadratic or exponential scan would ta
     ["100000 location followed by spaces", `${"location          ".repeat(100000)}x`],
     ["a 300000-letter run (URL regex quadratic)", "a".repeat(300000)],
     ["200000 scheme-like openers", "http:".repeat(200000)],
-  ])("%s", (_n, src) => {
-    expect(timed(src)).toBeLessThan(LIMIT_MS);
-  });
+  ])(
+    "%s",
+    (_n, src) => {
+      expect(timed(src)).toBeLessThan(LIMIT_MS);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 describe("Unicode whitespace and line terminators are word boundaries around import and export", () => {

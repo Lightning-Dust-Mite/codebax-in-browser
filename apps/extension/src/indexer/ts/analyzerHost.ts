@@ -2,20 +2,30 @@
 // downloaded and verified (bytes arrive by message; this module never fetches and imports nothing from the network layer) and
 // answers with an explicit verdict. Three rules shape every outcome:
 //  - An unsupported language is `unavailable`, never an empty result that could be read as "no definitions".
-//  - A shard set is `cacheable` only when BOTH the input snapshot was read completely AND the indexer finished without hitting
-//    a bound. Anything else is `partial` and must never be published under the complete snapshot key.
+//  - A shard set is `cacheable` (as a COMPLETE snapshot) only when BOTH the input snapshot was read completely AND the indexer
+//    finished without hitting a bound. Anything else is `partial`: it is published only as an explicitly PARTIAL entry
+//    (`completeness: "partial"`, ADR-0007 addendum of 2026-12-07 A5), never as a complete one.
 //  - "definition not found" is answered only when the snapshot is complete; otherwise the miss is `incomplete`.
 // A verdict carries no snapshot identity: it is not bound to a key or SHA. The caller (the service worker) must pair each verdict
 // with the verified key it requested, and pass that same key to `cacheVerdict`.
 // Not wired into the offscreen entry yet: bundling the compiler is a separate, measured step.
 
+import { TS_ANALYZER } from "../../analyzer/analysisKey";
 import type { RefCoverage } from "../../analyzer/refCoverage";
 import { type DefShard, decodeShard, type Hit, lookup } from "../../defShard";
 import type { SnapshotKey } from "../../snapshot";
-import type { PutResult, ShardStore } from "../../store/shardStore";
+import { type PutResult, SERVING_TAG, type ShardStore } from "../../store/shardStore";
 import { refsOf } from "../refsOf";
 import type { LibFiles, SnapshotBytes } from "./host";
-import { type CancellationToken, type IndexCoverage, indexSnapshot } from "./indexSnapshot";
+import {
+  type CancellationToken,
+  type IndexCoverage,
+  type IndexOptions,
+  type IndexOutcome,
+  indexSnapshot,
+  indexSnapshotYielding,
+  type YieldOptions,
+} from "./indexSnapshot";
 
 export type AnalyzeRequest = {
   language: string;
@@ -53,6 +63,8 @@ export type AnalyzeVerdict =
       reasons: PartialReason[];
       shards: Map<string, Uint8Array>;
       coverage: IndexCoverage;
+      /** True only when the build is eligible for Tier A serving (`IndexOutcome.partial.tierA`) and nothing else made it partial. Absent for Python. */
+      tierA?: boolean;
     };
 
 const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
@@ -76,27 +88,50 @@ function derivedRefs(
   return { ...(refs === undefined ? {} : { refs }), refCoverage: coverage };
 }
 
+function indexOptionsOf(request: AnalyzeRequest): IndexOptions {
+  return {
+    libFiles: request.libFiles,
+    inputComplete: request.inputComplete,
+    ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
+    ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
+    ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
+  };
+}
+
+function verdictOf(request: AnalyzeRequest, out: IndexOutcome): AnalyzeVerdict {
+  if (out.status === "cancelled") return { status: "cancelled" };
+  const reasons: PartialReason[] = [];
+  if (!request.inputComplete) reasons.push("input-incomplete");
+  if (out.status === "partial") reasons.push("index-partial");
+  // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
+  if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
+  if (reasons.length === 0) {
+    const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
+    return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
+  }
+  // Eligible only when the sole reason is the index itself (complete input, nothing skipped): the same condition the wire parser enforces.
+  const tierA = out.status === "partial" && out.tierA && reasons.length === 1;
+  return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage, tierA };
+}
+
 /** Never throws. Only TypeScript and JavaScript are supported; every other language is an explicit `unavailable`. */
 export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
   if (!TS_LANGUAGES.has(request.language)) return { status: "unavailable", reason: "unsupported-language" };
   try {
-    const out = indexSnapshot(request.files, {
-      libFiles: request.libFiles,
-      ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
-      ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
-      ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
-    });
-    if (out.status === "cancelled") return { status: "cancelled" };
-    const reasons: PartialReason[] = [];
-    if (!request.inputComplete) reasons.push("input-incomplete");
-    if (out.status === "partial") reasons.push("index-partial");
-    // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
-    if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
-    if (reasons.length === 0) {
-      const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
-      return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
-    }
-    return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage };
+    return verdictOf(request, indexSnapshot(request.files, indexOptionsOf(request)));
+  } catch {
+    return { status: "unavailable", reason: "analyzer-error" };
+  }
+}
+
+/**
+ * `analyze` that yields to the event loop while it indexes (CIB-154), so a message queued meanwhile is handled within about one
+ * slice. Same verdict as `analyze` for every input. Never rejects.
+ */
+export async function analyzeYielding(request: AnalyzeRequest, yieldOptions?: YieldOptions): Promise<AnalyzeVerdict> {
+  if (!TS_LANGUAGES.has(request.language)) return { status: "unavailable", reason: "unsupported-language" };
+  try {
+    return verdictOf(request, await indexSnapshotYielding(request.files, indexOptionsOf(request), yieldOptions));
   } catch {
     return { status: "unavailable", reason: "analyzer-error" };
   }
@@ -104,12 +139,23 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
 
 export type CacheResult = PutResult | { ok: false; reason: "not-cacheable" };
 
-/** Publish the shards under the snapshot key only for a cacheable verdict; any other verdict never reaches the store. */
+/**
+ * Publish a complete verdict's shards as a complete snapshot and a TypeScript/JavaScript partial verdict's shards as an explicitly
+ * partial one (CBXS only); Python stays not cacheable when partial, and an unavailable or cancelled verdict never reaches the store.
+ * Mirrored by `cacheClientVerdict` in src/analyzer/analysisCache.ts: change both together.
+ */
 export async function cacheVerdict(
   store: Pick<ShardStore, "putSnapshot">,
   key: SnapshotKey,
   verdict: AnalyzeVerdict,
 ): Promise<CacheResult> {
+  if (verdict.status === "partial") {
+    if (key.analyzer.id !== TS_ANALYZER.id) return { ok: false, reason: "not-cacheable" }; // Python stays not cacheable when partial
+    return store.putSnapshot(key, verdict.shards, {
+      completeness: "partial",
+      ...(verdict.tierA === true ? { serving: SERVING_TAG } : {}),
+    });
+  }
   if (verdict.status !== "complete" || !verdict.cacheable) return { ok: false, reason: "not-cacheable" };
   return store.putSnapshot(key, verdict.shards);
 }
