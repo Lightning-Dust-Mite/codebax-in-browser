@@ -247,6 +247,29 @@ function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
 }
 
 /**
+ * CIB-99: the one extra GET the index flow lets the service worker make: the codeload tarball of exactly `<owner>/<repo>` at one of the
+ * commits in `apiExpect.tarballShas` (the harness answers it through Fetch.fulfillRequest, so nothing leaves the machine). No other host,
+ * method, repository, path shape or commit.
+ */
+function isFixtureTarballRequest(entry, u, extensionId, apiExpect) {
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "codeload.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== "" ||
+    u.search !== ""
+  )
+    return false;
+  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
+  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+    return false;
+  return (apiExpect.tarballShas ?? []).some(
+    (sha) => u.pathname === `/${apiExpect.owner}/${apiExpect.repo}/tar.gz/${sha}`,
+  );
+}
+
+/**
  * The network verdict of an entry of THIS phase, or null when the phase has no special allowance for it:
  *  - a github.com request the harness itself answered through Fetch.fulfillRequest (its requestId is in `handledIds`): no real network;
  *  - the lazy chunk on the dynamic-URL host the isolated world reported for this extension (`lazyHost`), exactly path /lazy.js.
@@ -265,6 +288,8 @@ export function allowedCategory(entry, { handledIds, lazyHost, extensionId = nul
   }
   if (extensionId !== null && apiExpect !== null && isFixtureApiRequest(entry, u, extensionId, apiExpect))
     return "extension-service-worker-fixture-api-request";
+  if (extensionId !== null && apiExpect !== null && isFixtureTarballRequest(entry, u, extensionId, apiExpect))
+    return "extension-service-worker-fixture-tarball-request";
   if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
     return "github-fixture-fulfilled-by-harness";
   if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")

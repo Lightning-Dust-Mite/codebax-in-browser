@@ -186,6 +186,33 @@ test("pickIsolatedContext finds this extension's isolated world, never the main 
   assert.equal(pickIsolatedContext([], { extensionId: id, extensionName: undefined }), null);
 });
 
+test("allowedCategory (CIB-99): only the exact fixture tarball GET from the extension's service worker", () => {
+  const EXT = "abcdefghijklmnopabcdefghijklmnop";
+  const SHA = "1".repeat(40);
+  const apiExpect = { owner: "o", repo: "r", repoId: 1, tarballShas: [SHA] };
+  const c = { handledIds: new Set(), lazyHost: null, extensionId: EXT, apiExpect };
+  const ok = {
+    url: `https://codeload.github.com/o/r/tar.gz/${SHA}`,
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: `chrome-extension://${EXT}/background.js`,
+  };
+  assert.equal(allowedCategory(ok, c), "extension-service-worker-fixture-tarball-request");
+  for (const bad of [
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${"2".repeat(40)}` },
+    { ...ok, url: `https://codeload.github.com/o/other/tar.gz/${SHA}` },
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${SHA}?x=1` },
+    { ...ok, url: `https://codeload.github.com:444/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `http://codeload.github.com/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `https://evil.example/o/r/tar.gz/${SHA}` },
+    { ...ok, method: "POST" },
+    { ...ok, targetType: "page" },
+    { ...ok, targetUrl: "chrome-extension://someoneelse/background.js" },
+  ])
+    assert.equal(allowedCategory(bad, c), null, bad.url + bad.method + bad.targetType);
+  assert.equal(allowedCategory(ok, { ...c, apiExpect: { owner: "o", repo: "r", repoId: 1 } }), null);
+});
+
 test("allowedCategory: harness-answered github.com and the dynamic-host lazy chunk only", () => {
   const handledIds = new Set(["R1"]);
   const lazyHost = "11111111-2222-3333-4444-555555555555";
