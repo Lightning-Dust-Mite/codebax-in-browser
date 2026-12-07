@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runPhaseExtras } from "./extras.mjs";
-import { FILES, IDENTITY, locate, PARTIAL_IDENTITY } from "./fixture.mjs";
+import { FILES, IDENTITY, locate, PARTIAL_FILES, PARTIAL_IDENTITY, TIER_A_CLICK } from "./fixture.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -40,12 +40,17 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
-import { judgePartialClickText, unexpectedPartialRequests } from "./partialFixture.mjs";
+import { decodeShard } from "./lib.mjs";
+import { judgePartialClickText, judgeTierALabel, judgeTierARaw, unexpectedPartialRequests } from "./partialFixture.mjs";
 import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 import { checkManifest, makeShooter } from "./shots.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
+// CIB-97: the child run of run.mjs executes this whole phase against a copy of the build whose SERVE_PARTIAL_TIER_A literal was flipped ON
+// (run.mjs tierAOnRun). Then a Tier A click on the partial fixture is a labelled hit with an Open action; with the shipped OFF build it is
+// the partial-index message.
+const TIER_A_ON = process.env.CBX_TIER_A_CHILD === "1";
 const INTENT_LINE = 4; // `c.inc(add(1, 2));`
 
 /**
@@ -118,7 +123,7 @@ export async function runGithubPhase(ctx) {
   };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   // The partial-index commit (CIB-91): the same file at the commit whose tsconfig extends a package. Its index was stored flagged partial.
-  const pageP = buildBlobPage({ ...PARTIAL_IDENTITY, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
+  const pageP = buildBlobPage({ ...PARTIAL_IDENTITY, path: FIXTURE_FILE, source: PARTIAL_FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
     const a = fixtureApiAnswer(method, url, apiSpec);
@@ -811,6 +816,22 @@ export async function runGithubPhase(ctx) {
         const tokenPointP = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
         const apiBeforeP = apiLog.length;
         const handledBeforeP = handled.length;
+        if (TIER_A_ON) {
+          // A member access is never served from a partial index: the partial-index message, never a label (ADR-0016 section 6).
+          const memberPoint = await evalPage(
+            tokenPointExpression(INTENT_LINE, locate(FIXTURE_FILE, INTENT_LINE, "inc"), 3),
+          ).catch(() => null);
+          if (memberPoint !== null) await press(memberPoint, defMod);
+          await sleep(2500);
+          const memberText = await evalPage(
+            `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
+          ).catch(() => "");
+          const memberJudged = judgePartialClickText(memberText);
+          assertion("tier-a-member-access-says-partial-index-text", memberPoint !== null && memberJudged.ok, {
+            reasons: memberJudged.reasons,
+            pageText: memberText.slice(0, 200),
+          });
+        }
         const clickP = now();
         if (tokenPointP !== null) await press(tokenPointP, defMod);
         await sleep(3500);
@@ -818,7 +839,9 @@ export async function runGithubPhase(ctx) {
         const uiTextP = await evalPage(
           `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
         ).catch(() => "");
-        const textP = judgePartialClickText(uiTextP);
+        const textP = TIER_A_ON
+          ? judgeTierALabel(uiTextP, { path: TIER_A_CLICK.targetFile, line: TIER_A_CLICK.targetLine })
+          : judgePartialClickText(uiTextP);
         const extraP = unexpectedPartialRequests(apiLog, apiBeforeP);
         const downloads = handled.slice(handledBeforeP).filter((h) => /codeload|tarball|zipball/i.test(h.url));
         // The unavailable text alone cannot tell `incomplete` from rate-limited, stale or a store error: ask the worker the exact request the
@@ -849,14 +872,37 @@ export async function runGithubPhase(ctx) {
             .then((r) => r.result?.value ?? null)
             .catch(() => null);
         }
+        if (TIER_A_ON) {
+          let bytesP = null;
+          let shardP = null;
+          try {
+            const data = JSON.parse(rawReplyP ?? "null")?.data;
+            bytesP = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+            shardP = decodeShard(bytesP);
+          } catch {
+            // judged below: an undecodable reply is a failure
+          }
+          const rawJudged = judgeTierARaw(
+            rawReplyP ?? "null",
+            { sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE },
+            bytesP?.length ?? -1,
+            shardP,
+          );
+          assertion("tier-a-worker-reply-is-partial-without-external", rawJudged.ok, {
+            reasons: rawJudged.reasons,
+            isolatedWorldFound: isoP !== undefined,
+          });
+        } else
+          assertion(
+            "partial-index-worker-reply-is-incomplete",
+            rawReplyP ===
+              JSON.stringify({ ok: true, status: "incomplete", sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE }),
+            { rawReply: rawReplyP, isolatedWorldFound: isoP !== undefined },
+          );
         assertion(
-          "partial-index-worker-reply-is-incomplete",
-          rawReplyP ===
-            JSON.stringify({ ok: true, status: "incomplete", sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE }),
-          { rawReply: rawReplyP, isolatedWorldFound: isoP !== undefined },
-        );
-        assertion(
-          "partial-index-click-says-incomplete",
+          TIER_A_ON
+            ? "tier-a-click-shows-the-partial-label-and-navigates-nowhere"
+            : "partial-index-click-says-incomplete",
           tokenPointP !== null &&
             navP.exact.length === 0 &&
             navP.wrong.length === 0 &&
@@ -872,6 +918,27 @@ export async function runGithubPhase(ctx) {
             pageText: uiTextP.slice(0, 200),
           },
         );
+        if (TIER_A_ON) {
+          // Open: a real trusted click on the notice's button. The capability is minted at THIS click; the page loads the same-commit
+          // permalink of the definition's file exactly once (the harness answers it with a 404 document: the page is gone afterwards).
+          const openPoint = await evalPage(`(() => {
+            for (const c of document.body.children) {
+              const b = [...(c.shadowRoot?.querySelectorAll("button") ?? [])].find((x) => x.textContent === "Open");
+              if (b) { const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }
+            }
+            return null;
+          })()`).catch(() => null);
+          const openAt = now();
+          if (openPoint !== null) await press(openPoint, 0);
+          await sleep(4000);
+          const openUrl = `https://github.com/${PARTIAL_IDENTITY.owner}/${PARTIAL_IDENTITY.repo}/blob/${PARTIAL_IDENTITY.sha}/${TIER_A_CLICK.targetFile}`;
+          const navO = judgeClickNavigation(handled, PARTIAL_IDENTITY, openAt, [openUrl]);
+          assertion(
+            "tier-a-open-lands-on-the-same-commit-permalink-exactly-once",
+            openPoint !== null && navO.exact.length === 1 && navO.exact[0] === openUrl && navO.wrong.length === 0,
+            { openPoint, navO, expected: `${openUrl}#L${TIER_A_CLICK.targetLine}` },
+          );
+        }
       }
 
       // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
