@@ -265,3 +265,10 @@ The CIB-17 addendum allowed exactly one timer, armed only while a request is in 
 - Q4: Does the 50 KiB budget now mean the chunk alone, since it is delivered separately? Kept as bootstrap + chunk (stricter) until decided.
 
 See also: `FOUNDER-DECISIONS-2026-12-04.md`, P3-1 (cross-file navigation design approved at design level; no gate edit authorized) and P3-2 (8192 B gzip as a CANDIDATE lazy-chunk budget; final decision to be documented here). Decided 2026-12-06: Option A, candidate 17920 B gzip, not applied (P4-1, section "Decision (2026-12-06, CIB-77)" above); the 8192 B candidate of P3-2 is superseded as the working candidate by that measured comparison.
+
+## Note 2026-12-07: lazy chunk budget raised to 18432 B gzip
+
+Founder decision (2026-12-07): `LAZY_CHUNK_BUDGET_GZ_BYTES` 17920 -> 18432 B (72 x 256 B, 18 KiB). Option A (one deferred chunk) stands.
+- Why: the live-journey fixes (hit-test through GitHub's overlay textarea, a visible placement for the index view and panel, one host with priority, string refusal, retry) cost about +380 B gzip over the 17876 B of #276, and the partial-index lazy slice (ADR-0007 addendum, ADR-0016) is forecast at +100 to +200 B. Eight size-only cuts brought the UX PR from 18258 B to 17973 B; the remaining cuts would have removed safeguards (line-count guard, string-literal refusal) and were not taken.
+- Unchanged: bootstrap 5 KiB, the 50 KiB bootstrap + chunk bound, mobile initial JS, dormant-runtime, aggregate, memory and latency budgets.
+- Headroom policy: routine optimisation inside the approved budget is delegated. Track headroom and forecast upcoming costs per PR; when a budget is genuinely insufficient, evaluate the whole foreseeable feature scope instead of asking for repeated small increases. If growth becomes material, revisit the multi-chunk alternative (Option B above) with measured performance and maintainability evidence.
