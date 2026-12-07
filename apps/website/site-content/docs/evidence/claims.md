@@ -31,7 +31,7 @@ is from live github.com.
 | The Python worker runs in the offscreen document and analyses a fixture | Job `chrome-e2e-python` in run [47598502947](https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/47598502947): 71 assertions, 0 failed | Read the job log | PASS (fixture, hosted); not wired to clicks in the TypeScript-only build |
 | Real-compiler index and click path work on live github.com | None | None | NOT_VERIFIED |
 | A usages row in the displayed file jumps within the page | Step `row-click-in-the-displayed-file-jumps-within-the-page` | Run 47647126048 | NOT_VERIFIED |
-| Soft navigation re-arms the intent | Fixture check in open PR [#262](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/262) (not merged) | None on `main` | NOT_VERIFIED until #262 merges |
+| Soft navigation re-arms the intent | A fixture check was merged in [#262](https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/262); it covers a fixture document, not GitHub's own routing | Fixture check only | The real-page step is NOT_VERIFIED |
 | Definitions and references are accurate | None reported (Gate B) | None | NOT_RUN |
 | The extension fits the 30 MiB idle memory budget | Hosted heap figures are informational | None | NOT_VERIFIED |
 
