@@ -167,17 +167,32 @@ export async function runGithubPhase(ctx) {
       tarGz(`${IDENTITY.repo}-${sha}`, sha === INDEX_SHAS[2] ? progressFiles() : PARTIAL_FILES),
     ]),
   );
-  // CIB-103: flow 3's tarball is HELD until the progress sampler has recorded a running job card (a card offering Cancel), then released, so
-  // the running state is observable without any machine-tuned sleep. The 30 s failsafe only prevents a hang: without a recorded running
-  // state INDEX-003 fails.
-  let releaseHeldTarball = () => {};
-  const heldTarball = new Promise((resolve) => {
-    releaseHeldTarball = resolve;
-    setTimeout(resolve, 30_000).unref?.();
-  });
+  // CIB-103: flow 3's tarball response is HELD from the moment the request arrives until the progress sampler has recorded a running job card
+  // (a visible Cancel button), then released, so the running state is observable without any machine-tuned sleep. The 30 s failsafe starts
+  // when the request arrives (not at phase setup) and only prevents a hang: without a recorded running card INDEX-003 fails.
+  // `tarballHold` is the evidence: when the request arrived, when the running card was first recorded, when and why the response was released.
+  const tarballHold = { requestedAt: null, runningCardAt: null, releasedAt: null, releasedBy: null };
+  let releaseHeld = null;
+  const markRunningCard = () => {
+    tarballHold.runningCardAt ??= now();
+    if (releaseHeld !== null) releaseHeld("running-card");
+  };
+  const holdTarball = () =>
+    new Promise((resolve) => {
+      tarballHold.requestedAt = now();
+      const done = (by) => {
+        if (tarballHold.releasedAt !== null) return;
+        tarballHold.releasedAt = now();
+        tarballHold.releasedBy = by;
+        resolve();
+      };
+      releaseHeld = done;
+      if (tarballHold.runningCardAt !== null) done("running-card-already-recorded");
+      else setTimeout(() => done("failsafe-30s"), 30_000).unref?.();
+    });
   const answerTarball = (params) => {
     const { url, method } = params.request;
-    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? heldTarball : Promise.resolve();
+    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? holdTarball() : Promise.resolve();
     const body = method === "GET" ? tarballs.get(url) : undefined;
     apiLog.push({
       t: now(),
@@ -1132,6 +1147,7 @@ export async function runGithubPhase(ctx) {
         const texts = [];
         let live = true;
         let shot = false;
+        let cancelSeen = false;
         const loop = (async () => {
           while (live) {
             // job cards only: not the offer ("Index this version") and not the idle view ("Start indexing")
@@ -1146,8 +1162,11 @@ export async function runGithubPhase(ctx) {
                 await goldenShot("index-progress");
               }
             }
-            // a running job card offers Cancel: release the held tarball so the job can finish (no sleep, no tuned delay)
-            if (job.some((c) => c.buttons.some((b) => b.label === "Cancel" && b.visible))) releaseHeldTarball();
+            // a running job card offers Cancel (a real, visible button): record it, then release the held tarball (no sleep, no tuned delay)
+            if (job.some((c) => c.buttons.some((b) => b.label === "Cancel" && b.visible))) {
+              cancelSeen = true;
+              markRunningCard();
+            }
             await sleep(25);
           }
         })();
@@ -1155,7 +1174,7 @@ export async function runGithubPhase(ctx) {
           async stop() {
             live = false;
             await loop;
-            return texts;
+            return { texts, cancelSeen };
           },
         };
       };
@@ -1233,7 +1252,11 @@ export async function runGithubPhase(ctx) {
               90_000,
             ).catch(() => null)
           : null;
-        if (sampler !== null) flowTrace.push({ step: "progress-samples", t: now(), texts: await sampler.stop() });
+        if (sampler !== null) {
+          const sampled = await sampler.stop();
+          flowTrace.push({ step: "progress-samples", t: now(), texts: sampled.texts, cancelSeen: sampled.cancelSeen });
+          evidence.informational.tarballHold = tarballHold;
+        }
         await trace("job-ended");
         if (golden) await goldenShot("index-finished-partial");
         const done = judgeFinishedIndex(ended ?? []);
