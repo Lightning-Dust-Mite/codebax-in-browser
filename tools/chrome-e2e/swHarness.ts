@@ -201,24 +201,33 @@ const harness = {
     const language = languageOfPath("src/main.ts");
     if (language === null) throw new Error("no language");
     const replies: Record<string, unknown> = {};
-    const one = async (complete: boolean, n: number): Promise<number> => {
+    const statuses: { leg: string; n: number; status: string }[] = [];
+    // One analysis, bounded at 60 s: a lost or stuck job is recorded as a timeout instead of holding the whole measurement.
+    const one = async (complete: boolean, n: number): Promise<number | null> => {
       const sha = `${(n + (complete ? 0x1000 : 0x2000)).toString(16).padStart(8, "0")}${input.identity.sha.slice(8)}`;
       const identity = makeSnapshotIdentity({ ...input.identity, sha });
       if (identity === null) throw new Error("identity rejected");
       const t0 = performance.now();
-      const reply = await analyze({ identity, language, files, coverage: { complete } });
+      const reply = await Promise.race([
+        analyze({ identity, language, files, coverage: { complete } }),
+        new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 60_000)),
+      ]);
       const ms = performance.now() - t0;
+      statuses.push({ leg: complete ? "with" : "without", n, status: reply === "timeout" ? "timeout" : reply.status });
+      if (reply === "timeout") return null;
       replies[complete ? "with" : "without"] = reply;
-      return ms;
+      return reply.status === "partial" || reply.status === "complete" ? ms : null;
     };
     await one(true, 0xfff);
     const withPass: number[] = [];
     const withoutPass: number[] = [];
     for (let n = 0; n < input.runs; n++) {
-      withoutPass.push(await one(false, n));
-      withPass.push(await one(true, n));
+      const a = await one(false, n);
+      if (a !== null) withoutPass.push(a);
+      const b = await one(true, n);
+      if (b !== null) withPass.push(b);
     }
-    return { withPass, withoutPass, replies };
+    return { withPass, withoutPass, replies, statuses };
   },
   /** Analyse the ingested files under `identity` (the real commit) and return the stored TS shards (base64) for the driver to decode. */
   async analyzeIngested(input: { identity: Input["identity"]; complete: boolean }) {

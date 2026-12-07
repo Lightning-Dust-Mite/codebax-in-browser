@@ -283,6 +283,7 @@ async function phaseIndexAndCancel(wanted) {
           withPass: summary(t.withPass),
           withoutPass: summary(t.withoutPass),
           replies: t.replies,
+          statuses: t.statuses,
           raw: { withPass: t.withPass, withoutPass: t.withoutPass },
         };
         save();
