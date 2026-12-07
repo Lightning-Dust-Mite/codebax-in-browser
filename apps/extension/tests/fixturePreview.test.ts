@@ -55,7 +55,7 @@ describe("usages fixtures", () => {
 describe("indexing fixtures", () => {
   it.each(INDEX_FIXTURES.map((f) => [f.id, f] as const))("%s shows its text and the fixture label", (_id, f) => {
     const parent = document.createElement("div");
-    const view = mountIndexProgress(parent, { fixture: true, onStart: noop, onCancel: noop });
+    const view = mountIndexProgress(parent, { fixture: true, onStart: noop, onCancel: noop, onDismiss: noop });
     view.render(f.state as IndexViewState);
     const root = parent.firstElementChild?.shadowRoot;
     expect(root?.textContent).toContain(f.text);
@@ -66,7 +66,7 @@ describe("indexing fixtures", () => {
 
   it("every scripted step is valid for the view (percent shown, never invented)", () => {
     const parent = document.createElement("div");
-    const view = mountIndexProgress(parent, { fixture: true, onStart: noop, onCancel: noop });
+    const view = mountIndexProgress(parent, { fixture: true, onStart: noop, onCancel: noop, onDismiss: noop });
     for (const s of RUN_SCRIPT.filter((x) => x.status === "running" && x.total !== undefined)) {
       view.render(s as IndexViewState);
       expect(parent.firstElementChild?.shadowRoot?.textContent).toContain(`(${s.percent}%)`);
