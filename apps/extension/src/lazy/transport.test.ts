@@ -46,6 +46,38 @@ describe("requestShard", () => {
       ).toEqual({ status: "unavailable" });
   });
 
+  describe("an incomplete reply (partial index)", () => {
+    const incomplete = (sha = REPLY_SHA, path = "a.py") => ({ ok: true, status: "incomplete", sha, path });
+
+    it("is accepted only for the displayed commit and file, and carries the frozen replied {sha, path}", async () => {
+      const r = await ask(
+        port(() => incomplete()),
+        HREF,
+      );
+      expect(r).toEqual({ status: "incomplete", identity: { sha: REPLY_SHA, path: "a.py" } });
+      if (r.status !== "incomplete") throw new Error("expected incomplete");
+      expect(Object.keys(r.identity)).toEqual(["sha", "path"]);
+      expect(Object.isFrozen(r.identity)).toBe(true);
+    });
+
+    it.each([
+      ["another commit", incomplete("f".repeat(40))],
+      ["another path", incomplete(REPLY_SHA, "b.py")],
+      ["a path that only ends the same", incomplete(REPLY_SHA, "x/a.py")],
+      ["an extra key", { ...incomplete(), data: "AAAA" }],
+      ["an extra size key", { ...incomplete(), size: 0 }],
+      ["a missing path", { ok: true, status: "incomplete", sha: REPLY_SHA }],
+      ["a malformed sha", incomplete("not-a-sha")],
+    ])("%s is unavailable, never incomplete", async (_n, reply) => {
+      expect(
+        await ask(
+          port(() => reply),
+          HREF,
+        ),
+      ).toEqual({ status: "unavailable" });
+    });
+  });
+
   it("passes unindexed through", async () => {
     expect(
       await ask(
