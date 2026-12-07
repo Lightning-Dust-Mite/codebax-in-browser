@@ -351,6 +351,8 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
   };
 
   const staged = new Map<string, { sf: ts.SourceFile; params: ts.CreateSourceFileOptions }>();
+  // `setExternalModuleIndicator` is not compared: the staged file was parsed with the one a dry program built from the same compiler options
+  // (a pure function of them), and `CreateSourceFileOptions` has no other field in this TypeScript version (no package.json scope).
   const sameParse = (a: ts.CreateSourceFileOptions, b: ts.ScriptTarget | ts.CreateSourceFileOptions): boolean =>
     typeof b === "object" &&
     a.languageVersion === b.languageVersion &&
