@@ -705,6 +705,10 @@ async function run() {
     defaultEntries: partialResult.defaultEntries,
   });
 
+  // 4c. Browser index time of the ky-like fixture with and without the Tier A pass (ADR-0016 section 6.2.3). Before the controls and the
+  // network verdict, so any request or violation it caused is judged. A distinct repository id keeps its entries apart from the fixtures above.
+  if (!TIER_A_CHILD && !PY_VERIFY) await recordTierAIndexTime(swSession);
+
   // 5. CSP: nothing so far, then the negative controls on the SAME offscreen document (and the service worker).
   const beforeControls = violations.filter((v) => v.phase !== "controls");
   assertion("no-csp-violation-before-controls", beforeControls.length === 0, beforeControls.slice(0, 10));
@@ -1218,10 +1222,7 @@ async function run() {
   }));
   report.informational.sessions = [...sessions.values()].map((s) => ({ type: s.type, url: s.url, domains: s.domains }));
 
-  if (!TIER_A_CHILD && !PY_VERIFY) {
-    await recordTierAIndexTime(swSession);
-    await tierAOnRun();
-  }
+  if (!TIER_A_CHILD && !PY_VERIFY) await tierAOnRun();
 }
 
 /**
@@ -1232,13 +1233,16 @@ async function recordTierAIndexTime(swSession) {
   try {
     const t = await evalIn(
       swSession,
-      `globalThis.__cbx.timeIndex(${JSON.stringify({ files: PARTIAL_FILES, identity: PARTIAL_IDENTITY, runs: 7 })})`,
+      `globalThis.__cbx.timeIndex(${JSON.stringify({ identity: { ...PARTIAL_IDENTITY, repoId: PARTIAL_IDENTITY.repoId + 1 }, runs: 7 })})`,
       { awaitPromise: true },
     );
     report.informational.tierAIndexTimeMs = {
-      fixture: "hosted partial fixture (3 source files, extends a missing package)",
+      fixture:
+        "ky-like (tests/support/tierAFixtures.ts: 4 source files, package extends, ./x.js imports, export * barrel)",
       withTierAPass: summarizeTimes(t.withPass),
       withoutTierAPass: summarizeTimes(t.withoutPass),
+      withoutMeans: "input incomplete: the build gate is closed, so the per-hop pass is skipped for every file",
+      warmUp: "one discarded analysis first",
       note: "wall time of the whole analysis in the service worker, offscreen round trip included; hosted Linux, informational; the live ky@3541888 build is NOT_RUN here (no network)",
     };
   } catch (e) {

@@ -18,6 +18,7 @@ import { createSwPort, offscreenUrlOf } from "../../apps/extension/src/analyzer/
 import type { SnapshotKey } from "../../apps/extension/src/snapshot";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
+import { ky } from "../../apps/extension/tests/support/tierAFixtures";
 
 declare const chrome: unknown;
 
@@ -136,14 +137,16 @@ const harness = {
     }
   },
   /**
-   * Index time of the same fixture through the production path, `runs` times with a distinct commit each (no cache hit), with the Tier A
-   * pass (`complete: true`: the input is complete, so the eligibility pass runs) and without it (`complete: false`: the build is an
-   * input-incomplete partial, so the pass never runs). Wall time of the whole analysis in this worker (offscreen round trip included).
+   * Index time of the ky-like fixture (tests/support/tierAFixtures.ts `ky`: a package `extends`, `./x.js` imports, an `export *` barrel,
+   * member accesses) through the production path, `runs` times with a distinct commit each (no cache hit), after one discarded warm-up
+   * (the first analysis pays for creating the offscreen document). `complete: true` runs the per-hop eligibility pass; `complete: false`
+   * makes the input incomplete, so the build gate is closed and the pass is skipped for every file (the same fold otherwise). Wall time of
+   * the whole analysis in this worker, offscreen round trip included.
    */
-  async timeIndex(input: Input & { runs: number }) {
+  async timeIndex(input: { identity: Input["identity"]; runs: number }) {
     const language = languageOfPath("src/main.ts");
     if (language === null) throw new Error("no language");
-    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const files = new Map(Object.entries(ky).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
     const one = async (complete: boolean, n: number): Promise<number> => {
       const sha = `${(n + (complete ? 0x1000 : 0x2000)).toString(16).padStart(8, "0")}${input.identity.sha.slice(8)}`;
       const identity = makeSnapshotIdentity({ ...input.identity, sha });
@@ -152,6 +155,7 @@ const harness = {
       await analyze({ identity, language, files, coverage: { complete } });
       return performance.now() - t0;
     };
+    await one(true, 0xfff); // warm-up, discarded
     const withPass: number[] = [];
     const withoutPass: number[] = [];
     for (let n = 0; n < input.runs; n++) {
