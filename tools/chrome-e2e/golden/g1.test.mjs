@@ -10,14 +10,50 @@ import { flowsFromReport } from "./g1.mjs";
 import { EXIT, evaluate, overall } from "./report.mjs";
 import { EXPECT } from "./scenarios.mjs";
 
-const load = () =>
-  JSON.parse(fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"));
+const OPEN_URL =
+  "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1";
+
+// The recorded report (fixtures/g1-observed-report.json) is a real observation. Until it is re-recorded with flow 3 (CIB-103: Escape on the
+// finished view, progress samples, the Open tab URL), a SYNTHETIC flow 3 and Open trace are derived from the recorded flow 2 here; a report
+// that already carries them is used as recorded.
+const load = () => {
+  const r = JSON.parse(
+    fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"),
+  );
+  const info = r.github.informational;
+  if (!info.indexFlowTrace.some((e) => e.step === "progress-samples")) {
+    const second = info.indexFlowTrace.slice(5).map((e) => structuredClone(e));
+    const ended = second.findIndex((e) => e.step === "job-ended");
+    second.splice(
+      ended + 1,
+      0,
+      {
+        step: "progress-samples",
+        states: ["Indexing 1 of 405 files", "Indexing 130 of 405 files", "Indexing 405 of 405 files"],
+      },
+      { step: "after-finished-dismiss", cards: [] },
+    );
+    info.indexFlowTrace.push(...second);
+    for (const a of r.assertions.filter((x) => x.id.startsWith("index-flow-2-"))) {
+      const c = structuredClone(a);
+      c.id = c.id.replace("index-flow-2-", "index-flow-3-").replace("dismissed-by-button", "dismissed-by-escape");
+      if (c.detail?.marker === 2) c.detail.marker = 3;
+      r.assertions.push(c);
+    }
+    info.workerApiLog.push({
+      ...info.workerApiLog[1],
+      url: info.workerApiLog[1].url.replace(/6{40}$/, "7".repeat(40)),
+    });
+  }
+  info.openTrace ??= { url: OPEN_URL, pressed: true };
+  return r;
+};
 const byId = (results, id) => results.find((r) => r.id === id);
 
 test("the real observed harness run passes every judged G1 scenario", () => {
   const results = evaluate("g1", flowsFromReport(load()));
   for (const r of results.filter((x) => x.mandatory)) assert.equal(r.status, "PASS", `${r.id}: ${r.reasons}`);
-  assert.equal(results.filter((r) => r.mandatory).length, 8);
+  assert.equal(results.filter((r) => r.mandatory).length, 11);
   assert.equal(overall(results).exitCode, EXIT.PASS);
 });
 
@@ -77,4 +113,59 @@ test("patchFile requires exactly one occurrence and the re-ask pattern matches t
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("flow 3 and Open are judged: progress states, Escape on the finished view, the Open tab URL", () => {
+  const results = evaluate("g1", flowsFromReport(load()));
+  for (const id of ["GJ-TS-INDEX-003", "GJ-TS-NEXT-003", "GJ-TS-OPEN-001"]) {
+    assert.equal(byId(results, id).status, "PASS", id);
+    assert.equal(byId(results, id).mandatory, true, id);
+  }
+  assert.equal(EXPECT.g1.openUrl, OPEN_URL);
+});
+
+test("progress: a single state, a decreasing count and a count above its total each FAIL INDEX-003", () => {
+  const withStates = (states) => {
+    const r = load();
+    r.github.informational.indexFlowTrace.find((e) => e.step === "progress-samples").states = states;
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-INDEX-003");
+  };
+  assert.equal(withStates(["Indexing 5 of 405 files"]).status, "FAIL");
+  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 4 of 405 files"]).status, "FAIL");
+  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 406 of 405 files"]).status, "FAIL");
+  assert.equal(withStates([]).status, "FAIL");
+  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 9 of 405 files"]).status, "PASS");
+});
+
+test("Escape on the finished view: a card still shown afterwards FAILS NEXT-003 and fixes nothing else", () => {
+  const r = load();
+  const entry = r.github.informational.indexFlowTrace.filter((e) => e.step === "after-finished-dismiss").at(-1);
+  entry.cards = [{ text: "Partial index: definitions are shown only where verified.", shown: ["Dismiss"] }];
+  const results = evaluate("g1", flowsFromReport(r));
+  assert.equal(byId(results, "GJ-TS-NEXT-003").status, "FAIL");
+  assert.equal(byId(results, "GJ-TS-OPEN-001").status, "PASS");
+});
+
+test("Open: the wrong commit, a missing fragment, no press and no trace each FAIL or are NOT_RUN, never PASS", () => {
+  const url = (u) => {
+    const r = load();
+    r.github.informational.openTrace = { url: u, pressed: u !== null };
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-OPEN-001");
+  };
+  assert.equal(url(OPEN_URL.replace("fedcba09", "fedcba0a")).status, "FAIL");
+  assert.equal(url(OPEN_URL.replace("#L1", "")).status, "FAIL");
+  assert.equal(url(OPEN_URL.replace("#L1", "#L2")).status, "FAIL");
+  assert.equal(url(null).status, "FAIL");
+  const r = load();
+  r.github.informational.openTrace = undefined;
+  assert.equal(byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-OPEN-001").status, "NOT_RUN");
+});
+
+test("negative controls on the G1 observation fail exactly their own scenarios", () => {
+  const failed = (results) => results.filter((r) => r.status === "FAIL").map((r) => r.id);
+  const flows = flowsFromReport(load());
+  assert.deepEqual(failed(evaluate("g1", flows, { expect: tamperedExpect("tamper-line", "g1") })), [
+    "GJ-TS-RESULT-001",
+  ]);
+  assert.deepEqual(failed(evaluate("g1", flows, { expect: tamperedExpect("wrong-commit", "g1") })), ["GJ-TS-OPEN-001"]);
 });
