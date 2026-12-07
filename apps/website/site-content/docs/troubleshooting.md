@@ -59,9 +59,7 @@ If all of these are right, nothing happening may be a real bug. Please
 
 ### Indexing never finishes, fails, or says "Partial index"
 
-- **Cause.** The repository is large or slow, GitHub is rate limiting anonymous requests (about 60 per hour), the network
-  dropped, or the repository is private. Real downloads have not been checked in a real browser, so a failure may also be a
-  bug.
+- **Cause.** A "Partial index" result is **normal** for a project whose `tsconfig` extends a package that is not in the repository (for example `ky`, used in the Quick Start). It is not a failure: results are limited and labelled partial. For a real failure, the repository may be large or slow, GitHub may be rate limiting anonymous requests (about 60 per hour), the network may have dropped, or the repository is private. One real download and index completed in the live test (2026-12-07, one small repository), so larger repositories are untested and a failure may also be a bug.
 - **Do.** Press **Cancel**, wait some minutes and try again. Try a smaller public repository. If it keeps failing, report it with the
   repository name and the message shown.
 
