@@ -1,4 +1,5 @@
 ---
+
 title: Codebax in Browser
 description: Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.
 ---
@@ -15,7 +16,7 @@ commit you are looking at, without an IDE. It is a Developer Preview: TypeScript
 
 ![A GitHub code page for HTTPError.ts. A note at the bottom right reads: Partial index: definition at source/errors/KyError.ts, line 8, with Open and Dismiss buttons.](/img/quick-start/definition-label.jpg)
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
+_Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07._
 
 Read more: [Quick Start](/docs/quick-start), [User Guide](/docs/user-guide/) and [Known limitations](/docs/limitations).
 The documentation site is public. Only the preview build is limited to controlled testing.
