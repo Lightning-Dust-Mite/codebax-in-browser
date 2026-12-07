@@ -41,12 +41,14 @@ export type Notice =
   | { readonly kind: "unindexed"; readonly text: string; readonly offer: { readonly label: string; run(): void } }
   | { readonly kind: "no-definition"; readonly text: string }
   | { readonly kind: "incomplete"; readonly text: string }
+  | { readonly kind: "partial"; readonly text: string; follow?(event: GestureEvent): void }
   | { readonly kind: "unavailable"; readonly text: string };
 
 export const UNINDEXED_TEXT = "This version is not indexed yet.";
 export const OFFER_LABEL = "Index this version";
 export const NO_DEFINITION_TEXT = "No definition found.";
 export const INCOMPLETE_TEXT = "Not found in this version's partial index.";
+const partialText = (path: string, line: number): string => `Partial index: definition at ${path}, line ${line}.`;
 export const UNAVAILABLE_TEXT = "Go to definition is unavailable.";
 export const UNREADABLE_TEXT = "Could not read this line. Try clicking directly on the name.";
 export const UNCERTAIN_TEXT = "Navigation may not have completed.";
@@ -84,6 +86,7 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
+  | "partial" // a Tier A hit from a partial index in ANOTHER file: labelled, with an Open action; nothing is minted until Open is clicked
   | "incomplete" // a partial index cannot answer: said plainly, no offer (ADR-0007 A9)
   | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
   | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
@@ -181,6 +184,26 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
     return id === null || id.sha !== now.sha || id.path !== now.path;
   }
 
+  /** The one commit path: re-checks and spends the capability, then the injected sink. A sink that threw is "uncertain", never a clean failure. */
+  function go(minted: VerifiedNav): DefinitionResult {
+    let sinkCalled = false;
+    const ok = deps.commit(minted, {
+      readHint: deps.readHint,
+      readRoute: deps.readRoute,
+      isActive: deps.isActive,
+      sink: (url) => {
+        sinkCalled = true;
+        deps.navigate(url);
+      },
+    });
+    if (ok) return "navigated";
+    if (sinkCalled) {
+      unavailable(UNCERTAIN_TEXT);
+      return "uncertain";
+    }
+    return unavailable();
+  }
+
   function decide(out: IdentifiedOutcome, event: GestureEvent, asked: PageHint | null): DefinitionResult {
     if (typeof out !== "object" || out === null) return unavailable();
     // A message is shown only for a page that still displays the commit it displayed at the click: after a soft navigation or a push a
@@ -219,6 +242,32 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
           return "stale";
         }
         const target2 = { path: target.path, line: target.line };
+        const label = partialText(target.path, target.line);
+        // A hit from a partial index in another file is only OFFERED: the capability is minted at the Open click (a plain trusted click), not here.
+        if (out.partial === true && target.path !== identity.path) {
+          let spent = false;
+          say({
+            kind: "partial",
+            text: label,
+            follow(click) {
+              if (destroyed || spent) return;
+              spent = true;
+              let minted: VerifiedNav | SameFile | null = null;
+              try {
+                minted = deps.mint(
+                  { event: freezeGesture(click), via: "row", binding: identity, target: target2 },
+                  { readHint: deps.readHint, readRoute: deps.readRoute, isMac: deps.isMac },
+                );
+              } catch {
+                // fail closed below
+              }
+              if (minted?.kind === "verified-nav") go(minted);
+              else if (drifted(asked, identity)) stale();
+              else unavailable();
+            },
+          });
+          return "partial";
+        }
         const minted = deps.mint(
           { event, binding: identity, target: target2 },
           { readHint: deps.readHint, readRoute: deps.readRoute, isMac: deps.isMac },
@@ -227,24 +276,10 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
         if (minted.kind === "same-file") {
           deps.session.pushJump({ line: tok.line, start: tok.start });
           deps.scrollToLine(minted.line);
+          if (out.partial === true) say({ kind: "partial", text: label });
           return "scrolled";
         }
-        let sinkCalled = false;
-        const ok = deps.commit(minted, {
-          readHint: deps.readHint,
-          readRoute: deps.readRoute,
-          isActive: deps.isActive,
-          sink: (url) => {
-            sinkCalled = true;
-            deps.navigate(url);
-          },
-        });
-        if (ok) return "navigated";
-        if (sinkCalled) {
-          unavailable(UNCERTAIN_TEXT);
-          return "uncertain";
-        }
-        return unavailable();
+        return go(minted);
       }
       case "stale":
         stale();

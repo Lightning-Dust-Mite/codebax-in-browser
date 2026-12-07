@@ -20,6 +20,8 @@ export type ChunkOutcome =
       target: DefinitionTarget | null;
       /** The {sha, path} the worker's reply named; the controller compares it with the page before it acts. */
       identity: ShardIdentity;
+      /** The target comes from a tagged partial index: the controller labels it and never navigates without an explicit Open. */
+      partial?: true;
     }
   | { kind: "no-token" }
   | { kind: "not-a-blob-route" }
@@ -56,6 +58,7 @@ export function createChunk(deps: ChunkDeps): Chunk {
           token: { line: hit.line, start: hit.start, end: hit.end, text: hit.text },
           target: reply.target,
           identity: reply.identity,
+          ...(reply.partial === true ? { partial: true as const } : {}),
         };
       } catch {
         return { kind: "unavailable" }; // a closed port or a failed transport is never an answer

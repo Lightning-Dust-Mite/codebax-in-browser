@@ -1,7 +1,7 @@
 import { type ChromeOffscreenLike, chromeOffscreenApi } from "../src/analyzer/offscreenLifecycle";
 import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
-import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED } from "../src/analyzer/swWiring";
+import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED, SERVE_PARTIAL_TIER_A } from "../src/analyzer/swWiring";
 import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
@@ -56,6 +56,8 @@ export default defineBackground(() => {
         tips,
         budget,
         pythonEnabled: PYTHON_ANALYSIS_ENABLED,
+        // Build-time switch, default off (CIB-97, ADR-0016 section 6.2): only a developer-preview build serves a Tier A hit from a partial index.
+        servePartialTierA: SERVE_PARTIAL_TIER_A,
       };
       if (isShardQuery(message)) void handleShardQuery(deps, message, sender).then(sendResponse, () => undefined);
       else if (isUsagesQuery(message))
