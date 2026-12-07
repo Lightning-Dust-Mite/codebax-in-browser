@@ -27,6 +27,7 @@ import {
   OTHER_SHA,
   pickIsolatedContext,
   sourceLines,
+  splitReplayedSignals,
   tokenPointExpression,
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
@@ -184,6 +185,33 @@ test("pickIsolatedContext finds this extension's isolated world, never the main 
   assert.equal(pickIsolatedContext([main, byOrigin], { extensionId: id, extensionName: "n" }), byOrigin);
   assert.equal(pickIsolatedContext([main, other], { extensionId: id, extensionName: "Codebax in Browser" }), null);
   assert.equal(pickIsolatedContext([], { extensionId: id, extensionName: undefined }), null);
+});
+
+test("allowedCategory (CIB-99): only the exact fixture tarball GET from the extension's service worker", () => {
+  const EXT = "abcdefghijklmnopabcdefghijklmnop";
+  const SHA = "1".repeat(40);
+  const apiExpect = { owner: "o", repo: "r", repoId: 1, tarballShas: [SHA] };
+  const c = { handledIds: new Set(), lazyHost: null, extensionId: EXT, apiExpect };
+  const ok = {
+    url: `https://codeload.github.com/o/r/tar.gz/${SHA}`,
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: `chrome-extension://${EXT}/background.js`,
+  };
+  assert.equal(allowedCategory(ok, c), "extension-service-worker-fixture-tarball-request");
+  for (const bad of [
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${"2".repeat(40)}` },
+    { ...ok, url: `https://codeload.github.com/o/other/tar.gz/${SHA}` },
+    { ...ok, url: `https://codeload.github.com/o/r/tar.gz/${SHA}?x=1` },
+    { ...ok, url: `https://codeload.github.com:444/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `http://codeload.github.com/o/r/tar.gz/${SHA}` },
+    { ...ok, url: `https://evil.example/o/r/tar.gz/${SHA}` },
+    { ...ok, method: "POST" },
+    { ...ok, targetType: "page" },
+    { ...ok, targetUrl: "chrome-extension://someoneelse/background.js" },
+  ])
+    assert.equal(allowedCategory(bad, c), null, bad.url + bad.method + bad.targetType);
+  assert.equal(allowedCategory(ok, { ...c, apiExpect: { owner: "o", repo: "r", repoId: 1 } }), null);
 });
 
 test("allowedCategory: harness-answered github.com and the dynamic-host lazy chunk only", () => {
@@ -379,6 +407,95 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
   assert.equal(judgeCsp([sig("page", "blocked chrome-extension://x/lazy.js")], [], expected).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: "csp" }]).ok, false);
   assert.equal(judgeCsp([], [{ blockedReason: null }]).ok, true);
+});
+
+// CIB-99 negative controls: the replay exemption must never hide a genuine CSP signal of the GitHub phase.
+const GH = "github-fixture";
+const T0 = 1796629866472.095;
+const rec = (phase, text, extra = {}) => ({
+  phase,
+  targetId: "SW1",
+  targetType: "service_worker",
+  channel: "log",
+  detail: { text },
+  entryTimestamp: T0,
+  ...extra,
+});
+const audit = (phase, extra = {}) => ({
+  phase,
+  targetId: "SW1",
+  targetType: "service_worker",
+  channel: "audits",
+  detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "14", lineNumber: 0, columnNumber: 16 } },
+  ...extra,
+});
+const EVAL_TEXT = "Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed";
+const verdict = (all) => judgeCsp(splitReplayedSignals(all, GH).counted, []);
+
+test("replay: the same entry (target, channel, detail and original timestamp) seen again is set aside and listed, not dropped", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT)];
+  const r = splitReplayedSignals(all, GH);
+  assert.equal(r.counted.length, 0);
+  assert.equal(r.replayed.length, 1);
+  assert.equal(verdict(all).ok, true);
+});
+
+test("replay: an audit issue with the same target and script location is a replay", () => {
+  const all = [audit("controls"), audit(GH)];
+  assert.equal(splitReplayedSignals(all, GH).replayed.length, 1);
+  assert.equal(verdict(all).ok, true);
+});
+
+test("NEGATIVE CONTROL: a genuine violation in the github phase FAILS even when its text equals an earlier-phase signal (new timestamp)", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: T0 + 90_000 })];
+  assert.equal(splitReplayedSignals(all, GH).counted.length, 1);
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: identical text with NO original timestamp is never set aside", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: undefined })];
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: the same text and timestamp on ANOTHER target (a different worker or page) FAILS", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { targetId: "PAGE1", targetType: "page" })];
+  assert.equal(verdict(all).ok, false);
+});
+
+test("NEGATIVE CONTROL: an audit issue at a NEW script location, or blocking a new URL, FAILS", () => {
+  const moved = audit(GH, {
+    detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "31", lineNumber: 7, columnNumber: 2 } },
+  });
+  assert.equal(verdict([audit("controls"), moved]).ok, false);
+  const other = audit(GH, { detail: { blockedURL: "https://evil.example/x.js", violatedDirective: "connect-src" } });
+  assert.equal(verdict([audit("controls"), other]).ok, false);
+});
+
+test("NEGATIVE CONTROL: a signal with no earlier counterpart at all, and a blocked request or DOM event even if repeated, FAIL", () => {
+  assert.equal(verdict([rec(GH, "Refused to load the script 'https://evil.example/x.js'")]).ok, false);
+  const dom = (phase) => ({
+    phase,
+    targetId: "P",
+    targetType: "page",
+    channel: "dom-securitypolicyviolation",
+    detail: { x: 1 },
+  });
+  assert.equal(splitReplayedSignals([dom("controls"), dom(GH)], GH).counted.length, 1);
+});
+
+test("NEGATIVE CONTROL: a genuine violation naming lazy.js FAILS beside a legitimate replay", () => {
+  const all = [
+    rec("controls", EVAL_TEXT),
+    rec(GH, EVAL_TEXT),
+    rec(GH, "Refused to load chrome-extension://abc/lazy.js", {
+      targetId: "PAGE1",
+      targetType: "page",
+      entryTimestamp: T0 + 5,
+    }),
+  ];
+  const r = verdict(all);
+  assert.equal(r.ok, false);
+  assert.equal(r.lazyNamed.length, 1);
 });
 
 test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {

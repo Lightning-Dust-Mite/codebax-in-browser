@@ -35,7 +35,7 @@ import type { ChunkOutcome } from "./chunk";
 import type { Handle } from "./definitionController";
 import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import { type CoreHandle, parseCoreHandle } from "./handle";
-import { createIndexClient, type IndexClient } from "./indexClient";
+import { ACTIVE, createIndexClient, type IndexClient } from "./indexClient";
 import { mountIndexView } from "./indexProgressView";
 import { mountPanel, type Panel } from "./panelHost";
 import { createSession, type PanelPort, type Session, type SessionClient } from "./session";
@@ -70,6 +70,8 @@ export type AdvancedDeps = {
   inScope?(target: unknown): boolean;
   /** The core's token lookup at a viewport point. */
   locate(x: number, y: number): Promise<ChunkOutcome>;
+  /** A job finished with a stored index (complete or partial): the core drops the "not indexed" answer it holds so the next gesture asks again. */
+  onIndexed?: (() => void) | undefined;
 };
 
 export interface AdvancedController {
@@ -192,7 +194,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   // ---- indexing -------------------------------------------------------------------------------------------------------------
   const showIndex = (s: { status: string; cancelUnconfirmed?: boolean }): void => {
     // A running job is progress (rank 1); idle or finished it is only a result (rank 2) and gives way to the next one.
-    if (indexHeld !== null) indexHeld.rank = ["starting", "running", "cancelling"].includes(s.status) ? 1 : 2;
+    if (indexHeld !== null) indexHeld.rank = ACTIVE.includes(s.status) ? 1 : 2;
     indexView?.render(s);
   };
   const renderIndex = (override?: { status: string; cancelUnconfirmed?: boolean }): void => {
@@ -253,6 +255,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       if (jobHeld) armPoll();
       return;
     }
+    if (s === "completed") deps.onIndexed?.();
     jobHeld = false; // completed, failed, cancelled, interrupted, busy, stale, needs-reload: nothing left to poll
     failedPolls = 0;
     stopIndexTimers();
@@ -344,6 +347,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       indexView = mountIndexView(parent(), {
         onStart: () => guard(startIndex()),
         onCancel: () => guard(cancelIndex()),
+        onDismiss: tearDownIndex,
       });
       return { destroy: tearDownIndex };
     });

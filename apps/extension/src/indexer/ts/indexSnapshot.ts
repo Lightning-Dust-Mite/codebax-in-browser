@@ -13,15 +13,20 @@
 // is written as an answer only if it is Tier A (src/indexer/ts/tierA.ts); every other occurrence, external labels included, is
 // FLAG_ABSTAIN with target 0. A build with no partial config never takes this path and its shards are byte-identical to before.
 //
-// Cancellation is cooperative at file granularity: the token is checked before each project and between files. The checker call
-// itself is synchronous and cannot be interrupted here; the hard-terminate mechanism of ADR-0006 section 4 (terminate the worker)
-// belongs to the offscreen worker of a later phase.
+// Cancellation is cooperative: the token is checked before each project, between files and, after each yield, inside a file. The
+// checker call itself is synchronous and cannot be interrupted here; the hard-terminate mechanism of ADR-0006 section 4 (terminate
+// the worker) belongs to the offscreen worker of a later phase.
+//
+// Yielding (CIB-154): the build is one generator, `indexSteps`, that yields at its checkpoints (before each program, before each file,
+// every YIELD_NODE_MASK + 1 syntax nodes inside a file). `indexSnapshot` drains it without ever waiting, so its output is exactly the
+// pre-CIB-154 synchronous output; `indexSnapshotYielding` hands the event loop back (one macrotask) whenever a time slice has been
+// used up, so a queued `cancel` message is handled at the next checkpoint. Both run the same code, so their outputs are identical.
 
 import ts from "typescript";
 import { decodeShard, encodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL, MAX_PATH_TABLE_BYTES, MAX_PATHS } from "../../defShard";
 import { encodeHoverShard, MAX_HOVER_STRING_BYTES } from "../../hoverShard";
 import { type Clock, DEFAULT_PHASE_BUDGETS, defaultClock, usableMillis } from "../../phaseBudgets";
-import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes } from "./host";
+import { createSnapshotVfs, LIB_DIR, type LibFiles, type PathSkip, type SnapshotBytes, type SnapshotVfs } from "./host";
 import { type ProjectPlan, planProjects } from "./projects";
 import {
   createContext,
@@ -33,9 +38,15 @@ import {
   tierBRule,
   variantSettings,
 } from "./tierA";
+import { yieldTurn } from "./yieldTurn";
 
 /** Most programs (one per config with owned files, plus the inferred one) one snapshot may build. */
 export const MAX_PROGRAMS = 200;
+
+/** Milliseconds of work between two event-loop yields of `indexSnapshotYielding` (CIB-154; the cancel budget is 250 ms). */
+export const YIELD_SLICE_MS = 25;
+/** A checkpoint is offered every `YIELD_NODE_MASK + 1` syntax nodes inside a file. */
+const YIELD_NODE_MASK = 15;
 
 export type CancellationToken = { isCancellationRequested(): boolean };
 
@@ -342,7 +353,7 @@ type Counters = {
 /** What `indexFile` needs to fold a partial-config file: the Tier A check, or the reason the whole file abstains. */
 type Fold = { check: ((id: ts.Identifier | ts.PrivateIdentifier) => TierBRule | null) | null; whole: TierBRule };
 
-function indexFile(
+function* indexFile(
   checker: ts.TypeChecker,
   sf: ts.SourceFile,
   key: string,
@@ -350,7 +361,8 @@ function indexFile(
   c: Counters,
   hover: Map<string, Uint8Array> | null,
   fold: Fold | null,
-): Uint8Array | null {
+  stopped: () => boolean,
+): Generator<void, Uint8Array | null, boolean> {
   const paths: string[] = [key];
   const pathIndex = new Map<string, number>([[key, 0]]);
   let pathBytes = encoder.encode(key).length;
@@ -385,7 +397,12 @@ function indexFile(
   };
 
   const stack: ts.Node[] = [sf];
+  let ticks = 0;
   while (stack.length > 0) {
+    if ((++ticks & YIELD_NODE_MASK) === 0) {
+      // A cancel that arrived while this file was suspended ends it now; nothing of the file has been recorded yet.
+      if ((yield) && stopped()) return null;
+    }
     const node = stack.pop() as ts.Node;
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
       const start = node.getStart(sf);
@@ -504,10 +521,115 @@ function indexFile(
 }
 
 /**
+ * Parse the libs and root files of a program before `ts.createProgram` asks for them (CIB-154). Parsing is most of a program build
+ * (the DOM lib alone is about a third of a second on a laptop) and cannot be split inside `createProgram`; done here it yields
+ * between files; true when a cancel ended it. A dry program over one root and empty stand-in sources tells which lib files and which parse options the real build will
+ * use, so a staged file is only ever the one a fresh parse would have produced; a prediction that misses just costs the normal parse.
+ */
+function* stageSources(
+  vfs: SnapshotVfs,
+  rootNames: readonly string[],
+  options: ts.CompilerOptions,
+  stopped: () => boolean,
+): Generator<void, boolean, boolean> {
+  const first = rootNames[0];
+  if (first === undefined) return false;
+  const asked: { name: string; params: ts.CreateSourceFileOptions }[] = [];
+  try {
+    // one root, so the program loads its libs (a program with no roots loads none)
+    ts.createProgram({
+      rootNames: [first],
+      options,
+      host: {
+        ...vfs.compilerHost,
+        getSourceFile: (name, v) => {
+          if (typeof v !== "object") return undefined;
+          asked.push({ name, params: v });
+          return ts.createSourceFile(name, "", v);
+        },
+      },
+    });
+  } catch {
+    return false;
+  }
+  const params = asked[0]?.params;
+  if (params === undefined) return false;
+  const queue = asked.map((a) => a.name);
+  const seen = new Set(queue);
+  for (const root of rootNames) if (!seen.has(root)) queue.push(root);
+  for (const name of queue) {
+    if ((yield) && stopped()) return true;
+    const sf = vfs.stage(name, params);
+    if (sf === undefined || !name.startsWith(`${LIB_DIR}/`)) continue;
+    // a lib file pulls in the libs it references, as the program will
+    for (const ref of sf.libReferenceDirectives) {
+      const lib = `${LIB_DIR}/lib.${ref.fileName.toLowerCase()}.d.ts`;
+      if (!seen.has(lib)) {
+        seen.add(lib);
+        queue.push(lib);
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Index every TypeScript and JavaScript file of the snapshot. Deterministic: configs and files are processed in sorted order and
- * the same snapshot and libs give byte-identical shards. Synchronous: cancellation is cooperative at file granularity.
+ * the same snapshot and libs give byte-identical shards. Synchronous: it never hands the event loop back (see `indexSnapshotYielding`).
  */
 export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): IndexOutcome {
+  const steps = indexSteps(files, options);
+  for (let step = steps.next(false); ; step = steps.next(false)) if (step.done) return step.value;
+}
+
+export type YieldOptions = {
+  /** Milliseconds of work between two yields. Default `YIELD_SLICE_MS`; 0 yields at every checkpoint. */
+  everyMs?: number;
+  /** Monotonic millisecond clock for the slice; tests inject one. Defaults to `performance.now`. */
+  clock?: Clock;
+  /** Hands the event loop back for one macrotask. Default `yieldTurn`. */
+  yieldFn?: () => Promise<void>;
+  /** Filled while the build runs: yields done and the longest stretch of work between two checkpoints reached so far (ms). */
+  stats?: { yields: number; maxSliceMs: number };
+};
+
+/**
+ * `indexSnapshot` that yields to the event loop (one macrotask) whenever `everyMs` of work has gone by since the last yield, so a
+ * message queued meanwhile (the offscreen `cancel`) is handled within about one slice plus the longest uninterruptible step (a
+ * program build or one checker call). The outcome is identical to `indexSnapshot`'s: same generator, same order, same bytes.
+ */
+export async function indexSnapshotYielding(
+  files: SnapshotBytes,
+  options: IndexOptions,
+  yieldOptions: YieldOptions = {},
+): Promise<IndexOutcome> {
+  const everyMs = yieldOptions.everyMs ?? YIELD_SLICE_MS;
+  const clock = yieldOptions.clock ?? defaultClock;
+  const yieldFn = yieldOptions.yieldFn ?? yieldTurn;
+  const stats = yieldOptions.stats;
+  const steps = indexSteps(files, options);
+  let sliceStart = clock();
+  let waited = false;
+  for (let step = steps.next(false); ; step = steps.next(waited)) {
+    if (step.done) return step.value;
+    waited = false;
+    const at = clock();
+    if (stats !== undefined && at - sliceStart > stats.maxSliceMs) stats.maxSliceMs = at - sliceStart;
+    if (at - sliceStart >= everyMs) {
+      if (stats !== undefined) stats.yields++;
+      await yieldFn();
+      waited = true;
+      sliceStart = clock();
+    }
+  }
+}
+
+/**
+ * The build as a generator. Each `yield` is a checkpoint and is answered with whether the driver actually waited (gave the event loop
+ * a turn): only then can a `cancel` have arrived meanwhile, so only then is the token read again. A driver that never waits
+ * (`indexSnapshot`) therefore makes exactly the token and clock reads the build made before CIB-154.
+ */
+function* indexSteps(files: SnapshotBytes, options: IndexOptions): Generator<void, IndexOutcome, boolean> {
   let cancelled = false;
   let timedOut = false;
   const now = options.now ?? defaultClock;
@@ -517,6 +639,11 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
     if (options.cancel?.isCancellationRequested()) cancelled = true;
     if (!timedOut && now() - startedAt > budgetMillis) timedOut = true;
     return cancelled || timedOut;
+  };
+  /** Token only (no time budget): the check a file makes after a yield, so the budget behaves as it did before yielding existed. */
+  const tokenStop = (): boolean => {
+    if (options.cancel?.isCancellationRequested()) cancelled = true;
+    return cancelled;
   };
   const vfs = createSnapshotVfs(files, options.libFiles, cancel);
   let plan: ProjectPlan = { configs: [], owner: new Map(), inferred: [], inferredOptions: {}, configsDropped: 0 };
@@ -605,6 +732,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
 
     for (const g of groups) planned += g.owned.length;
     outer: for (const [gi, g] of groups.entries()) {
+      yield;
       if (cancel()) break;
       if (gi >= MAX_PROGRAMS) {
         programsDropped++;
@@ -615,7 +743,9 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
       let program: ts.Program;
       let checker: ts.TypeChecker;
       try {
+        if (yield* stageSources(vfs, g.rootNames, g.options, tokenStop)) break;
         program = ts.createProgram({ rootNames: g.rootNames, options: g.options, host: vfs.compilerHost });
+        vfs.clearStaged();
         checker = program.getTypeChecker();
       } catch {
         programsFailed++;
@@ -631,6 +761,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
         tier = createContext(vfs.compilerHost, pathIndex, cancel, settings);
       }
       for (const key of g.owned) {
+        yield;
         if (cancel()) break outer;
         report();
         handled++;
@@ -657,7 +788,7 @@ export function indexSnapshot(files: SnapshotBytes, options: IndexOptions): Inde
               ? { check: (id) => tierBRule(checker, sf, id, live), whole: "ineligible-file" }
               : { check: null, whole: open ? "ineligible-file" : "build-gate" };
           }
-          bytes = indexFile(checker, sf, key, g.options, c, hoverShards, fold);
+          bytes = yield* indexFile(checker, sf, key, g.options, c, hoverShards, fold, tokenStop);
         } catch {
           skip("checker-error");
           continue;
