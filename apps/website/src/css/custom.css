@@ -1,0 +1,20 @@
+/* System fonts only: no remote font or script is loaded (ADR-0015 D4, D6). */
+:root {
+  --ifm-color-primary: #1f5fa8;
+  --ifm-color-primary-dark: #1c5697;
+  --ifm-color-primary-darker: #1b5290;
+  --ifm-color-primary-darkest: #164377;
+  --ifm-color-primary-light: #226ab9;
+  --ifm-color-primary-lighter: #2370c0;
+  --ifm-color-primary-lightest: #2a83df;
+}
+
+[data-theme="dark"] {
+  --ifm-color-primary: #8cbcf0;
+  --ifm-color-primary-dark: #6ea9ea;
+  --ifm-color-primary-darker: #5fa0e8;
+  --ifm-color-primary-darkest: #3a87dd;
+  --ifm-color-primary-light: #aacdf5;
+  --ifm-color-primary-lighter: #b9d6f7;
+  --ifm-color-primary-lightest: #e0eefc;
+}
