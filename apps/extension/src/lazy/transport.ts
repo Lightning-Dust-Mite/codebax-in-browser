@@ -19,6 +19,7 @@ export type ShardIdentity = { readonly sha: string; readonly path: string };
 
 export type ShardResult =
   | { status: "indexed"; shard: DefShard; identity: ShardIdentity }
+  | { status: "incomplete"; identity: ShardIdentity } // a partial index: stored, never a hit, never a definitive absence
   | { status: "unindexed" }
   | { status: "stale" }
   | { status: "unavailable" };
@@ -28,7 +29,7 @@ const UNAVAILABLE: ShardResult = { status: "unavailable" };
 /**
  * `hint` is the page-observed commit (pageHint.ts), read by the caller for THIS request; null when the page gave none (for example
  * after an in-app navigation, where the page's embedded data no longer describes the URL), in which case NOTHING is sent: no reply
- * could be bound to the displayed commit, so the worker is not asked at all. An indexed reply is accepted only if it names exactly the commit the
+ * could be bound to the displayed commit, so the worker is not asked at all. An indexed or incomplete reply is accepted only if it names exactly the commit the
  * page displays (`sha` equals the hint) and exactly the path the page displays (`path` equals the hint path, no suffix match).
  */
 export async function requestShard(port: RuntimePort, href: string, hint: PageHint | null): Promise<ShardResult> {
@@ -41,8 +42,9 @@ export async function requestShard(port: RuntimePort, href: string, hint: PageHi
     if (reply === null) return UNAVAILABLE;
     if (!reply.ok) return { status: reply.reason === "stale" ? "stale" : "unavailable" }; // stale: page out of date, no answer
     if (reply.status === "unindexed") return { status: "unindexed" };
-    if (reply.status === "incomplete") return UNAVAILABLE; // S1: a partial index is never a hit; the dedicated message is the lazy slice's
     if (reply.sha !== hint.sha || reply.path !== hint.path) return UNAVAILABLE;
+    if (reply.status === "incomplete")
+      return { status: "incomplete", identity: Object.freeze({ sha: reply.sha, path: reply.path }) };
     const bytes = decodeShardData(reply);
     if (bytes === null) return UNAVAILABLE;
     const decoded = decodeShard(bytes, reply.path);

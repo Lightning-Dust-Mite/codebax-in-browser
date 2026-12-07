@@ -798,7 +798,7 @@ export async function runGithubPhase(ctx) {
         30_000,
       ).catch(() => false);
       if (!pReady)
-        assertion("partial-index-click-says-unavailable", false, { reason: "the partial fixture page did not load" });
+        assertion("partial-index-click-says-incomplete", false, { reason: "the partial fixture page did not load" });
       else {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
@@ -856,7 +856,7 @@ export async function runGithubPhase(ctx) {
           { rawReply: rawReplyP, isolatedWorldFound: isoP !== undefined },
         );
         assertion(
-          "partial-index-click-says-unavailable",
+          "partial-index-click-says-incomplete",
           tokenPointP !== null &&
             navP.exact.length === 0 &&
             navP.wrong.length === 0 &&

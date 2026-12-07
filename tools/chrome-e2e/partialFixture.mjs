@@ -52,12 +52,15 @@ export function judgePartialStore(r) {
 }
 
 /**
- * The page text after a definition click on a file of a partial index: the existing unavailable message, never a hit, never "No definition
+ * The page text after a definition click on a file of a partial index: the partial-index message, never a hit, never "No definition
  * found" and never an offer to index (the snapshot is stored, so it is not "not indexed").
  */
 export function judgePartialClickText(text) {
   const reasons = [];
-  if (!/Go to definition is unavailable\./.test(text)) reasons.push("the unavailable message is not shown");
+  if (!text.includes("Not found in this version's partial index."))
+    reasons.push("the partial-index message is not shown");
+  if (/Go to definition is unavailable/.test(text))
+    reasons.push("the generic unavailable message is shown: the worker's incomplete reply was not recognised");
   if (/No definition found/i.test(text))
     reasons.push('"No definition found" is shown: a miss in a partial index proves nothing');
   if (/not indexed/i.test(text)) reasons.push('"not indexed" is shown: the partial entry must not re-offer indexing');

@@ -155,3 +155,22 @@ describe("shard client", () => {
     expect(avg).toBeLessThan(1);
   });
 });
+
+describe("shard client: a partial index", () => {
+  const incomplete: ShardResult = { status: "incomplete", identity: { sha: "a".repeat(40), path: "a.py" } };
+
+  it("answers every lookup as incomplete with the identity, never as no-symbol or unindexed", async () => {
+    const source = vi.fn(() => Promise.resolve(incomplete));
+    const c = mk(source);
+    for (const [line, start] of [
+      [2, 4],
+      [9, 0],
+    ] as const)
+      expect(await c.lookup(req(A, line, start))).toEqual({
+        ok: true,
+        status: "incomplete",
+        identity: { sha: "a".repeat(40), path: "a.py" },
+      });
+    expect(source).toHaveBeenCalledTimes(1);
+  });
+});

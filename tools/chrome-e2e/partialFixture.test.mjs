@@ -45,8 +45,9 @@ test("judgePartialStore accepts the expected state and names every violated expe
   assert.equal(judgePartialStore({ ...good, rawPartialManifests: [] }).ok, false);
 });
 
-test("judgePartialClickText wants the unavailable message and neither a miss nor an offer", () => {
-  assert.equal(judgePartialClickText("Go to definition is unavailable. Dismiss").ok, true);
+test("judgePartialClickText wants the partial-index message and neither a miss, the generic message nor an offer", () => {
+  assert.equal(judgePartialClickText("Not found in this version's partial index. Dismiss").ok, true);
+  assert.equal(judgePartialClickText("Go to definition is unavailable. Dismiss").ok, false);
   assert.equal(judgePartialClickText("No definition found.").ok, false);
   assert.equal(judgePartialClickText("This version is not indexed. Index this version").ok, false);
   assert.equal(judgePartialClickText("").ok, false);
