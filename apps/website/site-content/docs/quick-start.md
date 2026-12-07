@@ -143,7 +143,7 @@ Hold **Alt** and click `KyError` on line 4. In this build the answer is **Usages
 
 ## 8. Stale pages
 
-Optional. GitHub sometimes changes the page without a full reload. If the extension is not sure the page still matches, it says so. To see this:
+Optional. GitHub sometimes changes the page without a full reload. If the extension is not sure the page still matches, it says so. The note may not always appear; it was seen once, on this path:
 
 1. Open the `HTTPError.ts` page from step 3.
 2. In the breadcrumb at the top, click `errors`. In GitHub's file list, click `KyError.ts`. This moves inside the page without a reload.
@@ -154,6 +154,10 @@ Optional. GitHub sometimes changes the page without a full reload. If the extens
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.*
 
+## 9. Send feedback
+
+Open an issue at [Send feedback](./feedback.md) and include the build commit and checksum from the block below, the page address, and what you clicked. See also [Troubleshooting](./troubleshooting.md), [Security and Privacy](./security-and-privacy.md) and the [User Guide](./user-guide/index.md).
+
 ## Known limitations of this build
 
 - After indexing, reload the page before you click (see ticket CIB-99).
@@ -162,10 +166,6 @@ Optional. GitHub sometimes changes the page without a full reload. If the extens
 - On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click is not supported there.
 - Phones and tablets: we only checked that the note fits inside a small window.
 - TypeScript only. No Python.
-
-## 9. Send feedback
-
-Open an issue at [Send feedback](./feedback.md) and include the build commit and checksum from the block below, the page address, and what you clicked. See also [Troubleshooting](./troubleshooting.md), [Security and Privacy](./security-and-privacy.md) and the [User Guide](./user-guide/index.md).
 
 <details>
 <summary>Build details (for developers)</summary>

@@ -8,7 +8,7 @@ This guide describes every feature the Developer Preview has today. Each page sa
 
 ## Live site status
 
-On 2026-12-07 an interim preview build was tested once on the live github.com site, in Chrome on a Mac, on `sindresorhus/ky`. Go to Definition, indexing, Cancel, the Back note and the out-of-date note worked there. Accuracy has not been measured. Windows, Linux and phones were not checked. Details: [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
+On 2026-12-07 an interim preview build was tested once on the live github.com site, in Chrome on a Mac, on `sindresorhus/ky`. Go to Definition, indexing, Cancel and the Back note worked there. The out-of-date note appeared once (partly verified). Accuracy has not been measured. Windows, Linux and phones were not checked. Details: [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
 
 ## How to read the status labels
 
@@ -32,8 +32,8 @@ Every feature carries one of these labels. They mean exactly this:
 | Cmd-click Go to Definition | [Go to Definition](./go-to-definition.md) | Seen on the live site, for definitions found in a partial index. Member accesses are not resolved. |
 | Alt-click Find Usages | [Find Usages](./find-usages.md) | Seen on the live site only as "Usages could not be determined" for a partial index. Usage rows: checked on a fixture only. |
 | "Index this version", progress and Cancel | [Index this version](./index-this-version.md) | Seen on the live site |
-| Back note | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen on the live site (same-file jump) |
-| Out-of-date note and Refresh | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen on the live site (after moving inside the page) |
+| Back note | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen once on the live site (same-file jump) |
+| Out-of-date note and Refresh | [Back and out-of-date notes](./back-and-out-of-date.md) | Partly seen on the live site (once, one path; Refresh reloads the whole page) |
 | Touch "Navigate" toggle and bottom sheet | [Touch Navigate toggle](./touch-navigate.md) | Available, NOT_VERIFIED |
 | Index storage settings page | [Index storage](./index-storage.md) | Available, NOT_VERIFIED |
 | Does nothing off file pages | [When it stays quiet](./when-it-stays-quiet.md) | Checked on a fixture |

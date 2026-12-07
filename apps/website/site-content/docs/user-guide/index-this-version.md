@@ -24,7 +24,7 @@ it on your computer. It runs once per commit. A different commit of the same rep
 
 ## What you will see
 
-The progress line moves through steps such as **Downloading 3.2 MB of 5.0 MB**, **Extracting**, **Indexing** and finally
+The progress line moves through steps such as (for example) **Downloading 142.0 KB** and **Indexing 26/98 files** (what the live test showed), **Extracting**, **Indexing** and finally
 **Indexing complete**. Other messages you may see:
 
 | Message | Meaning |

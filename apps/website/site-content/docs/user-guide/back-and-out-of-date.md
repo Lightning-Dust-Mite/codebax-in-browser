@@ -8,14 +8,13 @@ description: The "Back to line N" chip and the "This page may be out of date" ch
 Seen working on the live github.com site once, in a Mac Chrome test of an interim preview build, on one repository (`sindresorhus/ky`). Accuracy has not been measured, and Windows, Linux and phones were not checked. See [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
 :::
 
-**Status: seen on the live site** (2026-12-07, Mac Chrome). After a same-file jump from line 35 to line 17 the **Back to line 35** note appeared and **Back** returned to line 35. After moving inside the page through GitHub's file list, the out-of-date note appeared and **Refresh** reloaded the page.
+**Status: Back note seen once on the live site; out-of-date note partly seen** (2026-12-07, Mac Chrome). After a same-file jump from line 35 to line 17 the **Back to line 35** note appeared and **Back** returned to line 35. After moving inside the page through GitHub's file list, the out-of-date note appeared once and **Refresh** reloaded the whole page (one path tried).
 
 ## Back to line N
 
-**What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note at the bottom
-left: **Back to line N** with a **Back** button. N is the line you jumped from.
+**What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note near the bottom of the page: **Back to line N** with a **Back** button. N is the line you jumped from.
 
-**How to use it.** Click **Back**. The page scrolls to line N. Up to 20 jumps are remembered; each click goes back one jump.
+**How to use it.** Click **Back**. The page scrolls to line N. Each click goes back one jump. How many jumps are remembered was not checked on the live site.
 
 **Limits.**
 

@@ -41,12 +41,12 @@ Sources: the live test report of 2026-12-07 (kept by the project team), and [CI 
 
 | Feature or claim | Status | Evidence |
 |---|---|---|
-| Go to Definition on the live site, partial index | PASS (live) | `KyError` line 4 and 15 gave `source/errors/KyError.ts` line 8; `Ky` gave `source/core/Ky.ts` line 348; **Open** went to the same version. One repository, one Mac. |
-| Same-file jump and Back note | PASS (live) | `createRequest` scrolled in place to line 17; **Back** returned to line 35 |
+| Go to Definition on the live site, partial index | PASS (live, one repository, one Mac) | `KyError` line 4 and 15 gave `source/errors/KyError.ts` line 8; `Ky` gave `source/core/Ky.ts` line 348; **Open** went to the same version. One repository, one Mac. |
+| Same-file jump and Back note | PASS (live, seen once) | `createRequest` scrolled in place to line 17; **Back** returned to line 35 |
 | Member accesses (`this.request`) | PASS (live) | Said "Not found in this version's partial index"; no guess |
-| Comment words and strings | PASS (live) | Nothing shown |
-| "Index this version", progress and Cancel | PASS (live) | Finished in about 4 seconds as "Partial index"; Cancel said "Indexing was cancelled." The "Still cancelling" and "Cancel was not confirmed" messages were not seen. |
-| Out-of-date note after moving inside the page | PASS (live) | Appeared after using GitHub's file list; **Refresh** reloaded the whole page |
+| Comment words and strings | PASS (live, seen once) | One comment word and one string: nothing shown |
+| "Index this version", progress and Cancel | PASS (live) | Finished in about 4 seconds as "Partial index"; Cancel (pressed while downloading and while indexing, once each) said "Indexing was cancelled." The "Still cancelling" and "Cancel was not confirmed" messages were not seen. |
+| Out-of-date note after moving inside the page | PARTIAL (live, seen once) | Appeared once, after using GitHub's file list. **Refresh** reloaded the whole page and no lookup was shown afterwards. Other ways of moving were not tried. |
 | Network use | PASS (live) | Only `api.github.com` and `codeload.github.com`; no console errors |
 | Clicks right after indexing, without a reload | FAIL (live) | The old note stayed; it worked after a reload (ticket CIB-99) |
 | "Some files were skipped" wording | FAIL (live) | Misleading: an offline check found 98 files indexed, none skipped (CIB-87, PR #278) |
