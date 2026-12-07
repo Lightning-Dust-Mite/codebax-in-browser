@@ -14,7 +14,9 @@ Install the developer preview, open one test file, and jump to a definition. All
 :::
 
 :::info The pictures are real
-Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up.
+Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up. The one edit is a masked description line in the chrome://extensions picture (see step 2).
+
+The record of what each picture shows, how it was taken, what was edited and what is still NOT_VERIFIED is `docs/engineering/evidence/CIB-146/quick-start-screenshots/README.md` in the project repository.
 :::
 
 ## 1. What you get
