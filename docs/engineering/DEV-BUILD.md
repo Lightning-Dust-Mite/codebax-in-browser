@@ -123,3 +123,16 @@ candidates above as results.
 
 [HOSTED-CHROME-E2E.md](HOSTED-CHROME-E2E.md) (what the harness proves and does not), [PYRIGHT-OVERLAY-CI.md](PYRIGHT-OVERLAY-CI.md) (the engine build),
 [QUALITY-GATES.md](QUALITY-GATES.md), [WORKLOAD-CLASSIFICATION.md](WORKLOAD-CLASSIFICATION.md) (local resource rules), ADR-0009 and ADR-0010.
+
+## Tier A partial-serving preview switch (CIB-97)
+
+Release builds and the hosted `chrome-e2e` zip keep `SERVE_PARTIAL_TIER_A` OFF: a stored partial index answers `incomplete` ("Not found in this version's partial index.") and nothing is served from it ([ADR-0016](../discovery/adr/0016-missing-external-tsconfig-settings.md) section 6.2: precision of served partial results is NOT_VERIFIED until Gate B measures it).
+
+A developer-preview build can turn the switch ON at build time, by environment variable (default OFF; any value but exactly `1` is OFF):
+
+```sh
+cd apps/extension
+CODEBAX_SERVE_PARTIAL_TIER_A=1 pnpm build        # load apps/extension/.output/chrome-mv3 unpacked
+```
+
+`check-built` prints `serve partial tier A: ON (developer preview: accuracy NOT_VERIFIED, never a release build)` and fails if the build's recorded flag differs from the environment. With the switch ON, a Cmd/Ctrl-click on a Tier A name (a plain import chain proven under every module resolution) in a repository whose index is partial shows "Partial index: definition at <path>, line N." with [Open] [Dismiss]; Open navigates to the same-commit permalink. Member accesses, abstentions and misses show "Not found in this version's partial index.". The hosted `chrome-e2e` run exercises this on a copy of its own build whose one switch literal is flipped (`tier-a-on/report.json` in the evidence artifact); the workflow itself cannot be given the variable without editing it.
