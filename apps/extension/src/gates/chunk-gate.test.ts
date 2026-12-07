@@ -494,13 +494,19 @@ describe("lintChunk allowance: negative controls", () => {
       ["EXTENSION_API", CHUNK_EXTENSION_API],
       ["EXTENSION_GLOBAL", CHUNK_EXTENSION_GLOBAL],
     ];
-    it.each(inputs)("input %s", (_n, input) => {
-      for (const [name, re] of regexes) {
-        const t = performance.now();
-        flat(re).test(input);
-        expect(performance.now() - t, name).toBeLessThan(15_000);
-      }
-    });
+    // The test runs every regex, each bounded at 15 s; its timeout must cover them all or vitest's 5 s default would cap the whole loop
+    // (it did under parallel load: serial 0.2-2 s per input, 6.2 s with 12 files in parallel).
+    it.each(inputs)(
+      "input %s",
+      (_n, input) => {
+        for (const [name, re] of regexes) {
+          const t = performance.now();
+          flat(re).test(input);
+          expect(performance.now() - t, name).toBeLessThan(15_000);
+        }
+      },
+      regexes.length * 15_000 + 15_000,
+    );
   });
 
   describe("whitespace runs after for / after a dot are linear (PR 247 review B2: `for` + spaces was quadratic)", () => {

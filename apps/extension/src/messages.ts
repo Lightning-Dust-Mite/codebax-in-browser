@@ -62,6 +62,17 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 //   { ok: true, status: "unindexed" }                  no complete snapshot for this commit and analyzer, or none holds this
 //                                                        file. Not an error: the caller may ask for indexing (`defShard`) if the user
 //                                                        did.
+//   { ok: true, status: "incomplete", sha, path }       the snapshot of commit `sha` is stored as an explicitly PARTIAL index (ADR-0007
+//                                                        addendum of 2026-12-07): it is never served as a hit, and a miss in it proves
+//                                                        nothing. Not `unindexed` (so no re-offer) and never "no definition". `sha` and
+//                                                        `path` echo the verified identity and the client checks both exactly as for
+//                                                        `indexed`. A client that predates this status refuses the reply (strict parser)
+//                                                        and maps it to `unavailable`.
+//   { ok: true, status: "partial", sha, path, size, data } the shard of `path` from an entry stored as a PARTIAL index that carries the
+//                                                        current serving tag (ADR-0016 section 6), sent ONLY by a build whose
+//                                                        SERVE_PARTIAL_TIER_A switch is on (developer preview, default off) and only when
+//                                                        the decoded shard holds no external occurrence. Same shape and checks as `indexed`;
+//                                                        the client labels every hit from it as partial, and a miss in it is `incomplete`.
 //   { ok: false, reason }                              a typed refusal; never a URL, path or free text.
 //     "bad-href"              the request is not `{kind: "shard", href}` or `{kind: "shard", href, observed}` with a supported GitHub blob
 //                             URL and, when present, a 40 lower-case hex `observed`
@@ -110,7 +121,9 @@ export type ShardQueryFailure =
   | "unavailable";
 export type ShardReply =
   | { ok: true; status: "indexed"; sha: string; path: string; size: number; data: string }
+  | { ok: true; status: "partial"; sha: string; path: string; size: number; data: string }
   | { ok: true; status: "unindexed" }
+  | { ok: true; status: "incomplete"; sha: string; path: string }
   | { ok: false; reason: ShardQueryFailure };
 
 /** True when the message names the shard query (so the service worker routes it here even when it is malformed). */
@@ -156,8 +169,16 @@ export function parseShardReply(x: unknown): ShardReply | null {
       : null;
   if (o.ok !== true) return null;
   if (o.status === "unindexed") return only("ok", "status") ? { ok: true, status: "unindexed" } : null;
+  if (o.status === "incomplete")
+    return only("ok", "status", "sha", "path") &&
+      typeof o.sha === "string" &&
+      SHA40.test(o.sha) &&
+      typeof o.path === "string" &&
+      isSafeReplyPath(o.path)
+      ? { ok: true, status: "incomplete", sha: o.sha, path: o.path }
+      : null;
   if (
-    o.status === "indexed" &&
+    (o.status === "indexed" || o.status === "partial") &&
     only("ok", "status", "sha", "path", "size", "data") &&
     typeof o.sha === "string" &&
     SHA40.test(o.sha) &&
@@ -170,12 +191,12 @@ export function parseShardReply(x: unknown): ShardReply | null {
     typeof o.data === "string" &&
     o.data.length <= MAX_SHARD_DATA_CHARS
   )
-    return { ok: true, status: "indexed", sha: o.sha, path: o.path, size: o.size, data: o.data };
+    return { ok: true, status: o.status, sha: o.sha, path: o.path, size: o.size, data: o.data };
   return null;
 }
 
-/** The shard bytes of an `indexed` reply, or null when `data` is not base64 of exactly `size` bytes. */
-export function decodeShardData(reply: Extract<ShardReply, { status: "indexed" }>): Uint8Array | null {
+/** The shard bytes of an `indexed` or `partial` reply, or null when `data` is not base64 of exactly `size` bytes. */
+export function decodeShardData(reply: Extract<ShardReply, { status: "indexed" | "partial" }>): Uint8Array | null {
   try {
     const bin = atob(reply.data);
     if (bin.length !== reply.size) return null;

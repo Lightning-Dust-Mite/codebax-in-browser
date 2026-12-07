@@ -76,13 +76,15 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
   const html =
     `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
     `<style>body{margin:0;font:14px/20px monospace}#repos-header{height:40px;line-height:40px;background:#f6f8fa}` +
-    `#cv{display:flex}.react-line-numbers{width:68px;flex:none}.react-code-lines{flex:1}` +
+    `#cv{display:flex;position:relative}.react-line-numbers{width:68px;flex:none}.react-code-lines{flex:1}` +
     `.react-line-number{height:20px;text-align:right;box-sizing:border-box;padding-right:8px !important}.react-file-line{height:20px;white-space:pre}` +
-    `#read-only-cursor-text-area{position:absolute;left:-9999px;top:0;width:1px;height:1px}</style></head>\n<body>\n` +
+    // Live github.com (LIVE-REPORT.md, CIB-85): the textarea is an absolutely positioned, transparent overlay on the code (pointer-events
+    // auto, above the rows), holding the whole file text. It, not a row, is what elementFromPoint and caretPositionFromPoint return.
+    `#read-only-cursor-text-area{position:absolute;z-index:1;left:68px;top:0;width:calc(100% - 68px);height:${lines.length * 20}px;` +
+    `margin:0;padding:0;border:0;resize:none;overflow:hidden;white-space:pre;font:inherit;color:transparent;background:transparent;pointer-events:auto}</style></head>\n<body>\n` +
     `<header id="repos-header"><a id="header-link" href="/${owner}/${repo}">${escapeHtml(`${owner}/${repo}`)}</a></header>\n` +
     `<script type="application/json" data-target="react-app.embeddedData">${jsonForScript(embedded)}</script>\n` +
-    `<textarea id="read-only-cursor-text-area" aria-label="file content" readonly></textarea>\n` +
-    `<div id="cv"><div class="react-line-numbers" style="pointer-events:auto">${lines.map((_, i) => gutterHtml(i + 1)).join("")}</div>` +
+    `<div id="cv"><textarea id="read-only-cursor-text-area" aria-label="file content" readonly>\n${escapeHtml(lines.join("\n"))}</textarea><div class="react-line-numbers" style="pointer-events:auto">${lines.map((_, i) => gutterHtml(i + 1)).join("")}</div>` +
     `<div class="react-code-lines">${lines.map((t, i) => lineHtml(t, i + 1)).join("")}</div></div>\n</body>\n</html>\n`;
   const headers = [
     { name: "content-type", value: "text/html; charset=utf-8" },
@@ -245,6 +247,29 @@ function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
 }
 
 /**
+ * CIB-99: the one extra GET the index flow lets the service worker make: the codeload tarball of exactly `<owner>/<repo>` at one of the
+ * commits in `apiExpect.tarballShas` (the harness answers it through Fetch.fulfillRequest, so nothing leaves the machine). No other host,
+ * method, repository, path shape or commit.
+ */
+function isFixtureTarballRequest(entry, u, extensionId, apiExpect) {
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "codeload.github.com" ||
+    u.port !== "" ||
+    u.username !== "" ||
+    u.password !== "" ||
+    u.search !== ""
+  )
+    return false;
+  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
+  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+    return false;
+  return (apiExpect.tarballShas ?? []).some(
+    (sha) => u.pathname === `/${apiExpect.owner}/${apiExpect.repo}/tar.gz/${sha}`,
+  );
+}
+
+/**
  * The network verdict of an entry of THIS phase, or null when the phase has no special allowance for it:
  *  - a github.com request the harness itself answered through Fetch.fulfillRequest (its requestId is in `handledIds`): no real network;
  *  - the lazy chunk on the dynamic-URL host the isolated world reported for this extension (`lazyHost`), exactly path /lazy.js.
@@ -263,6 +288,8 @@ export function allowedCategory(entry, { handledIds, lazyHost, extensionId = nul
   }
   if (extensionId !== null && apiExpect !== null && isFixtureApiRequest(entry, u, extensionId, apiExpect))
     return "extension-service-worker-fixture-api-request";
+  if (extensionId !== null && apiExpect !== null && isFixtureTarballRequest(entry, u, extensionId, apiExpect))
+    return "extension-service-worker-fixture-tarball-request";
   if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
     return "github-fixture-fulfilled-by-harness";
   if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")
@@ -295,6 +322,47 @@ export const DEFERRED_STEPS = [
       "fixture pushState only (embedded data unchanged); GitHub's own client navigation and its payload refresh are NOT observed in the harness: the live run is the evidence",
   },
 ];
+
+/**
+ * CIB-99: when the service worker idle-stops and restarts, DevTools replays the entries it already delivered (same target, same
+ * original timestamps) while the worker is attached; measured on a real run: two bursts of 10 entries, each a copy of the controls'.
+ * Identity of a recorded signal is therefore NOT its text but where and when it originated:
+ *  - a log / console entry: the target id, the channel, the detail AND the entry's original `entryTimestamp` (sub-millisecond);
+ *  - an Audits issue (no timestamp exists): the target id, the channel and the full detail, which names the script id, line and column
+ *    of the blocked call or eval and the blocked URL.
+ * Signals of other channels (DOM event, blocked request) are live events and are never replayed, so never set aside.
+ */
+export function replayIdentity(v) {
+  if (typeof v.targetId !== "string" || v.targetId === "" || v.targetId === "?") return null;
+  const base = [v.channel, v.targetType, v.targetId, v.detail];
+  if (v.channel === "audits") return JSON.stringify(base);
+  if (["log", "runtime-console", "runtime-exception"].includes(v.channel) && typeof v.entryTimestamp === "number")
+    return JSON.stringify([...base, v.entryTimestamp]);
+  return null;
+}
+
+/**
+ * Splits the phase's recorded signals into those that count and those that replay a signal of another phase: same identity (see
+ * replayIdentity). A genuine new violation never matches: it has its own timestamp (or script location), even when its text is the same.
+ * Replayed signals are returned, not dropped, so the evidence lists them.
+ */
+export function splitReplayedSignals(violations, phaseName) {
+  const earlier = new Set(
+    violations
+      .filter((v) => v.phase !== phaseName)
+      .map(replayIdentity)
+      .filter((k) => k !== null),
+  );
+  const counted = [];
+  const replayed = [];
+  for (const v of violations) {
+    if (v.phase !== phaseName) continue;
+    const id = replayIdentity(v);
+    if (id !== null && earlier.has(id)) replayed.push(v);
+    else counted.push(v);
+  }
+  return { counted, replayed };
+}
 
 /**
  * Page-target CSP signals the phase may see without failing, each with a justification. EMPTY today: the fixture page has no
@@ -442,6 +510,43 @@ export function closedPanelFromTree(root) {
       out.rowIds = buttons(region, []);
       return out;
     }
+  }
+  return out;
+}
+
+/**
+ * The partial-index notice (CIB-97) lives in a CLOSED shadow root, like the usages panel: read it from a DOM.getDocument pierce tree. Only a
+ * closed root of a DIV that is a direct child of BODY counts. Returns the visible text and the nodeIds of its BUTTONs with their labels.
+ * @param {any} root a DOM.getDocument result's `root`
+ */
+export function closedNoticeFromTree(root) {
+  const out = { text: "", buttons: [] };
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const walk = (n) => {
+    if (n === null || typeof n !== "object") return;
+    if (n.nodeType === 3 && typeof n.nodeValue === "string") out.text += n.nodeValue;
+    if (n.nodeName === "STYLE") return;
+    if (n.nodeName === "BUTTON")
+      out.buttons.push({
+        nodeId: n.nodeId,
+        label: (n.children ?? []).map((c) => (typeof c.nodeValue === "string" ? c.nodeValue : "")).join(""),
+      });
+    for (const k of light(n)) walk(k);
+  };
+  const body = findBody(root);
+  if (body === null) return out;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) if (sr.shadowRootType === "closed") walk(sr);
   }
   return out;
 }
