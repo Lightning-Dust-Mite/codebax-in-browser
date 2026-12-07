@@ -55,7 +55,7 @@ describe("text per state and phase", () => {
     [S({ status: "running", phase: "python" }), "Indexing Python files"],
     [S({ status: "running" }), "Indexing"],
     [S({ status: "cancelling" }), "Cancelling indexing"],
-    [S({ status: "cancelling", cancelUnconfirmed: true }), "Cancel was not confirmed. Indexing may still be running."],
+    [S({ status: "cancelling", cancelUnconfirmed: true }), "Still cancelling. This is taking longer than expected."],
     [S({ status: "cancelled" }), "Indexing was cancelled."],
     [S({ status: "completed" }), "Indexing complete"],
     [S({ status: "completed", partial: true }), "Partial index: some files were skipped"],
@@ -289,7 +289,7 @@ describe("robustness and boundaries", () => {
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
     t.view.render(S({ status: "cancelling", cancelUnconfirmed: true }));
-    expect(t.live().textContent).toBe("Cancel was not confirmed. Indexing may still be running.");
+    expect(t.live().textContent).toBe("Still cancelling. This is taking longer than expected.");
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
   });

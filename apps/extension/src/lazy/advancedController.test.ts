@@ -562,6 +562,32 @@ describe("advanced controller: indexing", () => {
     expect(kinds(t.sent).filter((k) => k === "indexCancel")).toHaveLength(1); // never a second one while one is in flight
   });
 
+  it("CIB-88: a cancel the worker answers late says 'still cancelling', never 'not confirmed', and ends cancelled", async () => {
+    // Live github.com: the offscreen indexer is synchronous, so the worker's 250 ms ack bound passes ("ack-timeout") although the job
+    // does stop a moment later. The user must not be told the cancel failed.
+    let state = "running";
+    const t = await running({
+      indexCancel: () => {
+        state = "cancelled";
+        return { ok: true, status: "cancel", jobId: J1, outcome: "ack-timeout" };
+      },
+      indexStatus: () =>
+        state === "cancelled"
+          ? job({ phase: "cancelled", unit: "none" })
+          : job({ phase: "indexing", unit: "files", done: 1, total: 4 }),
+    });
+    userClick(indexButton("Cancel"));
+    await flush();
+    expect(indexText()).toContain("Still cancelling");
+    expect(indexText()).not.toContain("not confirmed");
+    expect(indexButton("Cancel")?.hidden).toBe(false); // it can be asked again
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(indexText()).toContain("Indexing was cancelled.");
+    expect(indexText()).not.toContain("not confirmed");
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
   it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
     const t = await offered({ index: () => new Promise(() => {}) });
     userClick(indexButton("Start indexing"));
