@@ -35,7 +35,15 @@ export function servePartialFlagReportPlugin(enabled: boolean): {
 }
 
 /** What check-built observed: the recorded flag (undefined when the report is missing or malformed) and the built scripts naming the define. */
-export type ServePartialObservation = { enabled: boolean | undefined; unreplaced: readonly string[] };
+export type ServePartialObservation = {
+  enabled: boolean | undefined;
+  unreplaced: readonly string[];
+  /** Every `servePartialTierA:!0}` / `!1}` literal found in the built background.js (the value the bundle really carries). */
+  literals?: readonly string[];
+};
+
+/** The one place the bundle holds the switch after minification: the deps object literal in background.js. check-built and the hosted harness read the same text. */
+export const SERVE_PARTIAL_LITERAL = /servePartialTierA:(!0|!1)\}/g;
 
 export function parseServePartialReport(report: unknown): boolean | undefined {
   if (typeof report !== "object" || report === null) return undefined;
@@ -54,6 +62,18 @@ export function servePartialFlagProblems(
     errors.push(
       `serve partial: the build was compiled ${flag.enabled ? "ON" : "OFF"} but CODEBAX_SERVE_PARTIAL_TIER_A requests ${requested ? "ON" : "OFF"}`,
     );
+  if (flag.literals !== undefined) {
+    // The built file itself: exactly one literal, equal to the recorded flag (so a change in the bundler or minifier that breaks the hosted
+    // harness's flip, or a define that did not reach the code, fails the build instead of a hosted run).
+    if (flag.literals.length !== 1)
+      errors.push(
+        `serve partial: background.js holds ${flag.literals.length} servePartialTierA literals, expected exactly 1`,
+      );
+    else if (flag.enabled !== undefined && (flag.literals[0] === "!0") !== flag.enabled)
+      errors.push(
+        `serve partial: background.js carries ${flag.literals[0]} but the build's flag report says ${flag.enabled}`,
+      );
+  }
   return {
     errors,
     state: flag.enabled === true ? "ON (developer preview: accuracy NOT_VERIFIED, never a release build)" : "OFF",

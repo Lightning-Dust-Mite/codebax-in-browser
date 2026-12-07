@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseServePartialReport,
   SERVE_PARTIAL_DEFINE,
+  SERVE_PARTIAL_LITERAL,
   servePartialFlagFromEnv,
   servePartialFlagProblems,
 } from "../../scripts/servePartialFlag.ts";
@@ -32,6 +33,26 @@ describe("parseServePartialReport", () => {
     expect(parseServePartialReport(undefined)).toBeUndefined();
     expect(parseServePartialReport({ schema: 2, enabled: true })).toBeUndefined();
     expect(parseServePartialReport({ schema: 1, enabled: "true" })).toBeUndefined();
+  });
+});
+
+describe("check-built reads the literal the built background.js carries", () => {
+  const base = { unreplaced: [] as string[] };
+  it("passes when exactly one literal equals the recorded flag", () => {
+    expect(servePartialFlagProblems({ ...base, enabled: false, literals: ["!1"] }, false).errors).toEqual([]);
+    expect(servePartialFlagProblems({ ...base, enabled: true, literals: ["!0"] }, true).errors).toEqual([]);
+  });
+  it("fails on none, several, or a literal that disagrees with the report", () => {
+    expect(servePartialFlagProblems({ ...base, enabled: false, literals: [] }, false).errors).toHaveLength(1);
+    expect(servePartialFlagProblems({ ...base, enabled: false, literals: ["!1", "!1"] }, false).errors).toHaveLength(1);
+    expect(servePartialFlagProblems({ ...base, enabled: false, literals: ["!0"] }, false).errors).toHaveLength(1);
+    expect(servePartialFlagProblems({ ...base, enabled: true, literals: ["!1"] }, true).errors).toHaveLength(1);
+  });
+  it("the pattern finds the minified deps literal and nothing else", () => {
+    expect(
+      [..."a,servePartialTierA:!1};b servePartialTierA:!0}".matchAll(SERVE_PARTIAL_LITERAL)].map((m) => m[1]),
+    ).toEqual(["!1", "!0"]);
+    expect([..."servePartialTierA:x}".matchAll(SERVE_PARTIAL_LITERAL)]).toEqual([]);
   });
 });
 

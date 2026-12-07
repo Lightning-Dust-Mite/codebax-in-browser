@@ -22,6 +22,7 @@ import { PY_FLAG_DEFINE, PY_FLAG_REPORT_FILE, parsePyFlagReport } from "./pyFlag
 import {
   parseServePartialReport,
   SERVE_PARTIAL_DEFINE,
+  SERVE_PARTIAL_LITERAL,
   SERVE_PARTIAL_REPORT_FILE,
   servePartialFlagFromEnv,
   servePartialFlagProblems,
@@ -133,6 +134,12 @@ const servePartialReport = ((): unknown => {
 const servePartial = servePartialFlagProblems(
   {
     enabled: parseServePartialReport(servePartialReport),
+    literals: ((): string[] => {
+      const bg = path.join(outDir, "background.js");
+      return fs.existsSync(bg)
+        ? [...fs.readFileSync(bg, "utf8").matchAll(SERVE_PARTIAL_LITERAL)].map((m) => m[1] as string)
+        : [];
+    })(),
     unreplaced: allFiles.filter(
       (f) => f.endsWith(".js") && fs.readFileSync(path.join(outDir, f), "utf8").includes(SERVE_PARTIAL_DEFINE),
     ),
