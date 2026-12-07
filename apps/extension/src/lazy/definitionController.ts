@@ -15,7 +15,7 @@
 //   "uncertain", never as a clean failure.
 
 import type { ChunkOutcome } from "./chunk";
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import type { CommitDeps, MintDeps, MintInput, RouteView, SameFile, VerifiedNav } from "./navigate";
 import { MAX_PATH } from "./navTarget";
 import type { PageHint } from "./pageHint";
@@ -110,19 +110,7 @@ type Snapshot = { readonly gesture: GestureEvent; readonly x: number; readonly y
 
 function snapshot(e: ClickEvent): Snapshot | null {
   try {
-    return Object.freeze({
-      gesture: Object.freeze({
-        isTrusted: e.isTrusted,
-        button: e.button,
-        metaKey: e.metaKey,
-        ctrlKey: e.ctrlKey,
-        altKey: e.altKey,
-        shiftKey: e.shiftKey,
-        defaultPrevented: e.defaultPrevented,
-      }),
-      x: e.clientX,
-      y: e.clientY,
-    });
+    return Object.freeze({ gesture: freezeGesture(e), x: e.clientX, y: e.clientY });
   } catch {
     return null; // a throwing getter is not a click we can trust
   }

@@ -23,7 +23,7 @@
 // is shown and clears it on destroy. Replies that arrive after `destroy()` or after a newer job started are dropped.
 
 import { isSafePath } from "../pathSafety";
-import { parseGithubUrl } from "../route";
+import { parseGithubUrl, SHA40 } from "../route";
 
 export type IndexRequest =
   | { kind: "index"; href: string; observed: string }
@@ -76,7 +76,6 @@ export interface IndexClient {
 
 export const MAX_COUNT = 2 ** 31 - 1; // the service worker's bound
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const SHA40 = /^[0-9a-f]{40}$/;
 // Each phase allows one measurable unit, and `none` (then no counts). Terminal phases are `ended`.
 const UNITS: Record<string, readonly string[]> = {
   downloading: ["bytes", "none"],

@@ -33,7 +33,7 @@
 
 import type { ChunkOutcome } from "./chunk";
 import type { Handle } from "./definitionController";
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import { type CoreHandle, parseCoreHandle } from "./handle";
 import { createIndexClient, type IndexClient } from "./indexClient";
 import { mountIndexView } from "./indexProgressView";
@@ -154,17 +154,7 @@ type Frozen = Readonly<GestureEvent & { clientX: number; clientY: number }>;
 
 function snapshotOf(e: MouseEvent): Frozen | null {
   try {
-    return Object.freeze({
-      isTrusted: e.isTrusted,
-      button: e.button,
-      metaKey: e.metaKey,
-      ctrlKey: e.ctrlKey,
-      altKey: e.altKey,
-      shiftKey: e.shiftKey,
-      defaultPrevented: e.defaultPrevented,
-      clientX: e.clientX,
-      clientY: e.clientY,
-    });
+    return Object.freeze({ ...freezeGesture(e), clientX: e.clientX, clientY: e.clientY });
   } catch {
     return null;
   }
