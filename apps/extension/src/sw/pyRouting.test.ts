@@ -25,6 +25,7 @@ import type { SnapshotIdentity } from "../snapshot/identity";
 import type { LoadOptions, LoadOutcome } from "../snapshotLoader";
 import { encodeCoverage, REF_COVERAGE_NAME, refShardName } from "../store/refBundle";
 import { openShardStore, type StoreEntry } from "../store/shardStore";
+import { handleMessage } from "../swHandler";
 import { parseUsagesReply } from "../usagesMessages";
 import { createCallBudget } from "./callBudget";
 import { handleIndexMessage, type IndexDeps } from "./indexJobs";
@@ -424,5 +425,49 @@ describe("the one index slot is shared by both languages", () => {
     expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
     expect((await entries()).map((e) => e.key.analyzer.id)).toEqual(["codebax-ts"]);
     expect(w.analyzed.map((a) => a.language)).toEqual(["typescript"]);
+  });
+});
+
+describe("the switch gates all four routes, and a stored Python snapshot is not served while it is off", () => {
+  const hrefs = { py: blob(PY_FILE), ts: blob(TS_FILE) };
+  const askHandler = (w: World, href: string) => handleMessage(w.deps, { kind: "defShard", href }, sender(href));
+  const UNSUPPORTED = { ok: false, reason: "unsupported-language" };
+
+  it("with the switch off: handler, index, shard and usages all refuse Python with no download, while TypeScript still works", async () => {
+    const on = world();
+    await indexAndWait(on, hrefs.py, SHA_A); // a Python snapshot exists in the store from an earlier run with the switch on
+    const w = world({ python: false });
+
+    const handled = await askHandler(w, hrefs.py);
+    expect(handled).toMatchObject({
+      ok: true,
+      identity: { repoId: REPO_ID, sha: SHA_A, path: PY_FILE },
+      analysisStatus: "unavailable",
+      analysis: { status: "unavailable", reason: "unsupported-language" },
+    });
+    expect(await sendIndex(w, indexMsg(hrefs.py, SHA_A), hrefs.py)).toEqual(UNSUPPORTED);
+    expect(await askShard(w, hrefs.py, SHA_A)).toEqual(UNSUPPORTED); // the stored bytes are NOT served
+    expect(await askUsages(w, hrefs.py, SHA_A, PY_FILE)).toEqual(UNSUPPORTED);
+    expect(w.loads).toHaveLength(0);
+    expect(w.analyzed).toHaveLength(0);
+    expect(w.deps.jobs.busy()).toBe(false);
+
+    await indexAndWait(w, hrefs.ts, SHA_A); // the same off-switch worker still serves TypeScript
+    expect(await indexedBytes(w, hrefs.ts, SHA_A)).toEqual(expectedBytes(TS_FILE, "typescript"));
+    expect(w.analyzed.map((a) => a.language)).toEqual(["typescript"]);
+  });
+
+  it("with the switch on, the handler route analyses Python through the real analysis step and publishes it under the Python key", async () => {
+    const w = world();
+    const handled = await askHandler(w, hrefs.py);
+    expect(handled).toMatchObject({
+      ok: true,
+      analysisStatus: "complete",
+      analysis: { status: "complete", cached: true },
+    });
+    expect(w.analyzed[0]?.language).toBe("python");
+    expect((await entries()).map((e) => e.key.analyzer)).toEqual([{ ...PY_ANALYZER }]);
+    expect(await indexedBytes(w, hrefs.py, SHA_A)).toEqual(expectedBytes(PY_FILE, "python"));
+    expect(await askShard(w, hrefs.ts, SHA_A)).toEqual(UNINDEXED); // no TypeScript snapshot came from it
   });
 });
