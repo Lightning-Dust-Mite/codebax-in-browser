@@ -1,0 +1,852 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-07T09:17:00.612Z",
+ "phases": {
+  "fixtureIndex": {
+   "fixture": "tools/chrome-e2e/kyFixture.mjs (4 source files, package extends, ./x.js imports, export * barrel)",
+   "runs": 20,
+   "withPass": {
+    "n": 20,
+    "min": 147.3,
+    "median": 157.6,
+    "p95": 185.3,
+    "max": 195.9,
+    "mean": 163.79
+   },
+   "withoutPass": {
+    "n": 20,
+    "min": 148.8,
+    "median": 153.9,
+    "p95": 188.3,
+    "max": 219.6,
+    "mean": 162.28
+   },
+   "raw": {
+    "withPass": [
+     185.29999999701977,
+     176.70000000298023,
+     155.20000000298023,
+     195.8999999910593,
+     180.59999999403954,
+     176.09999999403954,
+     168.20000000298023,
+     167.59999999403954,
+     151.1000000089407,
+     157.59999999403954,
+     166.19999998807907,
+     157.30000001192093,
+     152.90000000596046,
+     154.5,
+     152.19999998807907,
+     155,
+     168.59999999403954,
+     159.40000000596046,
+     148.20000000298023,
+     147.29999999701977
+    ],
+    "withoutPass": [
+     219.59999999403954,
+     174.20000000298023,
+     158,
+     151.5,
+     177.29999999701977,
+     165.6000000089407,
+     188.29999999701977,
+     150.5,
+     164,
+     151.5,
+     171.1000000089407,
+     157.5,
+     161.09999999403954,
+     150.19999998807907,
+     148.80000001192093,
+     148.8999999910593,
+     151.40000000596046,
+     153.90000000596046,
+     152.70000000298023,
+     149.5
+    ]
+   }
+  },
+  "kyIngest": {
+   "status": "complete",
+   "extractMs": 20.5,
+   "files": 102,
+   "bytes": 1085970,
+   "tsFiles": 98,
+   "tarballBytes": 416433,
+   "tarballSha256": "d1459746065d3c45dc1470ebf058b9cf5795351e1f5ad8032393a62cf3d568ea"
+  },
+  "kyStored": {
+   "reply": {
+    "status": "partial",
+    "reasons": [
+     "index-partial"
+    ],
+    "indexed": 98,
+    "skipped": 0,
+    "cached": true
+   },
+   "ms": 2569.7999999970198,
+   "entry": {
+    "completeness": "partial",
+    "serving": 1,
+    "shardCount": 98,
+    "bytes": 1379075
+   },
+   "shardPaths": 98
+  },
+  "kyMemory": {
+   "before": {
+    "sw": {
+     "jsHeapUsedBytes": 1399356,
+     "jsHeapTotalBytes": 2064384
+    },
+    "offscreen": {
+     "jsHeapUsedBytes": 14599624,
+     "jsHeapTotalBytes": 17289216
+    }
+   },
+   "afterIdle5s": {
+    "sw": {
+     "jsHeapUsedBytes": 1457004,
+     "jsHeapTotalBytes": 1802240
+    },
+    "offscreen": {
+     "jsHeapUsedBytes": 17954416,
+     "jsHeapTotalBytes": 19648512
+    }
+   },
+   "note": "JSHeapUsedSize after HeapProfiler.collectGarbage; offscreen document and service worker targets (no github.com tab in this phase)"
+  },
+  "kyCoverage": {
+   "files": 98,
+   "occurrences": 54921,
+   "served": 3362,
+   "abstained": 51559,
+   "external": 0,
+   "definitionOccurrences": 0,
+   "servedDefinitions": 3362,
+   "note": "decoded from the shards stored for the real commit; served = occurrences with an answer, abstained = abstain flag, external = external labels"
+  },
+  "kyIndex": {
+   "runs": 15,
+   "withPass": {
+    "n": 15,
+    "min": 1699.4,
+    "median": 1857.1,
+    "p95": 2254.6,
+    "max": 2254.6,
+    "mean": 1872.42
+   },
+   "withoutPass": {
+    "n": 15,
+    "min": 1535.9,
+    "median": 1864.6,
+    "p95": 2251.9,
+    "max": 2251.9,
+    "mean": 1845.37
+   },
+   "replies": {
+    "with": {
+     "status": "partial",
+     "reasons": [
+      "index-partial"
+     ],
+     "indexed": 98,
+     "skipped": 0,
+     "cached": true
+    },
+    "without": {
+     "status": "partial",
+     "reasons": [
+      "input-incomplete",
+      "index-partial"
+     ],
+     "indexed": 98,
+     "skipped": 0,
+     "cached": true
+    }
+   },
+   "statuses": [
+    {
+     "leg": "with",
+     "n": 4095,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 0,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 0,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 1,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 1,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 2,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 2,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 3,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 3,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 4,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 4,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 5,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 5,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 6,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 6,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 7,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 7,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 8,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 8,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 9,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 9,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 10,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 10,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 11,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 11,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 12,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 12,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 13,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 13,
+     "status": "partial"
+    },
+    {
+     "leg": "without",
+     "n": 14,
+     "status": "partial"
+    },
+    {
+     "leg": "with",
+     "n": 14,
+     "status": "partial"
+    }
+   ],
+   "raw": {
+    "withPass": [
+     2254.5999999940395,
+     1750.2000000029802,
+     1741,
+     1983.2000000029802,
+     1735.5999999940395,
+     1699.4000000059605,
+     1907.7999999970198,
+     1925.2000000029802,
+     1831.6000000089407,
+     2046.7999999970198,
+     1857.0999999940395,
+     1756.2999999970198,
+     2008,
+     1876.5999999940395,
+     1712.8999999910593
+    ],
+    "withoutPass": [
+     2251.9000000059605,
+     1894.7999999970198,
+     1786.8999999910593,
+     1864.6000000089407,
+     1742.5999999940395,
+     1655.5,
+     1535.9000000059605,
+     2049.4000000059605,
+     1698.8999999910593,
+     1966.8999999910593,
+     1995.5,
+     1700.2999999970198,
+     1892,
+     1993.7999999970198,
+     1651.6000000089407
+    ]
+   }
+  },
+  "cancel": {
+   "runs": [
+    {
+     "afterMs": 100,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 259.40000000596046,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 132.5,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1693.7000000029802,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 100,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260.09999999403954,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 154.79999999701977,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1845.0999999940395,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 100,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 254.6000000089407,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 148.20000000298023,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1833,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 100,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 252.09999999403954,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 150.8999999910593,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1822.5999999940395,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 250,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260.70000000298023,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 0.20000000298023224,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1626.7999999970198,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 250,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 258.20000000298023,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 456.40000000596046,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1557.9000000059605,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 250,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 252.59999999403954,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 410.8999999910593,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1349.2000000029802,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 250,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 259.1000000089407,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 0.30000001192092896,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1590.7000000029802,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 259.5,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 213.6000000089407,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1485.9000000059605,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 257,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 190.09999999403954,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1230.5,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260.09999999403954,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 208.20000000298023,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1286.2000000029802,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 258.3999999910593,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 198.3999999910593,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 1291.699999988079,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1000,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 258.5,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 40.19999998807907,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 595.8999999910593,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1000,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 150.20000000298023,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 775.5999999940395,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1000,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260.5,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 16.5,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 929.2000000029802,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1000,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 251.70000000298023,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 145.20000000298023,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 785.4000000059605,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 260.20000000298023,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 77.40000000596046,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 394.5,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 250.30000001192093,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 112.1000000089407,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 180,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 259.29999999701977,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 226.29999999701977,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 299.3999999910593,
+     "cancelAckMessageMs": null
+    },
+    {
+     "afterMs": 1500,
+     "outcome": "ack-timeout",
+     "ackMs": null,
+     "clientMs": 251.09999999403954,
+     "jobVerdict": "unavailable/cancelled",
+     "finishedBeforeCancel": false,
+     "forceReleasedByClient": 0,
+     "firstOffscreenMessageAfterCancelMs": 226.59999999403954,
+     "firstOffscreenMessageType": "progress",
+     "resultMessageMs": 288.79999999701977,
+     "cancelAckMessageMs": null
+    }
+   ],
+   "ackMs": {
+    "n": 0
+   },
+   "budgetMs": 250,
+   "note": "ackMs = SW clock from client.cancel to the cancel-ack message arriving; runs whose job had already finished are excluded from the summary"
+  },
+  "lookup": {
+   "path": "source/core/Ky.ts",
+   "kind": "worker round trip chrome.runtime.sendMessage({kind:'shard'}) from the content-script world (page and API on a local HTTPS server mapped to github.com); NOT click to paint",
+   "first": {
+    "ms": 60.6000000089407,
+    "ok": true,
+    "status": "partial",
+    "bytes": 63968
+   },
+   "warm": {
+    "n": 60,
+    "served": 60,
+    "notServed": {},
+    "ms": {
+     "n": 60,
+     "min": 21.5,
+     "median": 37.6,
+     "p95": 42.2,
+     "max": 43,
+     "mean": 37.48
+    },
+    "shardBase64Chars": 63968
+   },
+   "cold": {
+    "n": 20,
+    "workerStoppedBeforeLookup": 20,
+    "served": 20,
+    "notServed": {},
+    "ms": {
+     "n": 20,
+     "min": 138.6,
+     "median": 146.2,
+     "p95": 152.2,
+     "max": 155.4,
+     "mean": 146.51
+    },
+    "state": []
+   },
+   "raw": {
+    "warm": [
+     21.5,
+     37.7,
+     37.2,
+     35.7,
+     37.8,
+     37.1,
+     36.3,
+     42.6,
+     35.8,
+     39.3,
+     38.4,
+     38.6,
+     37.1,
+     36,
+     38.9,
+     39.6,
+     38.6,
+     36.7,
+     38.1,
+     40.8,
+     32.2,
+     34.3,
+     41.1,
+     39.3,
+     37.5,
+     36.9,
+     37.6,
+     36.2,
+     36.1,
+     37.8,
+     38.2,
+     39.9,
+     37.9,
+     37.6,
+     37,
+     36.6,
+     37.2,
+     42.2,
+     38.1,
+     37.5,
+     34.7,
+     39.2,
+     42.4,
+     35.5,
+     38.2,
+     34.6,
+     38.8,
+     43,
+     36,
+     38.4,
+     36,
+     37.6,
+     35.4,
+     40.9,
+     35.9,
+     37.7,
+     39.3,
+     35.2,
+     35.6,
+     39.5
+    ],
+    "cold": [
+     {
+      "ms": 155.4,
+      "stopped": true
+     },
+     {
+      "ms": 144.8,
+      "stopped": true
+     },
+     {
+      "ms": 138.6,
+      "stopped": true
+     },
+     {
+      "ms": 148,
+      "stopped": true
+     },
+     {
+      "ms": 146.4,
+      "stopped": true
+     },
+     {
+      "ms": 149.4,
+      "stopped": true
+     },
+     {
+      "ms": 145.8,
+      "stopped": true
+     },
+     {
+      "ms": 140.2,
+      "stopped": true
+     },
+     {
+      "ms": 152.2,
+      "stopped": true
+     },
+     {
+      "ms": 140.7,
+      "stopped": true
+     },
+     {
+      "ms": 146.1,
+      "stopped": true
+     },
+     {
+      "ms": 147.1,
+      "stopped": true
+     },
+     {
+      "ms": 144.8,
+      "stopped": true
+     },
+     {
+      "ms": 147.5,
+      "stopped": true
+     },
+     {
+      "ms": 151.9,
+      "stopped": true
+     },
+     {
+      "ms": 141.1,
+      "stopped": true
+     },
+     {
+      "ms": 148,
+      "stopped": true
+     },
+     {
+      "ms": 144.1,
+      "stopped": true
+     },
+     {
+      "ms": 146.2,
+      "stopped": true
+     },
+     {
+      "ms": 151.9,
+      "stopped": true
+     }
+    ]
+   },
+   "apiRequests": {
+    "total": 85,
+    "first": 5,
+    "duringWarm": 0,
+    "duringCold": 80,
+    "note": "each lookup resolves the displayed commit through the (local) API unless the worker remembers it; real api.github.com latency would be added on top"
+   }
+  }
+ },
+ "build": {
+  "extensionTreeSha256": "ed0e316c7c841a8c3b4f6956dd8d1801b5b08c667dc805f8baa6618460abd5fd",
+  "fileCount": 10,
+  "background": "df82d188f59897fb5cae2630baf7e471f7663f80e91cae49cf0f71861b8ebda9",
+  "lazy": "c3dcfb7e5534fbaed60cb363b6e881bd30b2f88a54f8424e862e01c8c3cbfc5a"
+ },
+ "requested": [
+  "index",
+  "cancel",
+  "lookup"
+ ],
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "kimepiofnacnpklfgpheioifgfgkpmjf",
+  "debugPort": 9370,
+  "offline": true
+ },
+ "finishedAt": "2026-12-07T09:20:25.147Z"
+}
