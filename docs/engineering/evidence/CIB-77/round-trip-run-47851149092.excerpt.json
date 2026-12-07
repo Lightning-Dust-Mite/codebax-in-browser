@@ -1,0 +1,69 @@
+{
+  "_note": "Excerpt of the hosted chrome-e2e artifact of run 47851149092 (verbatim values, selected by id). Not the full report. Fixture page on a hosted Linux runner, not live github.com.",
+  "run": {
+    "runId": "47851149092",
+    "event": "pull_request",
+    "headSha": "a7884ab4a250e13fec705486638b89a57696e00a",
+    "baseSha": "07443ff1813ce34aa7b1cae4a1965ee2dbc96f24",
+    "extensionGitTree": "aecf700abed0e8ca11589b5c8eae5fa2dfb88898",
+    "extensionZipSha256": "fe93aa20b61cb92acb6ef243c10bdccd41fe827877dcc5c543d45349379776b0",
+    "runner": "Linux 7.0.0-1020-azure x86_64",
+    "runnerImage": "ubuntu24-20261129.29.1",
+    "chromeForTestingVersion": "158.0.8127.107",
+    "chromeVersionFile": "Google Chrome for Testing 158.0.8127.107 "
+  },
+  "reportIds": [
+    {
+      "id": "click-navigates-to-exact-commit-url",
+      "result": "PASS",
+      "detail": "one document request to https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+    },
+    {
+      "id": "dormancy-no-lazy-js-before-trusted-intent",
+      "result": "PASS",
+      "detail": "{\"status\":\"PASS\",\"reason\":\"zero before the intent on channels that saw it after\",\"counts\":{\"network\":{\"pre\":0,\"post\":1,\"total\":1},\"script\":{\"pre\":0,\"post\":1,\"total\":1}},\"provenChannels\":[\"network\",\"script\"]}"
+    },
+    {
+      "id": "lazy-js-delivered-exactly-once-after-trusted-intent",
+      "result": "PASS",
+      "detail": "{\"ok\":true,\"counts\":{\"network\":{\"pre\":0,\"post\":1,\"total\":1},\"script\":{\"pre\":0,\"post\":1,\"total\":1}},\"provenChannels\":[\"network\",\"script\"]}"
+    },
+    {
+      "id": "lazy-js-runs-in-the-bootstrap-isolated-world",
+      "result": "PASS",
+      "detail": "{\"lazyScripts\":[{\"t\":23154,\"url\":\"chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/lazy.js\",\"executionContextId\":3,\"scriptId\":\"15\"}],\"isolatedContextId\":3}"
+    },
+    {
+      "id": "partial-index-click-says-incomplete",
+      "result": "PASS",
+      "detail": "{\"navP\":{\"exact\":[],\"wrong\":[]},\"tokenPointP\":{\"x\":131,\"y\":110},\"reasons\":[],\"unexpectedRequests\":[],\"downloads\":[],\"pageText\":\" |  |  | :host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;box-sizing:border-box;max-width:calc(100vw - 32px);padding:6px 10px;border:1px solid #57606a;border-radius:6px;backg\"}"
+    },
+    {
+      "id": "partial-index-worker-reply-is-incomplete",
+      "result": "PASS",
+      "detail": "{\"rawReply\":\"{\\\"ok\\\":true,\\\"status\\\":\\\"incomplete\\\",\\\"sha\\\":\\\"fedcba0987654321fedcba0987654321fedcba09\\\",\\\"path\\\":\\\"src/main.ts\\\"}\",\"isolatedWorldFound\":true}"
+    },
+    {
+      "id": "shard-request-reaches-service-worker",
+      "result": "PASS",
+      "detail": "the worker looked up https://api.github.com/repos/fixture-owner/fixture-repo (blocked by the resolver rule, as designed)"
+    }
+  ],
+  "golden": {
+    "status": "PASS",
+    "exitCode": 0,
+    "layer": "g1,g3",
+    "scenarios": [
+      {
+        "id": "GJ-TS-INDEX-001",
+        "status": "PASS",
+        "mandatory": true
+      },
+      {
+        "id": "GJ-TS-RESULT-001",
+        "status": "PASS",
+        "mandatory": true
+      }
+    ]
+  }
+}
