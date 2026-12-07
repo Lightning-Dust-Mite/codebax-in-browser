@@ -143,3 +143,24 @@ test("negative controls on the G1 observation fail exactly their own scenarios",
   ]);
   assert.deepEqual(failed(evaluate("g1", flows, { expect: tamperedExpect("wrong-commit", "g1") })), ["GJ-TS-OPEN-001"]);
 });
+
+test("INDEX-003 needs a running card with a visible Cancel, and a tarball hold not released by the failsafe", () => {
+  const judge = (edit) => {
+    const r = load();
+    edit(r.github.informational);
+    return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-INDEX-003");
+  };
+  assert.equal(judge(() => {}).status, "PASS");
+  const sample = (i) => i.indexFlowTrace.find((e) => e.step === "progress-samples");
+  assert.equal(judge((i) => (sample(i).cancelSeen = false)).status, "FAIL");
+  assert.equal(judge((i) => delete sample(i).cancelSeen).status, "FAIL");
+  assert.equal(judge((i) => (i.tarballHold.releasedBy = "failsafe-30s")).status, "FAIL");
+  assert.equal(judge((i) => (i.tarballHold.releasedBy = "running-card-already-recorded")).status, "PASS");
+});
+
+test("the recorded hold: the tarball response was released only after the running card was recorded", () => {
+  const hold = load().github.informational.tarballHold;
+  assert.equal(hold.releasedBy, "running-card");
+  assert.ok(hold.runningCardAt >= hold.requestedAt, "the running card was recorded after the request arrived");
+  assert.ok(hold.releasedAt >= hold.runningCardAt, "released no earlier than the running card");
+});
