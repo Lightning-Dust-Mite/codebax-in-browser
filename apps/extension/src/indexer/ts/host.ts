@@ -69,6 +69,15 @@ export type SnapshotVfs = {
   /** Source files whose text was refused (too large) or whose parse threw, by key. */
   refused(): { tooLarge: ReadonlySet<string>; parseError: ReadonlySet<string> };
   accessReport(): AccessReport;
+  /**
+   * Parse `fileName` ahead of `ts.createProgram` (CIB-154), so the long parse can be split by yields instead of running inside one
+   * synchronous program build. The result is held until the program asks for the same file with the same parse options, then
+   * handed over once (never shared between programs); a file that does not exist or is unreadable is not staged and leaves no trace
+   * in the access report. Returns the staged source file, or undefined.
+   */
+  stage(fileName: string, params: ts.CreateSourceFileOptions): ts.SourceFile | undefined;
+  /** Drop every source file still staged (those the program did not ask for). */
+  clearStaged(): void;
 };
 
 const WILDCARD = /[*?]/;
@@ -341,8 +350,24 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     return out;
   };
 
+  const staged = new Map<string, { sf: ts.SourceFile; params: ts.CreateSourceFileOptions }>();
+  const sameParse = (a: ts.CreateSourceFileOptions, b: ts.ScriptTarget | ts.CreateSourceFileOptions): boolean =>
+    typeof b === "object" &&
+    a.languageVersion === b.languageVersion &&
+    a.impliedNodeFormat === b.impliedNodeFormat &&
+    a.jsDocParsingMode === b.jsDocParsingMode;
+
   const compilerHost: ts.CompilerHost = {
     getSourceFile: (fileName, languageVersionOrOptions) => {
+      const ahead = staged.get(fileName);
+      if (ahead !== undefined) {
+        staged.delete(fileName);
+        if (sameParse(ahead.params, languageVersionOrOptions)) {
+          // what a fresh read would have recorded
+          read.add(fileName);
+          return ahead.sf;
+        }
+      }
       const text = readFile(fileName);
       if (text === undefined) return undefined;
       try {
@@ -390,6 +415,19 @@ export function createSnapshotVfs(files: SnapshotBytes, libFiles: LibFiles, shou
     matchPrefix,
     has: (key) => entries.has(key),
     refused: () => ({ tooLarge, parseError }),
+    stage: (fileName, params) => {
+      if (!fileExists(fileName)) return undefined;
+      const text = readFile(fileName);
+      if (text === undefined) return undefined;
+      try {
+        const sf = ts.createSourceFile(fileName, text, params, true);
+        staged.set(fileName, { sf, params });
+        return sf;
+      } catch {
+        return undefined; // the real read reports it (parseError) when the program asks
+      }
+    },
+    clearStaged: () => staged.clear(),
     accessReport: () => ({ read: [...read].sort(), missed: [...missed].sort() }),
   };
 }
