@@ -9,6 +9,8 @@
 //    that predates partial entries validates `state` as "writing" | "complete", so it drops a "partial" record as malformed and can
 //    never serve it. Every reader excludes partial entries unless the caller opts in. Completeness only moves from partial to
 //    complete: a partial put never replaces a complete entry, re-checked inside transaction 1 (A2).
+//  - Serving tag (ADR-0016 section 6.1): an eligible partial build also carries `serving: 1`. Rank complete 2 > tagged partial 1 > untagged 0;
+//    a put replaces an intact entry only when it outranks it, and the rank is re-checked inside transaction 1.
 //  - A read answers only when checkShard(wanted, storedKey) is ok. A stale or foreign key is never answered.
 //  - Eviction removes whole snapshots, least recently used first, never one marked in use. Eviction is committed BEFORE the
 //    write, so a put that then fails may already have evicted snapshots; but every transaction is atomic, so a failure never
@@ -36,12 +38,19 @@ type ManifestRecord = {
   state: "writing" | "complete" | "partial";
   /** Absent on a record written before partial entries existed: it reads as "complete". */
   completeness?: Completeness;
+  /** Policy tag of an eligible partial index (ADR-0016 section 6.1). Valid only with state "partial", only as `SERVING_TAG`. */
+  serving?: Serving;
   bytes: number;
   shardCount: number;
   createdAt: number;
   lastUsed: number;
 };
 export type Completeness = "complete" | "partial";
+/** The current serving policy. A partial entry written under it ranks above an untagged one; a future policy bumps this value. */
+export const SERVING_TAG = 1;
+export type Serving = typeof SERVING_TAG;
+/** Replacement order (ADR-0016): complete 2 > partial with the current serving tag 1 > partial untagged or tagged by an older policy 0. */
+type Rank = 0 | 1 | 2;
 type ShardRecord = { id: string; name: string; bytes: Uint8Array };
 
 export type StoreEntry = {
@@ -53,14 +62,19 @@ export type StoreEntry = {
   createdAt: number;
   lastUsed: number;
   completeness: Completeness;
+  /** Present only on a partial entry written under the current serving policy. */
+  serving?: Serving;
 };
 
 export type PutResult =
   | { ok: true; deduped: boolean; evicted: number }
   | { ok: false; reason: "bad-key" | "bad-shard" | "too-large" | "over-budget" | "quota" | "error" };
-/** `partial: true` appears only when the caller opted in with `acceptPartial` and the entry is partial; otherwise a partial entry is `missing`. */
+/**
+ * `partial: true` appears only when the caller opted in with `acceptPartial` and the entry is partial; otherwise a partial entry is
+ * `missing`. `serving` accompanies it only for an entry written under the current serving policy.
+ */
 export type GetResult =
-  | { ok: true; bytes: Uint8Array; partial?: true }
+  | { ok: true; bytes: Uint8Array; partial?: true; serving?: Serving }
   | { ok: false; reason: "missing" | "refused" | "bad-key" };
 
 export type ShardStoreOptions = {
@@ -77,12 +91,13 @@ export type ShardStoreOptions = {
 export type ShardStore = {
   /**
    * Store every shard of one snapshot, then publish it. Re-putting a key that is already published is a no-op (shards are immutable),
-   * except that a complete put replaces a partial entry. A partial put (`completeness: "partial"`) never replaces a complete entry.
+   * except that a put of a higher rank replaces the entry (complete 2 > partial with `serving` 1 > partial 0). A partial put never
+   * replaces a complete entry, and an untagged one never replaces a tagged one. `serving` is honoured only with `completeness: "partial"`.
    */
   putSnapshot(
     key: SnapshotKey,
     shards: ReadonlyMap<string, Uint8Array>,
-    options?: { completeness?: Completeness },
+    options?: { completeness?: Completeness; serving?: Serving },
   ): Promise<PutResult>;
   /** Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. A partial entry is `missing` unless `acceptPartial`. */
   getShard(key: SnapshotKey, name: string, options?: { acceptPartial?: boolean }): Promise<GetResult>;
@@ -122,6 +137,7 @@ function isManifest(v: unknown): v is ManifestRecord {
     (m.completeness === undefined || m.completeness === "complete" || m.completeness === "partial") &&
     (m.state !== "partial" || m.completeness === "partial") && // a published partial record must say so
     (m.state !== "complete" || m.completeness !== "partial") && // a record an older build would serve must not claim to be partial
+    (m.serving === undefined || (m.serving === SERVING_TAG && m.state === "partial")) && // the tag exists only on a published partial
     typeof m.bytes === "number" &&
     typeof m.shardCount === "number" &&
     typeof m.createdAt === "number" &&
@@ -169,7 +185,13 @@ function toEntry(m: ManifestRecord): StoreEntry {
     createdAt,
     lastUsed,
     completeness: m.state === "partial" ? "partial" : "complete",
+    ...(m.state === "partial" && m.serving === SERVING_TAG ? { serving: SERVING_TAG } : {}),
   };
+}
+
+function rankOf(m: ManifestRecord): Rank {
+  if (m.state === "complete") return 2;
+  return m.state === "partial" && m.serving === SERVING_TAG ? 1 : 0;
 }
 
 /** A record readers can see: complete or partial (a "writing" record is never visible). */
@@ -244,7 +266,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     shards: ReadonlyMap<string, Uint8Array>,
     size: number,
     forceFree: boolean,
-    completeness: Completeness,
+    rank: Rank,
   ): Promise<{ ok: true; evicted: number; deduped?: true } | { ok: false; reason: "over-budget" | "quota" }> {
     const others = policyEntries((await publishedEntries()).filter((m) => m.id !== id));
     const target = forceFree ? Math.min(budget - size, totalBytes(others) - size) : budget - size;
@@ -253,6 +275,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     if (!forceFree && !plan.fits) return { ok: false, reason: "over-budget" };
     await deleteIds(plan.evict);
     const created = now();
+    const completeness: Completeness = rank === 2 ? "complete" : "partial";
     const writing: ManifestRecord = {
       id,
       key,
@@ -264,18 +287,19 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       createdAt: created,
       lastUsed: created,
     };
-    let supersededByComplete = false;
+    let satisfied = false;
     await inTransaction(db, [MANIFESTS, SHARDS], "readwrite", async (tx) => {
-      if (completeness === "partial") {
-        // A2: re-check inside the transaction. Another handle (the options page) may have published a complete entry for this key since
-        // the queue-level check; the residue delete below would destroy it, so a partial put leaves it untouched and writes nothing.
-        const current: unknown = await request(tx.objectStore(MANIFESTS).get(id));
-        if (isManifest(current) && current.state === "complete") {
-          supersededByComplete = true;
+      // A2: re-check the rank inside the transaction. Another handle (the options page) may have published an entry of at least this rank
+      // for this key since the queue-level check; the residue delete below would destroy it, so the put leaves it untouched and writes nothing.
+      const current: unknown = await request(tx.objectStore(MANIFESTS).get(id));
+      if (isManifest(current) && published(current) && rankOf(current) >= rank) {
+        const n = await request(tx.objectStore(SHARDS).count(shardRange(id)));
+        if (n === current.shardCount) {
+          satisfied = true;
           return;
         }
       }
-      await deleteSnapshotIn(tx, id); // residue of an earlier abandoned write of the same key (or the partial entry a complete put replaces)
+      await deleteSnapshotIn(tx, id); // residue of an earlier abandoned write of the same key (or the lower-rank entry this put replaces)
       const store = tx.objectStore(SHARDS);
       const puts: Promise<unknown>[] = [];
       for (const [name, bytes] of shards) {
@@ -285,10 +309,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       puts.push(observed(request(tx.objectStore(MANIFESTS).put(writing))));
       await Promise.all(puts);
     });
-    if (supersededByComplete) return { ok: true, evicted: plan.evict.length, deduped: true };
+    if (satisfied) return { ok: true, evicted: plan.evict.length, deduped: true };
     try {
       // A partial record is published under its own state value, which a build that predates partial entries rejects (A9).
-      const complete: ManifestRecord = { ...writing, state: completeness === "partial" ? "partial" : "complete" };
+      const complete: ManifestRecord = {
+        ...writing,
+        state: completeness === "partial" ? "partial" : "complete",
+        ...(rank === 1 ? { serving: SERVING_TAG } : {}), // the tag is added at publication only: a writing record never carries it
+      };
       await inTransaction(db, MANIFESTS, "readwrite", async (tx) => {
         // Publish only if OUR writing record is still there: another handle on the same database (the options page) may have deleted
         // it, with its shards, between the two transactions. Publishing then would leave a complete record without shards.
@@ -314,9 +342,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
   async function putSnapshot(
     key: SnapshotKey,
     shards: ReadonlyMap<string, Uint8Array>,
-    options: { completeness?: Completeness } = {},
+    options: { completeness?: Completeness; serving?: Serving } = {},
   ): Promise<PutResult> {
-    const completeness: Completeness = options.completeness === "partial" ? "partial" : "complete";
+    const rank: Rank = options.completeness !== "partial" ? 2 : options.serving === SERVING_TAG ? 1 : 0;
     let id: string;
     try {
       id = keyString(key);
@@ -332,16 +360,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
         const found = (await allManifests()).find((m) => m.id === id && published(m));
         // A published record whose shards are gone (deleted by another handle) is treated as absent and rewritten.
         const intact = found !== undefined && (await shardsIntact(found)) ? found : undefined;
-        // Monotonic (A2): an existing entry satisfies the put unless a complete put meets a partial entry, which it replaces.
-        const existing =
-          intact !== undefined && (completeness === "partial" || intact.state === "complete") ? intact : undefined;
-        if (existing !== undefined) {
+        // Monotonic (A2): an intact entry satisfies the put unless the put outranks it, in which case it is replaced.
+        if (intact !== undefined && rankOf(intact) >= rank) {
           await touch(id);
           return { ok: true, deduped: true, evicted: 0 };
         }
         for (const forceFree of [false, true]) {
           try {
-            const r = await putOnce(key, id, shards, size, forceFree, completeness);
+            const r = await putOnce(key, id, shards, size, forceFree, rank);
             return r.ok ? { ok: true, deduped: r.deduped === true, evicted: r.evicted } : r;
           } catch (e) {
             if (!isQuotaError(e)) throw e;
@@ -384,7 +410,8 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       if (typeof s !== "object" || s === null || !((s as ShardRecord).bytes instanceof Uint8Array))
         return { ok: false, reason: "missing" };
       const bytes = (s as ShardRecord).bytes;
-      return m.state === "partial" ? { ok: true, bytes, partial: true } : { ok: true, bytes };
+      if (m.state !== "partial") return { ok: true, bytes };
+      return { ok: true, bytes, partial: true, ...(m.serving === SERVING_TAG ? { serving: SERVING_TAG } : {}) };
     });
     // LRU touch in its own transaction, best effort: a failed touch (for example under quota pressure) must not fail the read.
     if (result.ok) await touch(id).catch(() => undefined);
