@@ -52,6 +52,15 @@ const FAMILIES: [string, Record<string, string>, Partial<IndexOptions>][] = [
   ["raw checker answers (foldPartial off)", ky, { inputComplete: true, foldPartial: false }],
 ];
 
+/** Poll until `cond` holds (or fail after `ms`). Replaces fixed sleeps, which flaked on slow hosted runners (CIB-154). */
+async function waitUntil(cond: () => boolean, ms = 30_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`waitUntil: condition not met within ${ms} ms`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 describe("indexSnapshotYielding is byte-identical to indexSnapshot", () => {
   for (const [name, files, extra] of FAMILIES) {
     it(`${name}: same status, shards, hover shards and coverage when it yields at every checkpoint`, async () => {
@@ -270,7 +279,8 @@ describe("offscreen handler with the yielding analyzer", () => {
         ),
     });
     port.deliver(analyzeMsg(ky), FROM_SW);
-    await new Promise((r) => setTimeout(r, 400));
+    await waitUntil(() => typesOf(port).includes("cancel-ack"));
+    await new Promise((r) => setTimeout(r, 50)); // settle: lets an unwanted extra message show up before the negative assertions
     const types = typesOf(port);
     expect(turnOfCancel).toBe(6);
     expect(types.filter((t) => t === "cancel-ack")).toHaveLength(1);
@@ -372,7 +382,8 @@ describe("offscreen handler with the yielding analyzer", () => {
       expect(started).toHaveLength(1); // B has not reached the analyzer
       expect(ofId(port, idB)).toEqual(["progress"]); // only "queued"
       release();
-      await new Promise((r) => setTimeout(r, 400));
+      await waitUntil(() => ofId(port, idA).at(-1) === "result" && ofId(port, idB).at(-1) === "result");
+      await new Promise((r) => setTimeout(r, 50)); // settle: lets an unwanted extra message show up before the negative assertions
       expect(ofId(port, idA).at(-1)).toBe("result");
       expect(ofId(port, idB).at(-1)).toBe("result");
       expect(started).toHaveLength(2);
@@ -388,7 +399,8 @@ describe("offscreen handler with the yielding analyzer", () => {
       port.deliver(cancelFor(idB), FROM_SW);
       expect(ofId(port, idB).at(-1)).toBe("cancel-ack");
       release();
-      await new Promise((r) => setTimeout(r, 400));
+      await waitUntil(() => ofId(port, idA).at(-1) === "result");
+      await new Promise((r) => setTimeout(r, 50)); // settle: lets an unwanted extra message show up before the negative assertions
       expect(started).toHaveLength(1);
       expect(ofId(port, idB).filter((t) => t === "cancel-ack")).toHaveLength(1);
       expect(ofId(port, idB)).not.toContain("result");
@@ -404,7 +416,8 @@ describe("offscreen handler with the yielding analyzer", () => {
       await tick();
       port.deliver(cancelFor(idA), FROM_SW);
       release();
-      await new Promise((r) => setTimeout(r, 400));
+      await waitUntil(() => ofId(port, idB).at(-1) === "result");
+      await new Promise((r) => setTimeout(r, 50)); // settle: lets an unwanted extra message show up before the negative assertions
       expect(ofId(port, idA).at(-1)).toBe("cancel-ack");
       expect(ofId(port, idA)).not.toContain("result");
       expect(ofId(port, idB).at(-1)).toBe("result");
@@ -428,7 +441,8 @@ describe("offscreen handler with the yielding analyzer", () => {
         });
         port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
         port.deliver(msgFor(idB, "b".repeat(40)), FROM_SW);
-        await new Promise((r) => setTimeout(r, 400));
+        await waitUntil(() => ofId(port, idB).at(-1) === "result" && ofId(port, idA).includes("error"));
+        await new Promise((r) => setTimeout(r, 50)); // settle: lets an unwanted extra message show up before the negative assertions
         expect(
           port.sent.filter(
             (m) => (m as Record<string, string>).id === idA && (m as Record<string, string>).type === "error",
@@ -457,7 +471,8 @@ describe("offscreen handler with the yielding analyzer", () => {
           analyze: () => Promise.resolve({ status: "partial" } as never), // no `shards`: toWireVerdict throws
         });
         port.deliver(msgFor(idA, "a".repeat(40)), FROM_SW);
-        await new Promise((r) => setTimeout(r, 50));
+        await waitUntil(() => ofId(port, idA).includes("error"));
+        await new Promise((r) => setTimeout(r, 20)); // settle: lets an unwanted extra message show up before the negative assertions
         expect(ofId(port, idA).at(-1)).toBe("error");
         expect(ofId(port, idA).filter((t) => t === "error")).toHaveLength(1);
         expect(unhandled).toEqual([]);
