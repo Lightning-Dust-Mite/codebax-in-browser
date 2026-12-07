@@ -16,6 +16,7 @@ import type { RuntimeLike } from "../../apps/extension/src/analyzer/runtimePort"
 import { createAnalysis, payloadOf } from "../../apps/extension/src/analyzer/swAnalysis";
 import { createSwPort, offscreenUrlOf } from "../../apps/extension/src/analyzer/swPort";
 import type { SnapshotKey } from "../../apps/extension/src/snapshot";
+import { extractSnapshot } from "../../apps/extension/src/snapshot/extract";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
 import { ky } from "./kyFixture.mjs";
@@ -62,6 +63,8 @@ const tap: TapEntry[] = [];
 });
 
 let pyJob: { key: SnapshotKey; pending: Promise<ClientVerdict> } | null = null;
+let jobSettled = false;
+let ingested: { files: Map<string, Uint8Array>; complete: boolean } | null = null;
 
 const enc = new TextEncoder();
 function b64(bytes: Uint8Array): string {
@@ -163,6 +166,147 @@ const harness = {
       withPass.push(await one(true, n));
     }
     return { withPass, withoutPass };
+  },
+  /**
+   * CIB-143 timing: run a REAL gzipped commit tarball through the production verified extractor (`extractSnapshot`, the loader's own step
+   * after the download), keep the files and report what was kept. The download itself is not in this path (the driver fetched the tarball).
+   */
+  async ingestTarball(input: { gzB64: string; identity: Input["identity"] }) {
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("identity rejected");
+    const bin = atob(input.gzB64);
+    const gz = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
+    const t0 = performance.now();
+    const out = await extractSnapshot(gz, identity, {});
+    const extractMs = performance.now() - t0;
+    if (out.status !== "complete" && out.status !== "partial") throw new Error(`extract ${out.status}`);
+    ingested = { files: out.files, complete: out.status === "complete" };
+    return {
+      status: out.status,
+      extractMs,
+      files: out.files.size,
+      bytes: [...out.files.values()].reduce((a, b) => a + b.length, 0),
+      tsFiles: [...out.files.keys()].filter((p) => /\.(ts|tsx|mts|cts)$/.test(p)).length,
+    };
+  },
+  /**
+   * Index time of the ingested tarball, `runs` times interleaved without/with the eligibility pass, each with a distinct commit (no cache
+   * hit) after one discarded warm-up. `complete: false` closes the build gate from the start, so the per-hop pass never runs (the same
+   * fold otherwise). Wall time of the whole analysis in this worker, offscreen round trip and store write included.
+   */
+  async timeIngested(input: { identity: Input["identity"]; runs: number }) {
+    if (ingested === null) throw new Error("nothing ingested");
+    const files = ingested.files;
+    const language = languageOfPath("src/main.ts");
+    if (language === null) throw new Error("no language");
+    const replies: Record<string, unknown> = {};
+    const one = async (complete: boolean, n: number): Promise<number> => {
+      const sha = `${(n + (complete ? 0x1000 : 0x2000)).toString(16).padStart(8, "0")}${input.identity.sha.slice(8)}`;
+      const identity = makeSnapshotIdentity({ ...input.identity, sha });
+      if (identity === null) throw new Error("identity rejected");
+      const t0 = performance.now();
+      const reply = await analyze({ identity, language, files, coverage: { complete } });
+      const ms = performance.now() - t0;
+      replies[complete ? "with" : "without"] = reply;
+      return ms;
+    };
+    await one(true, 0xfff);
+    const withPass: number[] = [];
+    const withoutPass: number[] = [];
+    for (let n = 0; n < input.runs; n++) {
+      withoutPass.push(await one(false, n));
+      withPass.push(await one(true, n));
+    }
+    return { withPass, withoutPass, replies };
+  },
+  /** Analyse the ingested files under `identity` (the real commit) and return the stored TS shards (base64) for the driver to decode. */
+  async analyzeIngested(input: { identity: Input["identity"]; complete: boolean }) {
+    if (ingested === null) throw new Error("nothing ingested");
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("identity rejected");
+    const language = languageOfPath("src/main.ts");
+    if (language === null) throw new Error("no language");
+    const t0 = performance.now();
+    const reply = await analyze({ identity, language, files: ingested.files, coverage: { complete: input.complete } });
+    const ms = performance.now() - t0;
+    const key = snapshotKeyFor(identity, await configFingerprint(ingested.files, language), language);
+    const store = await openShardStore();
+    const shards: Record<string, string> = {};
+    try {
+      const entries = await store.list({ includePartial: true });
+      const mine = entries.find((e) => e.key.sha === identity.sha);
+      for (const path of ingested.files.keys()) {
+        if (!/\.(ts|tsx|mts|cts)$/.test(path)) continue;
+        const got = await store.getShard(key, path, { acceptPartial: true });
+        if (got.ok) shards[path] = b64(got.bytes);
+      }
+      return {
+        reply,
+        ms,
+        entry:
+          mine === undefined
+            ? null
+            : {
+                completeness: mine.completeness,
+                serving: mine.serving ?? null,
+                shardCount: mine.shardCount,
+                bytes: mine.bytes,
+              },
+        shards,
+      };
+    } finally {
+      store.close();
+    }
+  },
+  /** The stored (possibly partial) entry for a commit and its TS shards (base64), read as an opted-in reader; the paths come from the ingested tarball of the same commit. */
+  async readEntry(input: { sha: string }) {
+    const store = await openShardStore();
+    try {
+      const entries = await store.list({ includePartial: true });
+      const mine = entries.filter((e) => e.key.sha === input.sha);
+      if (mine.length !== 1 || mine[0] === undefined)
+        return { entries: mine.length, shards: {} as Record<string, string> };
+      const e = mine[0];
+      const shards: Record<string, string> = {};
+      const paths = ingested === null ? [] : [...ingested.files.keys()];
+      for (const path of paths) {
+        if (!/\.(ts|tsx|mts|cts)$/.test(path)) continue;
+        const got = await store.getShard(e.key, path, { acceptPartial: true });
+        if (got.ok) shards[path] = b64(got.bytes);
+      }
+      return {
+        entries: 1,
+        entry: { completeness: e.completeness, serving: e.serving ?? null, shardCount: e.shardCount, bytes: e.bytes },
+        shards,
+        pathsKnown: paths.length,
+      };
+    } finally {
+      store.close();
+    }
+  },
+  /** Start a TypeScript job on the ingested files and do NOT wait: `cancelTs` cancels it through the production client. */
+  async startTs(input: { identity: Input["identity"] }) {
+    if (ingested === null) throw new Error("nothing ingested");
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("identity rejected");
+    const payload = payloadOf(ingested.files);
+    if (payload === null) throw new Error("payload too large");
+    const key = snapshotKeyFor(identity, await configFingerprint(ingested.files, "typescript"), "typescript");
+    jobSettled = false;
+    const pending = client.analyze({ key, language: "typescript", files: payload, inputComplete: true });
+    void pending.then(() => {
+      jobSettled = true;
+    });
+    pyJob = { key, pending };
+    return { started: true };
+  },
+  /** Wait `afterMs`, then cancel the job `startTs` started; same measurement as `cancelPython` (SW clock, ack from the offscreen tap). */
+  async cancelTs(input: { afterMs: number }) {
+    await new Promise((r) => setTimeout(r, input.afterMs));
+    const settledEarly = jobSettled;
+    const out = await (harness as { cancelPython(): Promise<unknown> }).cancelPython();
+    return { ...(out as object), finishedBeforeCancel: settledEarly };
   },
   /**
    * The extends-a-package variant (CIB-91): the same production path as `analyze`, then what the store holds. Reads the store the way a
