@@ -471,3 +471,76 @@ describe("the switch gates all four routes, and a stored Python snapshot is not 
     expect(await askShard(w, hrefs.ts, SHA_A)).toEqual(UNINDEXED); // no TypeScript snapshot came from it
   });
 });
+
+describe("a snapshot published under any other identity never answers a Python query", () => {
+  const MARK = 55; // the occurrence count of every foreign shard: no real engine run produces it
+  const right: SnapshotKey = {
+    host: "github.com",
+    repoId: REPO_ID,
+    sha: SHA_A,
+    configFingerprint: "fp-seeded",
+    analyzer: { id: PY_ANALYZER.id, version: PY_ANALYZER.version },
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+  };
+  const foreign: [string, SnapshotKey][] = [
+    ["another repository", { ...right, repoId: REPO_ID + 1 }],
+    ["another commit", { ...right, sha: SHA_B }],
+    ["another analyzer id", { ...right, analyzer: { id: "pyright-other", version: PY_ANALYZER.version } }],
+    ["the TypeScript analyzer", { ...right, analyzer: { ...TS_ANALYZER } }],
+    [
+      "another engine build",
+      { ...right, analyzer: { id: PY_ANALYZER.id, version: `${PYRIGHT_VERSION}+${"f".repeat(12)}` } },
+    ],
+    ["another schema version", { ...right, schemaVersion: SNAPSHOT_SCHEMA_VERSION + 1 }],
+  ];
+
+  async function seed(key: SnapshotKey, paths: readonly string[]): Promise<void> {
+    const store = await openShardStore({ factory });
+    const shards = new Map<string, Uint8Array>();
+    for (const path of paths) {
+      shards.set(path, shardFor(path, MARK));
+      shards.set(refShardName(path), refShardOf(path, ["foreign/caller.py"]));
+    }
+    shards.set(REF_COVERAGE_NAME, encodeCoverage(coverageOf()));
+    expect((await store.putSnapshot(key, shards)).ok).toBe(true);
+    store.close();
+  }
+
+  it.each(foreign)(
+    "%s: shard and usages queries stay unindexed even though it holds this very path",
+    async (_name, key) => {
+      await seed(key, [PY_FILE]);
+      const w = world();
+      expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
+      expect(await askUsages(w, blob(PY_FILE), SHA_A, PY_FILE)).toEqual(UNINDEXED);
+    },
+  );
+
+  it("a Python snapshot does not answer a TypeScript query for a path it holds", async () => {
+    await seed(right, [TS_FILE]);
+    const w = world();
+    expect(await askShard(w, blob(TS_FILE), SHA_A)).toEqual(UNINDEXED);
+    expect(await askUsages(w, blob(TS_FILE), SHA_A, TS_FILE)).toEqual(UNINDEXED);
+  });
+
+  it("two snapshots of the exact identity (different fingerprints) are ambiguous and answer nothing", async () => {
+    await seed(right, [PY_FILE]);
+    await seed({ ...right, configFingerprint: "fp-seeded-2" }, [PY_FILE]);
+    const w = world();
+    expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED);
+    expect(await askUsages(w, blob(PY_FILE), SHA_A, PY_FILE)).toEqual(UNINDEXED);
+  });
+
+  it("the exact identity answers only for the paths it holds, and every foreign snapshot together changes nothing", async () => {
+    for (const [, key] of foreign) await seed(key, [PY_FILE, "pkg/n.py"]);
+    await seed(right, ["pkg/n.py"]);
+    const w = world();
+    expect(await askShard(w, blob(PY_FILE), SHA_A)).toEqual(UNINDEXED); // a path the exact snapshot lacks
+    expect(await indexedBytes(w, blob("pkg/n.py"), SHA_A)).toEqual(Array.from(shardFor("pkg/n.py", MARK))); // control
+    expect(await askUsages(w, blob("pkg/n.py"), SHA_A, "pkg/n.py")).toMatchObject({
+      ok: true,
+      status: "usages",
+      sha: SHA_A,
+    });
+  });
+});
