@@ -18,7 +18,6 @@ import {
   evaluateDormancy,
   fixtureApiAnswer,
   GITHUB_CSP,
-  inReplayWindow,
   isLazyUrl,
   jsonForScript,
   judgeClickNavigation,
@@ -412,71 +411,91 @@ test("judgeCsp: extension-target signals, lazy.js signals and CSP-blocked reques
 
 // CIB-99 negative controls: the replay exemption must never hide a genuine CSP signal of the GitHub phase.
 const GH = "github-fixture";
+const T0 = 1796629866472.095;
 const rec = (phase, text, extra = {}) => ({
   phase,
+  targetId: "SW1",
   targetType: "service_worker",
   channel: "log",
   detail: { text },
-  replayWindow: false,
+  entryTimestamp: T0,
+  ...extra,
+});
+const audit = (phase, extra = {}) => ({
+  phase,
+  targetId: "SW1",
+  targetType: "service_worker",
+  channel: "audits",
+  detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "14", lineNumber: 0, columnNumber: 16 } },
   ...extra,
 });
 const EVAL_TEXT = "Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed";
 const verdict = (all) => judgeCsp(splitReplayedSignals(all, GH).counted, []);
 
-test("replay window: only a RE-attached worker that is paused at start can be in one", () => {
-  assert.equal(inReplayWindow({ isWorker: true, waiting: true, priorSameWorker: true }), true);
-  assert.equal(inReplayWindow({ isWorker: true, waiting: true, priorSameWorker: false }), false); // the first attach
-  assert.equal(inReplayWindow({ isWorker: true, waiting: false, priorSameWorker: true }), false); // not paused: it may already run
-  assert.equal(inReplayWindow({ isWorker: false, waiting: true, priorSameWorker: true }), false); // a page
-});
-
-test("replay: an earlier-phase signal replayed inside the window is set aside and listed, not dropped", () => {
-  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { replayWindow: true })];
+test("replay: the same entry (target, channel, detail and original timestamp) seen again is set aside and listed, not dropped", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT)];
   const r = splitReplayedSignals(all, GH);
   assert.equal(r.counted.length, 0);
   assert.equal(r.replayed.length, 1);
   assert.equal(verdict(all).ok, true);
 });
 
-test("NEGATIVE CONTROL: a genuine violation in the github phase FAILS, even when its text equals an earlier-phase signal", () => {
-  // Same text as the controls' signal, but outside any replay window: a new violation, never excused by text.
-  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT)];
+test("replay: an audit issue with the same target and script location is a replay", () => {
+  const all = [audit("controls"), audit(GH)];
+  assert.equal(splitReplayedSignals(all, GH).replayed.length, 1);
+  assert.equal(verdict(all).ok, true);
+});
+
+test("NEGATIVE CONTROL: a genuine violation in the github phase FAILS even when its text equals an earlier-phase signal (new timestamp)", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: T0 + 90_000 })];
   assert.equal(splitReplayedSignals(all, GH).counted.length, 1);
   assert.equal(verdict(all).ok, false);
 });
 
-test("NEGATIVE CONTROL: a violation inside the window that matches NO earlier signal FAILS", () => {
-  const all = [
-    rec("controls", EVAL_TEXT),
-    rec(GH, "Refused to load the script 'https://evil.example/x.js'", { replayWindow: true }),
-  ];
+test("NEGATIVE CONTROL: identical text with NO original timestamp is never set aside", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { entryTimestamp: undefined })];
   assert.equal(verdict(all).ok, false);
 });
 
-test("NEGATIVE CONTROL: a violation on a page target, with no earlier signal at all, FAILS", () => {
-  const all = [rec(GH, "Refused to load the image 'https://x/y.png'", { targetType: "page" })];
+test("NEGATIVE CONTROL: the same text and timestamp on ANOTHER target (a different worker or page) FAILS", () => {
+  const all = [rec("controls", EVAL_TEXT), rec(GH, EVAL_TEXT, { targetId: "PAGE1", targetType: "page" })];
   assert.equal(verdict(all).ok, false);
 });
 
-test("NEGATIVE CONTROL: a genuine violation naming lazy.js FAILS alongside a legitimate replay", () => {
+test("NEGATIVE CONTROL: an audit issue at a NEW script location, or blocking a new URL, FAILS", () => {
+  const moved = audit(GH, {
+    detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "31", lineNumber: 7, columnNumber: 2 } },
+  });
+  assert.equal(verdict([audit("controls"), moved]).ok, false);
+  const other = audit(GH, { detail: { blockedURL: "https://evil.example/x.js", violatedDirective: "connect-src" } });
+  assert.equal(verdict([audit("controls"), other]).ok, false);
+});
+
+test("NEGATIVE CONTROL: a signal with no earlier counterpart at all, and a blocked request or DOM event even if repeated, FAIL", () => {
+  assert.equal(verdict([rec(GH, "Refused to load the script 'https://evil.example/x.js'")]).ok, false);
+  const dom = (phase) => ({
+    phase,
+    targetId: "P",
+    targetType: "page",
+    channel: "dom-securitypolicyviolation",
+    detail: { x: 1 },
+  });
+  assert.equal(splitReplayedSignals([dom("controls"), dom(GH)], GH).counted.length, 1);
+});
+
+test("NEGATIVE CONTROL: a genuine violation naming lazy.js FAILS beside a legitimate replay", () => {
   const all = [
     rec("controls", EVAL_TEXT),
-    rec(GH, EVAL_TEXT, { replayWindow: true }),
-    rec(GH, "Refused to load chrome-extension://abc/lazy.js", { targetType: "page" }),
+    rec(GH, EVAL_TEXT),
+    rec(GH, "Refused to load chrome-extension://abc/lazy.js", {
+      targetId: "PAGE1",
+      targetType: "page",
+      entryTimestamp: T0 + 5,
+    }),
   ];
   const r = verdict(all);
   assert.equal(r.ok, false);
   assert.equal(r.lazyNamed.length, 1);
-});
-
-test("NEGATIVE CONTROL: the same text on another channel or target type is not a replay of the earlier signal", () => {
-  const all = [
-    rec("controls", EVAL_TEXT),
-    rec(GH, EVAL_TEXT, { replayWindow: true, channel: "audits" }),
-    rec(GH, EVAL_TEXT, { replayWindow: true, targetType: "page" }),
-  ];
-  assert.equal(splitReplayedSignals(all, GH).counted.length, 2);
-  assert.equal(verdict(all).ok, false);
 });
 
 test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {

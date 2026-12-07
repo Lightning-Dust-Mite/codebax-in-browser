@@ -324,31 +324,41 @@ export const DEFERRED_STEPS = [
 ];
 
 /**
- * CIB-99: a service worker that idle-stopped and restarted is attached again, paused (waitForDebuggerOnStart), and DevTools replays the
- * worker's earlier console and audit entries while the Log/Console/Audits domains are enabled, BEFORE the worker runs a line. Nothing the
- * restarted worker does can be among them, so an entry that arrives in that window of a RE-attached worker is a candidate replay.
- * The window is a property of the session (who attached, and when), never of an entry's text.
+ * CIB-99: when the service worker idle-stops and restarts, DevTools replays the entries it already delivered (same target, same
+ * original timestamps) while the worker is attached; measured on a real run: two bursts of 10 entries, each a copy of the controls'.
+ * Identity of a recorded signal is therefore NOT its text but where and when it originated:
+ *  - a log / console entry: the target id, the channel, the detail AND the entry's original `entryTimestamp` (sub-millisecond);
+ *  - an Audits issue (no timestamp exists): the target id, the channel and the full detail, which names the script id, line and column
+ *    of the blocked call or eval and the blocked URL.
+ * Signals of other channels (DOM event, blocked request) are live events and are never replayed, so never set aside.
  */
-export function inReplayWindow({ isWorker, waiting, priorSameWorker }) {
-  return isWorker === true && waiting === true && priorSameWorker === true;
+export function replayIdentity(v) {
+  if (typeof v.targetId !== "string" || v.targetId === "" || v.targetId === "?") return null;
+  const base = [v.channel, v.targetType, v.targetId, v.detail];
+  if (v.channel === "audits") return JSON.stringify(base);
+  if (["log", "runtime-console", "runtime-exception"].includes(v.channel) && typeof v.entryTimestamp === "number")
+    return JSON.stringify([...base, v.entryTimestamp]);
+  return null;
 }
 
-const signalKey = (v) => JSON.stringify([v.channel, v.targetType, v.detail]);
-
 /**
- * Splits the phase's recorded signals into those that count and those that are a replay of an earlier phase's signal. A signal is a
- * replay only when BOTH hold: it arrived inside a re-attached worker's replay window (`replayWindow`, set by the harness from the
- * session), AND an identical signal (channel, target type, detail) was recorded in another phase, where it was judged. Identical text
- * alone, outside the window, never excludes anything: a genuine violation of the phase that repeats an earlier signal still counts.
+ * Splits the phase's recorded signals into those that count and those that replay a signal of another phase: same identity (see
+ * replayIdentity). A genuine new violation never matches: it has its own timestamp (or script location), even when its text is the same.
  * Replayed signals are returned, not dropped, so the evidence lists them.
  */
 export function splitReplayedSignals(violations, phaseName) {
-  const earlier = new Set(violations.filter((v) => v.phase !== phaseName).map(signalKey));
+  const earlier = new Set(
+    violations
+      .filter((v) => v.phase !== phaseName)
+      .map(replayIdentity)
+      .filter((k) => k !== null),
+  );
   const counted = [];
   const replayed = [];
   for (const v of violations) {
     if (v.phase !== phaseName) continue;
-    if (v.replayWindow === true && earlier.has(signalKey(v))) replayed.push(v);
+    const id = replayIdentity(v);
+    if (id !== null && earlier.has(id)) replayed.push(v);
     else counted.push(v);
   }
   return { counted, replayed };

@@ -25,9 +25,16 @@ Fix, intent kept:
 
 ## CSP judge of the GitHub phase (chrome-e2e)
 
-The phase used to skip any console signal whose text equalled a signal recorded in another phase. Text alone can hide a genuine violation,
-so the rule is narrower: a signal is set aside only when it arrived while a RE-attached service worker was still paused at start (before
-it ran a line, so it cannot be the worker's own) AND an identical signal was judged in another phase. Set-aside signals are listed in the
-evidence (`informational.replayedCspSignals`). Negative controls in `tools/chrome-e2e/ghLib.test.mjs` assert FAIL for a genuine violation
-with identical text outside the window, one inside the window with no earlier match, a page-target one, a lazy.js one beside a real replay,
-and the same text on another channel or target.
+The phase used to skip any console signal whose text equalled a signal recorded in another phase. Text alone can hide a genuine
+violation, so the rule is narrower. Measured on a real local run: the idle-stopped worker keeps its DevTools target id, and each restart
+replays the entries already delivered (two bursts of 10 entries, copies of the controls', carrying the ORIGINAL timestamps). A signal is
+set aside only when its origin identity equals one recorded in another phase (`ghLib.replayIdentity`): target id, channel, detail and the
+entry's original sub-millisecond timestamp for log/console entries; target id, channel and full detail (script id, line, column, blocked
+URL) for Audits issues, which carry no timestamp. DOM events and blocked requests are live and never set aside. Set-aside signals are
+listed in the evidence (`informational.replayedCspSignals`). A first attempt (a "paused re-attached worker" window) did not match the real
+behaviour (the session is not re-attached) and failed the real run; it was replaced, not kept.
+
+Negative controls in `tools/chrome-e2e/ghLib.test.mjs` assert FAIL for: identical text with a new timestamp; identical text without a
+timestamp; the same text and timestamp on another target; an audit issue at a new script location or blocking a new URL; a signal with
+no earlier counterpart, a repeated DOM event; a lazy.js signal beside a legitimate replay. Residual risk, stated: an audit issue at the
+identical script location on the same target as a control (only the harness's own control code runs there) would be treated as a replay.

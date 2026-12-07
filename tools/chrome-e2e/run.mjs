@@ -40,7 +40,6 @@ import {
   PARTIAL_FILES,
   PARTIAL_IDENTITY,
 } from "./fixture.mjs";
-import { inReplayWindow } from "./ghLib.mjs";
 import { GITHUB_PHASE, runGithubPhase } from "./ghPhase.mjs";
 import {
   classifyAllowlisted,
@@ -159,7 +158,8 @@ const who = (sessionId) => {
   const s = sess(sessionId);
   return { targetId: s.targetId, targetType: s.type, targetUrl: s.url };
 };
-function recordViolation(channel, sessionId, detail) {
+// entryTimestamp: the ORIGINAL time DevTools stamps on a log or console entry; a replay after a worker restart carries the same value.
+function recordViolation(channel, sessionId, detail, entryTimestamp = undefined) {
   violations.push({
     seq: ++seq,
     t: now(),
@@ -167,7 +167,7 @@ function recordViolation(channel, sessionId, detail) {
     channel,
     ...who(sessionId),
     detail,
-    replayWindow: sessions.get(sessionId)?.replayWindow === true,
+    entryTimestamp,
   });
 }
 
@@ -249,20 +249,20 @@ function onEvent(msg) {
       const e = params.entry;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "log", ...who(sessionId), detail: e });
       if (e.source === "security" || isCspText(e.text))
-        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url });
+        recordViolation("log", sessionId, { source: e.source, text: e.text, url: e.url }, e.timestamp);
       break;
     }
     case "Runtime.consoleAPICalled": {
       const text = params.args?.map((a) => a.value ?? a.description ?? "").join(" ");
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: `console.${params.type}`, ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-console", sessionId, { text }, params.timestamp);
       break;
     }
     case "Runtime.exceptionThrown": {
       const d = params.exceptionDetails;
       const text = `${d.text} ${d.exception?.description ?? ""}`;
       consoleLog.push({ seq: ++seq, t: now(), phase, kind: "exception", ...who(sessionId), detail: text });
-      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text });
+      if (isCspText(text)) recordViolation("runtime-exception", sessionId, { text }, params.timestamp);
       break;
     }
     case "Audits.issueAdded": {
@@ -331,12 +331,6 @@ function onEvent(msg) {
 let cdp;
 async function setupSession(sessionId, info, waiting, parent = null) {
   const rec = { targetId: info.targetId, type: info.type, url: info.url, domains: {}, attachedAt: now(), parent };
-  // A worker re-attached after an idle stop: entries arriving before it is resumed are DevTools' replay of its earlier entries.
-  rec.replayWindow = inReplayWindow({
-    isWorker: /worker/.test(info.type),
-    waiting: waiting === true,
-    priorSameWorker: [...sessions.values()].some((s) => s.type === info.type && s.url === info.url),
-  });
   sessions.set(sessionId, rec);
   const cmd = async (method, params = {}) => {
     try {
@@ -364,7 +358,6 @@ async function setupSession(sessionId, info, waiting, parent = null) {
   await cmd("Network.enable");
   await cmd("Performance.enable");
   await cmd("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
-  rec.replayWindow = false; // closed BEFORE the worker is resumed: nothing after this point is a replay
   if (waiting) await cmd("Runtime.runIfWaitingForDebugger");
   // Installed after resume so a paused worker cannot block it; documents already got the hook through addScriptToEvaluateOnNewDocument.
   // A worker accepts a securitypolicyviolation handler only during its initial evaluation, so the DOM channel exists for documents only;

@@ -1319,8 +1319,8 @@ export async function runGithubPhase(ctx) {
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
     // The 60 s waits of the index flows let the worker idle-stop; its restart makes DevTools replay the worker's console and audit entries from
-    // the controls of earlier phases, while the re-attached worker is still paused. Only a signal that arrived in that window AND is identical
-    // to one judged in another phase is set aside (and listed); identical text alone never hides a signal of this phase.
+    // the controls of earlier phases (same target, same original timestamps). Only a signal with the identical origin identity (ghLib.replayIdentity:
+    // target, channel, detail and original timestamp, or script location for audits) is set aside and listed; identical text alone never hides one.
     const { counted: phaseViolations, replayed: replayedSignals } = splitReplayedSignals(violations, GITHUB_PHASE);
     evidence.informational.replayedCspSignals = replayedSignals.map((v) => ({
       channel: v.channel,
