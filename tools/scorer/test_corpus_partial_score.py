@@ -139,6 +139,35 @@ class Evaluate(unittest.TestCase):
         r = evaluate_partial(sample, outcomes, labels, SPLIT)
         self.assertGreater(r["definition_precision"]["weight_deff"], 1.0)
 
+    def test_same_relative_target_in_two_repositories_is_two_clusters(self) -> None:
+        sites = [{"repo": r, "file": "src/a.ts", "line": 1, "col_cp": 0, "kind": "ident", "token": "x"} for r in HELDOUT[:2]]
+        sample = draw(sites, SPLIT)
+        same = {"file": "src/index.ts", "line": 1, "col_cp": 0}
+        outcomes = {s["site_id"]: {"served": True, "target": same} for s in sample["sites"]}
+        labels = {s["site_id"]: label(s["site_id"], 1, file="src/index.ts") for s in sample["sites"]}
+        r = evaluate_partial(sample, outcomes, labels, SPLIT)
+        self.assertEqual(r["definition_precision"]["served_targets"], 2)
+
+    def test_errors_in_a_subsampled_cell_cannot_be_hidden_by_unweighted_counts(self) -> None:
+        big, small = HELDOUT[0], HELDOUT[1:]
+        sites = [{"repo": big, "file": "a.ts", "line": i + 1, "col_cp": 0, "kind": "ident", "token": "x"} for i in range(600)]
+        sites += [{"repo": r, "file": "a.ts", "line": i + 1, "col_cp": 0, "kind": "ident", "token": "x"} for r in small for i in range(60)]
+        sample = draw(sites, SPLIT)
+        outcomes = {s["site_id"]: {"served": True, "target": {"file": s["site_id"], "line": 1, "col_cp": 0}} for s in sample["sites"]}
+        labels = {s["site_id"]: label(s["site_id"], 1, file=s["site_id"]) for s in sample["sites"]}
+        big_sites = [s["site_id"] for s in sample["sites"] if s["repo"] == big][:3]
+        for sid in big_sites:  # 3 errors among 60 drawn from 600: weight 10 each
+            labels[sid] = label(sid, 2, file=sid)
+        r = evaluate_partial(sample, outcomes, labels, SPLIT)["definition_precision"]
+        self.assertLess(r["point_weighted"], r["point_unweighted"])
+        from corpus_stats import cp_lower
+
+        n_eff = int(r["served_labelled_sites"] / r["deff"] + 1e-9)
+        import math
+
+        weighted_cp = cp_lower(n_eff - math.ceil((1 - r["point_weighted"]) * n_eff - 1e-9), n_eff, 0.05)
+        self.assertLessEqual(r["lower_bound"], weighted_cp + 1e-12)
+
     def test_rejects_other_buckets_scopes_and_digests(self) -> None:
         other = {**SPLIT, "assignments": {**SPLIT["assignments"], "org/repo99": "heldout"}}
         b = build()
