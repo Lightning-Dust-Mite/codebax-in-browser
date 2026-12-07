@@ -17,7 +17,15 @@ import type { SnapshotKey } from "../../snapshot";
 import { type PutResult, SERVING_TAG, type ShardStore } from "../../store/shardStore";
 import { refsOf } from "../refsOf";
 import type { LibFiles, SnapshotBytes } from "./host";
-import { type CancellationToken, type IndexCoverage, indexSnapshot } from "./indexSnapshot";
+import {
+  type CancellationToken,
+  type IndexCoverage,
+  type IndexOptions,
+  type IndexOutcome,
+  indexSnapshot,
+  indexSnapshotYielding,
+  type YieldOptions,
+} from "./indexSnapshot";
 
 export type AnalyzeRequest = {
   language: string;
@@ -80,30 +88,50 @@ function derivedRefs(
   return { ...(refs === undefined ? {} : { refs }), refCoverage: coverage };
 }
 
+function indexOptionsOf(request: AnalyzeRequest): IndexOptions {
+  return {
+    libFiles: request.libFiles,
+    inputComplete: request.inputComplete,
+    ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
+    ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
+    ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
+  };
+}
+
+function verdictOf(request: AnalyzeRequest, out: IndexOutcome): AnalyzeVerdict {
+  if (out.status === "cancelled") return { status: "cancelled" };
+  const reasons: PartialReason[] = [];
+  if (!request.inputComplete) reasons.push("input-incomplete");
+  if (out.status === "partial") reasons.push("index-partial");
+  // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
+  if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
+  if (reasons.length === 0) {
+    const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
+    return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
+  }
+  // Eligible only when the sole reason is the index itself (complete input, nothing skipped): the same condition the wire parser enforces.
+  const tierA = out.status === "partial" && out.tierA && reasons.length === 1;
+  return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage, tierA };
+}
+
 /** Never throws. Only TypeScript and JavaScript are supported; every other language is an explicit `unavailable`. */
 export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
   if (!TS_LANGUAGES.has(request.language)) return { status: "unavailable", reason: "unsupported-language" };
   try {
-    const out = indexSnapshot(request.files, {
-      libFiles: request.libFiles,
-      inputComplete: request.inputComplete,
-      ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
-      ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
-      ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
-    });
-    if (out.status === "cancelled") return { status: "cancelled" };
-    const reasons: PartialReason[] = [];
-    if (!request.inputComplete) reasons.push("input-incomplete");
-    if (out.status === "partial") reasons.push("index-partial");
-    // A "complete" indexer outcome can still list skipped files; such a shard set must not be published as the whole snapshot.
-    if (out.coverage.files.skipped > 0) reasons.push("files-skipped");
-    if (reasons.length === 0) {
-      const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
-      return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
-    }
-    // Eligible only when the sole reason is the index itself (complete input, nothing skipped): the same condition the wire parser enforces.
-    const tierA = out.status === "partial" && out.tierA && reasons.length === 1;
-    return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage, tierA };
+    return verdictOf(request, indexSnapshot(request.files, indexOptionsOf(request)));
+  } catch {
+    return { status: "unavailable", reason: "analyzer-error" };
+  }
+}
+
+/**
+ * `analyze` that yields to the event loop while it indexes (CIB-154), so a message queued meanwhile is handled within about one
+ * slice. Same verdict as `analyze` for every input. Never rejects.
+ */
+export async function analyzeYielding(request: AnalyzeRequest, yieldOptions?: YieldOptions): Promise<AnalyzeVerdict> {
+  if (!TS_LANGUAGES.has(request.language)) return { status: "unavailable", reason: "unsupported-language" };
+  try {
+    return verdictOf(request, await indexSnapshotYielding(request.files, indexOptionsOf(request), yieldOptions));
   } catch {
     return { status: "unavailable", reason: "analyzer-error" };
   }
