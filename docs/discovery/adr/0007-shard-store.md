@@ -4,13 +4,13 @@ Founder decision 2026-12-03: routine storage details (layout, IndexedDB, transpo
 
 ## 1. Layout
 One IndexedDB database `codebax-shards`, schema version `DB_VERSION` (1), two object stores:
-- `manifests`, keyPath `id` = `keyString(SnapshotKey)` (snapshot.ts: host, repoId, sha, configFingerprint, analyzer id/version, schemaVersion, length-prefixed), index `byRepo` on `repoId`. One record per snapshot: `key`, `state` (`writing` | `complete`), total `bytes`, `shardCount`, `createdAt`, `lastUsed`.
+- `manifests`, keyPath `id` = `keyString(SnapshotKey)` (snapshot.ts: host, repoId, sha, configFingerprint, analyzer id/version, schemaVersion, length-prefixed), index `byRepo` on `repoId`. One record per snapshot: `key`, `state` (`writing` | `complete`), total `bytes`, `shardCount`, `createdAt`, `lastUsed`, and `completeness` (`complete` | `partial`; a record without the field is `complete`; see the addendum of 2026-12-07).
 - `shards`, keyPath `[id, name]`: raw bytes of one shard (`name` is the caller's shard name, e.g. a file path; CBXS bytes from defShard.ts are opaque to the store). Bytes are copied to an exactly sized buffer before storing.
 
-A snapshot is the unit of storage, eviction and deletion. Shards are immutable: putting a key that is already `complete` is a no-op (it only refreshes `lastUsed`).
+A snapshot is the unit of storage, eviction and deletion. Shards are immutable: putting a key that is already `complete` is a no-op (it only refreshes `lastUsed`). (The one exception is a complete put over a partial entry; see the addendum of 2026-12-07.)
 
 ## 2. Transactions and visibility
-1. `put`: transaction 1 writes all shards and a `writing` manifest (atomic: all or nothing). Transaction 2 rewrites the manifest as `complete`, the completion marker, LAST. Readers answer only from `complete` records, so a half-written snapshot is invisible. If transaction 2 fails the snapshot is deleted (best effort); a `writing` record older than `STALE_WRITE_MS` (10 min, PROVISIONAL) is swept, with its shards, when the store is opened.
+1. `put`: transaction 1 writes all shards and a `writing` manifest (atomic: all or nothing). Transaction 2 rewrites the manifest as `complete`, the completion marker, LAST. Readers answer only from `complete` records, so a half-written snapshot is invisible. (`complete` here is the crash marker `state`. A `complete` record whose `completeness` is `partial` is visible only to a caller that opts in; see the addendum of 2026-12-07.) If transaction 2 fails the snapshot is deleted (best effort); a `writing` record older than `STALE_WRITE_MS` (10 min, PROVISIONAL) is swept, with its shards, when the store is opened.
 2. `get`: one readwrite transaction reads the manifest, requires `complete` and `checkShard(wanted, record.key).ok`, reads the shard and rewrites only the manifest with a new `lastUsed` (LRU touch; the shard is never rewritten). A stale or foreign key is a miss; a record whose stored key disagrees with its id is `refused`.
 3. All mutations (put, evict, delete) are serialised through one in-process queue so concurrent callers cannot double-evict or race the accounting. Reads are not queued; IndexedDB transactions keep them consistent.
 4. The store is a single-writer design: one context (the service worker or the offscreen document, see NOT_VERIFIED) should own it. Two writers stay consistent per transaction but their in-use pins and queues are not shared.
@@ -36,6 +36,64 @@ The content script must not import the store (content-script size gate, and ADR-
 
 ## Addendum (2026-12-04, ADR-0013): displayed-snapshot identity
 The store key is unchanged. A shard is served for a request only when the key commit X equals the page-observed commit H (and the fresh branch tip T, or the SHA-URL commit); H comes from the page and is untrusted, so it can only make the lookup refuse (`stale`, `identity-unverifiable`), never choose X. The reply carries `sha`. See ADR-0013 sections 3 and 4. NOT_VERIFIED: nothing is implemented.
+
+## Addendum (2026-12-07, CIB-89): explicitly marked partial indexes (status: PROPOSED; nothing here is implemented; docs first, code follows in later PRs; every behaviour is NOT_VERIFIED)
+Founder decision record: Option B approved by the founder on 2026-12-07 (campaign decision record D-PI1, kept outside this repository). Founder decision 2026-12-07, Option B: support explicitly marked partial indexes. This addendum fixes the STORE and WIRE contract and the invariants. It does not decide whether any hit may be served from a partial entry; that is the open serving policy below.
+
+Requirements carried from the decision: a partial index never masquerades as complete; the exact repository, commit, analyzer and configuration identity is preserved; wrong-commit prevention (ADR-0013) is unchanged; only results whose correctness can be reliably established are served; missing compiler configuration never silently produces guessed definitions; the indexer abstains when configuration uncertainty affects semantic correctness; a partial usages result is clearly marked; a miss in a partial index is never a definitive absence; Gate B precision and recall requirements stand (ADR-0005); resource quotas, cancellation, lifecycle and privacy requirements stand.
+
+### A1. Record and key
+- A partial build is stored under its normal `SnapshotKey` (identity, including `configFingerprint`, is preserved exactly) with `completeness: "partial"` on the manifest record. A record without the field is `complete`, so every legacy record keeps its meaning. `state` stays the crash marker (`writing` | `complete`; A9 discusses a downgrade guard that may change what it carries for a partial record); `completeness` says what the build covers and is written in the same transaction 1 as the `writing` manifest, so a completeness flag can never be missing on a record that readers can see.
+- No `DB_VERSION` bump. No separate key. Rationale for not using a separate key (for example a `partial` analyzer id): `sw/shardQuery.ts` `exactSnapshot` matches `repoId`, `sha`, analyzer and `schemaVersion` (not the fingerprint) and answers `unindexed` when more than one entry matches, so two keys for one commit would turn into `unindexed`. Partiality is a fact about the whole snapshot, not a per-shard flag, so the CBXS/CBXR layouts are unchanged.
+- Serving tag (ADR-0016 section 6.4, CIB-96): a partial record may also carry `serving: 1`, valid only with state `partial` (`isManifest` rejects it otherwise), written at publication and only for an eligible build. Rank complete 2 > partial tagged 1 > partial untagged 0; an intact entry satisfies a put only if its rank is at least the put's, re-checked inside transaction 1. Same-rank puts are a no-op. No `DB_VERSION` bump. Untagged entries written by the first partial-index build are never served and are replaced only by a re-index.
+- Metadata stored: the flag and the tag. The wire carries only the three-value `PartialReason` (`input-incomplete` | `index-partial` | `files-skipped`, `analyzer/protocol.ts`); raw `partialReasons` strings can embed repository text and are not stored.
+
+### A2. Dedup (monotonic) rule
+Completeness only moves from `partial` to `complete`, never back.
+- A partial put never replaces an intact `complete` entry for the same key: it is a no-op that refreshes `lastUsed`.
+- A partial put over an existing partial entry is a no-op (shards are immutable).
+- The rule is enforced in the mutation queue AND re-checked inside transaction 1: the residue delete of `deleteSnapshotIn` there is unconditional today, so transaction 1 must read the existing manifest first and abort without deleting when the put is partial and the existing record is `complete`. Checking only in the queue would leave a window for a second handle on the same database (the options page).
+- A `complete` put over a partial entry replaces it, through the existing residue path (`deleteSnapshotIn` removes the old shards before the new ones are written; ADR-0007 section 2), then is a normal complete record.
+
+### A3. Visibility
+- Every reader excludes partial entries unless the caller passes an explicit opt-in (`acceptPartial` for reads, `includePartial` for listings and lookups by identity). The default is fail-closed: code that does not know about partial entries sees none.
+- Options page opt-in: `options/view.ts` `list()` and the usage total (`totalBytes()`) use `includePartial`, so partial entries are visible and counted in the user's list and usage, labelled with a `· partial` suffix. `deleteRepository`, `deleteAll` and `deleteSnapshot` already act on every record and are unaffected.
+- `exactSnapshot` without opt-in sees only complete entries. With opt-in the single-match rule becomes: a complete match wins; a partial entry is considered only when no complete match exists; several matches of the same completeness remain `unindexed`. This keeps a complete and a partial entry for one commit with different fingerprints (the match ignores the fingerprint) from turning into `unindexed`.
+- `decodedCache` and `refMemo` never hold completeness. It is re-read from the manifest on each request, so a cached decode can never outlive a replacement of a partial entry by a complete one, or the reverse.
+
+### A4. Eviction, quota, deletion
+A partial entry is the same content class as a complete one (DATA-RETENTION section 2: positions and paths, no source text). It shares the one byte budget, LRU eviction, the `lastUsed` touch, `deleteSnapshot`, `deleteRepository` and `deleteAll`; there is no new cap and no new quota. If A9 stores a partial record under a distinct `state`, then `completeEntries()` (which filters `state === "complete"`), `totalBytes()`, the `putOnce` eviction plan, `evictTo` and the LRU touch (`store/shardStore.ts`) MUST include that state, otherwise partial bytes would escape the budget. Accepted consequence: an older build cannot account for, evict or sweep such records (orphan-bytes drift) and can only overwrite them by a complete put of the same key. Whole-snapshot eviction, the in-use pin and `over-budget`/`too-large` refusals apply unchanged.
+
+### A5. Publish path
+`analyzer/analysisCache.ts` and `indexer/ts/analyzerHost.ts` `cacheVerdict` are mirrored copies and must change together in the same PR. Only a TypeScript/JavaScript partial verdict may publish as partial. Python stays not cacheable when partial (ADR-0010, ADR-0012 section 5a). A `cancelled` or `unavailable` verdict never publishes. Cancellation, lifecycle and the caps of `docs/engineering/SNAPSHOT-CAPS.md` apply before publish exactly as for a complete build.
+
+### A6. Query and wire path
+- The wire reserves a new status value `partial` for a reply that serves a hit from a partial entry. A client that predates it fails closed: the strict reply parser (`parseShardReply`) refuses an unknown status and the caller maps that to `unavailable`. Under the default policy (A8) the status `partial` is NEVER emitted: the reply from a partial entry is `incomplete`. Only an entry carrying the current `serving` tag (A1) may ever be served as `partial`, and only behind a build-time switch `SERVE_PARTIAL_TIER_A` that the serving slice will add (off in release builds; ADR-0016 section 6.4).
+- A file with no shard in a partial entry replies `incomplete`, never `unindexed` and never "not found": the miss proves nothing.
+- For usages (ADR-0012 section 5a), fail-closed under the default policy: usages from a partial snapshot are `unknown` with NO rows, the same as definitions (rows shown with `partial` would be results whose correctness is not established). The `partial` usages state with rows is reserved for what ADR-0016 may later permit. "No usages found" (`none`) is never shown from a partial entry.
+
+### A7. Invariants (testable)
+1. A partial entry can never be served or published as complete.
+2. No hit is served from a partial entry unless the serving policy (below) proves its correctness; until that policy is accepted, none is.
+3. A miss in a partial entry is never a definitive absence.
+4. Under the default policy a usages result from a partial snapshot is `unknown` with no rows; a result marked `partial` exists only if ADR-0016 permits it.
+5. Partial entries obey every quota, cancellation, lifecycle and privacy rule that complete entries obey.
+
+### A8. Serving policy for hits from partial indexes: pending ADR-0016 (experiment)
+**PENDING. Not decided here.** The founder's rule is to abstain when configuration uncertainty affects semantic correctness and to serve only what can be reliably established. Whether, and for which missing configuration, a hit may be served is the subject of ADR-0016 (an experiment on data-only resolution of external tsconfig bases). The architect's proposal that every result from a partial entry is itself partial is NOT adopted, because it would still show guessed definitions.
+
+Update: ADR-0016 is now ACCEPTED-WITH-CONDITIONS and defines the serving policy (Tier A hits labelled partial, Tier B abstains), but it takes effect only after its release conditions (section 6.2) hold. Until then the default below stays in force.
+
+Implementation note (CIB-96): the eligibility pass and the store tag exist (ADR-0016 section 6.4) but no reader serves from them; developer-preview builds may switch serving on at build time with accuracy NOT_VERIFIED.
+
+Default until those conditions hold (M4, abstain-only): partial entries are stored and flagged, navigation hits are NOT served from them, and the reader replies `incomplete` (abstain). Find Usages is `unknown` with no rows per A6.
+
+### A9. Downgrade and offering
+- Downgrade (CONTRADICTION with the design basis that "an older build ignores partial records"): it does not, as the store stands. `isManifest` (`store/shardStore.ts`) validates only the known fields and accepts extra ones, and `get` requires only `state === "complete"`. With no `DB_VERSION` bump (a bump would delete every stored snapshot, section 3 "Schema change"), an older build opened over a store that holds a partial record would read it as complete and could serve it, violating A7.1. The wire-level fail-closed parser (A6) protects only clients of a NEW service worker. Therefore the implementing slice must add a physical guard that an older reader refuses, and prove it with a test that runs the OLD `isManifest`/`get` logic against a partial record. Candidate guard (to be decided in that slice, not here): write a partial record with a `state` value the old validator rejects, so that an older build treats it as a miss; this keeps `completeness` as the explicit flag and changes only what `state` carries for partial records. Until that guard exists and is tested, no partial record may be written by a shipped build. NOT_VERIFIED.
+- Offering: do not re-offer "Index this version" for a snapshot whose partial entry exists and whose partiality would reproduce identically (same identity and the same missing configuration). A re-offer is allowed when the identity differs (new commit, new analyzer version, changed configuration fingerprint) or when a newer analyzer or ADR-0016 mechanism could change the outcome.
+
+### A10. Not in this change
+No code, no schema change, no UI text. NOT_VERIFIED: every behaviour above.
 
 ## NOT_VERIFIED
 - Real Chromium IndexedDB behaviour: actual quota size, when `QuotaExceededError` surfaces (request, transaction or commit), eviction by the browser itself under storage pressure (the origin is "best effort" without persistence and the whole database may vanish: the store tolerates this because a missing snapshot is a miss, but it is not exercised), and behaviour in incognito. Tests use `fake-indexeddb` 6.2.8, which has no quota; quota is simulated by making `put` throw `QuotaExceededError`.

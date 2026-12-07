@@ -36,6 +36,13 @@ describe("lazy chunk", () => {
     const { chunk } = setup(() => Promise.resolve({ ok: true, target, identity: IDENTITY }));
     expect(await chunk.lookupAt(1, 1)).toMatchObject({ kind: "answer", target });
   });
+  it("marks an answer served from a partial index, and only that one", async () => {
+    const target = { path: "b.py", line: 7, start: 4 };
+    const partial = setup(() => Promise.resolve({ ok: true, target, identity: IDENTITY, partial: true }));
+    expect(await partial.chunk.lookupAt(1, 1)).toMatchObject({ kind: "answer", target, partial: true });
+    const plain = setup(() => Promise.resolve({ ok: true, target, identity: IDENTITY }));
+    expect(await plain.chunk.lookupAt(1, 1)).not.toHaveProperty("partial");
+  });
   it("a rejecting or throwing client is unavailable, never an answer", async () => {
     for (const lookup of [
       () => Promise.reject(new Error("port closed")),

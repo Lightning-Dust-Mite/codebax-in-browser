@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FIXTURE_LABEL, type IndexViewState, mountIndexProgress } from "./indexProgressView";
+import { FIXTURE_LABEL, type IndexViewState, mountIndexProgress, mountIndexView } from "./indexProgressView";
 
 function setup(extra: Partial<Parameters<typeof mountIndexProgress>[1]> = {}) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const onStart = vi.fn();
   const onCancel = vi.fn();
-  const view = mountIndexProgress(parent, { onStart, onCancel, fixture: false, ...extra });
+  const onDismiss = vi.fn();
+  const view = mountIndexProgress(parent, { onStart, onCancel, onDismiss, fixture: false, ...extra });
   const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
   const q = (sel: string) => root.querySelector(sel) as HTMLElement;
   return {
@@ -15,12 +16,14 @@ function setup(extra: Partial<Parameters<typeof mountIndexProgress>[1]> = {}) {
     view,
     onStart,
     onCancel,
+    onDismiss,
     root,
     region: () => q("[role=region]"),
     live: () => q("[role=status]"),
     text: () => q("[role=region] p:nth-of-type(2)"),
     start: () => q("button:nth-of-type(1)") as HTMLButtonElement,
     cancel: () => q("[role=region] button:nth-of-type(2)") as HTMLButtonElement,
+    dismiss: () => q("[role=region] button:nth-of-type(3)") as HTMLButtonElement,
     fixture: () => q("[role=region] p"),
   };
 }
@@ -55,10 +58,10 @@ describe("text per state and phase", () => {
     [S({ status: "running", phase: "python" }), "Indexing Python files"],
     [S({ status: "running" }), "Indexing"],
     [S({ status: "cancelling" }), "Cancelling indexing"],
-    [S({ status: "cancelling", cancelUnconfirmed: true }), "Cancel was not confirmed. Indexing may still be running."],
+    [S({ status: "cancelling", cancelUnconfirmed: true }), "Still cancelling. This is taking longer than expected."],
     [S({ status: "cancelled" }), "Indexing was cancelled."],
     [S({ status: "completed" }), "Indexing complete"],
-    [S({ status: "completed", partial: true }), "Partial index: some files were skipped"],
+    [S({ status: "completed", partial: true }), "Partial index: definitions are shown only where verified."],
     [S({ status: "failed" }), "Indexing failed."],
     [S({ status: "interrupted" }), "Indexing was interrupted. It can be started again."],
     [S({ status: "busy" }), "Another indexing job is already running."],
@@ -289,7 +292,7 @@ describe("robustness and boundaries", () => {
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
     t.view.render(S({ status: "cancelling", cancelUnconfirmed: true }));
-    expect(t.live().textContent).toBe("Cancel was not confirmed. Indexing may still be running.");
+    expect(t.live().textContent).toBe("Still cancelling. This is taking longer than expected.");
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
   });
@@ -340,12 +343,114 @@ describe("destroy", () => {
     const add = vi.spyOn(owner("addEventListener") as EventTarget, "addEventListener");
     const rem = vi.spyOn(owner("removeEventListener") as EventTarget, "removeEventListener");
     const t = setup();
-    const added = add.mock.calls.filter((c) => c[0] === "click");
-    expect(added).toHaveLength(2);
+    const added = add.mock.calls.filter((c) => c[0] === "click" || c[0] === "keydown");
+    expect(added.map((c) => c[0]).sort()).toEqual(["click", "click", "click", "keydown"]);
     t.view.destroy();
-    const removed = rem.mock.calls.filter((c) => c[0] === "click");
+    const removed = rem.mock.calls.filter((c) => c[0] === "click" || c[0] === "keydown");
     expect(removed.map((c) => c[1])).toEqual(added.map((c) => c[1]));
     add.mockRestore();
     rem.mockRestore();
+  });
+});
+
+describe('start and retry (CIB-88, ux-spec 3.4: unavailable offers "Try again")', () => {
+  it("an idle view says Start indexing; after a stop or a failure the same button says Try again and starts again", () => {
+    const t = setup();
+    t.view.render(S({ status: "idle" }));
+    expect(t.start().textContent).toBe("Start indexing");
+    for (const status of ["cancelled", "failed", "unavailable", "interrupted", "busy"]) {
+      t.view.render(S({ status }));
+      expect([status, t.start().hidden, t.start().textContent]).toEqual([status, false, "Try again"]);
+      userClick(t.start());
+    }
+    expect(t.onStart).toHaveBeenCalledTimes(5);
+  });
+  it("a finished index (complete or partial) offers no start at all", () => {
+    const t = setup();
+    for (const s of [S({ status: "completed" }), S({ status: "completed", partial: true })]) {
+      t.view.render(s);
+      expect(t.start().hidden).toBe(true);
+    }
+  });
+});
+
+describe("the page's view carries no preview label (CIB-88: the label lives in the preview wrapper only)", () => {
+  it("mountIndexView shows state text and never the fixture label, whatever the state says", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = mountIndexView(parent, {
+      onStart: () => undefined,
+      onCancel: () => undefined,
+      onDismiss: () => undefined,
+    });
+    const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
+    view.render({ status: "running", phase: "indexing", done: 1, total: 2, fixture: true } as never);
+    expect(root.textContent).toContain("Indexing 1 of 2 files");
+    expect(root.textContent).not.toContain(FIXTURE_LABEL);
+    view.destroy();
+  });
+});
+
+describe("CIB-99: a finished view can be dismissed", () => {
+  const key = (init: KeyboardEventInit, trusted = true) => {
+    const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+    document.dispatchEvent(e);
+    return e;
+  };
+
+  it.each<[IndexViewState, boolean, boolean]>([
+    // [state, Dismiss shown, Start (Try again) shown]
+    [S({ status: "idle" }), true, true],
+    [S({ status: "completed" }), true, false],
+    [S({ status: "completed", partial: true }), true, false],
+    [S({ status: "cancelled" }), true, true],
+    [S({ status: "failed" }), true, true],
+    [S({ status: "unavailable" }), false, true],
+    [S({ status: "starting" }), false, false],
+    [S({ status: "running", phase: "indexing", done: 1, total: 2 }), false, false],
+    [S({ status: "cancelling" }), false, false],
+  ])(
+    "%j: Dismiss shown %s, Start or Try again shown %s (never after complete or partial: ADR-0007 A9)",
+    (state, dismiss, start) => {
+      const t = setup();
+      t.view.render(state);
+      expect(t.dismiss().hidden).toBe(!dismiss);
+      expect(t.dismiss().textContent).toBe("Dismiss");
+      expect(t.start().hidden).toBe(!start);
+    },
+  );
+
+  it("a trusted click on Dismiss asks the owner to remove the view; a script's click does nothing", () => {
+    const t = setup();
+    t.view.render(S({ status: "completed", partial: true }));
+    t.dismiss().click();
+    expect(t.onDismiss).not.toHaveBeenCalled();
+    userClick(t.dismiss());
+    expect(t.onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape dismisses a finished view, not a running one, and not for a script, a modifier, a repeat or another key", () => {
+    const t = setup();
+    t.view.render(S({ status: "running", phase: "indexing" }));
+    key({ key: "Escape" });
+    expect(t.onDismiss).not.toHaveBeenCalled();
+    t.view.render(S({ status: "completed" }));
+    key({ key: "Escape" }, false);
+    key({ key: "Escape", shiftKey: true });
+    key({ key: "Escape", repeat: true });
+    key({ key: "Enter" });
+    expect(t.onDismiss).not.toHaveBeenCalled();
+    const e = key({ key: "Escape" });
+    expect(t.onDismiss).toHaveBeenCalledTimes(1);
+    expect(e.defaultPrevented).toBe(false); // the page's own Escape is never taken away
+  });
+
+  it("destroy removes the Escape listener", () => {
+    const t = setup();
+    t.view.render(S({ status: "cancelled" }));
+    t.view.destroy();
+    key({ key: "Escape" });
+    expect(t.onDismiss).not.toHaveBeenCalled();
   });
 });

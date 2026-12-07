@@ -17,5 +17,5 @@ does not include it.
 ## Other licences in the website dependency tree
 
 Besides MIT, ISC, Apache-2.0, BSD-2-Clause and BSD-3-Clause, the tree contains packages under MIT-0, BlueOak-1.0.0, CC0-1.0,
-0BSD and Python-2.0. All of these are permissive licences and no copyleft licence is present. The licence review, with
+0BSD and Python-2.0. All of these are permissive licences. No strong copyleft licence is present; the only weak-copyleft entries are the MPL-2.0 lightningcss packages, which are build-time website tooling and not part of the extension. The licence review, with
 per-package evidence, is recorded in the CIB-84 pull request.

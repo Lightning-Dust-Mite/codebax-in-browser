@@ -72,7 +72,7 @@ describe("createAnalysis", () => {
     expect(bare.calls[0]).not.toHaveProperty("onProgress");
   });
 
-  it("passes inputComplete=false through and never caches a partial verdict", async () => {
+  it("passes inputComplete=false through and publishes a partial verdict flagged partial, replying with cached (ADR-0007 A5)", async () => {
     const partial: ClientVerdict = {
       status: "partial",
       reasons: ["input-incomplete"],
@@ -82,8 +82,46 @@ describe("createAnalysis", () => {
     const h = harness([partial]);
     const reply = await h.run(job({ coverage: { complete: false } }));
     expect(h.calls[0]?.inputComplete).toBe(false);
-    expect(reply).toEqual({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0 });
-    expect(h.openStore).not.toHaveBeenCalled();
+    expect(reply).toEqual({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0, cached: true });
+    expect(h.put).toHaveBeenCalledTimes(1);
+    expect(h.put).toHaveBeenCalledWith(h.calls[0]?.key, new Map([["src/a.ts", shard.bytes]]), {
+      completeness: "partial",
+    });
+    expect(h.close).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(reply)).not.toContain("src/a.ts"); // counts and reason codes only
+  });
+
+  it("a partial verdict whose store cannot be opened or written still replies partial, with cached false", async () => {
+    const partial: ClientVerdict = {
+      status: "partial",
+      reasons: ["index-partial"],
+      shards: [shard],
+      coverage: { indexed: 1, skipped: 0 },
+    };
+    const down = harness([partial], {
+      openStore: async () => {
+        throw new Error("idb closed");
+      },
+    });
+    expect(await down.run(job())).toEqual({
+      status: "partial",
+      reasons: ["index-partial"],
+      indexed: 1,
+      skipped: 0,
+      cached: false,
+    });
+  });
+
+  it("never publishes a Python partial verdict", async () => {
+    const partial: ClientVerdict = {
+      status: "partial",
+      reasons: ["index-partial"],
+      shards: [shard],
+      coverage: { indexed: 1, skipped: 0 },
+    };
+    const h = harness([partial]);
+    const reply = await h.run(job({ language: "python" }));
+    expect(reply).toMatchObject({ status: "partial", cached: false });
     expect(h.put).not.toHaveBeenCalled();
   });
 
