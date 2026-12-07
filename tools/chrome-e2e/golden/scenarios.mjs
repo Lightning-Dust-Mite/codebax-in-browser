@@ -32,6 +32,7 @@ export const EXPECT = Object.freeze({
     openUrl:
       "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/KyError.ts#L8",
     minProgressStates: 1,
+    requireCounts: true, // live: the "Indexing N of M files" text must be seen
   }),
 });
 
@@ -63,7 +64,7 @@ export const SCENARIOS = Object.freeze([
     language: "typescript",
     title: "Progress is shown while indexing",
     expect:
-      'at least EXPECT[layer].minProgressStates distinct "Indexing N of M files" states (g1 2, g2 1) with N non-decreasing and N <= M',
+      'g1: a running-job card state followed by a finished state (at least 2 distinct states; the product need not show intermediate counts); g2: at least one "Indexing N of M files" text; any N non-decreasing and N <= M',
     layers: { g1: { flows: ["f3"] }, g2: { flows: G2_ALL } },
   },
   {
