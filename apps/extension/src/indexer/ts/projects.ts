@@ -290,7 +290,7 @@ const stringsOf = (v: unknown): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
 
 /** TypeScript's `configDirTemplate`: a spec that starts with it (case-insensitively) is re-anchored at the extending config. */
-const CONFIG_DIR_TEMPLATE = "${configDir}";
+const CONFIG_DIR_TEMPLATE = "$" + "{configDir}";
 const startsWithConfigDir = (spec: string): boolean =>
   spec.slice(0, CONFIG_DIR_TEMPLATE.length).toLowerCase() === CONFIG_DIR_TEMPLATE.toLowerCase();
 
