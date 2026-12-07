@@ -349,3 +349,24 @@ describe("destroy", () => {
     rem.mockRestore();
   });
 });
+
+describe('start and retry (CIB-88, ux-spec 3.4: unavailable offers "Try again")', () => {
+  it("an idle view says Start indexing; after a stop or a failure the same button says Try again and starts again", () => {
+    const t = setup();
+    t.view.render(S({ status: "idle" }));
+    expect(t.start().textContent).toBe("Start indexing");
+    for (const status of ["cancelled", "failed", "unavailable", "interrupted", "busy"]) {
+      t.view.render(S({ status }));
+      expect([status, t.start().hidden, t.start().textContent]).toEqual([status, false, "Try again"]);
+      userClick(t.start());
+    }
+    expect(t.onStart).toHaveBeenCalledTimes(5);
+  });
+  it("a finished index (complete or partial) offers no start at all", () => {
+    const t = setup();
+    for (const s of [S({ status: "completed" }), S({ status: "completed", partial: true })]) {
+      t.view.render(s);
+      expect(t.start().hidden).toBe(true);
+    }
+  });
+});

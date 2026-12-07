@@ -590,6 +590,27 @@ describe("advanced controller: indexing", () => {
     expect(t.scheduler.armed()).toHaveLength(0);
   });
 
+  it("CIB-88: after Cancelled, and after the 8 s give-up, 'Try again' starts a second job", async () => {
+    const t = await running({ indexCancel: () => ({ ok: true, status: "cancel", jobId: J1, outcome: "acked" }) });
+    userClick(indexButton("Cancel"));
+    await flush();
+    expect(indexText()).toContain("cancelled");
+    userClick(indexButton("Try again"));
+    await flush();
+    expect(kinds(t.sent).filter((k) => k === "index")).toHaveLength(2);
+    t.handlers.indexCancel = () => new Promise(() => {});
+    userClick(indexButton("Cancel"));
+    await flush();
+    t.scheduler.fire(ACK_MS);
+    await flush();
+    t.scheduler.fire(BOUND_MS - ACK_MS);
+    await flush();
+    expect(indexText()).toContain("isn't available");
+    userClick(indexButton("Try again"));
+    await flush();
+    expect(kinds(t.sent).filter((k) => k === "index")).toHaveLength(3);
+  });
+
   it("negative control: a start that never answers is bounded at 8 s and can be started again", async () => {
     const t = await offered({ index: () => new Promise(() => {}) });
     userClick(indexButton("Start indexing"));
