@@ -1,11 +1,13 @@
 ---
-title: The blog has not started
+title: Blog status (superseded)
 slug: blog-not-started
 ---
 
-No posts have been written. The blog is deferred and is not on the MVP critical path (ADR-0015, section 5). Authorship
-and disclosure rules are an open question, so this placeholder carries no announcements and no claims.
+This placeholder said the blog had not started. It is superseded: the first engineering posts are listed on the blog
+index. It is kept so that its address still works. To try the extension, start with the [Quick Start](/docs/quick-start); the user-facing
+limits are on the [Limitations](/docs/limitations) page.
 
 <!-- truncate -->
 
-This page exists so the blog section has a valid home. It will be replaced by the first reviewed post.
+The blog is still not on the MVP critical path (ADR-0015, section 5). Authorship and disclosure rules are an open
+question, so the posts carry no named author and no announcements. Nothing on the blog is a release claim.
