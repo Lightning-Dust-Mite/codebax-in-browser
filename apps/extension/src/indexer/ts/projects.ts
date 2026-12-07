@@ -82,6 +82,257 @@ const isRelative = (spec: string): boolean => spec.startsWith("./") || spec.star
 
 type RawConfig = { extends?: unknown; [k: string]: unknown };
 
+/** Most package.json files, bytes per file and total bytes read to prove a package name unique; past any of them nothing is resolved. */
+export const MAX_PACKAGE_JSONS = 5000;
+export const MAX_PACKAGE_JSON_BYTES = 256 * 1024;
+export const MAX_PACKAGE_JSON_TOTAL = 8 * 1024 * 1024;
+
+type PackageJson = { name?: unknown; version?: unknown; exports?: unknown; [k: string]: unknown };
+type PackageIndex = {
+  /** False when some package.json could not be read or parsed, or a cap was hit: uniqueness of a name is then unknown. */
+  complete: boolean;
+  /** Snapshot key of package.json -> parsed content. */
+  byPath: Map<string, PackageJson>;
+  /** `name` -> keys of the package.json files that declare it. */
+  byName: Map<string, string[]>;
+};
+
+function indexPackages(vfs: SnapshotVfs): PackageIndex {
+  // a key the snapshot dropped (invalid or reserved path, duplicate after normalisation) could have been a package.json of the same name
+  const dropped = Object.values(vfs.skipped).some((n) => (n ?? 0) > 0);
+  const idx: PackageIndex = { complete: !dropped, byPath: new Map(), byName: new Map() };
+  const files = vfs.paths.filter((p) => p === "package.json" || p.endsWith("/package.json"));
+  if (files.length > MAX_PACKAGE_JSONS) return { ...idx, complete: false };
+  let total = 0;
+  for (const p of files) {
+    const text = vfs.readText(p);
+    total += text?.length ?? 0;
+    if (text === undefined || text.length > MAX_PACKAGE_JSON_BYTES || total > MAX_PACKAGE_JSON_TOTAL) {
+      idx.complete = false;
+      continue;
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      idx.complete = false;
+      continue;
+    }
+    if (typeof json !== "object" || json === null || Array.isArray(json)) {
+      idx.complete = false;
+      continue;
+    }
+    const pkg = json as PackageJson;
+    idx.byPath.set(p, pkg);
+    if (typeof pkg.name === "string") idx.byName.set(pkg.name, [...(idx.byName.get(pkg.name) ?? []), p]);
+  }
+  return idx;
+}
+
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const SUBPATH_SEGMENT = /^[A-Za-z0-9_@][A-Za-z0-9._@-]*$/;
+
+/** `name` or `name/sub/path.json` (scoped or not); anything else (no `.json`, `.`/`..` segments, odd characters) is not resolved. */
+function parsePackageSpec(spec: string): { name: string; sub: string | null } | null {
+  const parts = spec.split("/");
+  const nameParts = spec.startsWith("@") ? 2 : 1;
+  if (parts.length < nameParts) return null;
+  const name = parts.slice(0, nameParts).join("/");
+  if (!PACKAGE_NAME.test(name)) return null;
+  const sub = parts.slice(nameParts);
+  if (sub.length === 0) return { name, sub: null };
+  if (!sub.every((x) => SUBPATH_SEGMENT.test(x) && x !== "." && x !== "..")) return null;
+  if (!(sub[sub.length - 1] as string).endsWith(".json")) return null;
+  return { name, sub: sub.join("/") };
+}
+
+type Version = [number, number, number];
+/** Plain `x.y.z` only: prereleases, build metadata and anything else are not compared. */
+function parseVersion(v: string): Version | null {
+  const m = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.exec(v);
+  return m === null ? null : [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+const cmp = (a: Version, b: Version): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/** Does `version` satisfy `range`? Only `*`, `x.y.z`, `^x.y.z` and `~x.y.z` are understood; anything else is not satisfied. */
+export function rangeSatisfied(range: string, version: string): boolean {
+  const v = parseVersion(version);
+  if (v === null) return false;
+  if (range === "*") return true;
+  const op = range[0] === "^" || range[0] === "~" ? range[0] : "";
+  const r = parseVersion(range.slice(op.length));
+  if (r === null) return false;
+  if (op === "") return cmp(v, r) === 0;
+  if (cmp(v, r) < 0) return false;
+  let upper: Version;
+  if (op === "~") upper = [r[0], r[1] + 1, 0];
+  else if (r[0] > 0) upper = [r[0] + 1, 0, 0];
+  else if (r[1] > 0) upper = [0, r[1] + 1, 0];
+  else upper = [0, 0, r[2] + 1];
+  return cmp(v, upper) < 0;
+}
+
+/** Does one npm/yarn `workspaces` entry (segments, `*` within a segment, `**` for any depth) cover `dir`? null = not understood. */
+function workspaceGlobCovers(pattern: string, dir: string): boolean | null {
+  const segs = pattern.replace(/^\.\//, "").replace(/\/+$/, "").split("/");
+  if (segs.length === 0 || segs.length > 16 || segs.some((x) => x === "" || x === "." || x === "..")) return null;
+  for (const x of segs) {
+    if (x === "**") continue;
+    if (!/^[A-Za-z0-9._@*~-]+$/.test(x) || (x.match(/\*/g) ?? []).length > 2) return null;
+  }
+  const parts = dir === "" ? [] : dir.split("/");
+  const memo = new Map<string, boolean>();
+  const go = (pi: number, di: number): boolean => {
+    const k = `${pi}:${di}`;
+    const hit = memo.get(k);
+    if (hit !== undefined) return hit;
+    let r: boolean;
+    const p = segs[pi];
+    if (p === undefined) r = di === parts.length;
+    else if (p === "**") r = go(pi + 1, di) || (di < parts.length && go(pi, di + 1));
+    else if (di >= parts.length) r = false;
+    else {
+      const re = new RegExp(`^${p.replace(/[.@~+-]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
+      r = re.test(parts[di] as string) && go(pi + 1, di + 1);
+    }
+    memo.set(k, r);
+    return r;
+  };
+  return go(0, 0);
+}
+
+/** Root `workspaces` globs as an npm/yarn install reads them; null when absent or when anything (negation, braces) is not understood. */
+function rootWorkspaceGlobs(root: PackageJson | undefined): string[] | null {
+  const w = root?.workspaces;
+  const list = Array.isArray(w)
+    ? w
+    : typeof w === "object" && w !== null && Array.isArray((w as { packages?: unknown }).packages)
+      ? (w as { packages: unknown[] }).packages
+      : null;
+  if (list === null || list.length === 0 || list.length > 256) return null;
+  return list.every((x): x is string => typeof x === "string") ? list : null;
+}
+
+/** The package.json at or above `dir` (nearest first), by snapshot key. */
+function nearestPackageJson(vfs: SnapshotVfs, dir: string): string | undefined {
+  for (let d = dir; ; d = dirOf(d)) {
+    const p = d === "" ? "package.json" : `${d}/package.json`;
+    if (vfs.has(p)) return p;
+    if (d === "") return undefined;
+  }
+}
+
+/** Declared ranges of `name` in the install-time dependency fields of one package.json. */
+function declaredRanges(pkg: PackageJson | undefined, name: string): unknown[] {
+  const out: unknown[] = [];
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    const deps = pkg?.[field];
+    if (typeof deps === "object" && deps !== null && !Array.isArray(deps) && name in deps)
+      out.push((deps as Record<string, unknown>)[name]);
+  }
+  return out;
+}
+
+/** Does anything in the snapshot show that `node_modules/<name>` next to `configKey` is a link to the workspace package? */
+function workspaceLinked(
+  ctx: ChainContext,
+  idx: PackageIndex,
+  configKey: string,
+  name: string,
+  pkgKey: string,
+): boolean {
+  const pkg = idx.byPath.get(pkgKey);
+  const nearestKey = nearestPackageJson(ctx.vfs, dirOf(configKey));
+  const nearest = nearestKey === undefined ? undefined : idx.byPath.get(nearestKey);
+  const ranges = declaredRanges(nearest, name);
+  if (ranges.length === 0) return false;
+  // pnpm/yarn berry/bun: `workspace:*` links the package into the declaring package's node_modules
+  if (ranges.every((r) => r === "workspace:*")) return true;
+  // npm/yarn classic: every workspace is linked at the root, and a declared range must be satisfied by the workspace itself
+  // (otherwise the manager installs the registry version); pnpm never links that way, so a pnpm-workspace.yaml rules it out
+  if (ctx.vfs.has("pnpm-workspace.yaml") || typeof pkg?.version !== "string") return false;
+  const globs = rootWorkspaceGlobs(idx.byPath.get("package.json"));
+  const pkgDir = dirOf(pkgKey);
+  if (globs === null || pkgDir.split("/").includes("node_modules")) return false;
+  let covered = false;
+  for (const g of globs) {
+    const m = workspaceGlobCovers(g, pkgDir);
+    if (m === null) return false;
+    covered ||= m;
+  }
+  return covered && ranges.every((r) => typeof r === "string" && rangeSatisfied(r, pkg.version as string));
+}
+
+/**
+ * Snapshot key of the config file a workspace-package `extends` names, or undefined when it cannot be proven. The package is
+ * found by `name` among the snapshot's own package.json files and must be unique, have no `exports` map (TypeScript would apply
+ * it) and no `typesVersions`; the base is its `tsconfig` field, else its root tsconfig.json, else the exact `.json` subpath.
+ * Nothing is read from node_modules: the snapshot has none, and the link is established from package.json data only.
+ */
+function resolveWorkspaceExtends(ctx: ChainContext, configKey: string, spec: string): string | undefined {
+  const parsed = parsePackageSpec(spec);
+  if (parsed === null) return undefined;
+  if (ctx.packages === undefined) ctx.packages = indexPackages(ctx.vfs);
+  const idx = ctx.packages;
+  const hits = idx.byName.get(parsed.name);
+  if (!idx.complete || hits === undefined || hits.length !== 1) return undefined;
+  const pkgKey = hits[0] as string;
+  const pkg = idx.byPath.get(pkgKey) as PackageJson;
+  if ("exports" in pkg || "typesVersions" in pkg) return undefined;
+  if (!workspaceLinked(ctx, idx, configKey, parsed.name, pkgKey)) return undefined;
+  const pkgDir = dirOf(pkgKey);
+  const inPackage = (rel: string): string | null => resolveInSnapshot(pkgDir, rel);
+  let target: string | null;
+  if (parsed.sub !== null) target = inPackage(parsed.sub);
+  else if (pkg.tsconfig !== undefined) {
+    // TypeScript joins the field onto the package directory with combinePaths, where a rooted second argument wins: only a plain
+    // relative path to a .json file is read the same way here
+    const field = pkg.tsconfig;
+    const plain =
+      typeof field === "string" &&
+      field.endsWith(".json") &&
+      !field.startsWith("/") &&
+      !field.includes("\\") &&
+      !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(field);
+    target = plain ? inPackage(field) : null;
+    if (target !== null && pkgDir !== "" && !target.startsWith(`${pkgDir}/`)) target = null;
+  } else target = inPackage("tsconfig.json");
+  return target !== null && ctx.vfs.has(target) ? target : undefined;
+}
+
+/** Path of `file` from directory `dir`, in the `./x` / `../x` form TypeScript treats as relative. */
+function relativeSpec(dir: string, file: string): string {
+  const from = dir === "" ? [] : dir.split("/");
+  const to = file.split("/");
+  let i = 0;
+  while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++;
+  const up = from.length - i;
+  return `${up === 0 ? "./" : "../".repeat(up)}${to.slice(i).join("/")}`;
+}
+
+/**
+ * Rewrite each workspace-package `extends` entry that `resolveWorkspaceExtends` proves into the exact relative path of the base
+ * file, so everything after this (the chain walk, the inherited fields, TypeScript's own re-anchoring of paths and `${configDir}`)
+ * sees an ordinary relative `extends`. If the rewritten config's chain is refused (for instance the base itself extends a package:
+ * leaf only), the original entries are restored and the config stays partial exactly as before.
+ */
+function rewriteWorkspaceExtends(ctx: ChainContext, key: string, json: RawConfig): void {
+  const ext = json.extends;
+  const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
+  let changed = false;
+  const next = list.map((e) => {
+    if (typeof e !== "string" || isRelative(e)) return e;
+    const file = resolveWorkspaceExtends(ctx, key, e);
+    if (file === undefined) return e;
+    changed = true;
+    return relativeSpec(dirOf(key), file);
+  });
+  if (!changed) return;
+  const original = json.extends;
+  json.extends = typeof ext === "string" ? next[0] : next;
+  if (chainRefused(ctx, key, json, 0, { nodes: 0, seen: new Set([key]) }) !== null) json.extends = original;
+}
+
 /** Keep only relative `extends` entries; the names of the others are returned so the config is marked partial. */
 function stripPackageExtends(json: RawConfig): string[] {
   const dropped: string[] = [];
@@ -160,6 +411,8 @@ type ChainContext = {
   /** Parsed base configs by snapshot key, shared by the safety walk and the field inheritance; never mutated. */
   parsed: Map<string, RawConfig | null>;
   bytes: { parsed: number };
+  /** Every package.json of the snapshot, read on the first package `extends`; never mutated. */
+  packages?: PackageIndex;
 };
 
 function overBytes(ctx: ChainContext): boolean {
@@ -280,23 +533,47 @@ function shadowed(vfs: SnapshotVfs, abs: string, exts: readonly string[]): boole
   return false;
 }
 
-/** One inherited field (`files`, `include` or `exclude`) with the directory its specs are relative to (the config that defined it). */
-type Field = { specs: string[]; dir: string };
+/** Specs sharing one directory they are relative to (the config that defined them, or the extending config for `${configDir}`). */
+type SpecGroup = { specs: string[]; dir: string };
+/** One inherited field (`files`, `include` or `exclude`); an empty list of groups is a field that is defined but lists nothing. */
+type Field = SpecGroup[];
 type Effective = { files?: Field; include?: Field; exclude?: Field };
 
 const stringsOf = (v: unknown): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
 
+/** TypeScript's `configDirTemplate`: a spec that starts with it (case-insensitively) is re-anchored at the extending config. */
+const CONFIG_DIR_TEMPLATE = "$" + "{configDir}";
+const startsWithConfigDir = (spec: string): boolean =>
+  spec.slice(0, CONFIG_DIR_TEMPLATE.length).toLowerCase() === CONFIG_DIR_TEMPLATE.toLowerCase();
+
+/**
+ * Group a field's specs by the directory they are relative to. Like TypeScript, only a LEADING `${configDir}` is a template
+ * (matched case-insensitively, replaced case-sensitively by `./`); it anchors at the config being planned (`rootDir`), every
+ * other spec at the directory of the file that defined it.
+ */
+function groupSpecs(specs: string[], definedIn: string, rootDir: string): Field {
+  const own: string[] = [];
+  const root: string[] = [];
+  for (const spec of specs) (startsWithConfigDir(spec) ? root : own).push(spec);
+  const groups: Field = [];
+  if (own.length > 0) groups.push({ specs: own, dir: definedIn });
+  if (root.length > 0)
+    groups.push({ specs: root.map((spec) => spec.replace(CONFIG_DIR_TEMPLATE, "./")), dir: rootDir });
+  return groups;
+}
+
 /**
  * The files/include/exclude a config ends up with after `extends`, computed here so TypeScript never compiles a glob: the own
  * definition wins, then the last extends entry that defines it, as in TypeScript's merge, and relative to the file that defined it.
- * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8).
+ * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8). `rootDir` is the directory of the
+ * config being planned, which `${configDir}` stands for.
  */
-function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number): Effective {
+function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number, rootDir: string): Effective {
   const out: Effective = {};
   for (const f of ["files", "include", "exclude"] as const) {
     const specs = stringsOf(json[f]);
-    if (specs !== undefined) out[f] = { specs, dir: dirOf(key) };
+    if (specs !== undefined) out[f] = groupSpecs(specs, dirOf(key), rootDir);
   }
   const ext = json.extends;
   const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
@@ -306,7 +583,7 @@ function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth:
     const file = resolveExtends(ctx, key, e);
     const base = file === undefined ? null : loadBase(ctx, file);
     if (file === undefined || base === null) continue;
-    const eff = effectiveFields(ctx, file, base, depth + 1);
+    const eff = effectiveFields(ctx, file, base, depth + 1, rootDir);
     for (const f of ["files", "include", "exclude"] as const) {
       const inherited = eff[f];
       if (out[f] === undefined && inherited !== undefined) out[f] = inherited;
@@ -338,17 +615,24 @@ function selectFiles(
       names.push(f);
     }
   };
-  for (const spec of eff.files?.specs ?? []) {
-    const k = spec.length > MAX_PATTERN_CHARS ? null : resolveInSnapshot(eff.files?.dir ?? "", spec);
-    if (k !== null && vfs.has(k) && SOURCE_EXTENSION.test(k)) add(`/${k}`);
+  for (const g of eff.files ?? []) {
+    for (const spec of g.specs) {
+      const k = spec.length > MAX_PATTERN_CHARS ? null : resolveInSnapshot(g.dir, spec);
+      if (k !== null && vfs.has(k) && SOURCE_EXTENSION.test(k)) add(`/${k}`);
+    }
   }
-  const include = eff.include ?? (eff.files === undefined ? { specs: ["**/*"], dir: dirOf(key) } : undefined);
-  if (include !== undefined && include.specs.length > 0) {
-    const exclude = eff.exclude ?? { specs: DEFAULT_EXCLUDE, dir: dirOf(key) };
-    const excluded = new Set(exclude.specs.length > 0 ? vfs.matchPrefix(root(exclude.dir), exts, exclude.specs) : []);
-    for (const f of vfs.parseHost.readDirectory(root(include.dir), exts, undefined, include.specs)) {
-      const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
-      if (!excluded.has(f) && !underOut && !shadowed(vfs, f, exts)) add(f);
+  const include = eff.include ?? (eff.files === undefined ? [{ specs: ["**/*"], dir: dirOf(key) }] : undefined);
+  if (include !== undefined) {
+    const exclude = eff.exclude ?? [{ specs: DEFAULT_EXCLUDE, dir: dirOf(key) }];
+    const excluded = new Set(
+      exclude.flatMap((g) => (g.specs.length > 0 ? vfs.matchPrefix(root(g.dir), exts, g.specs) : [])),
+    );
+    for (const g of include) {
+      if (g.specs.length === 0) continue;
+      for (const f of vfs.parseHost.readDirectory(root(g.dir), exts, undefined, g.specs)) {
+        const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
+        if (!excluded.has(f) && !underOut && !shadowed(vfs, f, exts)) add(f);
+      }
     }
   }
   return names;
@@ -377,6 +661,7 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     return empty;
   }
   const json = read.config as RawConfig;
+  rewriteWorkspaceExtends(ctx, key, json);
   for (const spec of stripPackageExtends(json)) reasons.push(`extends-not-relative:${spec}`);
   const tooManyFiles = Array.isArray(json.files) && json.files.length > MAX_FILES_LIST;
   const refusal: Refusal | null = tooManyFiles
@@ -392,7 +677,7 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     json.files = [];
     delete json.extends;
   }
-  const eff = effectiveFields(ctx, key, json, 0);
+  const eff = effectiveFields(ctx, key, json, 0, dirOf(key));
   // TypeScript must never see a spec: it gets empty lists (which also stop it inheriting any from a base) and our own file list.
   json.include = [];
   json.exclude = [];
