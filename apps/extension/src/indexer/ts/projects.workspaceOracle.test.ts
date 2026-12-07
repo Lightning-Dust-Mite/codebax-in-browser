@@ -207,4 +207,24 @@ describe("workspace extends against TypeScript 5.9.3 getParsedCommandLineOfConfi
       expect(got.c.partialReasons.every((r) => r.startsWith("extends-not-relative:"))).toBe(true);
     });
   }
+
+  it("refuses an absolute tsconfig field, which TypeScript reads from the file system root, not the package", () => {
+    const fx: Fixture = {
+      config: "apps/web/tsconfig.json",
+      files: {
+        "package.json": pkgs.root,
+        "apps/web/package.json": '{"name":"web","dependencies":{"@acme/cfg":"workspace:*"}}',
+        "apps/web/tsconfig.json": '{"extends":"@acme/cfg","include":["src"]}',
+        "apps/web/src/a.ts": "",
+        "packages/cfg/package.json": pkgs.cfg({ tsconfig: "/base.json" }),
+        "packages/cfg/base.json": '{"compilerOptions":{"strict":true}}',
+      },
+      links: { "apps/web/node_modules/@acme/cfg": "packages/cfg" },
+    };
+    const want = oracle(fx);
+    const got = ours(fx);
+    expect((want.options as Record<string, unknown>).strict).toBeUndefined();
+    expect(got.c.partial).toBe(true);
+    expect((got.options as Record<string, unknown>).strict).toBeUndefined();
+  });
 });
