@@ -27,6 +27,8 @@ Hold **Cmd** and click a name in a TypeScript file on GitHub. A small note offer
 
 *Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07. GitHub's own Symbols panel on the right is GitHub's, not ours.*
 
+The screenshots in this guide show source code from `sindresorhus/ky` (MIT, Copyright Sindre Sorhus) and the GitHub web page; see [Third-party notices](./notices.md).
+
 ## 2. Install
 
 1. **Get the file** `extension.tar.gz` from the project team (ask through [feedback](./feedback.md)). Check it in Terminal:
