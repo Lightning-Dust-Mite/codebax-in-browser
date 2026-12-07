@@ -11,7 +11,7 @@
 
 import type { SnapshotKey } from "../snapshot";
 import { buildSnapshotShards } from "../store/refBundle";
-import type { PutResult, ShardStore } from "../store/shardStore";
+import { type PutResult, SERVING_TAG, type ShardStore } from "../store/shardStore";
 import { TS_ANALYZER } from "./analysisKey";
 import type { ClientVerdict } from "./client";
 
@@ -28,6 +28,7 @@ export async function cacheClientVerdict(
     if (key.analyzer.id !== TS_ANALYZER.id) return { ok: false, reason: "not-cacheable" }; // Python stays not cacheable when partial
     return store.putSnapshot(key, new Map(verdict.shards.map((s): [string, Uint8Array] => [s.path, s.bytes])), {
       completeness: "partial",
+      ...(verdict.serving === SERVING_TAG ? { serving: SERVING_TAG } : {}),
     });
   }
   if (verdict.status !== "complete") return { ok: false, reason: "not-cacheable" };

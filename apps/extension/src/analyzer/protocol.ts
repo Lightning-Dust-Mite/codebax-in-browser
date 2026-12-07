@@ -68,7 +68,7 @@ export type WireCoverage = { indexed: number; skipped: number };
  */
 export type WireVerdict =
   | { status: "complete"; shards: FileEntry[]; refs?: FileEntry[]; refCoverage?: RefCoverage; coverage: WireCoverage }
-  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage }
+  | { status: "partial"; reasons: PartialReason[]; shards: FileEntry[]; coverage: WireCoverage; serving?: 1 }
   | { status: "unavailable"; reason: UnavailableReason };
 
 /** `done` and `total` count files the indexer handled and will handle (real counts only, no percentage); only `indexing` carries them, both or neither, `done <= total`. */
@@ -309,7 +309,12 @@ function parseVerdict(x: unknown): WireVerdict | null {
       : null;
   }
   if (status === "partial") {
-    const o = plainObject(x, ["status", "reasons", "shards", "coverage"]);
+    const o = plainObject(
+      x,
+      Object.hasOwn(x, "serving")
+        ? ["status", "reasons", "shards", "coverage", "serving"]
+        : ["status", "reasons", "shards", "coverage"],
+    );
     if (o === null || !Array.isArray(o["reasons"])) return null;
     const reasons = o["reasons"] as unknown[];
     if (reasons.length === 0 || reasons.length > LIMITS.maxReasons) return null;
@@ -317,8 +322,12 @@ function parseVerdict(x: unknown): WireVerdict | null {
       return null;
     const shards = parseEntries(o["shards"]);
     const coverage = parseCoverage(o["coverage"]);
-    return shards !== null && coverage !== null
-      ? { status, reasons: reasons as PartialReason[], shards, coverage }
+    if (shards === null || coverage === null) return null;
+    const verdict = { status, reasons: reasons as PartialReason[], shards, coverage } as const;
+    if (!("serving" in o)) return verdict;
+    // The serving tag (ADR-0016 section 6.1) is exactly 1, and only an index-partial verdict with complete input and nothing skipped may carry it.
+    return o["serving"] === 1 && reasons.length === 1 && reasons[0] === "index-partial" && coverage.skipped === 0
+      ? { ...verdict, serving: 1 }
       : null;
   }
   return null;

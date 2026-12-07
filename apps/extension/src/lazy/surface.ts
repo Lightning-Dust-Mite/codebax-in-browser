@@ -42,14 +42,14 @@ export function clearError(): void {
   if (cur?.rank === 0) cur.h.destroy();
 }
 
-export type Action = { label: string; run(end: () => void): void };
+export type Action = { label: string; run(end: () => void, event: MouseEvent): void };
 export type Chip = { readonly host: Element; setText(text: string): void; destroy(): void };
 
-/** A one-line message with buttons (text through textContent only). A button acts only on a TRUSTED click. */
-export function mountChip(parent: Element, text: string, actions: Action[], css: string = CARD): Chip {
+/** A one-line message with buttons (text through textContent only). `closed`: a closed shadow root, unreadable by page script (the partial Open notice).  A button acts only on a TRUSTED click. */
+export function mountChip(parent: Element, text: string, actions: Action[], css: string = CARD, closed = false): Chip {
   const doc = parent.ownerDocument;
   const host = doc.createElement("div");
-  const root = host.attachShadow({ mode: "open" });
+  const root = host.attachShadow({ mode: closed ? "closed" : "open" });
   const style = doc.createElement("style");
   style.textContent = css;
   const box = doc.createElement("div");
@@ -68,7 +68,7 @@ export function mountChip(parent: Element, text: string, actions: Action[], css:
     b.type = "button";
     b.textContent = a.label;
     b.addEventListener("click", (e) => {
-      if (!destroyed && e.isTrusted === true) a.run(end);
+      if (!destroyed && e.isTrusted === true) a.run(end, e);
     });
     box.append(b);
   }
