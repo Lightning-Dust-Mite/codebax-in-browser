@@ -4,58 +4,51 @@ sidebar_position: 4
 description: Symptoms, likely causes and fixes for Codebax in Browser.
 ---
 
-Each entry gives the **symptom**, the likely **cause** and what to **do**. Some causes are guesses because the preview has not
-been run on the live site. Where that is true, the entry says so.
+Each entry gives the **symptom**, the likely **cause** and what to **do**. Some causes are guesses because the preview has had only one
+live test, on a Mac. Where that is true, the entry says so.
 
 ## Nothing happens when I click a name
 
-- **Cause.** With the current build this is **expected on the live github.com site**. GitHub's page markup no longer matches what the extension looks for, so it shows nothing. It worked only on our test page. This was found in a live run on 2026-12-06.
-- **Do.** Wait for the next build. Nothing you change in Chrome or on the page will fix it. If you would like to help, tell us through [feedback](./feedback.md) which page you tried.
+- **Cause.** The version may not be indexed yet, or you have not reloaded the page after indexing. Also check you are on a file page in Chrome on a Mac, and that the file is TypeScript.
+- **Do.** Follow steps 3 to 5 of the [Quick Start](./quick-start.md) on the test file. If it still shows nothing, tell us through [feedback](./feedback.md) which page you tried.
 
 ## Installing
 
-### The checksum does not say OK
+### The checksum does not match
 
-- **Cause.** The download is damaged, or it is a different file from the one in the [Build details](./quick-start.md).
-- **Do.** Delete the folder, download again into a new empty folder and check again. If it still fails, do not load the file.
-  Tell us through [feedback](./feedback.md) with the run id and the two checksum values (they are not secret).
+- **Cause.** The file is damaged, or it is a different file from the one in the [Build details](./quick-start.md).
+- **Do.** Delete the folder, get the file again and check again with `shasum -a 256 extension.tar.gz`. If it still differs, do not load it. Tell us through [feedback](./feedback.md) with both checksum values (they are not secret).
 
-### `sha256sum: command not found`
+### `tar` says the file is not in gzip format
 
-- **Cause.** macOS does not include `sha256sum`.
-- **Do.** Use `shasum -a 256 -c codebax-extension-chrome-mv3.zip.sha256`.
-
-### `gh run download` says it needs authentication, or the artifact is not found
-
-- **Cause.** Downloading artifacts needs a signed-in GitHub account. Or the artifact has expired (GitHub keeps it 7 days).
-- **Do.** Run `gh auth login`, then try again. If the artifact is gone, download from the Actions page (still needs sign-in) or
-  ask us for a newer build.
+- **Cause.** The download is incomplete or is not the right file.
+- **Do.** Get the file again and check its checksum first.
 
 ### "Load unpacked" says the manifest is missing or invalid
 
 - **Cause.** You selected the wrong folder, usually one level too high.
-- **Do.** Select the folder that contains `manifest.json` directly. Unzip into a new empty folder if unsure.
+- **Do.** Select the folder that contains `manifest.json` directly. Extract into a new empty folder if unsure.
 
 ### The extension loads but Chrome shows an error on its card
 
-- **Cause.** Chrome version too old, or a damaged unzip.
-- **Do.** Use a recent Chrome (the checks used version 158). Unzip again. Click the card's **Errors** button and include the
+- **Cause.** Chrome version too old, or a damaged extract.
+- **Do.** Use a recent Chrome (the live test used Chrome for Testing 143 on macOS). Extract again. Click the card's **Errors** button and include the
   text in your [feedback](./feedback.md).
 
 ## Using it
 
-### Nothing happens when I Ctrl/Cmd-click
+### Nothing happens when I Cmd-click
 
 Work through these in order.
 
 1. **Are you on a file page?** The address must look like `github.com/<owner>/<repo>/blob/...`. Other pages are ignored.
 2. **Is the extension on in your test profile?** Check `chrome://extensions`. Reload the GitHub page after loading it.
 3. **Are you clicking a name inside the code lines?** Clicks on links, the file tree or the page margins are left alone.
-4. **Right key?** Ctrl on Windows and Linux, Cmd on Mac. Alt (Option) is for Find Usages.
+4. **Right key?** Cmd-click on a Mac for Go to Definition. Alt (Option) is for Find Usages. Windows and Linux were not checked.
 5. **Is it a real, plain click?** Drags and clicks made by other tools do not count.
 6. **Is it a language we support?** Only TypeScript. A `.py` file or other languages do nothing useful.
 
-If all of these are right, nothing happening may be a real bug on the live site, which has not been checked. Please
+If all of these are right, nothing happening may be a real bug. Please
 [report it](./feedback.md).
 
 ### "This version is not indexed yet."
@@ -66,9 +59,7 @@ If all of these are right, nothing happening may be a real bug on the live site,
 
 ### Indexing never finishes, fails, or says "Partial index"
 
-- **Cause.** The repository is large or slow, GitHub is rate limiting anonymous requests (about 60 per hour), the network
-  dropped, or the repository is private. Real downloads have not been checked in a real browser, so a failure may also be a
-  bug.
+- **Cause.** A "Partial index" result is **normal** for a project whose `tsconfig` extends a package that is not in the repository (for example `ky`, used in the Quick Start). It is not a failure: results are limited and labelled partial. For a real failure, the repository may be large or slow, GitHub may be rate limiting anonymous requests (about 60 per hour), the network may have dropped, or the repository is private. One real download and index completed in the live test (2026-12-07, one small repository), so larger repositories are untested and a failure may also be a bug.
 - **Do.** Press **Cancel**, wait some minutes and try again. Try a smaller public repository. If it keeps failing, report it with the
   repository name and the message shown.
 

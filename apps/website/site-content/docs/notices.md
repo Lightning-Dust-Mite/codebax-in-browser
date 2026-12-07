@@ -14,6 +14,10 @@ by Alexis Deveria and contributors, <https://caniuse.com>, and is licensed under
 International licence: <https://creativecommons.org/licenses/by/4.0/>. The data is a build-time input; the website output
 does not include it.
 
+## sindresorhus/ky (MIT), shown in screenshots
+
+The Quick Start screenshots show source code and pages of the public repository `sindresorhus/ky` (Copyright Sindre Sorhus, MIT licence, <https://github.com/sindresorhus/ky/blob/main/license>) and the GitHub web UI as rendered for a signed-out visitor. They appear only as evidence of how the extension behaves, with attribution. The code shown is at commit `3541888878c4d303a8bc2ad61815f4e048f55a5d`. The extension does not include or ship any `ky` code.
+
 ## Other licences in the website dependency tree
 
 Besides MIT, ISC, Apache-2.0, BSD-2-Clause and BSD-3-Clause, the tree contains packages under MIT-0, BlueOak-1.0.0, CC0-1.0,
