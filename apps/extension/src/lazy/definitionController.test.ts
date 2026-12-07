@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { answer, deferred, FakeClick, PATH, setup, URL_B } from "../../tests/definition-controller-fixture";
-import { NO_DEFINITION_TEXT, OFFER_LABEL, UNAVAILABLE_TEXT, UNINDEXED_TEXT } from "./definitionController";
+import {
+  NO_DEFINITION_TEXT,
+  OFFER_LABEL,
+  UNAVAILABLE_TEXT,
+  UNINDEXED_TEXT,
+  UNREADABLE_TEXT,
+} from "./definitionController";
 import { mint } from "./navigate";
 
 // MOCK/UNIT ONLY: real gesture, mint and commit; fake sinks. No real browser, no real GitHub DOM.
@@ -119,8 +125,23 @@ describe("definition controller: behaviour", () => {
     expect(w.navigated).toEqual([]);
   });
 
-  it("no token under the pointer is silent", async () => {
-    const { w, controller } = setup(() => Promise.resolve({ kind: "no-token" }));
+  it.each([
+    ["no token", { kind: "no-token" as const }],
+    ["an unreadable row", { kind: "unsupported-dom" as const, reason: "text-mismatch" as const }],
+    ["no line", { kind: "unsupported-dom" as const, reason: "no-line" as const }],
+  ])("%s under the pointer says so, never navigates (CIB-85)", async (_n, outcome) => {
+    const { w, controller } = setup(() => Promise.resolve(outcome));
+    expect(await controller.onClick(new FakeClick())).toBe("unreadable");
+    expect(w.notices).toEqual([{ kind: "unavailable", text: UNREADABLE_TEXT }]);
+    expect(w.navigated).toEqual([]);
+    expect(w.chips).toEqual([]);
+  });
+
+  it.each([
+    ["a comment", { kind: "unsupported-dom" as const, reason: "comment" as const }],
+    ["a non-blob route", { kind: "not-a-blob-route" as const }],
+  ])("%s stays silent", async (_n, outcome) => {
+    const { w, controller } = setup(() => Promise.resolve(outcome));
     expect(await controller.onClick(new FakeClick())).toBe("silent");
     expect(w.notices).toEqual([]);
     expect(w.chips).toEqual([]);

@@ -538,6 +538,15 @@ export async function runGithubPhase(ctx) {
         { outside },
       );
 
+      // Positive control (CIB-85): the fixture reproduces live github.com, where the cursor textarea, not a code row, sits under the pointer.
+      // Without this the click steps below could pass on a fixture that lets the pointer reach the rows directly.
+      const topAtToken = await evalPage(
+        `(() => { const e = document.elementFromPoint(${tokenPoint.x}, ${tokenPoint.y}); return e === null ? null : e.id; })()`,
+      ).catch(() => null);
+      assertion("fixture-textarea-overlays-the-token-point", topAtToken === "read-only-cursor-text-area", {
+        topAtToken,
+      });
+
       const uiBefore = await uiState();
       assertion(
         "advanced-code-dormant-before-alt-click",
