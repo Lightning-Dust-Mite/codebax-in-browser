@@ -14,7 +14,7 @@ import { TS_ANALYZER } from "../../analyzer/analysisKey";
 import type { RefCoverage } from "../../analyzer/refCoverage";
 import { type DefShard, decodeShard, type Hit, lookup } from "../../defShard";
 import type { SnapshotKey } from "../../snapshot";
-import type { PutResult, ShardStore } from "../../store/shardStore";
+import { type PutResult, SERVING_TAG, type ShardStore } from "../../store/shardStore";
 import { refsOf } from "../refsOf";
 import type { LibFiles, SnapshotBytes } from "./host";
 import { type CancellationToken, type IndexCoverage, indexSnapshot } from "./indexSnapshot";
@@ -55,6 +55,8 @@ export type AnalyzeVerdict =
       reasons: PartialReason[];
       shards: Map<string, Uint8Array>;
       coverage: IndexCoverage;
+      /** True only when the build is eligible for Tier A serving (`IndexOutcome.partial.tierA`) and nothing else made it partial. Absent for Python. */
+      tierA?: boolean;
     };
 
 const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
@@ -84,6 +86,7 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
   try {
     const out = indexSnapshot(request.files, {
       libFiles: request.libFiles,
+      inputComplete: request.inputComplete,
       ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
       ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
       ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
@@ -98,7 +101,9 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
       const derived = derivedRefs(out.shards, out.coverage.occurrences.multiDeclaration);
       return { status: "complete", cacheable: true, shards: out.shards, ...derived, coverage: out.coverage };
     }
-    return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage };
+    // Eligible only when the sole reason is the index itself (complete input, nothing skipped): the same condition the wire parser enforces.
+    const tierA = out.status === "partial" && out.tierA && reasons.length === 1;
+    return { status: "partial", cacheable: false, reasons, shards: out.shards, coverage: out.coverage, tierA };
   } catch {
     return { status: "unavailable", reason: "analyzer-error" };
   }
@@ -118,7 +123,10 @@ export async function cacheVerdict(
 ): Promise<CacheResult> {
   if (verdict.status === "partial") {
     if (key.analyzer.id !== TS_ANALYZER.id) return { ok: false, reason: "not-cacheable" }; // Python stays not cacheable when partial
-    return store.putSnapshot(key, verdict.shards, { completeness: "partial" });
+    return store.putSnapshot(key, verdict.shards, {
+      completeness: "partial",
+      ...(verdict.tierA === true ? { serving: SERVING_TAG } : {}),
+    });
   }
   if (verdict.status !== "complete" || !verdict.cacheable) return { ok: false, reason: "not-cacheable" };
   return store.putSnapshot(key, verdict.shards);

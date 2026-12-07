@@ -67,6 +67,19 @@ describe("cacheClientVerdict: a TypeScript or JavaScript partial verdict is publ
     expect(s.putSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it("a verdict tagged serving 1 is published with the tag; an untagged one without it", async () => {
+    const s = store();
+    await cacheClientVerdict(s, tsKey(), { ...partial(["index-partial"]), serving: 1 } as ClientVerdict);
+    expect(s.putSnapshot).toHaveBeenLastCalledWith(tsKey(), new Map([["src/a.ts", shard.bytes]]), {
+      completeness: "partial",
+      serving: 1,
+    });
+    await cacheClientVerdict(s, tsKey(), partial(["index-partial"]));
+    expect(s.putSnapshot).toHaveBeenLastCalledWith(tsKey(), new Map([["src/a.ts", shard.bytes]]), {
+      completeness: "partial",
+    });
+  });
+
   it("Python stays not cacheable when partial", async () => {
     const s = store();
     const pyKey = { ...key(), analyzer: { ...PY_ANALYZER } };
