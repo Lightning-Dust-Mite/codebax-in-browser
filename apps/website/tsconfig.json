@@ -1,0 +1,10 @@
+{
+  "extends": "@docusaurus/tsconfig",
+  "compilerOptions": {
+    "baseUrl": null,
+    "paths": { "@site/*": ["./*"] },
+    "strict": true
+  },
+  "include": ["docusaurus.config.ts", "sidebars.ts", "src"],
+  "exclude": [".docusaurus", ".output"]
+}
