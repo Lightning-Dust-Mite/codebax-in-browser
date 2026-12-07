@@ -12,7 +12,7 @@ developer-preview build (`CODEBAX_SERVE_PARTIAL_TIER_A=1`). Informational number
 
 | Item | Value |
 |---|---|
-| Code under test ("after") | branch `mvp1/CIB-154/fix/cancel_yield`, product source of commits `411369c`, `468be53` and `ebce0d3`; the measured build is the tree of `ebce0d3` (the later commit `0ec5b3b` adds only `yielding.test.ts`) |
+| Code under test ("after") | branch `mvp1/CIB-154/fix/cancel_yield`, product source of commits `411369c`, `468be53` and `ebce0d3`; the browser measurements are of the tree of `ebce0d3`; the review follow-up commits afterwards add the handler's one-job-at-a-time queue and a rejection guard (not on the one-job path measured) and tests |
 | Baseline ("before") | `e0f7238` (PR #288 head, the commit PR #296 measured) |
 | Build | `CODEBAX_SERVE_PARTIAL_TIER_A=1 pnpm --filter @codebax/extension build`, output copied before measuring |
 | Build checksum (driver `treeSha256`, sorted per-file sha256 list hashed, 10 files) | before `ed0e316c7c841a8c3b4f6956dd8d1801b5b08c667dc805f8baa6618460abd5fd` (identical to the value PR #296 recorded, so the baseline is the same build); after `358fde51b3dc20ac4092d7b0408287d6dd663ae6916cf061dd0e4ab7dfca11a9` |
@@ -47,7 +47,7 @@ No new Worker (ADR-0010 stays at one audited site). Tar extraction is not in the
 | 1 | Cancel ack at most 250 ms (ADR-0002 `cancelAckMs`), real Chrome, ky, offsets 100, 250, 500, 750, 1000, 1500 ms, 4 each | ack <= 250 ms | **after: 48 of 48 acked** (two runs of 24); min 1.8, median 15.3, P95 29.1, max 92.8 ms; 0 forced releases, 0 `ack-timeout`. **before: 1 of 48 acked** (0 of 24 and 1 of 24; the one acknowledgement took 1 ms, a cancel that reached the job before it started), 47 `ack-timeout` | **PASS** on this path |
 | 2 | Outputs byte-identical to the synchronous path; CBXS v1 unchanged | identical | unit parity over 12 fixture families plus a demoted partial build (status, every shard byte, hover shards, coverage deep-equal at yield-every-checkpoint); in Chrome the stored entry is `partial`, serving tag 1, 98 shards, 1,379,075 bytes and 3,362 served / 51,559 abstained of 54,921 occurrences, identical before and after in all four runs | **PASS** (unit, strong) and consistent in browser (sizes and counts, not a byte diff of the stored shards) |
 | 3 | Index time regression within noise | within noise | see below: ky median +71 ms (+4.3%) and mean +35 ms (+2.0%) pooled, noise (sd 137 to 207 ms) larger than the effect | **NOT_VERIFIED** (no regression shown, a few percent cannot be excluded) |
-| 4 | Offscreen budgets gz 1,600,000 B / raw 4,800,000 B (build gate) | within | before 1,335,644 B gz / 4,014,513 B raw; after 1,336,282 B gz / 4,016,381 B raw (+638 / +1,868 B); `built gate: ok`, offscreen lint ok | **PASS** |
+| 4 | Offscreen budgets gz 1,600,000 B / raw 4,800,000 B (build gate) | within | before 1,335,644 B gz / 4,014,513 B raw; after 1,336,282 B gz / 4,016,381 B raw at the measured tree, 1,336,400 B gz / 4,016,672 B raw at the final head (+756 / +2,159 B); `built gate: ok`, offscreen lint ok | **PASS** |
 | 5 | Wire protocol, permissions, analyzers' results unchanged | unchanged | no change to `protocol.ts`, the manifest or `tierA.ts`; full extension suite 5,492 passed | **PASS** |
 | 6 | Cold-lookup at most 100 ms | n/a | not measured, not claimed (PR #296: 146 ms median, FAIL) | out of scope |
 
@@ -89,7 +89,8 @@ the dry program for staging) is plausible and NOT excluded: **NOT_VERIFIED**, no
   can have a larger step. A cancel inside one checker call or inside `getTypeChecker` waits for it. A Worker would remove that class and needs its own decision (ADR-0010).
 * The harness measures a TypeScript job on the ky files only; the Python path is unchanged and not re-measured.
 * The browser leg proves identical counts and sizes, not a byte diff of the stored shards between builds (the unit parity tests compare every byte).
-* The real-Chrome measured test in `yielding.test.ts` ("within 250 ms") is wall-clock and informational on a loaded machine.
+* `yielding.test.ts` has one wall-clock test that runs in node, not in Chrome; it logs the cancel-ack time and asserts only that the ack comes before any result. The 250 ms gate is asserted nowhere in the unit tests: it is the real-Chrome measurement above.
+* The offscreen handler runs TypeScript jobs one at a time (a second `analyze` waits; a cancel for the waiting job is acknowledged at once and it never runs). The service-worker client already allows one job in flight (`MAX_IN_FLIGHT = 1`), so this only matters after a forced release; it does not change the measured path (one job, no queue), so the cancel numbers were not re-measured.
 * `raw.json` keeps the arrays for the fixture and ky index timings, not the stored shard bytes.
 
 ## Reproduction
