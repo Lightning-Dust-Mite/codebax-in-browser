@@ -1,0 +1,90 @@
+{
+  "_note": "A real observation: the Alt-click and usages-row assertions of the Tier A switch-ON child report of one local harness run (headed Chrome for Testing 143.0.7499.4, macOS 24.6.0 x64) at origin/mvp-1.0 8d91229f82fe023fe03cc8d7fade61422dc9dbab (CIB-31). Trimmed to these assertion ids; recorded unchanged.",
+  "assertions": [
+    {
+      "id": "alt-click-claimed-in-code-lines",
+      "result": "PASS",
+      "detail": {
+        "altEntry": {
+          "alt": true,
+          "ctrl": false,
+          "meta": false,
+          "trusted": true,
+          "prevented": true
+        }
+      }
+    },
+    {
+      "id": "usages-panel-closed-to-the-page-world",
+      "result": "PASS",
+      "detail": {
+        "panelMounted": true,
+        "pageView": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0
+        }
+      }
+    },
+    {
+      "id": "usages-panel-shows-rows-for-displayed-commit",
+      "result": "PASS",
+      "detail": {
+        "panelState": "usages",
+        "panelRows": 3
+      }
+    },
+    {
+      "id": "no-handle-published-on-the-page",
+      "result": "PASS",
+      "detail": {
+        "published": []
+      }
+    },
+    {
+      "id": "usages-worker-reply-observed",
+      "result": "PASS",
+      "detail": {
+        "detail": "rows for declaration (line 1, col of `add`)"
+      }
+    },
+    {
+      "id": "click-never-navigates-to-wrong-commit",
+      "result": "PASS",
+      "detail": {
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": []
+      }
+    },
+    {
+      "id": "row-click-never-navigates-to-wrong-commit",
+      "result": "PASS",
+      "detail": {
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": []
+      }
+    },
+    {
+      "id": "row-click-navigates-exactly-once-to-displayed-commit",
+      "result": "PASS",
+      "detail": {
+        "expected": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": [],
+        "row": {
+          "nodeId": 705,
+          "path": "src/util.ts",
+          "line": 7
+        }
+      }
+    }
+  ]
+}
