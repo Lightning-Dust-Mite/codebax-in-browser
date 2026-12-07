@@ -84,6 +84,7 @@ export function analyze(request: AnalyzeRequest): AnalyzeVerdict {
   try {
     const out = indexSnapshot(request.files, {
       libFiles: request.libFiles,
+      inputComplete: request.inputComplete,
       ...(request.inferredLib === undefined ? {} : { inferredLib: request.inferredLib }),
       ...(request.cancel === undefined ? {} : { cancel: request.cancel }),
       ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
