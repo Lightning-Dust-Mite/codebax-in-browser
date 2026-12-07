@@ -324,6 +324,37 @@ export const DEFERRED_STEPS = [
 ];
 
 /**
+ * CIB-99: a service worker that idle-stopped and restarted is attached again, paused (waitForDebuggerOnStart), and DevTools replays the
+ * worker's earlier console and audit entries while the Log/Console/Audits domains are enabled, BEFORE the worker runs a line. Nothing the
+ * restarted worker does can be among them, so an entry that arrives in that window of a RE-attached worker is a candidate replay.
+ * The window is a property of the session (who attached, and when), never of an entry's text.
+ */
+export function inReplayWindow({ isWorker, waiting, priorSameWorker }) {
+  return isWorker === true && waiting === true && priorSameWorker === true;
+}
+
+const signalKey = (v) => JSON.stringify([v.channel, v.targetType, v.detail]);
+
+/**
+ * Splits the phase's recorded signals into those that count and those that are a replay of an earlier phase's signal. A signal is a
+ * replay only when BOTH hold: it arrived inside a re-attached worker's replay window (`replayWindow`, set by the harness from the
+ * session), AND an identical signal (channel, target type, detail) was recorded in another phase, where it was judged. Identical text
+ * alone, outside the window, never excludes anything: a genuine violation of the phase that repeats an earlier signal still counts.
+ * Replayed signals are returned, not dropped, so the evidence lists them.
+ */
+export function splitReplayedSignals(violations, phaseName) {
+  const earlier = new Set(violations.filter((v) => v.phase !== phaseName).map(signalKey));
+  const counted = [];
+  const replayed = [];
+  for (const v of violations) {
+    if (v.phase !== phaseName) continue;
+    if (v.replayWindow === true && earlier.has(signalKey(v))) replayed.push(v);
+    else counted.push(v);
+  }
+  return { counted, replayed };
+}
+
+/**
  * Page-target CSP signals the phase may see without failing, each with a justification. EMPTY today: the fixture page has no
  * sub-resource and no inline script, so any page CSP signal is unexpected. An entry matches when its `contains` text occurs in the
  * signal's JSON.

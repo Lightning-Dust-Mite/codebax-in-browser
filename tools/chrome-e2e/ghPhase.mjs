@@ -37,6 +37,7 @@ import {
   MOD,
   OTHER_SHA,
   pickIsolatedContext,
+  splitReplayedSignals,
   tokenPointExpression,
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
@@ -1318,10 +1319,15 @@ export async function runGithubPhase(ctx) {
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
     // The 60 s waits of the index flows let the worker idle-stop; its restart makes DevTools replay the worker's console and audit entries from
-    // the controls of earlier phases. A signal identical to one already recorded (and judged) in another phase is that replay, not a new signal.
-    const signalKey = (v) => JSON.stringify([v.channel, v.targetType, v.detail]);
-    const judgedBefore = new Set(violations.filter((v) => v.phase !== GITHUB_PHASE).map(signalKey));
-    const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE && !judgedBefore.has(signalKey(v)));
+    // the controls of earlier phases, while the re-attached worker is still paused. Only a signal that arrived in that window AND is identical
+    // to one judged in another phase is set aside (and listed); identical text alone never hides a signal of this phase.
+    const { counted: phaseViolations, replayed: replayedSignals } = splitReplayedSignals(violations, GITHUB_PHASE);
+    evidence.informational.replayedCspSignals = replayedSignals.map((v) => ({
+      channel: v.channel,
+      targetType: v.targetType,
+      targetUrl: v.targetUrl,
+      detail: v.detail,
+    }));
     const phaseFailures = failures.filter((f) => f.phase === GITHUB_PHASE);
     evidence.informational.cspSignals = phaseViolations.map((v) => ({
       channel: v.channel,
