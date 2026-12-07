@@ -1,6 +1,6 @@
 ---
 title: Architecture decision records
-sidebar_position: 3
+sidebar_position: 21
 ---
 
 An architecture decision record (ADR) states one design decision, why it was made and what was not verified. ADR ids
