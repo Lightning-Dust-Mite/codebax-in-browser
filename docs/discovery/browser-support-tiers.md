@@ -35,7 +35,7 @@ Fix Versions were read from Jira on 2026-12-07. "Verified status" is NOT_VERIFIE
 Notes on the mapping.
 
 1. The epic text puts Firefox desktop, Safari macOS and mobile in "Tier 1 delivery targets", while release slots place only the Chromium family in MVP1.0. This document therefore separates **tier (priority and quality bar)** from **release slot**. A Tier 1 browser in a later slot is a planned target, not a current promise.
-2. Tier 1 requires, per the epic: real extension installation, shared semantic correctness and immutable commit, golden navigation journeys (CIB-101..103/109), UX and accessibility, permissions and privacy, local performance and resource lifecycle, and regression gates. Tier 2 requires smoke tests and honest limitations. Tier 3 is never a release promise.
+2. Tier 1 requires, per the epic: real extension installation, shared semantic correctness and immutable commit, golden navigation journeys (CIB-101..103/109), UX and accessibility, permissions and privacy, local performance and resource lifecycle, and regression gates. Tier 2 requires smoke tests and honest limitations. A smoke or install test never replaces full-feature parity or real-browser verification of the CIB-104 gates for any browser that is called supported: a browser with only a smoke result is labelled "smoke-only, not supported". Tier 3 is never a release promise.
 3. **Gap for the founder or coordinator**: Firefox desktop has a release slot only in epic prose. A child issue is needed, or the slot must be confirmed (see section 9, decision D1).
 4. Minimum supported browser versions are proposed only where a source below gives a number; otherwise NOT_VERIFIED and set by the first real run. No "latest N versions" policy is invented here.
 
@@ -142,7 +142,7 @@ The "relative ongoing effort" row is an engineering judgment from the table, not
 | R5 | Store policy changes could invalidate the permission/local-index model | policy text not re-read here | Re-read store policies at CIB-111; record the date |
 | R6 | Version drift: the support matrix goes stale (BCD, store policy, browser versions change) | n/a | Each matrix row carries a read date; revalidate at each release window |
 | R7 | Emulation or simulator results being mistaken for device evidence | Epic acceptance | Label simulator rows "Simulated"; never mark PASS on Tier 1 from emulation |
-| R8 | Chromium-family members behave differently (store routing, extension API subset, policies) although they share an engine | S10 (Edge documents a supported-API list) | One smoke lane per family member before claiming it; do not infer from Chrome |
+| R8 | Chromium-family members behave differently (store routing, extension API subset, policies) although they share an engine | S10 (Edge documents a supported-API list) | One smoke lane per family member is a minimum for any mention, not a basis for naming it supported: "supported" needs real installation plus the CIB-104 gates on that member; a smoke-only member is labelled "smoke-only, not supported"; do not infer from Chrome |
 | R9 | Firefox desktop has no child issue; the slot could be lost | Jira scan | Founder decision D1 |
 
 ## 8. Proposed capability-adapter contract outline for CIB-106 (no code)
@@ -166,7 +166,7 @@ CIB-106 should **reuse ADR-0008**, not redefine it. ADR-0008 (PROPOSED, CIB-66) 
 | D3 | Authorise Xcode installation (licence acceptance, multi-GB download, disk admission) to run CIB-61 experiments | Authorise only when Safari macOS (CIB-108) is about to start; no purchase needed | Safari remains documentation-only |
 | D4 | Apple Developer Program membership purchase and agreement | Do not buy before macOS and simulator experiments pass (CIB-61 recommendation) | No Safari distribution or real-device iOS test is possible |
 | D5 | Whether the epic's "Tier 1" wording (includes Safari/Firefox/mobile) or the release slot governs what may be called "supported" | Support is claimed only after the epic acceptance gates pass for that exact browser, version and OS | Over-promising |
-| D6 | Whether the MVP1.0 Chromium family must include a real run on each of Edge, Brave and Arc, or a Chrome run plus smoke on the others | Real install smoke on each member before naming it supported (R8) | Unverified family claims |
+| D6 | Whether the MVP1.0 Chromium family must include a real run on each of Edge, Brave and Arc, or a Chrome run plus smoke on the others | Real installation plus the CIB-104 gates on each member before naming it supported; a Chrome run plus smoke on the others means the others are "smoke-only, not supported", never "supported" (R8) | Unverified family claims |
 
 No ADR is created by this ticket. The decisions above are product or authorisation decisions, not architecture; the architecture already sits in ADR-0008. If CIB-106 changes ADR-0008 (for example the manifest profile), that change belongs in an ADR amendment. Next free ADR number on all remote branches read on 2026-12-07: 0018 (0017 is the golden-journey strategy on `origin/mvp1/CIB-102/test/golden_journey`).
 
