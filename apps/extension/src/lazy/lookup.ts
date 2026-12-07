@@ -19,7 +19,7 @@ export type LookupRequest = {
 export type DefinitionTarget = { readonly path: string; readonly line: number; readonly start: number };
 
 /** Answers that are not a definition: no navigation target, but the UI may say why. */
-export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol";
+export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol" | "incomplete";
 
 /**
  * An answer from a held shard names the {sha, path} that shard was validated for (transport.ts); `unindexed` has no shard and so no
@@ -100,6 +100,7 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
       if (mine === null) return UNAVAILABLE;
       const r = await mine.result;
       if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
+      if (r.status === "incomplete") return { ok: true, status: "incomplete", identity: r.identity };
       if (r.status !== "indexed")
         return r.status === "unindexed" ? { ok: true, status: r.status } : { ok: false, reason: r.status };
       const hit = shardLookup(r.shard, request.line, request.start);
