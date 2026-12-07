@@ -53,7 +53,8 @@ Read from `manifest.json` in the checked build.
 |---|---|
 | Runs on `https://github.com/*` | So it can notice your clicks on file pages. Chrome describes this as reading and changing your data on github.com. It does nothing on other pages. |
 | `offscreen` | Lets the extension run its code analysis in a hidden page that belongs to the extension, away from GitHub's page. |
-| Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. |
+| Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. This is the only entry in the manifest's `host_permissions`. |
+| Network allow-list (the `connect-src` rule of the extension's content security policy) | Lists `https://codeload.github.com` and `https://api.github.com`: the archive download and the read-only repository lookup. |
 | One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first Cmd or Alt action. |
 
 It does **not** ask for access to all websites, tabs, your browsing history, cookies, downloads or the clipboard. A page on
