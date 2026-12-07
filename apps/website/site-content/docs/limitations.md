@@ -9,7 +9,7 @@ it says so.
 
 ## Where the project stands
 
-- **One live test so far.** On 2026-12-07 an interim preview build (commit `405219330`) was tested on the live github.com site, in Chrome for Testing 143 on macOS, on one repository (`sindresorhus/ky`, version `3541888`). Go to Definition, indexing, Cancel, the Back note and the out-of-date note worked there. See the [Quick Start](./quick-start.md).
+- **One live test so far.** On 2026-12-07 an interim preview build (commit `405219330`) was tested on the live github.com site, in Chrome for Testing 143 on macOS, on one repository (`sindresorhus/ky`, version `3541888`). Go to Definition, indexing, Cancel and the Back note worked there; the out-of-date note was seen once, on one path (PARTIAL). See the [Quick Start](./quick-start.md).
 - **Results can be partial.** Indexing that repository finished as "Partial index" because its `tsconfig` extends a package that is not in the repository. Definitions found this way are labelled "Partial index". Member accesses such as `this.request` say "Not found in this version's partial index" instead of guessing. Find Usages says "Usages could not be determined" and shows no rows for a partial index.
 - **Mac only so far.** Windows, Linux, other browsers and phones were not checked (NOT_VERIFIED). Phone-sized and tablet-sized windows were checked only to see that the note fits in the window.
 - **Developer Preview.** For controlled testing only. Do not pass the build to other people. The licence audit needed
@@ -30,8 +30,9 @@ it says so.
 | NOT_RUN | A check exists or is planned, and it has not been run. |
 | NOT_AVAILABLE | Not built, or not in this download. |
 | FAIL | A check ran and it did not work. |
+| PARTIAL | Seen once, or on one path only. |
 
-In this table, "PASS (live)" means seen in the 2026-12-07 live test on a Mac. "PASS (fixture)" means seen in an automated test on a fake GitHub page, in one Chrome version on Linux. Neither means it works on every site, browser or computer.
+In this table, "PASS (live)" means seen in the 2026-12-07 live test on a Mac. "PASS (fixture)" means seen in an automated test on a fake GitHub page, in one Chrome version on Linux. The live rows were driven by a human-style script that sent real trusted mouse and keyboard events (Cmd-click, Alt-click), not by the automated test suite. Neither kind means it works on every site, browser or computer.
 
 ## The table
 
@@ -43,14 +44,14 @@ Sources: the live test report of 2026-12-07 (kept by the project team), and [CI 
 |---|---|---|
 | Go to Definition on the live site, partial index | PASS (live, one repository, one Mac) | `KyError` line 4 and 15 gave `source/errors/KyError.ts` line 8; `Ky` gave `source/core/Ky.ts` line 348; **Open** went to the same version. One repository, one Mac. |
 | Same-file jump and Back note | PASS (live, seen once) | `createRequest` scrolled in place to line 17; **Back** returned to line 35 |
-| Member accesses (`this.request`) | PASS (live) | Said "Not found in this version's partial index"; no guess |
+| Member accesses (`this.request`) | PASS (live, seen twice, one repository) | Said "Not found in this version's partial index"; no guess |
 | Comment words and strings | PASS (live, seen once) | One comment word and one string: nothing shown |
 | "Index this version", progress and Cancel | PASS (live) | Finished in about 4 seconds as "Partial index"; Cancel (pressed while downloading and while indexing, once each) said "Indexing was cancelled." The "Still cancelling" and "Cancel was not confirmed" messages were not seen. |
 | Out-of-date note after moving inside the page | PARTIAL (live, seen once) | Appeared once, after using GitHub's file list. **Refresh** reloaded the whole page and no lookup was shown afterwards. Other ways of moving were not tried. |
-| Network use | PASS (live) | Only `api.github.com` and `codeload.github.com`; no console errors |
+| Network use | PASS (live, one run, one repository) | Hosts contacted: only `api.github.com` and `codeload.github.com`; no console errors. Request headers were not inspected. |
 | Clicks right after indexing, without a reload | FAIL (live) | The old note stayed; it worked after a reload (ticket CIB-99) |
 | "Some files were skipped" wording | FAIL (live) | Misleading: an offline check found 98 files indexed, none skipped (CIB-87, PR #278) |
-| Find Usages says it cannot tell for a partial index | PASS (live) | "Usages could not be determined for this symbol."; no rows |
+| Find Usages says it cannot tell for a partial index | PASS (live, seen once) | "Usages could not be determined for this symbol."; no rows |
 | Find Usages lists usage rows | PASS (fixture) | Check `usages-panel-shows-rows-for-displayed-commit` (3 rows). Not seen on the live site. |
 | Jump from a usages row goes once to the exact commit | PASS (fixture) | Check `row-click-navigates-exactly-once-to-displayed-commit` in run 47647126048 |
 | A script's click never navigates | PASS (fixture) | Same run |

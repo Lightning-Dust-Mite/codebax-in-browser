@@ -81,7 +81,7 @@ The extension has to read this version of the code once and build a small privat
 
 1. Hold **Cmd** and click `KyError` on line 4. A note says **This version is not indexed yet.**
 2. Click **Index this version**.
-3. Click **Start indexing**. **Cancel** stops it at any time.
+3. Click **Start indexing**. Cancel was seen to stop it during the download and during indexing.
 4. Wait about 5 seconds. The note says **Partial index: some files were skipped.**
 5. **Reload the page.**
 
@@ -163,7 +163,7 @@ Open an issue at [Send feedback](./feedback.md) and include the build commit and
 - After indexing, reload the page before you click (see ticket CIB-99).
 - The message "some files were skipped" can be wrong (see step 4).
 - GitHub's own Symbols panel can open next to our note when you click.
-- On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click is not supported there.
+- On a Mac, use **Cmd**-click for Go to Definition and **Alt**-click for Find Usages. Ctrl-click was not tested; use Cmd.
 - Phones and tablets: we only checked that the note fits inside a small window.
 - TypeScript only. No Python.
 
