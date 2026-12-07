@@ -94,3 +94,21 @@ A shared-config improvement (optional `requires_tag` / `status` fields) was prop
 ## Open founder decisions
 1. The SemVer number mapping for a milestone, if any.
 2. Policy file: the founder installs ONE consolidated, explicit entry once, via the supported owner procedure (sha256 `e3fd5fcc717d8c70717cc62aa679df52fe400875cf17e9d7fd8461ee30f0f8ac`, 316 bytes). For `Lightning-Dust-Mite/codebax-in-browser`: `branches` = `mvp-1.0` (1.0), `mvp-1.1` (1.1), `mvp-2.0` (2.0), `mvp-2.1` (2.1), `mvp-3.0` (3.0); `future_head_prefixes` = []. Deliberately not listed: `mvp-1.2` (candidate; entry: MVP 1.1 released and mobile feasibility evidence accepted; adding it later is one line) and `mvp-4.0` (managed cloud, parked).
+
+## Checking that the merge gate really accepts the version branches (CIB-145)
+
+The gate refuses every non-default base unless the owner policy file `~/.config/coding-agent-environment/local/version-branches.json`
+lists it, so a missing or partial file silently stops all merges into `mvp-*` branches. From a clone of this repository:
+
+```
+python3 tools/merge-policy/check_version_policy.py
+```
+
+It loads the installed file with the gate's own loader (same ownership, mode and schema rules), then checks that exactly `mvp-1.0`,
+`mvp-1.1`, `mvp-2.0`, `mvp-2.1` and `mvp-3.0` are registered and that no default or deployment branch is. Exit 0 registered, 1 missing,
+invalid, unsafe or incomplete, 2 gate loader not found (NOT_VERIFIED). It only reads. The tests (`python3 -m unittest` in
+`tools/merge-policy`) cover an approved registration, a missing file, an absent repository, an unsafe file mode, `main` as a version branch
+and an incomplete list; the gate's own suite (`tests/test-owner-merge-gate.py` in coding-agent-environment) already covers the PR-level
+cases: eligible PR into an approved branch merges, an unlisted branch is refused, failed CI, a missing or stale review, and a future-version
+head into the default branch. The check is not yet run by hosted CI (that needs a protected workflow edit); run it after any change to
+the owner policy.
