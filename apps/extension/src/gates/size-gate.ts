@@ -47,10 +47,11 @@ export const LAZY_CHUNK_FILE = "lazy.js";
 export const CHUNK_BUDGET_GZ_BYTES = 50 * 1024;
 /**
  * Chunk-only budget for the single deferred lazy chunk (Option A, ADR-0009 "Decision (2026-12-06, CIB-77)", founder decision P4-1).
- * Method: measured composed chunk 15369 B gzip (hosted CI, inert stubs) x 1.15, rounded up to a multiple of 256 B = 17920 B. The
- * bootstrap (5 KiB) and the 50 KiB bootstrap + chunk bounds are unchanged. Raising it again needs an ADR-0009 note.
+ * Method: measured composed chunk 15369 B gzip (hosted CI, inert stubs) x 1.15, rounded up to a multiple of 256 B = 17920 B.
+ * Raised to 18432 B (72 x 256 B, 18 KiB) by founder decision 2026-12-07 for the live-journey fixes and the partial-index
+ * slice (ADR-0009 note). The bootstrap (5 KiB) and the 50 KiB bootstrap + chunk bounds are unchanged. Raising it again needs an ADR-0009 note.
  */
-export const LAZY_CHUNK_BUDGET_GZ_BYTES = 17920;
+export const LAZY_CHUNK_BUDGET_GZ_BYTES = 18432;
 /** Mobile initial-JS target (ADR-0002/0009): the bytes delivered on page load, i.e. the bootstrap. Gated here because the 5 KiB bootstrap gate already implies it. */
 export const MOBILE_INITIAL_TARGET_GZ_BYTES = 30 * 1024;
 
