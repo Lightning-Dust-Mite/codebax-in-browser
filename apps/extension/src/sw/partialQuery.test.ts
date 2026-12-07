@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { coverageOf } from "../../tests/support/refFixtures";
 import { TS_ANALYZER } from "../analyzer/analysisKey";
 import { type DefShard, encodeShard } from "../defShard";
+import { requestShard } from "../lazy/transport";
 import { decodeShardData, parseShardReply } from "../messages";
 import type { GithubApi, Head } from "../refResolver";
 import { encodeRefShard } from "../refShard";
@@ -277,5 +278,29 @@ describe("readRefs never reads a partial entry's references", () => {
     } finally {
       s.close();
     }
+  });
+});
+
+describe("the client boundary: an `incomplete` reply is never a hit and never `unindexed` (wire, ADR-0007 A6)", () => {
+  // The real worker handler behind the client's own transport: what a page would see end to end.
+  const viaWorker = (d: ShardQueryDeps) => ({
+    sendMessage: (m: unknown) => handleShardQuery(d, m, sender()),
+  });
+
+  it("the client maps the worker's `incomplete` reply to unavailable, not `indexed`, not `unindexed`", async () => {
+    await seed(keyOf(), "partial");
+    expect(await requestShard(viaWorker(deps()), PAGE, { sha: SHA_A, path: FILE })).toEqual({ status: "unavailable" });
+  });
+
+  it("a reply whose sha or path is not the displayed one is unavailable too", async () => {
+    const wire = { sendMessage: async () => ({ ok: true, status: "incomplete", sha: SHA_A, path: FILE }) };
+    expect(await requestShard(wire, PAGE, { sha: "b".repeat(40), path: FILE })).toEqual({ status: "unavailable" });
+    expect(await requestShard(wire, PAGE, { sha: SHA_A, path: "src/other.ts" })).toEqual({ status: "unavailable" });
+    expect(await requestShard(wire, PAGE, { sha: SHA_A, path: FILE })).toEqual({ status: "unavailable" });
+  });
+
+  it("the old strict-parser behaviour for a status it does not know is unavailable as well", async () => {
+    const wire = { sendMessage: async () => ({ ok: true, status: "partial", sha: SHA_A, path: FILE }) };
+    expect(await requestShard(wire, PAGE, { sha: SHA_A, path: FILE })).toEqual({ status: "unavailable" });
   });
 });
