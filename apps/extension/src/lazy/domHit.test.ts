@@ -311,3 +311,65 @@ describe("live github.com markup (CIB-27: hydrated rows carry no data-line-numbe
     expect(scrollToLine(nested, 2)).toBe(false);
   });
 });
+
+// CIB-85: on live github.com a TEXTAREA#read-only-cursor-text-area overlays the code and is what caretPositionFromPoint returns
+// (LIVE-REPORT.md: [TEXTAREA, 177]). Its value is the file text, so the caret offset names a (line, column) of the file.
+describe("hitTestCaret through the overlay textarea (live github.com)", () => {
+  function overlayDoc(): { d: Document; area: HTMLTextAreaElement; rows: string[] } {
+    const d = loadFixture("blob-live-hydrated.html");
+    const area = d.querySelector(SEL.cursorArea) as HTMLTextAreaElement;
+    // a blank row renders as a lone "\n" on live github.com; the textarea line is empty
+    const rows = [...d.querySelectorAll(SEL.row)].map((r) => (r.textContent === "\n" ? "" : (r.textContent ?? "")));
+    area.value = rows.join("\n");
+    return { d, area, rows };
+  }
+  const offsetOf = (rows: string[], line: number, col: number): number =>
+    rows.slice(0, line - 1).reduce((s, r) => s + r.length + 1, 0) + col;
+
+  it("resolves a token from a textarea caret offset", () => {
+    const { d, area, rows } = overlayDoc();
+    const col = rows[3]?.indexOf("supportsRequestStreams") ?? -1;
+    expect(col).toBeGreaterThan(-1);
+    for (const inside of [0, 5, 22]) {
+      expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, col + inside) })).toEqual({
+        kind: "token",
+        line: 4,
+        start: col,
+        end: col + "supportsRequestStreams".length,
+        text: "supportsRequestStreams",
+      });
+    }
+  });
+  it("agrees with the text-node path for the same character", () => {
+    const { d, area, rows } = overlayDoc();
+    const col = (rows[3] ?? "").indexOf("supportsRequestStreams") + 3;
+    const viaNode = hitTestCaret(d, {
+      node: textNodeWith(d.querySelector("#LC4") as Element, "supportsRequestStreams"),
+      offset: 3,
+    });
+    expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, col) })).toEqual(viaNode);
+  });
+  it("still refuses punctuation and an offset outside the file", () => {
+    const { d, area, rows } = overlayDoc();
+    const eq = (rows[3] ?? "").indexOf("=");
+    expect(eq).toBeGreaterThan(-1);
+    expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, eq) })).toEqual({ kind: "no-token" });
+    expect(hitTestCaret(d, { node: area, offset: 10_000 })).toEqual({ kind: "no-token" });
+  });
+  it("fails closed when the textarea text and the rendered row disagree", () => {
+    const { d, area, rows } = overlayDoc();
+    area.value = area.value.replace("supportsRequestStreams", "somethingElseEntirely");
+    const col = (rows[3] ?? "").indexOf("supportsRequestStreams") + 2;
+    expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, col) })).toEqual({
+      kind: "unsupported-dom",
+      reason: "text-mismatch",
+    });
+  });
+  it("ignores any other textarea", () => {
+    const { d, rows } = overlayDoc();
+    const other = d.createElement("textarea");
+    other.value = rows.join("\n");
+    d.body.appendChild(other);
+    expect(hitTestCaret(d, { node: other, offset: offsetOf(rows, 4, 14) })).toEqual({ kind: "no-token" });
+  });
+});
