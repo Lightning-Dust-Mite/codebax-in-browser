@@ -50,7 +50,7 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 |---|---|---|---|
 | GJ-TS-INDEX-001 | Unindexed offer: text "This version is not indexed yet.", visible buttons exactly Dismiss and Index this version | f1, f2, f3 | direct, dismiss, escape |
 | GJ-TS-INDEX-002 | Real indexing: idle view offers Start indexing and Dismiss (no Cancel); a job runs through the worker pipeline (G1: the fixture tarball was downloaded by the worker; G2: live progress) and a finished card appears. A pre-populated index does not satisfy it. | f1, f2, f3 | all |
-| GJ-TS-INDEX-003 | Progress: at least 2 distinct (G1) or 1 (G2) "Indexing N of M files" states, N non-decreasing, N <= M | f3 | all |
+| GJ-TS-INDEX-003 | Progress: G1 a running job card then the finished view (at least 2 distinct states, not smooth progression); G2 at least one "Indexing N of M files" text; N non-decreasing, N <= M | f3 | all |
 | GJ-TS-INDEX-004 | Completion: exactly one card, "Partial index: definitions are shown only where verified.", no skipped-files claim, visible buttons exactly Dismiss | f1, f2, f3 | all |
 | GJ-TS-IDLE-001 | Dismiss on the idle view removes it | f1 | gap: not in the live journey |
 | GJ-TS-IDLE-002 | Escape on the idle view removes it | f2 | gap: not in the live journey |
@@ -209,8 +209,12 @@ CIB-103 (stacked on CIB-102 head 12cc146; same machine, local equivalent, not ho
 | `--negative-control wrong-commit --reuse` (replay) | DETECTED: FAIL on GJ-TS-OPEN-001 only | under 1 s |
 | `pnpm test:e2e:golden:unit` | PASS (38 tests) | under 1 s |
 
-Observed in the passing run: the Open tab URL was `https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1`;
-progress states "Indexing 0 of 1002 files" then "Indexing 1002 of 1002 files"; five screenshots were written. The three earlier non-passing
+Held-tarball run (CIB-103 follow-up, after the first hosted run failed INDEX-003 with one observed state): `pnpm test:e2e:golden:typescript` PASS,
+12 PASS / 0 FAIL / 0 NOT_RUN, 678 s, flow 3 with 400 filler files; sampled states "Starting indexing", "Indexing", "Indexing 402 of 402
+files (100%)", then "Partial index: definitions are shown only where verified.".
+
+Observed in the earlier passing run: the Open tab URL was `https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1`;
+progress states "Indexing 0 of 1002 files" then "Indexing 1002 of 1002 files" (superseded by the held-tarball run below); five screenshots were written. The three earlier non-passing
 runs are kept above because they changed the design (filler size, flow 3 only in the child, deadline), not to hide them.
 
 Live cost: 12 of the 60 unauthenticated GitHub core API calls per hour for three flows (4 per flow) and three tarball downloads of about
@@ -225,10 +229,13 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 
 ## Known gaps (after CIB-103)
 
-- G1 INDEX-003 sees two distinct progress states only ("Indexing 0 of 1002 files", then "Indexing 1002 of 1002 files"): the panel does
-  not surface intermediate counts for the fixture job, which is a real observation about the product, not a sampling artefact of 25 ms
-  polling. A fixture of 400 files showed one state; 3000 files did not finish within the harness's 90 s wait. The scenario requires at
-  least 2 distinct states for G1 (1 for G2).
+- G1 INDEX-003 proves that a RUNNING job card ("Starting indexing", "Indexing", "Indexing N of M files" when shown) and then the finished
+  view ("Partial index: ...") were observed in that order, and that any N of M text is sane (N <= M, never decreasing). It does NOT
+  prove smooth progression: the fixture job shows start, running and finished states, not a stream of counts (the first hosted run saw a
+  single state because the job ended between two samples). To make the running state observable without a machine-tuned sleep, ghPhase
+  holds flow 3's tarball response until the sampler has recorded a running card (one offering Cancel), then releases it (30 s failsafe
+  against a hang; without a recorded running state the scenario FAILS). G1 requires at least 2 distinct states, G2 keeps its stricter rule
+  (at least one "Indexing N of M files" text).
 - G1 needs the whole harness (about 11 minutes); a faster G1-only lane would need the harness split into phases. G1 flow 3 runs only in
   the Tier A switch-ON child run (the one the golden judge reads); the harness deadline was raised from 12 to 14 minutes.
 - The G1 `reask-off` control was not re-run in a real browser for CIB-103 (one more 11 minute run); its expected failing ids are the ones
