@@ -19,6 +19,8 @@ Rules that follow:
 - Release artifacts, version metadata, changelog and the Docusaurus docs must all correspond to the exact released commit.
 
 ## Who decides what
+Convention (not enforced by the gate): the founder creates a version branch, and each next version is cut from the previous accepted version branch or its release tag.
+
 | Decision | Owner |
 |---|---|
 | Creating a version branch and adding it to the version-branch policy file | Founder (recorded outside the PR it unblocks) |
@@ -31,13 +33,17 @@ Rules that follow:
 `scripts/owner-merge-gate.py` (in `coding-agent-environment`) enforces this:
 - `main` is the protected cumulative release baseline.
 - A PR is accepted only against `main` or a non-default base listed in `~/.config/coding-agent-environment/local/version-branches.json`. That file lives outside any product repo; adding an entry is a founder decision.
-- A PR whose head is a listed version branch (or starts with a listed `future_head_prefix`) and whose base is `main` is refused with `FUTURE_VERSION_INTO_MAIN`.
-- Branch names containing environment words (stage, beta, alpha, release, deploy, prod, qa, live, hotfix and similar) cannot be listed.
+- A PR whose head is a listed version branch (or starts with a listed `future_head_prefixes` entry, a literal startswith match) and whose base is `main` is refused with `FUTURE_VERSION_INTO_MAIN`.
+- Names that cannot be listed (environment words) are defined in `OWNER-MERGE-WORKFLOW.md`, not here.
+- Known limit: `FUTURE_VERSION_INTO_MAIN` checks head branch names, not commit ancestry. The exact-head independent review must check that no future-version commits are included.
+- The merge-back of a version branch into `main` runs OUTSIDE this gate (the gate refuses it with `FUTURE_VERSION_INTO_MAIN` by design). It needs its own founder GO, is a merge commit (no squash), and is never self-approved by an agent.
 
 ## Branching and naming
-Working branches keep the format `<phase>/<ticket>/<type>/<summary>`, but their base is the version branch, and PRs target it. For MVP 1.0, PRs target `mvp-1.0`.
+Working branches keep the format `<phase>/<ticket>/<type>/<summary>`, but their base is the version branch, and PRs target it. The phase prefix must differ from the version-branch name: git cannot hold both `mvp-1.0` and `mvp-1.0/...`. So for MVP 1.0, PRs target `mvp-1.0` and working branches are `mvp1/<ticket>/<type>/<summary>`.
 
-Branching the next version: `mvp-1.1`, `mvp-1.2` and `mvp-2.0` are created from the previous accepted version branch or its release tag, never from a `main` that holds unreleased work. The founder adds each to the policy file before PRs target it.
+One policy scheme: the founder lists each version branch under `branches` in the policy file BEFORE PRs target it. `future_head_prefixes` is a literal startswith match, only useful for working-branch names that differ from the version-branch name; a prefix such as `mvp-1.1/` cannot coexist with a branch named `mvp-1.1`.
+
+Next versions (`mvp-1.1`, `mvp-1.2`, `mvp-2.0`) are cut from the previous accepted version branch or its release tag, never from a `main` that holds unreleased work (convention).
 
 ## Historical deviation and reconciliation record
 Before 2026-12-07 about 200 PRs (the MVP 0.0 evidence and the MVP 1.0 development, including the developer-preview work) were merged directly into `main`. No tags or GitHub Releases exist, the package version is `0.0.0`, and the Jira Fix Versions MVP 0.0 (10359), MVP 1.0 (10360), MVP 1.1 (10361), MVP 2.0 (10362) and the MVP 1.2 candidate (10365) are all unreleased.
@@ -66,4 +72,4 @@ All items refer to the exact commit sha being released:
 These are not decided here:
 1. Release tag naming and the mapping from "MVP 1.0" to a tag (names mentioned: `mvp-1.0`, `mvp-1.1`, `v0.0.1`).
 2. Whether MVP 0.0 gets a tag, and at which commit.
-3. Installation of the policy entry that lists `mvp-1.0` (and the future prefixes `mvp-1.1/`, `mvp-1.2/`, `mvp-2.0/`) in `version-branches.json`.
+3. Installation of the staged policy entry in `version-branches.json`: `branches` = [`mvp-1.0`], `future_head_prefixes` = [].
