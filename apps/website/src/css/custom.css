@@ -20,6 +20,7 @@
 }
 
 /* Phone-sized screenshots are tall; keep them narrow on the page. */
-.markdown img[src*="-mobile-"] {
+.markdown img[src*="-mobile-"],
+.markdown img[src*="-mobile."] {
   max-width: 320px;
 }
