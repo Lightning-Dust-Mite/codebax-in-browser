@@ -136,6 +136,31 @@ const harness = {
     }
   },
   /**
+   * Index time of the same fixture through the production path, `runs` times with a distinct commit each (no cache hit), with the Tier A
+   * pass (`complete: true`: the input is complete, so the eligibility pass runs) and without it (`complete: false`: the build is an
+   * input-incomplete partial, so the pass never runs). Wall time of the whole analysis in this worker (offscreen round trip included).
+   */
+  async timeIndex(input: Input & { runs: number }) {
+    const language = languageOfPath("src/main.ts");
+    if (language === null) throw new Error("no language");
+    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const one = async (complete: boolean, n: number): Promise<number> => {
+      const sha = `${(n + (complete ? 0x1000 : 0x2000)).toString(16).padStart(8, "0")}${input.identity.sha.slice(8)}`;
+      const identity = makeSnapshotIdentity({ ...input.identity, sha });
+      if (identity === null) throw new Error("identity rejected");
+      const t0 = performance.now();
+      await analyze({ identity, language, files, coverage: { complete } });
+      return performance.now() - t0;
+    };
+    const withPass: number[] = [];
+    const withoutPass: number[] = [];
+    for (let n = 0; n < input.runs; n++) {
+      withoutPass.push(await one(false, n));
+      withPass.push(await one(true, n));
+    }
+    return { withPass, withoutPass };
+  },
+  /**
    * The extends-a-package variant (CIB-91): the same production path as `analyze`, then what the store holds. Reads the store the way a
    * default reader does (partial entries invisible) and the way an opted-in reader does, so the harness can judge the physical guard.
    */
@@ -163,6 +188,7 @@ const harness = {
         .map((m) => ({
           state: m["state"],
           keys: Object.keys(m).sort(),
+          serving: m["serving"],
           carriesReasonText: JSON.stringify(m).includes("missing-base"),
         }));
       const def = await store.getShard(key, "src/main.ts");

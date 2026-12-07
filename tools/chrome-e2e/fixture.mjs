@@ -98,4 +98,12 @@ export const PARTIAL_FILES = {
   "include": ["src"]
 }
 `,
+  // CIB-97 (ADR-0016 Tier A): the same file with an explicit `./util.js` specifier, the one import form the eligibility pass can prove under
+  // every module resolution. Only the text AFTER the names changes, so every (file, line, token) position above still holds. Line 1 `add` and
+  // `Counter` are then Tier A (served from this partial index when the build switch is on); line 4 `inc` is a member access (never served).
+  "src/main.ts": FILES["src/main.ts"].replace('"./util"', '"./util.js"'),
 };
+/** What a Tier A build serves from the partial fixture: the definition of `add` used at src/main.ts line 4, in ANOTHER file. */
+export const TIER_A_CLICK = { file: "src/main.ts", line: 4, token: "add", targetFile: "src/util.ts", targetLine: 1 };
+/** A token the partial index never serves (a member access): the click must say the partial-index text. */
+export const TIER_A_MEMBER = { file: "src/main.ts", line: 4, token: "inc" };
