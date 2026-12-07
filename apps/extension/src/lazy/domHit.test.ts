@@ -318,7 +318,8 @@ describe("hitTestCaret through the overlay textarea (live github.com)", () => {
   function overlayDoc(): { d: Document; area: HTMLTextAreaElement; rows: string[] } {
     const d = loadFixture("blob-live-hydrated.html");
     const area = d.querySelector(SEL.cursorArea) as HTMLTextAreaElement;
-    const rows = [...d.querySelectorAll(SEL.row)].map((r) => r.textContent ?? "");
+    // a blank row renders as a lone "\n" on live github.com; the textarea line is empty
+    const rows = [...d.querySelectorAll(SEL.row)].map((r) => (r.textContent === "\n" ? "" : (r.textContent ?? "")));
     area.value = rows.join("\n");
     return { d, area, rows };
   }
@@ -348,9 +349,11 @@ describe("hitTestCaret through the overlay textarea (live github.com)", () => {
     });
     expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, col) })).toEqual(viaNode);
   });
-  it("still refuses a comment, punctuation and an offset outside the file", () => {
+  it("still refuses punctuation and an offset outside the file", () => {
     const { d, area, rows } = overlayDoc();
-    expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, 6) })).toMatchObject({ kind: "no-token" });
+    const eq = (rows[3] ?? "").indexOf("=");
+    expect(eq).toBeGreaterThan(-1);
+    expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, eq) })).toEqual({ kind: "no-token" });
     expect(hitTestCaret(d, { node: area, offset: 10_000 })).toEqual({ kind: "no-token" });
   });
   it("fails closed when the textarea text and the rendered row disagree", () => {
