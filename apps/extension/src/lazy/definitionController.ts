@@ -19,6 +19,7 @@ import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import type { CommitDeps, MintDeps, MintInput, RouteView, SameFile, VerifiedNav } from "./navigate";
 import { MAX_PATH } from "./navTarget";
 import type { PageHint } from "./pageHint";
+import { clearError } from "./surface";
 
 /** A chunk outcome whose answer carries the {sha, path} the service-worker reply named (validated here, not trusted). */
 export type IdentifiedOutcome = ChunkOutcome extends infer O
@@ -292,6 +293,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       // a failing preventDefault must not stop the (already trusted) gesture from being handled
     }
     if (pending) return "busy";
+    clearError();
     try {
       if (deps.readHint() === null) {
         stale(); // soft navigation left no hint: nothing is sent, the user can refresh

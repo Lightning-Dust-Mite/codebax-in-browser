@@ -837,4 +837,23 @@ describe("advanced controller: one message surface at a time (CIB-88)", () => {
     expect(kinds(t.sent)).toContain("indexCancel");
     expect(t.scheduler.armed()).toHaveLength(0);
   });
+
+  it("a stale chip does not lock results out: the user's next Alt-click clears it and opens the panel (hosted row-click flow)", async () => {
+    const t = setup();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    expect(document.body.children).toHaveLength(1);
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(document.body.children).toHaveLength(1); // the panel replaced the chip
+  });
+
+  it("a stale chip stays for a click this controller does not claim", async () => {
+    const t = setup();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    t.gesture({ altKey: false });
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(1);
+  });
 });
