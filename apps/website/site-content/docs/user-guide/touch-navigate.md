@@ -4,8 +4,8 @@ sidebar_position: 6
 description: A Navigate button for touch screens that opens the same lookup as Alt-click in a bottom sheet.
 ---
 
-:::note Developer preview status (live test, 2026-12-07)
-Seen working on the live github.com site once, in a Mac Chrome test of an interim preview build, on one repository (`sindresorhus/ky`). Accuracy has not been measured, and Windows, Linux and phones were not checked. See [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
+:::note Status
+Not verified. On the live site (2026-12-07) only the window size was checked. See [Known limitations](../limitations.md).
 :::
 
 **Status: available, NOT_VERIFIED.** It has unit tests only. On 2026-12-07 phone-sized and tablet-sized windows were checked on the live site only to see that the note fits inside the window. Nothing was tried by touch or on a device.

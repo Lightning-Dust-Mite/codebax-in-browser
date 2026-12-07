@@ -4,10 +4,6 @@ sidebar_position: 3
 description: Alt-click a name on a GitHub file page to list where it is used.
 ---
 
-:::note Developer preview status (live test, 2026-12-07)
-Seen working on the live github.com site once, in a Mac Chrome test of an interim preview build, on one repository (`sindresorhus/ky`). Accuracy has not been measured, and Windows, Linux and phones were not checked. See [Quick Start](../quick-start.md) and [Known limitations](../limitations.md).
-:::
-
 :::note Status
 **Live site (2026-12-07):** on a partial index, Alt-click showed **Usages could not be determined for this symbol.** and no rows. This is expected for partial indexes.
 

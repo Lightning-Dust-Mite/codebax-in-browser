@@ -29,7 +29,7 @@ The progress line moves through steps such as (for example) **Downloading 142.0 
 
 | Message | Meaning |
 |---|---|
-| Partial index: some files were skipped | The result is labelled partial. In the live test no file was skipped; the partial label came from the project's `tsconfig` extending a package that is not in the repository, so the words are misleading (improvements are tracked in ticket CIB-99). |
+| Partial index: some files were skipped | The result is labelled partial. An offline check of the same repository (ticket CIB-87) found none skipped; in the live test the partial label came from the project's `tsconfig` extending a package that is not in the repository, so the words are misleading (improvements are tracked in ticket CIB-99). |
 | Indexing was cancelled. | You cancelled. |
 | Indexing failed. | See [Troubleshooting](../troubleshooting.md). |
 | Indexing was interrupted. It can be started again. | The browser stopped the work. Start again. |

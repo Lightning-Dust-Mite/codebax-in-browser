@@ -14,7 +14,7 @@ Seen working on the live github.com site once, in a Mac Chrome test of an interi
 
 **What it does.** After a Go to Definition jump inside the same file, the page scrolls to the definition and shows a small note near the bottom of the page: **Back to line N** with a **Back** button. N is the line you jumped from.
 
-**How to use it.** Click **Back**. The page scrolls to line N. Each click goes back one jump. How many jumps are remembered was not checked on the live site.
+**How to use it.** Click **Back**. The page scrolls to line N. One **Back** click was seen to return to the line you jumped from. Repeated jumps and how many are remembered were not checked on the live site.
 
 **Limits.**
 

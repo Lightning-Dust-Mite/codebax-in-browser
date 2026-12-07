@@ -19,7 +19,7 @@ never another commit.
 ## How to use it
 
 1. Open a TypeScript file page on github.com, for example `https://github.com/<owner>/<repo>/blob/<branch>/src/app.ts`.
-2. Hold **Cmd** (Mac). Ctrl-click is not supported on a Mac. Windows and Linux keys were not checked (NOT_VERIFIED).
+2. Hold **Cmd** (Mac). Ctrl-click was not tested; use Cmd. Windows and Linux keys were not checked (NOT_VERIFIED).
 3. Click a name inside the code lines.
 
 The first time you do this for a repository version, the version has to be indexed first. See

@@ -9,7 +9,7 @@ description: Where Codebax in Browser deliberately does nothing.
 ## What it does
 
 The extension only reacts on GitHub **file pages** (addresses that look like `github.com/<owner>/<repo>/blob/...`). Everywhere
-else on github.com, and on every other website, it does nothing, makes no requests and loads no analysis code.
+else on github.com, and on every other website, it is designed to do nothing, make no requests and load no analysis code. This was checked on a test fixture only, not on the live site.
 
 Even on a file page, the heavier part of the extension is not loaded until you first hold Cmd or Alt
 or move the pointer over the code lines. Before that, no request is made.
