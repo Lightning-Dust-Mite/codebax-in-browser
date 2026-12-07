@@ -5,8 +5,7 @@ description: What Codebax in Browser stores, which network requests it makes, wh
 ---
 
 This page is a plain-English summary of what the Developer Preview does with your data. It is read from the extension's
-manifest and source code, and from the project's design documents. It is **not** an audit and **not** legal advice. Runtime
-behaviour on the live site has not been verified; see [Known limitations](./limitations.md).
+manifest and source code, and from the project's design documents. It is **not** an audit and **not** legal advice. Network behaviour was observed once on the live site (see below); the rest is not verified. See [Known limitations](./limitations.md).
 
 ## The short version
 
@@ -44,7 +43,7 @@ While an indexing job that you started is running, the page asks the extension a
 GitHub can see these requests like any other visit, including your network address. The extension's own pages are blocked by
 the browser from contacting any other host. There is no idle polling and nothing is sent when you are not using it.
 
-In a first live run (logged-out pages, Chrome for Testing, 2026-12-06) the extension made only four `api.github.com` lookups after a click and nothing else. No download from `codeload.github.com` happened, because indexing could not start. What is **not** verified: a full indexing round trip to GitHub under this policy. The automated checks used fake GitHub answers and
+In a live run on 2026-12-07 (logged-out pages, Chrome for Testing 143 on macOS, `sindresorhus/ky`), the extension's background code contacted only `api.github.com` and `codeload.github.com`. There were three archive downloads: two cancelled, one completed. No console errors were recorded. What is **not** verified: other repositories, other browsers and operating systems, and a longer period of use. The automated checks used fake GitHub answers and
 saw no request to any other host.
 
 ## Permissions it asks for, and why
@@ -56,7 +55,7 @@ Read from `manifest.json` in the checked build.
 | Runs on `https://github.com/*` | So it can notice your clicks on file pages. Chrome describes this as reading and changing your data on github.com. It does nothing on other pages. |
 | `offscreen` | Lets the extension run its code analysis in a hidden page that belongs to the extension, away from GitHub's page. |
 | Host access to `https://codeload.github.com/*` | To download the repository archive for indexing. |
-| One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first Ctrl/Cmd/Alt action. |
+| One file, `lazy.js`, that github.com pages may load (Chrome calls this "web accessible") | The part that does the work. It is loaded from inside the extension package, once, after your first Cmd or Alt action. |
 
 It does **not** ask for access to all websites, tabs, your browsing history, cookies, downloads or the clipboard. A page on
 github.com can in principle tell that the extension is installed, because the extension emits one page-visible event; this
