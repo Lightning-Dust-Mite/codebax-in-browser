@@ -89,9 +89,9 @@ function overlayCaret(region: Element, area: Element, offset: number): Caret | T
   const lines = value.split("\n");
   // The textarea must hold the whole file the rows come from. A windowed value has fewer lines than the highest rendered row; and when
   // every row 1..N is rendered it has exactly N (one trailing newline allowed). Otherwise its line K need not be the row's line K.
-  const total = lines.length - (lines[lines.length - 1] === "" ? 1 : 0);
   const top = Math.max(...rows.map((r) => lineNumberOf(r) ?? 0));
-  if (total < top || (rows.length === top && total !== top)) return unsupported("text-mismatch");
+  const spare = lines.length - (lines[lines.length - 1] === "" ? 1 : 0) - top;
+  if (spare < 0 || (spare !== 0 && rows.length === top)) return unsupported("text-mismatch");
   const shown = row.textContent ?? "";
   // A blank row renders as a lone "\n" on live github.com (observed 2026-12-07), while the textarea line is empty.
   if ((shown === "\n" ? "" : shown) !== (lines[lineNo - 1] ?? "")) return unsupported("text-mismatch");
