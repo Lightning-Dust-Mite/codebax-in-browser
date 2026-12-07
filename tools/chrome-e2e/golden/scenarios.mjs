@@ -22,21 +22,25 @@ export const OFFER_SENTENCE = "This version is not indexed yet.";
 export const EXPECT = Object.freeze({
   g1: Object.freeze({
     label: "Partial index: definition at src/util.ts, line 1.",
-    openUrl: null,
+    // the fixture repository (fixture-owner/fixture-repo) at the partial-index commit, the definition of `add` in src/util.ts line 1
+    openUrl:
+      "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1",
+    minProgressStates: 2,
   }),
   g2: Object.freeze({
     label: "Partial index: definition at source/errors/KyError.ts, line 8.",
     openUrl:
       "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/KyError.ts#L8",
+    minProgressStates: 1,
   }),
 });
 
 // layers: for each layer the flow keys the scenario is judged on, or { gap } (a declared, non-mandatory NOT_RUN with the reason).
 // G1 flows: f1 = idle Dismiss by button, finished view left as is; f2 = idle Escape, finished Dismiss by button (ghPhase index-flow-1/2).
 // G2 flows: direct, dismiss, escape (what the founder ran on live github.com for CIB-99).
-const G1_BOTH = ["f1", "f2"];
+// f3 (CIB-103) is the third index flow: Escape on the finished view, progress sampling, key-state screenshots. "open" is the Tier A Open press.
+const G1_ALL = ["f1", "f2", "f3"];
 const G2_ALL = ["direct", "dismiss", "escape"];
-const NO_PROGRESS_G1 = "the fixture job ends faster than the harness samples; progress text is only observed live (G2)";
 
 export const SCENARIOS = Object.freeze([
   {
@@ -44,7 +48,7 @@ export const SCENARIOS = Object.freeze([
     language: "typescript",
     title: "Clean unindexed state offers indexing",
     expect: `a card saying "${OFFER_SENTENCE}" whose visible buttons are exactly [Dismiss, Index this version]`,
-    layers: { g1: { flows: G1_BOTH }, g2: { flows: G2_ALL } },
+    layers: { g1: { flows: G1_ALL }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-TS-INDEX-002",
@@ -52,21 +56,22 @@ export const SCENARIOS = Object.freeze([
     title: "Real indexing job runs through the real pipeline to the end",
     expect:
       "the idle indexing view offers Start indexing and Dismiss (no Cancel); after Start a job runs through the worker pipeline and a finished card appears",
-    layers: { g1: { flows: G1_BOTH }, g2: { flows: G2_ALL } },
+    layers: { g1: { flows: G1_ALL }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-TS-INDEX-003",
     language: "typescript",
     title: "Progress is shown while indexing",
-    expect: 'at least one "Indexing N of M files" text with N non-decreasing and N <= M',
-    layers: { g1: { gap: NO_PROGRESS_G1 }, g2: { flows: G2_ALL } },
+    expect:
+      'at least EXPECT[layer].minProgressStates distinct "Indexing N of M files" states (g1 2, g2 1) with N non-decreasing and N <= M',
+    layers: { g1: { flows: ["f3"] }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-TS-INDEX-004",
     language: "typescript",
     title: "Completion says Partial plainly and offers Dismiss only",
     expect: `exactly one card whose text includes "${PARTIAL_SENTENCE}", no claim of skipped files, visible buttons exactly [Dismiss]`,
-    layers: { g1: { flows: G1_BOTH }, g2: { flows: G2_ALL } },
+    layers: { g1: { flows: G1_ALL }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-TS-IDLE-001",
@@ -101,22 +106,22 @@ export const SCENARIOS = Object.freeze([
     id: "GJ-TS-NEXT-003",
     language: "typescript",
     title: "Escape: the finished view is removed, then the next lookup answers without a reload",
-    expect: "no card after Escape; then the same as GJ-TS-NEXT-001",
-    layers: { g1: { gap: "the harness does not press Escape on a finished view" }, g2: { flows: ["escape"] } },
+    expect: "no card after Escape on the finished view; then the same as GJ-TS-NEXT-001",
+    layers: { g1: { flows: ["f3"] }, g2: { flows: ["escape"] } },
   },
   {
     id: "GJ-TS-RESULT-001",
     language: "typescript",
     title: "Definition result is the experimental partial label with Open and Dismiss",
     expect: `one card with the text of EXPECT[layer].label, visible buttons exactly [Dismiss, Open]; g1 "${EXPECT.g1.label}", g2 "${EXPECT.g2.label}"`,
-    layers: { g1: { flows: G1_BOTH }, g2: { flows: G2_ALL } },
+    layers: { g1: { flows: G1_ALL }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-TS-OPEN-001",
     language: "typescript",
     title: "Open lands on the exact same-commit definition URL",
-    expect: `the tab URL equals ${EXPECT.g2.openUrl} exactly (ky 3541888, line 8)`,
-    layers: { g1: { gap: "the harness does not press Open" }, g2: { flows: G2_ALL } },
+    expect: `the tab URL equals EXPECT[layer].openUrl exactly; g1 ${EXPECT.g1.openUrl}; g2 ${EXPECT.g2.openUrl} (ky 3541888, line 8)`,
+    layers: { g1: { flows: ["open"] }, g2: { flows: G2_ALL } },
   },
   {
     id: "GJ-PY-JOURNEY-001",

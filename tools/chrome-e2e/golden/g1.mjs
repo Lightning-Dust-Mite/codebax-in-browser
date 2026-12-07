@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME_E2E = path.resolve(HERE, "..");
-export const FLOW_KEYS = ["f1", "f2"]; // ghPhase indexFlow(1, ...) and indexFlow(2, ...)
+export const FLOW_KEYS = ["f1", "f2", "f3"]; // ghPhase indexFlow(1..3, ...)
+export const G1_FLOW_KEYS = [...FLOW_KEYS, "open"]; // "open": the Tier A Open press (informational.openTrace)
 
 const readJson = (file) => {
   try {
@@ -43,21 +44,26 @@ export function flowsFromReport(report) {
     const n = i + 1;
     const at = (step) => seg.find((e) => e.step === step);
     const next = assertions.get(`index-flow-${n}-next-click-works-after-indexing`);
-    const dismissed = assertions.get(`index-flow-${n}-finished-view-is-dismissed-by-button`);
+    const finishedDismissal =
+      assertions.get(`index-flow-${n}-finished-view-is-dismissed-by-button`) ??
+      assertions.get(`index-flow-${n}-finished-view-is-dismissed-by-escape`);
     flows[key] = {
       offer: cardsOf(at("after-first-gesture")),
       idle: cardsOf(at("idle-view")),
       afterIdleDismiss: cardsOf(at("after-idle-dismiss")),
       jobEnded: cardsOf(at("job-ended")),
-      // the harness does not trace the state after Dismiss on the finished view: its own judge's verdict stands in (PASS means no card).
+      // the trace after Dismiss/Escape on the finished view when the harness recorded it (CIB-103); older reports: the harness judge's
+      // verdict stands in (PASS means no card).
       afterFinishedDismiss:
-        dismissed === undefined
-          ? null
-          : dismissed.result === "PASS"
-            ? []
-            : [{ text: "(a card is still shown, per the harness judge)", shown: [] }],
+        at("after-finished-dismiss") !== undefined
+          ? cardsOf(at("after-finished-dismiss"))
+          : finishedDismissal === undefined
+            ? null
+            : finishedDismissal.result === "PASS"
+              ? []
+              : [{ text: "(a card is still shown, per the harness judge)", shown: [] }],
       next: cardsOf(at("next-click")),
-      progress: null,
+      progress: at("progress-samples")?.states ?? null,
       marker: next?.detail?.marker ?? null,
       markerExpected: n,
       documentRequests: next?.detail?.documentRequestsAfterClick ?? null,
@@ -71,6 +77,9 @@ export function flowsFromReport(report) {
       },
     };
   });
+  // the Tier A Open press (CIB-103): the tab URL after Open, fragment included
+  const open = report?.github?.informational?.openTrace;
+  if (open !== undefined && open !== null) flows.open = { openUrl: open.url ?? null };
   return flows;
 }
 

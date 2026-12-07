@@ -4,7 +4,8 @@
 //        [--ext-dir DIR] [--chrome BIN] [--port N] [--retries N] [--reuse DIR] [--negative-control NAME]
 //
 // Exit codes: 0 PASS, 1 FAIL, 2 BLOCKED (infrastructure), 3 NOT_RUN (a mandatory scenario did not run, or nothing was judged).
-// With --negative-control the exit code is 0 only when the deliberately broken variant made the suite FAIL (detected), 1 when it did not.
+// With --negative-control the exit code is 0 only when the deliberately broken variant made the SPECIFIC scenarios of controls.mjs FAIL
+// (detected), 1 when it did not (an unrelated failure does not count).
 // --reuse DIR judges the output directory of an earlier harness run instead of starting a browser (reported as evidenceSource "replayed").
 
 import { execFileSync } from "node:child_process";
@@ -12,7 +13,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { flowsFromReport, readHarnessOutput, runHarness, screenshotsOf } from "./g1.mjs";
+import { controlOutcome } from "./controls.mjs";
+import { flowsFromReport, G1_FLOW_KEYS, readHarnessOutput, runHarness, screenshotsOf } from "./g1.mjs";
 import { runG2 } from "./g2.mjs";
 import { buildIdentity, counts, evaluate, osInfo, overall, summary } from "./report.mjs";
 import { EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
@@ -61,11 +63,12 @@ export function parseArgs(argv) {
 }
 
 export const CONTROLS = Object.freeze({
-  "tamper-line": "the expected definition line is changed by one: the suite must FAIL (a wrong line is detected)",
+  "tamper-line":
+    "the expected definition line is changed by one: GJ-TS-RESULT-001 must FAIL (a wrong line is detected)",
   "wrong-commit":
-    "the expected Open URL names another commit: the suite must FAIL (a wrong-commit URL is detected; G2 only)",
+    "the expected Open URL names another commit: GJ-TS-OPEN-001 must FAIL (a wrong-commit URL is detected)",
   "reask-off":
-    "the build has the CIB-99 re-ask removed (the finished job no longer drops the held not-indexed answer): the suite must FAIL",
+    "the build has the CIB-99 re-ask removed (the finished job no longer drops the held not-indexed answer): GJ-TS-NEXT-001, GJ-TS-NEXT-002 and GJ-TS-RESULT-001 must FAIL",
 });
 
 /** Expectations for a control that mutates the EXPECTATION, not the build. */
@@ -79,7 +82,7 @@ export function tamperedExpect(name, layer) {
       openUrl:
         e.openUrl === null
           ? null
-          : e.openUrl.replace(/3541888878c4d303a8bc2ad61815f4e048f55a5d/, "3541888878c4d303a8bc2ad61815f4e048f55a5e"),
+          : e.openUrl.replace(/[0-9a-f]{40}/, (sha) => sha.slice(0, 39) + (sha[39] === "e" ? "f" : "e")),
     };
   return e;
 }
@@ -177,7 +180,7 @@ async function g1(args, outDir, control) {
           ? "no Chrome for Testing binary (set CHROME_BIN or --chrome)"
           : `no built extension at ${extSrc} (run the extension build first)`;
       return {
-        results: evaluate("g1", Object.fromEntries(["f1", "f2"].map((k) => [k, { blocked: why }])), {
+        results: evaluate("g1", Object.fromEntries(G1_FLOW_KEYS.map((k) => [k, { blocked: why }])), {
           ids: args.ids.length ? args.ids : undefined,
           language: args.lang ?? undefined,
         }),
@@ -206,10 +209,10 @@ async function g1(args, outDir, control) {
   const out = readHarnessOutput(dir);
   browser = out.parent?.chrome ?? null;
   const flowSource = out.child ?? null;
-  const expect = control === "tamper-line" ? tamperedExpect("tamper-line", "g1") : EXPECT.g1;
+  const expect = control === "tamper-line" || control === "wrong-commit" ? tamperedExpect(control, "g1") : EXPECT.g1;
   const flows = flowSource === null ? {} : flowsFromReport(flowSource);
   if (out.crashed)
-    for (const k of ["f1", "f2"]) flows[k] = { blocked: "the harness wrote no report (browser or harness crash)" };
+    for (const k of G1_FLOW_KEYS) flows[k] = { blocked: "the harness wrote no report (browser or harness crash)" };
   const results = evaluate("g1", flows, {
     ids: args.ids.length ? args.ids : undefined,
     language: args.lang ?? undefined,
@@ -357,21 +360,16 @@ export async function main(argv) {
   };
   let code = exitCode;
   if (args.control !== null) {
-    const failed = scenarios.filter((s) => s.status === "FAIL").map((s) => s.id);
-    const detected = status === "FAIL";
-    report.negativeControl = {
-      name: args.control,
-      description: CONTROLS[args.control],
-      detected,
-      failedScenarios: failed,
-    };
+    const outcome = controlOutcome(args.control, scenarios);
+    const { detected } = outcome;
+    report.negativeControl = { name: args.control, description: CONTROLS[args.control], ...outcome };
     code = detected ? 0 : 1;
   }
   fs.writeFileSync(path.join(outDir, "golden-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   console.log(summary(report));
   if (report.negativeControl)
     console.log(
-      `  NEGATIVE CONTROL ${args.control}: ${report.negativeControl.detected ? "DETECTED (suite FAILED as required)" : `NOT DETECTED (suite was ${status})`}`,
+      `  NEGATIVE CONTROL ${args.control}: ${report.negativeControl.detected ? `DETECTED (${report.negativeControl.expectedFailures.join(", ")} FAILED as required)` : `NOT DETECTED (suite was ${status}; expected FAIL on ${report.negativeControl.expectedFailures.join(", ")}; not failed: ${[...report.negativeControl.missing, ...report.negativeControl.notFailed].join(", ")})`}`,
     );
   console.log(`  report: ${path.join(outDir, "golden-report.json")}`);
   return code;

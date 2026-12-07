@@ -51,7 +51,7 @@ export function judgeIndexing(flow) {
   });
 }
 
-export function judgeProgress(flow) {
+export function judgeProgress(flow, expected = {}) {
   const reasons = [];
   const counts = [];
   for (const t of flow.progress ?? []) {
@@ -59,12 +59,21 @@ export function judgeProgress(flow) {
     if (m !== null) counts.push([Number(m[1]), Number(m[2])]);
   }
   if (counts.length === 0) reasons.push('no "Indexing N of M files" text was observed');
+  const distinct = new Set(counts.map(([n, m]) => `${n}/${m}`)).size;
+  const min = expected.minProgressStates ?? 1;
+  if (counts.length > 0 && distinct < min)
+    reasons.push(`${distinct} distinct progress state(s) observed, expected at least ${min}`);
   for (let i = 0; i < counts.length; i++) {
     if (counts[i][0] > counts[i][1]) reasons.push(`progress ${counts[i][0]} of ${counts[i][1]} exceeds its total`);
     if (i > 0 && counts[i][0] < counts[i - 1][0])
       reasons.push(`progress went backwards: ${counts[i - 1][0]} then ${counts[i][0]}`);
   }
-  return verdict(reasons, { samples: counts.length, first: counts[0] ?? null, last: counts.at(-1) ?? null });
+  return verdict(reasons, {
+    samples: counts.length,
+    distinct,
+    first: counts[0] ?? null,
+    last: counts.at(-1) ?? null,
+  });
 }
 
 export function judgeCompletion(flow) {
@@ -155,7 +164,7 @@ export function judgeOpen(flow, expected) {
 export const JUDGES = Object.freeze({
   "GJ-TS-INDEX-001": (f) => judgeOffer(f),
   "GJ-TS-INDEX-002": (f) => judgeIndexing(f),
-  "GJ-TS-INDEX-003": (f) => judgeProgress(f),
+  "GJ-TS-INDEX-003": (f, e) => judgeProgress(f, e),
   "GJ-TS-INDEX-004": (f) => judgeCompletion(f),
   "GJ-TS-IDLE-001": (f) => judgeIdleDismissed(f),
   "GJ-TS-IDLE-002": (f) => judgeIdleDismissed(f),
