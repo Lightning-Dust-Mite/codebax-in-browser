@@ -27,7 +27,7 @@ For which missing external `extends` bases can the settings that matter for bind
 
 ## 4. Acceptance criteria (all must hold for a mechanism to be accepted)
 
-- Definition and reference precision of SERVED hits at least 99%, measured as Gate B measures it (ADR-0005, held-out split, agent-adjudicated static corpus label, interval reported, never a bare "99%"). Partial outcomes are scored in their own bucket (ADR-0005 amendment of 2026-12-07) and are not pooled with complete outcomes.
+- Definition precision and reference precision of SERVED hits at least 99% each, and reference recall at least 95% (the thresholds of ADR-0005), measured as Gate B measures it (ADR-0005, held-out split, agent-adjudicated static corpus label, interval reported, never a bare "99%"). Partial outcomes are scored in their own bucket (ADR-0005 amendment of 2026-12-07) and are not pooled with complete outcomes.
 - Never guess: a hit whose correctness is not established is abstained, not served.
 - No new permission without a recorded founder decision (so M2 is out unless the founder approves it).
 - No repository code is executed (no `require` of a config, no plugin, no script).
