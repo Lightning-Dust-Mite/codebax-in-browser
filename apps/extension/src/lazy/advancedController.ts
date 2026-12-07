@@ -39,7 +39,7 @@ import { createIndexClient, type IndexClient } from "./indexClient";
 import { mountIndexView } from "./indexProgressView";
 import { mountPanel, type Panel } from "./panelHost";
 import { createSession, type PanelPort, type Session, type SessionClient } from "./session";
-import { type Slot as Place, present } from "./surface";
+import { clearError, type Slot as Place, present } from "./surface";
 import { type UsagesResult as ClientResult, requestUsages } from "./usagesClient";
 import type { UsageRow, UsagesResult as ViewResult } from "./usagesView";
 
@@ -489,6 +489,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       // an event that refuses is still ours; the lookup below does not depend on it
     }
     if (busy) return; // a second gesture while one is pending starts nothing
+    clearError();
     void run(snap).catch(() => {
       busy = false;
     });
@@ -512,6 +513,7 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
   return {
     openUsagesAt(x, y) {
       if (destroyed || busy || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      clearError();
       void run({ clientX: x, clientY: y }).catch(() => {
         busy = false;
       });

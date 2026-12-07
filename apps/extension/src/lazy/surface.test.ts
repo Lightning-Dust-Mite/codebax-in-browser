@@ -4,7 +4,7 @@ import { mountIndexProgress } from "./indexProgressView";
 import { showNotice } from "./notice";
 import { mountPanel } from "./panelHost";
 import { createStaleChip } from "./staleChip";
-import { present } from "./surface";
+import { clearError, present } from "./surface";
 
 // MOCK/UNIT ONLY (happy-dom has no layout): placement is proven in the hosted real-Chrome run and the live run, not here.
 // CIB-88: at most one message surface exists; error (0) > progress (1) > result (2) > offer (3).
@@ -62,6 +62,24 @@ describe("present: one message at a time", () => {
     if (job !== null) job.rank = 2;
     expect(present(2, dummy(log, "result"))).not.toBeNull();
     expect(log).toEqual(["job"]);
+  });
+});
+
+describe("clearError: an error holds the slot only until the user's next gesture", () => {
+  it("destroys a shown error, never a progress, result or offer", () => {
+    const log: string[] = [];
+    present(0, dummy(log, "error"));
+    clearError();
+    expect(log).toEqual(["error"]);
+    expect(hosts()).toHaveLength(0);
+    for (const rank of [1, 2, 3]) {
+      present(rank, dummy(log, `r${rank}`));
+      clearError();
+      expect(hosts()).toHaveLength(1);
+      hosts()[0]?.remove();
+    }
+    expect(log).toEqual(["error"]);
+    clearError(); // nothing shown: nothing happens
   });
 });
 
