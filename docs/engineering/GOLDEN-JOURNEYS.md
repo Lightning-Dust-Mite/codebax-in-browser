@@ -271,6 +271,30 @@ unreleased PR stack (#291 then #297); no released golden expectation changes.
 - Founder authorization: not needed. This is a narrowing of a scenario introduced in the same unreleased stack; it changes no product
   guarantee and no shipped expectation. Independent review is required (item 3) and is the review of #297.
 
+## Harness fix record: GJ-TS-INDEX-003 hosted flake (CIB-103), no contract change
+
+The scenario, its expectation (a running card with a visible Cancel, then a finished state, at least 2 distinct states), the judge, the
+negative controls and every timeout are unchanged. Only the harness that produces the observation changed (`tools/chrome-e2e/indexProgress.mjs`,
+wired from `ghPhase.mjs`).
+
+- Failure: hosted `chrome-e2e` on PR #236 head 813e9ae, attempt 1 (job 146689140580): only `f3: a running state followed by a finished state was
+  not observed in that order`. The harness gate and INDEX-001/002/004 passed. The judge lists one reason per broken check, so on that run
+  Cancel was recorded, the failsafe did not release the hold, a running state was seen and at least 2 distinct states were sampled: the sampled
+  states were all running states (or the finished one came first), never a finished state after a running one.
+  The attempt's own artifact (`golden-report.json`, `indexFlowTrace`, `tarballHold`) is NOT available: the re-run (attempt 2, cancelled) uploaded an
+  artifact with the same name, so the trace of attempt 1 could not be read. The cause below is inferred from the judge's single reason and from
+  the code, not read from the trace.
+- Cause: the progress sampler was stopped as soon as the caller saw the finished card, and `stop()` returned the texts of the loop's last read,
+  which can be older than that moment (the DOM read is slow on the hosted runner). The finished card stays on the page until it is dismissed, so
+  the sampler only needed one more read, which it did not take. A held job shows several running texts ("Indexing", "Indexing 0 of 402 files"),
+  which alone give 2 distinct states, all running.
+- Latent weaknesses fixed in the same module: (a) the hold shared one release guard, so a second tarball request for the URL after the release
+  re-armed a promise nothing could release (it hung); the hold is now one-shot per URL and later requests pass through and are counted
+  (`tarballHold.laterRequests`); (b) when the running card is recorded before the tarball request, the hold is not exercised and says so
+  (`running-card-already-recorded`); that case stays sound because the running text was recorded in the same sample.
+- The failsafe is unchanged (30 s from the held request) and still fails INDEX-003 when it is what released the response.
+- Unit tests: `tools/chrome-e2e/indexProgress.test.mjs` (the failing ordering, the one-shot hold, the failsafe, the judge on each).
+
 ## Known limits of the checks (review notes)
 - `--reuse DIR` replays recorded evidence (`evidenceSource: replayed`). Replay is only for judging the same job's fresh output and must never substitute for a fresh run.
 - G1 NEXT-002 ("no card after Dismiss on the finished view") is inferred from the harness's own assertion verdict, not from an independent trace.
