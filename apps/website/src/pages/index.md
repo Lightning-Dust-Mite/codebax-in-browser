@@ -1,4 +1,5 @@
 ---
+
 title: Codebax in Browser
 description: IDE-grade navigation. Without the IDE footprint.
 ---
