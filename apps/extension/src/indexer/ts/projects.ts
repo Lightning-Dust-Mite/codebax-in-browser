@@ -280,23 +280,47 @@ function shadowed(vfs: SnapshotVfs, abs: string, exts: readonly string[]): boole
   return false;
 }
 
-/** One inherited field (`files`, `include` or `exclude`) with the directory its specs are relative to (the config that defined it). */
-type Field = { specs: string[]; dir: string };
+/** Specs sharing one directory they are relative to (the config that defined them, or the extending config for `${configDir}`). */
+type SpecGroup = { specs: string[]; dir: string };
+/** One inherited field (`files`, `include` or `exclude`); an empty list of groups is a field that is defined but lists nothing. */
+type Field = SpecGroup[];
 type Effective = { files?: Field; include?: Field; exclude?: Field };
 
 const stringsOf = (v: unknown): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
 
+/** TypeScript's `configDirTemplate`: a spec that starts with it (case-insensitively) is re-anchored at the extending config. */
+const CONFIG_DIR_TEMPLATE = "${configDir}";
+const startsWithConfigDir = (spec: string): boolean =>
+  spec.slice(0, CONFIG_DIR_TEMPLATE.length).toLowerCase() === CONFIG_DIR_TEMPLATE.toLowerCase();
+
+/**
+ * Group a field's specs by the directory they are relative to. Like TypeScript, only a LEADING `${configDir}` is a template
+ * (matched case-insensitively, replaced case-sensitively by `./`); it anchors at the config being planned (`rootDir`), every
+ * other spec at the directory of the file that defined it.
+ */
+function groupSpecs(specs: string[], definedIn: string, rootDir: string): Field {
+  const own: string[] = [];
+  const root: string[] = [];
+  for (const spec of specs) (startsWithConfigDir(spec) ? root : own).push(spec);
+  const groups: Field = [];
+  if (own.length > 0) groups.push({ specs: own, dir: definedIn });
+  if (root.length > 0)
+    groups.push({ specs: root.map((spec) => spec.replace(CONFIG_DIR_TEMPLATE, "./")), dir: rootDir });
+  return groups;
+}
+
 /**
  * The files/include/exclude a config ends up with after `extends`, computed here so TypeScript never compiles a glob: the own
  * definition wins, then the last extends entry that defines it, as in TypeScript's merge, and relative to the file that defined it.
- * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8).
+ * Only called on a chain `chainRefused` accepted (a tree of at most 64 files, depth at most 8). `rootDir` is the directory of the
+ * config being planned, which `${configDir}` stands for.
  */
-function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number): Effective {
+function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth: number, rootDir: string): Effective {
   const out: Effective = {};
   for (const f of ["files", "include", "exclude"] as const) {
     const specs = stringsOf(json[f]);
-    if (specs !== undefined) out[f] = { specs, dir: dirOf(key) };
+    if (specs !== undefined) out[f] = groupSpecs(specs, dirOf(key), rootDir);
   }
   const ext = json.extends;
   const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
@@ -306,7 +330,7 @@ function effectiveFields(ctx: ChainContext, key: string, json: RawConfig, depth:
     const file = resolveExtends(ctx, key, e);
     const base = file === undefined ? null : loadBase(ctx, file);
     if (file === undefined || base === null) continue;
-    const eff = effectiveFields(ctx, file, base, depth + 1);
+    const eff = effectiveFields(ctx, file, base, depth + 1, rootDir);
     for (const f of ["files", "include", "exclude"] as const) {
       const inherited = eff[f];
       if (out[f] === undefined && inherited !== undefined) out[f] = inherited;
@@ -338,17 +362,24 @@ function selectFiles(
       names.push(f);
     }
   };
-  for (const spec of eff.files?.specs ?? []) {
-    const k = spec.length > MAX_PATTERN_CHARS ? null : resolveInSnapshot(eff.files?.dir ?? "", spec);
-    if (k !== null && vfs.has(k) && SOURCE_EXTENSION.test(k)) add(`/${k}`);
+  for (const g of eff.files ?? []) {
+    for (const spec of g.specs) {
+      const k = spec.length > MAX_PATTERN_CHARS ? null : resolveInSnapshot(g.dir, spec);
+      if (k !== null && vfs.has(k) && SOURCE_EXTENSION.test(k)) add(`/${k}`);
+    }
   }
-  const include = eff.include ?? (eff.files === undefined ? { specs: ["**/*"], dir: dirOf(key) } : undefined);
-  if (include !== undefined && include.specs.length > 0) {
-    const exclude = eff.exclude ?? { specs: DEFAULT_EXCLUDE, dir: dirOf(key) };
-    const excluded = new Set(exclude.specs.length > 0 ? vfs.matchPrefix(root(exclude.dir), exts, exclude.specs) : []);
-    for (const f of vfs.parseHost.readDirectory(root(include.dir), exts, undefined, include.specs)) {
-      const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
-      if (!excluded.has(f) && !underOut && !shadowed(vfs, f, exts)) add(f);
+  const include = eff.include ?? (eff.files === undefined ? [{ specs: ["**/*"], dir: dirOf(key) }] : undefined);
+  if (include !== undefined) {
+    const exclude = eff.exclude ?? [{ specs: DEFAULT_EXCLUDE, dir: dirOf(key) }];
+    const excluded = new Set(
+      exclude.flatMap((g) => (g.specs.length > 0 ? vfs.matchPrefix(root(g.dir), exts, g.specs) : [])),
+    );
+    for (const g of include) {
+      if (g.specs.length === 0) continue;
+      for (const f of vfs.parseHost.readDirectory(root(g.dir), exts, undefined, g.specs)) {
+        const underOut = eff.exclude === undefined && outDirs.some((o) => f.startsWith(`${o}/`));
+        if (!excluded.has(f) && !underOut && !shadowed(vfs, f, exts)) add(f);
+      }
     }
   }
   return names;
@@ -392,7 +423,7 @@ function parseConfig(ctx: ChainContext, key: string): Parsed {
     json.files = [];
     delete json.extends;
   }
-  const eff = effectiveFields(ctx, key, json, 0);
+  const eff = effectiveFields(ctx, key, json, 0, dirOf(key));
   // TypeScript must never see a spec: it gets empty lists (which also stop it inheriting any from a base) and our own file list.
   json.include = [];
   json.exclude = [];
