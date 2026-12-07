@@ -15,13 +15,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runPhaseExtras } from "./extras.mjs";
-import { FILES, IDENTITY, locate } from "./fixture.mjs";
+import { FILES, IDENTITY, locate, PARTIAL_FILES, PARTIAL_IDENTITY, TIER_A_CLICK } from "./fixture.mjs";
 import {
   addedNames,
   allowedCategory,
   buildBlobPage,
   centreOf,
   classifyGithubRequest,
+  closedNoticeFromTree,
   closedPanelFromTree,
   DEFERRED_STEPS,
   definitionModifier,
@@ -36,16 +37,50 @@ import {
   MOD,
   OTHER_SHA,
   pickIsolatedContext,
+  splitReplayedSignals,
   tokenPointExpression,
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { createProgressSampler, createTarballHold } from "./indexProgress.mjs";
+import { decodeShard } from "./lib.mjs";
+import {
+  cardsFromTree,
+  judgeFinishedIndex,
+  judgeIndexOffer,
+  judgeNextClickResult,
+  judgeNoCards,
+  judgePartialClickText,
+  judgeTierALabel,
+  judgeTierARaw,
+  unexpectedPartialRequests,
+} from "./partialFixture.mjs";
 import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 import { checkManifest, makeShooter } from "./shots.mjs";
+import { tarGz } from "./tarball.mjs";
 
 export const GITHUB_PHASE = "github-fixture";
 const FIXTURE_FILE = "src/main.ts";
+// CIB-97: the child run of run.mjs executes this whole phase against a copy of the build whose SERVE_PARTIAL_TIER_A literal was flipped ON
+// (run.mjs tierAOnRun). Then a Tier A click on the partial fixture is a labelled hit with an Open action; with the shipped OFF build it is
+// the partial-index message.
+const TIER_A_ON = process.env.CBX_TIER_A_CHILD === "1";
 const INTENT_LINE = 4; // `c.inc(add(1, 2));`
+// CIB-99: two more commits of the fixture repository for the index flow (a real job per commit: the worker downloads the harness's tarball).
+// CIB-103: a third commit for flow 3 (Escape on the finished view, progress sampling, screenshots). Its tarball carries many small extra
+// source files so the real job runs long enough for several distinct "Indexing N of M files" states to be observable.
+const INDEX_SHAS = ["5".repeat(40), "6".repeat(40), "7".repeat(40)];
+const PROGRESS_FILLER_FILES = 400;
+const progressFiles = () => ({
+  ...PARTIAL_FILES,
+  ...Object.fromEntries(
+    Array.from({ length: PROGRESS_FILLER_FILES }, (_, i) => [
+      `src/gen/f${i}.ts`,
+      `export const v${i} = ${i};\nexport function g${i}(x: number): number {\n  return x + v${i};\n}\n`,
+    ]),
+  ),
+});
+const BUDGET_WINDOW_MS = 61_000;
 
 /**
  * @returns {Promise<{ allowedCategory(entry): string|null }>} the network allowance run.mjs applies to this phase's requests
@@ -80,7 +115,12 @@ export async function runGithubPhase(ctx) {
             handledIds,
             lazyHost: state.lazyHost,
             extensionId: ctx.extensionId,
-            apiExpect: { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId },
+            apiExpect: {
+              owner: IDENTITY.owner,
+              repo: IDENTITY.repo,
+              repoId: IDENTITY.repoId,
+              tarballShas: INDEX_SHAS,
+            },
           })
         : null,
   };
@@ -105,12 +145,68 @@ export async function runGithubPhase(ctx) {
     owner: IDENTITY.owner,
     repo: IDENTITY.repo,
     repoId: IDENTITY.repoId,
-    shas: [IDENTITY.sha, OTHER_SHA],
+    shas: [IDENTITY.sha, OTHER_SHA, PARTIAL_IDENTITY.sha, ...INDEX_SHAS],
   };
   const apiLog = [];
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+  // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
+  const rootPage = {
+    url: `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}`,
+    html: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${IDENTITY.owner}/${IDENTITY.repo}</title>${/<style>[\s\S]*?<\/style>/.exec(page.html)?.[0] ?? ""}</head>\n<body>\n<header id="repos-header"><a href="/${IDENTITY.owner}/${IDENTITY.repo}">${IDENTITY.owner}/${IDENTITY.repo}</a></header>\n<main id="repo-content">repository root (fixture)</main>\n</body>\n</html>\n`,
+    headers: page.headers,
+  };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
+  // The partial-index commit (CIB-91): the same file at the commit whose tsconfig extends a package. Its index was stored flagged partial.
+  const pageP = buildBlobPage({ ...PARTIAL_IDENTITY, path: FIXTURE_FILE, source: PARTIAL_FILES[FIXTURE_FILE] });
+  // CIB-99: the index flow's pages (the partial fixture's files at a commit with NO stored snapshot) and the tarball the worker downloads.
+  const indexPages = INDEX_SHAS.map((sha) =>
+    buildBlobPage({ ...PARTIAL_IDENTITY, sha, path: FIXTURE_FILE, source: PARTIAL_FILES[FIXTURE_FILE] }),
+  );
+  const tarballs = new Map(
+    INDEX_SHAS.map((sha) => [
+      `https://codeload.github.com/${IDENTITY.owner}/${IDENTITY.repo}/tar.gz/${sha}`,
+      tarGz(`${IDENTITY.repo}-${sha}`, sha === INDEX_SHAS[2] ? progressFiles() : PARTIAL_FILES),
+    ]),
+  );
+  // CIB-103: flow 3's tarball response is HELD from the moment the request arrives until the progress sampler has recorded a running job card
+  // (a visible Cancel button), then released, so the running state is observable without any machine-tuned sleep. The hold is one-shot per
+  // URL (a retried download passes through at once), and the 30 s failsafe starts when the held request arrives (not at phase setup) and only
+  // prevents a hang: without a recorded running card INDEX-003 fails. `tarballHold` is the evidence: when the request arrived, when the
+  // running card was first recorded, when and why the response was released, and how many later requests for the URL passed through.
+  const tarballHold = createTarballHold({ now });
+  const answerTarball = (params) => {
+    const { url, method } = params.request;
+    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? tarballHold.hold(url) : Promise.resolve();
+    const body = method === "GET" ? tarballs.get(url) : undefined;
+    apiLog.push({
+      t: now(),
+      method,
+      url,
+      answered: body !== undefined,
+      status: body === undefined ? 404 : 200,
+      tarball: true,
+    });
+    hold
+      .then(() =>
+        cdp.send(
+          "Fetch.fulfillRequest",
+          {
+            requestId: params.requestId,
+            responseCode: body === undefined ? 404 : 200,
+            responseHeaders: [
+              { name: "content-type", value: "application/x-gzip" },
+              { name: "access-control-allow-origin", value: "*" },
+            ],
+            body: (body ?? Buffer.from("not part of the fixture\n", "utf8")).toString("base64"),
+          },
+          swSession,
+          20_000,
+        ),
+      )
+      .catch((e) => apiLog.push({ t: now(), url, error: e.message }));
+  };
   const answerApi = (params) => {
+    if (new URL(params.request.url).hostname === "codeload.github.com") return answerTarball(params);
     const { url, method } = params.request;
     const a = fixtureApiAnswer(method, url, apiSpec);
     apiLog.push({ t: now(), method, url, answered: a !== null, status: a?.status ?? 404 });
@@ -144,10 +240,26 @@ export async function runGithubPhase(ctx) {
       if (sessionId !== pageSession) return;
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
-        const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
+        const indexPage = indexPages.find((p) => p.url === url);
+        const kind =
+          url === pageB.url || url === pageP.url || indexPage !== undefined
+            ? "page-other-commit"
+            : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
-          kind === "page" ? page : kind === "page-other-commit" ? pageB : url === targetPage.url ? targetPage : null;
+          kind === "page"
+            ? page
+            : kind === "page-other-commit"
+              ? indexPage !== undefined
+                ? indexPage
+                : url === pageP.url
+                  ? pageP
+                  : pageB
+              : url === targetPage.url
+                ? targetPage
+                : url === rootPage.url
+                  ? rootPage
+                  : null;
         handled.push({
           t: now(),
           url,
@@ -198,7 +310,12 @@ export async function runGithubPhase(ctx) {
     if (swSession !== null)
       await cdp.send(
         "Fetch.enable",
-        { patterns: [{ urlPattern: "https://api.github.com/*", requestStage: "Request" }] },
+        {
+          patterns: [
+            { urlPattern: "https://api.github.com/*", requestStage: "Request" },
+            { urlPattern: "https://codeload.github.com/*", requestStage: "Request" },
+          ],
+        },
         swSession,
         20_000,
       );
@@ -224,7 +341,7 @@ export async function runGithubPhase(ctx) {
     );
     const dom = await evalPage(`({
     href: location.href,
-    lines: document.querySelectorAll(".react-code-lines .react-file-line[data-line-number]").length,
+    lines: document.querySelectorAll(".react-code-lines .react-file-line").length,
     cursorArea: document.querySelector("#read-only-cursor-text-area") !== null,
     embeddedScripts: document.querySelectorAll('script[type="application/json"][data-target="react-app.embeddedData"]').length,
     hint: (() => { try { const r = JSON.parse(document.querySelector('script[data-target="react-app.embeddedData"]').textContent).payload.codeViewLayoutRoute; return { sha: r.refInfo.currentOid, path: r.path }; } catch { return null; } })(),
@@ -322,6 +439,26 @@ export async function runGithubPhase(ctx) {
     // Real screenshots for the Developer Preview docs (shots.mjs): captures of the fixture page, at three viewports, never edited.
     const shooter = makeShooter({ cdp, pageSession, outDir: ctx.outDir, sleep });
     const shoot = (step, opts) => shooter.shoot(step, opts);
+    // CIB-103: real screenshots of key states of the index flow (Page.captureScreenshot as the browser rendered it; never edited). A failed
+    // capture is recorded, never thrown, and no assertion depends on it.
+    const goldenShots = { taken: [], failures: [] };
+    evidence.informational.goldenShots = goldenShots;
+    const goldenShot = async (step) => {
+      try {
+        const { data } = await cdp.send(
+          "Page.captureScreenshot",
+          { format: "png", fromSurface: true },
+          pageSession,
+          30_000,
+        );
+        const dir = path.join(ctx.outDir, "screenshots");
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `golden-${step}.png`), Buffer.from(data, "base64"));
+        goldenShots.taken.push(step);
+      } catch (e) {
+        goldenShots.failures.push({ step, error: String(e?.message ?? e).slice(0, 200) });
+      }
+    };
     // Only the desktop capture is taken before the intent: resizing to a narrower layout can put a code line under the parked pointer,
     // which is a real trusted pointerover and would deliver the chunk before the dormancy window is judged (seen on the first try).
     await shoot("blob-idle", { viewports: ["desktop"] });
@@ -349,7 +486,7 @@ export async function runGithubPhase(ctx) {
     const header = { x: 20, y: 20 };
     await sleep(1500); // observation window 1: the page just sits there
     const synthetic = await evalPage(`(() => {
-    const line = document.querySelector(".react-file-line[data-line-number]");
+    const line = document.querySelector(".react-code-lines .react-file-line");
     const p = new PointerEvent("pointerover", { bubbles: true, composed: true }); line.dispatchEvent(p);
     const k = new KeyboardEvent("keydown", { key: "Alt", bubbles: true }); document.dispatchEvent(k);
     return { pointerTrusted: p.isTrusted, keyTrusted: k.isTrusted };
@@ -372,7 +509,7 @@ export async function runGithubPhase(ctx) {
 
     // 5. The trusted intent: a pointer move with Alt over a code line (pointerover is what the bootstrap listens for).
     const rect = await evalPage(
-      `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+      `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
     );
     const target = centreOf(rect);
     intentAt = now();
@@ -476,6 +613,15 @@ export async function runGithubPhase(ctx) {
         return closedPanelFromTree(null);
       }
     };
+    // The partial-index notice (CIB-97) is in a closed root too: its text and buttons through the same pierce tree.
+    const domNotice = async () => {
+      try {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+        return closedNoticeFromTree(root);
+      } catch {
+        return closedNoticeFromTree(null);
+      }
+    };
     const uiState = async () => {
       const s = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
       if (s === null) return null;
@@ -517,6 +663,15 @@ export async function runGithubPhase(ctx) {
         outside !== null && outside.trusted === true && outside.prevented === false,
         { outside },
       );
+
+      // Positive control (CIB-85): the fixture reproduces live github.com, where the cursor textarea, not a code row, sits under the pointer.
+      // Without this the click steps below could pass on a fixture that lets the pointer reach the rows directly.
+      const topAtToken = await evalPage(
+        `(() => { const e = document.elementFromPoint(${tokenPoint.x}, ${tokenPoint.y}); return e === null ? null : e.id; })()`,
+      ).catch(() => null);
+      assertion("fixture-textarea-overlays-the-token-point", topAtToken === "read-only-cursor-text-area", {
+        topAtToken,
+      });
 
       const uiBefore = await uiState();
       assertion(
@@ -719,7 +874,7 @@ export async function runGithubPhase(ctx) {
         await mouse("mouseMoved", header.x, header.y, 1);
         await sleep(300);
         const rectB = await evalPage(
-          `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
         );
         const targetB = centreOf(rectB);
         await mouse("mouseMoved", targetB.x, targetB.y, 1);
@@ -749,6 +904,368 @@ export async function runGithubPhase(ctx) {
         );
       }
 
+      // Partial index (CIB-91, ADR-0007 A6 and A8): the commit whose index was stored flagged partial. A definition click must show the existing
+      // unavailable message: never a hit and never "No definition found" (a miss in a partial index proves nothing), no offer to index, no
+      // navigation, and no request beyond the worker's fixture API answers (no download, no egress).
+      await cdp.send("Page.navigate", { url: pageP.url }, pageSession);
+      const pReady = await waitFor(
+        "the partial-index fixture document",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(pageP.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!pReady)
+        assertion("partial-index-click-says-incomplete", false, { reason: "the partial fixture page did not load" });
+      else {
+        await mouse("mouseMoved", header.x, header.y, 1);
+        await sleep(300);
+        const rectP = await evalPage(
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+        );
+        const targetP = centreOf(rectP);
+        await mouse("mouseMoved", targetP.x, targetP.y, 1);
+        await sleep(3000); // the chunk loads and asks for the shard of THIS commit
+        const tokenPointP = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+        const apiBeforeP = apiLog.length;
+        const handledBeforeP = handled.length;
+        if (TIER_A_ON) {
+          // A member access is never served from a partial index: the partial-index message, never a label (ADR-0016 section 6).
+          const memberPoint = await evalPage(
+            tokenPointExpression(INTENT_LINE, locate(FIXTURE_FILE, INTENT_LINE, "inc"), 3),
+          ).catch(() => null);
+          if (memberPoint !== null) await press(memberPoint, defMod);
+          await sleep(2500);
+          const memberText = await evalPage(
+            `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
+          ).catch(() => "");
+          const memberJudged = judgePartialClickText(memberText);
+          assertion("tier-a-member-access-says-partial-index-text", memberPoint !== null && memberJudged.ok, {
+            reasons: memberJudged.reasons,
+            pageText: memberText.slice(0, 200),
+          });
+        }
+        const clickP = now();
+        if (tokenPointP !== null) await press(tokenPointP, defMod);
+        await sleep(3500);
+        const navP = judgeClickNavigation(handled, IDENTITY, clickP, []);
+        const uiTextP = await evalPage(
+          `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
+        ).catch(() => "");
+        const closedP = TIER_A_ON ? await domNotice() : { text: "", buttons: [] };
+        const textP = TIER_A_ON
+          ? judgeTierALabel(closedP.text, { path: TIER_A_CLICK.targetFile, line: TIER_A_CLICK.targetLine })
+          : judgePartialClickText(uiTextP);
+        const extraP = unexpectedPartialRequests(apiLog, apiBeforeP);
+        const downloads = handled.slice(handledBeforeP).filter((h) => /codeload|tarball|zipball/i.test(h.url));
+        // The unavailable text alone cannot tell `incomplete` from rate-limited, stale or a store error: ask the worker the exact request the
+        // chunk sends, from the extension's isolated world on this page, and require the raw `incomplete` reply that echoes commit and path.
+        const manifestNameP = report.provenance.manifest?.name;
+        const isoP = contexts
+          .filter(
+            (c) =>
+              c.auxData?.type === "isolated" &&
+              c.auxData?.isDefault !== true &&
+              (c.name === manifestNameP || String(c.origin ?? "").startsWith(`chrome-extension://${ctx.extensionId}`)),
+          )
+          .at(-1);
+        let rawReplyP = null;
+        if (isoP !== undefined) {
+          rawReplyP = await cdp
+            .send(
+              "Runtime.evaluate",
+              {
+                expression: `(async () => JSON.stringify(await chrome.runtime.sendMessage({ kind: "shard", href: location.href, observed: ${JSON.stringify(PARTIAL_IDENTITY.sha)} })))()`,
+                contextId: isoP.id,
+                awaitPromise: true,
+                returnByValue: true,
+              },
+              pageSession,
+              20_000,
+            )
+            .then((r) => r.result?.value ?? null)
+            .catch(() => null);
+        }
+        if (TIER_A_ON) {
+          let bytesP = null;
+          let shardP = null;
+          try {
+            const data = JSON.parse(rawReplyP ?? "null")?.data;
+            bytesP = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+            shardP = decodeShard(bytesP);
+          } catch {
+            // judged below: an undecodable reply is a failure
+          }
+          const rawJudged = judgeTierARaw(
+            rawReplyP ?? "null",
+            { sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE },
+            bytesP?.length ?? -1,
+            shardP,
+          );
+          assertion("tier-a-worker-reply-is-partial-without-external", rawJudged.ok, {
+            reasons: rawJudged.reasons,
+            isolatedWorldFound: isoP !== undefined,
+          });
+        } else
+          assertion(
+            "partial-index-worker-reply-is-incomplete",
+            rawReplyP ===
+              JSON.stringify({ ok: true, status: "incomplete", sha: PARTIAL_IDENTITY.sha, path: FIXTURE_FILE }),
+            { rawReply: rawReplyP, isolatedWorldFound: isoP !== undefined },
+          );
+        assertion(
+          TIER_A_ON
+            ? "tier-a-click-shows-the-partial-label-and-navigates-nowhere"
+            : "partial-index-click-says-incomplete",
+          tokenPointP !== null &&
+            navP.exact.length === 0 &&
+            navP.wrong.length === 0 &&
+            textP.ok &&
+            extraP.length === 0 &&
+            downloads.length === 0,
+          {
+            navP,
+            tokenPointP,
+            reasons: textP.reasons,
+            unexpectedRequests: extraP,
+            downloads,
+            pageText: uiTextP.slice(0, 200),
+          },
+        );
+        if (TIER_A_ON) {
+          // Open: a real trusted click on the notice's button. The capability is minted at THIS click; the page loads the same-commit
+          // permalink of the definition's file exactly once (the harness answers it with a 404 document: the page is gone afterwards).
+          const openNode = (await domNotice()).buttons.find((b) => b.label === "Open");
+          const openPoint =
+            openNode === undefined
+              ? null
+              : await cdp
+                  .send("DOM.getBoxModel", { nodeId: openNode.nodeId }, pageSession, 20_000)
+                  .then((r) => {
+                    const q = r.model.content;
+                    return { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 };
+                  })
+                  .catch(() => null);
+          const openAt = now();
+          if (openPoint !== null) await press(openPoint, 0);
+          await sleep(4000);
+          // CIB-103: the tab URL after Open, fragment included (a request URL never carries it). Informational: the golden judge reads it.
+          const tabUrl = await cdp
+            .send("Page.getNavigationHistory", {}, pageSession, 20_000)
+            .then((h) => h.entries[h.currentIndex]?.url ?? null)
+            .catch(() => null);
+          evidence.informational.openTrace = { url: tabUrl, pressed: openPoint !== null };
+          await goldenShot("open-destination");
+          const openUrl = `https://github.com/${PARTIAL_IDENTITY.owner}/${PARTIAL_IDENTITY.repo}/blob/${PARTIAL_IDENTITY.sha}/${TIER_A_CLICK.targetFile}`;
+          const navO = judgeClickNavigation(handled, PARTIAL_IDENTITY, openAt, [openUrl]);
+          assertion(
+            "tier-a-open-lands-on-the-same-commit-permalink-exactly-once",
+            openPoint !== null && navO.exact.length === 1 && navO.exact[0] === openUrl && navO.wrong.length === 0,
+            { openPoint, navO, expected: `${openUrl}#L${TIER_A_CLICK.targetLine}` },
+          );
+        }
+      }
+
+      // CIB-99: the index flow on commits with NO stored snapshot. A REAL job runs (the worker downloads the harness's tarball and the real
+      // analyzer indexes it: the partial fixture, so the job ends partial), then the very next gesture on the SAME document (a marker proves no
+      // reload) must show the result, and the finished view must be dismissable. Flow 1: Dismiss on the idle offer, then the next click right
+      // after the job. Flow 2: Escape on the idle offer, then Dismiss on the finished view, then the click.
+      const cardsNow = async () => {
+        try {
+          const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+          return cardsFromTree(root);
+        } catch {
+          return cardsFromTree(null);
+        }
+      };
+      const pressCardButton = async (label) => {
+        for (const c of await cardsNow()) {
+          const b = c.buttons.find((x) => x.label === label && x.visible);
+          if (b === undefined) continue;
+          const r = await cdp.send("DOM.getBoxModel", { nodeId: b.nodeId }, pageSession, 20_000).catch(() => null);
+          if (r === null) return false;
+          const q = r.model.content;
+          await press({ x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 }, 0);
+          return true;
+        }
+        return false;
+      };
+      const pressEscape = async () => {
+        for (const type of ["rawKeyDown", "keyUp"])
+          await cdp.send(
+            "Input.dispatchKeyEvent",
+            { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+            pageSession,
+            20_000,
+          );
+      };
+      const flowTrace = [];
+      evidence.informational.indexFlowTrace = flowTrace;
+      const trace = async (step) => {
+        const cards = await cardsNow();
+        flowTrace.push({
+          step,
+          t: now(),
+          href: await evalPage("location.href").catch(() => null),
+          cards: cards.map((c) => ({ text: c.text, shown: c.buttons.filter((b) => b.visible).map((b) => b.label) })),
+        });
+        return cards;
+      };
+      // Poll for a card button instead of a fixed pause: the worker may have been restarted after the budget wait.
+      const waitButton = (label, ms = 20_000) =>
+        waitFor(
+          `the "${label}" button`,
+          async () => (await cardsNow()).some((c) => c.buttons.some((b) => b.label === label && b.visible)),
+          ms,
+        ).catch(() => false);
+      // CIB-103: sample the visible "Indexing N of M files" text while a job runs (distinct states, in order of first sight).
+      const startProgressSampler = () =>
+        createProgressSampler({
+          readCards: cardsNow,
+          sleep,
+          onFirstState: () => goldenShot("index-progress"),
+          // a running job card offers Cancel (a real, visible button): record it, then release the held tarball (no sleep, no tuned delay)
+          onRunningCard: () => tarballHold.markRunningCard(),
+        });
+      const indexFlow = async (n, dismissIdleWith, dismissFinishedWith) => {
+        const id = `index-flow-${n}`;
+        const golden = n === 3; // flow 3 also samples progress and takes the key-state screenshots
+        const ipage = indexPages[n - 1];
+        // The worker's call budget (callBudget.ts: 12 calls per tab and 24 per worker in a 60 s window; a lookup of an unseen commit costs 4)
+        // is already spent by the steps above: wait the window out so this flow measures the index UI, not the budget's refusal.
+        await sleep(BUDGET_WINDOW_MS);
+        await cdp.send("Page.navigate", { url: ipage.url }, pageSession);
+        const ready = await waitFor(
+          `the index-flow fixture document ${n}`,
+          async () => {
+            try {
+              return (
+                (await evalPage(
+                  `location.href === ${JSON.stringify(ipage.url)} && document.readyState === "complete"`,
+                )) === true
+              );
+            } catch {
+              return false;
+            }
+          },
+          30_000,
+        ).catch(() => false);
+        if (!ready)
+          return assertion(`${id}-next-click-works-after-indexing`, false, { reason: "the page did not load" });
+        await mouse("mouseMoved", header.x, header.y, 1);
+        await sleep(300);
+        const rect = await evalPage(
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}')?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; })()`,
+        ).catch(() => null);
+        if (rect === null)
+          return assertion(`${id}-next-click-works-after-indexing`, false, { reason: "the code line is missing" });
+        const centre = centreOf(rect);
+        await mouse("mouseMoved", centre.x, centre.y, 1);
+        await sleep(3000); // the chunk loads and asks for the shard of THIS commit
+        await evalPage(`window.__cibIndexFlowMarker = ${n}`);
+        const gesture = async () => {
+          const pt = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+          if (pt !== null) await press(pt, defMod);
+          return pt !== null;
+        };
+        // 1. unindexed: the offer, then the idle indexing view with Dismiss (and Escape) that removes it.
+        const clicked = await gesture();
+        await waitButton("Index this version");
+        await trace("after-first-gesture");
+        if (golden) await goldenShot("unindexed-offer");
+        const offered = await pressCardButton("Index this version");
+        await waitButton("Start indexing", 5_000);
+        const idle = judgeIndexOffer(await trace("idle-view"));
+        assertion(`${id}-idle-view-offers-start-and-dismiss`, clicked && offered && idle.ok, { reasons: idle.reasons });
+        if (dismissIdleWith === "button") await pressCardButton("Dismiss");
+        else await pressEscape();
+        await sleep(600);
+        const gone = judgeNoCards(await trace("after-idle-dismiss"));
+        assertion(`${id}-idle-view-is-dismissed-by-${dismissIdleWith}`, gone.ok, { reasons: gone.reasons });
+        // 2. offer again (the answer is still "not indexed"), start the job and wait until it ends.
+        await gesture();
+        await waitButton("Index this version");
+        const offeredAgain = await pressCardButton("Index this version");
+        await waitButton("Start indexing", 5_000);
+        const sampler = golden ? startProgressSampler() : null;
+        const again = offeredAgain && (await pressCardButton("Start indexing"));
+        const ended = again
+          ? await waitFor(
+              `the index job ${n} to end`,
+              async () => {
+                const c = await cardsNow();
+                return c.some((x) => /Partial index:|Indexing complete|failed|cancelled|unavailable/i.test(x.text))
+                  ? c
+                  : null;
+              },
+              90_000,
+            ).catch(() => null)
+          : null;
+        if (sampler !== null) {
+          const sampled = await sampler.stop();
+          flowTrace.push({ step: "progress-samples", t: now(), texts: sampled.texts, cancelSeen: sampled.cancelSeen });
+          evidence.informational.tarballHold = tarballHold.evidence;
+        }
+        await trace("job-ended");
+        if (golden) await goldenShot("index-finished-partial");
+        const done = judgeFinishedIndex(ended ?? []);
+        assertion(`${id}-finished-view-offers-dismiss-only`, again && ended !== null && done.ok, {
+          reasons: done.reasons,
+          cards: (ended ?? []).map((c) => ({ text: c.text, buttons: c.buttons })),
+        });
+        if (dismissFinishedWith === "button") {
+          await pressCardButton("Dismiss");
+          await sleep(600);
+          const g2 = judgeNoCards(await cardsNow());
+          assertion(`${id}-finished-view-is-dismissed-by-button`, g2.ok, { reasons: g2.reasons });
+          await trace("after-finished-dismiss");
+        } else if (dismissFinishedWith === "escape") {
+          await pressEscape();
+          await sleep(600);
+          const g3 = judgeNoCards(await cardsNow());
+          assertion(`${id}-finished-view-is-dismissed-by-escape`, g3.ok, { reasons: g3.reasons });
+          await trace("after-finished-dismiss");
+        }
+        // 3. the very next gesture on the same document shows the result (no reload).
+        const apiBefore = apiLog.length;
+        const handledBefore = handled.length;
+        const clicked2 = await gesture();
+        await waitFor(
+          "a result card",
+          async () => (await cardsNow()).some((c) => !/definitions are shown only where verified/.test(c.text)),
+          15_000,
+        ).catch(() => {});
+        const result = judgeNextClickResult(await trace("next-click"), {
+          on: TIER_A_ON,
+          path: TIER_A_CLICK.targetFile,
+          line: TIER_A_CLICK.targetLine,
+        });
+        if (golden) await goldenShot("definition-label");
+        const marker = await evalPage("window.__cibIndexFlowMarker").catch(() => null);
+        const documents = handled.slice(handledBefore).filter((h) => h.resourceType === "Document").length;
+        assertion(
+          `${id}-next-click-works-after-indexing`,
+          clicked2 &&
+            result.ok &&
+            marker === n &&
+            documents === 0 &&
+            apiLog.slice(apiBefore).every((l) => l.answered && l.error === undefined),
+          { reasons: result.reasons, marker, documentRequestsAfterClick: documents },
+        );
+      };
+      await indexFlow(1, "button", "none");
+      await indexFlow(2, "escape", "button");
+      // CIB-103: flow 3 only in the Tier A switch-ON child run, the one the golden judge reads (keeps the shipped-build run as short as before).
+      if (TIER_A_ON) await indexFlow(3, "button", "escape");
+
       // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
       await cdp.send("Page.navigate", { url: page.url }, pageSession);
       const aReady = await waitFor(
@@ -772,7 +1289,7 @@ export async function runGithubPhase(ctx) {
           await mouse("mouseMoved", header.x, header.y, 1);
           await sleep(300);
           const rect = await evalPage(
-            `(() => { const r = document.querySelector('.react-file-line[data-line-number="${INTENT_LINE}"]').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+            `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
           );
           const centre = centreOf(rect);
           await mouse("mouseMoved", centre.x, centre.y, 1);
@@ -832,6 +1349,12 @@ export async function runGithubPhase(ctx) {
         fixtureFile: FIXTURE_FILE,
         identity: IDENTITY,
         pageUrl: page.url,
+        targetUrl: targetPage.url,
+        handled,
+        apiLog,
+        rootPageUrl: rootPage.url,
+        blobBodyHtml: /<body>([\s\S]*)<\/body>/.exec(page.html)?.[1] ?? "",
+        network,
         extensionId: ctx.extensionId,
       },
       new URL("./extras-late/", import.meta.url),
@@ -873,7 +1396,16 @@ export async function runGithubPhase(ctx) {
     );
 
     // 7. CSP: every signal of the phase is recorded; a block of the lazy import fails.
-    const phaseViolations = violations.filter((v) => v.phase === GITHUB_PHASE);
+    // The 60 s waits of the index flows let the worker idle-stop; its restart makes DevTools replay the worker's console and audit entries from
+    // the controls of earlier phases (same target, same original timestamps). Only a signal with the identical origin identity (ghLib.replayIdentity:
+    // target, channel, detail and original timestamp, or script location for audits) is set aside and listed; identical text alone never hides one.
+    const { counted: phaseViolations, replayed: replayedSignals } = splitReplayedSignals(violations, GITHUB_PHASE);
+    evidence.informational.replayedCspSignals = replayedSignals.map((v) => ({
+      channel: v.channel,
+      targetType: v.targetType,
+      targetUrl: v.targetUrl,
+      detail: v.detail,
+    }));
     const phaseFailures = failures.filter((f) => f.phase === GITHUB_PHASE);
     evidence.informational.cspSignals = phaseViolations.map((v) => ({
       channel: v.channel,

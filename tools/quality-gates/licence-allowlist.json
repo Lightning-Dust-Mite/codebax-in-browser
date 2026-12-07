@@ -20,6 +20,30 @@
     {
       "id": "BSD-3-Clause",
       "rationale": "Permissive; attribution plus a no-endorsement clause."
+    },
+    {
+      "id": "MIT-0",
+      "rationale": "Permissive (MIT without the attribution requirement). Build-time website tooling only; reviewed with the CIB-84 dependency licence review."
+    },
+    {
+      "id": "0BSD",
+      "rationale": "Permissive (BSD zero-clause; no conditions). Build-time website tooling only (tslib); reviewed with the CIB-84 dependency licence review."
+    },
+    {
+      "id": "BlueOak-1.0.0",
+      "rationale": "Permissive, MIT-like with a patent grant. Build-time website tooling only (graceful-fs 4.2.12, sax); reviewed with the CIB-84 dependency licence review."
+    },
+    {
+      "id": "CC0-1.0",
+      "rationale": "Public-domain dedication for data (mdn-data). Build-time website tooling only; reviewed with the CIB-84 dependency licence review."
+    },
+    {
+      "id": "Python-2.0",
+      "rationale": "Permissive PSF-style licence (argparse 2.0.1). Build-time website tooling only; reviewed with the CIB-84 dependency licence review."
+    },
+    {
+      "id": "CC-BY-4.0",
+      "rationale": "Attribution-only licence for the Can I use data in caniuse-lite. Build-time input only, not in the distributed output; the attribution is recorded in apps/website/site-content/docs/notices.md."
     }
   ],
   "packages": [

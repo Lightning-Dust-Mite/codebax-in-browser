@@ -150,3 +150,47 @@ describe("options page over the real shard store", () => {
     expect(root.querySelector("[role=alert]")?.textContent).toContain("could not be opened");
   });
 });
+
+describe("options page and partial entries (ADR-0007 A3)", () => {
+  const seedPartial = async (key: SnapshotKey, size: number): Promise<void> => {
+    const store = await openShardStore({ factory, budgetBytes: BUDGET });
+    expect((await store.putSnapshot(key, shards(size), { completeness: "partial" })).ok).toBe(true);
+    store.close();
+  };
+
+  it("lists a partial entry with a `· partial` suffix and counts its bytes in the usage total", async () => {
+    await seed([[keyOf(1), 100]]);
+    await seedPartial(keyOf(2), 50);
+    const root = mount();
+    await renderOptions(root, deps()).idle();
+    expect(root.textContent).toContain("2 snapshots in 1 repository: 300 B of 64.0 MiB");
+    expect(items(root).sort()).toEqual(
+      ["1000000 · ts 1.0.0 · 2 shards · 200 B", "2000000 · ts 1.0.0 · 2 shards · 100 B · partial"].sort(),
+    );
+  });
+
+  it("a complete entry carries no suffix", async () => {
+    await seed([[keyOf(1), 100]]);
+    const root = mount();
+    await renderOptions(root, deps()).idle();
+    expect(items(root).join("\n")).not.toContain("partial");
+  });
+
+  it("Clear this repository and Clear all remove partial entries too", async () => {
+    await seedPartial(keyOf(1), 10);
+    await seedPartial(keyOf(2, { repoId: 7 }), 10);
+    const root = mount();
+    const c = renderOptions(root, deps());
+    await c.idle();
+    (root.querySelector('button[aria-label="Clear Repository 100"]') as HTMLButtonElement).click();
+    await c.idle();
+    expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Repository 7"]);
+    press(root, "Clear all");
+    press(root, "Confirm clear all");
+    await c.idle();
+    const after = await openShardStore({ factory, budgetBytes: BUDGET });
+    expect(await after.list({ includePartial: true })).toEqual([]);
+    expect(await after.totalBytes()).toBe(0);
+    after.close();
+  });
+});

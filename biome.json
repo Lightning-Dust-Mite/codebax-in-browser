@@ -10,6 +10,7 @@
       "tools/pyright-browser/**",
       "tools/quality-gates/**",
       "tools/scorer/**",
+      "tools/ticket-id/**",
       "!**/.output",
       "!**/.output-report",
       "!**/.wxt",

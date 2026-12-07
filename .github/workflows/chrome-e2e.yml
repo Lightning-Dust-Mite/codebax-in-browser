@@ -102,6 +102,9 @@ jobs:
       - name: Harness unit tests (decoder and classifiers)
         run: node --test tools/chrome-e2e/harness.test.mjs
 
+      - name: Golden journey unit tests (judges, exit codes, negative controls)
+        run: node --test tools/chrome-e2e/golden/*.test.mjs
+
       - name: Build the extension (runs the manifest, size and offscreen gates)
         run: |
           pnpm --filter @codebax/extension exec wxt prepare
@@ -156,6 +159,9 @@ jobs:
           SW_BUNDLE: ${{ runner.temp }}/sw-harness/sw-harness.js
           PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-out/provenance.json
         run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
+
+      - name: Golden journey G1 regression (judges the harness run above; no second browser run)
+        run: node tools/chrome-e2e/golden/cli.mjs --layer g1,g3 --reuse "$OUT_DIR" --out "$OUT_DIR/golden"
 
       - name: Summary
         if: always()

@@ -19,14 +19,20 @@ export type LookupRequest = {
 export type DefinitionTarget = { readonly path: string; readonly line: number; readonly start: number };
 
 /** Answers that are not a definition: no navigation target, but the UI may say why. */
-export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol";
+export type LookupStatus = "external" | "abstain" | "unindexed" | "no-symbol" | "incomplete";
 
 /**
  * An answer from a held shard names the {sha, path} that shard was validated for (transport.ts); `unindexed` has no shard and so no
  * identity. The caller compares the identity with the page before acting on the answer.
  */
 export type LookupReply =
-  | { readonly ok: true; readonly target: DefinitionTarget | null; readonly identity: ShardIdentity }
+  | {
+      readonly ok: true;
+      readonly target: DefinitionTarget | null;
+      readonly identity: ShardIdentity;
+      /** Served from a tagged partial index: the caller labels it; it never stands for a complete answer. */
+      readonly partial?: true;
+    }
   | { readonly ok: true; readonly status: LookupStatus; readonly identity?: ShardIdentity }
   | { readonly ok: false; readonly reason: "unavailable" | "refused" | "stale" };
 
@@ -100,10 +106,16 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
       if (mine === null) return UNAVAILABLE;
       const r = await mine.result;
       if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
-      if (r.status !== "indexed")
+      if (r.status === "incomplete") return { ok: true, status: "incomplete", identity: r.identity };
+      if (r.status !== "indexed" && r.status !== "partial")
         return r.status === "unindexed" ? { ok: true, status: r.status } : { ok: false, reason: r.status };
       const hit = shardLookup(r.shard, request.line, request.start);
       const identity = r.identity;
+      // A miss, an abstain or an external occurrence in a partial shard proves nothing: `incomplete`, never absence.
+      if (r.status === "partial") {
+        if (hit?.kind !== "definition") return { ok: true, status: "incomplete", identity };
+        return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start }, identity, partial: true };
+      }
       if (hit === null) return { ok: true, status: "no-symbol", identity };
       if (hit.kind === "definition")
         return { ok: true, target: { path: hit.path, line: hit.line, start: hit.start }, identity };

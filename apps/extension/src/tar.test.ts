@@ -436,7 +436,8 @@ describe("contentVerdictCooperative: identical verdicts to the whole-buffer scan
         }
       }
     }
-  });
+    // A deterministic sweep with no time assertion (serial 2.6 s, 5.0 s under parallel load): the timeout only guards a hang.
+  }, 60_000);
   it("agrees at the default 64 KiB slice size on lines hugging the limit, with runs straddling the slice boundary", async () => {
     let seed = 99;
     const next = (n: number): number => {
