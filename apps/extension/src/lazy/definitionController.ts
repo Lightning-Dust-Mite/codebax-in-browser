@@ -15,10 +15,11 @@
 //   "uncertain", never as a clean failure.
 
 import type { ChunkOutcome } from "./chunk";
-import { classifyGesture, type GestureEvent } from "./gesture";
+import { classifyGesture, freezeGesture, type GestureEvent } from "./gesture";
 import type { CommitDeps, MintDeps, MintInput, RouteView, SameFile, VerifiedNav } from "./navigate";
 import { MAX_PATH } from "./navTarget";
 import type { PageHint } from "./pageHint";
+import { clearError } from "./surface";
 
 /** A chunk outcome whose answer carries the {sha, path} the service-worker reply named (validated here, not trusted). */
 export type IdentifiedOutcome = ChunkOutcome extends infer O
@@ -81,8 +82,8 @@ export type DefinitionResult =
   | "stale" // the reply was for another commit or file, or the worker said stale
   | "unindexed"
   | "no-definition"
-  | "unreadable" // no token could be read under the pointer: a neutral message, nothing sent
-  | "silent" // not a blob route, or a comment (not a lookup target): nothing to say
+  | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
+  | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
   | "scrolled"
   | "navigated"
   | "uncertain" // the sink threw: it may or may not have started a navigation
@@ -110,19 +111,7 @@ type Snapshot = { readonly gesture: GestureEvent; readonly x: number; readonly y
 
 function snapshot(e: ClickEvent): Snapshot | null {
   try {
-    return Object.freeze({
-      gesture: Object.freeze({
-        isTrusted: e.isTrusted,
-        button: e.button,
-        metaKey: e.metaKey,
-        ctrlKey: e.ctrlKey,
-        altKey: e.altKey,
-        shiftKey: e.shiftKey,
-        defaultPrevented: e.defaultPrevented,
-      }),
-      x: e.clientX,
-      y: e.clientY,
-    });
+    return Object.freeze({ gesture: freezeGesture(e), x: e.clientX, y: e.clientY });
   } catch {
     return null; // a throwing getter is not a click we can trust
   }
@@ -276,11 +265,11 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       case "no-symbol":
         say({ kind: "no-definition", text: NO_DEFINITION_TEXT });
         return "no-definition";
-      case "no-token":
-        return unreadable();
+      case "no-token": // the line was readable and holds no name under the pointer (whitespace, punctuation, a number): nothing to say
+        return "silent";
       case "unsupported-dom":
-        // A token inside a comment is deliberately not a lookup target; any other unreadable row is said, not swallowed.
-        return out.reason === "comment" ? "silent" : unreadable();
+        // A token inside a comment or a string is deliberately not a lookup target; any other unreadable row is said, not swallowed.
+        return out.reason === "comment" || out.reason === "string" ? "silent" : unreadable();
       case "not-a-blob-route":
         return "silent";
       default: // refused, unavailable and any unknown kind: fail closed
@@ -298,6 +287,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
       // a failing preventDefault must not stop the (already trusted) gesture from being handled
     }
     if (pending) return "busy";
+    clearError();
     try {
       if (deps.readHint() === null) {
         stale(); // soft navigation left no hint: nothing is sent, the user can refresh

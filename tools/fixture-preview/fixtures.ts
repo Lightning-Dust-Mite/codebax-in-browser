@@ -230,8 +230,8 @@ export const INDEX_FIXTURES: IndexFixture[] = [
   },
   {
     id: "cancel-unconfirmed",
-    label: "Cancel not confirmed",
-    text: "Cancel was not confirmed. Indexing may still be running.",
+    label: "Cancel slow to confirm",
+    text: "Still cancelling. This is taking longer than expected.",
     state: { status: "cancelling", cancelUnconfirmed: true, fixture: true },
   },
   {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FIXTURE_LABEL, type IndexViewState, mountIndexProgress } from "./indexProgressView";
+import { FIXTURE_LABEL, type IndexViewState, mountIndexProgress, mountIndexView } from "./indexProgressView";
 
 function setup(extra: Partial<Parameters<typeof mountIndexProgress>[1]> = {}) {
   const parent = document.createElement("div");
@@ -55,7 +55,7 @@ describe("text per state and phase", () => {
     [S({ status: "running", phase: "python" }), "Indexing Python files"],
     [S({ status: "running" }), "Indexing"],
     [S({ status: "cancelling" }), "Cancelling indexing"],
-    [S({ status: "cancelling", cancelUnconfirmed: true }), "Cancel was not confirmed. Indexing may still be running."],
+    [S({ status: "cancelling", cancelUnconfirmed: true }), "Still cancelling. This is taking longer than expected."],
     [S({ status: "cancelled" }), "Indexing was cancelled."],
     [S({ status: "completed" }), "Indexing complete"],
     [S({ status: "completed", partial: true }), "Partial index: some files were skipped"],
@@ -289,7 +289,7 @@ describe("robustness and boundaries", () => {
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
     t.view.render(S({ status: "cancelling", cancelUnconfirmed: true }));
-    expect(t.live().textContent).toBe("Cancel was not confirmed. Indexing may still be running.");
+    expect(t.live().textContent).toBe("Still cancelling. This is taking longer than expected.");
     t.view.render(S({ status: "cancelling" }));
     expect(t.live().textContent).toBe("Cancelling indexing");
   });
@@ -347,5 +347,39 @@ describe("destroy", () => {
     expect(removed.map((c) => c[1])).toEqual(added.map((c) => c[1]));
     add.mockRestore();
     rem.mockRestore();
+  });
+});
+
+describe('start and retry (CIB-88, ux-spec 3.4: unavailable offers "Try again")', () => {
+  it("an idle view says Start indexing; after a stop or a failure the same button says Try again and starts again", () => {
+    const t = setup();
+    t.view.render(S({ status: "idle" }));
+    expect(t.start().textContent).toBe("Start indexing");
+    for (const status of ["cancelled", "failed", "unavailable", "interrupted", "busy"]) {
+      t.view.render(S({ status }));
+      expect([status, t.start().hidden, t.start().textContent]).toEqual([status, false, "Try again"]);
+      userClick(t.start());
+    }
+    expect(t.onStart).toHaveBeenCalledTimes(5);
+  });
+  it("a finished index (complete or partial) offers no start at all", () => {
+    const t = setup();
+    for (const s of [S({ status: "completed" }), S({ status: "completed", partial: true })]) {
+      t.view.render(s);
+      expect(t.start().hidden).toBe(true);
+    }
+  });
+});
+
+describe("the page's view carries no preview label (CIB-88: the label lives in the preview wrapper only)", () => {
+  it("mountIndexView shows state text and never the fixture label, whatever the state says", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = mountIndexView(parent, { onStart: () => undefined, onCancel: () => undefined });
+    const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
+    view.render({ status: "running", phase: "indexing", done: 1, total: 2, fixture: true } as never);
+    expect(root.textContent).toContain("Indexing 1 of 2 files");
+    expect(root.textContent).not.toContain(FIXTURE_LABEL);
+    view.destroy();
   });
 });
