@@ -30,8 +30,7 @@ stored by any code path today; that is read from the code, not tested in a brows
 
 ## Network requests it makes
 
-All requests are made by the extension's background part, never by the web page. They carry no cookies, no sign-in and no
-referrer.
+All requests are made by the extension's background part, never by the web page. What was observed in the live test is which hosts were contacted (below). Request headers (cookies, referrer, sign-in) were not inspected, so that is NOT_VERIFIED.
 
 | When | Where to | What |
 |---|---|---|
@@ -43,7 +42,7 @@ While an indexing job that you started is running, the page asks the extension a
 GitHub can see these requests like any other visit, including your network address. The extension's own pages are blocked by
 the browser from contacting any other host. There is no idle polling and nothing is sent when you are not using it.
 
-In a live run on 2026-12-07 (logged-out pages, Chrome for Testing 143 on macOS, `sindresorhus/ky`), the extension's background code contacted only `api.github.com` and `codeload.github.com`. There were three archive downloads: two cancelled, one completed. No console errors were recorded. What is **not** verified: other repositories, other browsers and operating systems, and a longer period of use. The automated checks used fake GitHub answers and
+In a live run on 2026-12-07 (the test browser was not signed in to GitHub, as the screenshots show; Chrome for Testing 143 on macOS, `sindresorhus/ky`), the extension's background code contacted only `api.github.com` and `codeload.github.com`. There were three archive downloads: two cancelled, one completed. No console errors were recorded. What is **not** verified: other repositories, other browsers and operating systems, and a longer period of use. The automated checks used fake GitHub answers and
 saw no request to any other host.
 
 ## Permissions it asks for, and why
