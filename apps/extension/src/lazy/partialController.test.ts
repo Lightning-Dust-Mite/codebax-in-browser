@@ -24,7 +24,7 @@ describe("Tier A hit from a partial index: another file", () => {
     expect(await controller.onClick(new FakeClick())).toBe("partial");
     const n = partialNotice(w);
     expect(n.text).toBe(LABEL);
-    expect(typeof n.open).toBe("function");
+    expect(typeof n.follow).toBe("function");
     expect(mintSpy).not.toHaveBeenCalled();
     expect(w.navigated).toEqual([]);
     expect(w.scrolled).toEqual([]);
@@ -35,7 +35,7 @@ describe("Tier A hit from a partial index: another file", () => {
     const mintSpy = vi.fn(mint);
     const { w, controller } = setup(crossFile, { mint: mintSpy });
     await controller.onClick(new FakeClick());
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(mintSpy).toHaveBeenCalledTimes(1);
     expect(mintSpy.mock.calls[0]?.[0]).toMatchObject({
       via: "row",
@@ -48,9 +48,9 @@ describe("Tier A hit from a partial index: another file", () => {
   it("Open is used once: a second Open reaches no sink", async () => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
-    const open = partialNotice(w).open;
-    open?.(plain());
-    open?.(plain());
+    const follow = partialNotice(w).follow;
+    follow?.(plain());
+    follow?.(plain());
     expect(w.navigated).toEqual([URL_B]);
   });
 
@@ -64,7 +64,7 @@ describe("Tier A hit from a partial index: another file", () => {
       },
     });
     await controller.onClick(new FakeClick());
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(w.navigated).toEqual([URL_B]);
     const again = commit(nav as unknown as VerifiedNav, {
       readHint: deps.readHint,
@@ -85,7 +85,7 @@ describe("Tier A hit from a partial index: another file", () => {
   ])("%s reaches no sink", async (_n, event) => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
-    partialNotice(w).open?.(event());
+    partialNotice(w).follow?.(event());
     expect(w.navigated).toEqual([]);
   });
 
@@ -93,7 +93,7 @@ describe("Tier A hit from a partial index: another file", () => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
     w.active = false;
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(w.navigated).toEqual([]);
   });
 
@@ -101,11 +101,11 @@ describe("Tier A hit from a partial index: another file", () => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
     w.hint = { sha: SHA2, path: PATH };
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(w.navigated).toEqual([]);
     expect(w.chips).toHaveLength(1);
     w.hint = { sha: SHA, path: "src/other.ts" }; // another displayed file
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(w.navigated).toEqual([]);
   });
 
@@ -113,7 +113,7 @@ describe("Tier A hit from a partial index: another file", () => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
     w.hint = null;
-    partialNotice(w).open?.(plain());
+    partialNotice(w).follow?.(plain());
     expect(w.navigated).toEqual([]);
     expect(w.chips).toHaveLength(1);
   });
@@ -121,9 +121,9 @@ describe("Tier A hit from a partial index: another file", () => {
   it("a click after destroy reaches no sink", async () => {
     const { w, controller } = setup(crossFile);
     await controller.onClick(new FakeClick());
-    const open = partialNotice(w).open;
+    const follow = partialNotice(w).follow;
     controller.destroy();
-    open?.(plain());
+    follow?.(plain());
     expect(w.navigated).toEqual([]);
   });
 
@@ -134,8 +134,8 @@ describe("Tier A hit from a partial index: another file", () => {
       },
     });
     await controller.onClick(new FakeClick());
-    const open = partialNotice(w).open;
-    open?.(plain());
+    const follow = partialNotice(w).follow;
+    follow?.(plain());
     expect(w.notices.at(-1)).toMatchObject({ kind: "unavailable", text: "Navigation may not have completed." });
   });
 });
@@ -148,7 +148,7 @@ describe("Tier A hit from a partial index: the same file", () => {
     expect(w.jumps).toEqual([{ line: 3, start: 4 }]);
     const n = partialNotice(w);
     expect(n.text).toBe(`Partial index: definition at ${PATH}, line 12.`);
-    expect(n.open).toBeUndefined();
+    expect(n.follow).toBeUndefined();
     expect(w.navigated).toEqual([]);
   });
 });

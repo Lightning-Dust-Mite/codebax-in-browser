@@ -107,7 +107,7 @@ describe("partial-index notice (Tier A hit)", () => {
 
   it("with an open action shows the label, Open and Dismiss; a trusted click on Open runs it with THAT event, once, and closes", () => {
     const open = vi.fn();
-    showNotice(document.body, { kind: "partial", text: LABEL, open });
+    showNotice(document.body, { kind: "partial", text: LABEL, follow: open });
     const host = document.body.lastElementChild as Element;
     expect(host.shadowRoot?.querySelector('[role="status"] span')?.textContent).toBe(LABEL);
     expect(labels(host)).toEqual(["Open", NOTICE_DISMISS]);
@@ -126,7 +126,7 @@ describe("partial-index notice (Tier A hit)", () => {
 
   it("an untrusted click on Open runs nothing", () => {
     const open = vi.fn();
-    showNotice(document.body, { kind: "partial", text: LABEL, open });
+    showNotice(document.body, { kind: "partial", text: LABEL, follow: open });
     const host = document.body.lastElementChild as Element;
     buttons(host)[0]?.click();
     expect(open).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe("partial-index notice (Tier A hit)", () => {
 
   it("Dismiss closes without running Open", () => {
     const open = vi.fn();
-    showNotice(document.body, { kind: "partial", text: LABEL, open });
+    showNotice(document.body, { kind: "partial", text: LABEL, follow: open });
     const host = document.body.lastElementChild as Element;
     userClick(buttons(host)[1] as Element);
     expect(open).not.toHaveBeenCalled();

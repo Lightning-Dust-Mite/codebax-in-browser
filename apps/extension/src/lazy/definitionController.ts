@@ -40,7 +40,7 @@ export type Notice =
   | { readonly kind: "unindexed"; readonly text: string; readonly offer: { readonly label: string; run(): void } }
   | { readonly kind: "no-definition"; readonly text: string }
   | { readonly kind: "incomplete"; readonly text: string }
-  | { readonly kind: "partial"; readonly text: string; open?(event: GestureEvent): void }
+  | { readonly kind: "partial"; readonly text: string; follow?(event: GestureEvent): void }
   | { readonly kind: "unavailable"; readonly text: string };
 
 export const UNINDEXED_TEXT = "This version is not indexed yet.";
@@ -248,7 +248,7 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
           say({
             kind: "partial",
             text: label,
-            open(click) {
+            follow(click) {
               if (destroyed || spent) return;
               spent = true;
               let minted: VerifiedNav | SameFile | null = null;
