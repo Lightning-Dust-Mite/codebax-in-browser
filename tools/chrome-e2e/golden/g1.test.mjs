@@ -92,17 +92,23 @@ test("flow 3 and Open are judged: progress states, Escape on the finished view, 
   assert.equal(EXPECT.g1.openUrl, OPEN_URL);
 });
 
-test("progress: a single state, a decreasing count and a count above its total each FAIL INDEX-003", () => {
-  const withStates = (states) => {
+test("progress (G1): a running state then a finished state passes; finished only, running only, a repeat and bad counts FAIL", () => {
+  const run = "Indexing | Indexing";
+  const fin = "Partial index: definitions are shown only where verified.";
+  const withTexts = (texts) => {
     const r = load();
-    r.github.informational.indexFlowTrace.find((e) => e.step === "progress-samples").states = states;
+    r.github.informational.indexFlowTrace.find((e) => e.step === "progress-samples").texts = texts;
     return byId(evaluate("g1", flowsFromReport(r)), "GJ-TS-INDEX-003");
   };
-  assert.equal(withStates(["Indexing 5 of 405 files"]).status, "FAIL");
-  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 4 of 405 files"]).status, "FAIL");
-  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 406 of 405 files"]).status, "FAIL");
-  assert.equal(withStates([]).status, "FAIL");
-  assert.equal(withStates(["Indexing 5 of 405 files", "Indexing 9 of 405 files"]).status, "PASS");
+  assert.equal(withTexts([run, fin]).status, "PASS");
+  assert.equal(withTexts([run, "Indexing 9 of 10 files", fin]).status, "PASS");
+  assert.equal(withTexts([fin]).status, "FAIL");
+  assert.equal(withTexts([run]).status, "FAIL");
+  assert.equal(withTexts([fin, run]).status, "FAIL");
+  assert.equal(withTexts([run, run, run]).status, "FAIL");
+  assert.equal(withTexts([run, "Indexing 5 of 10 files", "Indexing 4 of 10 files", fin]).status, "FAIL");
+  assert.equal(withTexts([run, "Indexing 11 of 10 files", fin]).status, "FAIL");
+  assert.equal(withTexts([]).status, "FAIL");
 });
 
 test("Escape on the finished view: a card still shown afterwards FAILS NEXT-003 and fixes nothing else", () => {

@@ -1,5 +1,5 @@
 {
-  "_note": "A real observation: the Tier A switch-ON child report of one harness run (headed Chrome for Testing, local), trimmed to the index flows, the worker API log and the Open tab URL. Recorded at CIB-103 (three index flows, progress samples, Open). Used only by the unit tests.",
+  "_note": "A real observation: the Tier A switch-ON child report of one harness run (headed Chrome for Testing, local), trimmed to the index flows, the worker API log and the Open tab URL. Recorded at CIB-103 (three index flows, flow 3 holds its tarball until a running job card is sampled, Open). Used only by the unit tests.",
   "chrome": {
     "binary": "Google Chrome for Testing",
     "args": [
@@ -52,17 +52,17 @@
             "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
             "buttons": [
               {
-                "nodeId": 2057,
+                "nodeId": 1555,
                 "label": "Try again",
                 "visible": false
               },
               {
-                "nodeId": 2059,
+                "nodeId": 1557,
                 "label": "Cancel",
                 "visible": false
               },
               {
-                "nodeId": 2061,
+                "nodeId": 1559,
                 "label": "Dismiss",
                 "visible": true
               }
@@ -104,17 +104,17 @@
             "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
             "buttons": [
               {
-                "nodeId": 2057,
+                "nodeId": 1220,
                 "label": "Try again",
                 "visible": false
               },
               {
-                "nodeId": 2059,
+                "nodeId": 1222,
                 "label": "Cancel",
                 "visible": false
               },
               {
-                "nodeId": 2061,
+                "nodeId": 1224,
                 "label": "Dismiss",
                 "visible": true
               }
@@ -163,17 +163,17 @@
             "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
             "buttons": [
               {
-                "nodeId": 9031,
+                "nodeId": 6122,
                 "label": "Try again",
                 "visible": false
               },
               {
-                "nodeId": 9033,
+                "nodeId": 6124,
                 "label": "Cancel",
                 "visible": false
               },
               {
-                "nodeId": 9035,
+                "nodeId": 6126,
                 "label": "Dismiss",
                 "visible": true
               }
@@ -204,7 +204,7 @@
       "indexFlowTrace": [
         {
           "step": "after-first-gesture",
-          "t": 135548,
+          "t": 134654,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -215,7 +215,7 @@
         },
         {
           "step": "idle-view",
-          "t": 135593,
+          "t": 134697,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -226,13 +226,13 @@
         },
         {
           "step": "after-idle-dismiss",
-          "t": 136220,
+          "t": 135313,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": []
         },
         {
           "step": "job-ended",
-          "t": 138458,
+          "t": 136470,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -243,7 +243,7 @@
         },
         {
           "step": "next-click",
-          "t": 138643,
+          "t": 136649,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
           "cards": [
             {
@@ -254,7 +254,7 @@
         },
         {
           "step": "after-first-gesture",
-          "t": 203263,
+          "t": 201133,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -265,7 +265,7 @@
         },
         {
           "step": "idle-view",
-          "t": 203280,
+          "t": 201148,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -276,13 +276,13 @@
         },
         {
           "step": "after-idle-dismiss",
-          "t": 203888,
+          "t": 201754,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": []
         },
         {
           "step": "job-ended",
-          "t": 206261,
+          "t": 202441,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -293,13 +293,13 @@
         },
         {
           "step": "after-finished-dismiss",
-          "t": 206875,
+          "t": 203064,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": []
         },
         {
           "step": "next-click",
-          "t": 207063,
+          "t": 203249,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
           "cards": [
             {
@@ -310,7 +310,7 @@
         },
         {
           "step": "after-first-gesture",
-          "t": 271558,
+          "t": 267746,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": [
             {
@@ -321,7 +321,7 @@
         },
         {
           "step": "idle-view",
-          "t": 271774,
+          "t": 267944,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": [
             {
@@ -332,18 +332,23 @@
         },
         {
           "step": "after-idle-dismiss",
-          "t": 272390,
+          "t": 268558,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": []
         },
         {
           "step": "progress-samples",
-          "t": 275017,
-          "states": ["Indexing 0 of 1002 files", "Indexing 1002 of 1002 files"]
+          "t": 270273,
+          "texts": [
+            "Starting indexing | Starting indexing",
+            "Indexing | Indexing",
+            "Indexing | Indexing 402 of 402 files (100%)",
+            "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified."
+          ]
         },
         {
           "step": "job-ended",
-          "t": 275032,
+          "t": 270279,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": [
             {
@@ -354,13 +359,13 @@
         },
         {
           "step": "after-finished-dismiss",
-          "t": 275867,
+          "t": 271065,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": []
         },
         {
           "step": "next-click",
-          "t": 276042,
+          "t": 271245,
           "href": "https://github.com/fixture-owner/fixture-repo/blob/7777777777777777777777777777777777777777/src/main.ts",
           "cards": [
             {
@@ -372,7 +377,7 @@
       ],
       "workerApiLog": [
         {
-          "t": 136344,
+          "t": 135402,
           "method": "GET",
           "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/5555555555555555555555555555555555555555",
           "answered": true,
@@ -380,7 +385,7 @@
           "tarball": true
         },
         {
-          "t": 204054,
+          "t": 201852,
           "method": "GET",
           "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/6666666666666666666666666666666666666666",
           "answered": true,
@@ -388,7 +393,7 @@
           "tarball": true
         },
         {
-          "t": 272501,
+          "t": 268653,
           "method": "GET",
           "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/7777777777777777777777777777777777777777",
           "answered": true,
