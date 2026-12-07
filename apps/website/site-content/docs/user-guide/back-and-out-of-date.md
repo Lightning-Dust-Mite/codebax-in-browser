@@ -40,6 +40,10 @@ yellow chip at the bottom right: **This page may be out of date** with a **Refre
   not detected.
 - Moving between GitHub pages without a full reload (GitHub does this often) was seen once on the live site: the note appeared. Other ways of moving were not checked.
 
+![A note at the bottom left reading Back to line 4 with a Back button, under a list of three usages.](/img/preview/back-chip-desktop.png)
+
+*Fixture demonstration: automated test of a fake GitHub page, not the live site (run 47649735383).* This image was captured by the screenshot run; the Back note itself has no passing automated check (NOT_VERIFIED).
+
 ![A note at the bottom right reading: This page may be out of date, with a Refresh button.](/img/quick-start/stale-chip.jpg)
 
-*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.* There is no real screenshot of the Back note yet.
+*Real screenshot from the developer preview build on github.com (sindresorhus/ky @3541888), 2026-12-07.* There is no real screenshot of the Back note yet (the Back note above is a fixture demonstration).
