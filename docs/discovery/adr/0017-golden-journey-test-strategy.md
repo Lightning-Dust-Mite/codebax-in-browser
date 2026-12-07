@@ -50,6 +50,6 @@ tree as the test, with no stable scenario ids, no per-scenario status, no live l
   edits to `ghPhase.mjs` (follow-up, CIB-103).
 - The G1 full run is the whole harness (parent and Tier A switch-ON child, two 61 s call-budget waits each): about 10 minutes locally.
 - G2 depends on live GitHub: its DOM (`#LC4`, the code lines), its rate limit and its availability. DOM drift is reported FAIL, not BLOCKED.
-- Wiring G1 into CI needs a change to a protected workflow file; the exact proposed diff is in the document, not applied.
+- Wiring G1 into CI needs a change to a protected workflow file; the exact diff is in the document; commit 28da300 is pushed but unverified on hosted CI.
 - Tier A behaviour is experimental: passing this suite says the reviewed journey still happens, nothing about definition accuracy.
 - Measured runtime and resource cost is recorded in `docs/engineering/GOLDEN-JOURNEYS.md`; no token-saving figure is claimed.

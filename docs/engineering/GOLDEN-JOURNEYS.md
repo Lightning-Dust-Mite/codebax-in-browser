@@ -29,7 +29,7 @@ the suite FAIL (the control was detected), 1 otherwise.
 
 | Layer | What | Where it runs | Status |
 |---|---|---|---|
-| G1 | Deterministic fixture repository and fake GitHub page/API/tarball, real Chrome for Testing, built extension. Reuses the existing hosted harness (`run.mjs`, `ghPhase.mjs`, CIB-28 to CIB-99) and re-judges its observed trace. | local; CI wiring prepared but NOT applied (protected workflow, below) | implemented |
+| G1 | Deterministic fixture repository and fake GitHub page/API/tarball, real Chrome for Testing, built extension. Reuses the existing hosted harness (`run.mjs`, `ghPhase.mjs`, CIB-28 to CIB-99) and re-judges its observed trace. | local; workflow step pushed (28da300) but NOT verified on hosted CI and not a verified required check (below) | implemented |
 | G2 | Live github.com, pinned `sindresorhus/ky@3541888878c4d303a8bc2ad61815f4e048f55a5d`, real Chrome for Testing, throw-away profile, Tier A switch ON copy of the build. Rate-limit aware, bounded, read-only. | local, on demand (needs network); never a required PR check | implemented |
 | G3 | A real mobile or tablet device. | none yet | NOT_RUN placeholder (`GJ-DEV-JOURNEY-001`) |
 
@@ -145,7 +145,7 @@ the same job's fresh output). Exact diff:
 @@ -102,6 +102,9 @@ jobs:
        - name: Harness unit tests (decoder and classifiers)
          run: node --test tools/chrome-e2e/harness.test.mjs
- 
+
 +      - name: Golden journey unit tests (judges, exit codes, negative controls)
 +        run: node --test tools/chrome-e2e/golden/*.test.mjs
 +
@@ -155,7 +155,7 @@ the same job's fresh output). Exact diff:
 @@ -157,6 +160,9 @@ jobs:
            PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-out/provenance.json
          run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
- 
+
 +      - name: Golden journey G1 regression (judges the harness run above; no second browser run)
 +        run: node tools/chrome-e2e/golden/cli.mjs --layer g1,g3 --reuse "$OUT_DIR" --out "$OUT_DIR/golden"
 +
@@ -237,7 +237,7 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 - Python (`GJ-PY-JOURNEY-001`) and device (`GJ-DEV-JOURNEY-001`, G3) remain placeholders and report NOT_RUN: no Python journey engine
   fixture and no device lane exist, and none was invented. Triggers: the Python engine reaching a fixture-complete state; a real device
   with a build installable on it.
-- CI wiring is not applied (protected workflow); see above.
+- CI wiring is pushed but unverified on hosted CI (protected workflow); see above.
 - Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED. G2 live
   work was not run for CIB-103 (0 of the 60 unauthenticated API calls per hour spent).
 
