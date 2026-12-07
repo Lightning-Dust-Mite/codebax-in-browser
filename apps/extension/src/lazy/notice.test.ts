@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { INCOMPLETE_TEXT, NO_DEFINITION_TEXT, UNAVAILABLE_TEXT } from "./definitionController";
 import { NOTICE_DISMISS, showNotice } from "./notice";
 
 // MOCK/UNIT ONLY (happy-dom).
 
+captureShadowRoots();
 afterEach(() => document.body.replaceChildren());
 
 const button = (host: Element) => host.shadowRoot?.querySelector("button") as HTMLButtonElement;
@@ -102,14 +104,23 @@ describe("click-path notice", () => {
 
 describe("partial-index notice (Tier A hit)", () => {
   const LABEL = "Partial index: definition at src/b.ts, line 7.";
-  const labels = (host: Element) => [...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  const buttons = (host: Element) => [...(host.shadowRoot?.querySelectorAll("button") ?? [])] as HTMLButtonElement[];
+  const labels = (host: Element) => [...(rootOf(host)?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+  const buttons = (host: Element) => [...(rootOf(host)?.querySelectorAll("button") ?? [])] as HTMLButtonElement[];
+
+  it("the shadow root is CLOSED: a page script cannot read or restyle the label or the Open button", () => {
+    showNotice(document.body, { kind: "partial", text: LABEL, follow: () => undefined });
+    const host = document.body.lastElementChild as Element;
+    expect(host.shadowRoot).toBeNull();
+    expect(rootOf(host)?.mode).toBe("closed");
+    showNotice(document.body, { kind: "incomplete", text: "x" });
+    expect((document.body.lastElementChild as Element).shadowRoot).not.toBeNull(); // every other notice is unchanged
+  });
 
   it("with an open action shows the label, Open and Dismiss; a trusted click on Open runs it with THAT event, once, and closes", () => {
     const open = vi.fn();
     showNotice(document.body, { kind: "partial", text: LABEL, follow: open });
     const host = document.body.lastElementChild as Element;
-    expect(host.shadowRoot?.querySelector('[role="status"] span')?.textContent).toBe(LABEL);
+    expect(rootOf(host)?.querySelector('[role="status"] span')?.textContent).toBe(LABEL);
     expect(labels(host)).toEqual(["Open", NOTICE_DISMISS]);
     let seen: Event | undefined;
     const e = new MouseEvent("click", { bubbles: true, composed: true });
@@ -151,6 +162,6 @@ describe("partial-index notice (Tier A hit)", () => {
     showNotice(document.body, { kind: "partial", text: LABEL });
     showNotice(document.body, { kind: "unindexed", text: "x", offer: { label: "Index", run: () => undefined } });
     expect(document.body.children).toHaveLength(1);
-    expect(document.body.lastElementChild?.shadowRoot?.querySelector("span")?.textContent).toBe(LABEL);
+    expect(document.body.lastElementChildquerySelector("span")?.textContent).toBe(LABEL);
   });
 });
