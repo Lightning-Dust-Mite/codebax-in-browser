@@ -126,7 +126,6 @@ describe("definition controller: behaviour", () => {
   });
 
   it.each([
-    ["no token", { kind: "no-token" as const }],
     ["an unreadable row", { kind: "unsupported-dom" as const, reason: "text-mismatch" as const }],
     ["no line", { kind: "unsupported-dom" as const, reason: "no-line" as const }],
   ])("%s under the pointer says so, never navigates (CIB-85)", async (_n, outcome) => {
@@ -139,6 +138,9 @@ describe("definition controller: behaviour", () => {
 
   it.each([
     ["a comment", { kind: "unsupported-dom" as const, reason: "comment" as const }],
+    // CIB-88: the line WAS readable (whitespace, punctuation, a number): a click there says nothing. A string literal never navigates (ADR-0004).
+    ["no token (whitespace, punctuation, a number)", { kind: "no-token" as const }],
+    ["a string literal", { kind: "unsupported-dom" as const, reason: "string" as const }],
     ["a non-blob route", { kind: "not-a-blob-route" as const }],
   ])("%s stays silent", async (_n, outcome) => {
     const { w, controller } = setup(() => Promise.resolve(outcome));

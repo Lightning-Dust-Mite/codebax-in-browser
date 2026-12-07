@@ -354,7 +354,8 @@ describe("hitTestCaret through the overlay textarea (live github.com)", () => {
     const eq = (rows[3] ?? "").indexOf("=");
     expect(eq).toBeGreaterThan(-1);
     expect(hitTestCaret(d, { node: area, offset: offsetOf(rows, 4, eq) })).toEqual({ kind: "no-token" });
-    expect(hitTestCaret(d, { node: area, offset: 10_000 })).toEqual({ kind: "no-token" });
+    // CIB-88: an offset outside the file is a genuinely unreadable gesture, not "no name here": it must not look like a plain miss.
+    expect(hitTestCaret(d, { node: area, offset: 10_000 })).toEqual({ kind: "unsupported-dom", reason: "no-line" });
   });
   it("fails closed when the textarea text and the rendered row disagree", () => {
     const { d, area, rows } = overlayDoc();
@@ -371,5 +372,141 @@ describe("hitTestCaret through the overlay textarea (live github.com)", () => {
     other.value = rows.join("\n");
     d.body.appendChild(other);
     expect(hitTestCaret(d, { node: other, offset: offsetOf(rows, 4, 14) })).toEqual({ kind: "no-token" });
+  });
+});
+
+// CIB-88 (review follow-ups of CIB-85 and the string rule of ADR-0004: keywords, strings and comments never navigate).
+function miniDoc(lines: string[], value: string = lines.join("\n"), rowHtml?: (line: string, n: number) => string) {
+  const html = lines
+    .map(
+      (l, i) =>
+        `<div id="LC${i + 1}" class="react-code-text react-file-line html-div">${rowHtml ? rowHtml(l, i + 1) : l === "" ? "\n" : l}</div>`,
+    )
+    .join("");
+  document.body.innerHTML = `<textarea id="read-only-cursor-text-area"></textarea><div class="react-code-lines">${html}</div>`;
+  const area = document.querySelector(SEL.cursorArea) as HTMLTextAreaElement;
+  area.value = value;
+  return { d: document, area };
+}
+const offsetIn = (lines: string[], line: number, col: number): number =>
+  lines.slice(0, line - 1).reduce((s, r) => s + r.length + 1, 0) + col;
+
+describe("overlay caret: identity and line-count guards (CIB-88)", () => {
+  it("only a TEXTAREA is the overlay: another element with that id is never read through its .value", () => {
+    const lines = ["alpha beta", "gamma delta"];
+    const { d } = miniDoc(lines);
+    const fake = d.createElement("div");
+    fake.id = "decoy";
+    (fake as unknown as { value: string }).value = lines.join("\n");
+    d.body.append(fake);
+    d.querySelector(SEL.cursorArea)?.remove();
+    fake.id = "read-only-cursor-text-area";
+    expect(hitTestCaret(d, { node: fake, offset: offsetIn(lines, 2, 2) })).toEqual({ kind: "no-token" });
+  });
+  it("a windowed textarea (fewer lines than the highest rendered row) fails closed instead of naming the wrong line", () => {
+    // Rows 2..4 are rendered (row 1 is virtualised away) and the textarea holds only that window, so its line 2 is really line 3.
+    const rows = ["", "foo", "foo", "tail"];
+    const { d, area } = miniDoc(rows, "foo\nfoo\ntail");
+    d.querySelector("#LC1")?.remove();
+    expect(area.value.split("\n")).toHaveLength(3);
+    expect(hitTestCaret(d, { node: area, offset: 5 })).toEqual({ kind: "unsupported-dom", reason: "text-mismatch" });
+  });
+  it("when every row is rendered the textarea must have exactly that many lines (one trailing newline allowed)", () => {
+    const lines = ["alpha beta", "gamma delta"];
+    const ok = miniDoc(lines, `${lines.join("\n")}\n`);
+    expect(hitTestCaret(ok.d, { node: ok.area, offset: offsetIn(lines, 2, 2) })).toMatchObject({
+      kind: "token",
+      line: 2,
+      text: "gamma",
+    });
+    const extra = miniDoc(lines, `${lines.join("\n")}\nmore\nlines`);
+    expect(hitTestCaret(extra.d, { node: extra.area, offset: offsetIn(lines, 2, 2) })).toEqual({
+      kind: "unsupported-dom",
+      reason: "text-mismatch",
+    });
+  });
+});
+
+describe("overlay caret: offsets the live view can produce (CIB-88 missing coverage)", () => {
+  it("a caret at the very end of a line resolves the word before it", () => {
+    const lines = ["let value", "next"];
+    const { d, area } = miniDoc(lines);
+    expect(hitTestCaret(d, { node: area, offset: offsetIn(lines, 1, 9) })).toEqual({
+      kind: "token",
+      line: 1,
+      start: 4,
+      end: 9,
+      text: "value",
+    });
+  });
+  it("tabs count as one column and a CRLF value (which a real textarea never holds) fails closed", () => {
+    const lines = ["\tfoo\tbar"];
+    const { d, area } = miniDoc(lines);
+    expect(hitTestCaret(d, { node: area, offset: 6 })).toEqual({
+      kind: "token",
+      line: 1,
+      start: 5,
+      end: 8,
+      text: "bar",
+    });
+    const crlf = miniDoc(["foo", "bar"], "foo\r\nbar");
+    expect(hitTestCaret(crlf.d, { node: crlf.area, offset: 1 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "text-mismatch",
+    });
+  });
+  it("a non-BMP character before the word shifts the UTF-16 column by two", () => {
+    const lines = ["\u{1F600} word"];
+    const { d, area } = miniDoc(lines);
+    const col = lines[0]?.indexOf("word") ?? -1;
+    expect(col).toBe(3);
+    expect(hitTestCaret(d, { node: area, offset: col + 1 })).toEqual({
+      kind: "token",
+      line: 1,
+      start: 3,
+      end: 7,
+      text: "word",
+    });
+  });
+  it("a blank row (rendered as a lone newline) is a miss, and the rows around it still resolve", () => {
+    const lines = ["first", "", "third"];
+    const { d, area } = miniDoc(lines);
+    expect(hitTestCaret(d, { node: area, offset: offsetIn(lines, 2, 0) })).toEqual({ kind: "no-token" });
+    expect(hitTestCaret(d, { node: area, offset: offsetIn(lines, 3, 1) })).toMatchObject({ line: 3, text: "third" });
+  });
+});
+
+describe("string literals are not lookup targets (ADR-0004; CIB-88)", () => {
+  it("a word inside a highlighted string is refused, through the overlay and through a text node", () => {
+    const lines = ["name = 'HTTPError'"];
+    const { d, area } = miniDoc(lines, lines[0], () => `name = <span class="pl-s">'HTTPError'</span>`);
+    expect(hitTestCaret(d, { node: area, offset: 10 })).toEqual({ kind: "unsupported-dom", reason: "string" });
+    expect(hitTestCaret(d, { node: textNodeWith(d.body, "'HTTPError'"), offset: 3 })).toEqual({
+      kind: "unsupported-dom",
+      reason: "string",
+    });
+  });
+  it("an identifier inside a template substitution is code (the nearest highlighted ancestor decides)", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the template literal source is the text under test
+    const line = "msg = `a ${userName} b`";
+    const { d, area } = miniDoc(
+      [line],
+      line,
+      () =>
+        `msg = <span class="pl-s">\`a <span class="pl-pse">\${</span><span class="pl-s1">userName</span><span class="pl-pse">}</span> b\`</span>`,
+    );
+    expect(hitTestCaret(d, { node: area, offset: line.indexOf("userName") + 2 })).toMatchObject({
+      kind: "token",
+      text: "userName",
+    });
+    expect(hitTestCaret(d, { node: area, offset: line.indexOf("a ") })).toEqual({
+      kind: "unsupported-dom",
+      reason: "string",
+    });
+  });
+  it("code next to a string on the same line still resolves", () => {
+    const line = "name = 'x'";
+    const { d, area } = miniDoc([line], line, () => `<span class="pl-s1">name</span> = <span class="pl-s">'x'</span>`);
+    expect(hitTestCaret(d, { node: area, offset: 2 })).toMatchObject({ kind: "token", text: "name" });
   });
 });
