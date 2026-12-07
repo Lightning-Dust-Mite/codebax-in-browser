@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NO_DEFINITION_TEXT, UNAVAILABLE_TEXT } from "./definitionController";
+import { INCOMPLETE_TEXT, NO_DEFINITION_TEXT, UNAVAILABLE_TEXT } from "./definitionController";
 import { NOTICE_DISMISS, showNotice } from "./notice";
 
 // MOCK/UNIT ONLY (happy-dom).
@@ -39,6 +39,18 @@ describe("click-path notice", () => {
     button(host).click();
     host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(document.body.children).toHaveLength(1);
+    userClick(button(host));
+    expect(document.body.children).toHaveLength(0);
+  });
+
+  it("the incomplete notice is a polite status with the text and a Dismiss button only: no offer", () => {
+    showNotice(document.body, { kind: "incomplete", text: INCOMPLETE_TEXT });
+    const host = document.body.lastElementChild as Element;
+    const box = host.shadowRoot?.querySelector('[role="status"]');
+    expect(box?.querySelector("span")?.textContent).toBe("Not found in this version's partial index.");
+    expect([...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+      NOTICE_DISMISS,
+    ]);
     userClick(button(host));
     expect(document.body.children).toHaveLength(0);
   });

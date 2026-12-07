@@ -287,16 +287,22 @@ describe("the client boundary: an `incomplete` reply is never a hit and never `u
     sendMessage: (m: unknown) => handleShardQuery(d, m, sender()),
   });
 
-  it("the client maps the worker's `incomplete` reply to unavailable, not `indexed`, not `unindexed`", async () => {
+  it("the client maps the worker's `incomplete` reply to incomplete with the replied identity, not `indexed`, not `unindexed`", async () => {
     await seed(keyOf(), "partial");
-    expect(await requestShard(viaWorker(deps()), PAGE, { sha: SHA_A, path: FILE })).toEqual({ status: "unavailable" });
+    expect(await requestShard(viaWorker(deps()), PAGE, { sha: SHA_A, path: FILE })).toEqual({
+      status: "incomplete",
+      identity: { sha: SHA_A, path: FILE },
+    });
   });
 
-  it("a reply whose sha or path is not the displayed one is unavailable too", async () => {
+  it("a reply whose sha or path is not the displayed one is unavailable; the displayed one is incomplete", async () => {
     const wire = { sendMessage: async () => ({ ok: true, status: "incomplete", sha: SHA_A, path: FILE }) };
     expect(await requestShard(wire, PAGE, { sha: "b".repeat(40), path: FILE })).toEqual({ status: "unavailable" });
     expect(await requestShard(wire, PAGE, { sha: SHA_A, path: "src/other.ts" })).toEqual({ status: "unavailable" });
-    expect(await requestShard(wire, PAGE, { sha: SHA_A, path: FILE })).toEqual({ status: "unavailable" });
+    expect(await requestShard(wire, PAGE, { sha: SHA_A, path: FILE })).toEqual({
+      status: "incomplete",
+      identity: { sha: SHA_A, path: FILE },
+    });
   });
 
   it("the old strict-parser behaviour for a status it does not know is unavailable as well", async () => {
