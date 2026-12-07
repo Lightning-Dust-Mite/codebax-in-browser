@@ -431,3 +431,101 @@ describe("configDir in files/include/exclude", () => {
     expect(c?.rootNames).toEqual([]);
   });
 });
+
+describe("workspace package extends", () => {
+  const pnpmLike = (over: Record<string, string> = {}): Record<string, string> => ({
+    "package.json": '{"name":"root","private":true}',
+    "apps/web/package.json": '{"name":"web","dependencies":{"@acme/cfg":"workspace:*"}}',
+    "apps/web/tsconfig.json": '{"extends":"@acme/cfg/base.json","include":["src"]}',
+    "apps/web/src/a.ts": "export const a = 1;",
+    "packages/cfg/package.json": '{"name":"@acme/cfg","version":"1.4.0"}',
+    "packages/cfg/base.json": '{"compilerOptions":{"strict":true,"target":"es2020"}}',
+    ...over,
+  });
+  const web = (files: Record<string, string>) => plan(files).configs.find((c) => c.path === "apps/web/tsconfig.json");
+
+  it("resolves a workspace:* dependency to the package file and becomes complete", () => {
+    const c = web(pnpmLike());
+    expect(c?.partial).toBe(false);
+    expect(c?.options.strict).toBe(true);
+    expect(c?.options.target).toBe(7); // ES2020
+    expect(c?.rootNames).toEqual(["/apps/web/src/a.ts"]);
+  });
+
+  it("uses the package.json tsconfig field, then the root tsconfig.json, for a bare package name", () => {
+    const field = web(
+      pnpmLike({
+        "apps/web/tsconfig.json": '{"extends":"@acme/cfg","include":["src"]}',
+        "packages/cfg/package.json": '{"name":"@acme/cfg","version":"1.4.0","tsconfig":"./configs/x.json"}',
+        "packages/cfg/configs/x.json": '{"compilerOptions":{"strict":true}}',
+        "packages/cfg/tsconfig.json": '{"compilerOptions":{"strict":false}}',
+      }),
+    );
+    expect(field?.partial).toBe(false);
+    expect(field?.options.strict).toBe(true);
+    const root = web(
+      pnpmLike({
+        "apps/web/tsconfig.json": '{"extends":"@acme/cfg","include":["src"]}',
+        "packages/cfg/tsconfig.json": '{"compilerOptions":{"noImplicitAny":true}}',
+      }),
+    );
+    expect(root?.partial).toBe(false);
+    expect(root?.options.noImplicitAny).toBe(true);
+  });
+
+  it("accepts an npm/yarn workspaces glob only with a declared, satisfied version", () => {
+    const npm = (range: string): Record<string, string> => ({
+      "package.json": '{"name":"root","workspaces":["packages/*","apps/*"]}',
+      "apps/web/package.json": JSON.stringify({ name: "web", devDependencies: { "@acme/cfg": range } }),
+      "apps/web/tsconfig.json": '{"extends":"@acme/cfg/base.json"}',
+      "apps/web/a.ts": "",
+      "packages/cfg/package.json": '{"name":"@acme/cfg","version":"1.4.0"}',
+      "packages/cfg/base.json": '{"compilerOptions":{"strict":true}}',
+    });
+    for (const ok of ["^1.2.0", "~1.4.0", "1.4.0", "*"]) expect(web(npm(ok))?.partial).toBe(false);
+    for (const bad of ["^2.0.0", "~1.3.0", "1.3.9", "latest", ">=1.0.0 <2"]) expect(web(npm(bad))?.partial).toBe(true);
+  });
+
+  it("keeps today's partial result for every refusal", () => {
+    const refusals: Record<string, Record<string, string>> = {
+      duplicateName: pnpmLike({ "other/package.json": '{"name":"@acme/cfg"}' }),
+      exportsMap: pnpmLike({
+        "packages/cfg/package.json": '{"name":"@acme/cfg","exports":{"./base.json":"./base.json"}}',
+      }),
+      nameMismatch: pnpmLike({ "apps/web/tsconfig.json": '{"extends":"@acme/config/base.json"}' }),
+      caseTypo: pnpmLike({ "apps/web/tsconfig.json": '{"extends":"@Acme/cfg/base.json"}' }),
+      missingLink: pnpmLike({ "apps/web/package.json": '{"name":"web"}' }),
+      pnpmYamlOnly: pnpmLike({
+        "apps/web/package.json": '{"name":"web"}',
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+      }),
+      workspaceRange: pnpmLike({
+        "apps/web/package.json": '{"name":"web","dependencies":{"@acme/cfg":"workspace:^"}}',
+      }),
+      packageExtendsInBase: pnpmLike({ "packages/cfg/base.json": '{"extends":"@tsconfig/node20/tsconfig.json"}' }),
+      noSubpathNoDefault: pnpmLike({ "apps/web/tsconfig.json": '{"extends":"@acme/cfg"}' }),
+      subpathWithoutJson: pnpmLike({ "apps/web/tsconfig.json": '{"extends":"@acme/cfg/base"}' }),
+    };
+    for (const [name, files] of Object.entries(refusals)) {
+      const c = web(files);
+      expect(c?.partial, name).toBe(true);
+      expect(
+        c?.partialReasons.some((r) => r.startsWith("extends-not-relative:")),
+        name,
+      ).toBe(true);
+    }
+  });
+
+  it("resolves a package entry of an extends array and leaves an unresolved one partial", () => {
+    const files = pnpmLike({
+      "apps/web/tsconfig.json": '{"extends":["./local.json","@acme/cfg/base.json"],"include":["src"]}',
+      "apps/web/local.json": '{"compilerOptions":{"noImplicitAny":true}}',
+    });
+    const ok = web(files);
+    expect(ok?.partial).toBe(false);
+    expect(ok?.options.strict).toBe(true);
+    expect(ok?.options.noImplicitAny).toBe(true);
+    const mixed = web({ ...files, "apps/web/tsconfig.json": '{"extends":["./local.json","@other/x"]}' });
+    expect(mixed?.partialReasons).toEqual(["extends-not-relative:@other/x"]);
+  });
+});
