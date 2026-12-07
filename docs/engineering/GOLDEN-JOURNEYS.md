@@ -299,3 +299,9 @@ wired from `ghPhase.mjs`).
 - `--reuse DIR` replays recorded evidence (`evidenceSource: replayed`). Replay is only for judging the same job's fresh output and must never substitute for a fresh run.
 - G1 NEXT-002 ("no card after Dismiss on the finished view") is inferred from the harness's own assertion verdict, not from an independent trace.
 - G2 INDEX-002/INDEX-003 both rely on the observed "Indexing N of M files" text; a very fast job may FAIL closed on the live layer.
+
+## Find Usages Alt-click (CIB-31)
+
+The Alt-click to usages panel journey is judged by `tools/chrome-e2e/golden/altClickUsages.mjs` (scenario `GJ-TS-USAGES-001`) over the
+harness output of a G1 run: `node tools/chrome-e2e/golden/altClickUsages.mjs --reuse OUT/harness`. It is separate from `cli.mjs` and not
+yet part of `pnpm test:e2e:golden`. First PASS and provenance: `docs/engineering/evidence/CIB-31/alt-click-usages-2026-12-08.md`.
