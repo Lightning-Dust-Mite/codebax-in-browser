@@ -1,0 +1,196 @@
+// Pure judges of the golden journey (CIB-102). Input is a normalized FLOW observed in a real browser (g1.mjs, g2.mjs) and the literal
+// expectation from scenarios.mjs; output is { ok, reasons, observed }. No browser, no extension code: unit-tested in judge.test.mjs,
+// including with deliberately broken observations (negative controls).
+//
+// A card is { text, shown } where `text` is the card's text (button labels excluded) and `shown` the labels of its VISIBLE buttons.
+// A flow is { offer, idle, afterIdleDismiss, jobEnded, afterFinishedDismiss, next, progress, marker, markerExpected, documentRequests,
+// openUrl, pipelineEvidence } with every field null when it was not observed (a null mandatory field is a FAIL: a step that never
+// happened cannot pass).
+
+import { OFFER_SENTENCE, PARTIAL_SENTENCE } from "./scenarios.mjs";
+
+const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+const textOf = (cards) => (cards ?? []).map((c) => c.text).join(" | ");
+const summarize = (cards) => (cards ?? []).map((c) => ({ text: c.text, shown: c.shown }));
+const verdict = (reasons, observed) => ({ ok: reasons.length === 0, reasons, observed });
+
+export function judgeOffer(flow) {
+  const reasons = [];
+  if (flow.offer === null) reasons.push("the first lookup was never observed");
+  else {
+    const card = flow.offer.find((c) => c.text.includes(OFFER_SENTENCE));
+    if (card === undefined) reasons.push(`no card says "${OFFER_SENTENCE}"`);
+    else if (!sameSet(card.shown, ["Index this version", "Dismiss"]))
+      reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected exactly [Dismiss, Index this version]`);
+  }
+  return verdict(reasons, summarize(flow.offer));
+}
+
+export function judgeIndexing(flow) {
+  const reasons = [];
+  if (flow.idle === null) reasons.push("the idle indexing view was never observed");
+  else {
+    const view = flow.idle.find((c) => c.shown.includes("Start indexing"));
+    if (view === undefined) reasons.push("no view offers Start indexing");
+    else {
+      if (!view.shown.includes("Dismiss")) reasons.push("Dismiss is not offered on the idle view");
+      if (view.shown.includes("Cancel")) reasons.push("Cancel is offered with no job");
+    }
+  }
+  if (flow.jobEnded === null) reasons.push("the job never ended (no finished card)");
+  else if (!/Partial index:|Indexing complete/.test(textOf(flow.jobEnded)))
+    reasons.push(`the job did not end in a finished card: ${JSON.stringify(textOf(flow.jobEnded))}`);
+  if (flow.pipelineEvidence === null || flow.pipelineEvidence.jobRequests < 1)
+    reasons.push(
+      "no evidence that the index job ran through the worker pipeline (a pre-populated index does not count)",
+    );
+  return verdict(reasons, {
+    idle: summarize(flow.idle),
+    jobEnded: summarize(flow.jobEnded),
+    pipeline: flow.pipelineEvidence,
+  });
+}
+
+const RUNNING = /Indexing|Downloading|Extracting|Preparing/;
+const FINISHED = /Partial index:|Indexing complete/;
+
+/**
+ * Progress: the distinct states the card showed while the job ran (texts in order of first sight). INDEX-003 proves that a RUNNING job card
+ * and then a state of the job's end were observed, and that every "Indexing N of M files" text is sane (N <= M, never going backwards). It
+ * does not prove a smooth progression: the product may show only start, running and finished states.
+ */
+export function judgeProgress(flow, expected = {}) {
+  const reasons = [];
+  const texts = (flow.progress ?? []).filter((t) => typeof t === "string");
+  const isFinished = (t) => FINISHED.test(t);
+  const isRunning = (t) => RUNNING.test(t) && !isFinished(t);
+  const counts = [];
+  for (const t of texts) {
+    const m = /Indexing (\d+) of (\d+) files/.exec(t);
+    if (m !== null) counts.push([Number(m[1]), Number(m[2])]);
+  }
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i][0] > counts[i][1]) reasons.push(`progress ${counts[i][0]} of ${counts[i][1]} exceeds its total`);
+    if (i > 0 && counts[i][0] < counts[i - 1][0])
+      reasons.push(`progress went backwards: ${counts[i - 1][0]} then ${counts[i][0]}`);
+  }
+  const states = [...new Set(texts.filter((t) => isRunning(t) || isFinished(t)))];
+  const firstRunning = texts.findIndex(isRunning);
+  const lastFinished = texts.findLastIndex(isFinished);
+  const min = expected.minProgressStates ?? 1;
+  if (expected.requireCounts === true && counts.length === 0)
+    reasons.push('no "Indexing N of M files" text was observed');
+  if (expected.requireCancelOnRunning === true && flow.runningCardHasCancel !== true)
+    reasons.push("no running job card with a visible Cancel button was recorded");
+  if (flow.tarballHold?.releasedBy === "failsafe-30s")
+    reasons.push("the held tarball was released by the 30 s failsafe, not by a recorded running card");
+  if (!texts.some(isRunning)) reasons.push("no running-job state (Indexing, Downloading, Extracting) was observed");
+  if (states.length < min) reasons.push(`${states.length} distinct state(s) observed, expected at least ${min}`);
+  if (min > 1 && !(firstRunning >= 0 && lastFinished > firstRunning))
+    reasons.push("a running state followed by a finished state was not observed in that order");
+  return verdict(reasons, {
+    samples: texts.length,
+    distinct: states.length,
+    first: states[0] ?? null,
+    last: states.at(-1) ?? null,
+  });
+}
+
+export function judgeCompletion(flow) {
+  const reasons = [];
+  const cards = flow.jobEnded;
+  if (cards === null) reasons.push("the finished view was never observed");
+  else {
+    if (cards.length !== 1) reasons.push(`${cards.length} message cards, expected exactly 1`);
+    const card = cards.find((c) => c.text.includes("Partial index:"));
+    if (card === undefined) reasons.push("no card carries the Partial index text");
+    else {
+      if (!card.text.includes(PARTIAL_SENTENCE))
+        reasons.push(`the text is not "${PARTIAL_SENTENCE}": ${JSON.stringify(card.text)}`);
+      if (/skipped/i.test(card.text)) reasons.push("the text claims skipped files");
+      if (!sameSet(card.shown, ["Dismiss"]))
+        reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected exactly [Dismiss]`);
+    }
+  }
+  return verdict(reasons, summarize(cards));
+}
+
+export function judgeIdleDismissed(flow) {
+  const reasons = [];
+  if (flow.afterIdleDismiss === null) reasons.push("the state after dismissing the idle view was never observed");
+  else if (flow.afterIdleDismiss.length !== 0) reasons.push(`${flow.afterIdleDismiss.length} card(s) still shown`);
+  return verdict(reasons, summarize(flow.afterIdleDismiss));
+}
+
+/** The very next lookup on the same document. `variant` is direct, dismiss or escape. */
+export function judgeNext(flow, variant) {
+  const reasons = [];
+  if (variant !== "direct") {
+    if (flow.afterFinishedDismiss === null)
+      reasons.push(`the state after ${variant} on the finished view was never observed`);
+    else if (flow.afterFinishedDismiss.length !== 0)
+      reasons.push(`${flow.afterFinishedDismiss.length} card(s) still shown after ${variant} on the finished view`);
+  }
+  if (flow.next === null) reasons.push("the next lookup was never observed");
+  else {
+    const all = textOf(flow.next);
+    if (flow.next.length !== 1) reasons.push(`${flow.next.length} message cards, expected exactly 1`);
+    if (all.includes("definitions are shown only where verified"))
+      reasons.push("the finished index view is still shown");
+    if (/not indexed|Index this version/i.test(all))
+      reasons.push('"not indexed" is shown: the held answer was not replaced');
+  }
+  if (flow.marker !== flow.markerExpected)
+    reasons.push(
+      `the document marker is ${JSON.stringify(flow.marker)}, expected ${JSON.stringify(flow.markerExpected)}: the page was reloaded`,
+    );
+  if (flow.documentRequests !== 0)
+    reasons.push(`${flow.documentRequests} Document request(s) after the lookup, expected 0 (no reload)`);
+  return verdict(reasons, {
+    afterFinishedDismiss: summarize(flow.afterFinishedDismiss),
+    next: summarize(flow.next),
+    marker: flow.marker,
+    documentRequests: flow.documentRequests,
+  });
+}
+
+export function judgeResult(flow, expected) {
+  const reasons = [];
+  if (flow.next === null) reasons.push("the next lookup was never observed");
+  else {
+    const card = flow.next.find((c) => c.text.includes(expected.label));
+    if (card === undefined)
+      reasons.push(`no card says exactly "${expected.label}": ${JSON.stringify(textOf(flow.next))}`);
+    else {
+      if (!sameSet(card.shown, ["Open", "Dismiss"]))
+        reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected exactly [Dismiss, Open]`);
+      if (/No definition found|Go to definition is unavailable/.test(card.text))
+        reasons.push("a miss or unavailable message is mixed into the label");
+    }
+  }
+  return verdict(reasons, summarize(flow.next));
+}
+
+export function judgeOpen(flow, expected) {
+  const reasons = [];
+  if (expected.openUrl === null) reasons.push("no Open URL is defined for this layer");
+  else if (flow.openUrl === null) reasons.push("Open was never pressed or the tab URL was not read");
+  else if (flow.openUrl !== expected.openUrl)
+    reasons.push(`the tab URL is ${flow.openUrl}, expected exactly ${expected.openUrl}`);
+  return verdict(reasons, { url: flow.openUrl });
+}
+
+/** scenario id -> (flow, expectedForLayer, flowKey) -> verdict */
+export const JUDGES = Object.freeze({
+  "GJ-TS-INDEX-001": (f) => judgeOffer(f),
+  "GJ-TS-INDEX-002": (f) => judgeIndexing(f),
+  "GJ-TS-INDEX-003": (f, e) => judgeProgress(f, e),
+  "GJ-TS-INDEX-004": (f) => judgeCompletion(f),
+  "GJ-TS-IDLE-001": (f) => judgeIdleDismissed(f),
+  "GJ-TS-IDLE-002": (f) => judgeIdleDismissed(f),
+  "GJ-TS-NEXT-001": (f) => judgeNext(f, "direct"),
+  "GJ-TS-NEXT-002": (f) => judgeNext(f, "dismiss"),
+  "GJ-TS-NEXT-003": (f) => judgeNext(f, "escape"),
+  "GJ-TS-RESULT-001": (f, e) => judgeResult(f, e),
+  "GJ-TS-OPEN-001": (f, e) => judgeOpen(f, e),
+});
