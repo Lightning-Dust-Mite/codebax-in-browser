@@ -224,13 +224,13 @@ describe("monotonic completeness (A2)", () => {
 
   it("is re-checked inside transaction 1: a complete record that lands after the queue check is not deleted by a partial put", async () => {
     const id = keyString(keyOf(1));
-    const db = await rawDb();
+    let db: IDBDatabase | undefined;
     let fired = true; // armed only around the put under test
     // `now` runs after the queue-level check and before transaction 1 opens; a second handle (the options page) commits a complete entry there.
     const racing = (): number => {
       if (!fired) {
         fired = true;
-        const tx = db.transaction(["manifests", "shards"], "readwrite");
+        const tx = (db as IDBDatabase).transaction(["manifests", "shards"], "readwrite");
         tx.objectStore("shards").put({ id, name: "a.ts", bytes: bytes(4, 9) });
         tx.objectStore("manifests").put({
           id,
@@ -248,6 +248,7 @@ describe("monotonic completeness (A2)", () => {
     };
     const store = await openShardStore({ factory, now: racing, budgetBytes: 10_000 });
     open.push(store);
+    db = await rawDb(); // after the store created the schema
     fired = false;
     const r = await store.putSnapshot(keyOf(1), one(bytes(4, 2)), PARTIAL);
     db.close();
