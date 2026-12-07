@@ -22,6 +22,7 @@ import {
   buildBlobPage,
   centreOf,
   classifyGithubRequest,
+  closedNoticeFromTree,
   closedPanelFromTree,
   DEFERRED_STEPS,
   definitionModifier,
@@ -501,6 +502,15 @@ export async function runGithubPhase(ctx) {
         return closedPanelFromTree(null);
       }
     };
+    // The partial-index notice (CIB-97) is in a closed root too: its text and buttons through the same pierce tree.
+    const domNotice = async () => {
+      try {
+        const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+        return closedNoticeFromTree(root);
+      } catch {
+        return closedNoticeFromTree(null);
+      }
+    };
     const uiState = async () => {
       const s = await evalPage(UI_STATE_EXPRESSION).catch(() => null);
       if (s === null) return null;
@@ -839,8 +849,9 @@ export async function runGithubPhase(ctx) {
         const uiTextP = await evalPage(
           `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
         ).catch(() => "");
+        const closedP = TIER_A_ON ? await domNotice() : { text: "", buttons: [] };
         const textP = TIER_A_ON
-          ? judgeTierALabel(uiTextP, { path: TIER_A_CLICK.targetFile, line: TIER_A_CLICK.targetLine })
+          ? judgeTierALabel(closedP.text, { path: TIER_A_CLICK.targetFile, line: TIER_A_CLICK.targetLine })
           : judgePartialClickText(uiTextP);
         const extraP = unexpectedPartialRequests(apiLog, apiBeforeP);
         const downloads = handled.slice(handledBeforeP).filter((h) => /codeload|tarball|zipball/i.test(h.url));
@@ -921,13 +932,17 @@ export async function runGithubPhase(ctx) {
         if (TIER_A_ON) {
           // Open: a real trusted click on the notice's button. The capability is minted at THIS click; the page loads the same-commit
           // permalink of the definition's file exactly once (the harness answers it with a 404 document: the page is gone afterwards).
-          const openPoint = await evalPage(`(() => {
-            for (const c of document.body.children) {
-              const b = [...(c.shadowRoot?.querySelectorAll("button") ?? [])].find((x) => x.textContent === "Open");
-              if (b) { const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }
-            }
-            return null;
-          })()`).catch(() => null);
+          const openNode = (await domNotice()).buttons.find((b) => b.label === "Open");
+          const openPoint =
+            openNode === undefined
+              ? null
+              : await cdp
+                  .send("DOM.getBoxModel", { nodeId: openNode.nodeId }, pageSession, 20_000)
+                  .then((r) => {
+                    const q = r.model.content;
+                    return { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 };
+                  })
+                  .catch(() => null);
           const openAt = now();
           if (openPoint !== null) await press(openPoint, 0);
           await sleep(4000);

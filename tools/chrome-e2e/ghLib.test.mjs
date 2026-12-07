@@ -492,3 +492,45 @@ test("buildBlobPage: the cursor textarea overlays the code and holds the file te
   assert.match(css, /pointer-events:auto/);
   assert.doesNotMatch(css, /-9999px/, "not parked off-screen: a parked textarea hides the live hit-test defect");
 });
+
+test("closedNoticeFromTree reads text and buttons of a closed root under a BODY child DIV only", async () => {
+  const { closedNoticeFromTree } = await import("./ghLib.mjs");
+  const t = (v) => ({ nodeType: 3, nodeName: "#text", nodeValue: v });
+  const btn = (id, l) => ({ nodeName: "BUTTON", nodeId: id, children: [t(l)] });
+  const root = (type, parent = "DIV") => ({
+    nodeName: "#document",
+    children: [
+      {
+        nodeName: "BODY",
+        children: [
+          {
+            nodeName: parent,
+            shadowRoots: [
+              {
+                shadowRootType: type,
+                nodeName: "#document-fragment",
+                children: [
+                  { nodeName: "STYLE", children: [t("x{}")] },
+                  {
+                    nodeName: "DIV",
+                    children: [{ nodeName: "SPAN", children: [t("Label")] }, btn(7, "Open"), btn(8, "Dismiss")],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(closedNoticeFromTree(root("closed")), {
+    text: "LabelOpenDismiss",
+    buttons: [
+      { nodeId: 7, label: "Open" },
+      { nodeId: 8, label: "Dismiss" },
+    ],
+  });
+  assert.deepEqual(closedNoticeFromTree(root("open")), { text: "", buttons: [] });
+  assert.deepEqual(closedNoticeFromTree(root("closed", "SECTION")), { text: "", buttons: [] });
+  assert.deepEqual(closedNoticeFromTree(null), { text: "", buttons: [] });
+});

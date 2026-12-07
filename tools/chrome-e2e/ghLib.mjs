@@ -448,6 +448,43 @@ export function closedPanelFromTree(root) {
   return out;
 }
 
+/**
+ * The partial-index notice (CIB-97) lives in a CLOSED shadow root, like the usages panel: read it from a DOM.getDocument pierce tree. Only a
+ * closed root of a DIV that is a direct child of BODY counts. Returns the visible text and the nodeIds of its BUTTONs with their labels.
+ * @param {any} root a DOM.getDocument result's `root`
+ */
+export function closedNoticeFromTree(root) {
+  const out = { text: "", buttons: [] };
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const walk = (n) => {
+    if (n === null || typeof n !== "object") return;
+    if (n.nodeType === 3 && typeof n.nodeValue === "string") out.text += n.nodeValue;
+    if (n.nodeName === "STYLE") return;
+    if (n.nodeName === "BUTTON")
+      out.buttons.push({
+        nodeId: n.nodeId,
+        label: (n.children ?? []).map((c) => (typeof c.nodeValue === "string" ? c.nodeValue : "")).join(""),
+      });
+    for (const k of light(n)) walk(k);
+  };
+  const body = findBody(root);
+  if (body === null) return out;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) if (sr.shadowRootType === "closed") walk(sr);
+  }
+  return out;
+}
+
 /** Page expression: the centre of the nth-character range [col, col+len) on a 1-based code line, as viewport coordinates, or null. */
 export const tokenPointExpression = (line, col, len) => `(() => {
   const el = document.querySelector('.react-code-lines #LC${line}');
