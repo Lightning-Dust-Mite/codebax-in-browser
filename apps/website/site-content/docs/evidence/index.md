@@ -4,7 +4,7 @@ sidebar_position: 20
 ---
 
 Evidence pages state what was measured, with which tool and revision, and how to repeat it. A value that was not
-measured is NOT_VERIFIED or NOT_RUN. Nothing here claims a release or IDE-grade accuracy.
+measured is NOT_VERIFIED or NOT_RUN. Nothing here claims a release, or an accuracy comparable to an IDE's.
 
 ## Status words
 
