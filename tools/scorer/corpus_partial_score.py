@@ -44,9 +44,10 @@ NOT_RUN_REFERENCES = {
 Outcome = Mapping[str, Any]  # {"served": bool, "target": {"file", "line", "col_cp"} | None}
 
 
-def _target_key(outcome: Outcome) -> str:
+def _target_key(repo: str, outcome: Outcome) -> str:
+    """Cluster key of a served target: repo-qualified, because targets are repo-relative paths."""
     t = outcome["target"]
-    return f"{t['file']}:{t['line']}:{t['col_cp']}"
+    return f"{repo.lower()}|{t['file']}:{t['line']}:{t['col_cp']}"
 
 
 def judge(outcome: Outcome, label: Mapping[str, Any] | None) -> str:
@@ -125,7 +126,7 @@ def evaluate_partial(
         w_served.append(w)
         weighted_trials += w
         weighted_correct += w * ok
-        for bucket, key in ((sym, _target_key(outcomes[s["site_id"]])), (rep, s["repo"].lower())):
+        for bucket, key in ((sym, _target_key(s["repo"], outcomes[s["site_id"]])), (rep, s["repo"].lower())):
             bucket[key][0] += ok
             bucket[key][1] += 1
 
@@ -170,8 +171,8 @@ def evaluate_partial(
         measured = max(linearised_deff(sym_units), linearised_deff(rep_units))
         deff = max(measured, kish_deff(max(size_weighted, 1.0), 0.1)) * wdeff
         deff_stress = max(measured, kish_deff(max(size_weighted, 1.0), STRESS_ICC)) * wdeff
-        lower = 0.0 if blockers_hard(blockers) else _lower(num, trials, sym_units, rep_units, deff, deff_stress, resamples, seed)
         point = weighted_correct / weighted_trials if weighted_trials else 0.0
+        lower = 0.0 if blockers_hard(blockers) else _lower(num, trials, sym_units, rep_units, deff, deff_stress, resamples, seed, point)
         result["definition_precision"] = _metric(lower, blockers, trials, num, len(sym), deff, wdeff, point, num / trials)
         result["definition_precision"]["effective_n"] = effective_n(trials, deff)
     if dry_run:
@@ -200,14 +201,19 @@ def _lower(
     deff_stress: float,
     resamples: int,
     seed: int,
+    point_weighted: float,
 ) -> float:
+    """Minimum of the cluster bounds and a CP bound centred on the inclusion-probability-weighted estimate (same effective n)."""
     sym_reps = cluster_bootstrap_ratios(sym_units, resamples, seed)
     rep_reps = cluster_bootstrap_ratios(rep_units, resamples, seed + 1)
     best = 1.0
     for d in (deff, deff_stress):
         s_eff, n_eff = effective_counts(num, trials, d)
         cp = cp_lower(s_eff, n_eff, ALPHA) if n_eff > 0 else 0.0
-        best = min(best, cp, bootstrap_lower(sym_reps, ALPHA), bootstrap_lower(rep_reps, ALPHA))
+        # The unweighted counts above can be optimistic when errors sit in heavily subsampled cells: re-centre on the weighted estimate.
+        w_fail = min(n_eff, math.ceil((1.0 - point_weighted) * n_eff - 1e-9)) if n_eff > 0 else 0
+        cp_w = cp_lower(n_eff - w_fail, n_eff, ALPHA) if n_eff > 0 else 0.0
+        best = min(best, cp, cp_w, bootstrap_lower(sym_reps, ALPHA), bootstrap_lower(rep_reps, ALPHA))
     return best
 
 
