@@ -78,7 +78,8 @@ const TIER_A_CHILD = process.env.CBX_TIER_A_CHILD === "1";
 // engine and the Python phase (pyPhase.mjs) runs between the network controls and the egress probes. Without it the run is unchanged.
 const PY_VERIFY = process.env.PY_VERIFY === "1";
 const started = Date.now();
-const DEADLINE_MS = (PY_VERIFY ? 30 : 12) * 60 * 1000;
+// CIB-103: 14 minutes (was 12): the Tier A child run carries one more index flow (a 61 s call-budget wait plus a real job).
+const DEADLINE_MS = (PY_VERIFY ? 30 : 14) * 60 * 1000;
 const tally = (items, key) => {
   const out = {};
   for (const i of items) out[key(i)] = (out[key(i)] ?? 0) + 1;
