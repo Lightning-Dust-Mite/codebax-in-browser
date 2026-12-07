@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runPhaseExtras } from "./extras.mjs";
-import { FILES, IDENTITY, locate } from "./fixture.mjs";
+import { FILES, IDENTITY, locate, PARTIAL_IDENTITY } from "./fixture.mjs";
 import {
   addedNames,
   allowedCategory,
@@ -40,6 +40,7 @@ import {
   UI_STATE_EXPRESSION,
   unhandledGithubRequests,
 } from "./ghLib.mjs";
+import { judgePartialClickText, unexpectedPartialRequests } from "./partialFixture.mjs";
 import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 import { checkManifest, makeShooter } from "./shots.mjs";
 
@@ -105,7 +106,7 @@ export async function runGithubPhase(ctx) {
     owner: IDENTITY.owner,
     repo: IDENTITY.repo,
     repoId: IDENTITY.repoId,
-    shas: [IDENTITY.sha, OTHER_SHA],
+    shas: [IDENTITY.sha, OTHER_SHA, PARTIAL_IDENTITY.sha],
   };
   const apiLog = [];
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
@@ -116,6 +117,8 @@ export async function runGithubPhase(ctx) {
     headers: page.headers,
   };
   const pageB = buildBlobPage({ ...IDENTITY, sha: OTHER_SHA, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
+  // The partial-index commit (CIB-91): the same file at the commit whose tsconfig extends a package. Its index was stored flagged partial.
+  const pageP = buildBlobPage({ ...PARTIAL_IDENTITY, path: FIXTURE_FILE, source: FILES[FIXTURE_FILE] });
   const answerApi = (params) => {
     const { url, method } = params.request;
     const a = fixtureApiAnswer(method, url, apiSpec);
@@ -150,13 +153,16 @@ export async function runGithubPhase(ctx) {
       if (sessionId !== pageSession) return;
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
-        const kind = url === pageB.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
+        const kind =
+          url === pageB.url || url === pageP.url ? "page-other-commit" : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
           kind === "page"
             ? page
             : kind === "page-other-commit"
-              ? pageB
+              ? url === pageP.url
+                ? pageP
+                : pageB
               : url === targetPage.url
                 ? targetPage
                 : url === rootPage.url
@@ -760,6 +766,68 @@ export async function runGithubPhase(ctx) {
           "other-commit-snapshot-says-not-indexed",
           /not indexed/i.test(uiTextB) ? "PASS" : "NOT_VERIFIED",
           `worker API requests for that page: ${apiLog.length - apiBeforeB}; page text: ${JSON.stringify(uiTextB).slice(0, 160)}`,
+        );
+      }
+
+      // Partial index (CIB-91, ADR-0007 A6 and A8): the commit whose index was stored flagged partial. A definition click must show the existing
+      // unavailable message: never a hit and never "No definition found" (a miss in a partial index proves nothing), no offer to index, no
+      // navigation, and no request beyond the worker's fixture API answers (no download, no egress).
+      await cdp.send("Page.navigate", { url: pageP.url }, pageSession);
+      const pReady = await waitFor(
+        "the partial-index fixture document",
+        async () => {
+          try {
+            return (
+              (await evalPage(
+                `location.href === ${JSON.stringify(pageP.url)} && document.readyState === "complete"`,
+              )) === true
+            );
+          } catch {
+            return false;
+          }
+        },
+        30_000,
+      ).catch(() => false);
+      if (!pReady)
+        assertion("partial-index-click-says-unavailable", false, { reason: "the partial fixture page did not load" });
+      else {
+        await mouse("mouseMoved", header.x, header.y, 1);
+        await sleep(300);
+        const rectP = await evalPage(
+          `(() => { const r = document.querySelector('.react-code-lines #LC${INTENT_LINE}').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
+        );
+        const targetP = centreOf(rectP);
+        await mouse("mouseMoved", targetP.x, targetP.y, 1);
+        await sleep(3000); // the chunk loads and asks for the shard of THIS commit
+        const tokenPointP = await evalPage(tokenPointExpression(INTENT_LINE, tokenCol, 3)).catch(() => null);
+        const apiBeforeP = apiLog.length;
+        const handledBeforeP = handled.length;
+        const clickP = now();
+        if (tokenPointP !== null) await press(tokenPointP, defMod);
+        await sleep(3500);
+        const navP = judgeClickNavigation(handled, IDENTITY, clickP, []);
+        const uiTextP = await evalPage(
+          `[...document.body.children].map((c) => (c.shadowRoot ? c.shadowRoot.textContent : "")).join(" | ")`,
+        ).catch(() => "");
+        const textP = judgePartialClickText(uiTextP);
+        const extraP = unexpectedPartialRequests(apiLog, apiBeforeP);
+        const downloads = handled.slice(handledBeforeP).filter((h) => /codeload|tarball|zipball/i.test(h.url));
+        assertion(
+          "partial-index-click-says-unavailable",
+          tokenPointP !== null &&
+            navP.exact.length === 0 &&
+            navP.wrong.length === 0 &&
+            textP.ok &&
+            extraP.length === 0 &&
+            downloads.length === 0,
+          {
+            navP,
+            tokenPointP,
+            reasons: textP.reasons,
+            unexpectedRequests: extraP,
+            downloads,
+            pageText: uiTextP.slice(0, 200),
+          },
         );
       }
 

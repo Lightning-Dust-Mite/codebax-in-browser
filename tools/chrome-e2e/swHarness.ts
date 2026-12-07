@@ -116,6 +116,41 @@ const harness = {
     }
   },
   /**
+   * The extends-a-package variant (CIB-91): the same production path as `analyze`, then what the store holds. Reads the store the way a
+   * default reader does (partial entries invisible) and the way an opted-in reader does, so the harness can judge the physical guard.
+   */
+  async analyzePartial(input: Input) {
+    const identity = makeSnapshotIdentity(input.identity);
+    if (identity === null) throw new Error("partial fixture identity rejected");
+    const files = new Map(Object.entries(input.files).map(([p, t]): [string, Uint8Array] => [p, enc.encode(t)]));
+    const language = languageOfPath("src/main.ts");
+    if (language === null) throw new Error("no language");
+    const reply = await analyze({ identity, language, files, coverage: { complete: true } });
+    const key = snapshotKeyFor(identity, await configFingerprint(files, language), language);
+    const store = await openShardStore();
+    try {
+      const view = (e: { completeness: string; bytes: number; shardCount: number }) => ({
+        completeness: e.completeness,
+        bytes: e.bytes,
+        shardCount: e.shardCount,
+      });
+      const allEntries = (await store.list({ includePartial: true })).map(view);
+      const defaultEntries = (await store.list()).map(view);
+      const def = await store.getShard(key, "src/main.ts");
+      const opted = await store.getShard(key, "src/main.ts", { acceptPartial: true });
+      return {
+        reply,
+        allEntries,
+        defaultEntries,
+        defaultRead: def.ok ? "ok" : def.reason,
+        partialRead: opted.ok ? (opted.partial === true ? "partial" : "complete") : opted.reason,
+        leakedReasonText: JSON.stringify(allEntries).includes("missing-base"),
+      };
+    } finally {
+      store.close();
+    }
+  },
+  /**
    * Python through the PRODUCTION client, port and analysis step (swAnalysis.createAnalysis) with `language: "python"`. The service worker's
    * routing switch (PYTHON_ANALYSIS_ENABLED, swHandler) is not involved: this calls the analysis step directly, so the shipped routing stays
    * as it is. Shards are read back from the real IndexedDB store for the `.py` paths and for every path in `probePaths` (a non-Python file

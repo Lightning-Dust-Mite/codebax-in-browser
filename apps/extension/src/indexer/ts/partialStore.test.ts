@@ -62,6 +62,7 @@ describe("a repository whose tsconfig extends a package base that is not in the 
   ])("%s ends partial, stored flagged partial, invisible by default", async (_n, ext) => {
     const r = await publish({ ...SRC, "tsconfig.json": tsconfig(ext), "base.json": "{}" });
     expect(r.verdict.status).toBe("partial");
+    expect(r.verdict.status === "partial" ? r.verdict.reasons : []).toContain("index-partial");
     expect(r.put.ok).toBe(true);
     expect(r.visible).toEqual([]);
     expect(r.all).toHaveLength(1);
