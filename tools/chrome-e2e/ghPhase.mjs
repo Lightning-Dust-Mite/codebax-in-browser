@@ -1058,7 +1058,8 @@ export async function runGithubPhase(ctx) {
             20_000,
           );
       };
-      const flowTrace = (evidence.informational.indexFlowTrace = []);
+      const flowTrace = [];
+      evidence.informational.indexFlowTrace = flowTrace;
       const trace = async (step) => {
         const cards = await cardsNow();
         flowTrace.push({
