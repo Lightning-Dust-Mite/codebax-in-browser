@@ -43,6 +43,8 @@ export type UsagesWiringDeps = {
   getHref(): string;
   /** Does this device use touch as its primary input (coarse pointer or touch points)? Only then is the Navigate toggle offered. */
   coarse(): boolean;
+  /** An index job finished and stored its snapshot: the shard the core holds for this page may be the old "not indexed" answer. */
+  onIndexed?(): void;
 };
 
 /** A tap that moved further than this (CSS px) is a scroll or a drag, not a tap. */
@@ -238,6 +240,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
       panelHost = host;
     },
     inScope: (t) => isCodeRegionTarget(t) && !inLink(t),
+    onIndexed: d.onIndexed,
     async locate(x, y) {
       const outcome = await d.chunk.lookupAt(x, y);
       if (outcome.kind === "answer") origin = { line: outcome.token.line, start: outcome.token.start };

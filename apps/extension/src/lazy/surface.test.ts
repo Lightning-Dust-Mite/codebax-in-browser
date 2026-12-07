@@ -119,6 +119,7 @@ describe("placement: each message surface is fixed to the bottom right of the vi
     const view = mountIndexProgress(document.body, {
       onStart: () => undefined,
       onCancel: () => undefined,
+      onDismiss: () => undefined,
       fixture: false,
     });
     expect(style(hosts()[0])).toMatch(fixedCorner);

@@ -58,7 +58,7 @@ export type IndexState = {
   unit?: IndexUnit;
   /** Whole percent 0..100; present only when done and total are both real (see the honesty rule). */
   percent?: number;
-  /** completed only: some files were skipped. */
+  /** completed only: the index is partial (a bound was hit, a file was skipped or a config was approximated). */
   partial?: boolean;
   /** cancelling only: the worker did not confirm the cancel request. */
   cancelUnconfirmed?: boolean;
@@ -204,7 +204,7 @@ const percentOf = (done?: number, total?: number): number | undefined =>
   done !== undefined && total !== undefined && total > 0 && done <= total
     ? Math.floor((done * 100) / total)
     : undefined;
-const ACTIVE: IndexStatus[] = ["starting", "running", "cancelling"];
+export const ACTIVE: readonly string[] = ["starting", "running", "cancelling"];
 
 export function createIndexClient(opts: { port: IndexPort; now?: () => number }): IndexClient {
   const { port } = opts;

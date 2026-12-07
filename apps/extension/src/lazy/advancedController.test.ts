@@ -129,7 +129,8 @@ function setup(net: Net = {}) {
   } as unknown as Document;
   const scheduler = fakeScheduler();
   const locate = vi.fn(async (): Promise<ChunkOutcome> => ANSWER);
-  const controller = createAdvancedController({ handle, root, scheduler, getHref: () => HREF, locate });
+  const onIndexed = vi.fn();
+  const controller = createAdvancedController({ handle, root, scheduler, getHref: () => HREF, locate, onIndexed });
   const gesture = (over: Record<string, unknown> = {}) => {
     const ev = {
       isTrusted: true,
@@ -147,7 +148,7 @@ function setup(net: Net = {}) {
     for (const l of [...listeners]) l(ev);
     return ev;
   };
-  return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers };
+  return { state, sent, handle, handlers, scheduler, locate, controller, gesture, listeners, subscribers, onIndexed };
 }
 
 const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
@@ -158,6 +159,11 @@ const indexRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code
 const indexButton = (label: string) =>
   [...(indexRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
 const indexText = () => indexRoot()?.textContent ?? "";
+const escapeKey = (): void => {
+  const e = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  Object.defineProperty(e, "isTrusted", { value: true });
+  document.dispatchEvent(e);
+};
 const kinds = (sent: HandleRequest[]) => sent.map((m) => m.kind);
 
 /** A click the browser made for the user: happy-dom cannot make one, so the flag is set on the instance. */
@@ -855,5 +861,75 @@ describe("advanced controller: one message surface at a time (CIB-88)", () => {
     await flush();
     expect(usagesRoot()).toBeUndefined();
     expect(document.body.children).toHaveLength(1);
+  });
+});
+
+describe("advanced controller: after the index is done (CIB-99)", () => {
+  async function finished(phase: "complete" | "partial" | "cancelled" | "failed") {
+    const t = setup({ indexStatus: () => job({ phase, unit: "none" }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    return t;
+  }
+
+  it.each(["complete", "partial"] as const)(
+    "a %s job tells the core once, so the held 'not indexed' answer is replaced",
+    async (phase) => {
+      const t = await finished(phase);
+      expect(t.onIndexed).toHaveBeenCalledTimes(1);
+      expect(t.scheduler.armed()).toHaveLength(0);
+    },
+  );
+
+  it.each(["cancelled", "failed"] as const)(
+    "negative control: a %s job leaves the held answer alone",
+    async (phase) => {
+      const t = await finished(phase);
+      expect(t.onIndexed).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a partial result offers no second 'Index this version' (A9) but can be dismissed", async () => {
+    const t = await finished("partial");
+    const shown = [...(indexRoot()?.querySelectorAll("button") ?? [])].filter((b) => !b.hidden);
+    expect(shown.map((b) => b.textContent)).toEqual(["Dismiss"]);
+    userClick(indexButton("Dismiss"));
+    expect(indexRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(0);
+    expect(kinds(t.sent)).toEqual(["index", "indexStatus"]); // nothing to cancel: the job is over
+  });
+
+  it("Escape dismisses a cancelled view and the offer can be mounted again", async () => {
+    const t = await finished("cancelled");
+    expect(indexButton("Try again")).toBeDefined();
+    escapeKey();
+    expect(indexRoot()).toBeUndefined();
+    t.controller?.offerIndex();
+    expect(indexRoot()).toBeDefined();
+  });
+
+  it("negative control: Escape and Dismiss do not touch a running job", async () => {
+    const t = setup({ indexStatus: () => job({ phase: "indexing", unit: "files", done: 1, total: 4 }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    escapeKey();
+    expect(indexRoot()).toBeDefined();
+    expect(kinds(t.sent)).not.toContain("indexCancel");
+  });
+
+  it("the next result replaces the finished view (it never holds the slot against a result)", async () => {
+    const t = await finished("partial");
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(indexRoot()).toBeUndefined();
   });
 });

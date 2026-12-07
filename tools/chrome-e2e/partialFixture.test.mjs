@@ -112,3 +112,123 @@ test("summarizeTimes reports runs, min, median and max", () => {
   assert.deepEqual(summarizeTimes([5, 1, 3]), { runs: 3, min: 1, median: 3, max: 5 });
   assert.deepEqual(summarizeTimes([]), { runs: 0 });
 });
+
+// ---- CIB-99: the indexing view's cards and the judges over them ----
+import {
+  cardsFromTree,
+  judgeFinishedIndex,
+  judgeIndexOffer,
+  judgeNextClickResult,
+  judgeNoCards,
+  PARTIAL_SENTENCE,
+} from "./partialFixture.mjs";
+
+const txt = (v) => ({ nodeType: 3, nodeName: "#text", nodeValue: v });
+const btn = (label, id, hidden = false) => ({
+  nodeName: "BUTTON",
+  nodeId: id,
+  attributes: hidden ? ["type", "button", "hidden", ""] : ["type", "button"],
+  children: [txt(label)],
+});
+const host = (type, ...kids) => ({
+  nodeName: "DIV",
+  shadowRoots: [
+    {
+      nodeName: "#document-fragment",
+      shadowRootType: type,
+      children: [{ nodeName: "STYLE", children: [txt("p{}")] }, ...kids],
+    },
+  ],
+});
+const tree = (...hosts) => ({
+  nodeName: "#document",
+  children: [{ nodeName: "HTML", children: [{ nodeName: "BODY", children: hosts }] }],
+});
+const finished = host(
+  "open",
+  { nodeName: "P", children: [txt(PARTIAL_SENTENCE)] },
+  btn("Try again", 1, true),
+  btn("Cancel", 2, true),
+  btn("Dismiss", 3),
+);
+
+test("cardsFromTree: open and closed roots of BODY's DIV children, styles skipped, hidden buttons marked", () => {
+  const cards = cardsFromTree(
+    tree(finished, host("closed", { nodeName: "SPAN", children: [txt("label")] }, btn("Open", 4)), { nodeName: "DIV" }),
+  );
+  assert.deepEqual(
+    cards.map((c) => [c.mode, c.text, c.buttons.map((b) => `${b.label}:${b.visible}`)]),
+    [
+      ["open", PARTIAL_SENTENCE, ["Try again:false", "Cancel:false", "Dismiss:true"]],
+      ["closed", "label", ["Open:true"]],
+    ],
+  );
+  assert.deepEqual(cardsFromTree(null), []);
+});
+
+test("judgeIndexOffer: Start and Dismiss visible, no Cancel; anything else fails", () => {
+  const view = (...b) =>
+    cardsFromTree(tree(host("open", { nodeName: "P", children: [txt("This version is not indexed yet.")] }, ...b)));
+  assert.equal(judgeIndexOffer(view(btn("Start indexing", 1), btn("Cancel", 2, true), btn("Dismiss", 3))).ok, true);
+  assert.equal(
+    judgeIndexOffer(view(btn("Start indexing", 1), btn("Cancel", 2, true), btn("Dismiss", 3, true))).ok,
+    false,
+  );
+  assert.equal(
+    judgeIndexOffer(view(btn("Start indexing", 1, true), btn("Cancel", 2, true), btn("Dismiss", 3))).ok,
+    false,
+  );
+  assert.equal(judgeIndexOffer(view(btn("Start indexing", 1), btn("Cancel", 2), btn("Dismiss", 3))).ok, false);
+  assert.equal(judgeIndexOffer([]).ok, false);
+});
+
+test("judgeFinishedIndex: the plain sentence with Dismiss as the only visible button", () => {
+  assert.equal(judgeFinishedIndex(cardsFromTree(tree(finished))).ok, true);
+  const offersRetry = host(
+    "open",
+    { nodeName: "P", children: [txt(PARTIAL_SENTENCE)] },
+    btn("Try again", 1),
+    btn("Dismiss", 3),
+  );
+  assert.equal(judgeFinishedIndex(cardsFromTree(tree(offersRetry))).ok, false); // a re-offer (A9)
+  const noDismiss = host("open", { nodeName: "P", children: [txt(PARTIAL_SENTENCE)] }, btn("Dismiss", 3, true));
+  assert.equal(judgeFinishedIndex(cardsFromTree(tree(noDismiss))).ok, false);
+  const oldText = host(
+    "open",
+    { nodeName: "P", children: [txt("Partial index: some files were skipped")] },
+    btn("Dismiss", 3),
+  );
+  assert.equal(judgeFinishedIndex(cardsFromTree(tree(oldText))).ok, false);
+  assert.equal(judgeFinishedIndex([]).ok, false);
+  assert.equal(judgeFinishedIndex(cardsFromTree(tree(finished, finished))).ok, false);
+});
+
+test("judgeNoCards", () => {
+  assert.equal(judgeNoCards(cardsFromTree(tree())).ok, true);
+  assert.equal(judgeNoCards(cardsFromTree(tree(finished))).ok, false);
+});
+
+test("judgeNextClickResult: the finished view is replaced by the result, never kept, never 'not indexed'", () => {
+  const at = { path: "src/util.ts", line: 1 };
+  const label = host(
+    "closed",
+    { nodeName: "SPAN", children: [txt("Partial index: definition at src/util.ts, line 1.")] },
+    btn("Open", 1),
+    btn("Dismiss", 2),
+  );
+  assert.equal(judgeNextClickResult(cardsFromTree(tree(label)), { on: true, ...at }).ok, true);
+  assert.equal(judgeNextClickResult(cardsFromTree(tree(finished)), { on: true, ...at }).ok, false); // the old panel stayed (live friction 1)
+  const stale = host(
+    "open",
+    { nodeName: "P", children: [txt("This version is not indexed yet.")] },
+    btn("Index this version", 1),
+  );
+  assert.equal(judgeNextClickResult(cardsFromTree(tree(stale)), { on: true, ...at }).ok, false);
+  const off = host(
+    "open",
+    { nodeName: "SPAN", children: [txt("Not found in this version's partial index.")] },
+    btn("Dismiss", 1),
+  );
+  assert.equal(judgeNextClickResult(cardsFromTree(tree(off)), { on: false, ...at }).ok, true);
+  assert.equal(judgeNextClickResult(cardsFromTree(tree(finished)), { on: false, ...at }).ok, false);
+});
