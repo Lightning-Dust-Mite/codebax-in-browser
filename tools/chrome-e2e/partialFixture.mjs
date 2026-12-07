@@ -130,3 +130,117 @@ export function summarizeTimes(times) {
     ? { runs: 0 }
     : { runs: sorted.length, min: sorted[0], median: at(0.5), max: sorted[sorted.length - 1] };
 }
+
+/**
+ * CIB-99: the extension's message cards in a `DOM.getDocument({ pierce: true })` tree: every DIV that is a direct child of BODY with a
+ * shadow root, open or closed (the indexing view is open, the partial Open notice is closed). `visible` is false for a button carrying the
+ * `hidden` attribute (the view hides, never removes, the buttons it does not offer).
+ * @param {any} root a DOM.getDocument result's `root`
+ * @returns {{ mode: string, text: string, buttons: { label: string, nodeId: number, visible: boolean }[] }[]}
+ */
+export function cardsFromTree(root) {
+  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  const findBody = (n) => {
+    if (n === null || typeof n !== "object") return null;
+    if (n.nodeName === "BODY") return n;
+    for (const k of light(n)) {
+      const f = findBody(k);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const cards = [];
+  const body = findBody(root);
+  if (body === null) return cards;
+  for (const host of light(body)) {
+    if (host.nodeName !== "DIV") continue;
+    for (const sr of host.shadowRoots ?? []) {
+      const card = { mode: sr.shadowRootType, text: [], buttons: [] };
+      const walk = (n) => {
+        if (n === null || typeof n !== "object" || n.nodeName === "STYLE") return;
+        if (n.nodeType === 3 && typeof n.nodeValue === "string" && n.nodeValue.trim() !== "")
+          card.text.push(n.nodeValue.trim());
+        if (n.nodeName === "BUTTON") {
+          const a = n.attributes ?? [];
+          card.buttons.push({
+            nodeId: n.nodeId,
+            label: (n.children ?? []).map((c) => (typeof c.nodeValue === "string" ? c.nodeValue : "")).join(""),
+            visible: !a.some((v, i) => i % 2 === 0 && v === "hidden"),
+          });
+          return; // a button's label is its own field, not card text
+        }
+        for (const k of light(n)) walk(k);
+      };
+      walk(sr);
+      cards.push({ mode: card.mode, text: card.text.join(" | "), buttons: card.buttons });
+    }
+  }
+  return cards;
+}
+
+export const PARTIAL_SENTENCE = "Partial index: definitions are shown only where verified.";
+const shown = (card) => card.buttons.filter((b) => b.visible).map((b) => b.label);
+
+/** The idle indexing view offered for an unindexed commit: Start and Dismiss, nothing about a finished job. */
+export function judgeIndexOffer(cards) {
+  const reasons = [];
+  const view = cards.find((c) => /Start indexing|Try again/.test(c.buttons.map((b) => b.label).join(" ")));
+  if (view === undefined) reasons.push("the indexing view is not mounted");
+  else {
+    const b = shown(view);
+    if (!b.includes("Start indexing")) reasons.push(`Start indexing is not offered (visible: ${JSON.stringify(b)})`);
+    if (!b.includes("Dismiss")) reasons.push(`Dismiss is not offered (visible: ${JSON.stringify(b)})`);
+    if (b.includes("Cancel")) reasons.push("Cancel is offered with no job");
+  }
+  return { ok: reasons.length === 0, reasons };
+}
+
+/**
+ * The view of a job that ended in a partial index: the plain sentence (no false claim of skipped files), Dismiss as the ONLY visible button
+ * (no Start or Try again: ADR-0007 A9; no Cancel), and nothing else on the page's message slot.
+ */
+export function judgeFinishedIndex(cards) {
+  const reasons = [];
+  if (cards.length !== 1) reasons.push(`${cards.length} message cards, expected exactly 1`);
+  const view = cards.find((c) => c.text.includes("Partial index:"));
+  if (view === undefined) reasons.push("the finished partial view is not shown");
+  else {
+    if (!view.text.includes(PARTIAL_SENTENCE)) reasons.push(`the sentence is not "${PARTIAL_SENTENCE}": ${view.text}`);
+    if (/skipped/i.test(view.text)) reasons.push("the text claims skipped files");
+    const b = shown(view);
+    if (JSON.stringify(b) !== JSON.stringify(["Dismiss"]))
+      reasons.push(`visible buttons are ${JSON.stringify(b)}, expected only Dismiss (no re-offer: A9)`);
+  }
+  return { ok: reasons.length === 0, reasons };
+}
+
+/** No message card is left (a dismissed view is removed, not hidden). */
+export function judgeNoCards(cards) {
+  return {
+    ok: cards.length === 0,
+    reasons:
+      cards.length === 0
+        ? []
+        : [`${cards.length} card(s) still shown: ${JSON.stringify(cards.map((c) => c.text.slice(0, 80)))}`],
+  };
+}
+
+/**
+ * The card after the very next gesture on the same page (no reload) once the index finished: the job's finished view is gone and the
+ * result is shown instead. `on` is the Tier A switch: ON shows the labelled hit with Open and Dismiss, OFF the plain partial-index message.
+ */
+export function judgeNextClickResult(cards, { on, path, line }) {
+  const reasons = [];
+  const all = cards.map((c) => c.text).join(" | ");
+  if (cards.length !== 1) reasons.push(`${cards.length} message cards, expected exactly 1`);
+  if (all.includes("definitions are shown only where verified"))
+    reasons.push("the finished index view is still shown (it held the slot against the result)");
+  if (/not indexed|Index this version/i.test(all))
+    reasons.push('"not indexed" is shown: the held answer was not replaced');
+  if (on) {
+    const j = judgeTierALabel(`${all} ${cards.flatMap((c) => shown(c)).join(" ")}`, { path, line });
+    reasons.push(...j.reasons);
+  } else if (!all.includes("Not found in this version's partial index."))
+    reasons.push("the partial-index message is not shown");
+  return { ok: reasons.length === 0, reasons };
+}
