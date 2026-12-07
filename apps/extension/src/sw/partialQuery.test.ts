@@ -134,7 +134,7 @@ describe("definition query against a partial entry", () => {
     expect(parseShardReply({ ...(reply as object), data: "AA==" })).toBeNull();
     expect(parseShardReply({ ok: true, status: "incomplete" })).toBeNull();
     expect(parseShardReply({ ok: true, status: "incomplete", sha: "A".repeat(40), path: FILE })).toBeNull();
-    expect(parseShardReply({ ok: true, status: "incomplete", sha: SHA_A, path: "../x.ts" })).toBeNull();
+    expect(parseShardReply({ ok: true, status: "incomplete", sha: SHA_A, path: "a\u0000b.ts" })).toBeNull();
     expect(parseShardReply({ ok: true, status: "partial", sha: SHA_A, path: FILE, size: 1, data: "AA==" })).toBeNull();
   });
 
