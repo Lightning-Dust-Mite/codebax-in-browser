@@ -37,6 +37,11 @@ export function present<T extends Handle>(rank: number, mount: () => T): Slot<T>
   return slot;
 }
 
+/** An error (rank 0, e.g. the stale chip, which has no Dismiss) holds the slot only until the user's next claimed gesture: that gesture re-checks the page and shows the error again if it still applies. */
+export function clearError(): void {
+  if (cur?.rank === 0) cur.h.destroy();
+}
+
 export type Action = { label: string; run(end: () => void): void };
 export type Chip = { readonly host: Element; setText(text: string): void; destroy(): void };
 
