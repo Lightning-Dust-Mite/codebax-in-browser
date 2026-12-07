@@ -1,4 +1,4 @@
-// Stale-page chip (CIB-78, FOUNDER-DECISIONS-2026-12-04 D4; NOT WIRED: nothing imports this file). A small, non-intrusive indication
+// Stale-page chip (CIB-78, FOUNDER-DECISIONS-2026-12-04 P2-4; wired in the lazy chunk by boot.ts). A small, non-intrusive indication
 // that the page may be out of date, with a Refresh action. Refresh is an INJECTED callback and runs only on an explicit activation of
 // the button (click; Enter and Space activate a native button as a click) by a TRUSTED event: a click a page script makes (its own
 // dispatch or a call of the button's click method, reachable through the open shadow root) has isTrusted false and is ignored. The chip
