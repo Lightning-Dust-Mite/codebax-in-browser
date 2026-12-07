@@ -98,7 +98,9 @@ type PackageIndex = {
 };
 
 function indexPackages(vfs: SnapshotVfs): PackageIndex {
-  const idx: PackageIndex = { complete: true, byPath: new Map(), byName: new Map() };
+  // a key the snapshot dropped (invalid or reserved path, duplicate after normalisation) could have been a package.json of the same name
+  const dropped = Object.values(vfs.skipped).some((n) => (n ?? 0) > 0);
+  const idx: PackageIndex = { complete: !dropped, byPath: new Map(), byName: new Map() };
   const files = vfs.paths.filter((p) => p === "package.json" || p.endsWith("/package.json"));
   if (files.length > MAX_PACKAGE_JSONS) return { ...idx, complete: false };
   let total = 0;
@@ -270,7 +272,8 @@ function workspaceLinked(
 function resolveWorkspaceExtends(ctx: ChainContext, configKey: string, spec: string): string | undefined {
   const parsed = parsePackageSpec(spec);
   if (parsed === null) return undefined;
-  const idx = (ctx.packages ??= indexPackages(ctx.vfs));
+  if (ctx.packages === undefined) ctx.packages = indexPackages(ctx.vfs);
+  const idx = ctx.packages;
   const hits = idx.byName.get(parsed.name);
   if (!idx.complete || hits === undefined || hits.length !== 1) return undefined;
   const pkgKey = hits[0] as string;
@@ -282,8 +285,16 @@ function resolveWorkspaceExtends(ctx: ChainContext, configKey: string, spec: str
   let target: string | null;
   if (parsed.sub !== null) target = inPackage(parsed.sub);
   else if (pkg.tsconfig !== undefined) {
+    // TypeScript joins the field onto the package directory with combinePaths, where a rooted second argument wins: only a plain
+    // relative path to a .json file is read the same way here
     const field = pkg.tsconfig;
-    target = typeof field === "string" && field.endsWith(".json") ? inPackage(field) : null;
+    const plain =
+      typeof field === "string" &&
+      field.endsWith(".json") &&
+      !field.startsWith("/") &&
+      !field.includes("\\") &&
+      !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(field);
+    target = plain ? inPackage(field) : null;
     if (target !== null && pkgDir !== "" && !target.startsWith(`${pkgDir}/`)) target = null;
   } else target = inPackage("tsconfig.json");
   return target !== null && ctx.vfs.has(target) ? target : undefined;
