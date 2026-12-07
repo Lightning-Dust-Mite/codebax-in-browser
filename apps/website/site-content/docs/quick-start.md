@@ -54,14 +54,16 @@ Hold **Cmd** and click a name in a TypeScript file on GitHub. A small note offer
 
 4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear.
 
-![The Chrome Extensions page showing one extension, Codebax in Browser, switched on, with Details and Remove buttons.](/img/quick-start/chrome-extensions-loaded.png)
+![The Chrome Extensions page showing one extension, Codebax in Browser, switched on, with Details and Remove buttons. The extension's description line is blanked out.](/img/quick-start/chrome-extensions-loaded.png)
 
-*Real screenshot of chrome://extensions, 2026-12-07.*
+*Real screenshot of chrome://extensions, 2026-12-07, edited: the extension's description line was masked (see below).*
 
 <details>
 <summary>About this screenshot</summary>
 
-It comes from a preview browser that loaded the extension from the command line, so its Developer mode switch looks off. On your profile you turn Developer mode on to load the folder. The extension's description mentions Python; Python is not supported.
+It comes from a preview browser that loaded the extension from the command line, so its Developer mode switch looks off. On your profile you turn Developer mode on to load the folder.
+
+The picture was edited: the description line under the extension name was masked with a solid fill, because the product description wording is pending a decision. Nothing else was changed. On your own screen you will see a description there, and it may mention Python; Python is not supported.
 
 </details>
 
