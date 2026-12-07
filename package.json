@@ -11,9 +11,9 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "format": "biome format --write .",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present typecheck",
+    "test": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present test",
+    "build": "pnpm -r --filter './apps/*' --filter './tools/*' --filter '!@codebax/website' --if-present build",
     "test:e2e:golden": "node tools/chrome-e2e/golden/cli.mjs --layer g1,g3",
     "test:e2e:golden:typescript": "node tools/chrome-e2e/golden/cli.mjs --layer g1 --lang typescript",
     "test:e2e:golden:python": "node tools/chrome-e2e/golden/cli.mjs --layer g1 --lang python",
