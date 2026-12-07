@@ -197,6 +197,7 @@ export function mountIndexProgress(parent: Node, opts: IndexProgressOptions): In
       region.setAttribute("aria-busy", d.status === "running" || d.status === "starting" ? "true" : "false");
       fixture.hidden = opts.fixture === false && s.fixture === false;
       start.hidden = !STARTABLE.includes(d.status);
+      start.textContent = d.status === "idle" ? "Start indexing" : "Try again";
       cancel.hidden = !ACTIVE.includes(d.status);
       // Cancel rule (matches the client): enabled while running, while starting (the client sends the cancel when the job id arrives) and
       // when a cancel is unconfirmed (it can be retried); disabled only in plain `cancelling`, where a request is already in flight.
