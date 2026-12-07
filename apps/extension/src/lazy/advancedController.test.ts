@@ -5,6 +5,8 @@ import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
 import { ACK_MS, BOUND_MS, createAdvancedController, MAX_FAILED_POLLS, POLL_MS } from "./advancedController";
 import type { ChunkOutcome } from "./chunk";
 import { HANDLE_VERSION, type HandleRequest } from "./handle";
+import { showNotice } from "./notice";
+import { createStaleChip } from "./staleChip";
 
 captureShadowRoots(); // the panel's root is closed in production
 
@@ -756,6 +758,62 @@ describe("advanced controller: stage interleavings", () => {
     expect(t.sent).toHaveLength(1);
     expect(t.handle.showStale).toHaveBeenCalledTimes(1);
     expect(usagesRoot()).toBeUndefined();
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+});
+
+describe("advanced controller: one message surface at a time (CIB-88)", () => {
+  const offer = { kind: "unindexed" as const, text: "t", offer: { label: "Index this version", run: () => undefined } };
+
+  it("an indexing offer replaces a result notice, and a stale chip keeps the offer from showing at all", () => {
+    const t = setup();
+    showNotice(document.body, { kind: "no-definition", text: "No definition found." });
+    t.controller?.offerIndex();
+    expect(document.body.children).toHaveLength(1);
+    expect(indexRoot()).toBeDefined();
+    t.controller?.destroy();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    const u = setup();
+    u.controller?.offerIndex();
+    expect(indexRoot()).toBeUndefined();
+    expect(document.body.children).toHaveLength(1);
+  });
+
+  it("while a job runs an unindexed notice is dropped, and the usages panel waits until the job is over", async () => {
+    const t = setup({ indexStatus: () => job({ phase: "indexing", unit: "files", done: 1, total: 4 }) });
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    showNotice(document.body, offer);
+    expect(document.body.children).toHaveLength(1);
+    t.gesture(); // an answer arrives while indexing runs: a result must not push the progress away
+    await flush();
+    expect(usagesRoot()).toBeUndefined();
+    expect(indexText()).toContain("Indexing");
+    expect(t.sent.filter((m) => m.kind === "usages")).toEqual([]);
+    t.handlers.indexStatus = () => job({ phase: "complete", unit: "none" });
+    t.scheduler.fire(POLL_MS);
+    await flush();
+    expect(indexText()).toContain("Indexing complete");
+    t.gesture();
+    await flush();
+    expect(usagesRoot()).toBeDefined();
+    expect(indexRoot()).toBeUndefined(); // one message at a time: the result replaced the finished job
+  });
+
+  it("a stale chip evicts a running job and the job is cancelled, not left running unseen", async () => {
+    const t = setup();
+    t.locate.mockImplementationOnce(async () => ({ kind: "unindexed" }));
+    t.gesture();
+    await flush();
+    userClick(indexButton("Start indexing"));
+    await flush();
+    createStaleChip({ parent: document.body, onRefresh: () => undefined });
+    await flush();
+    expect(indexRoot()).toBeUndefined();
+    expect(kinds(t.sent)).toContain("indexCancel");
     expect(t.scheduler.armed()).toHaveLength(0);
   });
 });
