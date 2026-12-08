@@ -1,5 +1,6 @@
 {
  "V4": {
+  "SUPERSEDED": "computed with the earlier bias/SE-of-mean < 4 reading; see V4_recomputed",
   "a_mean_inclusion": 0.013429226411041299,
   "a_mean_inclusion_within_4_sigma": true,
   "a_pi_star": 0.013425702164223188,
@@ -7,7 +8,15 @@
   "b_equal_weights_point_diff": 0.0,
   "c_bias_over_se": -0.3500376690715157,
   "d_kish_weight_diff": 0.0,
-  "passed": true
+  "passed_earlier_reading": true
+ },
+ "V4_recomputed": {
+  "a_mean_inclusion": 0.013429226411041299,
+  "c_bias_over_sd": -0.01750188345357578,
+  "definition": "bias over the SD of the estimator, threshold 0.1 (protocol 9.2 as interpreted)",
+  "inclusion_seeds": 200,
+  "passed": true,
+  "replications": 400
  },
  "V6b_holm_exact_fwer_five_independent_nulls": {
   "1767": 0.04092804253122151,
@@ -1426,6 +1435,7 @@
   "monotone": true
  },
  "label": "SMOKE",
+ "note_V3a": "V3(a) 'failed' flags use the bare fraction in this SMOKE file (earlier code); the criterion is lower99 >= 0.95. All six smoke V3(a) cells had 9 to 42 of 100 replicates covered: a warning sign for C2, not a result.",
  "resamples": 400,
  "revision": "1c17008ae08d42eb199a21ce089e391d71dd75db",
  "seed": 20261208,

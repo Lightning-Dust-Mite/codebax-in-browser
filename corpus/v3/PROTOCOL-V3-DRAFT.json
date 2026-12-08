@@ -1498,7 +1498,8 @@
   "validation": {
     "bootstrap": {
       "all_cells_full_rule": true,
-      "estimated_cpu_hours": 100,
+      "estimate_source": "PILOT measurement: about 8 s per six-test replicate, 2.7 s per V2 replicate; supersedes the earlier 100",
+      "estimated_cpu_hours": 150,
       "grouped_bootstrap": "cluster types, random.binomialvariate; equivalence tested",
       "numpy": "not chosen; owner request if the pure-Python budget is too large",
       "resamples_frozen": 4000,
