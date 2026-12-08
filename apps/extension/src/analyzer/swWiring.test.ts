@@ -152,4 +152,19 @@ describe("the whole service-worker path against a fake offscreen side", () => {
     expect(reply).toEqual({ status: "partial", reasons: ["input-incomplete"], indexed: 1, skipped: 0, cached: true });
     expect(stored).toEqual([[expect.anything(), ["src/a.ts"], { completeness: "partial" }]]);
   });
+
+  it("with no host, analyze answers unavailable/no-host and builds no client, port, listener, message or document", async () => {
+    const rt = fakeRuntime();
+    const sw = createSwAnalyzer({ runtime: rt, host: { kind: "none" }, openStore });
+    const job = {
+      identity: {} as SnapshotIdentity,
+      language: "typescript" as const,
+      files: new Map([["src/a.ts", Uint8Array.of(1)]]),
+      coverage: { complete: true },
+    };
+    expect(await sw.analyze(job)).toEqual({ status: "unavailable", reason: "no-host" });
+    expect(await sw.analyze(job)).toEqual({ status: "unavailable", reason: "no-host" });
+    expect(rt.listeners.size).toBe(0);
+    expect(rt.sent).toEqual([]);
+  });
 });
