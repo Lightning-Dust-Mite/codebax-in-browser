@@ -24,10 +24,22 @@ export interface HostWorker {
 
 /** E1 tested exactly 10 s (ADR-0008 section 13 item 8); intervals above it are NOT_VERIFIED, so this is the upper bound. */
 export const KEEP_ALIVE_INTERVAL_MS = 10_000;
+/** Lower bound for a configured interval: a smaller finite value is raised to it, so a mistake cannot become a busy loop. */
+export const MIN_KEEP_ALIVE_INTERVAL_MS = 1_000;
+
+/**
+ * The interval actually used: absent, non-finite or below 1 ms means the default 10 s; otherwise clamped to [1 s, 10 s]. The upper
+ * bound is the only value spike E1 tested; nothing longer is ever used.
+ */
+export function keepAliveIntervalMs(configured: number | undefined): number {
+  if (configured === undefined || !Number.isFinite(configured) || configured < 1) return KEEP_ALIVE_INTERVAL_MS;
+  return Math.min(Math.max(configured, MIN_KEEP_ALIVE_INTERVAL_MS), KEEP_ALIVE_INTERVAL_MS);
+}
 
 export type KeepAlive = {
   /** One bounded extension API call that resets the event-page idle timer. Its result and any rejection are ignored. */
   ping(): unknown;
+  /** Clamped by `keepAliveIntervalMs`. */
   intervalMs?: number;
   /** Timer functions, injectable for tests. Default: the global `setInterval` / `clearInterval`. */
   setInterval?: (run: () => void, ms: number) => unknown;
@@ -49,7 +61,7 @@ export interface WorkerLifecycle extends LeaseSource {
 
 export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive: KeepAlive }): WorkerLifecycle {
   const ka = opts.keepAlive;
-  const intervalMs = Math.min(ka.intervalMs ?? KEEP_ALIVE_INTERVAL_MS, KEEP_ALIVE_INTERVAL_MS);
+  const intervalMs = keepAliveIntervalMs(ka.intervalMs);
   const startTimer = ka.setInterval ?? ((run: () => void, ms: number): unknown => setInterval(run, ms));
   const stopTimer = ka.clearInterval ?? ((h: unknown): void => clearInterval(h as ReturnType<typeof setInterval>));
   const handlers = new Set<(message: unknown) => void>();
