@@ -1,5 +1,5 @@
 import type tsType from "typescript";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hitAt, shardOf } from "../../../tests/support/shardQuery";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs } from "./host";
@@ -11,9 +11,15 @@ type Hooks = {
     | ((real: typeof tsType.createProgram, ...a: Parameters<typeof tsType.createProgram>) => tsType.Program)
     | null;
   parseConfigFileTextToJson: (() => never) | null;
+  /** Spec lists TypeScript itself asked the parse host to glob (`readDirectory` with includes) during parseJsonConfigFileContent. */
+  tsGlobs: string[][];
+  /** Spec lists the indexer's own matcher (`matchPrefix` / `readDirectory`) was handed. */
+  matched: string[][];
 };
 // The compiler's exports are not configurable, so failures are injected through a module-level wrapper around two entry points.
-const hooks = vi.hoisted((): Hooks => ({ createProgram: null, parseConfigFileTextToJson: null }));
+const hooks = vi.hoisted(
+  (): Hooks => ({ createProgram: null, parseConfigFileTextToJson: null, tsGlobs: [], matched: [] }),
+);
 vi.mock("typescript", async (importOriginal) => {
   const actual = await importOriginal<{ default: typeof tsType }>();
   const real = actual.default;
@@ -23,8 +29,47 @@ vi.mock("typescript", async (importOriginal) => {
       hooks.createProgram ? hooks.createProgram(real.createProgram, ...a) : real.createProgram(...a),
     parseConfigFileTextToJson: (...a: Parameters<typeof real.parseConfigFileTextToJson>) =>
       hooks.parseConfigFileTextToJson ? hooks.parseConfigFileTextToJson() : real.parseConfigFileTextToJson(...a),
+    parseJsonConfigFileContent: (...a: Parameters<typeof real.parseJsonConfigFileContent>) => {
+      const [json, host, ...rest] = a;
+      const spy: tsType.ParseConfigHost = {
+        ...host,
+        readDirectory: (rootDir, extensions, excludes, includes, depth) => {
+          if (includes !== undefined && includes.length > 0) hooks.tsGlobs.push([...includes]);
+          return host.readDirectory(rootDir, extensions, excludes, includes, depth);
+        },
+      };
+      return real.parseJsonConfigFileContent(json, spy, ...rest);
+    },
   };
   return { ...actual, default: wrapped };
+});
+vi.mock("./host", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./host")>();
+  return {
+    ...actual,
+    createSnapshotVfs: (...a: Parameters<typeof actual.createSnapshotVfs>) => {
+      const vfs = actual.createSnapshotVfs(...a);
+      return {
+        ...vfs,
+        matchPrefix: (rootDir, extensions, specs) => {
+          hooks.matched.push([...specs]);
+          return vfs.matchPrefix(rootDir, extensions, specs);
+        },
+        parseHost: {
+          ...vfs.parseHost,
+          readDirectory: (rootDir, extensions, excludes, includes, depth) => {
+            if (includes !== undefined && includes.length > 0) hooks.matched.push([...includes]);
+            return vfs.parseHost.readDirectory(rootDir, extensions, excludes, includes, depth);
+          },
+        },
+      } satisfies typeof vfs;
+    },
+  };
+});
+
+beforeEach(() => {
+  hooks.tsGlobs.length = 0;
+  hooks.matched.length = 0;
 });
 
 const libFiles = loadLibFiles();
@@ -345,7 +390,6 @@ describe("hostile inputs do not abort the job", () => {
   });
   it("returns partial, not complete, when a config's patterns were refused", () => {
     const include = Array.from({ length: 20 }, (_, i) => `a${i}`).join("/**/");
-    const t = performance.now();
     const r = indexSnapshot(
       snapshotOf({ "tsconfig.json": JSON.stringify({ include: [`**/${include}/**/x.ts`] }), "a.ts": "export {};\n" }),
       {
@@ -353,7 +397,9 @@ describe("hostile inputs do not abort the job", () => {
         inferredLib: SMALL_LIB,
       },
     );
-    expect(performance.now() - t).toBeLessThan(1000);
+    // The time bound was a proxy for "the refused spec is never globbed, by TypeScript or by the indexer's matcher".
+    expect(hooks.tsGlobs).toEqual([]);
+    expect(hooks.matched).toEqual([]);
     expect(r.status).toBe("partial");
     expect(r.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
   });
@@ -444,8 +490,7 @@ describe("status reflects partial configs", () => {
       "partial",
     );
   });
-  it("finishes a catastrophic exclude quickly and reports partial", () => {
-    const t = performance.now();
+  it("refuses a catastrophic exclude before any matching and reports partial", () => {
     const out = indexSnapshot(
       snapshotOf({
         "tsconfig.json": JSON.stringify({ include: ["a".repeat(1000)], exclude: ["*a*a*a*a*a*a*a*a*b"] }),
@@ -453,7 +498,8 @@ describe("status reflects partial configs", () => {
       }),
       { libFiles, inferredLib: SMALL_LIB },
     );
-    expect(performance.now() - t).toBeLessThan(2000);
+    expect(hooks.tsGlobs).toEqual([]);
+    expect(hooks.matched).toEqual([]);
     expect(out.status).toBe("partial");
     expect(out.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
   });
@@ -461,15 +507,16 @@ describe("status reflects partial configs", () => {
 
 describe("TypeScript never compiles a repository glob", () => {
   const run1 = (files: Record<string, string>) => {
-    const t = performance.now();
     const out = indexSnapshot(snapshotOf(files), { libFiles, inferredLib: SMALL_LIB });
-    return { out, ms: performance.now() - t };
+    return { out };
   };
   const jsonFiles = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`d/${"a".repeat(993)}${i}.json`, "{}"]));
   const jsonInclude = [...Array.from({ length: 20 }, () => "**/*a*b.json"), "**/*.json"];
 
-  it("(a) json-only includes with resolveJsonModule finish fast and still index the real sources", () => {
-    const { out, ms } = run1({
+  // These tests' time bounds were proxies for "TypeScript never compiles a repository glob": TypeScript is handed no spec to
+  // glob (hooks.tsGlobs stays empty); only the indexer's own budgeted matcher sees the repository's specs.
+  it("(a) json-only includes with resolveJsonModule never reach TypeScript's glob and still index the real sources", () => {
+    const { out } = run1({
       "tsconfig.json": JSON.stringify({
         compilerOptions: { resolveJsonModule: true, lib: ["es5"] },
         include: [...jsonInclude, "*.ts"],
@@ -477,12 +524,13 @@ describe("TypeScript never compiles a repository glob", () => {
       "a.ts": "export const a = 1;\n",
       ...jsonFiles,
     });
-    expect(ms).toBeLessThan(1500);
+    expect(hooks.tsGlobs).toEqual([]);
+    expect(hooks.matched.flat()).toContain("**/*a*b.json");
     expect(out.status).toBe("complete");
     expect(out.coverage.files.indexed).toBe(1);
   });
   it("(a) the same specs inherited from a base config", () => {
-    const { out, ms } = run1({
+    const { out } = run1({
       "base.json": JSON.stringify({
         compilerOptions: { resolveJsonModule: true, lib: ["es5"] },
         include: [...jsonInclude, "*.ts"],
@@ -491,10 +539,11 @@ describe("TypeScript never compiles a repository glob", () => {
       "a.ts": "export const a = 1;\n",
       ...jsonFiles,
     });
-    expect(ms).toBeLessThan(1500);
+    expect(hooks.tsGlobs).toEqual([]);
+    expect(hooks.matched.flat()).toContain("**/*a*b.json");
     expect(out.coverage.files.indexed).toBe(1);
   });
-  it("(b) the many-star exclude is refused quickly, whether in the config or a base", () => {
+  it("(b) the many-star exclude is refused before any matching, whether in the config or a base", () => {
     for (const files of [
       { "tsconfig.json": JSON.stringify({ include: ["a".repeat(1000)], exclude: ["*a*a*a*a*a*a*a*a*b"] }) },
       {
@@ -502,20 +551,27 @@ describe("TypeScript never compiles a repository glob", () => {
         "tsconfig.json": '{"extends":"./base.json"}',
       },
     ]) {
-      const { out, ms } = run1({ ...files, "a.ts": "export {};\n", [`${"a".repeat(1000)}`]: "" });
-      expect(ms).toBeLessThan(1500);
+      hooks.tsGlobs.length = 0;
+      hooks.matched.length = 0;
+      const { out } = run1({ ...files, "a.ts": "export {};\n", [`${"a".repeat(1000)}`]: "" });
+      expect(hooks.tsGlobs).toEqual([]);
+      expect(hooks.matched).toEqual([]);
       expect(out.status).toBe("partial");
       expect(out.coverage.configs[0]?.partialReasons).toContain("pattern-limit");
     }
   });
-  it("(c) 20000 long `files` entries with 256 excludes are bounded", () => {
-    const files = Array.from({ length: 20000 }, (_, i) => `${"f".repeat(900)}${i}.ts`);
+  it("(c) 20000 long `files` entries with 256 excludes are listed, not globbed", () => {
+    // (150-character names keep the config under MAX_FILE_BYTES: at 900 characters it was about 18 MB, so it was refused as
+    // config-unreadable and the test never reached the files list)
+    const files = Array.from({ length: 20000 }, (_, i) => `${"f".repeat(150)}${i}.ts`);
     const exclude = Array.from({ length: 256 }, (_, i) => `dist${i}/**/*.test.ts`);
-    const { out, ms } = run1({
+    const { out } = run1({
       "tsconfig.json": JSON.stringify({ files, exclude, compilerOptions: { lib: ["es5"] } }),
       "a.ts": "export {};\n",
     });
-    expect(ms).toBeLessThan(2500);
+    expect(hooks.tsGlobs).toEqual([]);
+    expect(hooks.matched).toEqual([]); // `files` entries are taken as listed: no glob, and `exclude` is not evaluated against them
+    expect(out.coverage.configs[0]?.partialReasons).toEqual([]);
     expect(out.coverage.configs[0]?.files).toBe(0);
   });
   it("refuses a `files` list above the cap", () => {

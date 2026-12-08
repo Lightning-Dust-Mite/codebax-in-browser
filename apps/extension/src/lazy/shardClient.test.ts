@@ -137,7 +137,7 @@ describe("shard client", () => {
     vi.restoreAllMocks();
   });
 
-  it("benchmark: lookup in a shard of 200k occurrences stays far below 1 ms on average", async () => {
+  it("answers a lookup in a shard of 200k occurrences by a binary search: O(log n) column reads, no per-click source call", async () => {
     const n = 200_000;
     const occ = new Uint32Array(3 * n);
     const targets = new Uint32Array(3 * n);
@@ -145,14 +145,36 @@ describe("shard client", () => {
       occ.set([1 + Math.floor(i / 20), (i % 20) * 5, (i % 20) * 5 + 4], 3 * i);
       targets.set([1, 1 + (i % 100), 0], 3 * i);
     }
-    const big: DefShard = { paths: ["a.py", "b.py"], occ, targets, flags: new Uint8Array(n) };
-    const c = mk(() => Promise.resolve(indexed(big)));
+    // The "far below 1 ms on average" bound was a proxy for "a lookup is a binary search, not a scan": count the reads of the
+    // occurrence column instead (throwing past the cap, so a scan fails at once rather than after 200k reads per lookup).
+    const maxReadsPerLookup = 3 * (Math.ceil(Math.log2(n)) + 1);
+    let reads = 0;
+    let cap = Number.POSITIVE_INFINITY;
+    const counted = new Proxy(occ, {
+      get(target, prop) {
+        if (typeof prop === "string" && /^\d+$/.test(prop) && ++reads > cap)
+          throw new Error(`more than ${maxReadsPerLookup} occurrence reads for one lookup: not a binary search`);
+        return Reflect.get(target, prop);
+      },
+    });
+    const big: DefShard = { paths: ["a.py", "b.py"], occ: counted, targets, flags: new Uint8Array(n) };
+    const source = vi.fn(() => Promise.resolve(indexed(big)));
+    const c = mk(source);
     await c.lookup(req(A, 1, 0)); // load
     const rounds = 2000;
-    const t0 = performance.now();
-    for (let i = 0; i < rounds; i++) await c.lookup(req(A, 1 + ((i * 7919) % 10_000), ((i * 13) % 20) * 5));
-    const avg = (performance.now() - t0) / rounds;
-    expect(avg).toBeLessThan(1);
+    let worst = 0;
+    for (let i = 0; i < rounds; i++) {
+      const line = 1 + ((i * 7919) % 10_000);
+      const start = ((i * 13) % 20) * 5;
+      const k = (line - 1) * 20 + start / 5; // the occurrence that covers this position
+      reads = 0;
+      cap = maxReadsPerLookup;
+      const r = await c.lookup(req(A, line, start));
+      worst = Math.max(worst, reads);
+      expect(r).toMatchObject({ ok: true, target: { path: "b.py", line: 1 + (k % 100), start: 0 } });
+    }
+    expect(worst).toBeLessThanOrEqual(maxReadsPerLookup);
+    expect(source).toHaveBeenCalledTimes(1);
   });
 });
 
