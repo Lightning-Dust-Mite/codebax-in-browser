@@ -1,4 +1,4 @@
-// Runs the manifest lint and the size gate against the built extension (.output/chrome-mv3). Executed by `pnpm build`.
+// Runs the manifest lint and the size gate against the built extension (.output/<browser>-mv3, `--browser <name>`, default chrome). Executed by `pnpm build`.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,10 +27,11 @@ import {
   servePartialFlagFromEnv,
   servePartialFlagProblems,
 } from "./servePartialFlag.ts";
+import { browserFromArgs, outputDirFor } from "./targetBrowser.ts";
 import { type NoticesLockHolder, noticesProblems } from "./thirdPartyNotices.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
-const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
+const outDir = outputDirFor(browserFromArgs(process.argv.slice(2)));
 // The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
 // the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

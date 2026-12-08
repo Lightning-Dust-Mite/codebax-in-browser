@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PY_ENGINE_FILES } from "../src/indexer/py/pyWorkerFiles.ts";
+import { browserFromArgs, outputDirFor } from "./targetBrowser.ts";
 
 export type CopyResult = { ok: boolean; lines: string[] };
 
@@ -41,7 +42,7 @@ export function copyPyEngine(env: Record<string, string | undefined>, outDir: st
 }
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".output", "chrome-mv3");
+  const outDir = outputDirFor(browserFromArgs(process.argv.slice(2)));
   const r = copyPyEngine(process.env, outDir);
   for (const l of r.lines) (r.ok ? console.log : console.error)(l);
   process.exitCode = r.ok ? 0 : 1;

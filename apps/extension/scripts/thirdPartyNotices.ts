@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserFromArgs, outputDirFor } from "./targetBrowser.ts";
 
 export const NOTICES_FILE = "THIRD-PARTY-NOTICES.txt";
 
@@ -327,7 +328,7 @@ export function writeNotices(outDir: string, lock: NoticesLockHolder, thirdParty
 }
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const outDir = path.resolve(here, "..", ".output", "chrome-mv3");
+  const outDir = outputDirFor(browserFromArgs(process.argv.slice(2)));
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, "utf8")) as NoticesLockHolder;
   const r = writeNotices(outDir, lock);
   for (const l of r.lines) (r.ok ? console.log : console.error)(l);
