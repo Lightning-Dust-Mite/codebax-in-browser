@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { entry, gzip, repoTarball, tarball } from "../tests/support/tarWriter";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "./snapshot/identity";
 import { type LoadProgress, loadSnapshot } from "./snapshotLoader";
@@ -181,10 +181,19 @@ describe("loadSnapshot (production path = verified extraction)", () => {
       }) as typeof fetch;
 
     it("maps a stalled body to timeout (the download has its own clock)", async () => {
-      const t0 = Date.now();
-      const out = await loadSnapshot(id, { fetch: { fetchFn: stalled() }, limits: { maxMillis: 80 } });
-      expect(out).toEqual({ ok: false, reason: "timeout" });
-      expect(Date.now() - t0).toBeLessThan(5000);
+      // The elapsed-time bound was a proxy for "the download's own clock is the caller's maxMillis, and its expiry maps to timeout".
+      // Capture the timer the loader arms (its duration is the property) and fire it by hand once the body is stalled.
+      const fire = new AbortController();
+      const timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(fire.signal);
+      try {
+        const pending = loadSnapshot(id, { fetch: { fetchFn: stalled() }, limits: { maxMillis: 80 } });
+        await new Promise((r) => setImmediate(r)); // let the loader reach the stalled body
+        fire.abort(new DOMException("timed out", "TimeoutError"));
+        expect(await pending).toEqual({ ok: false, reason: "timeout" });
+        expect(timer).toHaveBeenCalledWith(80);
+      } finally {
+        timer.mockRestore();
+      }
     });
 
     it("maps a fetch that never answers to timeout, and tells a caller abort apart from the timer", async () => {
