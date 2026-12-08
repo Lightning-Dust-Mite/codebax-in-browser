@@ -167,7 +167,8 @@ describe("createWorkerSwAnalyzer", () => {
       return r;
     });
     await vi.waitFor(() => expect(workers[1]?.posted).toHaveLength(1));
-    const pendingId = (workers[1]?.posted[0] as { id: string }).id;
+    const pendingId = (workers[1]?.posted[0] as { id?: string } | undefined)?.id ?? "";
+    expect(pendingId).not.toBe("");
     // A well-formed terminal reply for B's id, delivered by the OLD Worker: it must not settle B.
     workers[0]?.emit(
       wrap({ type: "result", id: pendingId, verdict: { status: "unavailable", reason: "analyzer-error" } }),
