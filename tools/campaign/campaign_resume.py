@@ -105,10 +105,14 @@ def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None, plan
     ids = ", ".join(markers)
     where = str(campaign_dir.resolve()) if campaign_dir is not None else "."
     consume_cmd = f"python3 {shlex.quote(str(Path(__file__).resolve()))} consume {shlex.quote(where)} <marker>"
+    dispatch_cmd = f"python3 {shlex.quote(str(Path(__file__).resolve().parent / 'dispatch.py'))} --campaign {shlex.quote(where)}"
     plan = (
         f" The dispatcher wrote an advisory plan to {plan_path} (next light/medium tasks, heavy workloads to register, derived campaign "
         "status; see tools/campaign/dispatch.py). Verify it against CAMPAIGN_STATE.json, then run the listed tasks in parallel slots; "
-        "an empty PR queue is never a reason to stop while the plan names executable or blocked work."
+        "an empty PR queue is never a reason to stop while the plan names executable or blocked work. When a task or marker is fully "
+        f"processed run `{dispatch_cmd} consume` (each completion event counts once); claim tasks you start with "
+        f"`{dispatch_cmd} next-tasks --slots <N> --claim`; review `{dispatch_cmd} sync` (a dry run) and, if it is right, register "
+        f"the listed heavy workloads with `{dispatch_cmd} sync --apply`."
         if plan_path is not None
         else ""
     )
