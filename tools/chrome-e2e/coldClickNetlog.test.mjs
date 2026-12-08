@@ -6,6 +6,8 @@ const TYPES = {
   URL_REQUEST_START_JOB: 1,
   HTTP_TRANSACTION_SEND_REQUEST_HEADERS: 2,
   HTTP_TRANSACTION_READ_RESPONSE_HEADERS: 3,
+  HTTP_TRANSACTION_HTTP2_SEND_REQUEST_HEADERS: 4,
+  HTTP_TRANSACTION_SEND_REQUEST: 5,
 };
 const ev = (id, type, time, params) => ({ source: { id }, type: TYPES[type], time: String(time), params });
 const LOG = {
@@ -20,11 +22,14 @@ const LOG = {
     ev(8, "HTTP_TRANSACTION_SEND_REQUEST_HEADERS", 21, { headers: ["GET /x HTTP/1.1", 'If-None-Match: "e"'] }),
     ev(8, "HTTP_TRANSACTION_READ_RESPONSE_HEADERS", 22, { headers: ["HTTP/1.1 304 Not Modified"] }),
     ev(9, "URL_REQUEST_START_JOB", 30, { url: "https://api.github.com/repos/o/r/git/commits/def", method: "GET" }),
+    ev(9, "HTTP_TRANSACTION_SEND_REQUEST", 31, {}),
+    ev(11, "URL_REQUEST_START_JOB", 40, { url: "https://api.github.com/repos/o/r/h2", method: "GET" }),
+    ev(11, "HTTP_TRANSACTION_HTTP2_SEND_REQUEST_HEADERS", 41, { headers: ["GET /x"] }),
     ev(10, "URL_REQUEST_START_JOB", 5, { url: "https://github.com/o/r", method: "GET" }),
   ],
 };
 
-test("lists api.github.com requests only, in time order, with network, If-None-Match and status", () => {
+test("lists api.github.com requests only, in time order; an HTTP/2 send counts as network, a bare transaction (cache) does not", () => {
   const reqs = apiRequestsFromNetlog(LOG);
   assert.deepEqual(
     reqs.map((r) => [r.url.slice(23), r.sentOnNetwork, r.ifNoneMatch, r.status]),
@@ -32,14 +37,15 @@ test("lists api.github.com requests only, in time order, with network, If-None-M
       ["repos/o/r", true, false, 200],
       ["repos/o/r/git/commits/abc", true, true, 304],
       ["repos/o/r/git/commits/def", false, false, null],
+      ["repos/o/r/h2", true, false, null],
     ],
   );
 });
 
 test("summary counts network requests, 304s and a cache-served request separately", () => {
   const s = summariseRequests(apiRequestsFromNetlog(LOG));
-  assert.equal(s.total, 3);
-  assert.equal(s.onNetwork, 2);
+  assert.equal(s.total, 4);
+  assert.equal(s.onNetwork, 3);
   assert.equal(s.revalidated304, 1);
   assert.deepEqual(s.endpoints[2], { path: "git/commits/def", network: false, ifNoneMatch: false, status: null });
 });
