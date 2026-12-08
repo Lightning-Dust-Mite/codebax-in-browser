@@ -206,6 +206,15 @@ class RegistrySeed(Base):
         self.assertTrue(any("weight" in e for e in errors(weight="medium")))
 
 
+class RedeployedCopyFindsTheRepo(Base):
+    def test_repo_comes_from_the_flag_then_the_environment_then_the_file_location(self) -> None:
+        explicit = dispatch.default_env(self.root / "a", {"HOME": str(self.root), "CODEBAX_REPO": str(self.root / "b")})
+        self.assertEqual(explicit.repo, (self.root / "a").resolve())
+        from_env = dispatch.default_env(None, {"HOME": str(self.root), "CODEBAX_REPO": str(self.root / "b")})
+        self.assertEqual(from_env.repo, (self.root / "b").resolve())
+        self.assertEqual(dispatch.default_env(None, {"HOME": str(self.root)}).repo, dispatch.HERE.parent.parent.resolve())
+
+
 class EligibleHeavyJobsAreRegisteredAutomatically(Base):
     def test_eligible_workloads_are_registered_and_a_second_sync_is_a_no_op(self) -> None:
         reg = load_registry(SEED)
