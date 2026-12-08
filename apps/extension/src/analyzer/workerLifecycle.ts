@@ -66,10 +66,12 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
       // A failing ping must not fail the job; the event page may then be unloaded, which fails the job closed.
     }
   };
+  // The timer exists BEFORE the first ping: a ping that synchronously ends the lifecycle (recycle, crash) then finds it and stops
+  // it, instead of leaving an interval running with no lease.
   const startKeepAlive = (): void => {
     if (timer !== undefined) return;
-    ping();
     timer = { handle: startTimer(ping, intervalMs) };
+    ping();
   };
   const stopKeepAlive = (): void => {
     if (timer === undefined) return;
@@ -123,8 +125,9 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
     async acquire() {
       if (worker === undefined) worker = spawn();
       leases++;
-      startKeepAlive();
+      // The lease belongs to the epoch it was counted in, read before anything that can end that epoch.
       const mine = epoch;
+      startKeepAlive();
       let released = false;
       const lease: Lease = {
         release() {
