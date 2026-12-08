@@ -1,0 +1,1486 @@
+{
+  "authority": [
+    "CAMPAIGN_STATE.json founder_decisions_2026_12_08b.gateB_sampling",
+    "founder_decisions_2026_12_08b.statistical_review",
+    "founder_decisions_2026_12_08b.corpus_rules",
+    "founder_decisions_2026_12_08b.partial_bucket",
+    "founder_decisions_2026_12_08.gateB_corpus"
+  ],
+  "date": "2026-12-08",
+  "decision_rule": {
+    "base": "PROTOCOL A11 (corpus_stats.evaluate) unchanged",
+    "effective_n": {
+      "design_basis": "80% power at one third of the permitted error rate, Bonferroni alpha, robust (all larger n)",
+      "design_target": 1767,
+      "enforced_floor": null,
+      "reported": true,
+      "withdrawn_target": 800
+    },
+    "family": {
+      "best_reachable_holm_alpha": 0.025,
+      "fwer": 0.05,
+      "kind": "holm",
+      "planning_alpha": 0.008333333333333333,
+      "size": 6,
+      "typescript_recall": "unassessable (p = 1) unless declared assessable as the restricted A9 claim at freeze"
+    },
+    "icc": {
+      "nominal": 0.1,
+      "status": "unvalidated; decided by validation V1/V2 (consequence C1)",
+      "stress": 0.3,
+      "sweep": [
+        0.1,
+        0.2,
+        0.3,
+        0.5,
+        1.0
+      ]
+    },
+    "partial_bucket_test": {
+      "alpha": 0.05,
+      "separate_from_family": true
+    },
+    "repository_term": "none structural; conditional claim on named repositories; consequence C2 may add one"
+  },
+  "disclosure": {
+    "labels": "agent-adjudicated, HUMAN-UNVERIFIED; agreement with agent-adjudicated labels only",
+    "never_claim": [
+      "a human statistician reviewed, approved or signed",
+      "exact interval for clustered or weighted data",
+      "verified ground truth"
+    ],
+    "statistical_review": "AI-assisted and to be independently reviewed by other AI model families; NOT reviewed or approved by a human statistician"
+  },
+  "document": "docs/engineering/GATE-B-SAMPLING-PROTOCOL-V3.md",
+  "format": "gateb-sampling-protocol-draft/1",
+  "freeze_requirements": [
+    "V1-V9 pass",
+    "independent AI reviews recorded (different model families where available and authorised)",
+    "reuse-log rows written before each structural read",
+    "founder shown S, pi_star, labelling volume and claim wording"
+  ],
+  "frozen": false,
+  "gate_b_status": "NOT_VERIFIED",
+  "labelling_allowed": false,
+  "numbers": {
+    "alphas": {
+      "best_holm_0.025": 0.025,
+      "bonferroni_0.05_over_6": 0.008333333333333333,
+      "single_0.05": 0.05
+    },
+    "frame_symbols_reported": {
+      "Python_20_repositories": 297936,
+      "TypeScript_v1_20_repositories": 170214
+    },
+    "generator": "tools/scorer/power_analysis.py",
+    "joint_power_bounds_five_assessable_tests": [
+      2.220446049250313e-16,
+      0.8
+    ],
+    "n_eff_800_check": {
+      "max_errors_tolerated_at_bonferroni": 1,
+      "max_errors_tolerated_single_0.05": 3,
+      "power_at_primary_alternative_bonferroni": 0.25425727487141414,
+      "power_at_target_n_eff_bonferroni": 0.8587355230050688
+    },
+    "n_eff_target": 1767,
+    "partial_bucket": {
+      "alpha": 0.05,
+      "n_eff_power_first": 913,
+      "n_eff_power_robust": 1182,
+      "n_eff_zero_error": 299,
+      "scorer_floors": {
+        "distinct_served_targets": 100,
+        "heldout_repositories_with_served_sites": 8,
+        "served_labelled_sites": 300
+      },
+      "served_sites_by_cluster_size": [
+        {
+          "deff": 1.0,
+          "m_star_target": 1.0,
+          "sites_for_power": 1182,
+          "sites_zero_error": 299
+        },
+        {
+          "deff": 1.3,
+          "m_star_target": 2.0,
+          "sites_for_power": 1537,
+          "sites_zero_error": 389
+        },
+        {
+          "deff": 1.6,
+          "m_star_target": 3.0,
+          "sites_for_power": 1892,
+          "sites_zero_error": 479
+        },
+        {
+          "deff": 2.2,
+          "m_star_target": 5.0,
+          "sites_for_power": 2601,
+          "sites_zero_error": 658
+        },
+        {
+          "deff": 3.6999999999999997,
+          "m_star_target": 10.0,
+          "sites_for_power": 4374,
+          "sites_zero_error": 1107
+        }
+      ]
+    },
+    "per_language": {
+      "Python": {
+        "coverage_sweep_planned_symbols": {
+          "0.7": 5000,
+          "0.8": 4500,
+          "0.9": 4000,
+          "1.0": 3500
+        },
+        "moments": {
+          "f=0.2|tail=0.75": {
+            "m_star": 8.414798868730609,
+            "mean_candidates": 8.253215082556377,
+            "mean_m": 1.6506430165112755
+          },
+          "f=0.2|tail=1.0": {
+            "m_star": 9.925909106696839,
+            "mean_candidates": 11.31455073058717,
+            "mean_m": 2.262910146117434
+          },
+          "f=0.2|tail=1.25": {
+            "m_star": 11.370593873320367,
+            "mean_candidates": 14.42625954710819,
+            "mean_m": 2.8852519094216382
+          },
+          "f=0.5|tail=0.75": {
+            "m_star": 21.03699717182652,
+            "mean_candidates": 8.253215082556377,
+            "mean_m": 4.126607541278188
+          },
+          "f=0.5|tail=1.0": {
+            "m_star": 24.8147727667421,
+            "mean_candidates": 11.31455073058717,
+            "mean_m": 5.657275365293585
+          },
+          "f=0.5|tail=1.25": {
+            "m_star": 28.426484683300913,
+            "mean_candidates": 14.42625954710819,
+            "mean_m": 7.213129773554095
+          },
+          "f=0.9|tail=0.75": {
+            "m_star": 37.866594909287734,
+            "mean_candidates": 8.253215082556377,
+            "mean_m": 7.4278935743007395
+          },
+          "f=0.9|tail=1.0": {
+            "m_star": 44.66659098013578,
+            "mean_candidates": 11.31455073058717,
+            "mean_m": 10.183095657528453
+          },
+          "f=0.9|tail=1.25": {
+            "m_star": 51.16767242994165,
+            "mean_candidates": 14.42625954710819,
+            "mean_m": 12.983633592397371
+          }
+        },
+        "planned_symbols_nominal_rho_0.1": 2250,
+        "planned_symbols_stress_rho_0.3": 4000,
+        "planned_symbols_zero_error_only_stress": 1250,
+        "profile_source": "corpus/frame-stats-Python-dev.json (strata) and corpus/candidate-stats-Python-dev.json (p50, p90); dev split only",
+        "sizing_grid_at_target_n_eff": [
+          {
+            "candidate_sites": 17101,
+            "deff": 1.7414798868730608,
+            "m_star": 8.414798868730609,
+            "mean_m": 1.6506430165112755,
+            "raw_answered": 3078,
+            "rho": 0.1,
+            "symbols": 2072,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 24380,
+            "deff": 2.4829597737461215,
+            "m_star": 8.414798868730609,
+            "mean_m": 1.6506430165112755,
+            "raw_answered": 4388,
+            "rho": 0.2,
+            "symbols": 2954,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 31660,
+            "deff": 3.2244396606191823,
+            "m_star": 8.414798868730609,
+            "mean_m": 1.6506430165112755,
+            "raw_answered": 5698,
+            "rho": 0.3,
+            "symbols": 3836,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 46219,
+            "deff": 4.707399434365304,
+            "m_star": 8.414798868730609,
+            "mean_m": 1.6506430165112755,
+            "raw_answered": 8318,
+            "rho": 0.5,
+            "symbols": 5600,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 82607,
+            "deff": 8.414798868730609,
+            "m_star": 8.414798868730609,
+            "mean_m": 1.6506430165112755,
+            "raw_answered": 14869,
+            "rho": 1.0,
+            "symbols": 10009,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 18590,
+            "deff": 1.8925909106696839,
+            "m_star": 9.925909106696839,
+            "mean_m": 2.262910146117434,
+            "raw_answered": 3345,
+            "rho": 0.1,
+            "symbols": 1643,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 27348,
+            "deff": 2.7851818213393678,
+            "m_star": 9.925909106696839,
+            "mean_m": 2.262910146117434,
+            "raw_answered": 4922,
+            "rho": 0.2,
+            "symbols": 2417,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 36117,
+            "deff": 3.6777727320090516,
+            "m_star": 9.925909106696839,
+            "mean_m": 2.262910146117434,
+            "raw_answered": 6499,
+            "rho": 0.3,
+            "symbols": 3192,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 53643,
+            "deff": 5.462954553348419,
+            "m_star": 9.925909106696839,
+            "mean_m": 2.262910146117434,
+            "raw_answered": 9654,
+            "rho": 0.5,
+            "symbols": 4741,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 97453,
+            "deff": 9.925909106696839,
+            "m_star": 9.925909106696839,
+            "mean_m": 2.262910146117434,
+            "raw_answered": 17540,
+            "rho": 1.0,
+            "symbols": 8613,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 20010,
+            "deff": 2.037059387332037,
+            "m_star": 11.370593873320367,
+            "mean_m": 2.8852519094216382,
+            "raw_answered": 3600,
+            "rho": 0.1,
+            "symbols": 1387,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 30180,
+            "deff": 3.0741187746640732,
+            "m_star": 11.370593873320367,
+            "mean_m": 2.8852519094216382,
+            "raw_answered": 5432,
+            "rho": 0.2,
+            "symbols": 2092,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 40365,
+            "deff": 4.11117816199611,
+            "m_star": 11.370593873320367,
+            "mean_m": 2.8852519094216382,
+            "raw_answered": 7265,
+            "rho": 0.3,
+            "symbols": 2798,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 60735,
+            "deff": 6.185296936660183,
+            "m_star": 11.370593873320367,
+            "mean_m": 2.8852519094216382,
+            "raw_answered": 10930,
+            "rho": 0.5,
+            "symbols": 4210,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 111631,
+            "deff": 11.370593873320367,
+            "m_star": 11.370593873320367,
+            "mean_m": 2.8852519094216382,
+            "raw_answered": 20092,
+            "rho": 1.0,
+            "symbols": 7738,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 11803,
+            "deff": 3.003699717182652,
+            "m_star": 21.03699717182652,
+            "mean_m": 4.126607541278188,
+            "raw_answered": 5308,
+            "rho": 0.1,
+            "symbols": 1430,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 19668,
+            "deff": 5.007399434365304,
+            "m_star": 21.03699717182652,
+            "mean_m": 4.126607541278188,
+            "raw_answered": 8849,
+            "rho": 0.2,
+            "symbols": 2383,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 27533,
+            "deff": 7.011099151547956,
+            "m_star": 21.03699717182652,
+            "mean_m": 4.126607541278188,
+            "raw_answered": 12389,
+            "rho": 0.3,
+            "symbols": 3336,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 43272,
+            "deff": 11.01849858591326,
+            "m_star": 21.03699717182652,
+            "mean_m": 4.126607541278188,
+            "raw_answered": 19470,
+            "rho": 0.5,
+            "symbols": 5243,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 82615,
+            "deff": 21.03699717182652,
+            "m_star": 21.03699717182652,
+            "mean_m": 4.126607541278188,
+            "raw_answered": 37173,
+            "rho": 1.0,
+            "symbols": 10010,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 13284,
+            "deff": 3.38147727667421,
+            "m_star": 24.8147727667421,
+            "mean_m": 5.657275365293585,
+            "raw_answered": 5976,
+            "rho": 0.1,
+            "symbols": 1174,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 22641,
+            "deff": 5.76295455334842,
+            "m_star": 24.8147727667421,
+            "mean_m": 5.657275365293585,
+            "raw_answered": 10184,
+            "rho": 0.2,
+            "symbols": 2001,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 31987,
+            "deff": 8.14443183002263,
+            "m_star": 24.8147727667421,
+            "mean_m": 5.657275365293585,
+            "raw_answered": 14392,
+            "rho": 0.3,
+            "symbols": 2827,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 50690,
+            "deff": 12.90738638337105,
+            "m_star": 24.8147727667421,
+            "mean_m": 5.657275365293585,
+            "raw_answered": 22808,
+            "rho": 0.5,
+            "symbols": 4480,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 97441,
+            "deff": 24.8147727667421,
+            "m_star": 24.8147727667421,
+            "mean_m": 5.657275365293585,
+            "raw_answered": 43848,
+            "rho": 1.0,
+            "symbols": 8612,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 14701,
+            "deff": 3.7426484683300916,
+            "m_star": 28.426484683300913,
+            "mean_m": 7.213129773554095,
+            "raw_answered": 6614,
+            "rho": 0.1,
+            "symbols": 1019,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 25477,
+            "deff": 6.485296936660183,
+            "m_star": 28.426484683300913,
+            "mean_m": 7.213129773554095,
+            "raw_answered": 11460,
+            "rho": 0.2,
+            "symbols": 1766,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 36239,
+            "deff": 9.227945404990274,
+            "m_star": 28.426484683300913,
+            "mean_m": 7.213129773554095,
+            "raw_answered": 16306,
+            "rho": 0.3,
+            "symbols": 2512,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 57778,
+            "deff": 14.713242341650457,
+            "m_star": 28.426484683300913,
+            "mean_m": 7.213129773554095,
+            "raw_answered": 25999,
+            "rho": 0.5,
+            "symbols": 4005,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 111631,
+            "deff": 28.426484683300913,
+            "m_star": 28.426484683300913,
+            "mean_m": 7.213129773554095,
+            "raw_answered": 50230,
+            "rho": 1.0,
+            "symbols": 7738,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 10226,
+            "deff": 4.686659490928774,
+            "m_star": 37.866594909287734,
+            "mean_m": 7.4278935743007395,
+            "raw_answered": 8282,
+            "rho": 0.1,
+            "symbols": 1239,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 18273,
+            "deff": 8.373318981857548,
+            "m_star": 37.866594909287734,
+            "mean_m": 7.4278935743007395,
+            "raw_answered": 14796,
+            "rho": 0.2,
+            "symbols": 2214,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 26312,
+            "deff": 12.05997847278632,
+            "m_star": 37.866594909287734,
+            "mean_m": 7.4278935743007395,
+            "raw_answered": 21310,
+            "rho": 0.3,
+            "symbols": 3188,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 42397,
+            "deff": 19.433297454643867,
+            "m_star": 37.866594909287734,
+            "mean_m": 7.4278935743007395,
+            "raw_answered": 34339,
+            "rho": 0.5,
+            "symbols": 5137,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 82607,
+            "deff": 37.866594909287734,
+            "m_star": 37.866594909287734,
+            "mean_m": 7.4278935743007395,
+            "raw_answered": 66911,
+            "rho": 1.0,
+            "symbols": 10009,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 11711,
+            "deff": 5.366659098013578,
+            "m_star": 44.66659098013578,
+            "mean_m": 10.183095657528453,
+            "raw_answered": 9483,
+            "rho": 0.1,
+            "symbols": 1035,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 21238,
+            "deff": 9.733318196027156,
+            "m_star": 44.66659098013578,
+            "mean_m": 10.183095657528453,
+            "raw_answered": 17199,
+            "rho": 0.2,
+            "symbols": 1877,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 30765,
+            "deff": 14.099977294040734,
+            "m_star": 44.66659098013578,
+            "mean_m": 10.183095657528453,
+            "raw_answered": 24915,
+            "rho": 0.3,
+            "symbols": 2719,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 49818,
+            "deff": 22.83329549006789,
+            "m_star": 44.66659098013578,
+            "mean_m": 10.183095657528453,
+            "raw_answered": 40347,
+            "rho": 0.5,
+            "symbols": 4403,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 97441,
+            "deff": 44.66659098013578,
+            "m_star": 44.66659098013578,
+            "mean_m": 10.183095657528453,
+            "raw_answered": 78926,
+            "rho": 1.0,
+            "symbols": 8612,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 13128,
+            "deff": 6.016767242994166,
+            "m_star": 51.16767242994165,
+            "mean_m": 12.983633592397371,
+            "raw_answered": 10632,
+            "rho": 0.1,
+            "symbols": 910,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 24078,
+            "deff": 11.033534485988332,
+            "m_star": 51.16767242994165,
+            "mean_m": 12.983633592397371,
+            "raw_answered": 19497,
+            "rho": 0.2,
+            "symbols": 1669,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 35027,
+            "deff": 16.050301728982497,
+            "m_star": 51.16767242994165,
+            "mean_m": 12.983633592397371,
+            "raw_answered": 28361,
+            "rho": 0.3,
+            "symbols": 2428,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 56912,
+            "deff": 26.083836214970827,
+            "m_star": 51.16767242994165,
+            "mean_m": 12.983633592397371,
+            "raw_answered": 46091,
+            "rho": 0.5,
+            "symbols": 3945,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 111631,
+            "deff": 51.16767242994165,
+            "m_star": 51.16767242994165,
+            "mean_m": 12.983633592397371,
+            "raw_answered": 90414,
+            "rho": 1.0,
+            "symbols": 7738,
+            "tail": 1.25,
+            "target_share": 0.9
+          }
+        ]
+      },
+      "TypeScript": {
+        "coverage_sweep_planned_symbols": {
+          "0.7": 5750,
+          "0.8": 5000,
+          "0.9": 4500,
+          "1.0": 4000
+        },
+        "moments": {
+          "f=0.2|tail=0.75": {
+            "m_star": 11.18660017743054,
+            "mean_candidates": 9.18837857332244,
+            "mean_m": 1.8376757146644882
+          },
+          "f=0.2|tail=1.0": {
+            "m_star": 11.157735777048922,
+            "mean_candidates": 9.557202351067462,
+            "mean_m": 1.9114404702134924
+          },
+          "f=0.2|tail=1.25": {
+            "m_star": 10.98443184051297,
+            "mean_candidates": 10.151209967721602,
+            "mean_m": 2.0302419935443203
+          },
+          "f=0.5|tail=0.75": {
+            "m_star": 27.96650044357635,
+            "mean_candidates": 9.18837857332244,
+            "mean_m": 4.59418928666122
+          },
+          "f=0.5|tail=1.0": {
+            "m_star": 27.894339442622304,
+            "mean_candidates": 9.557202351067462,
+            "mean_m": 4.778601175533731
+          },
+          "f=0.5|tail=1.25": {
+            "m_star": 27.46107960128242,
+            "mean_candidates": 10.151209967721602,
+            "mean_m": 5.075604983860801
+          },
+          "f=0.9|tail=0.75": {
+            "m_star": 50.339700798437434,
+            "mean_candidates": 9.18837857332244,
+            "mean_m": 8.269540715990196
+          },
+          "f=0.9|tail=1.0": {
+            "m_star": 50.20981099672015,
+            "mean_candidates": 9.557202351067462,
+            "mean_m": 8.601482115960716
+          },
+          "f=0.9|tail=1.25": {
+            "m_star": 49.42994328230836,
+            "mean_candidates": 10.151209967721602,
+            "mean_m": 9.136088970949443
+          }
+        },
+        "planned_symbols_nominal_rho_0.1": 2250,
+        "planned_symbols_stress_rho_0.3": 4500,
+        "planned_symbols_zero_error_only_stress": 1250,
+        "profile_source": "corpus/frame-stats-TypeScript-dev.json (strata) and corpus/candidate-stats-TypeScript-dev.json (p50, p90); dev split only",
+        "sizing_grid_at_target_n_eff": [
+          {
+            "candidate_sites": 19820,
+            "deff": 2.018660017743054,
+            "m_star": 11.18660017743054,
+            "mean_m": 1.8376757146644882,
+            "raw_answered": 3567,
+            "rho": 0.1,
+            "symbols": 2157,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 29826,
+            "deff": 3.037320035486108,
+            "m_star": 11.18660017743054,
+            "mean_m": 1.8376757146644882,
+            "raw_answered": 5367,
+            "rho": 0.2,
+            "symbols": 3246,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 39823,
+            "deff": 4.055980053229161,
+            "m_star": 11.18660017743054,
+            "mean_m": 1.8376757146644882,
+            "raw_answered": 7167,
+            "rho": 0.3,
+            "symbols": 4334,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 59826,
+            "deff": 6.09330008871527,
+            "m_star": 11.18660017743054,
+            "mean_m": 1.8376757146644882,
+            "raw_answered": 10767,
+            "rho": 0.5,
+            "symbols": 6511,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 109820,
+            "deff": 11.18660017743054,
+            "m_star": 11.18660017743054,
+            "mean_m": 1.8376757146644882,
+            "raw_answered": 19767,
+            "rho": 1.0,
+            "symbols": 11952,
+            "tail": 0.75,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 19793,
+            "deff": 2.015773577704892,
+            "m_star": 11.157735777048922,
+            "mean_m": 1.9114404702134924,
+            "raw_answered": 3562,
+            "rho": 0.1,
+            "symbols": 2071,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 29762,
+            "deff": 3.0315471554097844,
+            "m_star": 11.157735777048922,
+            "mean_m": 1.9114404702134924,
+            "raw_answered": 5357,
+            "rho": 0.2,
+            "symbols": 3114,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 39739,
+            "deff": 4.0473207331146765,
+            "m_star": 11.157735777048922,
+            "mean_m": 1.9114404702134924,
+            "raw_answered": 7152,
+            "rho": 0.3,
+            "symbols": 4158,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 59685,
+            "deff": 6.078867888524461,
+            "m_star": 11.157735777048922,
+            "mean_m": 1.9114404702134924,
+            "raw_answered": 10742,
+            "rho": 0.5,
+            "symbols": 6245,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 109536,
+            "deff": 11.157735777048922,
+            "m_star": 11.157735777048922,
+            "mean_m": 1.9114404702134924,
+            "raw_answered": 19716,
+            "rho": 1.0,
+            "symbols": 11461,
+            "tail": 1.0,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 19623,
+            "deff": 1.998443184051297,
+            "m_star": 10.98443184051297,
+            "mean_m": 2.0302419935443203,
+            "raw_answered": 3532,
+            "rho": 0.1,
+            "symbols": 1933,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 29429,
+            "deff": 2.996886368102594,
+            "m_star": 10.98443184051297,
+            "mean_m": 2.0302419935443203,
+            "raw_answered": 5296,
+            "rho": 0.2,
+            "symbols": 2899,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 39225,
+            "deff": 3.995329552153891,
+            "m_star": 10.98443184051297,
+            "mean_m": 2.0302419935443203,
+            "raw_answered": 7060,
+            "rho": 0.3,
+            "symbols": 3864,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 58837,
+            "deff": 5.992215920256485,
+            "m_star": 10.98443184051297,
+            "mean_m": 2.0302419935443203,
+            "raw_answered": 10589,
+            "rho": 0.5,
+            "symbols": 5796,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 107837,
+            "deff": 10.98443184051297,
+            "m_star": 10.98443184051297,
+            "mean_m": 2.0302419935443203,
+            "raw_answered": 19410,
+            "rho": 1.0,
+            "symbols": 10623,
+            "tail": 1.25,
+            "target_share": 0.2
+          },
+          {
+            "candidate_sites": 14518,
+            "deff": 3.6966500443576353,
+            "m_star": 27.96650044357635,
+            "mean_m": 4.59418928666122,
+            "raw_answered": 6532,
+            "rho": 0.1,
+            "symbols": 1580,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 25112,
+            "deff": 6.393300088715271,
+            "m_star": 27.96650044357635,
+            "mean_m": 4.59418928666122,
+            "raw_answered": 11297,
+            "rho": 0.2,
+            "symbols": 2733,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 35697,
+            "deff": 9.089950133072906,
+            "m_star": 27.96650044357635,
+            "mean_m": 4.59418928666122,
+            "raw_answered": 16062,
+            "rho": 0.3,
+            "symbols": 3885,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 56877,
+            "deff": 14.483250221788175,
+            "m_star": 27.96650044357635,
+            "mean_m": 4.59418928666122,
+            "raw_answered": 25592,
+            "rho": 0.5,
+            "symbols": 6190,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 109820,
+            "deff": 27.96650044357635,
+            "m_star": 27.96650044357635,
+            "mean_m": 4.59418928666122,
+            "raw_answered": 49417,
+            "rho": 1.0,
+            "symbols": 11952,
+            "tail": 0.75,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 14499,
+            "deff": 3.6894339442622304,
+            "m_star": 27.894339442622304,
+            "mean_m": 4.778601175533731,
+            "raw_answered": 6520,
+            "rho": 0.1,
+            "symbols": 1517,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 25050,
+            "deff": 6.378867888524461,
+            "m_star": 27.894339442622304,
+            "mean_m": 4.778601175533731,
+            "raw_answered": 11272,
+            "rho": 0.2,
+            "symbols": 2621,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 35611,
+            "deff": 9.068301832786691,
+            "m_star": 27.894339442622304,
+            "mean_m": 4.778601175533731,
+            "raw_answered": 16024,
+            "rho": 0.3,
+            "symbols": 3726,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 56732,
+            "deff": 14.447169721311152,
+            "m_star": 27.894339442622304,
+            "mean_m": 4.778601175533731,
+            "raw_answered": 25529,
+            "rho": 0.5,
+            "symbols": 5936,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 109536,
+            "deff": 27.894339442622304,
+            "m_star": 27.894339442622304,
+            "mean_m": 4.778601175533731,
+            "raw_answered": 49290,
+            "rho": 1.0,
+            "symbols": 11461,
+            "tail": 1.0,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 14324,
+            "deff": 3.6461079601282425,
+            "m_star": 27.46107960128242,
+            "mean_m": 5.075604983860801,
+            "raw_answered": 6443,
+            "rho": 0.1,
+            "symbols": 1411,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 24719,
+            "deff": 6.292215920256485,
+            "m_star": 27.46107960128242,
+            "mean_m": 5.075604983860801,
+            "raw_answered": 11119,
+            "rho": 0.2,
+            "symbols": 2435,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 35103,
+            "deff": 8.938323880384726,
+            "m_star": 27.46107960128242,
+            "mean_m": 5.075604983860801,
+            "raw_answered": 15795,
+            "rho": 0.3,
+            "symbols": 3458,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 55883,
+            "deff": 14.23053980064121,
+            "m_star": 27.46107960128242,
+            "mean_m": 5.075604983860801,
+            "raw_answered": 25146,
+            "rho": 0.5,
+            "symbols": 5505,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 107837,
+            "deff": 27.46107960128242,
+            "m_star": 27.46107960128242,
+            "mean_m": 5.075604983860801,
+            "raw_answered": 48524,
+            "rho": 1.0,
+            "symbols": 10623,
+            "tail": 1.25,
+            "target_share": 0.5
+          },
+          {
+            "candidate_sites": 12947,
+            "deff": 5.933970079843744,
+            "m_star": 50.339700798437434,
+            "mean_m": 8.269540715990196,
+            "raw_answered": 10486,
+            "rho": 0.1,
+            "symbols": 1409,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 23716,
+            "deff": 10.867940159687487,
+            "m_star": 50.339700798437434,
+            "mean_m": 8.269540715990196,
+            "raw_answered": 19204,
+            "rho": 0.2,
+            "symbols": 2581,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 34475,
+            "deff": 15.80191023953123,
+            "m_star": 50.339700798437434,
+            "mean_m": 8.269540715990196,
+            "raw_answered": 27922,
+            "rho": 0.3,
+            "symbols": 3752,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 56004,
+            "deff": 25.669850399218717,
+            "m_star": 50.339700798437434,
+            "mean_m": 8.269540715990196,
+            "raw_answered": 45359,
+            "rho": 0.5,
+            "symbols": 6095,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 109820,
+            "deff": 50.339700798437434,
+            "m_star": 50.339700798437434,
+            "mean_m": 8.269540715990196,
+            "raw_answered": 88951,
+            "rho": 1.0,
+            "symbols": 11952,
+            "tail": 0.75,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 12922,
+            "deff": 5.920981099672016,
+            "m_star": 50.20981099672015,
+            "mean_m": 8.601482115960716,
+            "raw_answered": 10463,
+            "rho": 0.1,
+            "symbols": 1352,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 23655,
+            "deff": 10.841962199344032,
+            "m_star": 50.20981099672015,
+            "mean_m": 8.601482115960716,
+            "raw_answered": 19158,
+            "rho": 0.2,
+            "symbols": 2475,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 34397,
+            "deff": 15.762943299016044,
+            "m_star": 50.20981099672015,
+            "mean_m": 8.601482115960716,
+            "raw_answered": 27854,
+            "rho": 0.3,
+            "symbols": 3599,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 55862,
+            "deff": 25.604905498360075,
+            "m_star": 50.20981099672015,
+            "mean_m": 8.601482115960716,
+            "raw_answered": 45244,
+            "rho": 0.5,
+            "symbols": 5845,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 109536,
+            "deff": 50.20981099672015,
+            "m_star": 50.20981099672015,
+            "mean_m": 8.601482115960716,
+            "raw_answered": 88721,
+            "rho": 1.0,
+            "symbols": 11461,
+            "tail": 1.0,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 12750,
+            "deff": 5.842994328230836,
+            "m_star": 49.42994328230836,
+            "mean_m": 9.136088970949443,
+            "raw_answered": 10325,
+            "rho": 0.1,
+            "symbols": 1256,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 23318,
+            "deff": 10.685988656461673,
+            "m_star": 49.42994328230836,
+            "mean_m": 9.136088970949443,
+            "raw_answered": 18883,
+            "rho": 0.2,
+            "symbols": 2297,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 33885,
+            "deff": 15.528982984692506,
+            "m_star": 49.42994328230836,
+            "mean_m": 9.136088970949443,
+            "raw_answered": 27440,
+            "rho": 0.3,
+            "symbols": 3338,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 55010,
+            "deff": 25.21497164115418,
+            "m_star": 49.42994328230836,
+            "mean_m": 9.136088970949443,
+            "raw_answered": 44555,
+            "rho": 0.5,
+            "symbols": 5419,
+            "tail": 1.25,
+            "target_share": 0.9
+          },
+          {
+            "candidate_sites": 107837,
+            "deff": 49.42994328230836,
+            "m_star": 49.42994328230836,
+            "mean_m": 9.136088970949443,
+            "raw_answered": 87343,
+            "rho": 1.0,
+            "symbols": 10623,
+            "tail": 1.25,
+            "target_share": 0.9
+          }
+        ]
+      }
+    },
+    "power_effective_n": {
+      "power": 0.8,
+      "precision_best_holm": [
+        {
+          "alt_error_rate": 0.0020000000000000018,
+          "alt_fraction": 0.2,
+          "n_eff_first": 720,
+          "n_eff_robust": 874
+        },
+        {
+          "alt_error_rate": 0.0025000000000000022,
+          "alt_fraction": 0.25,
+          "n_eff_first": 874,
+          "n_eff_robust": 1022
+        },
+        {
+          "alt_error_rate": 0.003333333333333336,
+          "alt_fraction": 0.3333333333333333,
+          "n_eff_first": 1164,
+          "n_eff_robust": 1439
+        },
+        {
+          "alt_error_rate": 0.0050000000000000044,
+          "alt_fraction": 0.5,
+          "n_eff_first": 2470,
+          "n_eff_robust": 2717
+        }
+      ],
+      "precision_bonferroni": [
+        {
+          "alt_error_rate": 0.0020000000000000018,
+          "alt_fraction": 0.2,
+          "n_eff_first": 1026,
+          "n_eff_robust": 1183
+        },
+        {
+          "alt_error_rate": 0.0025000000000000022,
+          "alt_fraction": 0.25,
+          "n_eff_first": 1183,
+          "n_eff_robust": 1335
+        },
+        {
+          "alt_error_rate": 0.003333333333333336,
+          "alt_fraction": 0.3333333333333333,
+          "n_eff_first": 1626,
+          "n_eff_robust": 1767
+        },
+        {
+          "alt_error_rate": 0.0050000000000000044,
+          "alt_fraction": 0.5,
+          "n_eff_first": 3220,
+          "n_eff_robust": 3472
+        }
+      ],
+      "recall_bonferroni": [
+        {
+          "alt_error_rate": 0.010000000000000009,
+          "alt_fraction": 0.2,
+          "n_eff_first": 203,
+          "n_eff_robust": 234
+        },
+        {
+          "alt_error_rate": 0.012500000000000011,
+          "alt_fraction": 0.25,
+          "n_eff_first": 234,
+          "n_eff_robust": 264
+        },
+        {
+          "alt_error_rate": 0.01666666666666668,
+          "alt_fraction": 0.3333333333333333,
+          "n_eff_first": 322,
+          "n_eff_robust": 350
+        },
+        {
+          "alt_error_rate": 0.025000000000000022,
+          "alt_fraction": 0.5,
+          "n_eff_first": 639,
+          "n_eff_robust": 689
+        }
+      ]
+    },
+    "rates": {
+      "Python_N_297936": 0.013425702164223188,
+      "TypeScript": {
+        "N_union=100000": 0.045,
+        "N_union=130000": 0.03461538461538462,
+        "N_union=170000": 0.026470588235294117,
+        "N_union=220000": 0.020454545454545454
+      },
+      "v1_main_pi_Python": 0.0010069276623167391,
+      "v1_main_pi_TypeScript": 0.0017624872219676407
+    },
+    "repository_correlation_cap": {
+      "rho_repo_0.005": 4000.0,
+      "rho_repo_0.01": 2000.0,
+      "rho_repo_0.02": 1000.0,
+      "rho_repo_0.05": 400.0
+    },
+    "required_effective_n_by_errors": {
+      "precision_0.99": {
+        "best_holm_0.025": [
+          368,
+          555,
+          720,
+          874,
+          1022,
+          1164,
+          1303,
+          1439
+        ],
+        "bonferroni_0.05_over_6": [
+          477,
+          682,
+          861,
+          1026,
+          1183,
+          1335,
+          1482,
+          1626
+        ],
+        "single_0.05": [
+          299,
+          473,
+          628,
+          773,
+          913,
+          1049,
+          1182,
+          1312
+        ]
+      },
+      "recall_0.95": {
+        "best_holm_0.025": [
+          72,
+          110,
+          142,
+          173,
+          202,
+          230,
+          258,
+          285
+        ],
+        "bonferroni_0.05_over_6": [
+          94,
+          135,
+          170,
+          203,
+          234,
+          264,
+          293,
+          322
+        ],
+        "single_0.05": [
+          59,
+          93,
+          124,
+          153,
+          181,
+          208,
+          234,
+          260
+        ]
+      }
+    },
+    "synthetic_only": true
+  },
+  "partial_bucket": {
+    "budget_ladder": [
+      2750,
+      5500,
+      11000
+    ],
+    "continuation_rule": "A15: classify 19 queue repositories (ranks 240-299), then batches of 20; repository count only",
+    "feasibility_inputs": "served flags and served targets only (no correctness); needs reuse-log row first",
+    "mode": "census if total served <= budget else equal-probability sample at budget / total served",
+    "repository_floor": "expected labelled served sites < 10 -> census for that repository",
+    "requirements_not_lowered": {
+      "distinct_served_targets": 100,
+      "heldout_repositories_with_served_sites": 8,
+      "served_labelled_sites": 300
+    },
+    "served_site_budget": 2750
+  },
+  "preserved": {
+    "complete_bucket_stop_rule": "first 9 (38 repositories: 20 heldout, 18 dev)",
+    "targets": {
+      "definition_precision": 0.99,
+      "reference_precision": 0.99,
+      "reference_recall": 0.95
+    },
+    "v1_files_and_labels": "untouched",
+    "v2_files": "untouched"
+  },
+  "protocol_id": "gateb-sampling/v3",
+  "rules": {
+    "R1": "indexer-revision coupling",
+    "R2": "removed repositories that requalify return as dev_exposed, never heldout; exposed repositories are never heldout",
+    "R3": "heldout-motivated indexer changes logged in the reuse log",
+    "R4": "exact claim scope; 30.9% (17 of 55) non-complete disclosure"
+  },
+  "sampling": {
+    "S_symbols": {
+      "Python": 4000,
+      "TypeScript": 4500
+    },
+    "domain": {
+      "Python": "20 v1 heldout repositories",
+      "TypeScript": "15 retained v1 heldout + 5 new Freeze 2 heldout complete repositories"
+    },
+    "key": "sha256(f'{seed}|main|{sym_id}') / 2**256 <= pi_star",
+    "pi_star": "S / N_union, N_union fixed by a logged structural count read before freeze",
+    "seeds": {
+      "Python": 3125878781,
+      "TypeScript": 3025989073
+    },
+    "stopping_rule": "S, pi_star, seed, domain and the realised sample list frozen before any new label; no top-up, extension or replacement after freeze",
+    "type": "single equal-probability draw over the union frame (key threshold on the committed v1 seed)",
+    "v1_labelled_symbols": "reused as the nested prefix u <= u_300 (assert nesting before freeze); sensitivity analysis on new-only symbols",
+    "weights": "none (equal pi); weighted estimator specified only for unequal-pi designs (partial repository-floor census)"
+  },
+  "scoring_allowed": false,
+  "status": "DRAFT_PENDING_VALIDATION",
+  "validation": {
+    "consequences": {
+      "C1": "raise stress ICC to smallest of 0.5, 1.0 that passes; recompute S; if 1.0 fails redesign",
+      "C2": "add structural repository term from {0.002, 0.005, 0.01}; recompute S",
+      "C3": "S := S x simulated realised deff / planned deff, round up to 250"
+    },
+    "criteria_fixed_before_running": true,
+    "ids": [
+      "V1",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "V8",
+      "V9"
+    ],
+    "implementation": "separate follow-up PR"
+  }
+}
