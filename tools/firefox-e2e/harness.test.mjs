@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { harnessManifest, PRODUCTION_CSP, writeHarnessExtension } from "./harnessExtension.mjs";
 import { judgeMode } from "./judge.mjs";
-import { parseArgs } from "./run.mjs";
+import { listeningPort, parseArgs } from "./run.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ORIGIN = "http://127.0.0.1:18551";
@@ -147,4 +147,19 @@ test("parseArgs requires every path and refuses unknown modes", () => {
   assert.throws(() => parseArgs(base.slice(2)), /--firefox is required/);
   assert.throws(() => parseArgs([...base, "--modes", "default,weird"]), /unknown mode/);
   assert.throws(() => parseArgs([...base, "--job-ms", "5"]), /--job-ms/);
+});
+
+test("listeningPort reads geckodriver's own ephemeral port and nothing else", () => {
+  assert.equal(listeningPort("1796719768606\tgeckodriver\tINFO\tListening on 127.0.0.1:50078\n"), 50078);
+  assert.equal(listeningPort("Listening on 127.0.0.1:0"), null);
+  assert.equal(listeningPort("Listening on 127.0.0.1:70000"), null);
+  assert.equal(listeningPort("Listening on 10.0.0.1:4444"), null);
+  assert.equal(listeningPort("starting"), null);
+});
+
+test("run.mjs has no fixed port: the fixture binds 0 and geckodriver gets --port 0", () => {
+  const src = fs.readFileSync(path.join(here, "run.mjs"), "utf8");
+  assert.match(src, /fixture\.listen\(0, "127\.0\.0\.1"/);
+  assert.match(src, /\["--port", "0", "--profile-root", profileRoot\]/);
+  assert.doesNotMatch(src, /\b18551\b|\b18554\b/);
 });
