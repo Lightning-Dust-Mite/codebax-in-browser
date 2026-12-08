@@ -1,0 +1,152 @@
+{
+  "label": "DESKTOP_REAL",
+  "checks": {
+    "e_chromeSendMessagePromise": {
+      "retType": "object",
+      "isPromise": true,
+      "thenable": true,
+      "reply": {
+        "bootId": "fdj140a2",
+        "bootAt": 1796702227479,
+        "loads": 1
+      }
+    },
+    "e_chromeSendMessageCallbackForm": {
+      "callbackReply": {
+        "bootId": "fdj140a2",
+        "bootAt": 1796702227479,
+        "loads": 1
+      }
+    },
+    "e_browserSendMessage": {
+      "isPromise": true,
+      "reply": {
+        "bootId": "fdj140a2",
+        "bootAt": 1796702227479,
+        "loads": 1
+      }
+    },
+    "f_sender": {
+      "bootId": "fdj140a2",
+      "bootAt": 1796702227479,
+      "loads": 1,
+      "runtimeId": "e1-spike@codebax.invalid",
+      "sender": {
+        "id": "e1-spike@codebax.invalid",
+        "frameId": 0,
+        "hasTab": true,
+        "tabId": 1,
+        "url": "http://127.0.0.1:18541/",
+        "origin": "http://127.0.0.1:18541",
+        "documentId": "cf32d993-6c94-2f40-d0b2-4d6b37bb74be",
+        "keys": [
+          "contextId",
+          "documentId",
+          "envType",
+          "frameId",
+          "id",
+          "origin",
+          "tab",
+          "url",
+          "windowId"
+        ]
+      }
+    },
+    "g_dynamicImportWar": {
+      "url": "moz-extension://95ef0c16-b24e-41fd-8274-c7005358d7da/lazy.js",
+      "lazyLoaded": true,
+      "bareIsPromise": true,
+      "reply": {
+        "bootId": "fdj140a2",
+        "bootAt": 1796702227479,
+        "loads": 1
+      }
+    },
+    "abcd_worker": {
+      "bootId": "fdj140a2",
+      "bootAt": 1796702227479,
+      "loads": 1,
+      "info": {
+        "constructed": true
+      },
+      "init": {
+        "id": "p5rrom9dpql",
+        "workerStarted": true,
+        "idb": {
+          "ok": true
+        },
+        "nested": {
+          "nested": true,
+          "idb": true
+        }
+      },
+      "bgIdbLoads": 1,
+      "violations": []
+    },
+    "b_keepAlive": {
+      "jobMs": 35000,
+      "scenarios": {
+        "s2_control_idle": {
+          "before": {
+            "bootId": "fdj140a2",
+            "loads": 1
+          },
+          "after": {
+            "bootId": "4gm1570u",
+            "loads": 2
+          },
+          "waitedMs": 45267,
+          "unloaded": true
+        },
+        "s1_worker_job_only": {
+          "startedBoot": "4gm1570u",
+          "status": {
+            "startedBoot": "4gm1570u",
+            "state": "running"
+          },
+          "bootAfter": "0pp05ta8",
+          "waitedMs": 45272
+        },
+        "s3_pending_reply": {
+          "elapsedMs": 30133,
+          "reply": {
+            "error": "Error: Could not establish connection. Receiving end does not exist."
+          }
+        },
+        "s4_open_port_idle": {
+          "before": {
+            "bootId": "gpuy291u",
+            "loads": 4
+          },
+          "after": {
+            "bootId": "tr52k156",
+            "loads": 5
+          },
+          "waitedMs": 45276,
+          "unloaded": true,
+          "portEcho": "{\"echo\":{\"hello\":1},\"bootId\":\"gpuy291u\"}"
+        },
+        "s5_port_plus_worker": {
+          "startedBoot": "tr52k156",
+          "status": {
+            "startedBoot": "tr52k156",
+            "state": "running"
+          },
+          "bootAfter": "4l76lz6d"
+        }
+      }
+    }
+  },
+  "notRun": [],
+  "browser": {
+    "browserName": "firefox",
+    "browserVersion": "161.0.1",
+    "platformName": "mac",
+    "buildID": "20261130185826",
+    "geckodriverVersion": "0.37.1",
+    "headless": true,
+    "processID": 94226
+  },
+  "addonId": "e1-spike@codebax.invalid",
+  "contentScriptInjected": true
+}

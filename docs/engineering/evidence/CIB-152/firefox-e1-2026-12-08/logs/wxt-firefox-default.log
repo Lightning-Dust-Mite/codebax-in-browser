@@ -1,0 +1,7 @@
+ℹ Building firefox-mv2 for production with Vite 8.4.0
+ WARN  Firefox requires data_collection_permissions for new extensions from November 3, 2025. Existing extensions are exempt for now.
+For more details, see: https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/
+To suppress this warning, set suppressWarnings.firefoxDataCollection to true in your wxt config.
+ WARN  Firefox requires extension ID for MV3 and recommends it for MV2.
+✔ Built extension in 2.583 s
+✔ Finished in 3.140 s

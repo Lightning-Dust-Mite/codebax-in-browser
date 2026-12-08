@@ -1,0 +1,4 @@
+built manifest CSP: {"extension_pages":"default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"}
+manifest lint: build file background.js is not covered by any bundle lint and is not declared (scripts, html, svg, wasm, json)
+manifest lint: notices: THIRD-PARTY-NOTICES.txt is missing from the build output
+built gate: ok (bootstrap 2130 B gzip, lazy chunk 18530 B gzip)
