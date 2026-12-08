@@ -1,0 +1,870 @@
+{
+  "schema": "cib63-probe-results/1",
+  "environment": "desktop-proxy",
+  "engine": "chromium",
+  "browserVersion": "143.0.7499.4",
+  "headless": true,
+  "date": "2026-12-08",
+  "note": "Desktop engine run under Playwright. This is NOT mobile evidence and NOT product support.",
+  "failedVariants": [],
+  "runs": [
+    {
+      "schema": "cib63-probe/1",
+      "variant": "default",
+      "startedAt": "2026-12-08T23:16:41.524Z",
+      "durationMs": 192,
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36",
+        "platform": "macOS",
+        "engine": "chromium",
+        "secureContext": true,
+        "crossOriginIsolated": false,
+        "hardwareConcurrency": 6,
+        "deviceMemoryGiB": 8,
+        "language": "en-US",
+        "origin": "http://127.0.0.1:57793"
+      },
+      "cspViolations": [],
+      "summary": {
+        "SUPPORTED": 22,
+        "UNSUPPORTED": 2,
+        "ERROR": 0,
+        "NOT_APPLICABLE": 0
+      },
+      "results": [
+        {
+          "id": "worker.dedicated",
+          "status": "SUPPORTED",
+          "detail": "blob-URL classic worker round trip"
+        },
+        {
+          "id": "worker.module",
+          "status": "SUPPORTED",
+          "detail": "blob-URL module worker round trip"
+        },
+        {
+          "id": "worker.shared",
+          "status": "SUPPORTED",
+          "detail": "blob-URL shared worker round trip"
+        },
+        {
+          "id": "worker.nested",
+          "status": "SUPPORTED",
+          "detail": "worker created a blob worker and received a message"
+        },
+        {
+          "id": "wasm.basic",
+          "status": "SUPPORTED",
+          "detail": "compile+instantiate inline module returned 42"
+        },
+        {
+          "id": "wasm.simd",
+          "status": "SUPPORTED",
+          "detail": "v128 SIMD module validates"
+        },
+        {
+          "id": "wasm.threads",
+          "status": "UNSUPPORTED",
+          "detail": "validate=true sharedMemory=false SharedArrayBuffer=undefined crossOriginIsolated=false (ReferenceError: SharedArrayBuffer is not defined)",
+          "data": {
+            "moduleValidates": true,
+            "sharedMemory": false,
+            "sharedMemoryError": "ReferenceError: SharedArrayBuffer is not defined",
+            "SharedArrayBuffer": "undefined",
+            "crossOriginIsolated": false
+          }
+        },
+        {
+          "id": "wasm.exception_handling",
+          "status": "SUPPORTED",
+          "detail": "legacy try/catch_all exception handling (exnref form not probed) module validates"
+        },
+        {
+          "id": "wasm.csp_effect",
+          "status": "SUPPORTED",
+          "detail": "wasm compiles under this page's CSP",
+          "data": {
+            "violations": []
+          }
+        },
+        {
+          "id": "idb.basic",
+          "status": "SUPPORTED",
+          "detail": "open/put/get/delete a temporary database (quota abort is not simulated)"
+        },
+        {
+          "id": "storage.estimate",
+          "status": "SUPPORTED",
+          "detail": "usage=110 quota=1116076961",
+          "data": {
+            "usage": 110,
+            "quota": 1116076961
+          }
+        },
+        {
+          "id": "storage.persist_api",
+          "status": "SUPPORTED",
+          "detail": "persist=true persisted()=true current=false; persist() not called",
+          "data": {
+            "hasPersist": true,
+            "hasPersisted": true,
+            "persisted": false
+          }
+        },
+        {
+          "id": "opfs.root",
+          "status": "SUPPORTED",
+          "detail": "directory+file created on main thread; createWritable=true",
+          "data": {
+            "createWritable": true
+          }
+        },
+        {
+          "id": "opfs.sync_access_handle",
+          "status": "SUPPORTED",
+          "detail": "wrote 4 read 4 size 4"
+        },
+        {
+          "id": "broadcastchannel",
+          "status": "SUPPORTED",
+          "detail": "same-context channel delivered a message"
+        },
+        {
+          "id": "clone.large_arraybuffer",
+          "status": "SUPPORTED",
+          "detail": "16 MiB clone 36.7 ms; transfer 1.2 ms; source detached after transfer=true",
+          "data": {
+            "bytes": 16777216,
+            "cloneMs": 36.70000001788139,
+            "transferMs": 1.199999988079071
+          }
+        },
+        {
+          "id": "perf.longtask",
+          "status": "SUPPORTED",
+          "detail": "supportedEntryTypes=element,event,first-input,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,visibility-state"
+        },
+        {
+          "id": "perf.measure_memory",
+          "status": "UNSUPPORTED",
+          "detail": "measureUserAgentSpecificMemory present=false; crossOriginIsolated=false; not called"
+        },
+        {
+          "id": "lifecycle.listeners",
+          "status": "SUPPORTED",
+          "detail": "listeners attach: visibilitychange,pagehide,pageshow,freeze,resume; document.onfreeze defined=true; wasDiscarded=false; visibilityState=visible. Listener attach is not proof the event ever fires.",
+          "data": {
+            "nativeFreezeEvent": true,
+            "wasDiscarded": false
+          }
+        },
+        {
+          "id": "idle.requestidlecallback",
+          "status": "SUPPORTED",
+          "detail": "callback ran"
+        },
+        {
+          "id": "navigation.api",
+          "status": "SUPPORTED",
+          "detail": "window.navigation present"
+        },
+        {
+          "id": "input.pointer_touch",
+          "status": "SUPPORTED",
+          "detail": "{\"maxTouchPoints\":0,\"pointerCoarse\":false,\"anyPointerCoarse\":false,\"hoverNone\":false,\"ontouchstart\":false,\"PointerEvent\":true}",
+          "data": {
+            "maxTouchPoints": 0,
+            "pointerCoarse": false,
+            "anyPointerCoarse": false,
+            "hoverNone": false,
+            "ontouchstart": false,
+            "PointerEvent": true
+          }
+        },
+        {
+          "id": "viewport.visualviewport",
+          "status": "SUPPORTED",
+          "detail": "w=1280 h=720 scale=1 innerWidth=1280 dpr=1",
+          "data": {
+            "width": 1280,
+            "height": 720,
+            "scale": 1
+          }
+        },
+        {
+          "id": "intl.basics",
+          "status": "SUPPORTED",
+          "detail": "present=DateTimeFormat,NumberFormat,Collator,PluralRules,RelativeTimeFormat,ListFormat,Segmenter; locale=en-US; timeZone=Asia/Taipei"
+        }
+      ]
+    },
+    {
+      "schema": "cib63-probe/1",
+      "variant": "ext-like",
+      "startedAt": "2026-12-08T23:16:41.781Z",
+      "durationMs": 94,
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36",
+        "platform": "macOS",
+        "engine": "chromium",
+        "secureContext": true,
+        "crossOriginIsolated": false,
+        "hardwareConcurrency": 6,
+        "deviceMemoryGiB": 8,
+        "language": "en-US",
+        "origin": "http://127.0.0.1:57793"
+      },
+      "cspViolations": [
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        }
+      ],
+      "summary": {
+        "SUPPORTED": 17,
+        "UNSUPPORTED": 2,
+        "ERROR": 5,
+        "NOT_APPLICABLE": 0
+      },
+      "results": [
+        {
+          "id": "worker.dedicated",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "worker.module",
+          "status": "ERROR",
+          "detail": "blocked by CSP (blob worker)"
+        },
+        {
+          "id": "worker.shared",
+          "status": "ERROR",
+          "detail": "Error: shared worker error: unknown"
+        },
+        {
+          "id": "worker.nested",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "wasm.basic",
+          "status": "SUPPORTED",
+          "detail": "compile+instantiate inline module returned 42"
+        },
+        {
+          "id": "wasm.simd",
+          "status": "SUPPORTED",
+          "detail": "v128 SIMD module validates"
+        },
+        {
+          "id": "wasm.threads",
+          "status": "UNSUPPORTED",
+          "detail": "validate=true sharedMemory=false SharedArrayBuffer=undefined crossOriginIsolated=false (ReferenceError: SharedArrayBuffer is not defined)",
+          "data": {
+            "moduleValidates": true,
+            "sharedMemory": false,
+            "sharedMemoryError": "ReferenceError: SharedArrayBuffer is not defined",
+            "SharedArrayBuffer": "undefined",
+            "crossOriginIsolated": false
+          }
+        },
+        {
+          "id": "wasm.exception_handling",
+          "status": "SUPPORTED",
+          "detail": "legacy try/catch_all exception handling (exnref form not probed) module validates"
+        },
+        {
+          "id": "wasm.csp_effect",
+          "status": "SUPPORTED",
+          "detail": "wasm compiles under this page's CSP",
+          "data": {
+            "violations": [
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              }
+            ]
+          }
+        },
+        {
+          "id": "idb.basic",
+          "status": "SUPPORTED",
+          "detail": "open/put/get/delete a temporary database (quota abort is not simulated)"
+        },
+        {
+          "id": "storage.estimate",
+          "status": "SUPPORTED",
+          "detail": "usage=0 quota=939455900",
+          "data": {
+            "usage": 0,
+            "quota": 939455900
+          }
+        },
+        {
+          "id": "storage.persist_api",
+          "status": "SUPPORTED",
+          "detail": "persist=true persisted()=true current=false; persist() not called",
+          "data": {
+            "hasPersist": true,
+            "hasPersisted": true,
+            "persisted": false
+          }
+        },
+        {
+          "id": "opfs.root",
+          "status": "SUPPORTED",
+          "detail": "directory+file created on main thread; createWritable=true",
+          "data": {
+            "createWritable": true
+          }
+        },
+        {
+          "id": "opfs.sync_access_handle",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "broadcastchannel",
+          "status": "SUPPORTED",
+          "detail": "same-context channel delivered a message"
+        },
+        {
+          "id": "clone.large_arraybuffer",
+          "status": "SUPPORTED",
+          "detail": "16 MiB clone 35.0 ms; transfer 0.2 ms; source detached after transfer=true",
+          "data": {
+            "bytes": 16777216,
+            "cloneMs": 35,
+            "transferMs": 0.20000001788139343
+          }
+        },
+        {
+          "id": "perf.longtask",
+          "status": "SUPPORTED",
+          "detail": "supportedEntryTypes=element,event,first-input,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,visibility-state"
+        },
+        {
+          "id": "perf.measure_memory",
+          "status": "UNSUPPORTED",
+          "detail": "measureUserAgentSpecificMemory present=false; crossOriginIsolated=false; not called"
+        },
+        {
+          "id": "lifecycle.listeners",
+          "status": "SUPPORTED",
+          "detail": "listeners attach: visibilitychange,pagehide,pageshow,freeze,resume; document.onfreeze defined=true; wasDiscarded=false; visibilityState=visible. Listener attach is not proof the event ever fires.",
+          "data": {
+            "nativeFreezeEvent": true,
+            "wasDiscarded": false
+          }
+        },
+        {
+          "id": "idle.requestidlecallback",
+          "status": "SUPPORTED",
+          "detail": "callback ran"
+        },
+        {
+          "id": "navigation.api",
+          "status": "SUPPORTED",
+          "detail": "window.navigation present"
+        },
+        {
+          "id": "input.pointer_touch",
+          "status": "SUPPORTED",
+          "detail": "{\"maxTouchPoints\":0,\"pointerCoarse\":false,\"anyPointerCoarse\":false,\"hoverNone\":false,\"ontouchstart\":false,\"PointerEvent\":true}",
+          "data": {
+            "maxTouchPoints": 0,
+            "pointerCoarse": false,
+            "anyPointerCoarse": false,
+            "hoverNone": false,
+            "ontouchstart": false,
+            "PointerEvent": true
+          }
+        },
+        {
+          "id": "viewport.visualviewport",
+          "status": "SUPPORTED",
+          "detail": "w=1280 h=720 scale=1 innerWidth=1280 dpr=1",
+          "data": {
+            "width": 1280,
+            "height": 720,
+            "scale": 1
+          }
+        },
+        {
+          "id": "intl.basics",
+          "status": "SUPPORTED",
+          "detail": "present=DateTimeFormat,NumberFormat,Collator,PluralRules,RelativeTimeFormat,ListFormat,Segmenter; locale=en-US; timeZone=Asia/Taipei"
+        }
+      ]
+    },
+    {
+      "schema": "cib63-probe/1",
+      "variant": "no-wasm-keyword",
+      "startedAt": "2026-12-08T23:16:42.149Z",
+      "durationMs": 120,
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36",
+        "platform": "macOS",
+        "engine": "chromium",
+        "secureContext": true,
+        "crossOriginIsolated": false,
+        "hardwareConcurrency": 6,
+        "deviceMemoryGiB": 8,
+        "language": "en-US",
+        "origin": "http://127.0.0.1:57793"
+      },
+      "cspViolations": [
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        },
+        {
+          "directive": "script-src",
+          "blocked": "wasm-eval"
+        },
+        {
+          "directive": "script-src",
+          "blocked": "wasm-eval"
+        },
+        {
+          "directive": "worker-src",
+          "blocked": "blob"
+        }
+      ],
+      "summary": {
+        "SUPPORTED": 15,
+        "UNSUPPORTED": 3,
+        "ERROR": 6,
+        "NOT_APPLICABLE": 0
+      },
+      "results": [
+        {
+          "id": "worker.dedicated",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "worker.module",
+          "status": "ERROR",
+          "detail": "blocked by CSP (blob worker)"
+        },
+        {
+          "id": "worker.shared",
+          "status": "ERROR",
+          "detail": "Error: shared worker error: unknown"
+        },
+        {
+          "id": "worker.nested",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "wasm.basic",
+          "status": "ERROR",
+          "detail": "CompileError: WebAssembly.compile(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive:"
+        },
+        {
+          "id": "wasm.simd",
+          "status": "SUPPORTED",
+          "detail": "v128 SIMD module validates"
+        },
+        {
+          "id": "wasm.threads",
+          "status": "UNSUPPORTED",
+          "detail": "validate=true sharedMemory=false SharedArrayBuffer=undefined crossOriginIsolated=false (ReferenceError: SharedArrayBuffer is not defined)",
+          "data": {
+            "moduleValidates": true,
+            "sharedMemory": false,
+            "sharedMemoryError": "ReferenceError: SharedArrayBuffer is not defined",
+            "SharedArrayBuffer": "undefined",
+            "crossOriginIsolated": false
+          }
+        },
+        {
+          "id": "wasm.exception_handling",
+          "status": "SUPPORTED",
+          "detail": "legacy try/catch_all exception handling (exnref form not probed) module validates"
+        },
+        {
+          "id": "wasm.csp_effect",
+          "status": "UNSUPPORTED",
+          "detail": "blocked (violation event seen): CompileError: WebAssembly.compile(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive:",
+          "data": {
+            "violations": [
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              },
+              {
+                "directive": "script-src",
+                "blocked": "wasm-eval"
+              },
+              {
+                "directive": "script-src",
+                "blocked": "wasm-eval"
+              },
+              {
+                "directive": "worker-src",
+                "blocked": "blob"
+              }
+            ],
+            "errorName": "CompileError",
+            "errorMessage": "WebAssembly.compile(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "
+          }
+        },
+        {
+          "id": "idb.basic",
+          "status": "SUPPORTED",
+          "detail": "open/put/get/delete a temporary database (quota abort is not simulated)"
+        },
+        {
+          "id": "storage.estimate",
+          "status": "SUPPORTED",
+          "detail": "usage=110 quota=1117164644",
+          "data": {
+            "usage": 110,
+            "quota": 1117164644
+          }
+        },
+        {
+          "id": "storage.persist_api",
+          "status": "SUPPORTED",
+          "detail": "persist=true persisted()=true current=false; persist() not called",
+          "data": {
+            "hasPersist": true,
+            "hasPersisted": true,
+            "persisted": false
+          }
+        },
+        {
+          "id": "opfs.root",
+          "status": "SUPPORTED",
+          "detail": "directory+file created on main thread; createWritable=true",
+          "data": {
+            "createWritable": true
+          }
+        },
+        {
+          "id": "opfs.sync_access_handle",
+          "status": "ERROR",
+          "detail": "Error: worker error: unknown"
+        },
+        {
+          "id": "broadcastchannel",
+          "status": "SUPPORTED",
+          "detail": "same-context channel delivered a message"
+        },
+        {
+          "id": "clone.large_arraybuffer",
+          "status": "SUPPORTED",
+          "detail": "16 MiB clone 36.7 ms; transfer 0.2 ms; source detached after transfer=true",
+          "data": {
+            "bytes": 16777216,
+            "cloneMs": 36.69999998807907,
+            "transferMs": 0.20000001788139343
+          }
+        },
+        {
+          "id": "perf.longtask",
+          "status": "SUPPORTED",
+          "detail": "supportedEntryTypes=element,event,first-input,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,visibility-state"
+        },
+        {
+          "id": "perf.measure_memory",
+          "status": "UNSUPPORTED",
+          "detail": "measureUserAgentSpecificMemory present=false; crossOriginIsolated=false; not called"
+        },
+        {
+          "id": "lifecycle.listeners",
+          "status": "SUPPORTED",
+          "detail": "listeners attach: visibilitychange,pagehide,pageshow,freeze,resume; document.onfreeze defined=true; wasDiscarded=false; visibilityState=visible. Listener attach is not proof the event ever fires.",
+          "data": {
+            "nativeFreezeEvent": true,
+            "wasDiscarded": false
+          }
+        },
+        {
+          "id": "idle.requestidlecallback",
+          "status": "SUPPORTED",
+          "detail": "callback ran"
+        },
+        {
+          "id": "navigation.api",
+          "status": "SUPPORTED",
+          "detail": "window.navigation present"
+        },
+        {
+          "id": "input.pointer_touch",
+          "status": "SUPPORTED",
+          "detail": "{\"maxTouchPoints\":0,\"pointerCoarse\":false,\"anyPointerCoarse\":false,\"hoverNone\":false,\"ontouchstart\":false,\"PointerEvent\":true}",
+          "data": {
+            "maxTouchPoints": 0,
+            "pointerCoarse": false,
+            "anyPointerCoarse": false,
+            "hoverNone": false,
+            "ontouchstart": false,
+            "PointerEvent": true
+          }
+        },
+        {
+          "id": "viewport.visualviewport",
+          "status": "SUPPORTED",
+          "detail": "w=1280 h=720 scale=1 innerWidth=1280 dpr=1",
+          "data": {
+            "width": 1280,
+            "height": 720,
+            "scale": 1
+          }
+        },
+        {
+          "id": "intl.basics",
+          "status": "SUPPORTED",
+          "detail": "present=DateTimeFormat,NumberFormat,Collator,PluralRules,RelativeTimeFormat,ListFormat,Segmenter; locale=en-US; timeZone=Asia/Taipei"
+        }
+      ]
+    },
+    {
+      "schema": "cib63-probe/1",
+      "variant": "isolated",
+      "startedAt": "2026-12-08T23:16:42.552Z",
+      "durationMs": 122,
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36",
+        "platform": "macOS",
+        "engine": "chromium",
+        "secureContext": true,
+        "crossOriginIsolated": true,
+        "hardwareConcurrency": 6,
+        "deviceMemoryGiB": 8,
+        "language": "en-US",
+        "origin": "http://127.0.0.1:57793"
+      },
+      "cspViolations": [],
+      "summary": {
+        "SUPPORTED": 24,
+        "UNSUPPORTED": 0,
+        "ERROR": 0,
+        "NOT_APPLICABLE": 0
+      },
+      "results": [
+        {
+          "id": "worker.dedicated",
+          "status": "SUPPORTED",
+          "detail": "blob-URL classic worker round trip"
+        },
+        {
+          "id": "worker.module",
+          "status": "SUPPORTED",
+          "detail": "blob-URL module worker round trip"
+        },
+        {
+          "id": "worker.shared",
+          "status": "SUPPORTED",
+          "detail": "blob-URL shared worker round trip"
+        },
+        {
+          "id": "worker.nested",
+          "status": "SUPPORTED",
+          "detail": "worker created a blob worker and received a message"
+        },
+        {
+          "id": "wasm.basic",
+          "status": "SUPPORTED",
+          "detail": "compile+instantiate inline module returned 42"
+        },
+        {
+          "id": "wasm.simd",
+          "status": "SUPPORTED",
+          "detail": "v128 SIMD module validates"
+        },
+        {
+          "id": "wasm.threads",
+          "status": "SUPPORTED",
+          "detail": "validate=true sharedMemory=true SharedArrayBuffer=function crossOriginIsolated=true",
+          "data": {
+            "moduleValidates": true,
+            "sharedMemory": true,
+            "sharedMemoryError": null,
+            "SharedArrayBuffer": "function",
+            "crossOriginIsolated": true
+          }
+        },
+        {
+          "id": "wasm.exception_handling",
+          "status": "SUPPORTED",
+          "detail": "legacy try/catch_all exception handling (exnref form not probed) module validates"
+        },
+        {
+          "id": "wasm.csp_effect",
+          "status": "SUPPORTED",
+          "detail": "wasm compiles under this page's CSP",
+          "data": {
+            "violations": []
+          }
+        },
+        {
+          "id": "idb.basic",
+          "status": "SUPPORTED",
+          "detail": "open/put/get/delete a temporary database (quota abort is not simulated)"
+        },
+        {
+          "id": "storage.estimate",
+          "status": "SUPPORTED",
+          "detail": "usage=110 quota=952475188",
+          "data": {
+            "usage": 110,
+            "quota": 952475188
+          }
+        },
+        {
+          "id": "storage.persist_api",
+          "status": "SUPPORTED",
+          "detail": "persist=true persisted()=true current=false; persist() not called",
+          "data": {
+            "hasPersist": true,
+            "hasPersisted": true,
+            "persisted": false
+          }
+        },
+        {
+          "id": "opfs.root",
+          "status": "SUPPORTED",
+          "detail": "directory+file created on main thread; createWritable=true",
+          "data": {
+            "createWritable": true
+          }
+        },
+        {
+          "id": "opfs.sync_access_handle",
+          "status": "SUPPORTED",
+          "detail": "wrote 4 read 4 size 4"
+        },
+        {
+          "id": "broadcastchannel",
+          "status": "SUPPORTED",
+          "detail": "same-context channel delivered a message"
+        },
+        {
+          "id": "clone.large_arraybuffer",
+          "status": "SUPPORTED",
+          "detail": "16 MiB clone 34.3 ms; transfer 0.2 ms; source detached after transfer=true",
+          "data": {
+            "bytes": 16777216,
+            "cloneMs": 34.29499998688698,
+            "transferMs": 0.15000000596046448
+          }
+        },
+        {
+          "id": "perf.longtask",
+          "status": "SUPPORTED",
+          "detail": "supportedEntryTypes=element,event,first-input,largest-contentful-paint,layout-shift,long-animation-frame,longtask,mark,measure,navigation,paint,resource,visibility-state"
+        },
+        {
+          "id": "perf.measure_memory",
+          "status": "SUPPORTED",
+          "detail": "measureUserAgentSpecificMemory present=true; crossOriginIsolated=true; not called"
+        },
+        {
+          "id": "lifecycle.listeners",
+          "status": "SUPPORTED",
+          "detail": "listeners attach: visibilitychange,pagehide,pageshow,freeze,resume; document.onfreeze defined=true; wasDiscarded=false; visibilityState=visible. Listener attach is not proof the event ever fires.",
+          "data": {
+            "nativeFreezeEvent": true,
+            "wasDiscarded": false
+          }
+        },
+        {
+          "id": "idle.requestidlecallback",
+          "status": "SUPPORTED",
+          "detail": "callback ran"
+        },
+        {
+          "id": "navigation.api",
+          "status": "SUPPORTED",
+          "detail": "window.navigation present"
+        },
+        {
+          "id": "input.pointer_touch",
+          "status": "SUPPORTED",
+          "detail": "{\"maxTouchPoints\":0,\"pointerCoarse\":false,\"anyPointerCoarse\":false,\"hoverNone\":false,\"ontouchstart\":false,\"PointerEvent\":true}",
+          "data": {
+            "maxTouchPoints": 0,
+            "pointerCoarse": false,
+            "anyPointerCoarse": false,
+            "hoverNone": false,
+            "ontouchstart": false,
+            "PointerEvent": true
+          }
+        },
+        {
+          "id": "viewport.visualviewport",
+          "status": "SUPPORTED",
+          "detail": "w=1280 h=720 scale=1 innerWidth=1280 dpr=1",
+          "data": {
+            "width": 1280,
+            "height": 720,
+            "scale": 1
+          }
+        },
+        {
+          "id": "intl.basics",
+          "status": "SUPPORTED",
+          "detail": "present=DateTimeFormat,NumberFormat,Collator,PluralRules,RelativeTimeFormat,ListFormat,Segmenter; locale=en-US; timeZone=Asia/Taipei"
+        }
+      ]
+    }
+  ]
+}
