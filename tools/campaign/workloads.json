@@ -4,7 +4,7 @@
   "workloads": [
     {
       "id": "gateb-sim",
-      "description": "Gate B v3 validation simulation (sim_run.py), resumable. Reproduces the lane registration of the in-flight job, except its done_check: the live one is not a shell command and can never exit 0 (doc finding F1), so this entry carries the corrected `sh -c` form and `sync` reports the difference as drift (it never rewrites a registered job).",
+      "description": "Gate B v3 validation simulation (sim_run.py), resumable. Reproduces the lane registration of the in-flight job, except its done_check: the live one is not a shell command and can never exit 0 (doc finding F1), so this entry carries the corrected `sh -c` form (the path is a positional argument, never interpolated into the script) and `sync` reports the difference as drift (it never rewrites a registered job).",
       "version": "MVP1.0",
       "argv": [
         "env",
@@ -30,7 +30,9 @@
       "done_check": [
         "sh",
         "-c",
-        "PYTHONPATH=. python3 sim_run.py status --results-dir {LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results | grep -E '^replicates done' | awk '{split($3,a,\"/\"); ok=(a[1]==a[2]); n=1} END{exit (n && ok) ? 0 : 1}'"
+        "PYTHONPATH=. python3 sim_run.py status --results-dir \"$1\" | awk '/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ /^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; split($3,a,\"/\"); exit (a[1]+0==a[2]+0) ? 0 : 1}'",
+        "sh",
+        "{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results"
       ],
       "requires_decisions": [],
       "requires_files": ["{LDM}/cbx-gateb-v3-simrun-fast/tools/scorer/sim_run.py"],

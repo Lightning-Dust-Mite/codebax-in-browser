@@ -86,8 +86,9 @@ LIVE_GATEB = {
 FIXED_GATEB_DONE_CHECK = [
     "sh",
     "-c",
-    f"PYTHONPATH=. python3 sim_run.py status --results-dir {LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results"
-    " | grep -E '^replicates done' | awk '{split($3,a,\"/\"); ok=(a[1]==a[2]); n=1} END{exit (n && ok) ? 0 : 1}'",
+    'PYTHONPATH=. python3 sim_run.py status --results-dir "$1" | awk \'/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ /^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; split($3,a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
+    "sh",
+    f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
 ]
 
 
@@ -212,9 +213,46 @@ class RegistrySeed(Base):
         assert argv is not None
         cwd = self.root / "scorer"
         cwd.mkdir()
-        for line, want in (("replicates done 3/3", 0), ("replicates done 2/3", 1), ("something else", 1)):
-            (cwd / "sim_run.py").write_text(f"print({line!r})\n", encoding="utf-8")
-            self.assertEqual(lane.system_probe(argv, str(cwd)), want, line)
+        cases = (
+            ("replicates done 3/3; cpu hours so far 1.50\n", 0),  # the real `status` line
+            ("replicates done 3/3\n", 0),
+            ("replicates done 0/3; cpu hours so far 0.00\n", 1),
+            ("replicates done 2/3; cpu hours so far 1.50\n", 1),
+            ("something else\n", 1),
+            ("", 1),
+            ("replicates done\n", 1),  # no $3
+            ("replicates done 0/0; cpu hours so far 0.00\n", 1),  # total 0
+            ("replicates done 03/3; cpu hours so far 0.00\n", 1),  # leading zero
+            ("replicates done 3/3 extra\n", 1),  # trailing field
+            ("replicates done 3/3; cpu hours so far 1.5 extra\n", 1),
+            ("replicates done 3/3;\n", 1),
+            ("replicates done 2/3\nreplicates done 3/3\n", 1),  # two lines: not done (last does not win)
+            ("replicates done 3/3\nreplicates done 3/3\n", 1),
+            ("replicates done 3/3\nother\n", 0),  # one such line, other output ignored
+            ("replicates done x/3\n", 1),
+            ("replicates done 3/x\n", 1),
+        )
+        for text, want in cases:
+            (cwd / "sim_run.py").write_text(f"import sys\nsys.stdout.write({text!r})\n", encoding="utf-8")
+            self.assertEqual(lane.system_probe(argv, str(cwd)), want, text)
+
+    def test_gateb_done_check_takes_the_results_dir_as_a_positional_argument_not_script_text(self) -> None:
+        self.assertNotIn("{LDM}", FIXED_GATEB_DONE_CHECK[2])
+        self.assertNotIn("sim-results", FIXED_GATEB_DONE_CHECK[2])
+        self.assertIn('"$1"', FIXED_GATEB_DONE_CHECK[2])
+        reg = load_registry(SEED)
+        w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
+        env = Env(ldm=self.root / "a b;$(touch pwned)", repo=self.root, home=self.root, environ={})
+        argv = dispatch.build_job(w, env).done_check
+        assert argv is not None
+        cwd = self.root / "scorer2"
+        cwd.mkdir()
+        (cwd / "sim_run.py").write_text(
+            "import sys\nd = sys.argv[sys.argv.index('--results-dir') + 1]\nprint('replicates done 1/1' if d.endswith('sim-results') and 'a b;$(touch pwned)' in d else 'no')\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(lane.system_probe(argv, str(cwd)), 0)
+        self.assertFalse((cwd / "pwned").exists())
 
     def test_a_placeholder_workload_is_excluded_by_discover_and_sync_and_the_registry_marks_every_known_placeholder(self) -> None:
         reg = load_registry(SEED)
