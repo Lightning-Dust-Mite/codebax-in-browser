@@ -17,11 +17,13 @@ Implementation: [`tools/campaign/lane.py`](../../tools/campaign/lane.py) (stdlib
    Inside a class, the job with the least charged run time goes next. Every slice charges its measured minutes (deficit/virtual-time
    style), so two equal jobs alternate windows.
 3. **Starvation bound.** A ready job that has been passed over `--starvation-windows` times (default 3) runs next, whatever its
-   class. The long sim always gets a window at least every fourth slice, and so does any other batch job.
+   class. With one starving job at a time a job is passed over at most K windows (every (K+1)-th slice). When several jobs starve at
+   once they are served one per slice, so the worst case is K + (number of starving jobs - 1) windows.
    - The bound counts WINDOWS, not minutes, so it favours long windows. When a long job competes with K-bound short jobs, its share of
      lane time is about W_long / (W_long + K x W_short).
-     - With the defaults (K = 3) and a 60-minute sim window against 15-minute cold-click windows, the sim gets 3 of 10 slices
-       (tested), about 57% of lane time.
+     - With the defaults (K = 3) and a 60-minute sim window against 15-minute cold-click windows, the tested 10-slice run gives the
+       sim 3 of 10 slices: 180 of 285 minutes, about 63% (the start-up is not steady state). The steady-state share is
+       60 / (60 + 3 x 15), about 57%.
      - At a 240-minute sim window (the in-flight run's) it would be about 84%: close to the monopoly the directive forbids.
    - Keep the sim window close to the other jobs' windows: the template uses 60 minutes, never 240. Without the bound (pure deficit,
      tested with K = 10), 60/15 gives 2 sim and 8 cold-click slices, an equal split of minutes.
@@ -37,10 +39,16 @@ Implementation: [`tools/campaign/lane.py`](../../tools/campaign/lane.py) (stdlib
 5. **Crash.** A non-zero exit leaves the job's own state untouched. The scheduler never edits or deletes it.
    - The job is marked `retry` and waits 5 min times the failure count.
    - After `--max-failures` consecutive failures (default 3) it is `failed` and not retried until a person runs `lane.py resume NAME`.
+   - An overrun counts as a failure: the SIGTERMed child exits with -15, so three consecutive overruns mark the job `failed`.
+   - A finished resumable job keeps getting (empty) slices unless it has a `--done-check` (exit 0 after a slice marks it done).
+     `add` warns when a job has none. Every template below has one.
 6. **Signals: own children only.** The scheduler signals only a child it started itself.
    - It checks the pid AND the kernel start time (`ps -o lstart=`) immediately before `os.kill`.
    - It sends SIGTERM to the child process alone: never SIGKILL, never a process group, never `pgrep -f`, never a foreign pid.
    - This happens only when a slice overruns its window plus grace, or when the runner gets a second stop signal.
+   - A child that ignores SIGTERM makes the runner wait for it indefinitely: there is no escalation to SIGKILL. A person decides.
+   - A start time that `ps` could not read (recorded as `?`) never permits a signal, and an existing pid with an unknown identity
+     counts as ALIVE: a survivor is waited for, a lock is respected (fail closed).
    - A first SIGTERM/SIGINT to the runner means: start no new slice, let the current window end.
 7. **Foreign work is waited for, not touched.** A job can carry `--blocked-by PID`. The scheduler records that pid with its start
    time at `add` and starts no slice of that job while the same process is alive.
@@ -94,9 +102,17 @@ python3 tools/campaign/lane.py resume NAME       # also clears `failed` and the 
 python3 tools/campaign/lane.py run [--starvation-windows 3] [--max-slices N]
 ```
 
-Child output goes to `~/.cache/codebax-lane/logs/<job>.log`. Scheduler decisions go to `~/.cache/codebax-lane/lane.log`. The child
-inherits the runner's environment, so set `PORT`, `CHROME_BIN` and `EXT_DIR` in the job's argv with `env`. Never use ports 9333, 9339,
-9340, 3333 or 9350.
+Child output goes to `~/.cache/codebax-lane/logs/<job>.log`. Scheduler decisions go to `~/.cache/codebax-lane/lane.log`.
+
+- Job names must match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` (they become log file names). `add` refuses anything else, and a hand-edited
+  registry entry with an unsafe name, or a key that differs from its name, is never run and never used to build a path; `list` and
+  `status` show it as refused.
+- The child inherits the runner's environment. Put configuration and above all SECRETS in that environment (export them in the shell
+  before `lane.py run`), never in the argv: the argv is stored in `jobs.json` (file mode 0600) and printed by `add`, `list` and
+  `status`. As a second line of defence those commands print any `KEY=value` argument as `KEY=***`.
+- Never use ports 9333, 9339, 9340, 3333 or 9350.
+- PATH: `ps` is called by absolute path; the admission command (`python3 .../memory-admission.py`, reused from `campaign_resume.py`)
+  and the job commands resolve from the runner's PATH, so start the runner from a shell whose PATH you trust.
 
 ## Job templates (documentation only: nothing is registered or started by this change)
 
@@ -109,11 +125,15 @@ The paths assume the usual worktrees under `~/lightning-dust-mite/`. Adjust them
 - Registered PAUSED and blocked by the in-flight pid 42778.
 - The cwd must be the worktree on the revision the state file is pinned to.
 - `add --blocked-by 42778` refuses when that process has already ended. In that case drop the flag; there is nothing left to wait for.
+- Done check: `sim_run.py status` prints `replicates done D/T`; the job is done when D equals T.
 
 ```sh
 python3 tools/campaign/lane.py add gateb-sim --cwd ~/lightning-dust-mite/cbx-gateb-v3-simrun/tools/scorer \
   --priority batch --weight heavy --window-min 60 --grace-min 15 --refused-rc 3 --est-remaining-min 9000 \
-  --blocked-by 42778 --paused -- env PYTHONPATH=. python3 sim_run.py run --admission --max-minutes {minutes}
+  --blocked-by 42778 --paused \
+  --done-check "sh -c 'python3 sim_run.py status | grep -q \"replicates done \\([0-9]*\\)/\\1;\"'" \
+  -- python3 sim_run.py run --admission --max-minutes {minutes}
+# (python3 puts the script's directory on sys.path, so sim_run finds its sibling modules without PYTHONPATH)
 # after 42778 has ended and its result is recorded:  python3 tools/campaign/lane.py resume gateb-sim
 ```
 
@@ -125,12 +145,13 @@ python3 tools/campaign/lane.py add gateb-sim --cwd ~/lightning-dust-mite/cbx-gat
 - Overrun: the scheduler sends SIGTERM to the `node` leader only. `coldClickRunner.mjs` installs a SIGINT handler but not a SIGTERM
   handler at this revision, so an overrun SIGTERM may leave its Chrome running. The scheduler never kills it; clean it up by hand.
   Give the job a generous grace so this stays exceptional.
+- Done check: the runner's state file holds the valid runs; the job is done when 200 are valid (adapt the command to the state schema).
 - The FIRST invocation must omit `--resume` (the runner refuses `--resume` without a state file, and refuses a fresh start over an
   existing one). Run it once by hand, then register.
 
 ```sh
 python3 tools/campaign/lane.py add cold-click --cwd ~/lightning-dust-mite/<worktree> --priority batch --weight heavy \
-  --window-min 30 --grace-min 30 --units 12 -- env PORT=<free port> CHROME_BIN=<chrome> EXT_DIR=<built extension> \
+  --window-min 30 --grace-min 30 --units 12 --done-check '<command that exits 0 once 200 valid runs are recorded>' -- \
   node tools/chrome-e2e/coldClickRunner.mjs --state ~/.cache/codebax-coldclick/state.json --resume --runs 200 --stop-after {units}
 ```
 
@@ -177,7 +198,7 @@ All quoted verbatim, accessed 2026-12-08.
     runners in public repositories. * Self-hosted runners." Also: "Larger runners are billed for public repositories."
   - Private repositories now get a dollar allowance, not minutes: "GitHub Free for organizations | 500 MB | $12 USD | 10 GB". The
     columns are artifact storage, included compute per month, and cache per repository.
-  - "The included compute usage is expressed as a monetary amount, not a fixed number of minutes". At "Linux 2-core (x64) |
+  - "The included compute usage is expressed as a monetary amount, not a fixed number of minutes ...". At "Linux 2-core (x64) |
     `actions_linux` | $0.006", $12 is about 2,000 minutes (derived). The older "2,000 minutes" wording is no longer current.
   - "If your account does not have a valid payment method on file, usage is blocked once you consume the included compute usage."
 - **Runner hardware** (<https://docs.github.com/en/actions/reference/runners/github-hosted-runners>)
@@ -192,7 +213,7 @@ All quoted verbatim, accessed 2026-12-08.
   - "The rate limit for `GITHUB_TOKEN` is 1,000 requests per hour per repository."
 - **Artifact retention**
   (<https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization>)
-  - "By default, ... artifacts and log files generated by workflows are retained for 90 days".
+  - "By default, ... artifacts and log files generated by workflows are retained for 90 days ...".
   - For public repositories, retention can be set between 1 and 90 days.
 - **Billing API** (<https://github.blog/changelog/2025-09-26-product-specific-billing-apis-are-closing-down/>)
   - The product-specific `/settings/billing/actions` endpoints are "no longer supported". The replacement is the consolidated
@@ -202,7 +223,7 @@ All quoted verbatim, accessed 2026-12-08.
 
 From <https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions>, verbatim:
 
-- "Actions should not be used for: ... Any activity that places a burden on our servers, where that burden is disproportionate to the
+- "... Actions should not be used for: ... Any activity that places a burden on our servers, where that burden is disproportionate to the
   benefits provided to users (for example, don't use Actions as a content delivery network or as part of a serverless application);
   or ... If using GitHub-hosted runners, any other activity unrelated to the production, testing, deployment, or publication of the
   software project associated with the repository where GitHub Actions are used."
@@ -219,7 +240,7 @@ From <https://docs.github.com/en/site-policy/github-terms/github-terms-for-addit
 - **Volume.** About 150 CPU hours, roughly 9,000 runner-minutes, is about 1.4 times the Actions usage of the first 8 days of
   December (6,317 min). At that rate a full month is about 24,000 min, so it is roughly 0.4 times a month.
   - At list price that is about $54 gross, and $0 net for a public repository.
-  - It is not obviously "disproportionate", but it is large. "excessive usage may result in the restriction of access" is a real
+  - It is not obviously "disproportionate", but it is large. "excessive usage may result in the restriction of access ..." is a real
     risk: a restriction would also stop the project's ordinary CI.
 - **What evading service limits would look like, and is excluded:** many accounts or forks, self-chaining dispatches,
   cron-driven loops, or splitting work only to dodge the 6 h limit. The proposal uses one repository and manual dispatch only; a
