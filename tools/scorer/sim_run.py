@@ -2,7 +2,8 @@
 
 SYNTHETIC ONLY: it never opens a label, draw, agreement file, analyzer output or heldout tree.
 
-Heavy work: the FULL runs (V1, V2, V3, V7, V8) are about 100+ CPU hours and are NOT started by any test or by this module's import. Run
+Heavy work: the FULL runs (V1, V2, V3, V7, V8) are about 150 CPU hours (measured PILOT; docs/engineering/GATE-B-V3-SIMULATION-RUN-PLAN.md
+supersedes the protocol's earlier 100 h estimate) and are NOT started by any test or by this module's import. Run
 `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy` first (`run --admission` does it for you, retrying
 for up to
 10 minutes); one heavy lane at a time.
@@ -41,6 +42,7 @@ DEFAULT_RESULTS_DIR = REPO_ROOT / "corpus" / "v3" / "sim-results"
 ADMISSION = Path.home() / "coding-agent-environment" / "scripts" / "memory-admission.py"
 BASE_SEED = 20261208
 FROZEN_B = 4000
+ADMISSION_TIMEOUT = 120  # seconds for one admission check
 STATE_VERSION = 1
 
 # replicates per chunk, sized so that one chunk is a few minutes of CPU (see the run plan; set from the PILOT measurement)
@@ -78,9 +80,15 @@ class Job:
         return [sv.negative_control_result(self.cell_obj, counts, resamples, seed, label)]
 
 
-def full_jobs(v1_reps: int = pa.V1_REPLICATIONS, v3_reps: int = 500, v8_runs: int = 1000) -> list[Job]:
-    """The pre-registered replicated jobs: V1 (16 cells), V2 (8 data cells, 24 criterion cells), V3(b) (12 cells), V8 (4 controls)."""
+INFORMATIVE_REPLICATIONS = 500  # reported-only cells; not part of the 16-cell criterion
+
+
+def full_jobs(v1_reps: int = pa.V1_REPLICATIONS, v3_reps: int = 500, v8_runs: int = 1000, informative: bool = False) -> list[Job]:
+    """The pre-registered replicated jobs (`informative=True` adds the six reported-only V1 cells):
+    V1 (16 cells), V2 (8 data cells, 24 criterion cells), V3(b) (12 cells), V8 (4 controls)."""
     jobs = [Job(f"V1|{c.name}", "V1", c.name, v1_reps, c) for c in sv.v1_grid()]
+    if informative:  # rho_symbol 0, 0.5, 1.0: reported as informative, never judged (about 7 CPU hours at 500 replicates)
+        jobs += [Job(f"V1|{c.name}", "V1", c.name, INFORMATIVE_REPLICATIONS, c) for c in sv.v1_informative_grid()]
     jobs += [Job(f"V2|{c.name}", "V2", c.name, max(pa.V2_REPLICATIONS.values()), c) for c in sv.v2_grid()]
     jobs += [Job(f"V3b|{c.name}", "V3b", c.name, v3_reps, c) for c in sv.v3_grid()]
     jobs += [Job(f"V8|{c}", "V8", c, v8_runs, c) for c in sv.NEGATIVE_CONTROLS]
@@ -91,15 +99,24 @@ def full_jobs(v1_reps: int = pa.V1_REPLICATIONS, v3_reps: int = 500, v8_runs: in
 
 
 def _config(seed: int, resamples: int) -> dict[str, Any]:
-    return {"version": STATE_VERSION, "seed": seed, "resamples": resamples, "chunk_size": dict(CHUNK_SIZE)}
+    return {"version": STATE_VERSION, "seed": seed, "resamples": resamples, "chunk_size": dict(CHUNK_SIZE), "revision": sv.revision()}
 
 
-def load_state(path: Path, seed: int, resamples: int) -> dict[str, Any]:
+def load_state(path: Path, seed: int, resamples: int, allow_revision_change: bool = False) -> dict[str, Any]:
+    """Load or start a state file. A different seed, resample count, chunk size or git revision is refused (mixing code revisions would mix
+    runs of different code); `allow_revision_change` accepts a revision change only, and records it."""
     if not path.exists():
         return {"config": _config(seed, resamples), "jobs": {}}
     state = json.loads(path.read_text())
-    if state.get("config") != _config(seed, resamples):
-        raise SystemExit(f"state {path} was made with a different configuration {state.get('config')}; refusing to mix runs")
+    stored, now = dict(state.get("config", {})), _config(seed, resamples)
+    if stored != now:
+        if allow_revision_change and {k: v for k, v in stored.items() if k != "revision"} == {
+            k: v for k, v in now.items() if k != "revision"
+        }:
+            state.setdefault("revision_changes", []).append({"from": stored.get("revision"), "to": now["revision"]})
+            state["config"] = now
+            return state
+        raise SystemExit(f"state {path} was made with a different configuration {stored} (now {now}); refusing to mix runs")
     return state
 
 
@@ -151,10 +168,20 @@ def admission_admits(retry_seconds: int = 600, interval: int = 60) -> bool:
     """`memory-admission.py check --weight heavy`; retried every `interval` seconds for up to `retry_seconds`."""
     deadline = time.time() + retry_seconds
     while True:
-        proc = subprocess.run([sys.executable, str(ADMISSION), "check", "--weight", "heavy"], capture_output=True, text=True, check=False)
-        print(proc.stdout.strip())
-        if proc.returncode == 0:
-            return True
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(ADMISSION), "check", "--weight", "heavy"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=ADMISSION_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            print("admission check timed out")
+        else:
+            print(proc.stdout.strip())
+            if proc.returncode == 0:
+                return True
         if time.time() >= deadline:
             return False
         time.sleep(interval)
@@ -164,7 +191,7 @@ def admission_admits(retry_seconds: int = 600, interval: int = 60) -> bool:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    jobs = full_jobs()
+    jobs = full_jobs(informative=args.informative)
     per_rep = args.seconds_per_v1_replicate
     cheap = {"V1": per_rep, "V2": per_rep * 0.34, "V3b": per_rep, "V8": per_rep}  # V2: measured 2.7 s vs 8.0 s per V1 replicate (PILOT)
     total = 0.0
@@ -237,8 +264,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         print("BLOCKED: memory admission did not ADMIT heavy work; nothing was started")
         return 3
     state_path = args.state_dir / "state.json"
-    state = load_state(state_path, BASE_SEED, args.resamples)
-    jobs = [j for j in full_jobs() if not args.check or j.check in args.check]
+    state = load_state(state_path, BASE_SEED, args.resamples, args.allow_revision_change)
+    jobs = [j for j in full_jobs(informative=args.informative) if not args.check or j.check in args.check]
     deadline = time.time() + args.max_minutes * 60 if args.max_minutes else None
     chunks = 0
     for job in jobs:
@@ -256,8 +283,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    state = load_state(args.state_dir / "state.json", BASE_SEED, args.resamples)
-    jobs = full_jobs()
+    state = load_state(args.state_dir / "state.json", BASE_SEED, args.resamples, args.allow_revision_change)
+    jobs = full_jobs(informative=args.informative)
     done = sum(state["jobs"].get(j.job_id, {}).get("done", 0) for j in jobs)
     total = sum(j.total for j in jobs)
     cpu = sum(e["cpu_seconds"] for e in state["jobs"].values())
@@ -270,6 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     plan = sub.add_parser("plan", help="print the job table and the CPU-hour estimate")
     plan.add_argument("--seconds-per-v1-replicate", type=float, default=8.0)
+    plan.add_argument("--informative", action="store_true")
     plan.set_defaults(func=cmd_plan)
     pilot = sub.add_parser("pilot", help="time a few replicates at the planned S and frozen B (PILOT)")
     pilot.add_argument("--reps", type=int, default=2)
@@ -287,6 +315,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--max-chunks", type=int)
         p.add_argument("--max-minutes", type=float)
         p.add_argument("--admission", action="store_true", help="require memory-admission ADMIT before starting (retries up to 10 minutes)")
+        p.add_argument("--informative", action="store_true", help="also run the six reported-only V1 cells (500 replicates each)")
+        p.add_argument(
+            "--allow-revision-change", action="store_true", help="resume a state made at another git revision (recorded in the state)"
+        )
         p.set_defaults(func=func)
     return parser
 
