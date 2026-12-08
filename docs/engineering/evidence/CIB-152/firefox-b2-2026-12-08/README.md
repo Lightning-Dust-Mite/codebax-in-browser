@@ -12,7 +12,7 @@ Labels: DESKTOP_REAL means a real Firefox on a real desktop. NOT_RUN means not e
 | Driver | geckodriver 0.37.1. The archive `geckodriver-v0.37.1-macos.tar.gz` has SHA-256 `d02b3f7003f999caf90974a2ef5da0286c05d01cee19112c86846d759fdba4f5`, equal to the digest GitHub publishes for the release asset (checked with `gh api repos/mozilla/geckodriver/releases/tags/v0.37.1`). The binary was extracted fresh from that archive |
 | Build | `wxt build -b firefox --mv3`, then `copyPyEngine.ts`, `thirdPartyNotices.ts` and `check-built.ts --browser firefox`, all at `4a89997e` (exit 0; `check-built-firefox.log`). `analyzerWorker.js` sha256 `c18f3fc4…623a`; `background.js` sha256 `bcc4bbe4…5b8f`. The py engine is NOT_INCLUDED (`CODEBAX_PY_ENGINE_DIR` unset) |
 | Resource admission | `memory-admission.py check --weight heavy` returned ADMIT before every build and run |
-| Not touched | ports 9333, 9339, 9340, 3333 and 9350; `founder-test/chrome-profile*`. The harness uses 18551 (fixture) and 18554 (geckodriver) |
+| Not touched | ports 9333, 9339, 9340, 3333 and 9350; `founder-test/chrome-profile*`. The recorded run used the fixed ports 18551 (fixture) and 18554 (geckodriver); since the #338 review the harness binds ephemeral ports instead (the fixture on port 0, geckodriver `--port 0`) and kills only the Firefox and geckodriver it started |
 
 ## What ran
 
@@ -65,3 +65,4 @@ The Python request answered `partial` with `index-partial` and `files-skipped`, 
 - Non-headless use, a real user profile, ESR 153 and Firefox 147 (the manifest floor): NOT_RUN.
 - Memory, CPU and cold-start cost: not measured beyond the analysis times above.
 - Hosted CI for Firefox: none exists. The protected `.github/workflows/**` were not edited.
+- Limits of the background Worker-site lint (`backgroundWorkerErrors`, `src/gates/manifest-lint.ts`): it is a regular expression over the minified text, not an AST check. A comment or string containing `new Worker("/analyzerWorker.js")` counts as the one allowed site, and an obfuscated construction such as `new (self["Wor"+"ker"])(u)` is not seen. It is a lint, not a security control. Comment stripping was not added, because a naive stripper is not safe on minified output (a `//` or `/*` inside a string or regex literal); the same limit is documented for the other text lints in that file.

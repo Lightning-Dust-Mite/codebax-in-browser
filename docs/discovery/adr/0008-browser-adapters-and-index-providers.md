@@ -560,3 +560,5 @@ Evidence: `docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/` (harness `t
 - the same job without it was unloaded (the control).
 
 The product's own `background.js` flow (github.com, the snapshot download, storage), Python with the locked engine, longer jobs and other intervals are NOT_RUN. No "supported" claim follows.
+
+Limit of the gate (recorded after the #338 review): `backgroundWorkerErrors` matches the one allowed `new Worker("/analyzerWorker.js")` site by a regular expression on minified text. A comment or string holding that text counts as the site, and an obfuscated construction (`new (self["Wor"+"ker"])(u)`) is not detected. It is a lint, not a security control; comment stripping was not added because it is not safe on minified output.
