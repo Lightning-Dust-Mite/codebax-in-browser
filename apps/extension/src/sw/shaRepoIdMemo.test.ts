@@ -30,7 +30,7 @@ type World = {
   commit: boolean;
   /** Per-repository id answers (key `owner/repo`, lowercase); a repository not listed gets `id`. */
   ids?: Record<string, number>;
-  headsFail?: ApiResult<never>;
+  headsFail?: ApiResult<never> | undefined;
 };
 let factory: IDBFactory;
 let world: World;
