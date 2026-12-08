@@ -1,6 +1,6 @@
 # CIB-119 evidence note: language support policy and analyzer survey (2026-12-08)
 
-Scope: the evidence behind `docs/discovery/language-support-policy.md` and `docs/discovery/analyzer-survey-2026-12.md`. This was a docs-only desk survey. No code was changed, and no analyzer was built, downloaded or run.
+Scope: the evidence behind `docs/discovery/language-support-policy.md` and `docs/discovery/analyzer-survey-2026-12.md`. This was a docs-only desk survey. No code was changed, and no analyzer was built or run. One npm tarball (Intelephense 1.18.5) was downloaded only to read its `LICENSE.txt` (Method, step 2).
 
 ## Inputs
 
@@ -17,6 +17,7 @@ Scope: the evidence behind `docs/discovery/language-support-policy.md` and `docs
 1. **Repository facts** were read at the base revision: the budgets, the CSP string, the engine lock and the JavaScript handling. They are labelled SRC in the survey.
 2. **Upstream facts** were taken from primary sources on 2026-12-08:
    - the GitHub REST API (`gh api`): licence SPDX, archived flag, last push, latest release, and file contents such as `ty_wasm/Cargo.toml`, `mago` `crates/wasm/src/lib.rs` and `pyrefly_wasm/README.md`;
+   - for review fixes on 2026-12-08: `microsoft/typescript-go` archived state, `scip-code/scip-go`, mago `getIntegrations`, `golang/go` `lib/wasm/wasm_exec.js` (16,992 B, no `eval(` or `new Function` by grep), and the Octoverse 2026 methodology period;
    - the npm registry JSON: `typescript`, `@typescript/native-preview`, `@typescript/typescript6`, `pyright`, `web-tree-sitter`, `ty_wasm`, `intelephense`, `@php-wasm/web`;
    - NuGet: `Microsoft.CodeAnalysis.CSharp`;
    - the vendor pages cited as S1 to S22 in the survey.
@@ -47,7 +48,7 @@ Because experiments are DEFERRED and independent review is NOT_RUN, **CIB-119 ca
 ## Notable findings
 
 1. **There is no `'wasm-unsafe-eval'` in the shipped CSP.** Every WebAssembly engine (ty, Pyrefly, Go, Rust, Sorbet, .NET, tree-sitter) is blocked by the current policy. Allowing WebAssembly is decision N3, and it needs a protected-gate edit. The token is global to all extension pages, so limiting it to analyzer engines would need a built-output gate, not CSP.
-2. **No language other than TypeScript, JavaScript and Python meets the CANDIDATE entry rule today.** All are UNSUPPORTED (policy section 8).
+2. **No new language has a Jira GO yet, and all are UNSUPPORTED** (policy section 8). The review of head `387a679f` found a decision cycle: GO waited for F4 and N3, F4 waited for GO, and N3 waited for F4. Policy section 8.1 breaks it. An out-of-extension spike needs no F4 or N3, GO follows a spike PASS, and F4 and N3 follow GO. This is proposed ADR-0018 amendment A-2. Go is eligible for SPIKE now (spike authorization: N7).
 3. **The TypeScript upstream has moved to native code.** `typescript@7.0.2` (2026-07-08) ships per-platform binaries and "does not ship with an API". The JS line ends at 6.0.x. The extension pins 5.9.3. This is decision N1.
 4. **No size gate bounds a non-TypeScript engine.** The Python engine and the stdlib stubs total about 6.3 MB raw and are only hash-gated. This is decision N2.
 5. **Upstream drift since ADR-0003:**
