@@ -233,6 +233,26 @@ function declaredRanges(pkg: PackageJson | undefined, name: string): unknown[] {
   return out;
 }
 
+/** `workspace:<x.y.z>` naming exactly the package's own plain `x.y.z` version (founder decision 2026-12-08, ADR-0016 section 6.5). */
+function exactWorkspaceVersion(range: unknown, version: unknown): boolean {
+  if (typeof range !== "string" || typeof version !== "string" || !range.startsWith("workspace:")) return false;
+  const want = range.slice("workspace:".length);
+  return parseVersion(want) !== null && want === version;
+}
+
+/** Is `pkgDir` covered by the root package.json `workspaces` globs, every one understood, and outside any node_modules? */
+function coveredByRootWorkspaces(idx: PackageIndex, pkgDir: string): boolean {
+  const globs = rootWorkspaceGlobs(idx.byPath.get("package.json"));
+  if (globs === null || pkgDir.split("/").includes("node_modules")) return false;
+  let covered = false;
+  for (const g of globs) {
+    const m = workspaceGlobCovers(g, pkgDir);
+    if (m === null) return false;
+    covered ||= m;
+  }
+  return covered;
+}
+
 /** Does anything in the snapshot show that `node_modules/<name>` next to `configKey` is a link to the workspace package? */
 function workspaceLinked(
   ctx: ChainContext,
@@ -248,19 +268,17 @@ function workspaceLinked(
   if (ranges.length === 0) return false;
   // pnpm/yarn berry/bun: `workspace:*` links the package into the declaring package's node_modules
   if (ranges.every((r) => r === "workspace:*")) return true;
+  // `workspace:<x.y.z>` equal to the package's own version links it too, but only when the root `workspaces` globs also prove the
+  // directory a member (pnpm-workspace.yaml is not read, so a pnpm-only repository stays partial); `workspace:^`/`~` are refused
+  if (ranges.every((r) => r === "workspace:*" || exactWorkspaceVersion(r, pkg?.version)))
+    return coveredByRootWorkspaces(idx, dirOf(pkgKey));
   // npm/yarn classic: every workspace is linked at the root, and a declared range must be satisfied by the workspace itself
   // (otherwise the manager installs the registry version); pnpm never links that way, so a pnpm-workspace.yaml rules it out
   if (ctx.vfs.has("pnpm-workspace.yaml") || typeof pkg?.version !== "string") return false;
-  const globs = rootWorkspaceGlobs(idx.byPath.get("package.json"));
-  const pkgDir = dirOf(pkgKey);
-  if (globs === null || pkgDir.split("/").includes("node_modules")) return false;
-  let covered = false;
-  for (const g of globs) {
-    const m = workspaceGlobCovers(g, pkgDir);
-    if (m === null) return false;
-    covered ||= m;
-  }
-  return covered && ranges.every((r) => typeof r === "string" && rangeSatisfied(r, pkg.version as string));
+  return (
+    coveredByRootWorkspaces(idx, dirOf(pkgKey)) &&
+    ranges.every((r) => typeof r === "string" && rangeSatisfied(r, pkg.version as string))
+  );
 }
 
 /**
