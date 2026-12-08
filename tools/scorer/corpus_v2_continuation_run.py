@@ -1,8 +1,8 @@
 """Gate B partial-bucket continuation driver: collect DATA, run the indexer harness, then build the continuation files (CIB-153).
 
-    python3 corpus_v2_continuation_run.py collect  <repo_root> <scratch_dir> <indexer_revision> <run_revision>   # network + indexer harness
-    python3 corpus_v2_continuation_run.py build    <repo_root> <indexer_revision> <run_revision>                # pure, from committed records
-    python3 corpus_v2_continuation_run.py manifest <repo_root> <indexer_revision> <run_revision>                # hash every committed input/output
+    python3 corpus_v2_continuation_run.py collect  <repo_root> <scratch_dir> <indexer_revision> <run_revision>   # network + harness
+    python3 corpus_v2_continuation_run.py build    <repo_root> <indexer_revision> <run_revision>                # pure
+    python3 corpus_v2_continuation_run.py manifest <repo_root> <indexer_revision> <run_revision>                # hash all files
 
 `collect` reuses the Freeze 2 collector (`corpus_v2_collect`: token-less codeload reads at the pinned sha, 2 s pacing, caps, abort after 2
 consecutive 403/429, safe extraction) and the Freeze 2 `planProjects` harness; it needs `pnpm install` in the worktree, the corpus cache
@@ -82,7 +82,9 @@ def do_collect(root: Path, scratch: Path, revision: str, run_rev: str) -> None:
                 state["frames"][k] = frame_record(name, sha, cache)
                 state["indexer"][k] = harness_one(root, scratch, name, sha, cache)
                 save()
-                print(f"done {k} buildPartial={state['indexer'][k]['buildPartial']} reasons={state['indexer'][k]['allReasons']}", flush=True)
+                print(
+                    f"done {k} buildPartial={state['indexer'][k]['buildPartial']} reasons={state['indexer'][k]['allReasons']}", flush=True
+                )
     finally:
         (root / HARNESS_DST).unlink(missing_ok=True)
         save()

@@ -108,7 +108,9 @@ def exclusion_entries(outcomes: Sequence[Mapping[str, Any]], revision: str, evid
                 "batch": o["batch"],
                 "queue_rank": o["rank"],
                 "outcome": o["outcome"],
-                "bucket_excluded_from": ["complete"] if joined or o["outcome"] == "complete_not_admitted" else ["complete", "partial-frame"],
+                "bucket_excluded_from": ["complete"]
+                if joined or o["outcome"] == "complete_not_admitted"
+                else ["complete", "partial-frame"],
                 "code": o["code"],
                 "detail": c.get("detail"),
                 "indexer_reasons": c["indexer_reasons"],
@@ -183,7 +185,7 @@ def build_outputs(inp: Mapping[str, Any]) -> dict[str, Any]:
         "exclusion-log.continuation.json": {
             "schema": "gateb-exclusion-log/v2.continuation",
             "indexer_revision": rev,
-            "supersedes": "corpus/v2/freeze2/exclusion-log.freeze2.json (kept unchanged); its not-reached-by-stop-rule entries are resolved here",
+            "supersedes": "corpus/v2/freeze2/exclusion-log.freeze2.json (kept unchanged); its not-reached entries are resolved here",
             "entries": log_entries,
             "counts": {"entries": len(log_entries)},
         },
