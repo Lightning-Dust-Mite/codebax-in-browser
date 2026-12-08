@@ -1,0 +1,7 @@
+$ wxt build && node scripts/copyPyEngine.ts && node scripts/thirdPartyNotices.ts && node scripts/check-built.ts -b firefox
+WXT 0.21.5
+ℹ Building chrome-mv3 for production with Vite 8.4.0
+✔ Finished in 2.687 s
+py engine copy: NOT_INCLUDED (CODEBAX_PY_ENGINE_DIR is not set); engine-less build
+py engine: NOT_INCLUDED (pyright/codebaxEngine.js, pyright/typeshed-stdlib.js absent): a valid engine-less build, with no Python claim; this is not a PASS
+built gate: ok (bootstrap 2130 B gzip, lazy chunk 18530 B gzip)

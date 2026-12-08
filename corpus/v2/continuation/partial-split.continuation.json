@@ -1,0 +1,116 @@
+{
+ "schema": "gateb-partial-split/v1",
+ "rule": "gateb-partial-split/v1",
+ "salt": "gateb-partial-v1|",
+ "min_heldout": 8,
+ "min_dev": 2,
+ "rank_order": [
+  {
+   "repo": "shadcn-ui/ui",
+   "rank_key": "1b6db3c811066507169b442c31de24b5ff527662b38e6472e1cee1ae0ca09430",
+   "forced_dev": false
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "rank_key": "25ad9bf870a29276d7b1e58f47694c3b318531faa6ea7a88efd07c8f3af4f34a",
+   "forced_dev": true
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "rank_key": "27cfe6360a898139d932b39da5a9c8247d9766b253ee2e268e3299e0a0365773",
+   "forced_dev": false
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "rank_key": "463bf1ffa37e53d06fa0f3834fb78d944819b3f4ce119e7015e4e93c3dffeba9",
+   "forced_dev": false
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "rank_key": "6cd1ba4cf3a3c9ef273891f4048dcf09af96808f4312f7894ceea73d0e761061",
+   "forced_dev": true
+  },
+  {
+   "repo": "t3-oss/create-t3-app",
+   "rank_key": "7c64280751bba2650747c7e783bc613fa4764fbbed375a7a5dff3a7e911abf92",
+   "forced_dev": false
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "rank_key": "83dbda1d8cc94f60fa017fdf93c16af9cfc7549a777803838f0b8d23ca369c61",
+   "forced_dev": false
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "rank_key": "8c75911cc94ae70572a2833d1a24181cefc69429d00c85ffb535b74760dfea6d",
+   "forced_dev": false
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "rank_key": "9b0f88380d0e745028cfd20bc7aa91f89144ed8f684f567b1b925f9391f62068",
+   "forced_dev": false
+  },
+  {
+   "repo": "crosstalk-solutions/project-nomad",
+   "rank_key": "a306b864cc7dbb3dfa886a5347c3ec1e00308fc19d5881e41484b394e5f632e0",
+   "forced_dev": true
+  },
+  {
+   "repo": "getredash/redash",
+   "rank_key": "a326815cae49a28bd0cfb72050afd0ba21cd779626dc9533fd4d438370ec069e",
+   "forced_dev": false
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "rank_key": "a46f9ac8b72480c71d17c5319aeecb17edfcbcb1eb493baa318e2281e5c3ed85",
+   "forced_dev": false
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "rank_key": "bf006956401293ffd269dc2d92b05c31c655ab76e66a3ed02e4fd2364f243f30",
+   "forced_dev": true
+  },
+  {
+   "repo": "sindresorhus/got",
+   "rank_key": "d7ad4c1835572606653c505cc53ccc3b649064b7c9f657f587ba93f670a98408",
+   "forced_dev": false
+  },
+  {
+   "repo": "egonex-ai/understand-anything",
+   "rank_key": "e3d209f05d3f7bd9303e5af026af88a9554f84a139cc942696bd3af0bfde3e33",
+   "forced_dev": true
+  },
+  {
+   "repo": "lerna/lerna",
+   "rank_key": "f1419bd8eef095724e70a68223623881b0642537bbe2fc5e76cd5f90c92a69f7",
+   "forced_dev": true
+  }
+ ],
+ "assignments": {
+  "cheeriojs/cheerio": "heldout",
+  "crosstalk-solutions/project-nomad": "dev",
+  "egonex-ai/understand-anything": "dev",
+  "getredash/redash": "heldout",
+  "lerna/lerna": "dev",
+  "nilbuild/driver.js": "heldout",
+  "reduxjs/redux-toolkit": "dev",
+  "refined-github/refined-github": "heldout",
+  "shadcn-ui/ui": "heldout",
+  "sindresorhus/got": "dev",
+  "sindresorhus/ky": "dev",
+  "sindresorhus/type-fest": "heldout",
+  "styled-components/styled-components": "dev",
+  "t3-oss/create-t3-app": "heldout",
+  "typeorm/typeorm": "heldout",
+  "xyflow/xyflow": "dev"
+ },
+ "counts": {
+  "heldout": 8,
+  "dev": 8
+ },
+ "status": "SUFFICIENT",
+ "assignments_final": true,
+ "labelling_allowed": false,
+ "split_digest": "39e2fd8c88924d77812d2fb552d7341186e91b86f25b60c7c650dde97ba76064",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1"
+}

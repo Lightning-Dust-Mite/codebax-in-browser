@@ -1,0 +1,112 @@
+{
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "note": "structure-only reason a build is not Tier A eligible; no label, no accuracy",
+ "repos": [
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "status": "partial",
+   "tierA": false,
+   "files": {
+    "indexed": 265,
+    "skipped": 0,
+    "skippedByReason": {},
+    "inferred": 0
+   },
+   "limits": {
+    "configsDropped": 0,
+    "programsDropped": 0,
+    "programsFailed": 0,
+    "aborted": false
+   },
+   "cancelled": false,
+   "configs": 6,
+   "partialConfigs": 1,
+   "partialReasonKinds": {
+    "extends-not-relative": 1
+   },
+   "unresolvedSpecifiers": {
+    "package": 278,
+    "relative": 1,
+    "paths": 0
+   },
+   "occurrences": {
+    "total": 76517,
+    "answered": 0,
+    "external": 0,
+    "abstained": 76517,
+    "abstainedByReason": {
+     "unresolved-alias": 6121,
+     "not-tier-a": 59554,
+     "no-symbol": 10615,
+     "no-declaration": 227
+    },
+    "multiDeclaration": 0
+   },
+   "tierABlock": {
+    "eligibleFiles": 0,
+    "served": 0,
+    "folded": 59554,
+    "foldedByRule": {
+     "ineligible-file": 54863,
+     "external": 4691
+    },
+    "hops": 0,
+    "variantsMax": 0
+   }
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "status": "partial",
+   "tierA": false,
+   "files": {
+    "indexed": 4475,
+    "skipped": 0,
+    "skippedByReason": {},
+    "inferred": 0
+   },
+   "limits": {
+    "configsDropped": 0,
+    "programsDropped": 0,
+    "programsFailed": 0,
+    "aborted": false
+   },
+   "cancelled": false,
+   "configs": 76,
+   "partialConfigs": 2,
+   "partialReasonKinds": {
+    "extends-not-relative": 2
+   },
+   "unresolvedSpecifiers": {
+    "package": 5476,
+    "relative": 77,
+    "paths": 7081
+   },
+   "occurrences": {
+    "total": 737960,
+    "answered": 0,
+    "external": 0,
+    "abstained": 737960,
+    "abstainedByReason": {
+     "not-tier-a": 543593,
+     "no-declaration": 11465,
+     "no-symbol": 80295,
+     "unresolved-alias": 102607
+    },
+    "multiDeclaration": 0
+   },
+   "tierABlock": {
+    "eligibleFiles": 0,
+    "served": 0,
+    "folded": 543593,
+    "foldedByRule": {
+     "ineligible-file": 519828,
+     "external": 23765
+    },
+    "hops": 0,
+    "variantsMax": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+2026-12-08T03:57:07.306Z session {"browserName":"firefox","browserVersion":"161.0.1","platformName":"mac","buildID":"20261130185826","geckodriverVersion":"0.37.1","headless":true,"processID":94226}
+2026-12-08T03:57:07.489Z addon installed e1-spike@codebax.invalid
+2026-12-08T03:57:07.642Z content script injected: true
+2026-12-08T03:57:07.712Z sender {"bootId":"fdj140a2","bootAt":1796702227479,"loads":1,"runtimeId":"e1-spike@codebax.invalid","sender":{"id":"e1-spike@codebax.invalid","frameId":0,"hasTab":true,"tabId":1,"url":"http://127.0.0.1:18541/","origin":"http://127.0.0.1:18541","documentId":"cf32d993-6c94-2f40-d0b2-4d6b37bb74be","keys":["contextId","documentId","envType","frameId","id","origin","tab","url","windowId"]}}
+2026-12-08T03:57:07.991Z worker-checks {"bootId":"fdj140a2","bootAt":1796702227479,"loads":1,"info":{"constructed":true},"init":{"id":"p5rrom9dpql","workerStarted":true,"idb":{"ok":true},"nested":{"nested":true,"idb":true}},"bgIdbLoads":1,"violations":[]}
+2026-12-08T03:57:53.270Z s2 {"before":{"bootId":"fdj140a2","loads":1},"after":{"bootId":"4gm1570u","loads":2},"waitedMs":45267,"unloaded":true}
+2026-12-08T03:58:38.808Z s1 {"startedBoot":"4gm1570u","status":{"startedBoot":"4gm1570u","state":"running"},"bootAfter":"0pp05ta8","waitedMs":45272}
+2026-12-08T03:59:08.941Z s3 {"elapsedMs":30133,"reply":{"error":"Error: Could not establish connection. Receiving end does not exist."}}
+2026-12-08T03:59:54.492Z s4 {"before":{"bootId":"gpuy291u","loads":4},"after":{"bootId":"tr52k156","loads":5},"waitedMs":45276,"unloaded":true,"portEcho":"{\"echo\":{\"hello\":1},\"bootId\":\"gpuy291u\"}"}
+2026-12-08T04:00:40.034Z s5 {"startedBoot":"tr52k156","status":{"startedBoot":"tr52k156","state":"running"},"bootAfter":"4l76lz6d"}
