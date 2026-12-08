@@ -67,6 +67,19 @@ def served_stratified(cells: Mapping[str, Mapping[str, int]], k: int | None) -> 
     return sum(min(cells.get(g, {}).get("S", 0), k) if k is not None else cells.get(g, {}).get("S", 0) for g in GROUPS)
 
 
+def stratified_expectation(cells: Mapping[str, Mapping[str, int]], vectors: Sequence[Sequence[int]], k: int) -> dict[str, float]:
+    """Expected distinct served targets of a served-stratified draw of `min(S, k)` served sites per cell (inclusion `min(1, k/S)`)."""
+    served = {g: cells.get(g, {}).get("S", 0) for g in GROUPS}
+    n_g = {g: min(served[g], k) for g in GROUPS}
+    targets = 0.0
+    for row in vectors:
+        miss = 1.0
+        for g, m in zip(GROUPS, row[: len(GROUPS)], strict=True):
+            miss *= p_none(served[g], m, n_g[g])
+        targets += row[len(GROUPS)] * (1.0 - miss)
+    return {"expected_served_sites": float(sum(n_g.values())), "expected_distinct_targets": targets}
+
+
 def p_at_least(probabilities: Sequence[float], k: int) -> float:
     """Poisson-binomial P(at least `k` successes) for independent repositories (draws are independent across cells)."""
     dist = [1.0]
@@ -92,12 +105,16 @@ def totals(repos: Sequence[Mapping[str, Any]], cap: int | None) -> dict[str, Any
     }
 
 
-def meets(t: Mapping[str, Any], margin: float = 1.0) -> bool:
-    return (
-        t["expected_served_sites"] >= MIN_SERVED_SITES * margin
-        and t["expected_distinct_targets"] >= MIN_CLUSTERS * margin
-        and t["p_at_least_min_repos_with_served_site"] >= REPO_CONFIDENCE
-    )
+FLOORS = ("served_sites", "distinct_targets", "repos_with_served_site")
+
+
+def meets_floor(t: Mapping[str, Any], floor: str, margin: float = 1.0) -> bool:
+    """One floor on EXPECTED totals (the repository floor on a probability); the floors themselves are the unchanged scorer constants."""
+    if floor == "served_sites":
+        return bool(t["expected_served_sites"] >= MIN_SERVED_SITES * margin)
+    if floor == "distinct_targets":
+        return bool(t["expected_distinct_targets"] >= MIN_CLUSTERS * margin)
+    return bool(t["p_at_least_min_repos_with_served_site"] >= REPO_CONFIDENCE)
 
 
 def full_frame(repos: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -120,11 +137,37 @@ def full_frame(repos: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
-def smallest_cap(repos: Sequence[Mapping[str, Any]], margin: float) -> int | None:
-    """Smallest uniform per-cell cap whose EXPECTED counts reach the floors (times `margin`), or None if even labelling everything fails."""
+def smallest_cap(repos: Sequence[Mapping[str, Any]], margin: float, floor: str) -> int | None:
+    """Smallest uniform per-cell cap whose expectation reaches ONE floor (times `margin`), or None if even labelling everything fails."""
     biggest = max((r["cells"].get(g, {}).get("N", 0) for r in repos for g in GROUPS), default=0)
-    ok = lambda c: meets(totals(repos, c), margin)  # noqa: E731
-    if not ok(biggest):
+    if not meets_floor(totals(repos, biggest), floor, margin):
+        return None
+    lo, hi = 1, biggest
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if meets_floor(totals(repos, mid), floor, margin):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def smallest_served_k(repos: Sequence[Mapping[str, Any]], margin: float) -> dict[str, Any] | None:
+    """Smallest per-cell number k of SERVED sites to draw (served-stratified draw) meeting the served-site and distinct-target floors.
+
+    Presence of a served site is certain for every repository that has one (k >= 1); the repository floor is judged on the ceiling.
+    """
+
+    def at(k: int) -> dict[str, float]:
+        parts = [stratified_expectation(r["cells"], r["target_vectors"], k) for r in repos]
+        return {key: math.fsum(p[key] for p in parts) for key in ("expected_served_sites", "expected_distinct_targets")}
+
+    def ok(k: int) -> bool:
+        t = at(k)
+        return t["expected_served_sites"] >= MIN_SERVED_SITES * margin and t["expected_distinct_targets"] >= MIN_CLUSTERS * margin
+
+    biggest = max((r["cells"].get(g, {}).get("S", 0) for r in repos for g in GROUPS), default=0)
+    if biggest == 0 or not ok(biggest):
         return None
     lo, hi = 1, biggest
     while lo < hi:
@@ -133,24 +176,7 @@ def smallest_cap(repos: Sequence[Mapping[str, Any]], margin: float) -> int | Non
             hi = mid
         else:
             lo = mid + 1
-    return lo
-
-
-def smallest_served_k(repos: Sequence[Mapping[str, Any]], margin: float) -> int | None:
-    """Smallest per-cell number k of SERVED sites to draw (served-stratified draw) so that served sites reach the floor x margin.
-
-    Distinct targets and repositories are checked at the same k by the full-frame ceiling of the served sites kept (an upper bound)."""
-    biggest = max((r["cells"].get(g, {}).get("S", 0) for r in repos for g in GROUPS), default=0)
-    if sum(served_stratified(r["cells"], None) for r in repos) < MIN_SERVED_SITES * margin:
-        return None
-    lo, hi = 1, max(biggest, 1)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if sum(served_stratified(r["cells"], mid) for r in repos) >= MIN_SERVED_SITES * margin:
-            hi = mid
-        else:
-            lo = mid + 1
-    return lo
+    return {"k_per_cell": lo, **at(lo), "sites_to_label": sum(served_stratified(r["cells"], lo) for r in repos)}
 
 
 def feasibility(heldout: Sequence[Mapping[str, Any]], dev: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -195,11 +221,15 @@ def feasibility(heldout: Sequence[Mapping[str, Any]], dev: Sequence[Mapping[str,
     structurally_feasible = all(v["met"] for v in ceiling_floor.values())
     rule: dict[str, Any] = {}
     for margin in MARGINS:
-        cap = smallest_cap(heldout, margin) if structurally_feasible else None
+        caps = {f: smallest_cap(heldout, margin, f) for f in FLOORS}
+        blocking = sorted(f for f, c in caps.items() if c is None)
+        combined = None if blocking else max(c for c in caps.values() if c is not None)
         rule[f"margin_{margin}"] = {
-            "uniform_cap_per_cell": cap,
-            "totals_at_cap": totals(heldout, cap) if cap is not None else None,
-            "served_stratified_k_per_cell": smallest_served_k(heldout, margin) if structurally_feasible else None,
+            "smallest_uniform_cap_per_floor": caps,
+            "blocking_floors_no_draw_can_meet": blocking,
+            "uniform_cap_meeting_all_floors": combined,
+            "totals_at_cap": totals(heldout, combined) if combined is not None else None,
+            "served_stratified_draw_meeting_site_and_target_floors": smallest_served_k(heldout, margin),
         }
     return {
         "schema": SCHEMA,
