@@ -1,0 +1,19 @@
+py engine copy: NOT_INCLUDED (CODEBAX_PY_ENGINE_DIR is not set); engine-less build
+py engine: NOT_INCLUDED (pyright/codebaxEngine.js, pyright/typeshed-stdlib.js absent): a valid engine-less build, with no Python claim; this is not a PASS
+analyzer host bundle lint (firefox): offscreen lint: chunk 4016662 B, sha256 c18f3fc42012baa1fda35afb069261d4ca727e4a6d8ae0dedfb3aa845c29623a
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "node-core-extras": 1 (expected 1)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "escapedText-eval": 2 (expected 2)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "function-enum-member-name": 4 (expected 4)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "function-enum-reverse-literal": 3 (expected 3)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "function-name-argument": 4 (expected 4)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "function-case-label": 1 (expected 1)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "function-prototype-toString": 1 (expected 1)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "superCall-destructure-direct": 1 (expected 1)
+analyzer host bundle lint (firefox): offscreen lint: exempt inert shape "superCall-destructure-parent": 1 (expected 1)
+analyzer host bundle lint (firefox): offscreen lint: exempt identity-bound shape "offscreen-py-worker-construct": 1 (expected 1)
+analyzer host size (firefox): analyzerWorker.js = 4016662 B raw, 1336228 B gzip
+analyzer host size (firefox): offscreen total = 4016662 B raw (budget 4800000 B), 1336228 B gzip (budget 1600000 B)
+analyzer host bundle lint (firefox): ok (analyzerWorker.js)
+target: browser firefox, gate profile firefox, output <repo>/apps/extension/.output/firefox-mv3
+manifest and bundle lint (firefox): ok (no offscreen document; offscreen lint profile applied to analyzerWorker.js)
+built gate: ok (bootstrap 2130 B gzip, lazy chunk 18530 B gzip)

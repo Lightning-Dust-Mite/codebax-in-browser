@@ -1,0 +1,276 @@
+{
+  "ticket": "CIB-152",
+  "jobMs": 65000,
+  "startedAt": "2026-12-08T07:57:04.438Z",
+  "modes": [
+    {
+      "mode": "default",
+      "baseCspEmptied": false,
+      "label": "DESKTOP_REAL",
+      "browser": {
+        "browserName": "firefox",
+        "browserVersion": "161.0.1",
+        "buildID": "20261130185826",
+        "platformName": "mac",
+        "geckodriverVersion": "0.37.1",
+        "headless": true
+      },
+      "productInstall": {
+        "addonId": "codebax-in-browser@codebax.invalid"
+      },
+      "included": [
+        "analyzerWorker.js",
+        "pyWorker.js"
+      ],
+      "engineIncluded": false,
+      "harnessAddonId": "cib152-ff-harness@codebax.invalid",
+      "probe": {
+        "ts": {
+          "type": "result",
+          "status": "complete",
+          "shards": 2,
+          "coverage": {
+            "indexed": 2,
+            "skipped": 0
+          },
+          "ms": 1069
+        },
+        "tsWarm": {
+          "type": "result",
+          "status": "complete",
+          "shards": 2,
+          "coverage": {
+            "indexed": 2,
+            "skipped": 0
+          },
+          "ms": 658
+        },
+        "python": {
+          "type": "result",
+          "status": "unavailable",
+          "reason": "analyzer-error",
+          "ms": 41
+        },
+        "workerErrors": [],
+        "violations": []
+      },
+      "jobs": {
+        "keepAlive": {
+          "ms": 65000,
+          "started": {
+            "bootId": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+            "bootAt": 1796716629790,
+            "now": 1796716631896,
+            "started": true
+          },
+          "status": {
+            "bootId": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+            "bootAt": 1796716629790,
+            "now": 1796716712073,
+            "record": {
+              "state": "done",
+              "startedBoot": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+              "doneBoot": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+              "keepAlive": true,
+              "ms": 65000,
+              "elapsedMs": 66454,
+              "analyses": 44,
+              "counts": {
+                "result:complete": 44
+              },
+              "pings": 7,
+              "workerErrors": []
+            },
+            "violations": []
+          }
+        },
+        "noKeepAlive": {
+          "ms": 65000,
+          "started": {
+            "bootId": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+            "bootAt": 1796716629790,
+            "now": 1796716712337,
+            "started": true
+          },
+          "status": {
+            "bootId": "4e0b712e-f558-422b-82ef-5cc4b168c40a",
+            "bootAt": 1796716792357,
+            "now": 1796716792362,
+            "record": {
+              "state": "running",
+              "startedBoot": "f102b31a-f0ff-4c78-a2c5-62352022ab6d",
+              "keepAlive": false,
+              "ms": 65000
+            },
+            "violations": []
+          }
+        }
+      },
+      "verdict": {
+        "checks": [
+          {
+            "name": "ts-analysis-in-worker",
+            "result": "PASS",
+            "detail": "cold {\"type\":\"result\",\"status\":\"complete\",\"shards\":2,\"coverage\":{\"indexed\":2,\"skipped\":0},\"ms\":1069}; warm {\"type\":\"result\",\"status\":\"complete\",\"shards\":2,\"coverage\":{\"indexed\":2,\"skipped\":0},\"ms\":658}"
+          },
+          {
+            "name": "no-csp-violation-or-worker-error",
+            "result": "PASS",
+            "detail": "event-page securitypolicyviolation events []; worker errors []"
+          },
+          {
+            "name": "python-nested-worker",
+            "result": "NOT_RUN",
+            "detail": "no engine in the build; reply {\"type\":\"result\",\"status\":\"unavailable\",\"reason\":\"analyzer-error\",\"ms\":41}"
+          },
+          {
+            "name": "job-with-keep-alive-survives",
+            "result": "PASS",
+            "detail": "{\"ms\":65000,\"record\":{\"state\":\"done\",\"startedBoot\":\"f102b31a-f0ff-4c78-a2c5-62352022ab6d\",\"doneBoot\":\"f102b31a-f0ff-4c78-a2c5-62352022ab6d\",\"keepAlive\":true,\"ms\":65000,\"elapsedMs\":66454,\"analyses\":44,\"counts\":{\"result:complete\":44},\"pings\":7,\"workerErrors\":[]},\"bootAfter\":\"f102b31a-f0ff-4c78-a2c5-62352022ab6d\"}"
+          },
+          {
+            "name": "control-without-keep-alive-is-unloaded",
+            "result": "PASS",
+            "detail": "{\"ms\":65000,\"record\":{\"state\":\"running\",\"startedBoot\":\"f102b31a-f0ff-4c78-a2c5-62352022ab6d\",\"keepAlive\":false,\"ms\":65000},\"bootAfter\":\"4e0b712e-f558-422b-82ef-5cc4b168c40a\"}"
+          }
+        ],
+        "pass": true
+      }
+    },
+    {
+      "mode": "emptied",
+      "baseCspEmptied": true,
+      "label": "DESKTOP_REAL",
+      "browser": {
+        "browserName": "firefox",
+        "browserVersion": "161.0.1",
+        "buildID": "20261130185826",
+        "platformName": "mac",
+        "geckodriverVersion": "0.37.1",
+        "headless": true
+      },
+      "productInstall": {
+        "addonId": "codebax-in-browser@codebax.invalid"
+      },
+      "included": [
+        "analyzerWorker.js",
+        "pyWorker.js"
+      ],
+      "engineIncluded": false,
+      "harnessAddonId": "cib152-ff-harness@codebax.invalid",
+      "probe": {
+        "ts": {
+          "type": "result",
+          "status": "complete",
+          "shards": 2,
+          "coverage": {
+            "indexed": 2,
+            "skipped": 0
+          },
+          "ms": 819
+        },
+        "tsWarm": {
+          "type": "result",
+          "status": "complete",
+          "shards": 2,
+          "coverage": {
+            "indexed": 2,
+            "skipped": 0
+          },
+          "ms": 446
+        },
+        "python": {
+          "type": "result",
+          "status": "unavailable",
+          "reason": "analyzer-error",
+          "ms": 33
+        },
+        "workerErrors": [],
+        "violations": []
+      },
+      "jobs": {
+        "keepAlive": {
+          "ms": 65000,
+          "started": {
+            "bootId": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+            "bootAt": 1796716798532,
+            "now": 1796716800028,
+            "started": true
+          },
+          "status": {
+            "bootId": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+            "bootAt": 1796716798532,
+            "now": 1796716880065,
+            "record": {
+              "state": "done",
+              "startedBoot": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+              "doneBoot": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+              "keepAlive": true,
+              "ms": 65000,
+              "elapsedMs": 66433,
+              "analyses": 45,
+              "counts": {
+                "result:complete": 45
+              },
+              "pings": 7,
+              "workerErrors": []
+            },
+            "violations": []
+          }
+        },
+        "noKeepAlive": {
+          "ms": 65000,
+          "started": {
+            "bootId": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+            "bootAt": 1796716798532,
+            "now": 1796716880328,
+            "started": true
+          },
+          "status": {
+            "bootId": "2f94d79d-2311-4464-9866-521d093b3505",
+            "bootAt": 1796716960346,
+            "now": 1796716960350,
+            "record": {
+              "state": "running",
+              "startedBoot": "d3880e61-54e7-410c-bae7-e861ed34f62e",
+              "keepAlive": false,
+              "ms": 65000
+            },
+            "violations": []
+          }
+        }
+      },
+      "verdict": {
+        "checks": [
+          {
+            "name": "ts-analysis-in-worker",
+            "result": "PASS",
+            "detail": "cold {\"type\":\"result\",\"status\":\"complete\",\"shards\":2,\"coverage\":{\"indexed\":2,\"skipped\":0},\"ms\":819}; warm {\"type\":\"result\",\"status\":\"complete\",\"shards\":2,\"coverage\":{\"indexed\":2,\"skipped\":0},\"ms\":446}"
+          },
+          {
+            "name": "no-csp-violation-or-worker-error",
+            "result": "PASS",
+            "detail": "event-page securitypolicyviolation events []; worker errors []"
+          },
+          {
+            "name": "python-nested-worker",
+            "result": "NOT_RUN",
+            "detail": "no engine in the build; reply {\"type\":\"result\",\"status\":\"unavailable\",\"reason\":\"analyzer-error\",\"ms\":33}"
+          },
+          {
+            "name": "job-with-keep-alive-survives",
+            "result": "PASS",
+            "detail": "{\"ms\":65000,\"record\":{\"state\":\"done\",\"startedBoot\":\"d3880e61-54e7-410c-bae7-e861ed34f62e\",\"doneBoot\":\"d3880e61-54e7-410c-bae7-e861ed34f62e\",\"keepAlive\":true,\"ms\":65000,\"elapsedMs\":66433,\"analyses\":45,\"counts\":{\"result:complete\":45},\"pings\":7,\"workerErrors\":[]},\"bootAfter\":\"d3880e61-54e7-410c-bae7-e861ed34f62e\"}"
+          },
+          {
+            "name": "control-without-keep-alive-is-unloaded",
+            "result": "PASS",
+            "detail": "{\"ms\":65000,\"record\":{\"state\":\"running\",\"startedBoot\":\"d3880e61-54e7-410c-bae7-e861ed34f62e\",\"keepAlive\":false,\"ms\":65000},\"bootAfter\":\"2f94d79d-2311-4464-9866-521d093b3505\"}"
+          }
+        ],
+        "pass": true
+      }
+    }
+  ],
+  "pass": true
+}
