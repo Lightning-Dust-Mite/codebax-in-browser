@@ -23,7 +23,7 @@ schema: 1
 as_of: "2026-12-08"
 ready_for_release: false          # portfolio: never a single state
 policy_file_branches: [mvp-1.0, mvp-1.1, mvp-2.0, mvp-2.1, mvp-3.0]   # installed policy, five branches; untouched here
-remote_branches_present: [main, mvp-1.0]   # git ls-remote 2026-12-08; others not created
+remote_branches_present: [main, mvp-1.0, mvp-1.1]   # git ls-remote 2026-12-08; mvp-1.1 created from the mvp-1.0 checkpoint (PL-0001); others not created
 baseline_main: 5ff3d2b33175e8b7cf47d7da15bca154e7a60b29               # DOC VERSIONING-AND-RELEASE.md; origin/main unchanged 2026-12-08
 mvp-1.0_head_at_authoring: bc853d875b8fd32a4184632ec9f9569519051377    # moves; record the SHA actually used at each sync
 
@@ -44,10 +44,10 @@ nodes:
   mvp-1.1:
     version: "1.1"
     kind: release_version
-    state: NOT_STARTED
-    branch_exists: false
+    state: DEV_ACTIVE               # development entry only; READY_FOR_RELEASE false
+    branch_exists: true
     source_branch: mvp-1.0
-    source_checkpoint: NOT_SET      # recorded when the founder creates the branch
+    source_checkpoint: "mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7"   # PL-0001; reviewed checkpoint, 2026-12-08; PR-head CI only, no push CI on mvp-1.0
     upstream_edges:
       - {from: mvp-1.0, kind: architectural, evidence: "CIB-44 DOM canary and CIB-41/42 harden the MVP1.0 adapter, indexer and store (JIRA summaries)"}
       - {from: mvp-1.0, kind: functional,    evidence: "CIB-125 reuses the Gate B method (CIB-23/58); CIB-126 extends golden journeys CIB-101 (JIRA, CIB-118 text)"}
@@ -173,7 +173,7 @@ Each version records, once, **exactly one source branch** and the **exact upstre
 
 1. **Source branch** is the actual required upstream per the edges above, not the previous number. If edges point to several upstreams, the most downstream required one is the source and the others are brought in by sync (section 7).
 2. **Checkpoint** is a commit SHA on the upstream branch, written as `<branch>@<40-hex sha>`. A **reviewed checkpoint** is allowed before the upstream is released: the upstream head at a moment when its exact-head independent review and CI are recorded as passing for that SHA. Development of the downstream may proceed on it; **release of the downstream may not** (section 6).
-3. The founder creates the branch and lists it in the policy file (owner action, outside the PR it unblocks). The creation record states: downstream branch, upstream branch, upstream SHA, review/CI evidence for that SHA, Jira ticket, date. That record is a row in `PROPAGATION-LEDGER.md` (kind `checkpoint`).
+3. The founder creates the branch and lists it in the policy file (owner action, outside the PR it unblocks). Exception on record: `mvp-1.1` was created by the coding agent under the founder's explicit dev-ahead authorization (PL-0001); the policy file already listed it. The creation record states: downstream branch, upstream branch, upstream SHA, review/CI evidence for that SHA, Jira ticket, date. That record is a row in `PROPAGATION-LEDGER.md` (kind `checkpoint`).
 4. A checkpoint is never a moving ref. "mvp-1.0 head" is not a checkpoint; `mvp-1.0@<sha>` is.
 5. Required policy-file state: branches `mvp-1.1`, `mvp-2.0`, `mvp-2.1`, `mvp-3.0` are already listed (inert until created). If this DAG implies a branch not listed, the need is documented, not applied: **`mvp-1.2`** (only after the CIB-60 entry is met) and the language versions (only after CIB-142 creates real Fix Versions). Policy-file edits are owner-run; this change does not touch the file.
 
@@ -197,7 +197,7 @@ Per version, never per portfolio. A version is in exactly one state.
 | `MERGED_BACK` | Version branch merged into `main` after verified release. |
 | `PARKED` | Deliberately deferred (SaaS 4.0). |
 
-Current (2026-12-08, from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1, 2.0, 2.1, 3.0 `NOT_STARTED`; 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
+Current (2026-12-08, from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1 `DEV_ACTIVE` (branch created by the coding agent, not the founder, under the founder's explicit dev-ahead authorization, from the PL-0001 checkpoint `mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7`: a recorded exception to sections 4.3 and 6.3; development entry only, not released); 2.0, 2.1, 3.0 `NOT_STARTED`; 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
 
 ## 6. Development-entry versus release-entry conditions
 
@@ -207,7 +207,7 @@ These are different gates and must not be conflated. Development may run ahead o
 All of:
 1. Roadmap approval exists for the version (not for candidates, until approved).
 2. The upstream required per section 3 has a **reviewed checkpoint**: recorded `branch@sha`, exact-head independent review and CI evidence for that SHA.
-3. Founder creates the branch from that checkpoint and the policy file lists it (owner-run). The branch is not created by an agent.
+3. Founder creates the branch from that checkpoint and the policy file lists it (owner-run). The branch is not created by an agent, except under an explicit founder authorization recorded in the ledger (PL-0001 is the only such exception).
 4. Version-specific entry evidence from Jira is met, kept verbatim as conditional approvals:
    - 1.2: the CIB-60 text above (stricter reading until clarified).
    - 2.0: CIB-46 criterion (4), MVP1 gates and CIB-20 results show where the browser path falls short.

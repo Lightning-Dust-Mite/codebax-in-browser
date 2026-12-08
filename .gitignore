@@ -21,3 +21,6 @@ tools/fixture-preview/out/
 
 # Docusaurus cache (CIB-84; its build output goes to .output/ above); regenerate, never commit
 apps/website/.docusaurus/
+
+# Gate B v3 validation results (CIB-58): large, regenerable, never committed; only the labelled summary is
+corpus/v3/sim-results/
