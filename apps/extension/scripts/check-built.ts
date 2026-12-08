@@ -9,6 +9,8 @@ import {
   buildEntryProblems,
   lintOffscreenDocument,
   offscreenScriptSrcs,
+  profileForBrowser,
+  TARGET_PROFILES,
   uncoveredScriptFiles,
 } from "../src/gates/manifest-lint.ts";
 import { optionsBuildProblems } from "../src/gates/options-gate.ts";
@@ -31,7 +33,11 @@ import { browserFromArgs, outputDirFor } from "./targetBrowser.ts";
 import { type NoticesLockHolder, noticesProblems } from "./thirdPartyNotices.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
-const outDir = outputDirFor(browserFromArgs(process.argv.slice(2)));
+const browser = browserFromArgs(process.argv.slice(2));
+// CIB-152: the gate profile is a function of the browser (chrome and edge: chromium, the unchanged rules; firefox: the additional firefox
+// profile). The output directory comes from the browser name, never from the profile.
+const profile = profileForBrowser(browser);
+const outDir = outputDirFor(browser);
 // The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
 // the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -76,16 +82,22 @@ console.log(
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
-const offscreenErrors: string[] = fs.existsSync(offscreenFile)
-  ? lintOffscreenDocument(
-      fs.readFileSync(offscreenFile, "utf8"),
-      (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
-      builtOffscreenLint(installedTypescript, (l) => console.log(l), {
-        pyWorkerVerified: pyWorkerOk,
-        requireWorkerSite: true,
-      }),
-    )
-  : ["offscreen.html is missing from the build"];
+// The firefox profile has no offscreen document at all: its presence is an error, and the offscreen lint and size gate do not apply
+// (the Worker analyzer host bundle of ADR-0008 12.6 has no lint profile yet: NOT_RUN, never PASS).
+const offscreenErrors: string[] = !TARGET_PROFILES[profile].offscreenDocument
+  ? fs.existsSync(offscreenFile)
+    ? [`offscreen.html must not be in a ${profile} build`]
+    : []
+  : fs.existsSync(offscreenFile)
+    ? lintOffscreenDocument(
+        fs.readFileSync(offscreenFile, "utf8"),
+        (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
+        builtOffscreenLint(installedTypescript, (l) => console.log(l), {
+          pyWorkerVerified: pyWorkerOk,
+          requireWorkerSite: true,
+        }),
+      )
+    : ["offscreen.html is missing from the build"];
 offscreenErrors.push(...binding.problems);
 // CIB-29 E2: the BUILT manifest must carry exactly the extension_pages CSP of src/gates/extensionPagesCsp.ts (lintManifest checks it too,
 // through evaluateBuilt; this is the explicit, logged assertion on the file Chrome loads). A static check of the manifest text, not proof of
@@ -107,6 +119,7 @@ offscreenErrors.push(
     fs.existsSync(offscreenFile) ? offscreenScriptSrcs(fs.readFileSync(offscreenFile, "utf8")) : [],
     allFiles,
     optionsScripts,
+    profile,
   ),
 );
 // CIB-26: the Python routing flag the build was compiled with (scripts/pyFlag.ts) is read from the sidecar report; any built script that
@@ -177,8 +190,18 @@ const notices = noticesProblems(
 );
 for (const l of notices.lines) console.log(l);
 offscreenErrors.push(...notices.problems);
+if (!TARGET_PROFILES[profile].offscreenDocument)
+  console.log(
+    `analyzer host bundle lint (${profile}): NOT_RUN, no lint profile for a Worker host yet (ADR-0008 12.6, B2)`,
+  );
+console.log(`target: browser ${browser}, gate profile ${profile}, output ${outDir}`);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
-if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
+if (offscreenErrors.length === 0)
+  console.log(
+    TARGET_PROFILES[profile].offscreenDocument
+      ? "offscreen lint: ok"
+      : `manifest and bundle lint (${profile}): ok (offscreen lint does not apply)`,
+  );
 
 // The offscreen bundle carries the TypeScript compiler and the packed lib files (scripts/offscreenLibs.ts). It must contain the packed
 // libs (not the empty placeholder) and stay within the offscreen budget (a separate budget: the content-script ones are unchanged).
@@ -225,7 +248,7 @@ const optionsErrors = optionsBuildProblems(manifest, { read: readOf, gzip: gzipO
 for (const e of optionsErrors) console.error(`options gate: ${e}`);
 if (optionsErrors.length === 0) console.log("options gate: ok");
 offscreenErrors.push(...optionsErrors);
-const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf });
+const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf }, profile);
 for (const l of built.lines) console.log(`size gate: ${l}`);
 for (const e of built.errors) console.error(`built gate: ${e}`);
 if (built.ok) console.log(`built gate: ok (bootstrap ${built.bootstrapGz} B gzip, lazy chunk ${built.lazyGz} B gzip)`);
