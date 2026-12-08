@@ -1,0 +1,35 @@
+{
+ "attempted": 8,
+ "valid": 8,
+ "invalid": {},
+ "contaminated": 0,
+ "latencyMs": {
+  "n": 8,
+  "p50": 354.59999999403954,
+  "p95": 1076,
+  "max": 1076,
+  "overThreshold": 8
+ },
+ "costByCell": {
+  "ky-sha": {
+   "n": 8,
+   "min": 3,
+   "max": 4,
+   "mean": 3.125
+  }
+ },
+ "status": "PARTIAL",
+ "meetsP95AndMax": null,
+ "criterion": "P95 and max <= 100 ms over >= 200 valid cold runs; null = not decidable",
+ "tags": {
+  "gitHead": "eeeea4c0254aadfa84bf3e076888727189c96d3e",
+  "extensionTreeSha256": "5ab34c1b2b88cd0b27b10ab26587fb456ab278fe9fc71adfdb13448cd3ae9094",
+  "backgroundSha256": "f9eed23fe9ee044cff88311657fe6ebb4e2f1783c87961a0954ef5299f7546bc",
+  "manifestVersion": "0.0.0",
+  "machine": "Darwin 24.6.0 x64, 12 logical CPUs",
+  "chrome": "Chrome/143.0.7499.4",
+  "extensionId": "kfhfdkgleepcmbfempppkcceogoblalc"
+ },
+ "haltedBecause": null,
+ "note": "metric = cold_lookup_ms (prime round trip); click to paint NOT_RUN"
+}

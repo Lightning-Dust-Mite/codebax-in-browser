@@ -1,0 +1,217 @@
+{
+ "note": "windows: measured = lookup start-300ms..end+300ms; pageVisitPrime = 6 s to 300 ms before the lookup; net log network calls total = 54 (quota used 0 to 54)",
+ "rows": [
+  {
+   "run": 1,
+   "cell": "ky-sha",
+   "ms": 534,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 2,
+    "kinds": [
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   }
+  },
+  {
+   "run": 2,
+   "cell": "ky-sha",
+   "ms": 299,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 2,
+    "kinds": [
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   }
+  },
+  {
+   "run": 3,
+   "cell": "ky-sha",
+   "ms": 271,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 2,
+    "kinds": [
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   }
+  },
+  {
+   "run": 4,
+   "cell": "ky-branch",
+   "ms": 222,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 0
+   },
+   "pageVisitPrime": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 0
+   }
+  },
+  {
+   "run": 5,
+   "cell": "ky-branch",
+   "ms": 263,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 0
+   },
+   "pageVisitPrime": {
+    "network": 1,
+    "kinds": [
+     "heads"
+    ],
+    "cacheServed": 0
+   }
+  },
+  {
+   "run": 6,
+   "cell": "ky-sha-tagged",
+   "ms": 301,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 4,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags",
+     "commit"
+    ],
+    "cacheServed": 0
+   }
+  },
+  {
+   "run": 7,
+   "cell": "react-sha",
+   "ms": 291,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 4,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags",
+     "commit"
+    ],
+    "cacheServed": 0
+   }
+  },
+  {
+   "run": 8,
+   "cell": "react-sha",
+   "ms": 275,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   },
+   "pageVisitPrime": {
+    "network": 2,
+    "kinds": [
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 1
+   }
+  },
+  {
+   "run": 9,
+   "cell": "react-branch",
+   "ms": 326,
+   "quotaDelta": 3,
+   "measured": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 0
+   },
+   "pageVisitPrime": {
+    "network": 3,
+    "kinds": [
+     "repo-id",
+     "heads",
+     "tags"
+    ],
+    "cacheServed": 0
+   }
+  }
+ ]
+}
