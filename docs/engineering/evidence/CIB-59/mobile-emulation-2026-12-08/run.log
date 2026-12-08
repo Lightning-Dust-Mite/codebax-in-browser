@@ -1,0 +1,16 @@
+PASS content-script-ran {"scripts":["chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/content-scripts/content.js"]}
+PASS emulated-coarse-pointer {"coarse":true,"hoverNone":true,"maxTouchPoints":5,"innerWidth":498,"innerHeight":1078,"scrollWidth":498,"vvWidth":390,"vvHeight":844,"vvScale":1,"ua":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36"}
+PASS H1-dormant-before-touch {"lazyLoaded":false}
+PASS fixture-textarea-overlays-token {"topAt":"read-only-cursor-text-area"}
+PASS positive-control-pointerover-from-touch [{"k":"pointerover","pt":"touch","trusted":true,"prevented":false,"target":"read-only-cursor-text-area"}]
+PASS H2-touch-tap-is-intent-lazy-loads-once {"lazy":[{"t":3297,"url":"chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/lazy.js","ctx":3}]}
+PASS H3-navigate-toggle-mounted-off {"toggle":{"pressed":"false"},"hosts":1}
+PASS H4-toggle-off-tap-opens-nothing {"labels":[],"apiFromChunkBoot":["https://api.github.com/repos/fixture-owner/fixture-repo","https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100","https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef123
+PASS H4b-no-preventDefault-on-tap [{"k":"pointerover","pt":"touch","trusted":true,"prevented":false,"target":"read-only-cursor-text-area"},{"k":"pointerdown","pt":"touch","trusted":true,"prevented":false,"target":"read-only-cursor-text-area"},{"k":"touchstart","pt":null,"trusted":true,"prevented":false,"target":"read-only-cursor-tex
+PASS toggle-target-at-least-48px {"x":442,"y":958,"w":79.375,"h":48}
+INFO toggle-visibility {"toggle":{"x":442,"y":958,"w":79.375,"h":48},"visualViewport":{"x":0,"y":0,"w":390,"h":844,"s":1},"insideVisualViewport":false}
+PASS toggle-on-after-trusted-tap {"toggle":{"pressed":"true"},"hosts":1}
+PASS H6-drag-is-not-a-tap {"before":[],"after":[]}
+PASS token-point-still-on-code-after-drag {"pt2":{"x":224,"y":170},"top2":"read-only-cursor-text-area","scroll":{"x":0,"y":0,"vv":{"x":0,"y":76,"s":1}}}
+PASS H5-navigate-tap-reaches-find-usages {"pierced":{"labels":["Code indexing"],"extensionTexts":["This version is not indexed yet.","This version is not indexed yet.","Start indexing"]},"api":[]}
+PASS H5b-no-preventDefault-on-navigate-tap [{"k":"pointerover","pt":"touch","trusted":true,"prevented":false,"target":"read-only-cursor-text-area"},{"k":"pointerdown","pt":"touch","trusted":true,"prevented":false,"target":"read-only-cursor-text-area"},{"k":"touchstart","pt":null,"trusted":true,"prevented":false,"target":"read-only-cursor-tex

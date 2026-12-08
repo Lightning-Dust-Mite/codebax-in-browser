@@ -1,0 +1,315 @@
+// CIB-59 touch-emulation probe (throwaway; stored in the evidence directory as .txt). LABEL: DESKTOP_THROTTLED / "emulation, not a
+// device". Desktop Chrome for Testing with CDP mobile metrics + touch emulation, the BUILT chrome-mv3 extension, and the G1 github.com
+// blob-page fixture (tools/chrome-e2e/ghLib.mjs buildBlobPage, served by Fetch interception; nothing leaves the machine). It checks the
+// touch hypotheses of the existing code (intent.ts pointerover, usagesWiring.ts Navigate mode). It is NOT a device result.
+//   node probe.mjs --repo <worktree> --chrome <binary> --ext <built dir> --out <dir>
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const arg = (k) => {
+  const i = process.argv.indexOf(`--${k}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const REPO = arg("repo");
+const CHROME = arg("chrome");
+const EXT = arg("ext");
+const OUT = arg("out");
+const HEADLESS = process.argv.includes("--headless");
+const { Cdp } = await import(path.join(REPO, "tools/chrome-e2e/cdp.mjs"));
+const { buildBlobPage, fixtureApiAnswer, tokenPointExpression } = await import(path.join(REPO, "tools/chrome-e2e/ghLib.mjs"));
+const { FILES, IDENTITY, locate } = await import(path.join(REPO, "tools/chrome-e2e/fixture.mjs"));
+
+fs.mkdirSync(OUT, { recursive: true });
+const t0 = Date.now();
+const now = () => Date.now() - t0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = { label: "DESKTOP_THROTTLED (emulation, not a device)", checks: [], observations: {}, notes: [] };
+const check = (id, pass, detail) => {
+  results.checks.push({ id, status: pass ? "PASS" : "FAIL", detail });
+  console.log(`${pass ? "PASS" : "FAIL"} ${id} ${JSON.stringify(detail).slice(0, 300)}`);
+};
+
+const page = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+const apiSpec = { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId, shas: [IDENTITY.sha] };
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-mobile-emu-profile-"));
+const args = [
+  `--user-data-dir=${profile}`,
+  "--remote-debugging-port=0",
+  "--remote-allow-origins=*",
+  `--load-extension=${EXT}`,
+  "--disable-features=DisableLoadExtensionCommandLineSwitch",
+  "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--disable-sync",
+  "--disable-default-apps",
+  "--disable-gpu",
+  "--window-size=480,900",
+  ...(HEADLESS ? ["--headless=new"] : []),
+  "about:blank",
+];
+results.chrome = { args: args.map((a) => a.replace(profile, "<profile>").replace(EXT, "<ext>")), headless: HEADLESS };
+const chrome = spawn(CHROME, args, { stdio: ["ignore", "ignore", "pipe"] });
+const errLog = fs.createWriteStream(path.join(OUT, "chrome-stderr.log"));
+chrome.stderr.pipe(errLog);
+
+async function waitFor(what, fn, ms = 20_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(150);
+  }
+}
+
+let cdp;
+const sessions = new Map();
+const scripts = [];
+const apiLog = [];
+let pageSession = null;
+let swSession = null;
+try {
+  const portFile = path.join(profile, "DevToolsActivePort");
+  const ws = await waitFor("DevToolsActivePort", () => {
+    if (!fs.existsSync(portFile)) return null;
+    const [p, p2] = fs.readFileSync(portFile, "utf8").trim().split("\n");
+    return p2 ? `ws://127.0.0.1:${p}${p2}` : null;
+  });
+  cdp = await Cdp.connect(ws);
+  cdp.onEvent = (msg) => {
+    const { method, params, sessionId } = msg;
+    if (method === "Target.attachedToTarget")
+      sessions.set(params.sessionId, { type: params.targetInfo.type, url: params.targetInfo.url, targetId: params.targetInfo.targetId });
+    if (method === "Debugger.scriptParsed" && sessionId === pageSession)
+      scripts.push({ t: now(), url: params.url, ctx: params.executionContextId });
+    if (method === "Fetch.requestPaused" && sessionId === pageSession) {
+      const isPage = params.request.url === page.url;
+      cdp
+        .send(
+          "Fetch.fulfillRequest",
+          isPage
+            ? { requestId: params.requestId, responseCode: 200, responseHeaders: page.headers, body: Buffer.from(page.html).toString("base64") }
+            : {
+                requestId: params.requestId,
+                responseCode: 404,
+                responseHeaders: [{ name: "content-type", value: "text/plain" }],
+                body: Buffer.from("not part of the fixture\n").toString("base64"),
+              },
+          pageSession,
+        )
+        .catch(() => {});
+    }
+    if (method === "Fetch.requestPaused" && sessionId === swSession) {
+      const a = fixtureApiAnswer(params.request.method, params.request.url, apiSpec);
+      apiLog.push({ t: now(), url: params.request.url, status: a?.status ?? 404 });
+      cdp
+        .send(
+          "Fetch.fulfillRequest",
+          {
+            requestId: params.requestId,
+            responseCode: a?.status ?? 404,
+            responseHeaders: [
+              { name: "content-type", value: "application/json; charset=utf-8" },
+              { name: "access-control-allow-origin", value: "*" },
+            ],
+            body: Buffer.from(JSON.stringify(a?.body ?? { message: "not part of the fixture" })).toString("base64"),
+          },
+          swSession,
+        )
+        .catch(() => {});
+    }
+  };
+  const version = await cdp.send("Browser.getVersion");
+  results.chrome.product = version.product;
+  await cdp.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  await cdp.send("Target.setDiscoverTargets", { discover: true });
+  // Attach the extension service worker and the page.
+  const sw = await waitFor("extension service worker", async () => {
+    const { targetInfos } = await cdp.send("Target.getTargets");
+    return targetInfos.find((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url));
+  });
+  results.extensionLoaded = true;
+  swSession = (await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "https://api.github.com/*" }, { urlPattern: "https://codeload.github.com/*" }] }, swSession);
+  const { targetInfos } = await cdp.send("Target.getTargets");
+  const pg = targetInfos.find((t) => t.type === "page");
+  pageSession = (await cdp.send("Target.attachToTarget", { targetId: pg.targetId, flatten: true })).sessionId;
+  const evalPage = async (expression) => {
+    const r = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, pageSession);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    return r.result.value;
+  };
+
+  // Emulation BEFORE the document (and so before the content script) exists.
+  const metrics = { width: 390, height: 844, deviceScaleFactor: 3, mobile: true };
+  await cdp.send("Emulation.setDeviceMetricsOverride", metrics, pageSession);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, pageSession);
+  results.emulation = { metrics, touch: { enabled: true, maxTouchPoints: 5 }, userAgent: "unchanged (desktop Chrome for Testing UA)" };
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "https://github.com/*" }] }, pageSession);
+  await cdp.send("Debugger.enable", {}, pageSession);
+  // Main-world positive control: every pointer/touch/click event the page sees, logged at window in the BUBBLE phase (after the
+  // extension's capture listeners), so defaultPrevented reflects whether anything prevented it.
+  await cdp.send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source: `window.__ev=[];for(const k of ["pointerover","pointerdown","pointerup","pointercancel","touchstart","touchend","click","contextmenu"])window.addEventListener(k,e=>window.__ev.push({k,pt:e.pointerType??null,trusted:e.isTrusted,prevented:e.defaultPrevented,target:(e.target&&e.target.id)||(e.target&&e.target.className&&String(e.target.className).slice(0,40))||(e.target&&e.target.nodeName)||null}),false);`,
+    },
+    pageSession,
+  );
+  await cdp.send("Page.enable", {}, pageSession);
+  await cdp.send("Page.navigate", { url: page.url }, pageSession);
+  await waitFor("fixture document", async () => {
+    try {
+      return (await evalPage(`location.href===${JSON.stringify(page.url)}&&document.readyState==="complete"`)) === true;
+    } catch {
+      return false;
+    }
+  });
+  await sleep(1500); // document_idle content script
+  const lazyLoaded = () => scripts.some((s) => /\/lazy\.js(\?|$)/.test(s.url));
+  const contentLoaded = () => scripts.some((s) => /content-scripts\/content\.js/.test(s.url));
+  results.observations.env = await evalPage(
+    `({coarse:matchMedia("(pointer: coarse)").matches,hoverNone:matchMedia("(hover: none)").matches,maxTouchPoints:navigator.maxTouchPoints,innerWidth,innerHeight,scrollWidth:document.documentElement.scrollWidth,vvWidth:visualViewport.width,vvHeight:visualViewport.height,vvScale:visualViewport.scale,ua:navigator.userAgent})`,
+  );
+  check("content-script-ran", contentLoaded(), { scripts: scripts.filter((s) => s.url.startsWith("chrome-extension")).map((s) => s.url) });
+  check("emulated-coarse-pointer", results.observations.env.coarse === true && results.observations.env.maxTouchPoints > 0, results.observations.env);
+  check("H1-dormant-before-touch", !lazyLoaded(), { lazyLoaded: lazyLoaded() });
+
+  const ui = () =>
+    evalPage(`(()=>{const o={toggle:null,hosts:0};for(const c of document.body.children){const r=c.shadowRoot;if(!c.tagName||c.id==="cv")continue;if(!r){o.hosts+=c.tagName==="DIV"&&!c.id?1:0;continue;}o.hosts++;const b=r.querySelector("button");if(b&&b.textContent==="Navigate")o.toggle={pressed:b.getAttribute("aria-pressed")};}return o;})()`);
+  const pierced = async () => {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession);
+    const labels = [];
+    const texts = [];
+    const walk = (n) => {
+      const al = (n.attributes ?? []).reduce((acc, v, i, a) => (i % 2 === 0 && v === "aria-label" ? a[i + 1] : acc), null);
+      if (al) labels.push(al);
+      if (n.nodeType === 3 && n.nodeValue.trim()) texts.push(n.nodeValue.trim().slice(0, 80));
+      for (const c of [...(n.children ?? []), ...(n.shadowRoots ?? [])]) walk(c);
+    };
+    walk(root);
+    return { labels: labels.filter((l) => /Code|usages|index/i.test(l)), extensionTexts: texts.filter((t) => !t.startsWith(":host") && /Index|usage|not indexed|Find/i.test(t)) };
+  };
+  const tap = async (x, y) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }, pageSession);
+    await sleep(60);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, pageSession);
+  };
+  const events = () => evalPage("window.__ev.splice(0)");
+
+  const line = 7;
+  const col = locate("src/util.ts", line, "add");
+  const pt = await evalPage(tokenPointExpression(line, col, 3));
+  const topAt = await evalPage(`(()=>{const e=document.elementFromPoint(${pt.x},${pt.y});return e&&e.id})()`);
+  results.observations.tokenPoint = { line, col, pt, topElementId: topAt };
+  check("fixture-textarea-overlays-token", topAt === "read-only-cursor-text-area", { topAt });
+
+  // H2: one trusted touch tap on the code lines is intent: lazy.js loads exactly once.
+  await tap(pt.x, pt.y);
+  await waitFor("lazy.js after tap", async () => lazyLoaded(), 8000).catch(() => null);
+  const ev1 = await events();
+  results.observations.tap1Events = ev1;
+  check("positive-control-pointerover-from-touch", ev1.some((e) => e.k === "pointerover" && e.pt === "touch" && e.trusted), ev1.filter((e) => e.k === "pointerover"));
+  check("H2-touch-tap-is-intent-lazy-loads-once", scripts.filter((s) => /\/lazy\.js(\?|$)/.test(s.url)).length === 1, { lazy: scripts.filter((s) => /lazy\.js/.test(s.url)) });
+  await sleep(800);
+  const ui1 = await ui();
+  const p1 = await pierced();
+  results.observations.afterTap1 = { ui: ui1, pierced: p1, api: apiLog.length };
+  // H3: the Navigate toggle is mounted on a coarse pointer, OFF.
+  check("H3-navigate-toggle-mounted-off", ui1.toggle?.pressed === "false", ui1);
+  // H4: with the toggle OFF a tap opens nothing and prevents nothing.
+  check("H4-toggle-off-tap-opens-nothing", p1.labels.length === 0, { labels: p1.labels, apiFromChunkBoot: apiLog.map((a) => a.url) });
+  check("H4b-no-preventDefault-on-tap", ev1.filter((e) => ["pointerdown", "pointerup", "touchstart", "touchend", "click"].includes(e.k)).every((e) => !e.prevented), ev1);
+
+  // Turn the toggle ON with a trusted tap on it.
+  const tgl = await evalPage(`(()=>{for(const c of document.body.children){const b=c.shadowRoot&&c.shadowRoot.querySelector("button");if(b&&b.textContent==="Navigate"){const r=b.getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:r.width,h:r.height};}}return null})()`);
+  results.observations.toggleRect = tgl;
+  check("toggle-target-at-least-48px", tgl !== null && tgl.w >= 48 && tgl.h >= 48, tgl);
+  const vvNow = await evalPage("({x:visualViewport.offsetLeft,y:visualViewport.offsetTop,w:visualViewport.width,h:visualViewport.height,s:visualViewport.scale})");
+  results.observations.toggleVisibility = { toggle: tgl, visualViewport: vvNow, insideVisualViewport: tgl !== null && tgl.x >= vvNow.x && tgl.x <= vvNow.x + vvNow.w && tgl.y >= vvNow.y && tgl.y <= vvNow.y + vvNow.h };
+  console.log("INFO toggle-visibility", JSON.stringify(results.observations.toggleVisibility));
+  if (tgl) await tap(tgl.x, tgl.y);
+  await sleep(500);
+  const ui2 = await ui();
+  check("toggle-on-after-trusted-tap", ui2.toggle?.pressed === "true", ui2);
+  await events();
+
+  // H6 (Navigate ON, nothing shown yet): a drag (touch moved beyond the tap slop) is a scroll, not a tap: no surface appears.
+  const p3a = await pierced();
+  results.observations.afterReToggle = p3a;
+  await events();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: pt.x, y: pt.y }] }, pageSession);
+  for (let i = 1; i <= 6; i++) {
+    await sleep(16);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: pt.x, y: pt.y - i * 10 }] }, pageSession);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, pageSession);
+  await sleep(2500);
+  const p3 = await pierced();
+  const ev3 = await events();
+  results.observations.afterDrag = { pierced: p3, events: ev3 };
+  check("H6-drag-is-not-a-tap", p3a.labels.length === 0 && p3.labels.length === 0, { before: p3a.labels, after: p3.labels });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }, pageSession).catch(() => {});
+  await evalPage("scrollTo(0,0)");
+  await sleep(300);
+  await events();
+
+
+  // H5: Navigate ON + tap on a token reaches Find Usages (panel, or the unindexed offer, or an answer from the worker).
+  const apiBefore = apiLog.length;
+  const pt2 = await evalPage(tokenPointExpression(line, col, 3));
+  const top2 = await evalPage(`(()=>{const e=document.elementFromPoint(${pt2.x},${pt2.y});return e&&e.id})()`);
+  results.observations.tokenPointAfterDrag = { pt2, top2, scroll: await evalPage("({x:scrollX,y:scrollY,vv:visualViewport&&{x:visualViewport.offsetLeft,y:visualViewport.offsetTop,s:visualViewport.scale}})") };
+  check("token-point-still-on-code-after-drag", top2 === "read-only-cursor-text-area", results.observations.tokenPointAfterDrag);
+  // Input.dispatchTouchEvent takes visual-viewport coordinates; the drag panned the visual viewport, so convert from client coordinates.
+  const vv = results.observations.tokenPointAfterDrag.scroll.vv ?? { x: 0, y: 0, s: 1 };
+  results.observations.tokenPointAfterDrag.tapAt = { x: Math.round((pt2.x - vv.x) * vv.s), y: Math.round((pt2.y - vv.y) * vv.s) };
+  await tap(results.observations.tokenPointAfterDrag.tapAt.x, results.observations.tokenPointAfterDrag.tapAt.y);
+  const p2 = await waitFor(
+    "a usages/indexing surface",
+    async () => {
+      const p = await pierced();
+      return p.labels.length > 0 ? p : null;
+    },
+    10_000,
+  ).catch(() => null);
+  const ev2 = await events();
+  results.observations.afterTap2 = { pierced: p2, apiRequests: apiLog.slice(apiBefore), events: ev2 };
+  check("H5-navigate-tap-reaches-find-usages", p2 !== null, { pierced: p2, api: apiLog.slice(apiBefore) });
+  check("H5b-no-preventDefault-on-navigate-tap", ev2.filter((e) => ["pointerdown", "pointerup", "touchstart", "touchend", "click"].includes(e.k)).every((e) => !e.prevented), ev2);
+
+  // H7: selection guard. A non-collapsed selection exists, then a tap. Recorded as observed: the tap's own pointerdown on the textarea
+  // may collapse the selection before pointerup, which is real browser behaviour in this emulation, not a product decision.
+  await evalPage(`(()=>{const r=document.createRange();const el=document.querySelector(".react-code-lines #LC2");r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);return s.isCollapsed})()`);
+  const selBefore = await evalPage("getSelection().isCollapsed");
+  await tap(pt.x, pt.y);
+  await sleep(300);
+  const selAfter = await evalPage("getSelection().isCollapsed");
+  await sleep(2500);
+  const p4 = await pierced();
+  results.observations.selectionTap = { selectionCollapsedBefore: selBefore, selectionCollapsedAfterTap: selAfter, pierced: p4 };
+  results.notes.push(
+    "H7 is informational: whether a tap collapses an existing selection is browser behaviour; long-press (which creates the selection on a device) cannot be faithfully produced with CDP touch events and is NOT_RUN.",
+  );
+  results.observations.consoleNote = "no screenshot taken; DOM read through DOM.getDocument(pierce)";
+} catch (e) {
+  results.error = String(e?.stack ?? e);
+  console.error(results.error);
+} finally {
+  results.apiLog = apiLog;
+  results.scripts = scripts.filter((s) => s.url.startsWith("chrome-extension"));
+  results.durationMs = now();
+  fs.writeFileSync(path.join(OUT, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+  try {
+    await cdp?.send("Browser.close");
+  } catch {}
+  await sleep(500);
+  if (chrome.exitCode === null) chrome.kill("SIGTERM");
+  fs.rmSync(profile, { recursive: true, force: true });
+  process.exit(results.error ? 2 : results.checks.some((c) => c.status === "FAIL") ? 1 : 0);
+}
