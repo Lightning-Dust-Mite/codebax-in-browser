@@ -7,6 +7,7 @@
 // openUrl, pipelineEvidence } with every field null when it was not observed (a null mandatory field is a FAIL: a step that never
 // happened cannot pass).
 
+import { judgePyCompletion, judgePyIndexing, judgePyNext, judgePyProgress, judgePyResult } from "./pyJourney.mjs";
 import { OFFER_SENTENCE, PARTIAL_SENTENCE } from "./scenarios.mjs";
 
 const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -193,4 +194,14 @@ export const JUDGES = Object.freeze({
   "GJ-TS-NEXT-003": (f) => judgeNext(f, "escape"),
   "GJ-TS-RESULT-001": (f, e) => judgeResult(f, e),
   "GJ-TS-OPEN-001": (f, e) => judgeOpen(f, e),
+  // Python (CIB-103; pyJourney.mjs). `e` is PY_EXPECT[layer]; the offer, the idle dismissal and the Open URL reuse the judges above.
+  "GJ-PY-INDEX-001": (f) => judgeOffer(f),
+  "GJ-PY-INDEX-002": (f) => judgePyIndexing(f),
+  "GJ-PY-INDEX-003": (f, e) => judgePyProgress(f, e),
+  "GJ-PY-INDEX-004": (f) => judgePyCompletion(f),
+  "GJ-PY-IDLE-001": (f) => judgeIdleDismissed(f),
+  "GJ-PY-IDLE-002": (f) => judgeIdleDismissed(f),
+  "GJ-PY-NEXT-001": (f) => judgePyNext(f),
+  "GJ-PY-RESULT-001": (f) => judgePyResult(f),
+  "GJ-PY-OPEN-001": (f, e, k) => judgeOpen(f, { openUrl: e.openUrl?.[k] ?? null }),
 });

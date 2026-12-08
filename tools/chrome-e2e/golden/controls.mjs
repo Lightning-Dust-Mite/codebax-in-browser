@@ -9,6 +9,11 @@ export const CONTROL_EXPECTATIONS = Object.freeze({
   "tamper-line": Object.freeze(["GJ-TS-RESULT-001"]),
   // the expected Open URL names another commit: only the Open judge can notice
   "wrong-commit": Object.freeze(["GJ-TS-OPEN-001"]),
+  // Python (CIB-103, --lang python). The re-ask removed from lazy.js: the next gesture shows the held "not indexed" answer, no navigation
+  "py-reask-off": Object.freeze(["GJ-PY-NEXT-001", "GJ-PY-RESULT-001", "GJ-PY-OPEN-001"]),
+  // the expected definition URL names another commit, or the line is off by one: only the Python Open judge can notice
+  "py-wrong-commit": Object.freeze(["GJ-PY-OPEN-001"]),
+  "py-tamper-line": Object.freeze(["GJ-PY-OPEN-001"]),
 });
 
 /**
