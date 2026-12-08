@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -28,6 +29,19 @@ def small_job(total: int = 6) -> sr.Job:
 
 def crash_rule(outcomes: object, resamples: int, seed: int) -> dict[str, bool]:
     """Kills the worker process that runs it (worker-crash test); module level so a spawned worker can import it."""
+    os._exit(17)
+
+
+CRASH_MARKER_ENV = "SIM_RUN_TEST_CRASH_MARKER"
+
+
+def crash_after_marker_rule(outcomes: object, resamples: int, seed: int) -> dict[str, bool]:
+    """Waits until the parent has SAVED another chunk (the test's save hook creates the marker file named in the environment), then
+    kills the worker: the order "one chunk saved, then a crash" is deterministic, not a race. Gives up after 120 s (the test then fails)."""
+    marker = Path(os.environ[CRASH_MARKER_ENV])
+    deadline = time.monotonic() + 120.0
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
     os._exit(17)
 
 
@@ -184,15 +198,29 @@ class Parallel(unittest.TestCase):
     def test_the_run_log_counts_chunks_also_when_a_worker_fails(self) -> None:
         good = small_job(4)
         bad_cell = sv.Type1Cell(0.1, 0.0, 0.2, 5)
-        bad = sr.Job(f"V1|{bad_cell.name}", "V1", bad_cell.name, 2, bad_cell, {"setups": SMALL, "rule": crash_rule})
-        admit = mock.patch.object(sr, "admission_admits", return_value=True)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sr.CHUNK_SIZE, {"V1": 2}), \
-                mock.patch.object(sr, "full_jobs", return_value=[good, bad]), admit, contextlib.redirect_stdout(io.StringIO()):  # fmt: skip
-            rc = sr.main(["run", "--procs", "2", "--resamples", str(B), "--state-dir", tmp, "--results-dir", tmp])
+        bad = sr.Job(f"V1|{bad_cell.name}", "V1", bad_cell.name, 2, bad_cell, {"setups": SMALL, "rule": crash_after_marker_rule})
+        real_save = sr.save_state
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "good-chunk-saved"
+
+            def save_then_mark(path: Path, state: dict) -> None:
+                real_save(path, state)
+                if state["jobs"].get(good.job_id, {}).get("done", 0) >= 2:
+                    marker.touch()  # releases the crashing worker only after a good chunk is on disk
+
+            admit = mock.patch.object(sr, "admission_admits", return_value=True)
+            with mock.patch.dict(sr.CHUNK_SIZE, {"V1": 2}), mock.patch.dict(os.environ, {CRASH_MARKER_ENV: str(marker)}), \
+                    mock.patch.object(sr, "full_jobs", return_value=[good, bad]), mock.patch.object(sr, "save_state", save_then_mark), \
+                    admit, contextlib.redirect_stdout(io.StringIO()):  # fmt: skip
+                rc = sr.main(["run", "--procs", "2", "--resamples", str(B), "--state-dir", tmp, "--results-dir", tmp])
             self.assertEqual(rc, 4)
-            run = json.loads((Path(tmp) / "state.json").read_text())["runs"][-1]
+            self.assertTrue(marker.exists())
+            saved = json.loads((Path(tmp) / "state.json").read_text())
+        run = saved["runs"][-1]
+        self.assertEqual(run["chunks"] * 2, run["replicates"])  # unconditional: the log matches what was merged
         self.assertGreaterEqual(run["replicates"], 2)
-        self.assertEqual(run["chunks"] * 2, run["replicates"])
+        self.assertEqual(run["replicates"], saved["jobs"][good.job_id]["done"])
+        self.assertEqual(saved["jobs"].get(bad.job_id, {}).get("done", 0), 0)
 
     def test_a_chunk_that_does_not_start_at_done_is_refused(self) -> None:
         job = small_job(4)
