@@ -1,6 +1,6 @@
 # PROPOSAL (CIB-84, ADR-0015 section 7). NOT ACTIVE: it lives under docs/ because .github/workflows is a protected path for
 # this change. To adopt it, a human reviewer copies it to .github/workflows/website.yml in a separate reviewed PR.
-# Status: NOT_VERIFIED (never run). It is a path-filtered, NOT-required check; ci.yml is unchanged and keeps running on every PR.
+# Status: NOT_VERIFIED as a CI job (never run in Actions). Its steps were run locally on 6a7e3bad with exit 0 (see docs/engineering/evidence/CIB-84/website-build-2026-12-08/README.md). It is a path-filtered, NOT-required check; ci.yml is unchanged and keeps running on every PR.
 name: website
 
 on:
