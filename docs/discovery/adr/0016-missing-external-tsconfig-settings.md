@@ -110,3 +110,9 @@ This appends to the record; nothing above is rewritten.
 - The 5 entrants are development-exposed and forced to `dev`; the partial frame is now 14 members and the unchanged split rule `gateb-partial-split/v1` is SUFFICIENT (8 heldout, 6 dev), with `labelling_allowed = false` until every member is confirmed against the indexer. Section 6.2 condition 1 (Gate B partial bucket measured) stays unmet; precision/recall requirements are unchanged; reference precision and recall stay NOT_RUN.
 - External-package resolution stays out of MVP1.0 (no registry host permission, no unrestricted fetching): partial repositories keep explicit partial indexes and honest abstention; the safe pinned data-only external config resolution is a future research task and not a prerequisite for this frame.
 - Plan, data and hashes: `docs/engineering/GATE-B-CORPUS-V2-PLAN.md`, `corpus/v2/`.
+
+## Addendum 2026-12-08 (CIB-153 follow-up): pnpm-workspace.yaml and the workspace membership check
+This appends to the record; nothing above is rewritten.
+- Section 6.5 judges workspace membership from the root `package.json` `workspaces` field, also when a `pnpm-workspace.yaml` exists. pnpm itself ignores `workspaces` in `package.json` and reads only `pnpm-workspace.yaml`, so the two can disagree.
+- Accepted risk: a repository whose root `workspaces` field and `pnpm-workspace.yaml` differ would make `pnpm install` fail for a package pinned by `workspace:<exact version>` that is not a pnpm workspace member. The extended package must be in the snapshot (section 6.5), so a link is only accepted for a package that is present and covered by the root `workspaces` globs; the residual mismatch is not treated as a blocker for this decision.
+- Possible future follow-up (not scheduled, no behaviour change now): parse `pnpm-workspace.yaml` strictly and require agreement with, or use it instead of, the root `workspaces` field for pnpm repositories.
