@@ -277,5 +277,50 @@ class DraftAgreesWithTheScript(unittest.TestCase):
         self.assertEqual(json.dumps(pa.protocol_numbers(), sort_keys=True), json.dumps(pa.protocol_numbers(), sort_keys=True))
 
 
+class ValidationCriticalValues(unittest.TestCase):
+    """The V1 and V2 critical counts and the criterion's power figures are pinned BEFORE any validation result exists."""
+
+    def test_pinned_values(self) -> None:
+        v = pa.validation_critical_values()
+        self.assertEqual(v["V1"]["critical"], 134)
+        self.assertEqual(v["V1"]["replications"], 2000)
+        self.assertEqual(v["V1"]["cells"], 16)
+        self.assertEqual(
+            {k: x["critical"] for k, x in v["V2"]["by_alpha"].items()}, {"alpha_0.05": 249, "alpha_0.025": 136, "alpha_0.00833333": 116}
+        )
+        power = v["V1"]["fail_probability_at_true_fwer"]
+        self.assertAlmostEqual(power["0.07"], 0.71, places=2)
+        self.assertAlmostEqual(power["0.065"], 0.37, places=2)
+        self.assertAlmostEqual(power["0.055"], 0.01, places=2)
+        self.assertEqual(v["combined_false_fail_bound_V1_plus_V2"], 0.02)
+
+    def test_reaches_convention_is_the_exact_boundary(self) -> None:
+        for r, nominal, level in ((2000, 0.05, 0.01 / 16), (4000, 0.05, 0.01 / 24), (4000, 0.025, 0.01 / 24), (10000, 0.05 / 6, 0.01 / 24)):
+            c = pa.critical_count(r, nominal, level)
+            self.assertLessEqual(cs.binom_upper_tail(c, r, nominal), level)  # reaching c is significant
+            self.assertGreater(cs.binom_upper_tail(c - 1, r, nominal), level)  # one fewer is not
+
+    def test_a_calibrated_rule_false_fails_with_probability_at_most_the_level(self) -> None:
+        c = pa.critical_count(2000, 0.05, 0.01 / 16)
+        self.assertLessEqual(pa.reach_probability(2000, c, 0.05), 0.01 / 16)
+        self.assertLessEqual(16 * pa.reach_probability(2000, c, 0.05), 0.01)
+
+    def test_rejects_bad_arguments(self) -> None:
+        for bad in ((0, 0.05, 0.01), (10, 0.0, 0.01), (10, 0.05, 1.0)):
+            with self.assertRaises(ValueError):
+                pa.critical_count(*bad)
+
+    def test_draft_json_carries_exactly_the_generated_values(self) -> None:
+        draft = json.loads(DRAFT.read_text())
+        _same(json.loads(json.dumps(pa.validation_critical_values())), draft["validation"]["critical_values"])
+
+    def test_doc_states_the_reaches_convention_and_the_budget(self) -> None:
+        doc = (DRAFT.parents[2] / "docs" / "engineering" / "GATE-B-SAMPLING-PROTOCOL-V3.md").read_text()
+        for needle in ("**249**", "**136**", "**116**", "134", "REACHES", "at most 0.02", "POWER_SHORTFALL_AT_SMAX"):
+            self.assertIn(needle, doc, needle)
+        self.assertNotIn("exceeds the exact critical value", doc)
+        self.assertNotIn('stage: "screen"', doc)
+
+
 if __name__ == "__main__":
     unittest.main()
