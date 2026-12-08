@@ -11,7 +11,7 @@
 // The age of an entry is taken when its read STARTED, not when it finished: a slow read must not make its facts look younger than they
 // are. A negative age (clock stepped back) is expired. Time is read only when a request begins; there are no timers.
 
-import type { RefFacts } from "../refResolver";
+import type { RefFacts, RepoIdRead } from "../refResolver";
 import type { BlobRoute } from "../route";
 
 export const REF_MEMO_WINDOW_MS = 60_000;
@@ -28,6 +28,13 @@ export type RefMemoOptions = {
 export type RefRead = { readonly known: RefFacts | undefined; save(facts: RefFacts): void };
 
 export interface RefMemo {
+  /**
+   * SHA routes only: the numeric repository id, keyed by owner/repo (lowercased), same window and start-time age as the branch facts. It holds
+   * NOTHING else: heads, tags and the commit check of a SHA route are always read fresh. Accepted residual, identical in class to the branch
+   * facts: a rename or transfer inside the window keeps the old id, so the pinned calls and the stored-snapshot key use that id (a different
+   * repository would then have to hold the same commit and the displayed commit to equal what the old id's refs say).
+   */
+  beginRepoId(route: BlobRoute): RepoIdRead;
   /** Start a read for the route's owner/repo and first path segment: reads the clock once and looks the facts up. */
   begin(route: BlobRoute): RefRead;
 }
@@ -45,9 +52,30 @@ export function createRefMemo(options: RefMemoOptions = {}): RefMemo {
   const windowMs = options.windowMs ?? REF_MEMO_WINDOW_MS;
   const maxEntries = options.maxEntries ?? REF_MEMO_MAX_ENTRIES;
   const entries = new Map<string, Entry>();
+  const ids = new Map<string, { at: number; id: number }>();
   const live = (t: number, at: number): boolean => t - at >= 0 && t - at < windowMs;
 
   return {
+    beginRepoId(route) {
+      const t = now();
+      const key = `${route.owner.toLowerCase()}/${route.repo.toLowerCase()}`;
+      const hit = ids.get(key);
+      return {
+        known: hit !== undefined && live(t, hit.at) ? hit.id : undefined,
+        save(id) {
+          const current = ids.get(key);
+          if (current !== undefined && current.at > t) return;
+          ids.delete(key);
+          ids.set(key, { at: t, id });
+          for (const [k, e] of ids) if (t - e.at >= windowMs) ids.delete(k);
+          while (ids.size > maxEntries) {
+            const oldest = ids.keys().next();
+            if (oldest.done === true) break;
+            ids.delete(oldest.value);
+          }
+        },
+      };
+    },
     begin(route) {
       const t = now();
       const key = memoKey(route);

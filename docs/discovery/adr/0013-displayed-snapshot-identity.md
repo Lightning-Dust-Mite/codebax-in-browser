@@ -81,7 +81,8 @@ Residual (threat model T3): a page-world actor that forges both the displayed co
 |---|---|
 | Missing or malformed hint | 0 |
 | SHA URL, hint mismatching | 0 |
-| SHA URL, cold | 4 (unchanged; memoized one window per tab and route) |
+| SHA URL, cold | 4 (memoized one window per tab and route) |
+| SHA URL, repository id remembered (CIB-143) | 3 (heads, tags, isCommit; the id alone is memoized per owner/repo for one window, age taken at read start; same accepted rename/transfer residual as the branch facts; tags, heads and the commit check are never memoized) |
 | Branch URL, cold (no `{repoId, tags}` memo for owner/repo plus first segment) | 3 |
 | Branch URL, warm | 1 (`matchingHeads`, `no-store`) |
 

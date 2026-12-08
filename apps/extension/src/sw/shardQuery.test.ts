@@ -455,7 +455,7 @@ describe("handleShardQuery: per-route request bound", () => {
     expect(d.api.calls).toBe(4);
     c.advance(1001);
     await handleShardQuery(d, msg(shaHref, SHA_B), sender(shaHref));
-    expect(d.api.calls).toBe(8);
+    expect(d.api.calls).toBe(7); // the route is resolved again; the repository id (its own 60 s memo, CIB-143) is still remembered
   });
 
   it("answers too-many-requests past the per-tab call budget, spending no API call, and an exact fit is allowed", async () => {
