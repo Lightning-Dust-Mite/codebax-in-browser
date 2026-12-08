@@ -1,0 +1,139 @@
+# PROPOSAL (CIB-153). NOT ACTIVE: it lives under docs/ because .github/workflows is a protected path for this change. To adopt it, a
+# human reviewer copies it to .github/workflows/gateb-sim-shards.yml in a separate reviewed PR (owner action).
+# Status: NOT_VERIFIED as a CI job (never run in Actions). Analysis, limits and terms: docs/engineering/HEAVY-LANE-SCHEDULING.md,
+# section "Hosted CI capacity".
+#
+# What it does: runs the resumable Gate B v3 simulation (tools/scorer/sim_run.py, SYNTHETIC ONLY: it never opens a label, draw,
+# agreement file, analyzer output or heldout tree) as one shard per check on GitHub-hosted standard runners, each shard bounded below
+# the 6 h job limit by `--max-minutes`. A shard's state file is uploaded as an artifact; a later MANUAL dispatch with `prior_run_id`
+# continues it (every seed derives from (base seed, cell, replicate), so a chunked, resumed or sharded run gives identical counts). The
+# state is pinned to the git revision: dispatch every continuation on the same commit or the resume is refused (by design).
+# Manual dispatch only; no schedule, no push or pull_request trigger, no self-chaining: a person starts every round.
+name: gateb-sim-shards
+
+on:
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: 'JSON list of sim_run checks, one shard each (subset of ["V1","V2","V3b","V8"])'
+        required: true
+        default: '["V1","V2","V3b","V8"]'
+      max_minutes:
+        description: "per-shard window in minutes (must stay well below the 360-minute job limit)"
+        required: true
+        default: "320"
+      prior_run_id:
+        description: "run id of an earlier round of this workflow to continue its shard states (empty: fresh start)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateb-sim-shards
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    # validates and de-duplicates the `checks` input: a repeated check would give two shards the same artifact name (upload fails)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - id: plan
+        env:
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          python3 -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+          raw = json.loads(os.environ["CHECKS"])
+          allowed = ["V1", "V2", "V3b", "V8"]
+          if not isinstance(raw, list) or not raw or any(c not in allowed for c in raw):
+              sys.exit(f"checks must be a non-empty JSON list drawn from {allowed}")
+          print("checks=" + json.dumps(list(dict.fromkeys(raw))))
+          PY
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read # download-artifact from an earlier run of this workflow
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.checks) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Restore the shard state of the earlier round
+        if: inputs.prior_run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gateb-sim-${{ matrix.check }}
+          path: ${{ runner.temp }}/shard
+          run-id: ${{ inputs.prior_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Run one bounded window of the shard
+        env:
+          CHECK: ${{ matrix.check }}
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+        run: |
+          case "$CHECK" in V1|V2|V3b|V8) ;; *) echo "::error::unknown check $CHECK"; exit 1 ;; esac
+          case "$MAX_MINUTES" in ''|*[!0-9]*) echo "::error::max_minutes must be an integer"; exit 1 ;; esac
+          test "$MAX_MINUTES" -le 330 || { echo "::error::max_minutes above 330 risks the 6 h job limit"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shard/state" "$RUNNER_TEMP/shard/results"
+          cd tools/scorer
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 sim_run.py run --check "$CHECK" \
+            --state-dir "$RUNNER_TEMP/shard/state" --results-dir "$RUNNER_TEMP/shard/results" --max-minutes "$MAX_MINUTES"
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 sim_run.py status --state-dir "$RUNNER_TEMP/shard/state" \
+            | tee "$RUNNER_TEMP/shard/status.txt"
+
+      - name: Upload the shard state and results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gateb-sim-${{ matrix.check }}
+          path: ${{ runner.temp }}/shard
+          retention-days: 30
+          if-no-files-found: error
+
+  aggregate:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gateb-sim-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Merge the per-shard results (cells are disjoint across checks)
+        run: |
+          python3 -I - "$RUNNER_TEMP/shards" "$RUNNER_TEMP/aggregate.json" <<'PY'
+          import json, pathlib, sys
+          root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          merged, shards = [], {}
+          for res in sorted(root.glob("gateb-sim-*/results/results.json")):
+              rows = json.loads(res.read_text())
+              shard = res.parts[-3]
+              shards[shard] = {"cells": len(rows), "status": (res.parent.parent / "status.txt").read_text().strip()}
+              merged += rows
+          out.write_text(json.dumps({"shards": shards, "results": merged}, indent=1, sort_keys=True) + "\n")
+          for name, info in shards.items():
+              print(f"{name}: {info['cells']} cells; {info['status']}")
+          print("cells whose label starts with PARTIAL- are not finished; continue with prior_run_id =", "${{ github.run_id }}")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gateb-sim-aggregate
+          path: ${{ runner.temp }}/aggregate.json
+          retention-days: 30
