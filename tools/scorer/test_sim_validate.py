@@ -74,7 +74,7 @@ class GroupedBootstrap(unittest.TestCase):
             q = cs.bootstrap_lower(grouped, alpha)
             # the reference ECDF at the grouped quantile is alpha within the Monte Carlo error of both estimates
             below = sum(1 for r in reference if r < q) / n_reps
-            self.assertLess(abs(below - alpha), 4 * math.sqrt(2 * alpha * (1 - alpha) / n_reps) + 1 / len(clusters) ** 0, (alpha, below))
+            self.assertLess(abs(below - alpha), 4 * math.sqrt(2 * alpha * (1 - alpha) / n_reps), (alpha, below))
 
     def test_degenerate_cases(self) -> None:
         self.assertEqual(set(sv.grouped_bootstrap_ratios([(5, 5), (3, 3)], 50, 1)), {1.0})  # no error anywhere: always exactly 1
@@ -288,13 +288,19 @@ class PowerAndNeff(unittest.TestCase):
             self.assertGreater(r.extra["simulated_deff"], 0.0)
             self.assertGreaterEqual(r.extra["mean_rule_stress_deff"], 1.0)
         self.assertEqual(out, sv.run_neff_sensitivity([sv.PowerCell(0.3, 0.0, 0.5)], 30, 3, setups=SMALL, label="SMOKE"))
+        for r in out:  # Monte Carlo comparisons use the one-sided 99% bound, never the bare fraction
+            self.assertEqual(r.failed, r.lower99 < 0.95)
+            self.assertLessEqual(r.lower99, r.estimate)
 
 
 class Weights(unittest.TestCase):
     def test_v4_checks_all_pass(self) -> None:
         r = sv.run_sampling_weights_checks()
         self.assertTrue(r["passed"], r)
-        self.assertLess(abs(r["c_bias_over_se"]), 4.0)
+        self.assertLess(abs(r["c_bias_over_sd"]), 0.1)  # section 9.2: bias / SD of the estimator < 0.1
+        self.assertEqual((r["replications"], r["inclusion_seeds"]), (400, 200))
+        small = sv.run_sampling_weights_checks(replications=20, inclusion_seeds=20)
+        self.assertEqual((small["replications"], small["inclusion_seeds"]), (20, 20))
 
 
 class Holm(unittest.TestCase):
@@ -362,8 +368,41 @@ class Enumeration(unittest.TestCase):
         self.assertTrue(checks["clustered_never_passes_when_spread_fails"], checks)
         self.assertTrue(checks["k0_passes_dev_mixture"], checks)  # zero errors pass at the planned S on the dev-mixture layout
         self.assertTrue(checks["caveat_below_5"], checks)
+        self.assertTrue(checks["spread_passes_up_to_tolerated"], checks)
         table = {(r.params["layout"], r.params["placement"], r.params["k"]): r for r in rows}
         self.assertEqual(table[("dev_mixture", "spread", 150)].count, 0)  # 150 errors in about 19,000 trials (0.8%) cannot pass
+
+
+class EnumerationCriteria(unittest.TestCase):
+    """`enumeration_checks` on hand-made rows: each sub-criterion can fail."""
+
+    def rows(self, passes: dict[int, int], n_eff: float = 1000.0, alpha: float = 0.025) -> list[sv.CellResult]:
+        extra = {"effective_n_stress": n_eff, "alpha_used": alpha, "caveat_fewer_than_5": True}
+        return [
+            sv.make_result(
+                "V7", f"x|spread|k{k}", {"layout": "dev_mixture", "placement": "spread", "k": k}, p, 1, 1, 1, "SMOKE", extra=extra
+            )
+            for k, p in passes.items()
+        ]
+
+    def test_spread_must_pass_up_to_the_tolerated_count(self) -> None:
+        tolerated = pa.max_errors_at(1000, 0.99, 0.025)
+        self.assertGreaterEqual(tolerated, 2)
+        good = self.rows({0: 1, tolerated: 1, tolerated + 1: 0})
+        self.assertTrue(sv.enumeration_checks(good)["spread_passes_up_to_tolerated"])
+        bad = self.rows({0: 1, 1: 0, tolerated: 0})  # fails at k = 1, below the tolerated count
+        checks = sv.enumeration_checks(bad)
+        self.assertFalse(checks["spread_passes_up_to_tolerated"])
+        self.assertTrue(checks["monotone"])
+
+    def test_non_monotone_and_clustered_beating_spread_are_caught(self) -> None:
+        self.assertFalse(sv.enumeration_checks(self.rows({0: 0, 1: 1}))["monotone"])
+        rows = self.rows({0: 1, 20: 0})
+        extra = {"effective_n_stress": 1000.0, "alpha_used": 0.025, "caveat_fewer_than_5": True}
+        for k in (0, 20):
+            params = {"layout": "dev_mixture", "placement": "one_symbol", "k": k}
+            rows.append(sv.make_result("V7", f"x|one_symbol|k{k}", params, 1, 1, 1, 1, "SMOKE", extra=extra))
+        self.assertFalse(sv.enumeration_checks(rows)["clustered_never_passes_when_spread_fails"])
 
 
 class NegativeControls(unittest.TestCase):
