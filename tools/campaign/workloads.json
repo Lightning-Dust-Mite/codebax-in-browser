@@ -4,7 +4,7 @@
   "workloads": [
     {
       "id": "gateb-sim",
-      "description": "Gate B v3 validation simulation (sim_run.py), resumable. Reproduces the lane registration of the in-flight job exactly, INCLUDING its done_check, which is not a shell command and can never exit 0 (see the doc, finding F1).",
+      "description": "Gate B v3 validation simulation (sim_run.py), resumable. Reproduces the lane registration of the in-flight job, except its done_check: the live one is not a shell command and can never exit 0 (doc finding F1), so this entry carries the corrected `sh -c` form and `sync` reports the difference as drift (it never rewrites a registered job).",
       "version": "MVP1.0",
       "argv": [
         "env",
@@ -28,19 +28,9 @@
       "refused_rcs": [3],
       "max_failures": 3,
       "done_check": [
-        "PYTHONPATH=.",
-        "python3",
-        "sim_run.py",
-        "status",
-        "--results-dir",
-        "{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
-        "|",
-        "grep",
-        "-E",
-        "^replicates done",
-        "|",
-        "awk",
-        "{split($3,a,\"/\"); exit (a[1]==a[2]) ? 0 : 1}"
+        "sh",
+        "-c",
+        "PYTHONPATH=. python3 sim_run.py status --results-dir {LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results | grep -E '^replicates done' | awk '{split($3,a,\"/\"); ok=(a[1]==a[2]); n=1} END{exit (n && ok) ? 0 : 1}'"
       ],
       "requires_decisions": [],
       "requires_files": ["{LDM}/cbx-gateb-v3-simrun-fast/tools/scorer/sim_run.py"],
@@ -67,7 +57,7 @@
     },
     {
       "id": "golden-python-g1",
-      "description": "Golden journeys G1, Python fixture layer (offline fixture, no live repository). Needs the Python-engine build of the extension.",
+      "description": "Golden journeys G1, Python fixture layer (offline fixture, no live repository). No runnable command exists at this revision: the Python G1 slice is a declared NOT_RUN placeholder ('Python journey not ready') that exits 3, which the lane counts as a failure.",
       "version": "MVP1.0",
       "argv": ["node", "tools/chrome-e2e/golden/cli.mjs", "--layer", "g1", "--lang", "python", "--port", "9362"],
       "cwd": "{REPO}",
@@ -81,7 +71,8 @@
       "requires_decisions": [],
       "requires_files": ["{REPO}/tools/chrome-e2e/golden/cli.mjs", "{REPO}/apps/extension/.output/chrome-mv3/manifest.json"],
       "requires_env": [],
-      "on_done": []
+      "on_done": [],
+      "unavailable_reason": "Python journey not ready: the Python G1 slice is a NOT_RUN placeholder (exit 3); remove this field when the Python journey lands"
     },
     {
       "id": "golden-python-live",
