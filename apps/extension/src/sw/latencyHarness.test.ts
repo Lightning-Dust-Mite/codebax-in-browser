@@ -197,7 +197,7 @@ describe("cold resolution (ref -> sha)", () => {
     const again = await measure(w, "sha url, same tab, memoised", () => shardOf(w, BY_SHA));
     expect(apiTotal(again)).toBe(0);
     const other = await measure(w, "sha url, other tab", () => shardOf(w, BY_SHA, 2));
-    expect(apiTotal(other)).toBe(4);
+    expect(apiTotal(other)).toBe(3); // another tab, same repository: the remembered repository id is reused (CIB-143), heads, tags and isCommit are not
   });
 
   it("4 simultaneous cold tabs share ONE id read, ONE branch-list read and ONE tag read (CIB-24)", async () => {

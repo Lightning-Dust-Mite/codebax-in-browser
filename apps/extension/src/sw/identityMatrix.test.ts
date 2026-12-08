@@ -513,7 +513,7 @@ describe("a moved branch is refused for the old hint at once, and no tip is reme
     expect(r.calls()).toBe(11);
     r.state.commit = { ok: true, value: true };
     expect(await r.bytes(blob(SHA_C), SHA_C)).toEqual(bytes(9));
-    expect(r.calls()).toBe(15);
+    expect(r.calls()).toBe(14); // 15 before CIB-143: the repository id read at the window end is reused by this fresh SHA URL
   });
 
   it("a SHA URL is never answered for a hint that is another commit, even one that is indexed, and costs no call", async () => {
