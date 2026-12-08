@@ -13,8 +13,11 @@ import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor, TS_ANALYZER }
 import type { AnalyzerClient, CancelOutcome, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
-/** `internal-error`: this module failed before or around the client (e.g. the client could not be constructed); never a wire fault. */
-export type AnalysisUnavailableReason = ClientUnavailableReason | "payload-too-large" | "internal-error";
+/**
+ * `internal-error`: this module failed before or around the client (e.g. the client could not be constructed); never a wire fault.
+ * `no-host`: this browser offers no analyzer host (hostSelect.ts); no client or port was created.
+ */
+export type AnalysisUnavailableReason = ClientUnavailableReason | "payload-too-large" | "internal-error" | "no-host";
 
 /**
  * What the content script learns: a verdict summary. `cached` says the shards were published to the store for this key: as a complete
