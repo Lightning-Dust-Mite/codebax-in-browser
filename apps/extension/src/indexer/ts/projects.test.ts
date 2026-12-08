@@ -369,9 +369,19 @@ describe("file selection semantics and config parse budget", () => {
     const leaves = Array.from({ length: 5 }, (_, i) => `../l${i}.json`);
     for (let i = 0; i < 5; i++) files[`l${i}.json`] = leaf;
     for (let c = 0; c < 4; c++) files[`c${c}/tsconfig.json`] = JSON.stringify({ extends: leaves });
-    const t = performance.now();
-    const p = plan(files);
-    expect(performance.now() - t).toBeLessThan(5000);
+    // Count config reads at the planner's own seam: it reads a config's text only to JSON-parse it, so reads are parses.
+    const vfs = createSnapshotVfs(snapshotOf(files), loadLibFiles());
+    const reads = new Map<string, number>();
+    const p = planProjects({
+      ...vfs,
+      readText: (key) => {
+        reads.set(key, (reads.get(key) ?? 0) + 1);
+        return vfs.readText(key);
+      },
+    });
+    // Deterministic: each shared base is parsed exactly once (4 times without the per-plan cache), which also keeps the
+    // 2 MiB byte budget (5 bases of about 400 KB, counted once) from being spent.
+    for (let i = 0; i < 5; i++) expect(reads.get(`l${i}.json`)).toBe(1);
     expect(p.configs.every((c) => !c.partialReasons.includes("config-bytes-limit"))).toBe(true);
   });
   it("stops parsing past the byte budget: wide distinct bases finish quickly and are refused", () => {
