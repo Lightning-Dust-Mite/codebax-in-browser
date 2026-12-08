@@ -1,0 +1,322 @@
+{
+ "schema": "gateb-complete-expansion-queue/v2",
+ "frozen_before": "any classification of a queue member, any label and any score",
+ "source": "corpus/eligibility/TypeScript-batch{1,2}.json measured eligible, rank > last v1 rank examined",
+ "after_rank": 188,
+ "target_new_complete_repositories": 9,
+ "target_total_complete_repositories": 40,
+ "admission_rule": "walk queue in rank order; classify with the indexer; admit COMPLETE until the target is met; partial-by-package-extends goes to the partial frame; others are logged excluded; continue the ranking in batches of 20 if the queue is exhausted (PROTOCOL step 4)",
+ "repo_inclusion_probability": "1 for every queue member in rank order up to the stop point, 0 beyond; no random repository sampler",
+ "split_salt": "gateb-complete-v2|",
+ "split_rule": "first ceil(k/2) of the NEWLY admitted by sha256(salt + lower-cased name) are heldout; v1 assignments untouched",
+ "draw_seed_formula": "int(sha256('CIB-23|TypeScript|v2'),16) % 2**32",
+ "queue": [
+  {
+   "rank": 189,
+   "id": 278772719,
+   "full_name": "vbenjs/vue-vben-admin",
+   "pinned_sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "pinned_on": "2026-12-02",
+   "code_lines": 53246,
+   "root_commit": "399334ac5786188adba79b2bcd5744f17b6a6b83"
+  },
+  {
+   "rank": 194,
+   "id": 438384984,
+   "full_name": "honojs/hono",
+   "pinned_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "pinned_on": "2026-12-02",
+   "code_lines": 64132,
+   "root_commit": "4a68b0d8d76ddc0691dc82fe27834c7c48390ccd"
+  },
+  {
+   "rank": 196,
+   "id": 54994103,
+   "full_name": "floating-ui/floating-ui",
+   "pinned_sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "pinned_on": "2026-12-02",
+   "code_lines": 34236,
+   "root_commit": "9e29fa1cc5db26374bbe85e7c04bcb4c4c41be98"
+  },
+  {
+   "rank": 198,
+   "id": 51769689,
+   "full_name": "refined-github/refined-github",
+   "pinned_sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "pinned_on": "2026-12-02",
+   "code_lines": 17856,
+   "root_commit": "07ecc75e81cbc466d6bc98a12505ae58fec68d59"
+  },
+  {
+   "rank": 199,
+   "id": 218115303,
+   "full_name": "vercel/swr",
+   "pinned_sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "pinned_on": "2026-12-02",
+   "code_lines": 18552,
+   "root_commit": "b19e5c8715156f665035e79ff9a8d72275b98778"
+  },
+  {
+   "rank": 204,
+   "id": 47039255,
+   "full_name": "codex-team/editor.js",
+   "pinned_sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "pinned_on": "2026-12-02",
+   "code_lines": 19750,
+   "root_commit": "85a67fd6773a0e379d7050721f8b9dab371142f6"
+  },
+  {
+   "rank": 207,
+   "id": 1112365301,
+   "full_name": "tobi/qmd",
+   "pinned_sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "pinned_on": "2026-12-02",
+   "code_lines": 53371,
+   "root_commit": "39193ea252b1572f5d2d4c86a46ffaa184899df3"
+  },
+  {
+   "rank": 208,
+   "id": 61412022,
+   "full_name": "ianstormtaylor/slate",
+   "pinned_sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "pinned_on": "2026-12-02",
+   "code_lines": 66251,
+   "root_commit": "567884c9f2132ffae9538b083e22a9e73eaa94bd"
+  },
+  {
+   "rank": 209,
+   "id": 32247847,
+   "full_name": "ReactiveX/rxjs",
+   "pinned_sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "pinned_on": "2026-12-02",
+   "code_lines": 123099,
+   "root_commit": "7e9e6bd4c76d02775e42c0f806ffe5bbf5f8cf7f"
+  },
+  {
+   "rank": 216,
+   "id": 787637064,
+   "full_name": "shardeum/shardeum",
+   "pinned_sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "pinned_on": "2026-12-02",
+   "code_lines": 55898,
+   "root_commit": "92f216d06042dbe4b43926e8e857468c09fbb33f"
+  },
+  {
+   "rank": 225,
+   "id": 2541284,
+   "full_name": "cheeriojs/cheerio",
+   "pinned_sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "pinned_on": "2026-12-02",
+   "code_lines": 9935,
+   "root_commit": "b1fcac4339109197d3c7d57e4676c33ed6577cfd"
+  },
+  {
+   "rank": 226,
+   "id": 790359,
+   "full_name": "sequelize/sequelize",
+   "pinned_sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "pinned_on": "2026-12-02",
+   "code_lines": 78356,
+   "root_commit": "fee92083a75c15f5b6cd2d0c2f3bb043ae155e68"
+  },
+  {
+   "rank": 232,
+   "id": 1062458369,
+   "full_name": "alibaba/page-agent",
+   "pinned_sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "pinned_on": "2026-12-02",
+   "code_lines": 16509,
+   "root_commit": "e8041e0582fb977ddd1717e257667ee1b13488dc"
+  },
+  {
+   "rank": 233,
+   "id": 828119367,
+   "full_name": "yamadashy/repomix",
+   "pinned_sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "pinned_on": "2026-12-02",
+   "code_lines": 46036,
+   "root_commit": "ac621e8e3dbd3643797a4d1dcf9d383de86e83da"
+  },
+  {
+   "rank": 239,
+   "id": 1207222725,
+   "full_name": "google-labs-code/design.md",
+   "pinned_sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "pinned_on": "2026-12-02",
+   "code_lines": 9499,
+   "root_commit": "2cdc1ef44bcae7af4ce83b0a00f5cfd1379fcf69"
+  },
+  {
+   "rank": 240,
+   "id": 495836457,
+   "full_name": "t3-oss/create-t3-app",
+   "pinned_sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "pinned_on": "2026-12-02",
+   "code_lines": 8122,
+   "root_commit": "7c82cb02f88cc9eadd691f864521b993b6c7b4b1"
+  },
+  {
+   "rank": 243,
+   "id": 13078968,
+   "full_name": "postcss/postcss",
+   "pinned_sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "pinned_on": "2026-12-02",
+   "code_lines": 7230,
+   "root_commit": "2d96cea96e3a96f616c28f897358086a69caa506"
+  },
+  {
+   "rank": 245,
+   "id": 1034478597,
+   "full_name": "firecrawl/open-lovable",
+   "pinned_sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "pinned_on": "2026-12-02",
+   "code_lines": 28651,
+   "root_commit": "0e883102ed199ad845ea6bdce46c2ffe1c879dbc"
+  },
+  {
+   "rank": 247,
+   "id": 13926404,
+   "full_name": "getredash/redash",
+   "pinned_sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "pinned_on": "2026-12-02",
+   "code_lines": 35814,
+   "root_commit": "653d60dfb2ab7320ae20a807b86b0b10a7fc99ca"
+  },
+  {
+   "rank": 248,
+   "id": 30638861,
+   "full_name": "fingerprintjs/fingerprintjs",
+   "pinned_sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "pinned_on": "2026-12-02",
+   "code_lines": 6273,
+   "root_commit": "57884e5503e6d827695851b92a46dd911d0a6b3e"
+  },
+  {
+   "rank": 249,
+   "id": 295992065,
+   "full_name": "tailwindlabs/headlessui",
+   "pinned_sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "pinned_on": "2026-12-02",
+   "code_lines": 76811,
+   "root_commit": "cf289e443aeff11e0e05aa2b7d6bf351f7e3ba21"
+  },
+  {
+   "rank": 254,
+   "id": 119162419,
+   "full_name": "nextauthjs/next-auth",
+   "pinned_sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "pinned_on": "2026-12-02",
+   "code_lines": 35465,
+   "root_commit": "cc0e2d9366f9b86c3d262378cc537975ca10b3c1"
+  },
+  {
+   "rank": 257,
+   "id": 32215970,
+   "full_name": "mobxjs/mobx",
+   "pinned_sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "pinned_on": "2026-12-02",
+   "code_lines": 20722,
+   "root_commit": "8df24968b335ba64e86d93238fbf654c5e010a2a"
+  },
+  {
+   "rank": 259,
+   "id": 1133207146,
+   "full_name": "JimLiu/baoyu-skills",
+   "pinned_sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "pinned_on": "2026-12-02",
+   "code_lines": 52439,
+   "root_commit": "aeaf645bc0b23148b2087d89c23a100273d5261b"
+  },
+  {
+   "rank": 262,
+   "id": 23338716,
+   "full_name": "JedWatson/react-select",
+   "pinned_sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "pinned_on": "2026-12-02",
+   "code_lines": 21618,
+   "root_commit": "d63dbe93622926e69c06ffc0c6ea7ca1f0d50b5f"
+  },
+  {
+   "rank": 267,
+   "id": 113965016,
+   "full_name": "Molunerfinn/PicGo",
+   "pinned_sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "pinned_on": "2026-12-02",
+   "code_lines": 41174,
+   "root_commit": "d1b9e0f592757c09d763e2446684571cf8f83789"
+  },
+  {
+   "rank": 269,
+   "id": 2312977,
+   "full_name": "oldj/SwitchHosts",
+   "pinned_sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "pinned_on": "2026-12-02",
+   "code_lines": 27514,
+   "root_commit": "bd526f02cade3cf88e28c4815bedc936488ce3db"
+  },
+  {
+   "rank": 271,
+   "id": 124792826,
+   "full_name": "nilbuild/driver.js",
+   "pinned_sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "pinned_on": "2026-12-02",
+   "code_lines": 24400,
+   "root_commit": "5f830d1bad1f88d0414c202b368cc54d7f7774c2"
+  },
+  {
+   "rank": 273,
+   "id": 45431898,
+   "full_name": "bvaughn/react-virtualized",
+   "pinned_sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "pinned_on": "2026-12-02",
+   "code_lines": 31987,
+   "root_commit": "710d9212abfb7e83c4889db4eab992956dc488e1"
+  },
+  {
+   "rank": 277,
+   "id": 40484398,
+   "full_name": "discordjs/discord.js",
+   "pinned_sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "pinned_on": "2026-12-02",
+   "code_lines": 60008,
+   "root_commit": "06ef7251ec5e053a73fa96c27560e5852bf1b0f6"
+  },
+  {
+   "rank": 278,
+   "id": 1195243030,
+   "full_name": "walkinglabs/learn-harness-engineering",
+   "pinned_sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "pinned_on": "2026-12-02",
+   "code_lines": 52970,
+   "root_commit": "7219a1e3fc50882cfcc91bce03c3344f62b23985"
+  },
+  {
+   "rank": 286,
+   "id": 1073224021,
+   "full_name": "EveryInc/compound-engineering-plugin",
+   "pinned_sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "pinned_on": "2026-12-02",
+   "code_lines": 93885,
+   "root_commit": "77de729c0bfade85dc70dc2fc3d4766d94544951"
+  },
+  {
+   "rank": 296,
+   "id": 1081397957,
+   "full_name": "toon-format/toon",
+   "pinned_sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "pinned_on": "2026-12-02",
+   "code_lines": 9482,
+   "root_commit": "f105551c3e5419e3fa423c88e56ede3e88066d0e"
+  },
+  {
+   "rank": 299,
+   "id": 27388642,
+   "full_name": "homebridge/homebridge",
+   "pinned_sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "pinned_on": "2026-12-02",
+   "code_lines": 45071,
+   "root_commit": "ea029d492b57189c12d0f910702c782eed001ccc"
+  }
+ ],
+ "skipped": []
+}
