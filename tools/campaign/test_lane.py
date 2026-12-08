@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import hermetic
 import lane
 from lane import EXIT_LOCKED, Job, StopFlag, acquire_lock, pick, registry, run_loop
 
@@ -481,6 +482,29 @@ class UnknownIdentity(LaneCase):
         with mock.patch("subprocess.Popen", return_value=proc):
             child = lane.PopenLauncher(identity=lambda pid: None).start(["x"], ".", Path(self._tmp.name) / "l" / "x.log")
         self.assertEqual(child.start, lane.UNKNOWN_START)
+
+
+_ISOLATION: hermetic.Isolation | None = None
+_REAL_HOME = Path.home()
+
+
+def setUpModule() -> None:
+    global _ISOLATION
+    _ISOLATION = hermetic.install()
+
+
+def tearDownModule() -> None:
+    if _ISOLATION is not None:
+        _ISOLATION.restore()
+
+
+class Hermetic(unittest.TestCase):
+    """CIB-153: the lane's production admission function cannot reach the real checker from a test."""
+
+    def test_system_admission_cannot_run_the_real_checker(self) -> None:
+        self.assertNotEqual(Path.home(), _REAL_HOME)
+        with self.assertRaises(AssertionError):
+            lane.system_admission("heavy")
 
 
 if __name__ == "__main__":
