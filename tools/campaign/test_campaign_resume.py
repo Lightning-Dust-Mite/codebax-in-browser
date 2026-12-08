@@ -482,6 +482,34 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(run(self.root, now=NOW, command=["true"], lsof=lambda: LSOF_HEAD).action, "skip")
         self.assertFalse((self.root / ".claude" / "completions-ledger.json").exists())
 
+    def test_plan_hook_runs_only_when_a_session_is_about_to_start_and_never_blocks_it(self) -> None:
+        calls: list[float] = []
+
+        def hook(_root: Path, now: float) -> Path:
+            calls.append(now)
+            return self.root / "plan.json"
+
+        run(self.root, now=NOW, dry_run=True, command=["false"], lsof=lambda: LSOF_HEAD, plan_hook=hook)
+        run(self.root, now=NOW, command=["true"], lsof=lambda: lsof(str(self.root)), plan_hook=hook)  # a live session: skip
+        self.assertEqual(calls, [])
+        self.assertEqual(run(self.root, now=NOW, command=["true"], lsof=lambda: LSOF_HEAD, plan_hook=hook).action, "run")
+        self.assertEqual(calls, [NOW])
+        write_marker(self.root, "m2", 0)
+
+        def boom(_root: Path, _now: float) -> Path:
+            raise RuntimeError("planner failed")
+
+        later = NOW + MIN_GAP_S + 1
+        self.assertEqual(run(self.root, now=later, command=["true"], lsof=lambda: LSOF_HEAD, plan_hook=boom).action, "run")
+        self.assertEqual(self.ledger().consumed, ["m1", "m2"])
+        self.assertIn("dispatch plan not written: RuntimeError", (self.root / ".claude" / "completions.log").read_text())
+
+    def test_prompt_names_the_plan_only_when_there_is_one(self) -> None:
+        self.assertEqual(resume_prompt(["m1"], self.root), resume_prompt(["m1"], self.root, None))
+        with_plan = resume_prompt(["m1"], self.root, self.root / "plan.json")
+        self.assertIn("plan.json", with_plan)
+        self.assertTrue(with_plan.startswith(resume_prompt(["m1"], self.root)))
+
     def test_decisions_are_logged(self) -> None:
         run(self.root, now=NOW, dry_run=True, command=["true"], lsof=lambda: LSOF_HEAD)
         self.assertIn("run:", (self.root / ".claude" / "completions.log").read_text())
