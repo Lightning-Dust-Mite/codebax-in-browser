@@ -88,7 +88,13 @@ class DataTest(unittest.TestCase):
             self.assertEqual(workspace_names(root), ["@t/a", "root"])
 
     def test_carry_over_keeps_v1_assignments_and_rejects_unknown_names(self) -> None:
-        v1 = {"repos": [{"full_name": "a/x", "split": "dev"}, {"full_name": "b/y", "split": "heldout"}, {"full_name": "c/z", "split": "heldout"}]}
+        v1 = {
+            "repos": [
+                {"full_name": "a/x", "split": "dev"},
+                {"full_name": "b/y", "split": "heldout"},
+                {"full_name": "c/z", "split": "heldout"},
+            ]
+        }
         out = carry_over_split(v1, ["a/x"])
         self.assertEqual([(r["full_name"], r["split"]) for r in out["repos"]], [("b/y", "heldout"), ("c/z", "heldout")])
         self.assertEqual(out["counts"], {"dev": 0, "heldout": 2})
@@ -97,9 +103,20 @@ class DataTest(unittest.TestCase):
 
     def test_expansion_queue_is_rank_ordered_and_skips_shared_root(self) -> None:
         def r(rank: int, name: str, root: str, ok: bool = True) -> dict[str, Any]:
-            return {"rank": rank, "id": rank, "full_name": name, "pinned_sha": "b" * 40, "pinned_on": "d", "code_lines": 1, "root_commit": root, "eligible": ok}
+            return {
+                "rank": rank,
+                "id": rank,
+                "full_name": name,
+                "pinned_sha": "b" * 40,
+                "pinned_on": "d",
+                "code_lines": 1,
+                "root_commit": root,
+                "eligible": ok,
+            }
 
-        batches = [{"results": [r(30, "n/c", "r3"), r(10, "n/old", "rx"), r(20, "n/b", "r1"), r(25, "n/bad", "r9", False), r(40, "n/d", "r4")]}]
+        batches = [
+            {"results": [r(30, "n/c", "r3"), r(10, "n/old", "rx"), r(20, "n/b", "r1"), r(25, "n/bad", "r9", False), r(40, "n/d", "r4")]}
+        ]
         admitted = [{"full_name": "a/adm", "root_commit": "r1"}]
         out = expansion_queue(batches, admitted, after_rank=15)
         self.assertEqual([q["full_name"] for q in out["queue"]], ["n/c", "n/d"])

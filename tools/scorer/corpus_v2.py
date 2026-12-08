@@ -1,4 +1,6 @@
-"""Gate B corpus v2: deterministic reclassification, frozen split carry-over and expansion queue (docs/engineering/GATE-B-CORPUS-V2-PLAN.md).
+"""Gate B corpus v2: deterministic reclassification, frozen split carry-over and expansion queue.
+
+See docs/engineering/GATE-B-CORPUS-V2-PLAN.md.
 
 Everything here is a pure function of recorded DATA: indexer classification records (`planProjects` output, same shape as
 `docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json`), config facts, the frozen v1 files and the PROTOCOL eligibility
@@ -71,7 +73,12 @@ def classify(indexer: Mapping[str, Any], frame_record: Mapping[str, Any], *, exp
         return {**base, "bucket": HOLD, "code": "workspace-link-unproven", "detail": specs, "frame_status": None}
     decision = decide(frame_record)
     if decision["status"] not in (ELIGIBLE, CANDIDATE_UNVERIFIED):
-        return {**base, "bucket": EXCLUDED, "code": "frame-rule:" + ",".join(decision["excluded_because"]), "frame_status": decision["status"]}
+        return {
+            **base,
+            "bucket": EXCLUDED,
+            "code": "frame-rule:" + ",".join(decision["excluded_because"]),
+            "frame_status": decision["status"],
+        }
     frame_reasons = sorted(decision["partial_reasons"])
     external_indexer = sorted(r for r in reasons if package_name(r[len(REASON_PREFIX) :]) not in workspace)
     if frame_reasons != external_indexer:
@@ -95,9 +102,7 @@ def carry_over_split(v1_split: Mapping[str, Any], reclassified: Sequence[str]) -
     return {"repos": kept, "counts": {s: sum(1 for r in kept if r["split"] == s) for s in ("dev", "heldout")}}
 
 
-def expansion_queue(
-    batches: Sequence[Mapping[str, Any]], admitted: Sequence[Mapping[str, Any]], *, after_rank: int
-) -> dict[str, Any]:
+def expansion_queue(batches: Sequence[Mapping[str, Any]], admitted: Sequence[Mapping[str, Any]], *, after_rank: int) -> dict[str, Any]:
     """Candidates measured eligible by PROTOCOL section 2 and ranked after `after_rank` (the last v1 rank examined), in rank order.
 
     A candidate sharing a root commit with any v1 admitted repository (the nine included) is recorded as skipped (PROTOCOL A3), not queued.

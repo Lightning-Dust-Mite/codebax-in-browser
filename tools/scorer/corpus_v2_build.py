@@ -13,6 +13,7 @@ from corpus_fetch import cache_tree, default_cache
 from corpus_partial_frame import build_frame
 from corpus_partial_scan import record_from_tree
 from corpus_partial_split import assign
+from corpus_split import normalize
 from corpus_v2 import (
     COMPLETE,
     EXCLUDED,
@@ -26,7 +27,6 @@ from corpus_v2 import (
     sha256_file,
     workspace_names,
 )
-from corpus_split import normalize
 
 EVIDENCE = "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json"
 NINE = (
@@ -123,8 +123,14 @@ def build(root: Path, indexer_rev: str, run_rev: str) -> dict[str, str]:
             "after_rank": admitted["last_rank_examined"],
             "target_new_complete_repositories": EXPANSION_TARGET_NEW,
             "target_total_complete_repositories": len(carried["repos"]) + EXPANSION_TARGET_NEW,
-            "admission_rule": "walk queue in rank order; classify with the indexer; admit COMPLETE until the target is met; partial-by-package-extends goes to the partial frame; others are logged excluded; continue the ranking in batches of 20 if the queue is exhausted (PROTOCOL step 4)",
-            "repo_inclusion_probability": "1 for every queue member in rank order up to the stop point, 0 beyond; no random repository sampler",
+            "admission_rule": (
+                "walk queue in rank order; classify with the indexer; admit COMPLETE until the target is met; "
+                "partial-by-package-extends goes to the partial frame; others are logged excluded; "
+                "continue the ranking in batches of 20 if the queue is exhausted (PROTOCOL step 4)"
+            ),
+            "repo_inclusion_probability": (
+                "1 for every queue member in rank order up to the stop point, 0 beyond; no random repository sampler"
+            ),
             "split_salt": SALT_EXPANSION,
             "split_rule": "first ceil(k/2) of the NEWLY admitted by sha256(salt + lower-cased name) are heldout; v1 assignments untouched",
             "draw_seed_formula": SEED_FORMULA_EXPANSION,
