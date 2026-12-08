@@ -42,19 +42,27 @@ const reportDir = reportDirName(browser);
 // The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
 // the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// CIB-152 (ADR-0008 section 14): a Worker-host profile (firefox) builds the analyzer into this bundle instead of the offscreen document.
+const hostWorker = TARGET_PROFILES[profile].analyzerWorker;
 const observedTypescript = observeInstalledTypescript(
   import.meta.url,
-  [new URL("../entrypoints/offscreen/main.ts", import.meta.url).href],
+  [
+    new URL("../entrypoints/offscreen/main.ts", import.meta.url).href,
+    ...(hostWorker === null ? [] : [new URL("../entrypoints/analyzerWorker.ts", import.meta.url).href]),
+  ],
   path.resolve(pkgRoot, "..", "..", "pnpm-lock.yaml"),
 );
 // The exemptions are bound to the BYTES the bundler loaded: the sidecar report (scripts/typescriptSourceReport.ts) must show the
-// offscreen chunk bundled exactly lib/typescript.js with the pinned source sha256 and no other compiler-like module.
+// analyzer chunk (the offscreen chunk, or the Worker host bundle of a Worker-host profile) bundled exactly lib/typescript.js with the
+// pinned source sha256 and no other compiler-like module.
 const offscreenHtmlFile = path.join(outDir, "offscreen.html");
 const offscreenChunk = fs.existsSync(offscreenHtmlFile)
   ? offscreenScriptSrcs(fs.readFileSync(offscreenHtmlFile, "utf8"))
       .map((s) => s.replace(/^\//, ""))
       .at(0)
-  : undefined;
+  : hostWorker !== null && fs.existsSync(path.join(outDir, hostWorker))
+    ? hostWorker
+    : undefined;
 const readReport = (): unknown => {
   try {
     return JSON.parse(fs.readFileSync(path.join(pkgRoot, reportDir, REPORT_FILE), "utf8")) as unknown;
@@ -83,8 +91,8 @@ console.log(
 
 // The offscreen document is required (permission `offscreen` is granted for it) and its scripts must have no network access.
 const offscreenFile = path.join(outDir, "offscreen.html");
-// The firefox profile has no offscreen document at all: its presence is an error, and the offscreen lint and size gate do not apply
-// (the Worker analyzer host bundle of ADR-0008 12.6 has no lint profile yet: NOT_RUN, never PASS).
+// The firefox profile has no offscreen document at all: its presence is an error. Its analyzer runs in the Worker host bundle instead,
+// which is judged below by the same offscreen lint profile (the same compiler binding, one literal nested Worker site, size budget).
 const offscreenErrors: string[] = !TARGET_PROFILES[profile].offscreenDocument
   ? fs.existsSync(offscreenFile)
     ? [`offscreen.html must not be in a ${profile} build`]
@@ -189,17 +197,41 @@ const notices = noticesProblems(
 );
 for (const l of notices.lines) console.log(l);
 offscreenErrors.push(...notices.problems);
-if (!TARGET_PROFILES[profile].offscreenDocument)
-  console.log(
-    `analyzer host bundle lint (${profile}): NOT_RUN, no lint profile for a Worker host yet (ADR-0008 12.6, B2)`,
-  );
+// CIB-152 (ADR-0008 section 14): the Worker analyzer host bundle of a Worker-host profile is required, and is judged exactly as the
+// offscreen chunk is: the offscreen AST lint profile (no network API, the pinned compiler, exactly one literal new Worker("/pyWorker.js")
+// honoured only against a verified pyWorker.js), the packed lib files, and the offscreen size budget.
+if (hostWorker !== null) {
+  const hostFile = path.join(outDir, hostWorker);
+  if (!fs.existsSync(hostFile))
+    offscreenErrors.push(`${hostWorker} (the ${profile} analyzer host) is missing from the build`);
+  else {
+    const bytes = new Uint8Array(fs.readFileSync(hostFile));
+    const hostErrors = builtOffscreenLint(
+      installedTypescript,
+      (l) => console.log(`analyzer host bundle lint (${profile}): ${l}`),
+      {
+        pyWorkerVerified: pyWorkerOk,
+        requireWorkerSite: true,
+      },
+    )(fs.readFileSync(hostFile, "utf8")).map((e) => `${hostWorker}: ${e}`);
+    const size = evaluateOffscreenSize([
+      { path: hostWorker, raw: bytes.length, gz: zlib.gzipSync(bytes, { level: 9 }).length },
+    ]);
+    for (const l of size.lines) console.log(`analyzer host size (${profile}): ${l}`);
+    hostErrors.push(...size.errors.map((e) => `${hostWorker}: ${e}`));
+    if (!fs.readFileSync(hostFile).includes(LIB_BLOB_MAGIC))
+      hostErrors.push(`${hostWorker} does not contain the packed TypeScript lib files`);
+    console.log(`analyzer host bundle lint (${profile}): ${hostErrors.length === 0 ? "ok" : "FAIL"} (${hostWorker})`);
+    offscreenErrors.push(...hostErrors);
+  }
+}
 console.log(`target: browser ${browser}, gate profile ${profile}, output ${outDir}`);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0)
   console.log(
     TARGET_PROFILES[profile].offscreenDocument
       ? "offscreen lint: ok"
-      : `manifest and bundle lint (${profile}): ok (offscreen lint does not apply)`,
+      : `manifest and bundle lint (${profile}): ok (no offscreen document; offscreen lint profile applied to ${hostWorker})`,
   );
 
 // The offscreen bundle carries the TypeScript compiler and the packed lib files (scripts/offscreenLibs.ts). It must contain the packed

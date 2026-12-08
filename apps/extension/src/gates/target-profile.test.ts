@@ -24,6 +24,8 @@ const POST = 'noScriptStartedPostMessage:!0;noScriptStartedPostMessage||window.p
 const LOAD = 'i=()=>import(Ne.runtime.getURL("/lazy.js"));';
 const CHUNK = `(function(){var r=document.${LAZY_ONLY_MARKER}(1,2);return r})();`;
 const CLEAN_BG = "const a=1;";
+// The Firefox event page constructs the analyzer Worker exactly once (CIB-152, ADR-0008 section 14), as the minifier emits it.
+const FF_BG = "const a=1,s=()=>new Worker(`/analyzerWorker.js`);";
 const GECKO = {
   id: "codebax-in-browser@codebax.invalid",
   strict_min_version: "147.0",
@@ -184,9 +186,10 @@ describe("chromium profile (unchanged assertions)", () => {
 });
 
 describe("firefox profile", () => {
-  it("accepts the Firefox manifest with a linted scripts background", () => {
-    expect(lint(firefox(), "firefox")).toEqual([]);
-    expect(evaluateBuilt(firefox(), built(files()), "firefox").errors).toEqual([]);
+  it("accepts the Firefox manifest with a linted scripts background that constructs the analyzer Worker once", () => {
+    const f = files({ "background.js": FF_BG });
+    expect(lint(firefox(), "firefox", f)).toEqual([]);
+    expect(evaluateBuilt(firefox(), built(f), "firefox").errors).toEqual([]);
   });
   it("lints every background script with the Chromium service worker's rules", () => {
     const m = firefox({ background: { scripts: ["background.js", "extra.js"] } });
