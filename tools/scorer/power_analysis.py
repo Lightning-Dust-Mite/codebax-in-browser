@@ -441,6 +441,69 @@ def protocol_numbers() -> dict[str, Any]:
     return out
 
 
+# ---------------------------------------------------------------- validation criteria (PROTOCOL V3 section 9.2): exact critical counts
+
+VALIDATION_LEVEL = 0.01  # family-wise false-fail budget of each check (V1, V2); V1 + V2 combined is at most 0.02
+V1_REPLICATIONS = 2000
+V1_CELLS = 16
+V2_CELLS = 24
+V2_ALPHAS: tuple[float, ...] = (0.05, 0.025, ALPHA_BONFERRONI)
+V2_REPLICATIONS: Mapping[float, int] = {0.05: 4000, 0.025: 4000, ALPHA_BONFERRONI: 10000}
+V1_ALTERNATIVE_FWER: tuple[float, ...] = (0.07, 0.065, 0.055)  # true FWERs the V1 criterion is characterised against
+
+
+def critical_count(replications: int, nominal: float, level: float) -> int:
+    """Smallest k with P(Binomial(replications, nominal) >= k) <= level: a cell FAILS iff its count REACHES this value (count >= k).
+
+    Exact one-sided binomial test of H0: true rate <= nominal at `level`. `reaches` (>=) is the only convention used for V1 and V2.
+    """
+    if replications < 1 or not 0.0 < nominal < 1.0 or not 0.0 < level < 1.0:
+        raise ValueError("require replications >= 1, 0 < nominal < 1, 0 < level < 1")
+    lo, hi = 0, replications + 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if cs.binom_upper_tail(mid, replications, nominal) <= level:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def reach_probability(replications: int, critical: int, true_rate: float) -> float:
+    """P(count >= critical) when the true rate is `true_rate`: the probability a cell fails (power of the criterion)."""
+    return cs.binom_upper_tail(critical, replications, true_rate)
+
+
+def validation_critical_values() -> dict[str, Any]:
+    """The pinned V1 and V2 critical counts and the criterion's power figures, as one JSON-serialisable structure (deterministic).
+
+    Fixed BEFORE any result is read. A change to a replication count, a cell count or a level changes these values, never a result.
+    """
+    v1_level = VALIDATION_LEVEL / V1_CELLS
+    v1_critical = critical_count(V1_REPLICATIONS, FWER, v1_level)
+    v2_level = VALIDATION_LEVEL / V2_CELLS
+    v2 = {}
+    for alpha in V2_ALPHAS:
+        r = V2_REPLICATIONS[alpha]
+        v2[f"alpha_{alpha:.6g}"] = {"alpha": alpha, "replications": r, "critical": critical_count(r, alpha, v2_level)}
+    return {
+        "generator": "tools/scorer/power_analysis.py validation_critical_values",
+        "convention": "a cell FAILS iff its count REACHES (>=) the critical value",
+        "level_per_check": VALIDATION_LEVEL,
+        "combined_false_fail_bound_V1_plus_V2": 2 * VALIDATION_LEVEL,
+        "V1": {
+            "replications": V1_REPLICATIONS,
+            "cells": V1_CELLS,
+            "nominal_fwer": FWER,
+            "level_per_cell": v1_level,
+            "critical": v1_critical,
+            "critical_rate": v1_critical / V1_REPLICATIONS,
+            "fail_probability_at_true_fwer": {f"{q:g}": reach_probability(V1_REPLICATIONS, v1_critical, q) for q in V1_ALTERNATIVE_FWER},
+        },
+        "V2": {"cells": V2_CELLS, "level_per_cell": v2_level, "by_alpha": v2},
+    }
+
+
 def to_markdown(numbers: Mapping[str, Any]) -> str:
     """Compact human-readable rendering of the key tables (the protocol document quotes these)."""
     lines = ["# Gate B v3 power analysis (synthetic counts only)", ""]

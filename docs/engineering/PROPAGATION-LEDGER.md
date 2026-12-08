@@ -1,6 +1,6 @@
 # Propagation ledger
 
-Status: schema recorded 2026-12-08; ledger is empty. Companion to `VERSION-DAG.md` (section 7). Documentation only.
+Status: schema recorded 2026-12-08; rows PL-0001 (checkpoint mvp-1.1) and PL-0002 (sync) added 2026-12-08. Companion to `VERSION-DAG.md` (section 7). Documentation only.
 
 Every time a version branch is created from an upstream checkpoint, brought up to date from its upstream, or receives a fix that originated elsewhere, one row is added in the same PR (or the immediately following docs PR). A row is a record of what happened; it is never edited to change history, only superseded by a new row.
 
@@ -33,9 +33,10 @@ Rules:
 
 | id | date | kind | source_branch | source_pr | source_commit | dest_branch | dest_pr | dest_commit | versions | jira | provenance | review_ci | revalidation | result |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| (no entries) | | | | | | | | | | | | | | |
+| PL-0001 | 2026-12-08 | checkpoint | mvp-1.0 | 55 PRs merged into mvp-1.0 (#236 to #330; head merge is #330) | 8a0f01559c547eee370d25b13690f40d916777d7 | mvp-1.1 | n/a (branch created by the coding agent, not the founder, via `git push`, no PR) | 8a0f01559c547eee370d25b13690f40d916777d7 | 1.0 -> 1.1 | CIB-153 (record), CIB-156 (DAG) | checkpoint: `git push origin 8a0f01559c547eee370d25b13690f40d916777d7:refs/heads/mvp-1.1` (new branch, no force); `git ls-remote` shows mvp-1.1 and mvp-1.0 both at this SHA at creation | source: all 55 PRs merged into mvp-1.0 have an exact-head `OWNER-MERGE-REVIEW head=<PR head> verdict=PASS` record, re-verified 2026-12-08 against each PR's final head; 54 were reviewed before merge, #278 (head `2069aa0131a1e37844f7c9c1f511422aefa4c7be`) was reviewed AFTER merge (retroactive review `retro-review-278`, https://github.com/Lightning-Dust-Mite/codebax-in-browser/pull/278#issuecomment-7507785889), which is not a pre-merge review. PR-head CI of the last merged PR #330 (head `d01ca320cdc565ca57c959166eac371244f5ded2`): 7 of 7 checks SUCCESS. Caveat: no push CI exists on mvp-1.0 (`ci.yml` triggers only on pull_request and push to main), so CI on the exact checkpoint commit `8a0f01559c547eee370d25b13690f40d916777d7` (the merge commit) was NOT_RUN; the evidence is PR-head CI. Destination head equals source (no merge). | revalidation: regression NOT_RUN, golden journeys NOT_RUN, review and CI refresh on mvp-1.1 head NOT_RUN (no downstream change yet) | MERGED: branch created from reviewed checkpoint under founder dev-ahead authorization (`CAMPAIGN_STATE.json` `founder_decisions_2026_12_08b` `dev_ahead` and `founder_decisions_2026_12_08` `dev_ahead_sequential_release`, coordinator workspace, outside this repository); this is a recorded exception to the DAG text that the founder creates the branch and that an agent must not (VERSION-DAG sections 4.3 and 6): the branch was created by the coding agent, not by the founder, under the founder's explicit dev-ahead authorization; the founder has not separately ratified this row (NOT_VERIFIED). READY_FOR_RELEASE false. |
+| PL-0002 | 2026-12-08 | sync | mvp-1.0 | PRs merged into mvp-1.0 since PL-0001: #331, #329, #340, #339 (head merge is #339) | 9ffd8b0139ac4459cde9bdc013822c9a6e95dac0 | mvp-1.1 | this PR (sync branch `mvp1.1/CIB-153/sync/mvp10_into_mvp11_20261208`, never `mvp-1.1` as a head) | pending (merge commit of this PR) | 1.0 -> 1.1 | CIB-153 | merge commit of `origin/mvp-1.0` into `origin/mvp-1.1` at fe52559b431085845118814bc60c79bcb61d44fb: clean, no conflicts; the PR diff against `origin/mvp-1.0` has the same file set and size (59 files, +5556/-100) as `mvp-1.0...mvp-1.1`, i.e. only mvp-1.1's own changes | source: every PR merged into mvp-1.0 carries an exact-head `OWNER-MERGE-REVIEW` PASS and green PR-head CI (#331, #329, #340, #339). Destination: this PR gets its own exact-head review and CI before merge | revalidation: regression NOT_RUN, golden journeys NOT_RUN on mvp-1.1 (no downstream behaviour change beyond mvp-1.1's own merged PRs) | PENDING until this PR merges and the owner gate verifies it. READY_FOR_RELEASE false. |
 
-No version branch other than `mvp-1.0` exists on the remote as of 2026-12-08, and `mvp-1.0` was created from `main@5ff3d2b33175e8b7cf47d7da15bca154e7a60b29` (2026-12-07, `VERSIONING-AND-RELEASE.md`) before this ledger existed. That creation is not back-filled as a row because its review and CI evidence for that SHA was not captured in this schema (NOT_VERIFIED).
+As of PL-0001 (2026-12-08) the remote version branches are `mvp-1.0` and `mvp-1.1`. `mvp-1.0` was created from `main@5ff3d2b33175e8b7cf47d7da15bca154e7a60b29` (2026-12-07, `VERSIONING-AND-RELEASE.md`) before this ledger existed. Its creation is not back-filled as a row because its review and CI evidence for that SHA was not captured in this schema (NOT_VERIFIED).
 
 ## Stacked PRs after a squash (applies after shared squash adoption verified)
 
@@ -49,3 +50,10 @@ When a parent PR is squash-merged, a child PR stacked on the parent's branch sti
 5. Re-run the revalidation list (`VERSION-DAG.md` 7.5) on the reconciled head; earlier review and CI do not carry over.
 
 Propagation unit after adoption: the squash commit on the upstream (one coherent logical change per PR). Use `git cherry-pick -x <squash sha>` to move it to a downstream and record both commits.
+
+## Sync rule for mvp-1.1
+
+- Merge `origin/mvp-1.0` into `mvp-1.1` regularly through reviewed merge commits on a working branch (never use `mvp-1.1` itself as a PR head), one ledger row per sync recording the exact upstream SHA.
+- Never force-push `mvp-1.1`. Never propagate unfinished `mvp-1.1` work into `mvp-1.0`.
+- Direction: release-first, merge-back-second (unchanged). Release of 1.1 still needs the founder's separate authorization.
+- A sync PR into a non-default version base is NOT_VERIFIED against the owner gate; the owner policy file lists `mvp-1.1` (version `1.1`).

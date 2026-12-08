@@ -1,0 +1,931 @@
+{
+  "_note": "A real observation: the hosted chrome-e2e-python job (pyright-overlay-build.yml) on a PR head, trimmed. report: verdict, failedAssertions, python, and the python-* assertions verbatim; pythonEvidence: python-evidence.json verbatim; buildLogLines: the 'py engine:' and 'py flag:' lines of engine-build.log verbatim. Used only by the unit tests of pyEngine.mjs (no network). A PR-head job artifact, not a required check.",
+  "_provenance": {
+    "run": 47996708681,
+    "artifact": "chrome-e2e-python-d01ca320cdc565ca57c959166eac371244f5ded2",
+    "headSha": "d01ca320cdc565ca57c959166eac371244f5ded2",
+    "headBranch": "mvp1/CIB-143/test/cold_click_runner",
+    "event": "pull_request",
+    "artifactExpires": "2026-12-15T05:51:48Z",
+    "chrome": "Google Chrome for Testing 158.0.8127.107",
+    "sha256": {
+      "report.json": "5d5ec32e8e41acaa5774ceb6b722340bc260874d5ecce8a52aaa63c82c9bc90b",
+      "python-evidence.json": "089f733c55705e9f576660a771262d425549b9fbefea0fa2a780c3626a856596",
+      "engine-build.log": "0d3f0f1a3ab3932859e426d1192d3cbf22d0cd8c842742b3bc529637defbcf3c"
+    }
+  },
+  "report": {
+    "verdict": "PASS",
+    "failedAssertions": [],
+    "python": {
+      "status": "RAN",
+      "evidenceFile": "python-evidence.json",
+      "states": {
+        "python-worker-sharedarraybuffer": {
+          "status": "MEASURED",
+          "detail": {
+            "typeofSharedArrayBuffer": "function",
+            "contradictsAdr0010Assumption": true,
+            "engineRanCorrectlyUnderThisState": true
+          }
+        },
+        "python-driver-refuses-sharedarraybuffer-views-in-real-chrome": {
+          "status": "NOT_VERIFIED",
+          "detail": "the refusal is pinned by unit tests only; no SAB-backed view was sent to the real worker in this run"
+        },
+        "python-worker-memory": {
+          "status": "REPORTED",
+          "detail": {
+            "postGcUsedBytes": [22155804, 22470528, 22690528],
+            "totalDeltaBytes": 534724
+          }
+        },
+        "python-cancel-memory-release": {
+          "status": "NOT_VERIFIED",
+          "detail": "only the termination of the worker target is observed; the release of its memory to the OS is not measured"
+        }
+      }
+    },
+    "assertions": [
+      {
+        "id": "python-engine-in-built-extension-matches-lock",
+        "result": "PASS",
+        "detail": [
+          {
+            "file": "codebaxEngine.js",
+            "exists": true,
+            "sha256": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
+            "bytes": 3278197,
+            "lockSha256": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
+            "lockBytes": 3278197
+          },
+          {
+            "file": "typeshed-stdlib.js",
+            "exists": true,
+            "sha256": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
+            "bytes": 3016626,
+            "lockSha256": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
+            "lockBytes": 3016626
+          }
+        ]
+      },
+      {
+        "id": "python-routing-flag-still-false-in-source",
+        "result": "PASS",
+        "detail": {
+          "file": "apps/extension/src/analyzer/swWiring.ts",
+          "PYTHON_ANALYSIS_ENABLED": "false"
+        }
+      },
+      {
+        "id": "python-worker-constructed-once-from-pyWorker-js-by-the-offscreen-document",
+        "result": "PASS",
+        "detail": {
+          "scriptUrl": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+          "afterEachAnalysis": [1, 1, 1],
+          "targetIds": ["F3E3BC9F9FDC5748D46628A4E81D8C48"],
+          "foreign": []
+        }
+      },
+      {
+        "id": "python-no-csp-violation-during-the-analyses",
+        "result": "PASS",
+        "detail": []
+      },
+      {
+        "id": "python-worker-script-served-with-the-manifest-csp",
+        "result": "PASS",
+        "detail": {
+          "observed": {
+            "seq": 105,
+            "phase": "python-analysis-1",
+            "targetId": "F3E3BC9F9FDC5748D46628A4E81D8C48",
+            "targetType": "worker",
+            "targetUrl": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+            "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+            "status": 200,
+            "csp": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com",
+            "coop": null,
+            "coep": null,
+            "corp": null
+          }
+        }
+      },
+      {
+        "id": "python-worker-imported-engine-and-typeshed-from-the-extension-origin",
+        "result": "PASS",
+        "detail": {
+          "NOTE": "the worker throws without BOTH engine globals, so a complete verdict is itself evidence that both importScripts calls succeeded; the bytes are the lock's (python-engine-in-built-extension-matches-lock)",
+          "completeVerdicts": ["complete", "complete", "complete"],
+          "networkRequestsOnWorker": [
+            {
+              "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/codebaxEngine.js",
+              "type": "Other"
+            },
+            {
+              "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/typeshed-stdlib.js",
+              "type": "Other"
+            }
+          ],
+          "responses": [
+            {
+              "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/codebaxEngine.js",
+              "status": 200,
+              "target": "worker"
+            },
+            {
+              "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/typeshed-stdlib.js",
+              "status": 200,
+              "target": "worker"
+            }
+          ]
+        }
+      },
+      {
+        "id": "python-analysis-complete-through-real-messaging",
+        "result": "PASS",
+        "detail": {
+          "reply": {
+            "status": "complete",
+            "indexed": 3,
+            "skipped": 0,
+            "cached": true
+          },
+          "expectedIndexed": 3,
+          "analyzer": {
+            "id": "pyright-codebax",
+            "version": "1.1.415+d5e0bda254e3"
+          }
+        }
+      },
+      {
+        "id": "python-shards-published-for-every-python-file-and-no-other",
+        "result": "PASS",
+        "detail": {
+          "shards": ["app.py", "pkg/__init__.py", "pkg/core.py"],
+          "absent": ["notes.txt"]
+        }
+      },
+      {
+        "id": "python-definition-positions",
+        "result": "PASS",
+        "detail": [
+          {
+            "ok": true,
+            "from": "app.py:2:16 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "app.py:2:24 helper",
+            "expected": "pkg/core.py:9:4",
+            "actual": "pkg/core.py:9:4"
+          },
+          {
+            "ok": true,
+            "from": "app.py:3:21 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "app.py:3:31 W2",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "app.py:5:4 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "app.py:6:6 run",
+            "expected": "pkg/core.py:5:8",
+            "actual": "pkg/core.py:5:8"
+          },
+          {
+            "ok": true,
+            "from": "app.py:7:4 helper",
+            "expected": "pkg/core.py:9:4",
+            "actual": "pkg/core.py:9:4"
+          },
+          {
+            "ok": true,
+            "from": "app.py:8:4 W2",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "pkg/__init__.py:2:18 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "pkg/__init__.py:2:26 helper",
+            "expected": "pkg/core.py:9:4",
+            "actual": "pkg/core.py:9:4"
+          },
+          {
+            "ok": true,
+            "from": "pkg/core.py:9:16 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          },
+          {
+            "ok": true,
+            "from": "pkg/core.py:10:11 Widget",
+            "expected": "pkg/core.py:1:6",
+            "actual": "pkg/core.py:1:6"
+          }
+        ]
+      },
+      {
+        "id": "python-stdlib-import-is-external",
+        "result": "PASS",
+        "detail": [
+          {
+            "ok": true,
+            "at": "app.py:1:7 os",
+            "actual": "external"
+          }
+        ]
+      },
+      {
+        "id": "python-reference-positions-exact-set",
+        "result": "PASS",
+        "detail": {
+          "ok": true,
+          "definition": "pkg/core.py:1:6",
+          "expected": [
+            "app.py:2:16",
+            "app.py:3:21",
+            "app.py:3:31",
+            "app.py:5:4",
+            "app.py:8:4",
+            "pkg/__init__.py:2:18",
+            "pkg/core.py:10:11",
+            "pkg/core.py:9:16"
+          ],
+          "actual": [
+            "app.py:2:16",
+            "app.py:3:21",
+            "app.py:3:31",
+            "app.py:5:4",
+            "app.py:8:4",
+            "pkg/__init__.py:2:18",
+            "pkg/core.py:10:11",
+            "pkg/core.py:9:16"
+          ],
+          "declarationSelf": true
+        }
+      },
+      {
+        "id": "python-all-string-entry-gap-unchanged",
+        "result": "PASS",
+        "detail": {
+          "ok": true,
+          "inside": [],
+          "NOTE": "a KNOWN, measured engine gap (behaviour.ts): __all__ string entries have no occurrence. Recorded as a gap, never as support."
+        }
+      },
+      {
+        "id": "python-repeated-analyses-are-byte-identical",
+        "result": "PASS",
+        "detail": {
+          "runs": 3,
+          "shardBytesEqual": true
+        }
+      },
+      {
+        "id": "python-worker-fetch-to-local-server-csp-blocked",
+        "result": "PASS",
+        "detail": {
+          "probe": "fetch",
+          "outcomeInWorker": "rejected TypeError",
+          "serverHits": 0,
+          "cspSignalCount": 2,
+          "cspSignalChannels": ["log", "audits"],
+          "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+        }
+      },
+      {
+        "id": "python-worker-requests-only-extension-origin-or-the-declared-control",
+        "result": "PASS",
+        "detail": {
+          "undeclared": [],
+          "total": 2,
+          "nonExtensionOrigin": []
+        }
+      },
+      {
+        "id": "python-worker-not-cross-origin-isolated",
+        "result": "PASS",
+        "detail": {
+          "crossOriginIsolated": false
+        }
+      },
+      {
+        "id": "python-no-coop-coep-served-with-extension-documents-or-worker",
+        "result": "PASS",
+        "detail": [
+          {
+            "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/background.js",
+            "coop": null,
+            "coep": null,
+            "corp": null
+          },
+          {
+            "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/offscreen.html",
+            "coop": null,
+            "coep": null,
+            "corp": null
+          },
+          {
+            "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+            "coop": null,
+            "coep": null,
+            "corp": null
+          }
+        ]
+      },
+      {
+        "id": "python-offscreen-document-stays-while-the-lease-is-held",
+        "result": "PASS",
+        "detail": {
+          "contextsAfterEachAnalysis": [1, 1, 1, 1, 1]
+        }
+      },
+      {
+        "id": "python-cancel-job-was-in-flight-in-the-worker",
+        "result": "PASS",
+        "detail": {
+          "reason": "other",
+          "topFrame": {
+            "functionName": "Y.e.onmessage",
+            "url": "",
+            "line": 5
+          }
+        }
+      },
+      {
+        "id": "python-cancel-ack-within-250ms",
+        "result": "PASS",
+        "detail": {
+          "ackVerdict": "WITHIN_BUDGET",
+          "outcome": "acked",
+          "ackMs": 2,
+          "clientMs": 2.099999999976717,
+          "budgetMs": 250
+        }
+      },
+      {
+        "id": "python-cancel-worker-terminated-within-30s",
+        "result": "PASS",
+        "detail": {
+          "terminatedAfterMs": 106,
+          "budgetMs": 30000,
+          "resumedByHarness": false,
+          "pyWorkerTargetsAlive": 0
+        }
+      },
+      {
+        "id": "python-cancel-released-without-the-client-forcing-the-document-down",
+        "result": "PASS",
+        "detail": {
+          "forceReleasedByClient": 0
+        }
+      },
+      {
+        "id": "python-cancel-job-ends-cancelled-and-publishes-no-result",
+        "result": "PASS",
+        "detail": {
+          "jobVerdict": "unavailable/cancelled",
+          "resultMessagesAfterCancel": 0
+        }
+      },
+      {
+        "id": "python-worker-respawns-after-cancel-and-answers-correctly",
+        "result": "PASS",
+        "detail": {
+          "reply": {
+            "status": "complete",
+            "indexed": 3,
+            "skipped": 0,
+            "cached": true
+          },
+          "definitionsOk": true,
+          "workerConstructionsInTotal": 2
+        }
+      },
+      {
+        "id": "python-cancelled-job-published-nothing-to-the-store",
+        "result": "PASS",
+        "detail": {
+          "storeEntriesBeforeCancel": 2,
+          "storeEntriesAfterRespawnAnalysis": 3
+        }
+      },
+      {
+        "id": "python-cancel-while-engine-busy-ack-and-termination",
+        "result": "PASS",
+        "detail": {
+          "NOTE": "no debugger: the worker was shown busy by a CDP evaluate that went unanswered for 60 ms, then the production client cancelled. If the job had already finished, `busyObserved` is false and `outcome` is not-running.",
+          "busyObserved": true,
+          "cancel": {
+            "outcome": "acked",
+            "clientMs": 1.599999999976717,
+            "ackMs": 1.5,
+            "jobVerdict": "unavailable/cancelled",
+            "resultMessagesAfterCancel": 0,
+            "forceReleasedByClient": 0,
+            "tapSinceCancel": [
+              {
+                "dtMs": 1.5,
+                "type": "cancel-ack"
+              }
+            ]
+          },
+          "ackVerdict": "WITHIN_BUDGET",
+          "workerDetachedAfterCancelMs": 534
+        }
+      },
+      {
+        "id": "python-offscreen-document-stays-through-cancels-and-respawn",
+        "result": "PASS",
+        "detail": {
+          "contextCounts": [1, 1, 1, 1, 1]
+        }
+      },
+      {
+        "id": "python-worker-released-when-the-offscreen-document-closes",
+        "result": "PASS",
+        "detail": {
+          "aliveBeforeWait": 0,
+          "aliveAfterWait": 0
+        }
+      }
+    ]
+  },
+  "pythonEvidence": {
+    "schema": 1,
+    "NOTE": "Hosted Linux runner, one Chrome version, one run. Observed behaviour, not a support claim for Python.",
+    "states": {
+      "python-worker-sharedarraybuffer": {
+        "status": "MEASURED",
+        "detail": {
+          "typeofSharedArrayBuffer": "function",
+          "contradictsAdr0010Assumption": true,
+          "engineRanCorrectlyUnderThisState": true
+        }
+      },
+      "python-driver-refuses-sharedarraybuffer-views-in-real-chrome": {
+        "status": "NOT_VERIFIED",
+        "detail": "the refusal is pinned by unit tests only; no SAB-backed view was sent to the real worker in this run"
+      },
+      "python-worker-memory": {
+        "status": "REPORTED",
+        "detail": {
+          "postGcUsedBytes": [22155804, 22470528, 22690528],
+          "totalDeltaBytes": 534724
+        }
+      },
+      "python-cancel-memory-release": {
+        "status": "NOT_VERIFIED",
+        "detail": "only the termination of the worker target is observed; the release of its memory to the OS is not measured"
+      }
+    },
+    "engine": [
+      {
+        "file": "codebaxEngine.js",
+        "exists": true,
+        "sha256": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
+        "bytes": 3278197,
+        "lockSha256": "d5e0bda254e3a530fd2b6f0be40a6e72279bb747d08b1cbc9d3aab880a36c318",
+        "lockBytes": 3278197
+      },
+      {
+        "file": "typeshed-stdlib.js",
+        "exists": true,
+        "sha256": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
+        "bytes": 3016626,
+        "lockSha256": "f69ae770715e5156d943410a01cb50eca1c607456343adfd12c67f03d8e9b0f8",
+        "lockBytes": 3016626
+      }
+    ],
+    "routingFlagInSource": {
+      "file": "apps/extension/src/analyzer/swWiring.ts",
+      "PYTHON_ANALYSIS_ENABLED": "false"
+    },
+    "offscreenHeap": [
+      {
+        "label": "before-first-python-analysis",
+        "JSHeapUsedSize": 53516736,
+        "JSHeapTotalSize": 115847168
+      },
+      {
+        "label": "offscreen-after-analysis-1",
+        "JSHeapUsedSize": 53684984,
+        "JSHeapTotalSize": 115847168
+      },
+      {
+        "label": "offscreen-after-analysis-2",
+        "JSHeapUsedSize": 53822600,
+        "JSHeapTotalSize": 115847168
+      },
+      {
+        "label": "offscreen-after-analysis-3",
+        "JSHeapUsedSize": 53959836,
+        "JSHeapTotalSize": 115847168
+      }
+    ],
+    "analyses": [
+      {
+        "reply": {
+          "status": "complete",
+          "indexed": 3,
+          "skipped": 0,
+          "cached": true
+        },
+        "wallMs": 329,
+        "shardPaths": ["app.py", "pkg/__init__.py", "pkg/core.py"],
+        "absent": ["notes.txt"],
+        "storeEntries": 2,
+        "analyzer": {
+          "id": "pyright-codebax",
+          "version": "1.1.415+d5e0bda254e3"
+        }
+      },
+      {
+        "reply": {
+          "status": "complete",
+          "indexed": 3,
+          "skipped": 0,
+          "cached": true
+        },
+        "wallMs": 128,
+        "shardPaths": ["app.py", "pkg/__init__.py", "pkg/core.py"],
+        "absent": ["notes.txt"],
+        "storeEntries": 2,
+        "analyzer": {
+          "id": "pyright-codebax",
+          "version": "1.1.415+d5e0bda254e3"
+        }
+      },
+      {
+        "reply": {
+          "status": "complete",
+          "indexed": 3,
+          "skipped": 0,
+          "cached": true
+        },
+        "wallMs": 122,
+        "shardPaths": ["app.py", "pkg/__init__.py", "pkg/core.py"],
+        "absent": ["notes.txt"],
+        "storeEntries": 2,
+        "analyzer": {
+          "id": "pyright-codebax",
+          "version": "1.1.415+d5e0bda254e3"
+        }
+      }
+    ],
+    "workerConstruction": {
+      "scriptUrl": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+      "afterEachAnalysis": [1, 1, 1],
+      "targetIds": ["F3E3BC9F9FDC5748D46628A4E81D8C48"],
+      "foreign": []
+    },
+    "engineLoad": {
+      "networkRequestsOnWorker": [
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/codebaxEngine.js",
+          "type": "Other"
+        },
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/typeshed-stdlib.js",
+          "type": "Other"
+        }
+      ],
+      "responses": [
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/codebaxEngine.js",
+          "status": 200,
+          "target": "worker"
+        },
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyright/typeshed-stdlib.js",
+          "status": 200,
+          "target": "worker"
+        }
+      ]
+    },
+    "definitions": [
+      {
+        "ok": true,
+        "from": "app.py:2:16 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "app.py:2:24 helper",
+        "expected": "pkg/core.py:9:4",
+        "actual": "pkg/core.py:9:4"
+      },
+      {
+        "ok": true,
+        "from": "app.py:3:21 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "app.py:3:31 W2",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "app.py:5:4 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "app.py:6:6 run",
+        "expected": "pkg/core.py:5:8",
+        "actual": "pkg/core.py:5:8"
+      },
+      {
+        "ok": true,
+        "from": "app.py:7:4 helper",
+        "expected": "pkg/core.py:9:4",
+        "actual": "pkg/core.py:9:4"
+      },
+      {
+        "ok": true,
+        "from": "app.py:8:4 W2",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "pkg/__init__.py:2:18 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "pkg/__init__.py:2:26 helper",
+        "expected": "pkg/core.py:9:4",
+        "actual": "pkg/core.py:9:4"
+      },
+      {
+        "ok": true,
+        "from": "pkg/core.py:9:16 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      },
+      {
+        "ok": true,
+        "from": "pkg/core.py:10:11 Widget",
+        "expected": "pkg/core.py:1:6",
+        "actual": "pkg/core.py:1:6"
+      }
+    ],
+    "references": {
+      "ok": true,
+      "definition": "pkg/core.py:1:6",
+      "expected": [
+        "app.py:2:16",
+        "app.py:3:21",
+        "app.py:3:31",
+        "app.py:5:4",
+        "app.py:8:4",
+        "pkg/__init__.py:2:18",
+        "pkg/core.py:10:11",
+        "pkg/core.py:9:16"
+      ],
+      "actual": [
+        "app.py:2:16",
+        "app.py:3:21",
+        "app.py:3:31",
+        "app.py:5:4",
+        "app.py:8:4",
+        "pkg/__init__.py:2:18",
+        "pkg/core.py:10:11",
+        "pkg/core.py:9:16"
+      ],
+      "declarationSelf": true
+    },
+    "allStringGap": {
+      "ok": true,
+      "inside": [],
+      "NOTE": "a KNOWN, measured engine gap (behaviour.ts): __all__ string entries have no occurrence. Recorded as a gap, never as support."
+    },
+    "decodedOccurrenceCount": [
+      {
+        "file": "pkg/__init__.py",
+        "occurrences": 4
+      },
+      {
+        "file": "pkg/core.py",
+        "occurrences": 13
+      },
+      {
+        "file": "app.py",
+        "occurrences": 20
+      }
+    ],
+    "workerNegativeControl": {
+      "probe": "fetch",
+      "outcomeInWorker": "rejected TypeError",
+      "serverHits": 0,
+      "cspSignalCount": 2,
+      "cspSignalChannels": ["log", "audits"],
+      "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+    },
+    "workerNetwork": {
+      "total": 2,
+      "nonExtensionOrigin": []
+    },
+    "workerIsolation": {
+      "crossOriginIsolated": false,
+      "sharedArrayBuffer": "function",
+      "location": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+      "servedIsolationHeaders": [
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/background.js",
+          "coop": null,
+          "coep": null,
+          "corp": null
+        },
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/offscreen.html",
+          "coop": null,
+          "coep": null,
+          "corp": null
+        },
+        {
+          "url": "chrome-extension://cgmhmolgbibngemfmdccjkpnbcijegkb/pyWorker.js",
+          "coop": null,
+          "coep": null,
+          "corp": null
+        }
+      ],
+      "NOTE": "MEASURED. ADR-0010 assumed a worker with no SharedArrayBuffer. Observed in this Chrome: crossOriginIsolated is false and the SharedArrayBuffer constructor is still exposed (extension contexts are not gated on cross-origin isolation the way web pages are). The assumption is contradicted as worded; what the product depends on is that no SAB-backed view is ever sent (driver, runner and worker entry refuse non-ArrayBuffer views, pinned by unit tests) and that no isolation headers are added."
+    },
+    "workerHeap": {
+      "NOTE": "REPORT ONLY, no threshold. Hosted Linux, JS heap of the one worker after a forced GC (beforeGc kept). Nothing in the product disposes the previous Program; growth across the sequential analyses of ONE worker is what this shows.",
+      "samples": [
+        {
+          "label": "worker-after-analysis-1",
+          "tMs": 11845,
+          "beforeGc": {
+            "usedSize": 29458172,
+            "totalSize": 39452672
+          },
+          "gc": "collected",
+          "afterGc": {
+            "usedSize": 22155804,
+            "totalSize": 23199744
+          },
+          "performanceMetrics": "unsupported or failed: Performance.getMetrics: 'Performance.getMetrics' wasn't found",
+          "usedBytes": 22155804
+        },
+        {
+          "label": "worker-after-analysis-2",
+          "tMs": 12003,
+          "beforeGc": {
+            "usedSize": 34951744,
+            "totalSize": 52293632
+          },
+          "gc": "collected",
+          "afterGc": {
+            "usedSize": 22470528,
+            "totalSize": 23986176
+          },
+          "performanceMetrics": "unsupported or failed: Performance.getMetrics: 'Performance.getMetrics' wasn't found",
+          "usedBytes": 22470528
+        },
+        {
+          "label": "worker-after-analysis-3",
+          "tMs": 12159,
+          "beforeGc": {
+            "usedSize": 35207472,
+            "totalSize": 52555776
+          },
+          "gc": "collected",
+          "afterGc": {
+            "usedSize": 22690528,
+            "totalSize": 24248320
+          },
+          "performanceMetrics": "unsupported or failed: Performance.getMetrics: 'Performance.getMetrics' wasn't found",
+          "usedBytes": 22690528
+        }
+      ],
+      "growth": {
+        "rows": [
+          {
+            "label": "worker-after-analysis-1",
+            "usedBytes": 22155804,
+            "deltaFromPrevious": null
+          },
+          {
+            "label": "worker-after-analysis-2",
+            "usedBytes": 22470528,
+            "deltaFromPrevious": 314724
+          },
+          {
+            "label": "worker-after-analysis-3",
+            "usedBytes": 22690528,
+            "deltaFromPrevious": 220000
+          }
+        ],
+        "totalDelta": 534724
+      },
+      "respawnedWorker": {
+        "label": "worker-2-after-first-analysis",
+        "tMs": 13767,
+        "beforeGc": {
+          "usedSize": 29847372,
+          "totalSize": 39452672
+        },
+        "gc": "collected",
+        "afterGc": {
+          "usedSize": 22131888,
+          "totalSize": 23461888
+        },
+        "performanceMetrics": "unsupported or failed: Performance.getMetrics: 'Performance.getMetrics' wasn't found",
+        "usedBytes": 22131888
+      }
+    },
+    "cancelPaused": {
+      "NOTE": "the worker was held by the debugger at the first statement of the job's message handler: the job was in flight inside the worker and the engine had not started. This measures cancel + terminate of a job in flight; it does NOT measure terminating a worker that is CPU-busy inside the engine (see cancelBusy).",
+      "pausedObserved": true,
+      "pausedAt": {
+        "sessionId": "19E3BA29AAB0D5A0785AC1830D92EA37",
+        "t": 13194,
+        "reason": "other",
+        "topFrame": {
+          "functionName": "Y.e.onmessage",
+          "url": "",
+          "line": 5
+        }
+      },
+      "cancel": {
+        "outcome": "acked",
+        "clientMs": 2.099999999976717,
+        "ackMs": 2,
+        "jobVerdict": "unavailable/cancelled",
+        "resultMessagesAfterCancel": 0,
+        "forceReleasedByClient": 0,
+        "tapSinceCancel": [
+          {
+            "dtMs": 2,
+            "type": "cancel-ack"
+          }
+        ]
+      },
+      "ackVerdict": "WITHIN_BUDGET",
+      "ackBudgetMs": 250,
+      "workerDetachedAfterCancelMs": 106,
+      "releaseBudgetMs": 30000,
+      "harnessResumedDebuggerBeforeTermination": false,
+      "pyWorkerTargetsAliveAfter": 0
+    },
+    "cancelBusy": {
+      "NOTE": "no debugger: the worker was shown busy by a CDP evaluate that went unanswered for 60 ms, then the production client cancelled. If the job had already finished, `busyObserved` is false and `outcome` is not-running.",
+      "busyObserved": true,
+      "cancel": {
+        "outcome": "acked",
+        "clientMs": 1.599999999976717,
+        "ackMs": 1.5,
+        "jobVerdict": "unavailable/cancelled",
+        "resultMessagesAfterCancel": 0,
+        "forceReleasedByClient": 0,
+        "tapSinceCancel": [
+          {
+            "dtMs": 1.5,
+            "type": "cancel-ack"
+          }
+        ]
+      },
+      "ackVerdict": "WITHIN_BUDGET",
+      "workerDetachedAfterCancelMs": 534
+    },
+    "contextsAfterEachStep": [1, 1, 1, 1, 1],
+    "constructionsTotal": {
+      "count": 2,
+      "targetIds": ["F3E3BC9F9FDC5748D46628A4E81D8C48", "B3DA2237BF72DE299820DFF82475C7D9"]
+    }
+  },
+  "buildLogLines": [
+    "py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)",
+    "py flag: routing ON"
+  ]
+}

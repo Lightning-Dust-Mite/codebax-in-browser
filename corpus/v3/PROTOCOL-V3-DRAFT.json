@@ -1498,7 +1498,8 @@
   "validation": {
     "bootstrap": {
       "all_cells_full_rule": true,
-      "estimated_cpu_hours": 100,
+      "estimate_source": "PILOT measurement: about 8 s per six-test replicate, 2.7 s per V2 replicate; supersedes the earlier 100",
+      "estimated_cpu_hours": 150,
       "grouped_bootstrap": "cluster types, random.binomialvariate; equivalence tested",
       "numpy": "not chosen; owner request if the pure-Python budget is too large",
       "resamples_frozen": 4000,
@@ -1509,10 +1510,50 @@
       "C2": "add structural repository term from {0.002, 0.005, 0.01}; recompute S",
       "C3": "S := S x simulated realised deff / planned deff, round up to 250, capped at S_max = 2 x planned S",
       "C4": "if type-I inflation or miscoverage concentrates at low effective n, enforce an effective-n floor = smallest n_eff at which every V1/V2 criterion holds (simulation only)",
-      "C5": "terminal CLAIM_RESTRICTED: if power fails at rho_repo > 0 because n_eff <= R/rho_repo (R=20, rho_repo 0.05 -> 400 < 477) or S_max is reached, Gate B PASS is claimed only for rho_repo <= the largest tested value that met the criterion; no scaling past S_max, no top-up after freeze"
+      "C5": "terminal CLAIM_RESTRICTED: if power fails at rho_repo > 0 because n_eff <= R/rho_repo (R=20, rho_repo 0.05 -> 400 < 477) or S_max is reached, Gate B PASS is claimed only for rho_repo <= the largest tested value that met the criterion; no scaling past S_max, no top-up after freeze; also covers a pure power shortfall at S_max in a rho_repo = 0 cell: POWER_SHORTFALL_AT_SMAX, validity not reopened, no automatic freeze, founder decision (O-G), nothing relaxed"
     },
     "criteria_fixed_before_running": true,
     "criteria_formula": "per cell exact one-sided binomial test of H0 rate <= nominal at level 0.01 / number_of_cells; fail iff rejected",
+    "critical_values": {
+      "V1": {
+        "cells": 16,
+        "critical": 134,
+        "critical_rate": 0.067,
+        "fail_probability_at_true_fwer": {
+          "0.055": 0.012290893308154693,
+          "0.065": 0.37098434373612454,
+          "0.07": 0.7126418780901947
+        },
+        "level_per_cell": 0.000625,
+        "nominal_fwer": 0.05,
+        "replications": 2000
+      },
+      "V2": {
+        "by_alpha": {
+          "alpha_0.00833333": {
+            "alpha": 0.008333333333333333,
+            "critical": 116,
+            "replications": 10000
+          },
+          "alpha_0.025": {
+            "alpha": 0.025,
+            "critical": 136,
+            "replications": 4000
+          },
+          "alpha_0.05": {
+            "alpha": 0.05,
+            "critical": 249,
+            "replications": 4000
+          }
+        },
+        "cells": 24,
+        "level_per_cell": 0.0004166666666666667
+      },
+      "combined_false_fail_bound_V1_plus_V2": 0.02,
+      "convention": "a cell FAILS iff its count REACHES (>=) the critical value",
+      "generator": "tools/scorer/power_analysis.py validation_critical_values",
+      "level_per_check": 0.01
+    },
     "grid": {
       "V1": {
         "R": 2000,
@@ -1541,6 +1582,8 @@
       "V8",
       "V9"
     ],
-    "implementation": "separate follow-up PR"
+    "implementation": "CIB-58 follow-up: tools/scorer/sim_population.py, sim_validate.py, sim_run.py, corpus_v3_draw.py, corpus_weighted.py; run plan docs/engineering/GATE-B-V3-SIMULATION-RUN-PLAN.md; full V1-V3 runs NOT_RUN",
+    "multiplicity": "V1 level 0.01 and V2 level 0.01 combine to at most 0.02 (union bound); V1 marginal counts of true-null tests are diagnostics (each marginal count <= the cell's FWER count) and add no false-fail probability",
+    "v1_boundary_test_k1": "TypeScript:definition_precision at target; other four assessable tests at the design alternative (1/3 of the permitted error rate)"
   }
 }
