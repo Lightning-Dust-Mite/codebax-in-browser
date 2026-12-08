@@ -41,6 +41,8 @@ BLIND = {
     "corpus_v2_freeze2",
     "corpus_v2_continuation",
     "corpus_v2_feasibility",
+    "corpus_v3_draw",
+    "corpus_weighted",
 }
 # Modules allowed to touch the network or run tools, with the reason. They select and fetch repositories; they never see
 # labels, candidates or analyzer output.
