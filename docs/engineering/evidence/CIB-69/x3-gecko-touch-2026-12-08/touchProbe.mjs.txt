@@ -112,7 +112,7 @@ async function startApiServer(apiLog) {
 async function runMode(mode) {
   const rec = { mode, prefs: MODE_PREFS[mode], label: "DESKTOP_EMULATION", checks: [], observations: {}, requests: [], notes: [] };
   results.modes[mode] = rec;
-  // status: PASS (the expectation held), FAIL (the capability is absent / the expectation did not hold), NOT_RUN, NOT_VERIFIED.
+  // status: PASS (the stated expectation held; for the C6c-*-no-definition checks the expectation is "the existing code gives no Go to Definition from touch", so PASS there CONFIRMS THE GAP), FAIL (the expectation did not hold), NOT_RUN, NOT_VERIFIED.
   const check = (id, status, detail) => {
     rec.checks.push({ id, status, detail });
     console.log(`[${mode}] ${status} ${id} ${JSON.stringify(detail).slice(0, 260)}`);

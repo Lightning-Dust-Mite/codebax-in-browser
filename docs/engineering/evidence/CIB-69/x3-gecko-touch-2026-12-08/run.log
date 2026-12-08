@@ -23,7 +23,7 @@ admission: ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=10% load/core=0.5
 admission: ADMIT heavy | pressure=1 swapIO=0.4MiB/s compressor=10% load/core=0.6
 [B] session {"browserName":"firefox","browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","geckodriverVersion":"0.37.1","headless":true,"pid":80333} {"geckodriver":53286,"webSocket":53289,"remoteDebuggerAddress":null}
 [B] addon installed codebax-in-browser@codebax.invalid
-[B] PASS env-reported {"anyCoarse":true,"coarse":true,"fine":false,"hoverNone":true,"innerHeight":815,"innerWidth":500,"maxTouchPoints":5,"ontouchstart":false,"platform":"MacIntel","touchEvent":"function","ua":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 
+[B] PASS env-reported {"anyCoarse":true,"coarse":true,"fine":false,"hoverNone":true,"innerHeight":815,"innerWidth":500,"maxTouchPoints":5,"ontouchstart":false,"platform":"MacIntel","touchEvent":"function","ua":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101
 [B] PASS control-coarse-pointer-as-configured {"wantCoarse":true,"coarse":true,"hoverNone":true,"maxTouchPoints":5,"ontouchstart":false}
 [B] PASS control-fixture-textarea-overlays-token {"top":"read-only-cursor-text-area"}
 [B] PASS control-bidi-saw-fixture-page-request {"n":2}

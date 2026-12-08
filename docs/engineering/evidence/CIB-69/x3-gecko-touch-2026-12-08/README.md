@@ -22,7 +22,7 @@ touch feature was implemented or changed.
 ## Reading the result vocabulary
 
 `PASS` = the stated expectation held. `FAIL` = it did not hold. In `results.json`, the checks named `C6c-*-no-definition` / `*-is-not-Go-to-Definition` are
-written as "the existing code gives no Go to Definition from touch"; their PASS therefore **confirms the gap** (capability absent). A harness
+written as "the existing code gives no Go to Definition from touch"; their logged PASS therefore **confirms the gap** (capability absent). This document labels such a cell `GAP_CONFIRMED (log PASS)`, never FAIL. A harness
 or input-path limit is `NOT_VERIFIED`, never FAIL. `NOT_RUN` = not attempted and why.
 
 ## Results (n = 1 per mode, emulation)
@@ -37,10 +37,10 @@ or input-path limit is `NOT_VERIFIED`, never FAIL. `NOT_RUN` = not attempted and
 | touch tap fires trusted `pointerover` with `pointerType: "touch"` | PASS | PASS | full sequence `pointerover, pointerdown, touchstart, pointerup, touchend, mousedown, mouseup, click`; the `click` has `pointerType: "touch"` and `metaKey` false |
 | no `preventDefault` on a touch tap | PASS | PASS | none of the 8 events prevented |
 | C6a touch tap is intent (toggle mounts after the first tap) | NOT_RUN | PASS | A: the toggle is not offered on a fine pointer, so intent has no observable effect. B: toggle mounted OFF after a touch tap. The toggle mount is the only observable of the chunk loading on the touch `pointerover` |
-| C6c T2: plain touch tap (Navigate OFF) reaches Go to Definition | **FAIL (absent)**: no surface | **FAIL (absent)**: no surface | the expectation of the existing source, confirmed |
+| C6c T2: plain touch tap (Navigate OFF) reaches Go to Definition | **GAP_CONFIRMED** (log PASS): no surface | **GAP_CONFIRMED** (log PASS): no surface | the expectation of the existing source, confirmed |
 | C6b toggle ON by a touch tap | NOT_RUN | PASS | `aria-pressed="true"`; toggle 79.3 x 48 px at (444, 695), inside the 500 x 815 visual viewport |
 | C6b Navigate ON + touch tap reaches Find Usages | NOT_RUN | PASS | "Code indexing" view; same surface as the Alt-click control |
-| C6c T3: Navigate ON + touch tap reaches Go to Definition | NOT_RUN | **FAIL (absent)**: it opens usages, not a definition notice | the Navigate tap calls only `openUsagesAt` (matrix C6c, SRC) |
+| C6c T3: Navigate ON + touch tap reaches Go to Definition | NOT_RUN | **GAP_CONFIRMED** (log PASS): it opens usages, not a definition notice | the Navigate tap calls only `openUsagesAt` (matrix C6c, SRC) |
 | C6c T4: Meta held through a keyboard source + touch tap | NOT_VERIFIED | NOT_VERIFIED | the modifier did **not** reach the touch-derived events (`metaKey` false on every touch event and on the `click`), although the same input path delivered it for the mouse control. The input path cannot produce a modified touch tap, so the question is unanswered. Irrelevant on a phone (no Meta key) |
 | T5 a 60 px drag opens no surface | PASS | PASS | control |
 | C6e long-press | NOT_RUN | NOT_RUN | not producible faithfully with WebDriver synthesised touch |
@@ -60,3 +60,5 @@ ADMIT was required before every launch (the harness refuses to start otherwise).
 
 Not claimed: any device, Firefox for Android, a real touchscreen, multi-touch, long-press, a viewport of phone size, repeated trials, github.com itself (a fixture), a
 real indexed repository (the snapshot is "not indexed", so only the "which surface opens" question is answered, never a definition result).
+
+Note: one trailing space at the end of the mode-B `env-reported` line of `run.log` was stripped (with the other trailing whitespace) so `git diff --check` passes; no other change was made to `run.log`.
