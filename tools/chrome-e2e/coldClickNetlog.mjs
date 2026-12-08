@@ -11,6 +11,7 @@ const headerLines = (params) => (Array.isArray(params?.headers) ? params.headers
 export function apiRequestsFromNetlog(log) {
   const names = new Map(Object.entries(log?.constants?.logEventTypes ?? {}).map(([k, v]) => [v, k]));
   const bySource = new Map();
+  const offset = Number(log?.constants?.timeTickOffset ?? 0);
   for (const e of log?.events ?? []) {
     const name = names.get(e.type);
     const id = e.source?.id;
@@ -24,6 +25,7 @@ export function apiRequestsFromNetlog(log) {
         ifNoneMatch: false,
         status: null,
         timeMs: Number(e.time),
+        epochMs: Number(e.time) + offset,
       };
       bySource.set(id, r);
       continue;
@@ -54,5 +56,22 @@ export function summariseRequests(reqs) {
       ifNoneMatch: r.ifNoneMatch,
       status: r.status,
     })),
+  };
+}
+
+/** Requests that went on the network inside `[fromMs, toMs]` (epoch ms): the calls one measured lookup spent, by endpoint kind. */
+export function networkCallsIn(reqs, fromMs, toMs) {
+  const kind = (u) => {
+    if (/git\/matching-refs\/heads\//.test(u)) return "heads";
+    if (/git\/matching-refs\/tags\//.test(u)) return "tags";
+    if (/git\/commits\//.test(u)) return "commit";
+    return /^repos\/[^/]+\/[^/]+$/.test(u) ? "repo-id" : "other";
+  };
+  const inside = reqs.filter((r) => r.epochMs >= fromMs && r.epochMs <= toMs);
+  const net = inside.filter((r) => r.sentOnNetwork && !r.url.includes("/_private/"));
+  return {
+    network: net.length,
+    kinds: net.map((r) => kind(r.url.slice(API.length))),
+    cacheServed: inside.filter((r) => !r.sentOnNetwork).length,
   };
 }
