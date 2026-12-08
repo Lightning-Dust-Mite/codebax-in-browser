@@ -100,6 +100,21 @@ class ClopperPearson(unittest.TestCase):
                     decided.add(ref >= target)
         self.assertEqual(decided, {True, False})  # the grid straddles both targets
 
+    def test_non_integer_counts_behave_as_the_reference_and_never_reach_the_caches(self) -> None:
+        def outcome(f: Any, *args: Any) -> object:
+            try:
+                return f(*args).hex()
+            except TypeError as exc:
+                return type(exc)
+
+        sf.clear_caches()
+        for args in ((5.0, 9, 0.3), (5, 9.0, 0.3), (True, 4, 0.3)):
+            self.assertEqual(outcome(cs.binom_cdf, *args), outcome(sf.binom_cdf, *args), args)
+        for args in ((40.0, 50, 0.05), (40, 50.0, 0.05), (True, 3, 0.05)):
+            self.assertEqual(outcome(cs.cp_lower, *args), outcome(sf.cp_lower, *args), args)
+        self.assertEqual(sf._log_binom_coefficients.cache_info().currsize, 0)
+        self.assertEqual(sf._cp_lower_bisection.cache_info().currsize, 0)
+
     def test_validation_errors_are_the_frozen_ones(self) -> None:
         for args in ((5, 0, 0.05), (-1, 5, 0.05), (6, 5, 0.05), (3, 5, 0.0), (3, 5, 0.5)):
             with self.assertRaises(ValueError):
