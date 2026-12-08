@@ -1,0 +1,9 @@
+built manifest CSP: "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+manifest lint: built manifest content_security_policy is not exactly {"extension_pages":"default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"}
+manifest lint: build file background.js is not covered by any bundle lint and is not declared (scripts, html, svg, wasm, json)
+manifest lint: notices: THIRD-PARTY-NOTICES.txt is missing from the build output
+built gate: manifest_version must be 3
+built gate: permissions must be exactly ["offscreen"], got ["offscreen","https://codeload.github.com/*"]
+built gate: host_permissions must be exactly ["https://codeload.github.com/*"], got undefined
+built gate: content_security_policy must be exactly {"extension_pages":"default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"}, got "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+built gate: web_accessible_resources entry must be an object (ADR-0009)

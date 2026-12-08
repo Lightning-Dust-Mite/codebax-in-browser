@@ -1,0 +1,196 @@
+{
+  "label": "DESKTOP_REAL",
+  "checks": {
+    "e_chromeSendMessagePromise": {
+      "retType": "object",
+      "isPromise": true,
+      "thenable": true,
+      "reply": {
+        "bootId": "3sd09bni",
+        "bootAt": 1796701752014,
+        "loads": 1
+      }
+    },
+    "e_chromeSendMessageCallbackForm": {
+      "callbackReply": {
+        "bootId": "3sd09bni",
+        "bootAt": 1796701752014,
+        "loads": 1
+      }
+    },
+    "e_browserSendMessage": {
+      "isPromise": true,
+      "reply": {
+        "bootId": "3sd09bni",
+        "bootAt": 1796701752014,
+        "loads": 1
+      }
+    },
+    "f_sender": {
+      "bootId": "3sd09bni",
+      "bootAt": 1796701752014,
+      "loads": 1,
+      "runtimeId": "e1-spike@codebax.invalid",
+      "sender": {
+        "id": "e1-spike@codebax.invalid",
+        "frameId": 0,
+        "hasTab": true,
+        "tabId": 1,
+        "url": "http://127.0.0.1:18541/",
+        "origin": "http://127.0.0.1:18541",
+        "documentId": "07138d6e-c686-1a10-3ad4-37ecee8db651",
+        "keys": [
+          "contextId",
+          "documentId",
+          "envType",
+          "frameId",
+          "id",
+          "origin",
+          "tab",
+          "url",
+          "windowId"
+        ]
+      }
+    },
+    "g_dynamicImportWar": {
+      "url": "moz-extension://53a41736-a815-4088-b462-44b5343be9a6/lazy.js",
+      "lazyLoaded": true,
+      "bareIsPromise": true,
+      "reply": {
+        "bootId": "3sd09bni",
+        "bootAt": 1796701752014,
+        "loads": 1
+      }
+    },
+    "abcd_worker": {
+      "bootId": "3sd09bni",
+      "bootAt": 1796701752014,
+      "loads": 1,
+      "info": {
+        "constructed": true
+      },
+      "init": {
+        "id": "ro0e5f20d7",
+        "workerStarted": true,
+        "idb": {
+          "ok": true
+        },
+        "nested": {
+          "nested": true,
+          "idb": true
+        }
+      },
+      "bgIdbLoads": 1,
+      "violations": []
+    },
+    "b_keepAliveFollowUp": {
+      "jobMs": 65000,
+      "scenarios": {
+        "ka_none": {
+          "jobMs": 65000,
+          "startedBoot": "3sd09bni",
+          "status": {
+            "startedBoot": "3sd09bni",
+            "state": "running"
+          },
+          "bootAfter": "88jpaeiz",
+          "survived": false
+        },
+        "ka_api_timer": {
+          "jobMs": 65000,
+          "startedBoot": "88jpaeiz",
+          "status": {
+            "startedBoot": "88jpaeiz",
+            "state": "done",
+            "result": {
+              "id": "gptsdn1hcvd",
+              "done": true,
+              "elapsedMs": 65002
+            },
+            "doneBoot": "88jpaeiz",
+            "doneAt": 1796701893053,
+            "beats": 0
+          },
+          "bootAfter": "88jpaeiz",
+          "survived": true
+        },
+        "ka_worker_heartbeat_only": {
+          "jobMs": 65000,
+          "startedBoot": "88jpaeiz",
+          "status": {
+            "startedBoot": "88jpaeiz",
+            "state": "running"
+          },
+          "bootAfter": "yrnnykuf",
+          "survived": false
+        },
+        "ka_worker_heartbeat_plus_api": {
+          "jobMs": 65000,
+          "startedBoot": "yrnnykuf",
+          "status": {
+            "startedBoot": "yrnnykuf",
+            "state": "done",
+            "result": {
+              "id": "hmt6dq3feqd",
+              "done": true,
+              "elapsedMs": 65002
+            },
+            "doneBoot": "yrnnykuf",
+            "doneAt": 1796702044137,
+            "beats": 6
+          },
+          "bootAfter": "yrnnykuf",
+          "survived": true
+        },
+        "ka_content_sendmessage_ping": {
+          "jobMs": 65000,
+          "startedBoot": "yrnnykuf",
+          "status": {
+            "startedBoot": "yrnnykuf",
+            "state": "done",
+            "result": {
+              "id": "nikgni2cfd",
+              "done": true,
+              "elapsedMs": 65002
+            },
+            "doneBoot": "yrnnykuf",
+            "doneAt": 1796702119678,
+            "beats": 6
+          },
+          "bootAfter": "yrnnykuf",
+          "survived": true
+        },
+        "ka_content_port_ping": {
+          "jobMs": 65000,
+          "startedBoot": "yrnnykuf",
+          "status": {
+            "startedBoot": "yrnnykuf",
+            "state": "done",
+            "result": {
+              "id": "ljphhgogh1f",
+              "done": true,
+              "elapsedMs": 65002
+            },
+            "doneBoot": "yrnnykuf",
+            "doneAt": 1796702195258,
+            "beats": 6
+          },
+          "bootAfter": "yrnnykuf",
+          "survived": true
+        }
+      }
+    }
+  },
+  "notRun": [],
+  "browser": {
+    "browserName": "firefox",
+    "browserVersion": "161.0.1",
+    "platformName": "mac",
+    "buildID": "20261130185826",
+    "geckodriverVersion": "0.37.1",
+    "headless": true,
+    "processID": 85863
+  },
+  "addonId": "e1-spike@codebax.invalid",
+  "contentScriptInjected": true
+}

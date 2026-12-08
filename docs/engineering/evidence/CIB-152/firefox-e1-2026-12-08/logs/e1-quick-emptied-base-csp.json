@@ -1,0 +1,100 @@
+{
+  "label": "DESKTOP_REAL",
+  "checks": {
+    "e_chromeSendMessagePromise": {
+      "retType": "object",
+      "isPromise": true,
+      "thenable": true,
+      "reply": {
+        "bootId": "kna319ze",
+        "bootAt": 1796702851325,
+        "loads": 1
+      }
+    },
+    "e_chromeSendMessageCallbackForm": {
+      "callbackReply": {
+        "bootId": "kna319ze",
+        "bootAt": 1796702851325,
+        "loads": 1
+      }
+    },
+    "e_browserSendMessage": {
+      "isPromise": true,
+      "reply": {
+        "bootId": "kna319ze",
+        "bootAt": 1796702851325,
+        "loads": 1
+      }
+    },
+    "f_sender": {
+      "bootId": "kna319ze",
+      "bootAt": 1796702851325,
+      "loads": 1,
+      "runtimeId": "e1-spike@codebax.invalid",
+      "sender": {
+        "id": "e1-spike@codebax.invalid",
+        "frameId": 0,
+        "hasTab": true,
+        "tabId": 1,
+        "url": "http://127.0.0.1:18541/",
+        "origin": "http://127.0.0.1:18541",
+        "documentId": "ac6555cb-7f87-4f8b-3916-afc15fea9418",
+        "keys": [
+          "contextId",
+          "documentId",
+          "envType",
+          "frameId",
+          "id",
+          "origin",
+          "tab",
+          "url",
+          "windowId"
+        ]
+      }
+    },
+    "g_dynamicImportWar": {
+      "url": "moz-extension://729f38ec-4ec9-427f-84f6-ca8c7e1d06de/lazy.js",
+      "lazyLoaded": true,
+      "bareIsPromise": true,
+      "reply": {
+        "bootId": "kna319ze",
+        "bootAt": 1796702851325,
+        "loads": 1
+      }
+    },
+    "abcd_worker": {
+      "bootId": "kna319ze",
+      "bootAt": 1796702851325,
+      "loads": 1,
+      "info": {
+        "constructed": true
+      },
+      "init": {
+        "id": "91yfe162xkp",
+        "workerStarted": true,
+        "idb": {
+          "ok": true
+        },
+        "nested": {
+          "nested": true,
+          "idb": true
+        }
+      },
+      "bgIdbLoads": 1,
+      "violations": []
+    }
+  },
+  "notRun": [],
+  "baseCspEmptied": true,
+  "browser": {
+    "browserName": "firefox",
+    "browserVersion": "161.0.1",
+    "platformName": "mac",
+    "buildID": "20261130185826",
+    "geckodriverVersion": "0.37.1",
+    "headless": true,
+    "processID": 8829
+  },
+  "addonId": "e1-spike@codebax.invalid",
+  "contentScriptInjected": true
+}
