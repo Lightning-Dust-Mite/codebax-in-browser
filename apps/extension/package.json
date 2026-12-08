@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "wxt build && node scripts/copyPyEngine.ts && node scripts/thirdPartyNotices.ts && node scripts/check-built.ts",
+    "build:firefox": "wxt build -b firefox --mv3 && node scripts/copyPyEngine.ts --browser firefox && node scripts/thirdPartyNotices.ts --browser firefox && node scripts/check-built.ts --browser firefox",
     "dev": "wxt"
   },
   "devDependencies": {
