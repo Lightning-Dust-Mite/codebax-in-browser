@@ -40,6 +40,7 @@ BLIND = {
     "corpus_v2_build",
     "corpus_v2_freeze2",
     "corpus_v2_continuation",
+    "corpus_v2_feasibility",
 }
 # Modules allowed to touch the network or run tools, with the reason. They select and fetch repositories; they never see
 # labels, candidates or analyzer output.
@@ -51,6 +52,7 @@ EXEMPT = {
     "corpus_v2_collect": "token-less curl download of pinned codeload tarballs (subprocess); extracts data files only",
     "corpus_v2_freeze2_run": "driver: collection plus the planProjects harness (subprocess); reads no label or score",
     "corpus_v2_continuation_run": "driver: collection plus the planProjects harness (subprocess); reads no label or score",
+    "corpus_v2_feasibility_run": "driver: ts_facts site frames plus served-flag harness (subprocess); counts only",
 }
 # A blind module may use these names of an exempt module and nothing else of it (the exempt module reaches `subprocess` itself:
 # `corpus_fetch` imports the downloader of `corpus_eligibility_run`), so the check is by imported NAME, not by module.
