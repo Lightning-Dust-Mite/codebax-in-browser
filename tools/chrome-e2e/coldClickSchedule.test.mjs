@@ -113,9 +113,11 @@ test("negative control: a warm worker, a wrong throttle or a fixture substitutio
   s = appendRun(s, good(50, 0, 4, { workerStoppedBefore: false }), T0);
   s = appendRun(s, good(50, 0, 4, { cpuThrottle: 1 }), T0);
   s = appendRun(s, good(50, 0, 4, { fixtureSubstitution: true }), T0);
+  s = appendRun(s, good(50, 0, 4, { prePrimed: true }), T0);
+  s = appendRun(s, good(50, 0, 4, { visibility: "hidden" }), T0);
   assert.deepEqual(
     s.runs.map((r) => r.invalidReason),
-    ["worker-not-cold", "cpu-throttle-1", "fixture-substitution"],
+    ["worker-not-cold", "cpu-throttle-1", "fixture-substitution", "pre-primed", "page-hidden"],
   );
 });
 
