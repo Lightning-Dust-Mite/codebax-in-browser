@@ -40,8 +40,9 @@ from test_lane import FakeClock, FakeLauncher, FakeProcs
 
 NOW = 1_000_000.0
 SEED = dispatch.DEFAULT_REGISTRY
-LDM = "/srv/lightning-dust-mite"
-# The lane registration of the in-flight Gate B job as read from ~/.cache/codebax-lane/jobs.json on 2026-12-09 (definition fields only).
+LDM = "/srv/ldm"
+# The lane registration of the in-flight Gate B job as read from the lane's jobs.json on 2026-12-09 (definition fields only; the host
+# path prefix is replaced by the injected {LDM}).
 LIVE_GATEB = {
     "argv": [
         "env",
@@ -687,6 +688,21 @@ class CampaignResumeHandsOverThePlan(Base):
         self.assertIn("empty PR queue", text)
         self.assertTrue(text.startswith(resume_prompt(["m1"], self.camp).rstrip(".")[:200]))
         self.assertEqual(resume_prompt(["m1"], self.camp), resume_prompt(["m1"], self.camp, None))
+
+    def test_the_launch_time_plan_already_counts_the_marker_that_triggered_it(self) -> None:
+        reg = self.paths(registry_of(workload("first", on_done=["second"]), workload("second")))
+        write_marker(self.camp, "first", 0, now=NOW)
+        sync(load_registry(reg.registry), self.ctx(), self.store, apply=True)  # `first` is in the lane, `second` is a gated successor
+        hook = lambda camp, now: dispatch.write_plan(camp, now, paths=reg, env=self.env)  # noqa: E731 - the real hook, pointed at tmp paths
+        self.assertEqual(run(self.camp, now=NOW, command=["true"], lsof=self.lsof, plan_hook=hook).action, "run")
+        plan = json.loads((self.camp / ".claude" / "dispatch" / "plan.json").read_text())
+        self.assertEqual(plan["register_into_lane"], ["second"])
+        self.assertEqual(dispatch.read_state(dispatch.state_path(self.camp)).done, ["first"])
+
+    def test_the_prompt_names_the_commands_that_close_the_loop(self) -> None:
+        text = resume_prompt(["m1"], self.camp, self.camp / ".claude" / "dispatch" / "plan.json")
+        for needle in ("dispatch.py", "consume", "next-tasks --slots <N> --claim", "sync --apply", "sync` (a dry run)"):
+            self.assertIn(needle, text)
 
     def test_a_failing_planner_never_blocks_the_launch(self) -> None:
         def boom(camp: Path, now: float) -> Path:
