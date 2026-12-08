@@ -1,0 +1,573 @@
+{
+  "label": "DESKTOP_THROTTLED (emulation, not a device)",
+  "checks": [
+    {
+      "id": "content-script-ran",
+      "status": "PASS",
+      "detail": {
+        "scripts": [
+          "chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/content-scripts/content.js"
+        ]
+      }
+    },
+    {
+      "id": "emulated-coarse-pointer",
+      "status": "PASS",
+      "detail": {
+        "coarse": true,
+        "hoverNone": true,
+        "maxTouchPoints": 5,
+        "innerWidth": 498,
+        "innerHeight": 1078,
+        "scrollWidth": 498,
+        "vvWidth": 390,
+        "vvHeight": 844,
+        "vvScale": 1,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "id": "H1-dormant-before-touch",
+      "status": "PASS",
+      "detail": {
+        "lazyLoaded": false
+      }
+    },
+    {
+      "id": "fixture-textarea-overlays-token",
+      "status": "PASS",
+      "detail": {
+        "topAt": "read-only-cursor-text-area"
+      }
+    },
+    {
+      "id": "positive-control-pointerover-from-touch",
+      "status": "PASS",
+      "detail": [
+        {
+          "k": "pointerover",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        }
+      ]
+    },
+    {
+      "id": "H2-touch-tap-is-intent-lazy-loads-once",
+      "status": "PASS",
+      "detail": {
+        "lazy": [
+          {
+            "t": 3297,
+            "url": "chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/lazy.js",
+            "ctx": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "H3-navigate-toggle-mounted-off",
+      "status": "PASS",
+      "detail": {
+        "toggle": {
+          "pressed": "false"
+        },
+        "hosts": 1
+      }
+    },
+    {
+      "id": "H4-toggle-off-tap-opens-nothing",
+      "status": "PASS",
+      "detail": {
+        "labels": [],
+        "apiFromChunkBoot": [
+          "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678"
+        ]
+      }
+    },
+    {
+      "id": "H4b-no-preventDefault-on-tap",
+      "status": "PASS",
+      "detail": [
+        {
+          "k": "pointerover",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerdown",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchstart",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerup",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchend",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "click",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        }
+      ]
+    },
+    {
+      "id": "toggle-target-at-least-48px",
+      "status": "PASS",
+      "detail": {
+        "x": 442,
+        "y": 958,
+        "w": 79.375,
+        "h": 48
+      }
+    },
+    {
+      "id": "toggle-on-after-trusted-tap",
+      "status": "PASS",
+      "detail": {
+        "toggle": {
+          "pressed": "true"
+        },
+        "hosts": 1
+      }
+    },
+    {
+      "id": "H6-drag-is-not-a-tap",
+      "status": "PASS",
+      "detail": {
+        "before": [],
+        "after": []
+      }
+    },
+    {
+      "id": "token-point-still-on-code-after-drag",
+      "status": "PASS",
+      "detail": {
+        "pt2": {
+          "x": 224,
+          "y": 170
+        },
+        "top2": "read-only-cursor-text-area",
+        "scroll": {
+          "x": 0,
+          "y": 0,
+          "vv": {
+            "x": 0,
+            "y": 76,
+            "s": 1
+          }
+        },
+        "tapAt": {
+          "x": 224,
+          "y": 94
+        }
+      }
+    },
+    {
+      "id": "H5-navigate-tap-reaches-find-usages",
+      "status": "PASS",
+      "detail": {
+        "pierced": {
+          "labels": [
+            "Code indexing"
+          ],
+          "extensionTexts": [
+            "This version is not indexed yet.",
+            "This version is not indexed yet.",
+            "Start indexing"
+          ]
+        },
+        "api": []
+      }
+    },
+    {
+      "id": "H5b-no-preventDefault-on-navigate-tap",
+      "status": "PASS",
+      "detail": [
+        {
+          "k": "pointerover",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerdown",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchstart",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerup",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchend",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "click",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        }
+      ]
+    }
+  ],
+  "observations": {
+    "env": {
+      "coarse": true,
+      "hoverNone": true,
+      "maxTouchPoints": 5,
+      "innerWidth": 498,
+      "innerHeight": 1078,
+      "scrollWidth": 498,
+      "vvWidth": 390,
+      "vvHeight": 844,
+      "vvScale": 1,
+      "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36"
+    },
+    "tokenPoint": {
+      "line": 7,
+      "col": 17,
+      "pt": {
+        "x": 224,
+        "y": 170
+      },
+      "topElementId": "read-only-cursor-text-area"
+    },
+    "tap1Events": [
+      {
+        "k": "pointerover",
+        "pt": "touch",
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      },
+      {
+        "k": "pointerdown",
+        "pt": "touch",
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      },
+      {
+        "k": "touchstart",
+        "pt": null,
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      },
+      {
+        "k": "pointerup",
+        "pt": "touch",
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      },
+      {
+        "k": "touchend",
+        "pt": null,
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      },
+      {
+        "k": "click",
+        "pt": "touch",
+        "trusted": true,
+        "prevented": false,
+        "target": "read-only-cursor-text-area"
+      }
+    ],
+    "afterTap1": {
+      "ui": {
+        "toggle": {
+          "pressed": "false"
+        },
+        "hosts": 1
+      },
+      "pierced": {
+        "labels": [],
+        "extensionTexts": []
+      },
+      "api": 4
+    },
+    "toggleRect": {
+      "x": 442,
+      "y": 958,
+      "w": 79.375,
+      "h": 48
+    },
+    "toggleVisibility": {
+      "toggle": {
+        "x": 442,
+        "y": 958,
+        "w": 79.375,
+        "h": 48
+      },
+      "visualViewport": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "s": 1
+      },
+      "insideVisualViewport": false
+    },
+    "afterReToggle": {
+      "labels": [],
+      "extensionTexts": []
+    },
+    "afterDrag": {
+      "pierced": {
+        "labels": [],
+        "extensionTexts": []
+      },
+      "events": [
+        {
+          "k": "pointerover",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerdown",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchstart",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointercancel",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchend",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        }
+      ]
+    },
+    "tokenPointAfterDrag": {
+      "pt2": {
+        "x": 224,
+        "y": 170
+      },
+      "top2": "read-only-cursor-text-area",
+      "scroll": {
+        "x": 0,
+        "y": 0,
+        "vv": {
+          "x": 0,
+          "y": 76,
+          "s": 1
+        }
+      },
+      "tapAt": {
+        "x": 224,
+        "y": 94
+      }
+    },
+    "afterTap2": {
+      "pierced": {
+        "labels": [
+          "Code indexing"
+        ],
+        "extensionTexts": [
+          "This version is not indexed yet.",
+          "This version is not indexed yet.",
+          "Start indexing"
+        ]
+      },
+      "apiRequests": [],
+      "events": [
+        {
+          "k": "pointerover",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerdown",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchstart",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "pointerup",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "touchend",
+          "pt": null,
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        },
+        {
+          "k": "click",
+          "pt": "touch",
+          "trusted": true,
+          "prevented": false,
+          "target": "read-only-cursor-text-area"
+        }
+      ]
+    },
+    "selectionTap": {
+      "selectionCollapsedBefore": false,
+      "selectionCollapsedAfterTap": true,
+      "pierced": {
+        "labels": [
+          "Code indexing"
+        ],
+        "extensionTexts": [
+          "This version is not indexed yet.",
+          "This version is not indexed yet.",
+          "Start indexing"
+        ]
+      }
+    },
+    "consoleNote": "no screenshot taken; DOM read through DOM.getDocument(pierce)"
+  },
+  "notes": [
+    "H7 is informational: whether a tap collapses an existing selection is browser behaviour; long-press (which creates the selection on a device) cannot be faithfully produced with CDP touch events and is NOT_RUN."
+  ],
+  "chrome": {
+    "args": [
+      "--user-data-dir=<profile>",
+      "--remote-debugging-port=0",
+      "--remote-allow-origins=*",
+      "--load-extension=<ext>",
+      "--disable-features=DisableLoadExtensionCommandLineSwitch",
+      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-sync",
+      "--disable-default-apps",
+      "--disable-gpu",
+      "--window-size=480,900",
+      "--headless=new",
+      "about:blank"
+    ],
+    "headless": true,
+    "product": "Chrome/143.0.7499.4"
+  },
+  "extensionLoaded": true,
+  "emulation": {
+    "metrics": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 3,
+      "mobile": true
+    },
+    "touch": {
+      "enabled": true,
+      "maxTouchPoints": 5
+    },
+    "userAgent": "unchanged (desktop Chrome for Testing UA)"
+  },
+  "apiLog": [
+    {
+      "t": 3317,
+      "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+      "status": 200
+    },
+    {
+      "t": 3320,
+      "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+      "status": 200
+    },
+    {
+      "t": 3320,
+      "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+      "status": 200
+    },
+    {
+      "t": 3322,
+      "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+      "status": 200
+    }
+  ],
+  "scripts": [
+    {
+      "t": 1594,
+      "url": "chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/content-scripts/content.js",
+      "ctx": 3
+    },
+    {
+      "t": 3297,
+      "url": "chrome-extension://gkficifpjmdcffpfngmbmenkkjbgfmhd/lazy.js",
+      "ctx": 3
+    }
+  ],
+  "durationMs": 10775
+}
