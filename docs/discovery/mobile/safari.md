@@ -74,3 +74,11 @@ Do not commit to Safari or mobile yet. Cheapest next steps, in order:
 ## Not run
 
 Converter and packager, WXT build, unsigned macOS and simulator builds, temporary install, any simulator or device test, real-device free-ID install, App Store review, membership price.
+
+## Note added 2026-12-08 (CIB-59, append-only)
+
+The statements above that put macOS Safari unsigned testing behind an Xcode install (the matrix environment note, E6 and recommendation
+step 1) are superseded for macOS only. Apple's "Running your Safari web extension" page says an extension folder can be installed
+temporarily in macOS Safari "without setting up an Xcode project". It is removed after 24 hours or when Safari quits, and an Xcode project
+is needed only for iOS or distribution. See `FEASIBILITY-MATRIX-2026-12.md` source S11 and experiment O3a. iOS, iPadOS and the simulator
+still need Xcode, which stays deferred. The text above is kept unchanged as the 2026-12-03 record.
