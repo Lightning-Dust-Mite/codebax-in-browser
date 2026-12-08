@@ -29,7 +29,8 @@ export function apiRequestsFromNetlog(log) {
       continue;
     }
     if (r === undefined) continue;
-    if (name === "HTTP_TRANSACTION_SEND_REQUEST_HEADERS") {
+    // Chrome names it HTTP_TRANSACTION_SEND_REQUEST_HEADERS (HTTP/1) or HTTP_TRANSACTION_HTTP2_SEND_REQUEST_HEADERS (HTTP/2): only a real network send.
+    if (/^HTTP_TRANSACTION_(?:HTTP2_)?SEND_REQUEST_HEADERS$/.test(name)) {
       r.sentOnNetwork = true;
       if (headerLines(e.params).some((h) => /^if-none-match:/i.test(h))) r.ifNoneMatch = true;
     } else if (name === "HTTP_TRANSACTION_READ_RESPONSE_HEADERS") {
