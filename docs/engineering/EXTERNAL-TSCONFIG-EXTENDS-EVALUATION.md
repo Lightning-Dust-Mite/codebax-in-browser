@@ -1,6 +1,6 @@
 # External tsconfig `extends` (npm packages): evaluation (CIB-157)
 
-Date 2026-12-09. Status: RESEARCH RECORD. A recommendation only: no product change, no implementation, no new permission is made or approved here. Founder decision 2026-12-08: MVP 1.0 gets no new registry host permission and no unrestricted npm fetching; partial indexes stay marked and the analyzer abstains.
+Date 2026-12-09. Status: RESEARCH RECORD. A recommendation only: no product change, no implementation, no new permission is made or approved here. The only durable constraint cited here is ADR-0016 section 6.2 condition 4 ("No new permission is added") before any release claim; partial indexes stay marked and abstain (ADR-0016 section 6.1). No other founder statement on registry permission or npm fetching is cited, because no durable record was located for this evaluation.
 
 Sources (all existing; nothing was re-run for this document, nothing from an analysed repository was executed):
 - Partial-config experiment, 2026-12-07 (research record outside the repo, `founder-test/research/partial-config/REPORT.md`; raw data beside it). Cited below as REPORT sections.
@@ -46,13 +46,13 @@ New host access to a registry host is a founder decision (ADR-0016 section 6.2 c
 ### 3.6 Latency, caching and resource cost
 - B: no runtime cost beyond a lookup. Shipped data measured at 1.1 KB gz (distilled options) or 5.8 KB gz (all 94 files); 100 entries about 1.2 KB / 6 KB gz; it lives outside the lazy chunk (REPORT section 4). Maintenance cost is real: the list must be refreshed as new base versions appear, and a miss abstains.
 - C: network round trips per distinct base per build, a cache keyed by name@version@integrity, and failure modes (offline, registry down, rate limits): all NOT_VERIFIED (no browser measurement exists).
-- D: about 2.2 s per `ky` run in node (browser time NOT_VERIFIED); the shipped design (per-hop eligibility pass) is expected to cost under 5% of a build (design estimate, not measured in a browser; ADR-0016 condition 3 still open).
+- D: about 2.2 s per `ky` run in node (browser time NOT_VERIFIED); the shipped design (per-hop eligibility pass) is expected to cost under 5% of a ky build. This is a design estimate from the S2 plan (a research record outside this repository), not measured in a browser; ADR-0016 condition 3 is still open.
 
 ### 3.7 Safety
 Data-only is achievable in all options: a base is parsed as JSON by the TypeScript config reader and never executed. Tarballs must be read with the safe-archive rules already used for `codeload` (regular members only, no links, `..` refused, size caps). Package lifecycle scripts are never run in any option. No option needs `node_modules` or package installation.
 
 ## 4. What the data says about accuracy without the base
-(REPORT section 3; MEASURED on a small sample.) On `ky@3541888`, 39,222 occurrences have a definition in some of 31 variants (V0 plus 30 synthetic base variants); 99.88% are identical across all 31; against 15 real bases as truth, the "all variants agree" policy served 39,176 with 0 wrong targets. Other samples: zustand 99.7%, ofetch 99.9%, TanStack query-core 75% (extensionless imports abstain under node16). So the missing base mostly matters for relative-import chains, in-repo bare specifiers and type-dependent member hits, which Tier A already abstains on. This is not a precision claim: Gate B has not been measured on a labelled corpus (NOT_VERIFIED).
+(REPORT section 3; MEASURED on a small sample.) On `ky@3541888`, 39,222 occurrences have a definition in some of 31 variants (V0 plus 30 synthetic base variants); 99.88% are identical across all 31; against 15 real bases as truth, the "all variants agree" policy served 39,176 with 0 wrong targets. Other samples: zustand 99.7%, ofetch 99.9%, TanStack query-core 75% (extensionless imports abstain under node16). So the missing base mostly matters for relative-import chains, in-repo bare specifiers and type-dependent member hits. Tier A abstains on member accesses, extensionless and directory specifiers, in-repo bare specifiers and anything that differs across the variants; it serves only explicit-extension relative imports (`.js`, `.ts`, `.mjs`, `.cjs`) to a file in the snapshot, same-file bindings and declarations (ADR-0016 section 6.1). This is not a precision claim: Gate B has not been measured on a labelled corpus (NOT_VERIFIED).
 
 Implication: for definition lookup the base is not the main loss; the larger effect of an external `extends` today is the partial marker (and the repository's bucket assignment under ADR-0005), plus root-file set differences when the base supplies `include`/`files`.
 
