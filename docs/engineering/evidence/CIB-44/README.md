@@ -42,6 +42,7 @@ Exit codes: 0 match; 1 mismatch; 2 unreachable; 3 rate limited; 4 target refused
 `first-run.json`, commit 08f7bf89 plus this change, 5 requests, exit 0, verdict OK: all three blob pages MATCH, the PR files page is
 dormant, soft-nav stale-payload rejection PARTIAL (server-side only). api quota read 20/60 remaining (other sessions' runs), above the reserve.
 GitHub release marker in the reports: e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa. One run says nothing about how often GitHub changes.
+The provenance `gitCommit` in `first-run.json` is the base commit 08f7bf89, not the head of the pull request that added this change, because the run was made with the change uncommitted on that base.
 
 ## NOT_RUN / limits
 
@@ -49,6 +50,7 @@ GitHub release marker in the reports: e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa. 
   captured `blob-live-hydrated.html`. NOT_RUN by the canary.
 - Real soft navigation (Navigation API) in a browser on github.com: NOT_RUN. CIB-79 owns that evidence.
 - raw URLs are not requested (they redirect off github.com; the adapter treats them as no route, pinned offline).
+- Visible disabled state on an unknown DOM: NOT_VERIFIED. The regression tests assert only that `hitTestCaret` returns unsupported-dom / no-code-view, that the main region is null and that `isCodeRegionTarget` is false; no test or run observes the user-visible disabled state.
 - Server HTML is a logged-out view; a logged-in React DOM may differ. NOT_VERIFIED.
 - Wiring into a workflow: not done (protected path). Owner action O-W: review and copy `adapter-canary.workflow.yml`; keep it manual.
 - Acceptance 1 "saved real pages labelled with capture date and GitHub build": the two captured fixtures carry a date; the GitHub build is

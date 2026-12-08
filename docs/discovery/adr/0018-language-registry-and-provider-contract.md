@@ -4,7 +4,7 @@ Status: PROPOSED. An independent review precedes ACCEPTED. Nothing in this ADR i
 
 Base: `origin/mvp-1.1` at `8a0f0155` (equal to `mvp-1.0` at the mvp-1.1 checkpoint). Every `file:line` below was read at that commit. Paths are under `apps/extension/` unless stated otherwise. Evidence classes: SRC (read from this repository), BUILT (read from a locally built bundle whose source revision was not recorded, so it is indicative only), NOT_RUN (nothing executed). The audit with full evidence is Appendix A. The evidence note is `docs/engineering/evidence/CIB-120/README.md`.
 
-Numbering: the brief named `0017`, but `0017-golden-journey-test-strategy.md` already exists on `mvp-1.0` and `mvp-1.1`. When this was written, no branch or open PR added `0018`, so this ADR is `0018`. **Reservation and collision rule.** `0018` exists only on `mvp-1.1`, and `mvp-1.0` keeps moving. A new ADR on `mvp-1.0` could therefore also take `0018`. If that happens before or during propagation between versions, the ADR that merged to its branch first keeps `0018`. This ADR is renumbered to the next free number on every branch, and its in-repo references are updated in the same PR. ADR ids are otherwise stable (`docs/discovery/DOC-CONVENTIONS.md`). The repository has no ADR index file to update. The coordinator's decision registry lives outside the repository and is not edited here.
+Numbering: the brief named `0017`, but `0017-golden-journey-test-strategy.md` already exists on `mvp-1.0` and `mvp-1.1`. When this was written, no branch or open PR added `0018`, so this ADR is `0018`. **Reservation and collision rule.** `0018` exists only on `mvp-1.1`, and `mvp-1.0` keeps moving. A new ADR on `mvp-1.0` could therefore also take `0018`. If that happens before or during propagation between versions, the ADR that merged to its branch first keeps `0018`. Only if this ADR is the later one is it renumbered, to the next free number on every branch, and its in-repo references and its row in the ADR index are updated in the same PR. An ADR that merged first is never renumbered. This is the one exception to stable ADR ids (`docs/discovery/DOC-CONVENTIONS.md`, "Links and ids"), and it applies only to a proposed id that has not yet merged on every branch (the ADR index page says merged ids are never renumbered). The ADR index is `apps/website/site-content/docs/adr/index.md`, which lists this ADR as PROPOSED. The coordinator's decision registry lives outside the repository and is not edited here.
 
 Authority and inputs:
 - Jira CIB-120 (parent CIB-118; siblings CIB-119, the OSS analyzer survey, and CIB-121, lazy loading and resource lifecycle; downstream CIB-124, polyglot routing at MVP 2.0), read 2026-12-08.
@@ -112,7 +112,7 @@ Language is decided from the file path alone. The decision is made before the sn
 | `sw/indexJobs.ts` | `:125` | `:128-129` |
 | `sw/usagesQuery.ts` | `:44` | `:46-47` |
 
-The API adapter is `githubApi.ts:14`. This ADR keeps that order unchanged. The resolved path is what the guard reads. The rules are:
+The API adapter is `githubApi.ts:14`. This ADR keeps that order unchanged. The guard reads the path of the displayed identity at `swHandler.ts:102`, `sw/shardQuery.ts:185` and `sw/indexJobs.ts:128`, but at `sw/usagesQuery.ts:46` it reads `path` from the request, not a resolved path. The rules are:
 - **Content sniffing is rejected.** Shebangs, linguist attributes and modelines would need bytes before the download decision (section 8, A5).
 - **Mixed TypeScript and JavaScript** stays one analyzer and one snapshot key. `typescript` and `javascript` share `codebax-ts`, and both hash `TS_OPTIONS_TAG` (`analysisKey.ts:76-81`). So a `.js` page and a `.ts` page of the same commit resolve to the same snapshot.
 - **Declaration and stub files** (`.d.ts`, `.pyi`) route to the language of their implementation family, as today.
@@ -334,3 +334,11 @@ Public compatibility: the extension is unreleased (`READY_FOR_RELEASE` false). T
 - Whether `.jsx` files on real repositories index with the same precision as `.tsx` files: NOT_VERIFIED (no corpus, G1).
 - The real-browser behaviour of the Python path: NOT_VERIFIED (ADR-0010 amendment, items 1 to 8).
 - Every Firefox and Safari row: see ADR-0008 sections 12 and 13.
+
+## Corrections
+
+2026-12-08 (CIB-153, review follow-ups; this ADR is still PROPOSED, so the text above was corrected in place and the changes are listed here):
+
+- The header said the repository has no ADR index file. That was wrong: `apps/website/site-content/docs/adr/index.md` exists. This ADR is now listed there as PROPOSED.
+- The collision rule contradicted itself (the ADR that merged first keeps `0018`, then this ADR is renumbered unconditionally). The renumbering now applies only if this ADR is the later one, and the wording is reconciled with the index page ("never renumbered") and `DOC-CONVENTIONS.md` ("stable").
+- Section 3.2 said the resolved path is what the language guard reads. At `sw/usagesQuery.ts:46` the guard reads `path` from the request. The other three sites read the displayed identity path.
