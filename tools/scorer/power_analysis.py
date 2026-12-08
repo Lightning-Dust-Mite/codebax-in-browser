@@ -134,7 +134,7 @@ def joint_power_bounds(per_test_power: float, tests: int) -> tuple[float, float]
     lower bound 1 - tests * (1 - p) and the upper bound p are returned. Dependence between metrics of the same symbols is unknown."""
     if tests < 1 or not 0.0 <= per_test_power <= 1.0:
         raise ValueError("require tests >= 1 and 0 <= power <= 1")
-    return max(0.0, 1.0 - tests * (1.0 - per_test_power)), per_test_power
+    return max(0.0, round(1.0 - tests * (1.0 - per_test_power), 12)), per_test_power
 
 
 # ---------------------------------------------------------------- clustering: Kish effective n and raw n
