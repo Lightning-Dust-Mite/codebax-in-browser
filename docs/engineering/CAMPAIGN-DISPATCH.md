@@ -32,7 +32,7 @@ Further findings from reading the code and the live state (read only):
   `test_gateb_done_check_is_not_a_shell_command_and_is_flagged_and_can_never_pass`). After the last replicate the job would keep taking
   empty 60-minute slices indefinitely. The live job is NOT changed here. Proposed replacement for the coordinator (a person decides):
   `["sh", "-c", "PYTHONPATH=. python3 sim_run.py status --results-dir <dir> | grep -E '^replicates done' | awk '{split($3,a,\"/\"); exit (a[1]==a[2]) ? 0 : 1}'"]`.
-  `workloads.json` reproduces the live definition exactly (so `sync` reports no drift) and `validate` flags it as a warning.
+  `workloads.json` now carries the corrected form (follow-up of CIB-57, 2026-12-09): `["sh", "-c", "PYTHONPATH=. python3 sim_run.py status ... | grep -E '^replicates done' | awk '{split($3,a,\"/\"); ok=(a[1]==a[2]); n=1} END{exit (n && ok) ? 0 : 1}'"]`. It exits 0 iff `replicates done` equals the total; the `END` guard also makes a missing `replicates done` line (a failed `status`) exit 1, where the bare `exit` form would have exited 0 on empty input. `validate` reports no warning for it. `sync` stays insert-only: against the already registered live job it reports `done_check` as `drift` and changes nothing; the coordinator fixes the live job separately.
 * **F7 (launcher): `campaign_status` is `waiting_operator`, which is not in `RESUMABLE = (active, waiting)`.** The launcher has
   logged `skip: campaign_status='waiting_operator' is not resumable markers=[...]` repeatedly (`.claude/completions.log`, 2026-12-06), so
   a completion marker never starts a session while the status carries that word. This change does NOT widen `RESUMABLE` (the guarantee
@@ -56,7 +56,8 @@ Further findings from reading the code and the live state (read only):
 | Workload id | Command (cwd) | Class | Gate |
 |---|---|---|---|
 | `gateb-sim` | `sim_run.py run --admission --procs 4 --max-minutes {minutes}` (`cbx-gateb-v3-simrun-fast/tools/scorer`) | batch, 60 min | none; already in the lane; `sync` only compares |
-| `golden-typescript-g1`, `golden-python-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang ...` | interactive, 20 min | built extension |
+| `golden-typescript-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang typescript` | interactive, 20 min | built extension |
+| `golden-python-g1` | `golden/cli.mjs --layer g1 --lang python` | n/a | UNAVAILABLE: the Python G1 slice is a declared NOT_RUN placeholder ('Python journey not ready', exit 3) that the lane counted as a failure; remove `unavailable_reason` when the Python journey lands |
 | `golden-python-live` | `... --layer g2 --lang python` | interactive | decision `pinned-live-python-repo` |
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
 | `firefox-e2e` | `tools/firefox-e2e/run.mjs` | interactive | Firefox and geckodriver binaries, `firefox-mv3` build, version MVP1.1 synced |
