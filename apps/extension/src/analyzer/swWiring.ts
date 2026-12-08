@@ -5,9 +5,10 @@
 
 import type { ShardStore } from "../store/shardStore";
 import { type AnalyzerClient, type ClientOptions, createAnalyzerClient } from "./client";
-import { createOffscreenLifecycle, type OffscreenApi } from "./offscreenLifecycle";
+import type { HostChoice } from "./hostSelect";
+import { createOffscreenLifecycle } from "./offscreenLifecycle";
 import type { RuntimeLike } from "./runtimePort";
-import { type AnalyzeSnapshot, createAnalysis } from "./swAnalysis";
+import { type AnalysisReply, type AnalyzeSnapshot, createAnalysis } from "./swAnalysis";
 import { createSwPort, offscreenUrlOf } from "./swPort";
 
 /** Replaced by the bundler with a boolean literal (wxt.config.ts `define`, scripts/pyFlag.ts); not defined in unit tests. */
@@ -34,7 +35,8 @@ export const SERVE_PARTIAL_TIER_A: boolean =
 
 export type SwAnalyzerEnv = {
   runtime: RuntimeLike;
-  offscreenApi: OffscreenApi;
+  /** Chosen by `selectAnalyzerHost`; with `none` the analyzer path answers `unavailable: no-host` and builds nothing. */
+  host: HostChoice;
   openStore: () => Promise<Pick<ShardStore, "putSnapshot" | "close">>;
   /** Timeouts for tests; production uses the client defaults. */
   clientOptions?: Pick<ClientOptions, "timeoutMs" | "cancelAckMs" | "releaseMs">;
@@ -43,11 +45,21 @@ export type SwAnalyzerEnv = {
 export type SwAnalyzer = { analyze: AnalyzeSnapshot; client: () => AnalyzerClient };
 
 export function createSwAnalyzer(env: SwAnalyzerEnv): SwAnalyzer {
+  const { host } = env;
+  if (host.kind === "none") {
+    const noHost: AnalysisReply = { status: "unavailable", reason: "no-host" };
+    return {
+      analyze: async () => noHost,
+      client: () => {
+        throw new Error("no analyzer host in this browser");
+      },
+    };
+  }
   let built: AnalyzerClient | undefined;
   const client = (): AnalyzerClient => {
     if (built !== undefined) return built;
     const offscreenUrl = offscreenUrlOf(env.runtime);
-    const lifecycle = createOffscreenLifecycle({ api: env.offscreenApi, url: offscreenUrl });
+    const lifecycle = createOffscreenLifecycle({ api: host.api, url: offscreenUrl });
     built = createAnalyzerClient({
       ...env.clientOptions,
       port: createSwPort({ runtime: env.runtime, offscreen: lifecycle }),

@@ -1,4 +1,4 @@
-import { type ChromeOffscreenLike, chromeOffscreenApi } from "../src/analyzer/offscreenLifecycle";
+import { selectAnalyzerHost } from "../src/analyzer/hostSelect";
 import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
 import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED, SERVE_PARTIAL_TIER_A } from "../src/analyzer/swWiring";
@@ -26,7 +26,7 @@ export default defineBackground(() => {
   // namespace here; the adapters take the narrow subsets they use, hence the casts at this one seam.
   const analyzer = createSwAnalyzer({
     runtime: browser.runtime as unknown as RuntimeLike,
-    offscreenApi: chromeOffscreenApi(browser as unknown as ChromeOffscreenLike),
+    host: selectAnalyzerHost(browser),
     openStore: () => openShardStore(),
   });
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
