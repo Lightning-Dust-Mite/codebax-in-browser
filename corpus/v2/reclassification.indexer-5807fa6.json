@@ -1,0 +1,55 @@
+{
+ "schema": "gateb-corpus-reclassification-addendum/v2",
+ "dated": "2026-12-08",
+ "supplements": "corpus/v2/reclassification-TypeScript.v2.json (frozen, unchanged; manifest hashes unchanged)",
+ "indexer_revision": "5807fa6124c4c93e7c5ed3fd97a859081e79f8bc",
+ "indexer_revision_note": "5807fa61 is the PR #313 merge commit (first mvp-1.0 revision with exact workspace:<version> links); origin/mvp-1.0 at this record is af3a9a912b2af6e9103e1339ff80c4db04a5684c. apps/extension/src/indexer is identical between the PR #313 head (3f35f5fb), which produced the indexer record, and origin/mvp-1.0 at this record.",
+ "classification_run_revision": "af3a9a912b2af6e9103e1339ff80c4db04a5684c",
+ "evidence": "docs/engineering/evidence/CIB-143/workspace-exact-version/results-after.json",
+ "rule": "tools/scorer/corpus_v2.py classify(): pure function of (indexer record, frame record); no accuracy data, no label opened, no analysed-repository code executed",
+ "reproduce": "cd <repo>; python3 <scratch script using corpus_partial_scan.record_from_tree, corpus_v2.workspace_names and corpus_v2.classify on the cached tree and config-data of the pinned sha>; see GATE-B-CORPUS-V2-PLAN.md section 3 addendum",
+ "supersedes_classification_of": {
+  "repo": "yangshun/tech-interview-handbook",
+  "bucket": "hold_pending_indexer_revision",
+  "code": "workspace-link-unproven",
+  "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377"
+ },
+ "repos": [
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "v1_split": "dev"
+  }
+ ],
+ "frame_records": [
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "n_tsconfig_total": 1,
+   "n_fetched": 1,
+   "tree_truncated": false,
+   "parse_fail": [],
+   "workspace_packages": [
+    "@tih/portal",
+    "@tih/tailwind-config",
+    "@tih/tsconfig",
+    "@tih/website",
+    "tech-interview-handbook"
+   ],
+   "configs": [
+    {
+     "path": "apps/portal/tsconfig.json",
+     "extends": [
+      "@tih/tsconfig/nextjs.json"
+     ]
+    }
+   ]
+  }
+ ],
+ "bucket_membership_files_changed": false
+}
