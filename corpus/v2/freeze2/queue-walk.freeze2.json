@@ -1,0 +1,263 @@
+{
+ "schema": "gateb-queue-walk/v2.freeze2",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "queue": "corpus/v2/expansion-queue-TypeScript.v2.json",
+ "stop_rule": "admit the first 9 queue members in rank order that the indexer classifies complete; later ones are not reached",
+ "split_salt": "gateb-complete-v2|",
+ "draw_seed_formula": "int(sha256('CIB-23|TypeScript|v2'),16) % 2**32",
+ "target_new_complete": 9,
+ "admitted": [
+  "honojs/hono",
+  "floating-ui/floating-ui",
+  "vercel/swr",
+  "codex-team/editor.js",
+  "tobi/qmd",
+  "ianstormtaylor/slate",
+  "ReactiveX/rxjs",
+  "sequelize/sequelize",
+  "google-labs-code/design.md"
+ ],
+ "shortfall": 0,
+ "queue_exhausted": false,
+ "stop_rank": 239,
+ "outcomes": [
+  {
+   "rank": 189,
+   "full_name": "vbenjs/vue-vben-admin",
+   "pinned_sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "outcome": "held",
+   "code": "workspace-link-unproven"
+  },
+  {
+   "rank": 194,
+   "full_name": "honojs/hono",
+   "pinned_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 196,
+   "full_name": "floating-ui/floating-ui",
+   "pinned_sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 198,
+   "full_name": "refined-github/refined-github",
+   "pinned_sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "outcome": "partial_frame_candidate",
+   "code": "package-extends-only"
+  },
+  {
+   "rank": 199,
+   "full_name": "vercel/swr",
+   "pinned_sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 204,
+   "full_name": "codex-team/editor.js",
+   "pinned_sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 207,
+   "full_name": "tobi/qmd",
+   "pinned_sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 208,
+   "full_name": "ianstormtaylor/slate",
+   "pinned_sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 209,
+   "full_name": "ReactiveX/rxjs",
+   "pinned_sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 216,
+   "full_name": "shardeum/shardeum",
+   "pinned_sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "outcome": "excluded",
+   "code": "other-partial-reason"
+  },
+  {
+   "rank": 225,
+   "full_name": "cheeriojs/cheerio",
+   "pinned_sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "outcome": "partial_frame_candidate",
+   "code": "package-extends-only"
+  },
+  {
+   "rank": 226,
+   "full_name": "sequelize/sequelize",
+   "pinned_sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 232,
+   "full_name": "alibaba/page-agent",
+   "pinned_sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "outcome": "excluded",
+   "code": "other-partial-reason"
+  },
+  {
+   "rank": 233,
+   "full_name": "yamadashy/repomix",
+   "pinned_sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "outcome": "excluded",
+   "code": "other-partial-reason"
+  },
+  {
+   "rank": 239,
+   "full_name": "google-labs-code/design.md",
+   "pinned_sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "outcome": "admitted_complete",
+   "code": "indexer-complete"
+  },
+  {
+   "rank": 240,
+   "full_name": "t3-oss/create-t3-app",
+   "pinned_sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 243,
+   "full_name": "postcss/postcss",
+   "pinned_sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 245,
+   "full_name": "firecrawl/open-lovable",
+   "pinned_sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 247,
+   "full_name": "getredash/redash",
+   "pinned_sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 248,
+   "full_name": "fingerprintjs/fingerprintjs",
+   "pinned_sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 249,
+   "full_name": "tailwindlabs/headlessui",
+   "pinned_sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 254,
+   "full_name": "nextauthjs/next-auth",
+   "pinned_sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 257,
+   "full_name": "mobxjs/mobx",
+   "pinned_sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 259,
+   "full_name": "JimLiu/baoyu-skills",
+   "pinned_sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 262,
+   "full_name": "JedWatson/react-select",
+   "pinned_sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 267,
+   "full_name": "Molunerfinn/PicGo",
+   "pinned_sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 269,
+   "full_name": "oldj/SwitchHosts",
+   "pinned_sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 271,
+   "full_name": "nilbuild/driver.js",
+   "pinned_sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 273,
+   "full_name": "bvaughn/react-virtualized",
+   "pinned_sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 277,
+   "full_name": "discordjs/discord.js",
+   "pinned_sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 278,
+   "full_name": "walkinglabs/learn-harness-engineering",
+   "pinned_sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 286,
+   "full_name": "EveryInc/compound-engineering-plugin",
+   "pinned_sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 296,
+   "full_name": "toon-format/toon",
+   "pinned_sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  },
+  {
+   "rank": 299,
+   "full_name": "homebridge/homebridge",
+   "pinned_sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "outcome": "not_reached",
+   "code": "not-reached-by-stop-rule"
+  }
+ ]
+}

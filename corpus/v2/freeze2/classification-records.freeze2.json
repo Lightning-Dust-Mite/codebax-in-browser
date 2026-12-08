@@ -1,0 +1,836 @@
+{
+ "schema": "gateb-corpus-classifications/v2.freeze2",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "classification_run_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "rule": "corpus_v2.classify(): pure function of (indexer record, frame record); no accuracy data, no label opened",
+ "records": [
+  {
+   "repo": "TauricResearch/TradingAgents",
+   "sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "OpenCut-app/OpenCut",
+   "sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "ChatGPTNextWeb/NextChat",
+   "sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "vitejs/vite",
+   "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "indexer_reasons": [
+    "config-syntax",
+    "extends-not-relative:@tsconfig/svelte/tsconfig.json",
+    "extends-not-relative:@vue/tsconfig/tsconfig.dom.json",
+    "extends-refused"
+   ],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "config-syntax",
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "coder/code-server",
+   "sha": "15047abf271f8705139e2bca056846db731c683c",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "Fission-AI/OpenSpec",
+   "sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "upstash/context7",
+   "sha": "51ccead2e791f5276438e7483903351785074cec",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "usememos/memos",
+   "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "reduxjs/redux",
+   "sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "ChromeDevTools/chrome-devtools-mcp",
+   "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "indexer_reasons": [
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/core/root/bundle-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/formatter_worker/worker_entrypoint-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/heap_snapshot_worker/worker_entrypoint-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/mcp/mcp-tsconfig.ref.json"
+   ],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "reference-missing"
+   ],
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "pmndrs/zustand",
+   "sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "vuejs/core",
+   "sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "slidevjs/slidev",
+   "sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "type-challenges/type-challenges",
+   "sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "slab/quill",
+   "sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "react-hook-form/react-hook-form",
+   "sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "vercel/hyper",
+   "sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "AykutSarac/jsoncrack.com",
+   "sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "colinhacks/zod",
+   "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "lfnovo/open-notebook",
+   "sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "nolimits4web/swiper",
+   "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "hexojs/hexo",
+   "sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "vercel-labs/skills",
+   "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "ueberdosis/tiptap",
+   "sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "DayuanJiang/next-ai-draw-io",
+   "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "alan2207/bulletproof-react",
+   "sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "lissy93/web-check",
+   "sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "nativefier/nativefier",
+   "sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "jaredpalmer/formik",
+   "sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "indexer_reasons": [],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "pear-devs/pear-desktop",
+   "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "indexer_reasons": [
+    "extends-refused"
+   ],
+   "exposure": "v1-heldout-complete-bucket",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "pmndrs/react-three-fiber",
+   "sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "retained-complete",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "indexer_reasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "nine-rerun",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "nine-rerun",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "indexer_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ],
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "nine-rerun",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "indexer_reasons": [
+    "extends-not-relative:@tsconfig/recommended/tsconfig.json",
+    "extends-refused"
+   ],
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "nine-rerun",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "indexer_reasons": [
+    "extends-not-relative:@react-native/typescript-config/tsconfig.json",
+    "extends-refused",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.app.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.node.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.server.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.shared.json"
+   ],
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused",
+    "reference-missing"
+   ],
+   "frame_status": null,
+   "stage": "nine-rerun",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "indexer_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "nine-rerun",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig",
+    "extends-refused"
+   ],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "nine-rerun",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "indexer_reasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "nine-rerun",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "indexer_reasons": [],
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "nine-rerun",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "fastify/fastify-cli",
+   "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+   "indexer_reasons": [
+    "extends-not-relative:fastify-tsconfig",
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "jestjs/jest",
+   "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+   "indexer_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node18/tsconfig.json",
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "indexer_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "exposure": "design",
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "indexer_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node20/tsconfig.json"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "v1-frame-confirmation"
+  },
+  {
+   "repo": "vbenjs/vue-vben-admin",
+   "sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "indexer_reasons": [
+    "extends-not-relative:@vben/tsconfig/library.json",
+    "extends-not-relative:@vben/tsconfig/node.json",
+    "extends-not-relative:@vben/tsconfig/web-app.json",
+    "extends-not-relative:@vben/tsconfig/web.json"
+   ],
+   "exposure": null,
+   "bucket": "hold_pending_indexer_revision",
+   "code": "workspace-link-unproven",
+   "detail": [
+    "@vben/tsconfig/library.json",
+    "@vben/tsconfig/node.json",
+    "@vben/tsconfig/web-app.json",
+    "@vben/tsconfig/web.json"
+   ],
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 189
+  },
+  {
+   "repo": "honojs/hono",
+   "sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 194
+  },
+  {
+   "repo": "floating-ui/floating-ui",
+   "sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 196
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "queue",
+   "queue_rank": 198
+  },
+  {
+   "repo": "vercel/swr",
+   "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 199
+  },
+  {
+   "repo": "codex-team/editor.js",
+   "sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 204
+  },
+  {
+   "repo": "tobi/qmd",
+   "sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 207
+  },
+  {
+   "repo": "ianstormtaylor/slate",
+   "sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 208
+  },
+  {
+   "repo": "ReactiveX/rxjs",
+   "sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 209
+  },
+  {
+   "repo": "shardeum/shardeum",
+   "sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "indexer_reasons": [
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 216
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "queue",
+   "queue_rank": 225
+  },
+  {
+   "repo": "sequelize/sequelize",
+   "sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 226
+  },
+  {
+   "repo": "alibaba/page-agent",
+   "sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "indexer_reasons": [
+    "diagnostic:TS6046",
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "diagnostic",
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 232
+  },
+  {
+   "repo": "yamadashy/repomix",
+   "sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "indexer_reasons": [
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 233
+  },
+  {
+   "repo": "google-labs-code/design.md",
+   "sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "queue",
+   "queue_rank": 239
+  }
+ ]
+}

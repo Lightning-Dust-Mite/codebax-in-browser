@@ -1,0 +1,310 @@
+{
+ "schema": "gateb-partial-frame/v2.freeze2",
+ "members": [
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "nine-entrant",
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ]
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 6,
+    "total": 6,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "nine-entrant",
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 103,
+    "total": 103,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "nine-entrant",
+   "exposure": "v1-heldout-complete-bucket-and-pr-311-evidence",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ]
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 30,
+    "total": 30,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ]
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 1,
+    "total": 1,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "queue-entrant",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 80,
+    "total": 80,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "v1-frame",
+   "exposure": "design",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 11,
+    "total": 11,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "nine-entrant",
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ]
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node20/tsconfig.json"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 9,
+    "total": 9,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "origin": "v1-frame",
+   "exposure": null,
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node20/tsconfig.json"
+   ]
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 12,
+    "total": 12,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "origin": "nine-entrant",
+   "exposure": "v1-dev-complete-bucket-and-pr-311-evidence",
+   "indexer_confirmed": true,
+   "indexer_reasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  }
+ ],
+ "excluded": [],
+ "counts": {
+  "records": 13,
+  "eligible": 13,
+  "candidate_unverified": 0,
+  "excluded": 0
+ },
+ "confirm_with_indexer": "each member must show exactly these partialReasons in the indexer (S2b1) before any label",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139"
+}
