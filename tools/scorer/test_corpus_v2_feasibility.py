@@ -74,14 +74,17 @@ class FeasibilityTest(unittest.TestCase):
         out = feasibility(held, [])
         self.assertFalse(out["structurally_feasible_for_any_draw_rule"])
         self.assertEqual(out["ceiling_if_every_site_labelled"]["repos_with_zero_served_sites"], ["h/r7"])
-        self.assertIsNone(out["minimal_larger_draw_rule_specification"]["margin_1.0"]["uniform_cap_per_cell"])
+        spec = out["minimal_larger_draw_rule_specification"]["margin_1.0"]
+        self.assertIsNone(spec["uniform_cap_meeting_all_floors"])
+        self.assertEqual(spec["blocking_floors_no_draw_can_meet"], ["repos_with_served_site"])
+        self.assertIsNotNone(spec["smallest_uniform_cap_per_floor"]["served_sites"])
 
     def test_current_cap_fails_floor_but_a_larger_cap_meets_it(self) -> None:
         held = self.heldout([900] * 8)  # 8 repos x 900 served of 5000 sites
         out = feasibility(held, [])
         self.assertTrue(out["structurally_feasible_for_any_draw_rule"])
         self.assertFalse(out["current_draw"]["versus_floors"]["served_sites"]["met"])  # 8 * 60 * 0.18 = 86 < 300
-        cap = out["minimal_larger_draw_rule_specification"]["margin_1.0"]["uniform_cap_per_cell"]
+        cap = out["minimal_larger_draw_rule_specification"]["margin_1.0"]["uniform_cap_meeting_all_floors"]
         self.assertIsNotNone(cap)
         assert cap is not None
         self.assertGreater(cap, 60)
@@ -91,8 +94,17 @@ class FeasibilityTest(unittest.TestCase):
             out["floors_unchanged"], {"served_labelled_sites": 300, "distinct_served_targets": 100, "heldout_repos_with_served_sites": 8}
         )
 
+    def test_served_stratified_draw_reaches_every_repository_that_has_a_served_site(self) -> None:
+        held = self.heldout([900, 900, 900, 900, 900, 900, 900, 0])
+        spec = feasibility(held, [])["minimal_larger_draw_rule_specification"]["margin_1.0"]
+        draw = spec["served_stratified_draw_meeting_site_and_target_floors"]
+        self.assertIsNotNone(draw)
+        self.assertGreaterEqual(draw["expected_served_sites"], 300)
+        self.assertGreaterEqual(draw["expected_distinct_targets"], 100)
+        self.assertEqual(draw["k_per_cell"], 43)  # ceil(300 / 7) served sites per repository (one cell each)
+
     def test_smallest_cap_none_when_floor_unreachable(self) -> None:
-        self.assertIsNone(smallest_cap(self.heldout([10] * 8), 1.0))  # only 80 served sites exist
+        self.assertIsNone(smallest_cap(self.heldout([10] * 8), 1.0, "served_sites"))  # only 80 served sites exist
 
     def test_full_frame_counts(self) -> None:
         ff = full_frame(self.heldout([3, 0, 4]))

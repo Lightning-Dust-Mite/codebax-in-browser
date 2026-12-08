@@ -170,3 +170,55 @@ class CommittedFreeze2Unchanged(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommittedContinuationOutputs(unittest.TestCase):
+    """Committed continuation files reproduce from the committed recorded inputs; the manifest hashes match."""
+
+    def load(self, rel: str) -> Any:
+        return json.loads((ROOT / rel).read_text(encoding="utf-8"))
+
+    def test_outputs_reproduce_from_recorded_inputs(self) -> None:
+        from corpus_v2_continuation_run import build_input
+
+        m = self.load("corpus/v2/continuation/MANIFEST.continuation.json")
+        out = build_outputs(build_input(ROOT, m["indexer_revision"], m["classification_run_revision"]))
+        for name, obj in out.items():
+            self.assertEqual(self.load(f"corpus/v2/continuation/{name}"), json.loads(json.dumps(obj)), name)
+
+    def test_manifest_hashes_match_and_freeze2_is_unchanged(self) -> None:
+        from corpus_v2_freeze2 import sha256_path
+
+        m = self.load("corpus/v2/continuation/MANIFEST.continuation.json")
+        for section in ("freeze2_files_sha256", "recorded_inputs_sha256", "outputs_sha256"):
+            for rel, digest in m[section].items():
+                self.assertEqual(sha256_path(ROOT / rel), digest, rel)
+        f2 = self.load("corpus/v2/freeze2/MANIFEST.freeze2.json")
+        for rel, digest in f2["outputs_sha256"].items():
+            self.assertEqual(m["freeze2_files_sha256"][rel], digest, rel)
+
+    def test_frame_is_sufficient_by_the_unchanged_rule_and_labelling_stays_false(self) -> None:
+        split = self.load("corpus/v2/continuation/partial-split.continuation.json")
+        self.assertEqual((split["rule"], split["status"]), ("gateb-partial-split/v1", "SUFFICIENT"))
+        self.assertFalse(split["labelling_allowed"])
+        frame = self.load("corpus/v2/continuation/partial-frame.continuation.json")
+        self.assertEqual(assign(frame["members"])["split_digest"], split["split_digest"])
+        exposed = {n for n, s in split["assignments"].items() if s == "dev"} & {
+            m["repo"].lower() for m in frame["members"] if m["design_exposed"]
+        }
+        self.assertEqual(len(exposed), 6)  # exposed repositories stay dev, never heldout
+
+    def test_feasibility_reproduces_from_recorded_cells(self) -> None:
+        from corpus_v2_feasibility import feasibility
+
+        cells = self.load("docs/engineering/evidence/CIB-153/continuation/served-cells.json")
+
+        def pick(sp: str) -> list[dict[str, Any]]:
+            return [
+                {"repo": r["repo"], "cells": r["cells"], "target_vectors": r["target_vectors"]} for r in cells["repos"] if r["split"] == sp
+            ]
+
+        want = self.load("corpus/v2/continuation/served-feasibility.continuation.json")
+        got = json.loads(json.dumps(feasibility(pick("heldout"), pick("dev"))))
+        for k, v in got.items():
+            self.assertEqual(want[k], v, k)
