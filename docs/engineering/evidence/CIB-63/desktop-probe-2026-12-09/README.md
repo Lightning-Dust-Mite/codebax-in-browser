@@ -26,7 +26,7 @@ Default variant, differences between engines:
 | worker (dedicated, module, shared, nested), wasm basic, SIMD, EH, IndexedDB, estimate, persist API, BroadcastChannel, large ArrayBuffer clone, lifecycle listeners | SUPPORTED | SUPPORTED | SUPPORTED |
 | opfs.root, opfs.sync_access_handle | SUPPORTED | SUPPORTED | ERROR (`UnknownError: operation failed for an unknown transient reason`). Treat as inconclusive: may be a property of the Playwright WebKit context, not of Safari. Needs a real Safari / simulator run. |
 | wasm.threads (default) | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED (no SharedArrayBuffer without cross-origin isolation) |
-| wasm.threads (`isolated` variant, COOP+COEP) | SUPPORTED | see file | SUPPORTED |
+| wasm.threads (`isolated` variant, COOP+COEP) | SUPPORTED | SUPPORTED | SUPPORTED |
 | perf.longtask | SUPPORTED | UNSUPPORTED | UNSUPPORTED |
 | perf.measure_memory | UNSUPPORTED (default) | UNSUPPORTED | UNSUPPORTED |
 | idle.requestidlecallback | SUPPORTED | SUPPORTED | UNSUPPORTED |
