@@ -75,7 +75,8 @@ def default_env(repo: Path | None = None, environ: Mapping[str, str] | None = No
     e = os.environ if environ is None else environ
     home = Path(e.get("HOME") or Path.home())
     ldm = Path(e.get("CODEBAX_LDM") or home / "lightning-dust-mite")
-    return Env(ldm=ldm, repo=(repo or HERE.parent.parent).resolve(), home=home, environ=dict(e))
+    where = repo or (Path(e["CODEBAX_REPO"]) if e.get("CODEBAX_REPO") else HERE.parent.parent)  # a redeployed copy is not inside the repo
+    return Env(ldm=ldm, repo=where.expanduser().resolve(), home=home, environ=dict(e))
 
 
 def expand(text: str, env: Env) -> tuple[str, list[str]]:
