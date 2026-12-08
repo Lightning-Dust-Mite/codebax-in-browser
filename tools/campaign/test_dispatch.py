@@ -89,10 +89,32 @@ FIXED_GATEB_DONE_CHECK = [
     'PYTHONPATH=. python3 sim_run.py status --results-dir "$1" | awk '
     "'/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ "
     "/^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; "
-    'split($3,a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
+    'split(l,f," "); split(f[3],a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
     "sh",
     f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
 ]
+
+# The shape of a real `sim_run.py status` (read-only capture, 2026-12-09, home paths not present in it): header lines, one line per
+# cell, one line per check, the run log, then `replicates done D/T; cpu hours so far N` and a trailing `remaining ...` line.
+REAL_STATUS_HEAD = (
+    "state revision 297684b08811cc3bf8b0793c84dceb3ddefc2a79; this code 297684b08811cc3bf8b0793c84dceb3ddefc2a79\n"
+    "revision change 9934acf148728f846317e11c73061fa10bcb63ee -> 297684b08811cc3bf8b0793c84dceb3ddefc2a79\n"
+    "V1|k5|rs0.1|rr0|f0.2: 2000/2000 (100.0%) fast 2.49 s/rep, reference 9.37 s/rep\n"
+    "V1|k5|rs0.1|rr0|f0.9: 2000/2000 (100.0%) fast 5.82 s/rep\n"
+    "V2|rs0.1|f0.9|err0.01|rr0: 7500/10000 (75.0%) fast 1.22 s/rep\n"
+    "V2|rs0.3|f0.9|err0.005|rr0: 1000/10000 (10.0%) fast 1.24 s/rep\n"
+    "V1: 32000/32000 replicates; reference 9.37 s/rep, fast 3.49 s/rep; speedup 2.68x\n"
+    "V2: 56750/80000 replicates; reference n/a s/rep, fast 0.69 s/rep; speedup n/a (needs both engines on this check)\n"
+    "V3b: 0/6000 replicates; reference n/a s/rep, fast n/a s/rep; speedup n/a (needs both engines on this check)\n"
+    "V8: 0/4000 replicates; reference n/a s/rep, fast n/a s/rep; speedup n/a (needs both engines on this check)\n"
+    "run 2026-12-08T13:15:48Z fast procs 4 rev 297684b0: 176 chunks, 4400 replicates, 4332 replicates per wall hour\n"
+    "run 2026-12-08T22:34:50Z fast procs 4 rev 297684b0: 57 chunks, 14250 replicates, 13277 replicates per wall hour\n"
+)
+REAL_STATUS_TAIL = "remaining at the measured rates (checks without a rate excluded): 4.5 CPU hours\n"
+
+
+def real_status(done: int, total: int) -> str:
+    return f"{REAL_STATUS_HEAD}replicates done {done}/{total}; cpu hours so far 44.92\n{REAL_STATUS_TAIL}"
 
 
 def workload(wid: str, **kw: Any) -> dict[str, Any]:
@@ -217,6 +239,13 @@ class RegistrySeed(Base):
         cwd = self.root / "scorer"
         cwd.mkdir()
         cases = (
+            (real_status(88750, 122000), 1),  # the real full output, incomplete (measured on the live run)
+            (real_status(122000, 122000), 0),  # the same real output with done == total
+            (real_status(0, 122000), 1),
+            (real_status(122000, 122001), 1),
+            (real_status(0, 0), 1),
+            (real_status(122000, 122000) + "replicates done 1/2\n", 1),  # a second such line
+            (REAL_STATUS_HEAD + REAL_STATUS_TAIL, 1),  # no done line at all
             ("replicates done 3/3; cpu hours so far 1.50\n", 0),  # the real `status` line
             ("replicates done 3/3\n", 0),
             ("replicates done 0/3; cpu hours so far 0.00\n", 1),
