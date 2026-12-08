@@ -83,6 +83,13 @@ LIVE_GATEB = {
     ],
 }
 
+FIXED_GATEB_DONE_CHECK = [
+    "sh",
+    "-c",
+    f"PYTHONPATH=. python3 sim_run.py status --results-dir {LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results"
+    " | grep -E '^replicates done' | awk '{split($3,a,\"/\"); ok=(a[1]==a[2]); n=1} END{exit (n && ok) ? 0 : 1}'",
+]
+
 
 def workload(wid: str, **kw: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
@@ -177,18 +184,73 @@ class RegistrySeed(Base):
         ):
             self.assertIn(needed, ids)
 
-    def test_gateb_entry_reproduces_the_live_lane_registration_exactly(self) -> None:
+    def test_gateb_entry_matches_the_live_registration_except_for_the_corrected_done_check(self) -> None:
         reg = load_registry(SEED)
         w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
         got = asdict(dispatch.build_job(w, self.env))
-        self.assertEqual({k: got[k] for k in dispatch.DRIFT_FIELDS}, LIVE_GATEB)
+        fields = {k: got[k] for k in dispatch.DRIFT_FIELDS}
+        self.assertEqual({k: v for k, v in fields.items() if k != "done_check"}, {k: v for k, v in LIVE_GATEB.items() if k != "done_check"})
+        self.assertEqual(fields["done_check"], FIXED_GATEB_DONE_CHECK)
         self.assertEqual((got["name"], got["blocked_by"], got["paused"]), ("gateb-sim", [], False))
 
-    def test_gateb_done_check_is_not_a_shell_command_and_is_flagged_and_can_never_pass(self) -> None:
+    def test_gateb_done_check_runs_without_a_shell_in_the_caller_and_has_no_validate_warning(self) -> None:
         warnings = validate_registry(json.loads(SEED.read_text(encoding="utf-8"))).warnings
-        self.assertTrue(any("gateb-sim" in w and "WITHOUT a shell" in w for w in warnings))
-        # The lane's own probe runs argv without a shell: the leading `PYTHONPATH=.` is looked up as a program and does not exist.
+        self.assertEqual([w for w in warnings if "gateb-sim" in w], [])
+        self.assertEqual(FIXED_GATEB_DONE_CHECK[:2], ["sh", "-c"])
+        # The live (old) form is still flagged and still can never pass: the lane runs argv without a shell.
+        old = validate_registry({"schema_version": 1, "workloads": [workload("gateb-sim", done_check=LIVE_GATEB["done_check"])]}).warnings
+        self.assertTrue(any("WITHOUT a shell" in w for w in old))
         self.assertEqual(lane.system_probe(LIVE_GATEB["done_check"], str(self.root)), 1)  # type: ignore[arg-type]
+
+    def test_gateb_done_check_exits_0_iff_replicates_done_equals_total(self) -> None:
+        reg = load_registry(SEED)
+        w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
+        env = Env(ldm=self.root, repo=self.root, home=self.root, environ={})
+        argv = dispatch.build_job(w, env).done_check
+        assert argv is not None
+        cwd = self.root / "scorer"
+        cwd.mkdir()
+        for line, want in (("replicates done 3/3", 0), ("replicates done 2/3", 1), ("something else", 1)):
+            (cwd / "sim_run.py").write_text(f"print({line!r})\n", encoding="utf-8")
+            self.assertEqual(lane.system_probe(argv, str(cwd)), want, line)
+
+    def test_a_placeholder_workload_is_excluded_by_discover_and_sync_and_the_registry_marks_every_known_placeholder(self) -> None:
+        reg = load_registry(SEED)
+        self.existing.update(
+            [f"{self.env.repo}/tools/chrome-e2e/golden/cli.mjs", f"{self.env.repo}/apps/extension/.output/chrome-mv3/manifest.json"]
+        )
+        verdicts = {v.id: v for v in discover(reg, self.ctx(current_version="MVP1.1"))}
+        for wid in ("golden-python-g1", "mobile-g3"):
+            self.assertFalse(verdicts[wid].eligible, wid)
+            self.assertTrue(any("NOT_RUN placeholder" in r for r in verdicts[wid].reasons), wid)
+        dry = sync(reg, self.ctx(current_version="MVP1.1"), self.store, apply=True)
+        self.assertNotIn("golden-python-g1", dry.registered + dry.to_register)
+        self.assertIn("golden-python-g1", dry.excluded)
+        self.assertNotIn("golden-python-g1", self.lane_jobs())
+        # Any registry entry whose command is a known NOT_RUN placeholder (exit 3) must carry unavailable_reason.
+        placeholders = (("--layer", "g3"), ("--layer", "g1", "--lang", "python"))
+        for w in reg["workloads"]:
+            if "golden/cli.mjs" not in " ".join(w["argv"]):
+                continue
+            a = w["argv"]
+            for pat in placeholders:
+                idx = [a.index(x) for x in pat if x in a]
+                if len(idx) == len(pat) and all(a[a.index(pat[i]) + 1] == pat[i + 1] for i in range(0, len(pat), 2)):
+                    self.assertTrue(w.get("unavailable_reason"), f"{w['id']} runs a known placeholder")
+
+    def test_sync_reports_the_gateb_done_check_difference_as_drift_and_never_rewrites_the_live_job(self) -> None:
+        reg = load_registry(SEED)
+        with lane.registry(self.lane_home) as lreg:
+            lreg["jobs"]["gateb-sim"] = lane.asdict(lane.Job(name="gateb-sim", **LIVE_GATEB))  # type: ignore[arg-type]
+        before = self.lane_jobs()["gateb-sim"]
+        for apply in (False, True):
+            report = sync(reg, self.ctx(), self.store, apply=apply)
+            self.assertIn("gateb-sim", report.present)
+            self.assertNotIn("gateb-sim", report.to_register + report.registered)
+            self.assertEqual(list(report.drift["gateb-sim"]), ["done_check"])
+            self.assertEqual(report.drift["gateb-sim"]["done_check"]["lane"], LIVE_GATEB["done_check"])
+            self.assertEqual(report.drift["gateb-sim"]["done_check"]["registry"], FIXED_GATEB_DONE_CHECK)
+            self.assertEqual(self.lane_jobs()["gateb-sim"], before)
 
     def test_schema_rejects_forbidden_ports_missing_ports_secrets_and_cycles(self) -> None:
         def errors(**kw: Any) -> list[str]:
@@ -225,7 +287,7 @@ class EligibleHeavyJobsAreRegisteredAutomatically(Base):
             ]
         )
         dry = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=False)
-        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-python-g1", "golden-typescript-g1", "vitest-full"])
+        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-typescript-g1", "vitest-full"])
         self.assertEqual(self.lane_jobs(), {})  # a dry run writes nothing
         first = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
         self.assertEqual(sorted(first.registered), sorted(dry.to_register))
