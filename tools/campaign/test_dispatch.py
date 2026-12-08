@@ -1,0 +1,762 @@
+"""Regression tests of the campaign dispatcher (CIB-57): a fake clock, fake process table, injected filesystem existence and a tmp lane
+home. No heavy workload is started, no real process is signalled, nothing sleeps, nothing under ~/.cache or ~/lightning-dust-mite is
+read or written."""
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import dispatch
+import lane
+from campaign_resume import resume_prompt, run, write_marker
+from dispatch import (
+    ACTIVE,
+    BLOCKED_EXTERNAL,
+    COMPLETE,
+    WAITING,
+    Context,
+    Env,
+    FileLane,
+    Paths,
+    check_watcher,
+    consume,
+    derive_campaign_status,
+    discover,
+    load_all,
+    load_registry,
+    merge_tasks,
+    select_tasks,
+    sync,
+    validate_registry,
+)
+from test_lane import FakeClock, FakeLauncher, FakeProcs
+
+NOW = 1_000_000.0
+SEED = dispatch.DEFAULT_REGISTRY
+LDM = "/srv/ldm"
+# The lane registration of the in-flight Gate B job as read from the lane's jobs.json on 2026-12-09 (definition fields only; the host
+# path prefix is replaced by the injected {LDM}).
+LIVE_GATEB = {
+    "argv": [
+        "env",
+        "PYTHONPATH=.",
+        "python3",
+        "sim_run.py",
+        "run",
+        "--admission",
+        "--procs",
+        "4",
+        "--max-minutes",
+        "{minutes}",
+        "--results-dir",
+        f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
+    ],
+    "cwd": f"{LDM}/cbx-gateb-v3-simrun-fast/tools/scorer",
+    "weight": "heavy",
+    "priority": "batch",
+    "window_min": 60.0,
+    "grace_min": 15.0,
+    "units": 0,
+    "refused_rcs": [3],
+    "max_failures": 3,
+    "done_check": [
+        "PYTHONPATH=.",
+        "python3",
+        "sim_run.py",
+        "status",
+        "--results-dir",
+        f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
+        "|",
+        "grep",
+        "-E",
+        "^replicates done",
+        "|",
+        "awk",
+        '{split($3,a,"/"); exit (a[1]==a[2]) ? 0 : 1}',
+    ],
+}
+
+
+def workload(wid: str, **kw: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "id": wid,
+        "version": "MVP1.0",
+        "argv": ["fake", wid, "{minutes}"],
+        "cwd": "{REPO}",
+        "weight": "heavy",
+        "priority": "batch",
+        "window_min": 30,
+        "grace_min": 5,
+        "refused_rcs": [],
+        "max_failures": 3,
+        "done_check": ["true"],
+        "requires_decisions": [],
+        "requires_files": [],
+        "requires_env": [],
+        "on_done": [],
+    }
+    return {**base, **kw}
+
+
+def registry_of(*items: dict[str, Any]) -> dict[str, Any]:
+    reg = {"schema_version": 1, "workloads": list(items)}
+    assert not validate_registry(reg).errors, validate_registry(reg).errors
+    return reg
+
+
+class Base(unittest.TestCase):
+    """A tmp campaign dir, a tmp lane home (the lane's default home is patched so nothing can reach the real one) and a fake host."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name).resolve()
+        self.camp = self.root / "camp"
+        self.camp.mkdir()
+        self.lane_home = self.root / "lane"
+        for patcher in (
+            mock.patch.object(lane, "DEFAULT_HOME", self.lane_home),
+            mock.patch.dict(os.environ, {lane.HOME_ENV: str(self.lane_home)}),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.existing: set[str] = set()
+        self.environ: dict[str, str] = {}
+        self.env = Env(
+            ldm=Path(LDM), repo=self.root / "repo", home=self.root / "home", environ=self.environ, exists=self.existing.__contains__
+        )
+        self.store = FileLane(self.lane_home)
+        quiet = contextlib.redirect_stdout(io.StringIO())
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+
+    def ctx(self, **kw: Any) -> Context:
+        return Context(env=self.env, now=NOW, **{"current_version": "MVP1.0", **kw})
+
+    def write(self, name: str, obj: Any) -> Path:
+        p = self.camp / name
+        p.write_text(json.dumps(obj), encoding="utf-8")
+        return p
+
+    def paths(self, registry: dict[str, Any]) -> Paths:
+        reg = self.root / "reg.json"
+        reg.write_text(json.dumps(registry), encoding="utf-8")
+        return Paths(campaign=self.camp, registry=reg, lane_home=self.lane_home)
+
+    def resolve_decision(self, did: str) -> None:
+        self.write(
+            "DISPATCH-DECISIONS.json",
+            {"decisions": {did: {"status": "resolved", "resolved_by": "founder", "source": "packet reply 2026-12-09"}}},
+        )
+
+    def lane_jobs(self) -> dict[str, Any]:
+        return self.store.snapshot()["jobs"]
+
+
+class RegistrySeed(Base):
+    def test_seed_registry_validates_and_covers_the_real_heavy_workloads(self) -> None:
+        reg = json.loads(SEED.read_text(encoding="utf-8"))
+        v = validate_registry(reg)
+        self.assertEqual(v.errors, [])
+        ids = {w["id"] for w in reg["workloads"]}
+        for needed in (
+            "gateb-sim",
+            "golden-typescript-g1",
+            "golden-python-g1",
+            "golden-python-live",
+            "chrome-e2e-python",
+            "firefox-e2e",
+            "cold-click",
+            "vitest-full",
+            "mobile-g3",
+        ):
+            self.assertIn(needed, ids)
+
+    def test_gateb_entry_reproduces_the_live_lane_registration_exactly(self) -> None:
+        reg = load_registry(SEED)
+        w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
+        got = asdict(dispatch.build_job(w, self.env))
+        self.assertEqual({k: got[k] for k in dispatch.DRIFT_FIELDS}, LIVE_GATEB)
+        self.assertEqual((got["name"], got["blocked_by"], got["paused"]), ("gateb-sim", [], False))
+
+    def test_gateb_done_check_is_not_a_shell_command_and_is_flagged_and_can_never_pass(self) -> None:
+        warnings = validate_registry(json.loads(SEED.read_text(encoding="utf-8"))).warnings
+        self.assertTrue(any("gateb-sim" in w and "WITHOUT a shell" in w for w in warnings))
+        # The lane's own probe runs argv without a shell: the leading `PYTHONPATH=.` is looked up as a program and does not exist.
+        self.assertEqual(lane.system_probe(LIVE_GATEB["done_check"], str(self.root)), 1)  # type: ignore[arg-type]
+
+    def test_schema_rejects_forbidden_ports_missing_ports_secrets_and_cycles(self) -> None:
+        def errors(**kw: Any) -> list[str]:
+            return validate_registry({"schema_version": 1, "workloads": [workload("a", **kw), workload("b", on_done=["a"])]}).errors
+
+        self.assertEqual(errors(), [])
+        self.assertTrue(any("forbidden port" in e for e in errors(argv=["node", "x.mjs", "--port", "9350"])))
+        self.assertTrue(any("forbidden port" in e for e in errors(argv=["node", "x.mjs", "--remote-debugging-port=9333"])))
+        self.assertTrue(any("golden/cli.mjs without an explicit --port" in e for e in errors(argv=["node", "golden/cli.mjs"])))
+        self.assertTrue(any("secret-looking" in e for e in errors(argv=["env", "GITHUB_TOKEN=x", "node"])))
+        self.assertTrue(any("cycle" in e for e in errors(on_done=["b"])))
+        self.assertTrue(any("unknown workload" in e for e in errors(on_done=["nope"])))
+        self.assertTrue(any("weight" in e for e in errors(weight="medium")))
+
+
+class RedeployedCopyFindsTheRepo(Base):
+    def test_repo_comes_from_the_flag_then_the_environment_then_the_file_location(self) -> None:
+        explicit = dispatch.default_env(self.root / "a", {"HOME": str(self.root), "CODEBAX_REPO": str(self.root / "b")})
+        self.assertEqual(explicit.repo, (self.root / "a").resolve())
+        from_env = dispatch.default_env(None, {"HOME": str(self.root), "CODEBAX_REPO": str(self.root / "b")})
+        self.assertEqual(from_env.repo, (self.root / "b").resolve())
+        self.assertEqual(dispatch.default_env(None, {"HOME": str(self.root)}).repo, dispatch.HERE.parent.parent.resolve())
+
+
+class EligibleHeavyJobsAreRegisteredAutomatically(Base):
+    def test_eligible_workloads_are_registered_and_a_second_sync_is_a_no_op(self) -> None:
+        reg = load_registry(SEED)
+        self.existing.update(
+            [
+                f"{self.env.repo}/tools/chrome-e2e/golden/cli.mjs",
+                f"{self.env.repo}/apps/extension/.output/chrome-mv3/manifest.json",
+                f"{self.env.repo}/node_modules/.modules.yaml",
+                f"{LDM}/cbx-gateb-v3-simrun-fast/tools/scorer/sim_run.py",
+            ]
+        )
+        dry = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=False)
+        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-python-g1", "golden-typescript-g1", "vitest-full"])
+        self.assertEqual(self.lane_jobs(), {})  # a dry run writes nothing
+        first = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
+        self.assertEqual(sorted(first.registered), sorted(dry.to_register))
+        job = self.lane_jobs()["golden-typescript-g1"]
+        self.assertEqual((job["priority"], job["weight"], job["window_min"]), ("interactive", "heavy", 20.0))
+        self.assertIn("9361", job["argv"])
+        again = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
+        self.assertEqual((again.registered, again.to_register), ([], []))
+        self.assertEqual(again.drift, {})
+
+    def test_an_excluded_workload_names_its_missing_precondition(self) -> None:
+        verdicts = {v.id: v for v in discover(load_registry(SEED), self.ctx(current_version="MVP1.0"))}
+        self.assertFalse(verdicts["vitest-full"].eligible)
+        self.assertIn("missing precondition file", verdicts["vitest-full"].reasons[0])
+        self.assertTrue(any("CODEBAX_FIREFOX_BIN is unset" in r for r in verdicts["firefox-e2e"].reasons))
+        self.assertTrue(any("NOT_RUN placeholder" in r for r in verdicts["mobile-g3"].reasons))
+
+
+class DecisionGatedJobWaitsForTheDecision(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = load_registry(SEED)
+        self.existing.update(
+            [f"{self.env.repo}/tools/chrome-e2e/coldClickRunner.mjs", f"{self.env.home}/.cache/codebax-coldclick/state.json"]
+        )
+
+    def sync_cold_click(self) -> list[str]:
+        ld = load_all(self.paths(self.reg), self.env, NOW, self.store)
+        return sync(self.reg, ld.ctx, self.store, apply=True).registered
+
+    def test_not_registered_until_the_decision_resolves_then_registered_on_the_next_sync(self) -> None:
+        verdict = next(v for v in discover(self.reg, self.ctx(current_version="MVP1.0")) if v.id == "cold-click")
+        self.assertEqual(verdict.blocked_by_decisions, ["cold-click-run-definition"])
+        self.assertIn("decision 'cold-click-run-definition' has no record (unresolved)", verdict.reasons)
+        self.assertNotIn("cold-click", self.sync_cold_click())
+        self.assertNotIn("cold-click", self.lane_jobs())
+        self.resolve_decision("cold-click-run-definition")
+        self.assertIn("cold-click", self.sync_cold_click())
+        job = self.lane_jobs()["cold-click"]
+        self.assertEqual((job["units"], job["window_min"], job["grace_min"]), (12, 30.0, 30.0))
+        self.assertIn(f"{self.env.home}/.cache/codebax-coldclick/state.json", job["argv"])
+
+    def test_a_record_that_is_not_a_founder_resolution_with_a_source_stays_unresolved(self) -> None:
+        for rec in (
+            {"status": "open"},
+            {"status": "resolved", "resolved_by": "agent", "source": "x"},
+            {"status": "resolved", "resolved_by": "founder"},
+            "resolved",
+        ):
+            self.write("DISPATCH-DECISIONS.json", {"decisions": {"cold-click-run-definition": rec}})
+            self.assertNotIn("cold-click", self.sync_cold_click(), rec)
+
+    def test_the_live_python_lane_is_gated_on_the_pinned_repo_decision(self) -> None:
+        self.existing.update(
+            [f"{self.env.repo}/tools/chrome-e2e/golden/cli.mjs", f"{self.env.repo}/apps/extension/.output/chrome-mv3/manifest.json"]
+        )
+        sy = lambda: sync(self.reg, load_all(self.paths(self.reg), self.env, NOW, self.store).ctx, self.store, apply=False).to_register  # noqa: E731
+        self.assertNotIn("golden-python-live", sy())
+        self.resolve_decision("pinned-live-python-repo")
+        self.assertIn("golden-python-live", sy())
+
+
+class LongJobCannotMonopolizeTheLane(Base):
+    def test_a_second_job_gets_a_slice_within_the_starvation_bound_across_many_windows(self) -> None:
+        reg = registry_of(
+            workload("sim", window_min=240, argv=["fake", "{minutes}"]),
+            workload("golden-a", priority="interactive", window_min=20, argv=["fake", "{minutes}"]),
+            workload("golden-b", priority="interactive", window_min=20, argv=["fake", "{minutes}"]),
+        )
+        sync(reg, self.ctx(), self.store, apply=True)
+        clock, procs = FakeClock(), FakeProcs()
+        launcher = FakeLauncher(clock, procs)
+        windows = 24
+        lane.run_loop(
+            self.lane_home,
+            clock=clock,
+            launcher=launcher,
+            admit=lambda w: ("ADMIT", "ok"),
+            identity=procs,
+            probe=lambda a, c: 1,
+            stop=lane.StopFlag(),
+            pid=4242,
+            starvation_windows=lane.DEFAULT_STARVATION_WINDOWS,
+            max_slices=windows,
+        )
+        order = launcher.started
+        self.assertEqual(len(order), windows)
+        k = lane.DEFAULT_STARVATION_WINDOWS
+        # the long batch job is never starved by the interactive ones, and never runs twice in a row while others are ready
+        sim_at = [i for i, n in enumerate(order) if n == "sim"]
+        self.assertGreaterEqual(len(sim_at), 2)
+        self.assertTrue(all(b - a <= k + 1 for a, b in zip(sim_at, sim_at[1:], strict=False)), order)
+        self.assertLessEqual(sim_at[0], k)
+        for other in ("golden-a", "golden-b"):
+            at = [i for i, n in enumerate(order) if n == other]
+            self.assertTrue(at and at[0] <= k + 1, (other, order))
+            self.assertTrue(all(b - a <= 2 * k + 2 for a, b in zip(at, at[1:], strict=False)), (other, order))
+        self.assertNotIn(("sim", "sim"), list(zip(order, order[1:], strict=False)))
+
+
+class LightWorkersKeepFlowingWhileHeavyRuns(Base):
+    def test_light_and_medium_tasks_are_selected_while_a_heavy_lane_job_is_running(self) -> None:
+        sync(registry_of(workload("sim")), self.ctx(), self.store, apply=True)
+        with lane.registry(self.lane_home) as reg:
+            reg["running"] = {"job": "sim", "pid": 77, "start": "Wed Dec  9 06:34:39 2026", "started_at": NOW}
+        tasks = merge_tasks(
+            [],
+            [
+                {"id": "L1", "status": "READY", "weight": "light"},
+                {"id": "M1", "status": "READY", "weight": "medium"},
+                {"id": "H1", "status": "READY", "weight": "heavy"},
+                {"id": "M2", "status": "READY", "weight": "medium"},
+            ],
+        )
+        self.assertIsNotNone(self.store.snapshot()["running"])
+        sel = select_tasks(tasks, self.ctx(), slots=2)
+        self.assertEqual(sel.selected, ["L1", "M1"])
+        self.assertIn("heavy", sel.skipped["H1"][0])
+        self.assertEqual(sel.skipped["M2"], ["no free slot"])
+
+
+class BlockedTaskDoesNotBlockOthers(Base):
+    def test_blocked_dependent_in_flight_and_quarantined_tasks_are_skipped_individually(self) -> None:
+        tasks = merge_tasks(
+            [{"id": "DONE1", "status": "DONE"}, {"id": "RUN1", "status": "RUNNING"}],
+            [
+                {"id": "B1", "status": "READY", "blocked_by": ["some-decision"]},
+                {"id": "B2", "status": "WAITING_DEPENDENCY", "deps": ["NOT-DONE"]},
+                {"id": "B3", "status": "READY", "weight": "light"},
+                {"id": "B4", "status": "READY"},
+                {"id": "B5", "status": "READY", "deps": ["DONE1"]},
+                {"id": "B6", "status": "WAITING_DEPENDENCY", "deps": ["DONE1"]},
+                {"id": "B7", "status": "WAITING_DEPENDENCY"},
+            ],
+        )
+        ctx = self.ctx(failures={"B4": 3})
+        sel = select_tasks(tasks, ctx, slots=10)
+        self.assertEqual(sel.selected, ["B3", "B5", "B6"])
+        self.assertIn("decision 'some-decision' has no record (unresolved)", sel.skipped["B1"])
+        self.assertEqual(sel.skipped["B2"], ["dependency NOT-DONE not done"])
+        self.assertTrue(sel.skipped["B4"][0].startswith("quarantined"))
+        self.assertIn("in flight (status RUNNING)", sel.skipped["RUN1"])
+        self.assertIn("cannot prove", sel.skipped["B7"][0])
+
+    def test_a_claimed_task_is_in_flight_until_the_claim_expires(self) -> None:
+        tasks = merge_tasks([], [{"id": "T", "status": "READY"}])
+        self.assertEqual(select_tasks(tasks, self.ctx(claims={"T": NOW - 60}), 1).selected, [])
+        self.assertEqual(select_tasks(tasks, self.ctx(claims={"T": NOW - dispatch.CLAIM_TTL_S - 1}), 1).selected, ["T"])
+
+    def test_dev_ahead_isolation_and_version_priority(self) -> None:
+        tasks = merge_tasks(
+            [],
+            [
+                {"id": "N1", "status": "READY", "version": "MVP1.1"},
+                {"id": "O2", "status": "READY", "version": "MVP1.0", "priority": 5},
+                {"id": "O1", "status": "READY", "version": "MVP1.0", "priority": 1},
+                {"id": "X1", "status": "READY", "version": "MVP1.0", "requires_synced": ["MVP1.1"]},
+            ],
+        )
+        versions = ["MVP1.0", "MVP1.1"]
+        base = {"current_version": "MVP1.0", "versions": versions}
+        first = select_tasks(tasks, self.ctx(**base), slots=9)
+        self.assertEqual(first.selected, ["O1", "O2"])  # MVP1.1 is dev-ahead: no sync record, fail closed
+        self.assertIn("no sync record", first.skipped["N1"][0])
+        self.assertIn("requires version MVP1.1 synced", first.skipped["X1"][0])
+        unsynced = {"MVP1.1": dispatch.VersionSync("MVP1.0", False)}
+        self.assertEqual(select_tasks(tasks, self.ctx(version_sync=unsynced, **base), 9).selected, ["O1", "O2"])
+        synced = {"MVP1.1": dispatch.VersionSync("MVP1.0", True)}
+        self.assertEqual(select_tasks(tasks, self.ctx(version_sync=synced, **base), 9).selected, ["O1", "O2", "X1", "N1"])
+
+
+class EmptyPrQueueDoesNotEndTheCampaign(Base):
+    def status(self, state: dict[str, Any], registry: dict[str, Any] | None = None, queue: list[dict[str, Any]] | None = None) -> Any:
+        self.write("CAMPAIGN_STATE.json", state)
+        if queue is not None:
+            self.write("DISPATCH-QUEUE.json", {"tasks": queue})
+        ld = load_all(self.paths(registry or registry_of(workload("w", unavailable_reason="n/a"))), self.env, NOW, self.store)
+        return derive_campaign_status(ld.tasks, discover(ld.registry, ld.ctx), ld.registry, ld.lane_jobs, ld.ctx)
+
+    def test_no_open_prs_with_executable_work_remaining_stays_active(self) -> None:
+        st = self.status({"campaign_status": "waiting", "open_prs": [], "tasks": [{"id": "A", "status": "READY"}]})
+        self.assertEqual(st.status, ACTIVE)
+
+    def test_no_open_prs_with_work_blocked_on_dependencies_stays_waiting_not_terminal(self) -> None:
+        state = {"open_prs": [], "tasks": [{"id": "A", "status": "WAITING_DEPENDENCY"}, {"id": "B", "status": "WAITING_RESOURCE"}]}
+        st = self.status(state)
+        self.assertEqual(st.status, WAITING)
+        self.assertIn("2 task(s)", st.reason)
+
+    def test_an_eligible_heavy_workload_keeps_it_active_even_with_every_task_done(self) -> None:
+        self.assertEqual(self.status({"tasks": [{"id": "A", "status": "DONE"}]}, registry_of(workload("w"))).status, ACTIVE)
+
+    def test_terminal_only_when_everything_is_done_or_externally_blocked_and_the_reason_names_the_prerequisite(self) -> None:
+        self.assertEqual(self.status({"tasks": [{"id": "A", "status": "DONE"}]}).status, COMPLETE)
+        state = {"open_prs": [], "tasks": [{"id": "A", "status": "DONE"}]}
+        blocked = self.status(
+            state,
+            queue=[
+                {"id": "C", "status": "WAITING_OPERATOR", "external_blocker": "founder lazy-chunk budget decision"},
+                {"id": "D", "status": "READY", "blocked_by": ["cold-click-run-definition"]},
+            ],
+        )
+        self.assertEqual(blocked.status, BLOCKED_EXTERNAL)
+        self.assertIn("C: founder lazy-chunk budget decision", blocked.prerequisites)
+        self.assertTrue(any("cold-click-run-definition" in p for p in blocked.prerequisites))
+        # one internally blocked task among them means the system still has something to wait for: waiting, never terminal
+        mixed = self.status(
+            state, queue=[{"id": "C", "status": "WAITING_OPERATOR", "external_blocker": "x"}, {"id": "E", "status": "WAITING_RESOURCE"}]
+        )
+        self.assertEqual(mixed.status, WAITING)
+
+    def test_the_recorded_state_is_never_written(self) -> None:
+        path = self.write("CAMPAIGN_STATE.json", {"campaign_status": "waiting_operator", "tasks": []})
+        before = path.read_bytes()
+        dispatch.main(
+            ["--campaign", str(self.camp), "--registry", str(self.paths(registry_of(workload("w"))).registry), "status"],
+            env=self.env,
+            now=NOW,
+            store=self.store,
+        )
+        self.assertEqual(path.read_bytes(), before)
+
+
+class CompletionEventIsConsumedOnce(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = registry_of(workload("first", on_done=["second"]), workload("second"))
+        self.write("CAMPAIGN_STATE.json", {"tasks": [{"id": "T-after", "status": "WAITING_DEPENDENCY"}]})
+        self.write("DISPATCH-QUEUE.json", {"tasks": [{"id": "T-after", "status": "WAITING_DEPENDENCY", "deps": ["first"]}]})
+        self.p = self.paths(self.reg)
+
+    def go(self) -> dispatch.ConsumeResult:
+        ld = load_all(self.p, self.env, NOW, self.store)
+        return consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+
+    def plan(self) -> dict[str, Any]:
+        return dispatch.build_plan(self.p, self.env, NOW, 3, self.store)
+
+    def test_a_worker_marker_releases_the_successor_exactly_once(self) -> None:
+        sync(self.reg, load_all(self.p, self.env, NOW, self.store).ctx, self.store, apply=True)
+        self.assertEqual(sorted(self.lane_jobs()), ["first"])  # `second` is a gated successor: not registered yet
+        self.assertNotIn("T-after", self.plan()["next_tasks"])
+        write_marker(self.camp, "first", 0, now=NOW)
+        res = self.go()
+        self.assertEqual((res.done, res.released, len(res.new_events)), (["first"], ["second"], 1))
+        plan = self.plan()
+        self.assertEqual(plan["register_into_lane"], ["second"])
+        self.assertEqual(plan["next_tasks"], ["T-after"])
+        state_file = dispatch.state_path(self.camp)
+        before = state_file.read_bytes()
+        again = self.go()
+        self.assertEqual((again.new_events, again.done, again.released), ([], [], []))
+        self.assertEqual(state_file.read_bytes(), before)  # a second consume is a no-op, byte for byte
+
+    def test_a_moved_marker_is_still_seen_once_and_never_moved_by_dispatch(self) -> None:
+        marker = write_marker(self.camp, "first", 0, now=NOW)
+        self.go()
+        self.assertTrue(marker.exists())  # unconsumed for campaign_resume's own ledger
+        processed = marker.parent / "processed"
+        processed.mkdir()
+        marker.rename(processed / marker.name)  # campaign_resume.py consume
+        self.assertEqual(self.go().new_events, [])
+
+    def test_a_finished_lane_job_is_an_event_too(self) -> None:
+        sync(self.reg, load_all(self.p, self.env, NOW, self.store).ctx, self.store, apply=True)
+        with lane.registry(self.lane_home) as reg:
+            reg["jobs"]["first"].update(done=True, status="done")
+        self.assertEqual(self.go().released, ["second"])
+        self.assertEqual(self.go().new_events, [])
+
+    def test_a_failed_marker_releases_nothing_frees_the_claim_and_counts_toward_quarantine(self) -> None:
+        dispatch.claim(self.camp, ["first"], NOW)
+        write_marker(self.camp, "first", 1, now=NOW)
+        res = self.go()
+        self.assertEqual((res.done, res.released, res.failed), ([], [], ["first"]))
+        st = dispatch.read_state(dispatch.state_path(self.camp))
+        self.assertEqual((st.failures, st.claims), ({"first": 1}, {}))
+
+    def test_a_crash_before_the_atomic_write_loses_nothing_and_the_rerun_applies_the_event(self) -> None:
+        write_marker(self.camp, "first", 0, now=NOW)
+        with mock.patch.object(dispatch, "atomic_write", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.go()
+        self.assertEqual(dispatch.read_state(dispatch.state_path(self.camp)).consumed, [])
+        self.assertEqual(self.go().released, ["second"])
+        self.assertEqual(list(dispatch.state_path(self.camp).parent.glob(".state.json.*")), [])  # no stray temp file
+
+    def test_a_corrupt_ledger_is_refused_not_reset(self) -> None:
+        dispatch.state_path(self.camp).parent.mkdir(parents=True)
+        dispatch.state_path(self.camp).write_text("{not json")
+        write_marker(self.camp, "first", 0, now=NOW)
+        with self.assertRaises(ValueError):
+            self.go()
+        self.assertEqual(
+            dispatch.main(
+                ["--campaign", str(self.camp), "--registry", str(self.p.registry), "consume"], env=self.env, now=NOW, store=self.store
+            ),
+            2,
+        )
+
+
+class ObsoleteWatchersCannotWaitForever(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.alive: dict[int, str] = {500: "start-500"}
+        self.satisfied: dict[tuple[str, str], bool | None] = {}
+
+    def check(self, **spec: Any) -> dispatch.WatcherReport:
+        base = {"id": "w", "pid": 500, "start": "start-500", "started_at": NOW - 100, "expires_at": NOW + 3600}
+        return check_watcher({**base, **spec}, NOW, self.alive.get, lambda k, i: self.satisfied.get((k, i)))
+
+    def codes(self, **spec: Any) -> set[str]:
+        return {f.code for f in self.check(**spec).findings}
+
+    def test_a_bounded_live_verified_watcher_is_ok(self) -> None:
+        r = self.check()
+        self.assertEqual((r.verdict, r.findings), ("OK", []))
+
+    def test_pgrep_f_that_matches_its_own_command_line_is_flagged_as_a_self_match(self) -> None:
+        r = self.check(command="while pgrep -f 'sim_run.py run' >/dev/null; do sleep 60; done; touch done")
+        self.assertEqual(r.verdict, "OBSOLETE")
+        self.assertIn("pgrep_f_self_match", {f.code for f in r.findings})
+        self.assertEqual(self.codes(command=["sh", "-c", "pgrep -fl worker-x"]), {"pgrep_f", "pgrep_f_self_match"})
+        # the classic bracket trick keeps the pattern from matching the command line that carries it: still discouraged, not a self-match
+        escaped = self.codes(command=["sh", "-c", "pgrep -fl '[w]orker-x'"])
+        self.assertEqual(escaped, {"pgrep_f"})
+        self.assertNotIn("pgrep_f", self.codes(command="kill -0 500"))
+
+    def test_an_unbounded_expired_dead_or_reused_watcher_is_obsolete(self) -> None:
+        self.assertIn("no_expiry", self.codes(expires_at=None))
+        self.assertNotIn("no_expiry", self.codes(expires_at=None, max_wait_s=600))
+        self.assertIn("expired", self.codes(expires_at=NOW - 1))
+        self.assertIn("expired", self.codes(expires_at=None, max_wait_s=50))
+        self.assertIn("target_dead", self.codes(pid=999))
+        self.alive[500] = "start-other"
+        self.assertIn("pid_reused", self.codes())
+
+    def test_a_watcher_whose_condition_can_never_be_met_or_already_was_is_obsolete(self) -> None:
+        self.assertIn("unsatisfiable_condition", self.codes(waits_on={"kind": "never", "id": "x"}))
+        self.assertIn("unsatisfiable_condition", self.codes(condition="never", waits_on={"kind": "marker", "id": "m"}))
+        self.satisfied[("marker", "m")] = True
+        self.assertIn("already_satisfied", self.codes(waits_on={"kind": "marker", "id": "m"}))
+        self.satisfied[("workload", "ghost")] = None
+        self.assertIn("unknown_target", self.codes(waits_on={"kind": "workload", "id": "ghost"}))
+
+    def test_a_missing_start_time_is_unverifiable_not_alive_and_not_killed(self) -> None:
+        r = self.check(start=None)
+        self.assertEqual(r.verdict, "UNVERIFIABLE")
+        self.assertIn("unverifiable_identity", {f.code for f in r.findings})
+        self.assertEqual(self.check(pid=None).verdict, "UNVERIFIABLE")
+
+    def test_the_real_admission_watcher_record_shape_is_judged_and_nothing_is_signalled(self) -> None:
+        self.write(
+            "CAMPAIGN_STATE.json",
+            {
+                "admission_watcher": {
+                    "started": "2026-12-03T15:25:19.532586+00:00",
+                    "pid": 24870,
+                    "cond": "heavy",
+                    "job": "local-mac-overlay-rebuild",
+                    "script": ".claude/hooks/campaign_resume_admission.py",
+                }
+            },
+        )
+        p = self.paths(registry_of(workload("w")))
+        with mock.patch("os.kill") as kill, mock.patch("os.killpg") as killpg:
+            dead = dispatch.run_watchdog(p, self.env, NOW, lambda pid: None, mark=True)
+            live = dispatch.run_watchdog(p, self.env, NOW, lambda pid: "some start", mark=False)
+        kill.assert_not_called()
+        killpg.assert_not_called()
+        self.assertEqual(dead[0].verdict, "OBSOLETE")
+        self.assertEqual({f.code for f in dead[0].findings}, {"no_expiry", "target_dead"})
+        # an alive pid with no recorded start time cannot be verified, and the wait is unbounded: reported, never signalled
+        self.assertEqual({f.code for f in live[0].findings}, {"no_expiry", "unverifiable_identity"})
+        self.assertEqual(live[0].verdict, "OBSOLETE")
+        flagged = dispatch.read_state(dispatch.state_path(self.camp)).flagged
+        self.assertEqual(flagged["admission_watcher:local-mac-overlay-rebuild"]["verdict"], "OBSOLETE")
+
+    def test_the_stall_it_prevents_a_never_passing_done_check_is_what_the_lint_reports(self) -> None:
+        # the lane would give an unfinishable job empty 60-minute slices forever; the registry lint is the early warning
+        reg = {"schema_version": 1, "workloads": [workload("stuck", done_check=["A=1", "true", "|", "cat"])]}
+        self.assertEqual(len(validate_registry(reg).warnings), 1)
+
+
+class SingleRunnerIntegrity(Base):
+    def snapshot_files(self) -> dict[str, bytes]:
+        return {p.name: p.read_bytes() for p in sorted(self.lane_home.iterdir()) if p.is_file() and p.name != ".registry.lock"}
+
+    def setUp(self) -> None:
+        super().setUp()
+        sync(registry_of(workload("live", window_min=60)), self.ctx(), self.store, apply=True)
+        with lane.registry(self.lane_home) as reg:
+            reg["running"] = {"job": "live", "pid": 4242, "start": "Wed Dec  9 06:34:39 2026", "started_at": NOW}
+            reg["jobs"]["live"]["vruntime"] = 495.5
+            reg["jobs"]["live"]["slices"] = 8
+            reg["jobs"]["done-job"] = lane.asdict(lane.Job(name="done-job", argv=["x"], cwd="/", done=True, status="done"))
+            reg["jobs"]["paused-job"] = lane.asdict(lane.Job(name="paused-job", argv=["x"], cwd="/", paused=True))
+            reg["jobs"]["failed-job"] = lane.asdict(lane.Job(name="failed-job", argv=["x"], cwd="/", status="failed", failures=3))
+        (self.lane_home / "lane.lock").write_text(json.dumps({"pid": 4242, "start": "Wed Dec  9 06:34:39 2026"}) + "\n")
+
+    def test_sync_never_touches_a_running_or_existing_job_or_the_runner_lock(self) -> None:
+        before = self.snapshot_files()
+        changed = registry_of(
+            workload("live", window_min=5, argv=["other", "{minutes}"]),
+            workload("done-job"),
+            workload("paused-job"),
+            workload("failed-job"),
+            workload("brand-new"),
+        )
+        report = sync(changed, self.ctx(), self.store, apply=True)
+        self.assertEqual(report.registered, ["brand-new"])
+        self.assertEqual(sorted(report.present), ["done-job", "failed-job", "live", "paused-job"])
+        self.assertEqual(set(report.drift), {"live", "done-job", "paused-job", "failed-job"})  # reported, never applied
+        after = self.snapshot_files()
+        self.assertEqual(after["lane.lock"], before["lane.lock"])
+        jobs_before, jobs_after = json.loads(before["jobs.json"]), json.loads(after["jobs.json"])
+        for name in ("live", "done-job", "paused-job", "failed-job"):
+            self.assertEqual(jobs_after["jobs"][name], jobs_before["jobs"][name])
+        self.assertEqual(jobs_after["running"], jobs_before["running"])
+        self.assertEqual(jobs_after["jobs"]["live"]["vruntime"], 495.5)
+        self.assertEqual(set(jobs_after["jobs"]) - set(jobs_before["jobs"]), {"brand-new"})
+        self.assertEqual(jobs_after["jobs"]["brand-new"]["vruntime"], lane.fair_start(jobs_after, "brand-new"))
+        self.assertFalse((self.lane_home / "lane.log").exists())  # sync is not a runner and starts no slice
+
+    def test_read_paths_and_dry_runs_do_not_rewrite_the_lane_registry(self) -> None:
+        jobs = self.lane_home / "jobs.json"
+        stat = jobs.stat()
+        before = jobs.read_bytes()
+        reg = registry_of(workload("live"), workload("brand-new"))
+        with mock.patch.object(lane, "registry", side_effect=AssertionError("a read path entered lane.registry()")):
+            sync(reg, self.ctx(), self.store, apply=False)
+            load_all(self.paths(reg), self.env, NOW, self.store)
+            dispatch.main(["--campaign", str(self.camp), "--registry", str(self.paths(reg).registry), "status"], env=self.env, now=NOW)
+        self.assertEqual((jobs.read_bytes(), jobs.stat().st_mtime_ns), (before, stat.st_mtime_ns))
+
+    def test_no_second_runner_lock_is_created_by_any_dispatch_command(self) -> None:
+        for f in (self.lane_home / "lane.lock",):
+            f.unlink()
+        reg = registry_of(workload("brand-new"))
+        sync(reg, self.ctx(), self.store, apply=True)
+        self.assertFalse((self.lane_home / "lane.lock").exists())
+
+
+class CampaignResumeHandsOverThePlan(Base):
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("CAMPAIGN_STATE.json", {"campaign_status": "waiting"})
+        write_marker(self.camp, "m1", 0)
+        self.lsof = lambda: "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\n"
+
+    def test_the_plan_is_written_only_for_a_real_launch_and_named_in_the_prompt(self) -> None:
+        calls: list[tuple[Path, float]] = []
+
+        def hook(camp: Path, now: float) -> Path:
+            calls.append((camp, now))
+            return camp / ".claude" / "dispatch" / "plan.json"
+
+        run(self.camp, now=NOW, dry_run=True, command=["true"], lsof=self.lsof, plan_hook=hook)
+        self.assertEqual(calls, [])
+        (self.camp / "STOP").write_text("")
+        run(self.camp, now=NOW, command=["true"], lsof=self.lsof, plan_hook=hook)
+        self.assertEqual(calls, [])
+        (self.camp / "STOP").unlink()
+        run(self.camp, now=NOW, command=["true"], lsof=self.lsof, plan_hook=hook)
+        self.assertEqual(calls, [(self.camp, NOW)])
+        text = resume_prompt(["m1"], self.camp, self.camp / ".claude" / "dispatch" / "plan.json")
+        self.assertIn("plan.json", text)
+        self.assertIn("empty PR queue", text)
+        self.assertTrue(text.startswith(resume_prompt(["m1"], self.camp).rstrip(".")[:200]))
+        self.assertEqual(resume_prompt(["m1"], self.camp), resume_prompt(["m1"], self.camp, None))
+
+    def test_the_launch_time_plan_already_counts_the_marker_that_triggered_it(self) -> None:
+        reg = self.paths(registry_of(workload("first", on_done=["second"]), workload("second")))
+        write_marker(self.camp, "first", 0, now=NOW)
+        sync(load_registry(reg.registry), self.ctx(), self.store, apply=True)  # `first` is in the lane, `second` is a gated successor
+        hook = lambda camp, now: dispatch.write_plan(camp, now, paths=reg, env=self.env)  # noqa: E731 - the real hook, pointed at tmp paths
+        self.assertEqual(run(self.camp, now=NOW, command=["true"], lsof=self.lsof, plan_hook=hook).action, "run")
+        plan = json.loads((self.camp / ".claude" / "dispatch" / "plan.json").read_text())
+        self.assertEqual(plan["register_into_lane"], ["second"])
+        self.assertEqual(dispatch.read_state(dispatch.state_path(self.camp)).done, ["first"])
+
+    def test_the_prompt_names_the_commands_that_close_the_loop(self) -> None:
+        text = resume_prompt(["m1"], self.camp, self.camp / ".claude" / "dispatch" / "plan.json")
+        for needle in ("dispatch.py", "consume", "next-tasks --slots <N> --claim", "sync --apply", "sync` (a dry run)"):
+            self.assertIn(needle, text)
+
+    def test_a_failing_planner_never_blocks_the_launch(self) -> None:
+        def boom(camp: Path, now: float) -> Path:
+            raise RuntimeError("planner exploded")
+
+        d = run(self.camp, now=NOW, command=["true"], lsof=self.lsof, plan_hook=boom)
+        self.assertEqual(d.action, "run")
+        self.assertEqual(json.loads((self.camp / ".claude" / "completions-ledger.json").read_text())["consumed"], ["m1"])
+        self.assertIn("dispatch plan not written: RuntimeError", (self.camp / ".claude" / "completions.log").read_text())
+
+    def test_the_default_hook_writes_a_readable_plan_next_to_not_inside_the_markers(self) -> None:
+        reg = self.paths(registry_of(workload("w", unavailable_reason="n/a"))).registry
+        self.write("CAMPAIGN_STATE.json", {"campaign_status": "waiting", "tasks": [{"id": "A", "status": "READY"}]})
+        paths = Paths(campaign=self.camp, registry=reg, lane_home=self.lane_home)
+        plan_path = dispatch.write_plan(self.camp, NOW, paths=paths, env=self.env)
+        self.assertEqual(plan_path, self.camp / ".claude" / "dispatch" / "plan.json")
+        plan = json.loads(plan_path.read_text())
+        self.assertEqual((plan["next_tasks"], plan["campaign_status"]["status"]), (["A"], "active"))
+        self.assertEqual([p.name for p in (self.camp / ".claude" / "completions").glob("*.json")], ["m1.json"])  # not mistaken for a marker
+
+
+class CliSurface(Base):
+    def test_cli_exit_codes_and_dry_run_default(self) -> None:
+        reg = self.paths(registry_of(workload("w")))
+        base = ["--campaign", str(self.camp), "--registry", str(reg.registry)]
+        run_cli = lambda *a: dispatch.main([*base, *a], env=self.env, now=NOW, store=self.store)  # noqa: E731
+        self.assertEqual(run_cli("sync"), 0)
+        self.assertEqual(self.lane_jobs(), {})  # dry run by default
+        self.assertEqual(run_cli("sync", "--apply"), 0)
+        self.assertIn("w", self.lane_jobs())
+        self.assertEqual(run_cli("next-tasks", "--slots", "-1"), 2)
+        bad = self.root / "bad.json"
+        bad.write_text(json.dumps({"schema_version": 1, "workloads": [{"id": "../x"}]}))
+        self.assertEqual(dispatch.main(["--campaign", str(self.camp), "--registry", str(bad), "validate"], env=self.env), 2)
+        self.assertEqual(dispatch.main(["--campaign", str(self.camp), "--registry", str(bad), "discover"], env=self.env), 2)
+
+    def test_next_tasks_claim_hands_a_task_out_once(self) -> None:
+        self.write("DISPATCH-QUEUE.json", {"tasks": [{"id": "T1", "status": "READY"}, {"id": "T2", "status": "READY"}]})
+        base = ["--campaign", str(self.camp), "--registry", str(self.paths(registry_of(workload("w"))).registry), "next-tasks", "--claim"]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dispatch.main([*base, "--slots", "1"], env=self.env, now=NOW, store=self.store)
+            dispatch.main([*base, "--slots", "1"], env=self.env, now=NOW + 5, store=self.store)
+        self.assertEqual([json.loads(x)["selected"] for x in out.getvalue().replace("}\n{", "}\x00{").split("\x00")], [["T1"], ["T2"]])
+
+
+if __name__ == "__main__":
+    unittest.main()
