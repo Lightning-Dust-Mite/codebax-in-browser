@@ -26,7 +26,7 @@ One BUILT observation: `apps/extension/.output/chrome-mv3/background.js` in a lo
 | Contract design (ADR-0018 sections 3 to 9) | PROPOSED. Independent review NOT_RUN |
 | Executable contract tests (CIB-120 acceptance criterion) | DEFERRED to migration step M1. Specification in ADR-0018 section 7. The ticket cannot close as fully passing on this PR |
 | Minimal migration plan | Written (ADR-0018 section 6). Nothing implemented |
-| Unknown language: no analyzer initialization | Service-worker side: holds by reading (refusal before download at `swHandler.ts:102-108` and its three siblings). Offscreen side: an unregistered language would reach `getLibFiles()` (G6). Both NOT_VERIFIED by a test |
+| Unknown language: no analyzer initialization | Service-worker side: holds by reading (refusal after commit resolution but before the snapshot download and store open, at `swHandler.ts:102-108` and its three siblings; ADR-0018 section 3.2). Offscreen side: an unregistered language would reach `getLibFiles()` (G6). Both NOT_VERIFIED by a test |
 | Honest unsupported UX | FAIL by reading: the definition and index paths show a generic "unavailable" (G3). Fix proposed as M3, which needs a byte measurement |
 | Gate B per-language attachment | Rule defined (ADR-0018 section 3.6). Founder decisions F1 and F2 needed |
 
