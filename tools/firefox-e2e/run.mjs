@@ -17,8 +17,16 @@ import path from "node:path";
 import { writeHarnessExtension } from "./harnessExtension.mjs";
 import { judgeMode } from "./judge.mjs";
 
-const FIXTURE_PORT = 18551;
-const GECKO_PORT = 18554;
+// No fixed port: the fixture server binds port 0 and geckodriver is started with `--port 0`; its own "Listening on" line gives the
+// port, so the harness can never address another process's server or driver.
+const GECKO_LISTENING = /Listening on 127\.0\.0\.1:(\d{1,5})\b/;
+
+/** The port geckodriver reports in its "Listening on 127.0.0.1:<port>" log line, or null. */
+export function listeningPort(line) {
+  const m = GECKO_LISTENING.exec(line);
+  const port = m === null ? Number.NaN : Number(m[1]);
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : null;
+}
 
 export function parseArgs(argv) {
   const out = { jobMs: 65_000, modes: ["default", "emptied"] };
@@ -45,8 +53,51 @@ export function parseArgs(argv) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
-async function wd(method, p, body) {
-  const r = await fetch(`http://127.0.0.1:${GECKO_PORT}${p}`, {
+/** Start geckodriver on an ephemeral port; resolves with the child and the port it reports, or rejects (killing the child). */
+function startGecko(bin, profileRoot) {
+  const child = spawn(bin, ["--port", "0", "--profile-root", profileRoot], { stdio: ["ignore", "pipe", "pipe"] });
+  return new Promise((resolve, reject) => {
+    let buffered = "";
+    const timer = setTimeout(() => fail(new Error("geckodriver did not report a listening port within 15 s")), 15_000);
+    const fail = (e) => {
+      clearTimeout(timer);
+      child.kill("SIGTERM");
+      reject(e);
+    };
+    const onData = (chunk) => {
+      buffered += chunk.toString();
+      const port = listeningPort(buffered);
+      if (port === null) return;
+      clearTimeout(timer);
+      child.stdout.removeAllListeners("data");
+      child.stderr.removeAllListeners("data");
+      child.stdout.resume();
+      child.stderr.resume();
+      child.off("error", onError);
+      child.off("exit", onExit);
+      resolve({ child, port });
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    const onError = (e) => fail(e);
+    const onExit = (code) => fail(new Error(`geckodriver exited early (${code})`));
+    child.once("error", onError);
+    child.once("exit", onExit);
+  });
+}
+
+/** Is a process we started still alive? (signal 0 only tests; it sends nothing.) */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function wdAt(port, method, p, body) {
+  const r = await fetch(`http://127.0.0.1:${port}${p}`, {
     method,
     headers: { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -56,16 +107,19 @@ async function wd(method, p, body) {
   return j.value;
 }
 
-async function runMode(opts, mode) {
+async function runMode(opts, mode, fixturePort) {
   const result = { mode, baseCspEmptied: mode === "emptied", label: "DESKTOP_REAL" };
   const profileRoot = path.join(opts.scratch, `profiles-${mode}`);
   fs.mkdirSync(profileRoot, { recursive: true });
-  const gecko = spawn(opts.geckodriver, ["--port", String(GECKO_PORT), "--profile-root", profileRoot], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  await sleep(1500);
+  let gecko;
+  let geckoPort;
   let sid;
+  let firefoxPid;
   try {
+    const started = await startGecko(opts.geckodriver, profileRoot);
+    gecko = started.child;
+    geckoPort = started.port;
+    const wd = (method, p, body) => wdAt(started.port, method, p, body);
     const session = await wd("POST", "/session", {
       capabilities: {
         alwaysMatch: {
@@ -83,6 +137,7 @@ async function runMode(opts, mode) {
     });
     sid = session.sessionId;
     const c = session.capabilities;
+    firefoxPid = c["moz:processID"];
     result.browser = {
       browserName: c.browserName,
       browserVersion: c.browserVersion,
@@ -105,12 +160,12 @@ async function runMode(opts, mode) {
     const written = writeHarnessExtension({
       builtDir: opts.built,
       outDir: extDir,
-      fixtureOrigin: `http://127.0.0.1:${FIXTURE_PORT}`,
+      fixtureOrigin: `http://127.0.0.1:${fixturePort}`,
     });
     result.included = written.included;
     result.engineIncluded = written.engineIncluded;
     result.harnessAddonId = await wd("POST", `${S}/moz/addon/install`, { path: extDir, temporary: true });
-    await wd("POST", `${S}/url`, { url: `http://127.0.0.1:${FIXTURE_PORT}/` });
+    await wd("POST", `${S}/url`, { url: `http://127.0.0.1:${fixturePort}/` });
     const exec = (script, args = []) => wd("POST", `${S}/execute/sync`, { script, args });
     let ready = false;
     for (let i = 0; i < 40 && !ready; i++) {
@@ -152,13 +207,17 @@ async function runMode(opts, mode) {
     result.error = String(e);
     log(mode, "ERROR", String(e));
   } finally {
+    // Only processes this run started: the session's Firefox (geckodriver's child) and geckodriver itself. Each step runs even when
+    // the previous one failed, so a failed DELETE cannot orphan either.
     try {
-      if (sid !== undefined) await wd("DELETE", `/session/${sid}`);
-    } catch {
-      // the session may already be gone
+      if (sid !== undefined && geckoPort !== undefined && gecko?.exitCode === null)
+        await wdAt(geckoPort, "DELETE", `/session/${sid}`).catch(() => undefined);
+    } finally {
+      await sleep(500);
+      if (Number.isInteger(firefoxPid) && alive(firefoxPid)) process.kill(firefoxPid, "SIGTERM");
+      if (gecko !== undefined && gecko.exitCode === null) gecko.kill("SIGTERM");
+      await sleep(500);
     }
-    gecko.kill("SIGTERM");
-    await sleep(500);
   }
   result.verdict = judgeMode(result);
   return result;
@@ -171,10 +230,11 @@ async function main() {
     res.setHeader("content-type", "text/html");
     res.end("<!doctype html><title>cib-152 firefox fixture</title><p>fixture</p>");
   });
-  await new Promise((r) => fixture.listen(FIXTURE_PORT, "127.0.0.1", r));
+  await new Promise((r) => fixture.listen(0, "127.0.0.1", r));
+  const fixturePort = fixture.address().port;
   const results = { ticket: "CIB-152", jobMs: opts.jobMs, startedAt: new Date().toISOString(), modes: [] };
   try {
-    for (const mode of opts.modes) results.modes.push(await runMode(opts, mode));
+    for (const mode of opts.modes) results.modes.push(await runMode(opts, mode, fixturePort));
   } finally {
     fixture.close();
   }
