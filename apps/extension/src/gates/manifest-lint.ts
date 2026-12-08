@@ -277,7 +277,11 @@ export function backgroundErrors(
     files = declared as string[];
     for (const k of Object.keys(background))
       if (k !== "scripts" && k !== other) errors.push(`background key "${k}" is not allowed for the firefox profile`);
-  } else files = typeof declared === "string" ? [declared] : [];
+  } else {
+    if (declared !== undefined && typeof declared !== "string")
+      return [...errors, "background.service_worker must be a string"];
+    files = typeof declared === "string" ? [declared] : [];
+  }
   const what = key === "scripts" ? "background script" : "service worker";
   for (const rel of files) {
     try {
@@ -663,9 +667,10 @@ export function uncoveredScriptFiles(
   const target = TARGET_PROFILES[profile];
   // A background file is covered only under the key its profile allows: a `scripts` file in a Chromium build stays uncovered.
   const declared = isObj(background) ? background[target.backgroundKey] : undefined;
-  const backgroundFiles = (Array.isArray(declared) ? declared : [declared]).filter(
-    (f): f is string => typeof f === "string",
-  );
+  // `service_worker` is covered only as a string (the form backgroundErrors lints); an array is covered only under `scripts`.
+  const backgroundFiles = (
+    target.backgroundKey === "scripts" && Array.isArray(declared) ? declared : [declared]
+  ).filter((f): f is string => typeof f === "string");
   const covered = new Set<string>([
     ...offscreenScripts.map((s) => s.replace(/^\//, "")),
     ...backgroundFiles,
