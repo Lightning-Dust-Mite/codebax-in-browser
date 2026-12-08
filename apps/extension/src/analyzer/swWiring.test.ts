@@ -40,7 +40,7 @@ describe("createSwAnalyzer", () => {
   it("does nothing until the first use: no listener, no message, no offscreen document", () => {
     const rt = fakeRuntime();
     const api = fakeApi();
-    createSwAnalyzer({ runtime: rt, offscreenApi: api, openStore });
+    createSwAnalyzer({ runtime: rt, host: { kind: "offscreen", api }, openStore });
     expect(rt.listeners.size).toBe(0);
     expect(rt.sent).toEqual([]);
     expect(api.creates + api.closes).toBe(0);
@@ -48,7 +48,7 @@ describe("createSwAnalyzer", () => {
 
   it("builds the client on the first use and reuses it after", () => {
     const rt = fakeRuntime();
-    const sw = createSwAnalyzer({ runtime: rt, offscreenApi: fakeApi(), openStore });
+    const sw = createSwAnalyzer({ runtime: rt, host: { kind: "offscreen", api: fakeApi() }, openStore });
     const first = sw.client();
     expect(rt.listeners.size).toBe(1);
     expect(sw.client()).toBe(first);
@@ -61,7 +61,7 @@ describe("createSwAnalyzer", () => {
     const api = fakeApi();
     const sw = createSwAnalyzer({
       runtime: rt,
-      offscreenApi: api,
+      host: { kind: "offscreen", api },
       openStore,
       clientOptions: { timeoutMs: 600_000, cancelAckMs: 10, releaseMs: 100 },
     });
@@ -99,7 +99,7 @@ describe("the whole service-worker path against a fake offscreen side", () => {
     const stored: unknown[] = [];
     const sw = createSwAnalyzer({
       runtime: pair.sw,
-      offscreenApi: api,
+      host: { kind: "offscreen", api },
       openStore: async () => ({
         putSnapshot: async (k, shards, options) => {
           stored.push(options === undefined ? [k, [...shards.keys()]] : [k, [...shards.keys()], options]);
