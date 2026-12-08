@@ -10,7 +10,7 @@
 //   --plan --cost <calls per run> [--runs N]   print the window schedule (no network, no browser)
 //   --etag-check                               2 anonymous calls: does an If-None-Match 304 move core.used?  (no browser)
 //   --probe --out <file>                       at most 10 cold runs over the cost cells; writes the raw cost measurement
-//   --state <file> [--resume] [--runs N]       the bounded-batch run; the state file lives OUTSIDE git, is written after every run, and
+//   --state <file> [--resume] [--runs N] [--stop-after K]  (K: stop cleanly after K runs of this invocation; the state keeps the rest)       the bounded-batch run; the state file lives OUTSIDE git, is written after every run, and
 //                                              `--resume` continues it. There is NO scheduler: this is a foreground script. To span
 //                                              windows keep it running (it sleeps to x-ratelimit-reset) or start it again with --resume.
 // env: CHROME_BIN EXT_DIR PORT (never 9333 9339 9340 3333 9350)  [PROFILE_DIR] [CELLS]  (CELLS: JSON file of cells; default built-in)
@@ -440,7 +440,7 @@ async function sleepUntil(ms, why) {
   while (Date.now() < ms) await sleep(Math.min(30_000, ms - Date.now()));
 }
 
-async function runLoop({ stateFile, resume, runs, navDelayS }) {
+async function runLoop({ stateFile, resume, runs, navDelayS, stopAfter }) {
   assertOutsideGit(stateFile);
   const cfg = envConfig();
   // The measured cells must be INDEXED commits (a served answer is the only valid sample); the cost-only cells are for --probe.
@@ -462,6 +462,7 @@ async function runLoop({ stateFile, resume, runs, navDelayS }) {
   const indexedMarker = path.join(path.dirname(path.resolve(stateFile)), "indexed.json");
   const indexed = fs.existsSync(indexedMarker) ? JSON.parse(fs.readFileSync(indexedMarker, "utf8")) : {};
   let stop = false;
+  let thisInvocation = 0;
   process.on("SIGINT", () => {
     stop = true;
   });
@@ -514,6 +515,7 @@ async function runLoop({ stateFile, resume, runs, navDelayS }) {
           quotaBefore: null,
           quotaAfter: null,
         }));
+        thisInvocation++;
         state = appendRun(state, run, Date.now());
         saveState(stateFile, state);
         const r = state.runs.at(-1);
@@ -528,6 +530,10 @@ async function runLoop({ stateFile, resume, runs, navDelayS }) {
           }),
         );
         if (state.consecutiveInvalid >= state.config.maxConsecutiveInvalid) break;
+        if (thisInvocation >= stopAfter) {
+          stop = true;
+          break;
+        }
         await sleep(navDelayS * 1000);
       }
     } finally {
@@ -557,6 +563,7 @@ async function main() {
       cost: { type: "string" },
       runs: { type: "string", default: String(PROTOCOL.minRuns) },
       "nav-delay-s": { type: "string", default: "5" },
+      "stop-after": { type: "string", default: "1000000" },
     },
   });
   if (a.plan) {
@@ -567,7 +574,13 @@ async function main() {
     if (!a.out) throw new Error("--probe needs --out");
     await probe(a.out);
   } else if (a.state)
-    await runLoop({ stateFile: a.state, resume: a.resume, runs: Number(a.runs), navDelayS: Number(a["nav-delay-s"]) });
+    await runLoop({
+      stateFile: a.state,
+      resume: a.resume,
+      runs: Number(a.runs),
+      navDelayS: Number(a["nav-delay-s"]),
+      stopAfter: Number(a["stop-after"]),
+    });
   else throw new Error("pass --plan, --etag-check, --probe or --state");
 }
 
