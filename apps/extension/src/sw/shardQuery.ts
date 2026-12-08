@@ -93,7 +93,10 @@ function resolveFresh(
   gate: CallGate,
 ): ReturnType<typeof resolveRoute> {
   const api = coalescedApi(deps.createApi(), deps.tips, ticket, gate);
-  if (route.sha !== undefined) return resolveRoute(route, api);
+  if (route.sha !== undefined) {
+    const idRead = deps.refMemo.beginRepoId(route);
+    return resolveRoute(route, api, undefined, undefined, idRead);
+  }
   const read = deps.refMemo.begin(route);
   return resolveRoute(route, api, read.known, read.save);
 }

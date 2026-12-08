@@ -47,6 +47,9 @@ export interface GithubApi {
  */
 export type RefFacts = { repoId: number; tagNames: readonly string[] };
 
+/** The repository id alone, remembered by the caller for SHA routes (sw/refMemo.ts `beginRepoId`). Never a tip, tag or ref. */
+export type RepoIdRead = { readonly known: number | undefined; save(id: number): void };
+
 export type ResolveFailure = { ok: false; reason: "missing" | "rate-limited" | "unavailable" | "ambiguous" };
 export type Resolved = { ok: true; repoId: number; resolution: RefResolution };
 
@@ -84,9 +87,10 @@ export async function resolveRoute(
   api: GithubApi,
   known?: RefFacts,
   learned?: (facts: RefFacts) => void,
+  idRead?: RepoIdRead,
 ): Promise<Resolved | ResolveFailure> {
   try {
-    return await resolveRouteUnchecked(route, api, known, learned);
+    return await resolveRouteUnchecked(route, api, known, learned, idRead);
   } catch {
     return { ok: false, reason: "unavailable" };
   }
@@ -97,12 +101,18 @@ async function resolveRouteUnchecked(
   api: GithubApi,
   known: RefFacts | undefined,
   learned: ((facts: RefFacts) => void) | undefined,
+  idRead: RepoIdRead | undefined,
 ): Promise<Resolved | ResolveFailure> {
   let repoId: number;
-  if (known === undefined) {
+  if (known === undefined && idRead?.known !== undefined) {
+    // SHA route with a remembered repository id: only the id is skipped. Heads, tags and the commit check are still read fresh.
+    api.pin(route.owner, route.repo, idRead.known);
+    repoId = idRead.known;
+  } else if (known === undefined) {
     const id = await api.repoId(route.owner, route.repo);
     if (!id.ok) return failure(id);
     repoId = id.value;
+    idRead?.save(repoId);
   } else {
     api.pin(route.owner, route.repo, known.repoId);
     repoId = known.repoId;
