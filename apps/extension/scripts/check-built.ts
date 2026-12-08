@@ -16,6 +16,7 @@ import {
 import { optionsBuildProblems } from "../src/gates/options-gate.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
+import { analyzerHostProblems } from "./analyzerHostLint.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
@@ -197,34 +198,20 @@ const notices = noticesProblems(
 );
 for (const l of notices.lines) console.log(l);
 offscreenErrors.push(...notices.problems);
-// CIB-152 (ADR-0008 section 14): the Worker analyzer host bundle of a Worker-host profile is required, and is judged exactly as the
-// offscreen chunk is: the offscreen AST lint profile (no network API, the pinned compiler, exactly one literal new Worker("/pyWorker.js")
-// honoured only against a verified pyWorker.js), the packed lib files, and the offscreen size budget.
-if (hostWorker !== null) {
-  const hostFile = path.join(outDir, hostWorker);
-  if (!fs.existsSync(hostFile))
-    offscreenErrors.push(`${hostWorker} (the ${profile} analyzer host) is missing from the build`);
-  else {
-    const bytes = new Uint8Array(fs.readFileSync(hostFile));
-    const hostErrors = builtOffscreenLint(
-      installedTypescript,
-      (l) => console.log(`analyzer host bundle lint (${profile}): ${l}`),
-      {
-        pyWorkerVerified: pyWorkerOk,
-        requireWorkerSite: true,
-      },
-    )(fs.readFileSync(hostFile, "utf8")).map((e) => `${hostWorker}: ${e}`);
-    const size = evaluateOffscreenSize([
-      { path: hostWorker, raw: bytes.length, gz: zlib.gzipSync(bytes, { level: 9 }).length },
-    ]);
-    for (const l of size.lines) console.log(`analyzer host size (${profile}): ${l}`);
-    hostErrors.push(...size.errors.map((e) => `${hostWorker}: ${e}`));
-    if (!fs.readFileSync(hostFile).includes(LIB_BLOB_MAGIC))
-      hostErrors.push(`${hostWorker} does not contain the packed TypeScript lib files`);
-    console.log(`analyzer host bundle lint (${profile}): ${hostErrors.length === 0 ? "ok" : "FAIL"} (${hostWorker})`);
-    offscreenErrors.push(...hostErrors);
-  }
-}
+// CIB-152 (ADR-0008 section 14): the Worker analyzer host bundle of a Worker-host profile (scripts/analyzerHostLint.ts, unit-tested
+// there). Called unconditionally: it returns nothing for a profile without a Worker host.
+offscreenErrors.push(
+  ...analyzerHostProblems({
+    profile,
+    readFile: (rel) => {
+      const file = path.join(outDir, rel);
+      return fs.existsSync(file) ? new Uint8Array(fs.readFileSync(file)) : null;
+    },
+    installedTypescript,
+    pyWorkerVerified: pyWorkerOk,
+    log: (l) => console.log(l),
+  }),
+);
 console.log(`target: browser ${browser}, gate profile ${profile}, output ${outDir}`);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0)
