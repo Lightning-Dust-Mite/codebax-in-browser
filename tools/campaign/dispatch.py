@@ -1031,8 +1031,13 @@ def build_plan(paths: Paths, env: Env, now: float, slots: int = 3, store: LaneSt
 def write_plan(
     campaign: Path, now: float, *, env: Env | None = None, paths: Paths | None = None, slots: int = 3, store: LaneStore | None = None
 ) -> Path:
+    """Consume the completion events seen so far (idempotent), then write the plan: the marker that triggered a launch has not been
+    through `consume` yet, and its successors must be in the plan the resumed session receives."""
+    p, e = paths or Paths(campaign=campaign), env or default_env()
+    ld = load_all(p, e, now, store)
+    consume(campaign, ld.registry, ld.tasks, ld.lane_jobs)
     plan_path = campaign / ".claude" / "dispatch" / "plan.json"
-    plan = build_plan(paths or Paths(campaign=campaign), env or default_env(), now, slots, store)
+    plan = build_plan(p, e, now, slots, store)
     atomic_write(plan_path, json.dumps(plan, indent=1, sort_keys=True) + "\n")
     return plan_path
 
