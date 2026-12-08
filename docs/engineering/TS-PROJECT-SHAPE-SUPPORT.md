@@ -15,7 +15,7 @@ Paths are relative to `apps/extension/src/indexer/ts/` unless they start with `d
 
 | Label | Meaning here |
 |---|---|
-| SUPPORTED_COMPLETE | The config gets `partial: false` (`partialReasons` is `[]`) and its root files and options are tested equal to TypeScript's own for that shape. |
+| SUPPORTED_COMPLETE | The config gets `partial: false` (`partialReasons` is `[]`) and its root files are tested equal to TypeScript's own for that shape: by `projects.relativeOracle.test.ts` for relative shapes (root files only, RO:138-141), and by `projects.workspaceOracle.test.ts` for workspace `extends` (root files and options, WO:176-186). Options of relative shapes are only unit-asserted (T:70-82). |
 | PARTIAL(reason) | The config is returned with `partial: true` and the quoted reason (`projects.ts:740-741`). The options of the missing part are not applied. |
 | REFUSED | A subset of PARTIAL: the indexer declines to read or compile the shape. The config keeps its reason, **owns no files** (`rootNames: []`) and its files fall to the inferred project (`projects.ts:690-697, 731-733`). |
 
@@ -61,7 +61,7 @@ the build becomes partial (`indexSnapshot.ts:857`) and `tierA` is gated off (`in
 |---|---|---|
 | `tsconfig.json` in any directory | SUPPORTED_COMPLETE | discovery `projects.ts:757-762`; T:53-68 |
 | `jsconfig.json` (allowJs defaults); `tsconfig.json` wins in the same directory | SUPPORTED_COMPLETE | `projects.ts:761`; T:116-122; RO:73 |
-| Config with another name (`tsconfig.app.json`, `tsconfig.base.json`) | SUPPORTED_COMPLETE only when reached by a `references` entry or a relative `extends`; otherwise it is not discovered (code only, no test of the unreferenced case, section 6) | `projects.ts:760-761, 747-751`; T:98-114; RO:91 |
+| Config with another name (`tsconfig.app.json`, `tsconfig.base.json`) | SUPPORTED_COMPLETE only when a `references` entry points at it (that makes it a config project). A base reached only by a relative `extends` is read as a base, not discovered as a config project. Otherwise it is not discovered (code only, no test of the unreferenced case, section 6) | `projects.ts:760-761, 747-751`; T:98-114; RO:91 |
 | Nested configs: a file belongs to the deepest config that lists it, ties by path | SUPPORTED_COMPLETE (design choice, not a tsc equivalence claim) | `projects.ts:788-797`; T:53-68; RO:87 ("nested config takes its own files") |
 | Files no config lists (loose scripts, files outside `include`) | Not flagged: they go to the inferred project with guessed options and the build is not marked partial for them (see gap G1) | `projects.ts:798`, `:60-73`; counted in `coverage.files.inferred` (`indexSnapshot.ts:813`); `indexSnapshot.test.ts:124` |
 | More than 200 configs | PARTIAL(`configsDropped`, no reason string) | section 3 |
@@ -90,11 +90,11 @@ inferred project (RO:145-153, code `projects.ts:536`, DEFAULT_EXCLUDE). `.json` 
 
 | Shape | Label | Evidence |
 |---|---|---|
-| Relative `extends`, single or array, options and lists merged, last array entry wins, paths re-anchored to the defining file | SUPPORTED_COMPLETE | `projects.ts:590-611`; T:70-82, T:355-375; RO:74-86 |
+| Relative `extends`, single or array, options and lists merged, last array entry wins, paths re-anchored to the defining file | SUPPORTED_COMPLETE (root files compared with tsc at RO:74-86; merged options only unit-asserted, T:70-82) | `projects.ts:590-611`; T:70-82, T:355-375; RO:74-86 |
 | Leading `${configDir}` in `include`/`exclude`/`files`, anchored at the extending config | SUPPORTED_COMPLETE | `projects.ts:563-582`; T:462-500; WO:82-104 (compared with tsc) |
 | Chain within caps: depth 8, list 8, 64 files, each base parsed once per plan, shared bases between configs | SUPPORTED_COMPLETE | `projects.ts:381, 417-418`; T:271-278, T:408-435 |
 | Package `extends` into the same snapshot via a workspace link (section 4.4) | SUPPORTED_COMPLETE under the conditions there | `projects.ts:290-352` |
-| Package `extends` from an external package (e.g. `@tsconfig/node20`, `astro/tsconfigs/strict`, `@docusaurus/tsconfig`) | PARTIAL(`extends-not-relative:<spec>`) | T:84-90; WO:214-217; ADR-0016 section 6 addenda (frame of 5 repositories) |
+| Package `extends` from an external package (e.g. `@tsconfig/node20`, `astro/tsconfigs/strict`, `@docusaurus/tsconfig`) | PARTIAL(`extends-not-relative:<spec>`): the stripped base's options AND its `include`/`exclude`/`files` are dropped (`projects.ts:355-373`), so the root-file set can differ from tsc's, not only the options | T:84-90; WO:214-217; ADR-0016 section 6 addenda (frame of 5 repositories) |
 | Bare `.` or `..` as `extends` | PARTIAL(`extends-not-relative:.`) | `projects.ts:80-81`; T:280-286 |
 | Relative `extends` that does not exist, climbs above the snapshot root, or is not valid JSON | REFUSED(`extends-refused`) | `projects.ts:506-516`; T:237-247 |
 | Cycle (including through the config itself), or a base reachable by two paths (diamond) | REFUSED(`extends-refused`) | `projects.ts:510-511`; T:249-270 |
@@ -125,7 +125,7 @@ hold (`projects.ts:290-318, 257-282`); any failure leaves today's PARTIAL(`exten
 | Same, but a `pnpm-workspace.yaml` exists | PARTIAL(`extends-not-relative:<spec>`) | `:277`; T:845-857 |
 | `pnpm-workspace.yaml` is the only membership evidence (no root `workspaces`) and the range is not `workspace:*` | PARTIAL(`extends-not-relative:<spec>`) | `:271-274`; T:575-578 `pnpmYamlOnly`; ADR-0016 section 6.5 |
 | Range not understood: `workspace:^`, `workspace:~`, bare forms, comparators, prereleases, leading zeros, `latest`, `>=1.0.0 <2`, version mismatch, missing or non-string version | PARTIAL(`extends-not-relative:<spec>`) | `:149-173, 236-241`; T:545-555, T:680-738; WO:257-272 |
-| Root `workspaces` with negation, braces, bad segments, over 16 segments, over 256 entries, or absent | PARTIAL(`extends-not-relative:<spec>`) | `:176-214`; T:718-722 |
+| Root `workspaces` with negation or absent: tested. Braces, bad segments, over 16 segments, over 256 entries: code only, no test | PARTIAL(`extends-not-relative:<spec>`) | `:176-214`; T:715-721 (absent, negation only) |
 | Duplicate package name, missing link, typo in name, link declared for a different name | PARTIAL(`extends-not-relative:<spec>`) | T:557-594; WO:189-205 |
 | Resolved package whose base itself extends an external package, or a cycle in the base chain | PARTIAL(`extends-not-relative:<spec>`): original entries are restored | `:348-351`; T:582; WO:214-217, 272 |
 
@@ -158,7 +158,7 @@ Per-file and per-snapshot source caps are outside this document.
   12 tsconfigs per repository (shallowest first); the figures are lower bounds and carry popularity bias (REPORT.md section 1).
   They are not a prevalence estimate for repositories in general.
 - Within that sample: at least one package `extends` in 13/41 (32%); 5 of those 13 extend a workspace package inside the snapshot
-  (prisma, shadcn-ui, date-fns, docusaurus, astro) and would be resolved exactly by the workspace rule; 8/41 (20%) need an external base
+  (prisma, shadcn-ui, date-fns, docusaurus, astro) and would be resolved exactly by the workspace rule; a different set of 8/41 (20%) repositories needs an external base
   (cheerio, fastify-cli, jest, redux-toolkit, got, ky, type-fest, typeorm) (REPORT.md section 1). The code path for the 5 is section 4.4;
   whether each of those 5 actually reaches `partial: false` was not re-run for this document (gap G7).
 - CIB-143 re-classification of the 9-repository complete-bucket corpus: only tech-interview-handbook changed, partial to complete, after
@@ -178,7 +178,7 @@ Per-file and per-snapshot source caps are outside this document.
 | G3 | Root `workspaces` globs with negation (`!x`), braces or unusual characters are not understood and refuse; how common they are is unmeasured. | `projects.ts:176-214`; T:718-722 |
 | G4 | An explicit `.json` entry in `include` or `files` is not a root (JSON is not indexed). Only the no-explicit-entry case is compared with tsc. | `projects.ts:527, 639`; RO:58-60 |
 | G5 | Configs with names other than `tsconfig.json`/`jsconfig.json` that nothing references or extends are not discovered. No test pins this. | `projects.ts:758-762` |
-| G6 | Import resolution across project references and through `paths`/`baseUrl`/`rootDirs`/`moduleSuffixes` is not differential-tested against tsc here. RO/WO compare root files and options only. ADR-0016 section 6.1 treats `paths`, `baseUrl` and aliases as Tier B in partial builds. | RO:132-143; WO:176-186 |
+| G6 | Import resolution across project references and through `paths`/`baseUrl`/`rootDirs`/`moduleSuffixes` is not differential-tested against tsc here. RO compares root files only; WO compares root files and options for workspace `extends`. ADR-0016 section 6.1 treats `paths`, `baseUrl` and aliases as Tier B in partial builds. | RO:132-143; WO:176-186 |
 | G7 | Which real repositories of the 41-repo sample reach `partial: false` after the workspace rules: not re-run for this document. REPORT.md predates the workspace and exact-version rules (CIB-93, CIB-143). | REPORT.md section 1 |
 | G8 | `config-unreadable` and `diagnostic:TS<code>` have no direct unit test of the reason string. `config-syntax` is tested for behaviour, not the string. | section 3 |
 | G9 | Yarn PnP (`.pnp.cjs`), `extends` through `node_modules` that a repository vendors into the snapshot, package `imports`, TypeScript 5.x `extends` of a package `exports` subpath: not handled and not tested. A package with `exports` is refused, not resolved. | `projects.ts:299`; REPORT.md section 6 ("package.json `imports`" unverified) |
