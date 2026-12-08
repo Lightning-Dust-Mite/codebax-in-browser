@@ -50,7 +50,9 @@ test("a faithful live journey passes every judged G2 scenario and the exit code 
 
 test("declared gaps are NOT_RUN and never mandatory; they cannot make a run PASS on their own", () => {
   const results = evaluate("g1", {});
-  assert.ok(byId(results, "GJ-PY-JOURNEY-001").status === "NOT_RUN" && !byId(results, "GJ-PY-JOURNEY-001").mandatory);
+  // CIB-103: GJ-PY-JOURNEY-001 is now the live (G2) Python placeholder; GJ-PY-USAGES-001 is a G1 declared gap
+  assert.ok(byId(results, "GJ-PY-USAGES-001").status === "NOT_RUN" && !byId(results, "GJ-PY-USAGES-001").mandatory);
+  assert.equal(byId(results, "GJ-PY-JOURNEY-001"), undefined);
   assert.equal(overall(results.filter((r) => !r.mandatory)).status, "NOT_RUN"); // nothing mandatory passed
   assert.equal(overall(results).exitCode, EXIT.NOT_RUN); // mandatory G1 scenarios did not run
   assert.equal(overall([]).exitCode, EXIT.NOT_RUN);
@@ -188,5 +190,12 @@ test("cli: arguments and the known negative controls", () => {
   assert.deepEqual(a.ids, ["GJ-TS-OPEN-001"]);
   assert.throws(() => parseArgs(["--layer", "g9"]));
   assert.throws(() => parseArgs(["--bogus"]));
-  assert.deepEqual(Object.keys(CONTROLS).sort(), ["reask-off", "tamper-line", "wrong-commit"]);
+  assert.deepEqual(Object.keys(CONTROLS).sort(), [
+    "py-reask-off",
+    "py-tamper-line",
+    "py-wrong-commit",
+    "reask-off",
+    "tamper-line",
+    "wrong-commit",
+  ]);
 });

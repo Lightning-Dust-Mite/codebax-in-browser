@@ -37,12 +37,34 @@ export const EXPECT = Object.freeze({
   }),
 });
 
+/**
+ * The Python journey subject (G1, CIB-103). EXPERIMENTAL Python (developer-preview build only; accuracy NOT_VERIFIED; no support claim).
+ * The fixture repository (fixture-owner/fixture-repo) at two commits that hold the Python fixture snapshot of tools/chrome-e2e/pyFixture.mjs
+ * and have no stored snapshot: py1 at 8888...8888, py2 at 9999...9999. The page is app.py; the gesture is on `helper` in `y = helper()`
+ * (line 7), whose declaration `def helper() -> Widget:` is pkg/core.py line 9, another file. Contract: ADR-0004 "cross-file targets
+ * navigate to the SAME snapshot SHA URL with #L<line>". Written by hand from the fixture text and ADR-0004, before any Python journey run.
+ */
+export const PY_EXPECT = Object.freeze({
+  g1: Object.freeze({
+    openUrl: Object.freeze({
+      py1: "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py#L9",
+      py2: "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py#L9",
+    }),
+    minProgressStates: 2,
+  }),
+});
+
 // layers: for each layer the flow keys the scenario is judged on, or { gap } (a declared, non-mandatory NOT_RUN with the reason).
 // G1 flows: f1 = idle Dismiss by button, finished view left as is; f2 = idle Escape, finished Dismiss by button (ghPhase index-flow-1/2).
 // G2 flows: direct, dismiss, escape (what the founder ran on live github.com for CIB-99).
 // f3 (CIB-103) is the third index flow: Escape on the finished view, progress sampling, key-state screenshots. "open" is the Tier A Open press.
 const G1_ALL = ["f1", "f2", "f3"];
 const G2_ALL = ["direct", "dismiss", "escape"];
+// Python G1 flows (CIB-103, ghPhase + pyJourney.mjs, PY_VERIFY run only): py1 = Dismiss by button on the idle and on the finished view, py2 =
+// Escape on both; each then makes the next definition gesture on the same document. `needs: "python-build"`: the flows exist only in a run of
+// a Python-routing developer build (cli.mjs --lang python); in any other run the scenario is reported NOT_RUN and is not mandatory.
+const PY_G1 = (flows) => ({ flows, needs: "python-build" });
+const PY_BOTH = ["py1", "py2"];
 
 export const SCENARIOS = Object.freeze([
   {
@@ -126,11 +148,105 @@ export const SCENARIOS = Object.freeze([
     layers: { g1: { flows: ["open"] }, g2: { flows: G2_ALL } },
   },
   {
+    id: "GJ-PY-INDEX-001",
+    language: "python",
+    title: "Python: clean unindexed state offers indexing",
+    expect: `a card saying "${OFFER_SENTENCE}" whose visible buttons are exactly [Dismiss, Index this version] (the offer is the same for every language)`,
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-INDEX-002",
+    language: "python",
+    title: "Python: a real indexing job runs through the real pipeline to the end",
+    expect:
+      "the idle indexing view offers Start indexing and Dismiss (no Cancel); after Start the worker downloads this commit's Python tarball and the job ends in a card whose visible buttons are exactly [Dismiss] (judged by buttons: no Python card text is specified)",
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-INDEX-003",
+    language: "python",
+    title: "Python: progress is shown while indexing",
+    expect:
+      "a running job card with a visible Cancel was recorded and released the held tarball (not the 30 s failsafe); then the finished card; at least 2 distinct card texts, the first not the finished one and the last the finished one; any N of M text has N <= M, never decreasing",
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-INDEX-004",
+    language: "python",
+    title: "Python: the finished view offers Dismiss only",
+    expect:
+      "exactly one card, visible buttons exactly [Dismiss] (no Cancel, no Start indexing, no Try again), no claim of skipped files; its text is not specified for Python (GJ-PY-TEXT-001)",
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-IDLE-001",
+    language: "python",
+    title: "Python: Dismiss on the idle indexing view removes it",
+    expect: "no message card is left after pressing Dismiss on the idle view",
+    layers: { g1: PY_G1(["py1"]) },
+  },
+  {
+    id: "GJ-PY-IDLE-002",
+    language: "python",
+    title: "Python: Escape on the idle indexing view removes it",
+    expect: "no message card is left after Escape on the idle view",
+    layers: { g1: PY_G1(["py2"]) },
+  },
+  {
+    id: "GJ-PY-NEXT-001",
+    language: "python",
+    title: "Python: after Dismiss or Escape on the finished view, the next lookup is answered without a reload",
+    expect:
+      "no card after Dismiss (py1) or Escape (py2) on the finished view; the next gesture is made on the same document (marker intact); after it no Document request for the start page, no not-indexed card and no finished view",
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-RESULT-001",
+    language: "python",
+    title: "Python: a definition in another file is a direct navigation (no label card)",
+    expect:
+      "ADR-0004: a cross-file target of a complete index navigates; Python has no Tier A partial label. No message card between the gesture and the navigation, and exactly one Document request after the gesture, for a blob URL of the start page's commit",
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-OPEN-001",
+    language: "python",
+    title: "Python: the definition lands on the exact same-commit URL",
+    expect: `the tab URL equals PY_EXPECT.g1.openUrl[flow] exactly; py1 ${PY_EXPECT.g1.openUrl.py1}; py2 ${PY_EXPECT.g1.openUrl.py2}`,
+    layers: { g1: PY_G1(PY_BOTH) },
+  },
+  {
+    id: "GJ-PY-TEXT-001",
+    language: "python",
+    title: "Python: running and finished card texts",
+    expect: "not specified: no product text exists for a Python job's running or finished card",
+    layers: {
+      g1: {
+        gap: "NOT_VERIFIED: no product text is specified for a Python running or finished card; the observed texts are recorded as findings, never blessed as expectations",
+      },
+    },
+  },
+  {
+    id: "GJ-PY-USAGES-001",
+    language: "python",
+    title: "Python: Alt-click usages panel",
+    expect: "not defined yet",
+    layers: {
+      g1: {
+        gap: "the harness has no Python Alt-click step, and the Python usages row contract is not written (ADR-0004 lets find-usages list an __all__ string entry; the engine has no occurrence for it, python-all-string-entry-gap)",
+      },
+    },
+  },
+  {
     id: "GJ-PY-JOURNEY-001",
     language: "python",
-    title: "Python index-and-lookup journey",
+    title: "Python journey on live github.com",
     expect: "not defined yet",
-    layers: { g1: { gap: "the Python engine journey is not ready (placeholder)" }, g2: { gap: "placeholder" } },
+    layers: {
+      g2: {
+        gap: "no pinned live Python subject (repository, commit, expected label and URL): a product decision (B2); fixture evidence never substitutes for it",
+      },
+    },
   },
   {
     id: "GJ-DEV-JOURNEY-001",
@@ -143,5 +259,8 @@ export const SCENARIOS = Object.freeze([
 
 export const byId = (id) => SCENARIOS.find((s) => s.id === id) ?? null;
 
-/** The scenario's plan for a layer: { flows } (judged, mandatory), { gap } (declared NOT_RUN, non-mandatory) or null (not part of the layer). */
+/**
+ * The scenario's plan for a layer: { flows } (judged, mandatory), { gap } (declared NOT_RUN, non-mandatory) or null (not part of the layer).
+ * A plan with `needs: "python-build"` is judged only in a run of a Python-routing build (report.mjs evaluate, `pythonBuild`).
+ */
 export const planFor = (scenario, layer) => scenario.layers[layer] ?? null;

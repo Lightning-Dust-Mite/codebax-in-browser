@@ -1,0 +1,221 @@
+{
+  "_note": "A real observation, trimmed: one fresh local run of `cli.mjs --layer g1 --lang python` (PY_VERIFY harness run of a Python-routing developer build, headed Chrome for Testing, throw-away profile). report: verdict, failedAssertions, python.status and github.informational.pyJourney verbatim. Used only by the unit tests of golden/pyJourney.mjs (no browser, no network). LOCAL_EQUIVALENT evidence, not a required check. EXPERIMENTAL Python: no accuracy or support claim.",
+  "_provenance": {
+    "run": "local fresh run 1 (CIB-103 Python journey), docs/engineering/evidence/CIB-103/python-journey-2026-12-08/README.md",
+    "gitSha": "7dc679b106d5a6ecb0a9881042a44f29f0a8f364",
+    "startedAt": "2026-12-08T10:09:45.996Z",
+    "chrome": {
+      "product": "Chrome/143.0.7499.4",
+      "headed": true,
+      "profile": "throw-away (mkdtemp)",
+      "devtoolsPort": "0 (ephemeral)"
+    },
+    "os": {
+      "platform": "darwin",
+      "release": "24.6.0",
+      "arch": "x64",
+      "node": "v24.20.0"
+    },
+    "buildTreeSha256": "63636a7fd4e7fb5847d52c28f091b305cb3646eea41969a5f9f839815d792a0f",
+    "buildFiles": 12,
+    "sha256": {
+      "report.json": "a7b933ed170197005203f11b6d603c2275f949cce7f8dab009942f121219f50e",
+      "golden-report.json": "072dfe2e783c43fc1fda5f9c4171eb1e29f1d4687eb4bdc6114a1c570dbaaf22"
+    }
+  },
+  "report": {
+    "verdict": "PASS",
+    "failedAssertions": [],
+    "python": {
+      "status": "RAN"
+    },
+    "github": {
+      "informational": {
+        "pyJourney": {
+          "py1": {
+            "key": "py1",
+            "sha": "8888888888888888888888888888888888888888",
+            "startUrl": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/app.py",
+            "click": {
+              "file": "app.py",
+              "line": 7,
+              "token": "helper"
+            },
+            "idleDismissedWith": "button",
+            "finishedDismissedWith": "button",
+            "steps": [
+              {
+                "step": "after-first-gesture",
+                "t": 282420,
+                "cards": [
+                  {
+                    "text": "This version is not indexed yet.",
+                    "shown": ["Index this version", "Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "idle-view",
+                "t": 282917,
+                "cards": [
+                  {
+                    "text": "This version is not indexed yet. | This version is not indexed yet.",
+                    "shown": ["Start indexing", "Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "after-idle-dismiss",
+                "t": 283565,
+                "cards": []
+              },
+              {
+                "step": "job-ended",
+                "t": 286316,
+                "cards": [
+                  {
+                    "text": "Indexing complete | Indexing complete",
+                    "shown": ["Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "after-finished-dismiss",
+                "t": 287416,
+                "cards": []
+              }
+            ],
+            "firstGesture": true,
+            "offerPressed": true,
+            "idleDismissPressed": true,
+            "offerPressedAgain": true,
+            "startPressed": true,
+            "progress": {
+              "texts": [
+                "Starting indexing | Starting indexing",
+                "Indexing | Indexing",
+                "Indexing complete | Indexing complete"
+              ],
+              "cancelSeen": true,
+              "endedWithinBudget": true
+            },
+            "tarballHold": {
+              "requestedAt": 283684,
+              "runningCardAt": 283656,
+              "releasedAt": 283684,
+              "releasedBy": "running-card-already-recorded",
+              "laterRequests": 0
+            },
+            "finishedDismissPressed": true,
+            "markerBeforeGesture": "py1",
+            "hrefBeforeGesture": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/app.py",
+            "secondGesture": true,
+            "cardsAfterGesture": [],
+            "documentRequestsAfterGesture": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 379
+              }
+            ],
+            "tabUrl": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py#L9",
+            "pipeline": {
+              "tarballRequests": 1,
+              "source": "the worker downloaded this commit's Python fixture tarball (harness API log)"
+            }
+          },
+          "py2": {
+            "key": "py2",
+            "sha": "9999999999999999999999999999999999999999",
+            "startUrl": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/app.py",
+            "click": {
+              "file": "app.py",
+              "line": 7,
+              "token": "helper"
+            },
+            "idleDismissedWith": "escape",
+            "finishedDismissedWith": "escape",
+            "steps": [
+              {
+                "step": "after-first-gesture",
+                "t": 353196,
+                "cards": [
+                  {
+                    "text": "This version is not indexed yet.",
+                    "shown": ["Index this version", "Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "idle-view",
+                "t": 353237,
+                "cards": [
+                  {
+                    "text": "This version is not indexed yet. | This version is not indexed yet.",
+                    "shown": ["Start indexing", "Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "after-idle-dismiss",
+                "t": 353861,
+                "cards": []
+              },
+              {
+                "step": "job-ended",
+                "t": 356079,
+                "cards": [
+                  {
+                    "text": "Indexing complete | Indexing complete",
+                    "shown": ["Dismiss"]
+                  }
+                ]
+              },
+              {
+                "step": "after-finished-dismiss",
+                "t": 356687,
+                "cards": []
+              }
+            ],
+            "firstGesture": true,
+            "offerPressed": true,
+            "offerPressedAgain": true,
+            "startPressed": true,
+            "progress": {
+              "texts": [
+                "Starting indexing | Starting indexing",
+                "Indexing | Indexing",
+                "Indexing complete | Indexing complete"
+              ],
+              "cancelSeen": true,
+              "endedWithinBudget": true
+            },
+            "tarballHold": {
+              "requestedAt": 353985,
+              "runningCardAt": 353980,
+              "releasedAt": 353985,
+              "releasedBy": "running-card-already-recorded",
+              "laterRequests": 0
+            },
+            "markerBeforeGesture": "py2",
+            "hrefBeforeGesture": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/app.py",
+            "secondGesture": true,
+            "cardsAfterGesture": [],
+            "documentRequestsAfterGesture": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 313
+              }
+            ],
+            "tabUrl": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py#L9",
+            "pipeline": {
+              "tarballRequests": 1,
+              "source": "the worker downloaded this commit's Python fixture tarball (harness API log)"
+            }
+          }
+        }
+      }
+    }
+  }
+}
