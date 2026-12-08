@@ -28,6 +28,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -56,7 +57,10 @@ POLL_S = 5.0  # child wait granularity
 IDLE_S = 60.0  # sleep when nothing can run yet
 ADMISSION_TIMEOUT_S = 60.0
 EXIT_LOCKED = 75
-PS = "/bin/ps"  # absolute: PATH is not trusted
+PS = "/bin/ps"  # absolute: PATH is not trusted (the admission command, inherited from campaign_resume, runs `python3` from PATH)
+JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # also a file name under <home>/logs: no separator, no "..", no leading dot
+UNKNOWN_START = "?"  # `ps` could not be run: the process identity is unknown, which counts as ALIVE (never as gone)
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=.*", re.DOTALL)
 
 
 class Clock(Protocol):
@@ -85,16 +89,41 @@ class SystemClock:
 
 
 def process_start(pid: int) -> str | None:
-    """The kernel's start time of `pid` (`ps -o lstart=`), or None when no such process. Together with the pid it identifies one
-    process across pid reuse; command lines are never read (they may carry secrets) and `pgrep -f` is never used."""
+    """The kernel's start time of `pid` (`ps -o lstart=`), None when no such process, UNKNOWN_START when `ps` itself failed. Together
+    with the pid it identifies one process across pid reuse; command lines are never read (they may carry secrets) and `pgrep -f` is
+    never used."""
     if pid <= 0:
         return None
     try:
         out = subprocess.run([PS, "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10, env={"LC_ALL": "C"})
     except (OSError, subprocess.SubprocessError):
-        return None
+        return UNKNOWN_START
     text = out.stdout.strip()
     return text if out.returncode == 0 and text else None
+
+
+def same_process(identity: Callable[[int], str | None], pid: int, start: str) -> bool:
+    """Is the process recorded as (pid, start) still alive? Fail closed: an unknown identity (now or at record time) of an existing
+    pid counts as alive, so a survivor is waited for and a lock is respected rather than replaced. Never used to permit a signal."""
+    now = identity(pid)
+    if now is None:
+        return False
+    return now == start or UNKNOWN_START in (now, start) or not start
+
+
+def check_name(name: object) -> str:
+    if not isinstance(name, str) or not JOB_NAME.fullmatch(name):
+        raise ValueError(f"unsafe job name {name!r} (allowed: {JOB_NAME.pattern})")
+    return name
+
+
+def job_log(home: Path, name: str) -> Path:
+    return home / "logs" / f"{check_name(name)}.log"
+
+
+def redact(argv: Sequence[str]) -> list[str]:
+    """For display only: `KEY=value` arguments (an `env` prefix, `--token=...` is not matched) print as `KEY=***`."""
+    return [f"{m.group(1)}=***" if (m := ASSIGNMENT.fullmatch(a)) else a for a in argv]
 
 
 class PopenChild:
@@ -111,8 +140,9 @@ class PopenChild:
             return None
 
     def terminate(self) -> bool:
-        """SIGTERM to this child only, after re-verifying pid AND start time; False (nothing sent) when it is not the same process."""
-        if self.proc.poll() is not None or self._identity(self.pid) != self.start:
+        """SIGTERM to this child only, after re-verifying pid AND start time; False (nothing sent) when it is not provably the same
+        process (an unknown start time never permits a signal)."""
+        if self.proc.poll() is not None or self.start == UNKNOWN_START or self._identity(self.pid) != self.start:
             return False
         os.kill(self.pid, signal.SIGTERM)
         return True
@@ -128,7 +158,7 @@ class PopenLauncher:
             proc = subprocess.Popen(
                 list(argv), cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
             )
-        return PopenChild(proc, self._identity(proc.pid) or "", self._identity)
+        return PopenChild(proc, self._identity(proc.pid) or UNKNOWN_START, self._identity)
 
 
 def system_admission(weight: str) -> tuple[str, str]:
@@ -169,6 +199,7 @@ class Job:
     @staticmethod
     def from_json(raw: dict[str, Any]) -> "Job":
         known = {f.name for f in fields(Job)}
+        check_name(raw.get("name"))
         return Job(**{k: v for k, v in raw.items() if k in known})
 
     def rendered_argv(self) -> list[str]:
@@ -227,7 +258,19 @@ def registry(home: Path) -> Iterator[dict[str, Any]]:
 
 
 def jobs_of(reg: dict[str, Any]) -> list[Job]:
-    return [Job.from_json(v) for _, v in sorted(reg["jobs"].items())]
+    """The valid jobs. An entry whose key or name is unsafe, or whose key and name differ (a hand-edited registry), is refused: never
+    run, never used to build a path. `invalid_entries` names them."""
+    out = []
+    for key, raw in sorted(reg["jobs"].items()):
+        with contextlib.suppress(ValueError, TypeError, AttributeError):
+            if check_name(key) == raw.get("name"):
+                out.append(Job.from_json(raw))
+    return out
+
+
+def invalid_entries(reg: dict[str, Any]) -> list[str]:
+    valid = {j.name for j in jobs_of(reg)}
+    return [repr(k) for k in sorted(reg["jobs"]) if k not in valid]
 
 
 def put(reg: dict[str, Any], job: Job) -> None:
@@ -235,7 +278,7 @@ def put(reg: dict[str, Any], job: Job) -> None:
 
 
 def blocked(job: Job, identity: Callable[[int], str | None]) -> bool:
-    return any(identity(int(b["pid"])) == b["start"] for b in job.blocked_by)
+    return any(same_process(identity, int(b["pid"]), str(b["start"])) for b in job.blocked_by)
 
 
 def ready(job: Job, now: float, backoff: dict[str, Any], identity: Callable[[int], str | None]) -> bool:
@@ -288,7 +331,7 @@ def acquire_lock(home: Path, identity: Callable[[int], str | None], pid: int | N
                 holder, start = int(rec["pid"]), str(rec["start"])
             except (ValueError, KeyError, TypeError):
                 holder, start = 0, ""
-            if holder and holder != me and identity(holder) == start:
+            if holder and holder != me and same_process(identity, holder, start):
                 return False, f"another runner holds the lane lock (pid {holder}, started {start})"
         _atomic_write(path, json.dumps({"pid": me, "start": mine}) + "\n")
     return True, "acquired"
@@ -329,9 +372,9 @@ def _wait_survivor(home: Path, clock: Clock, identity: Callable[[int], str | Non
         run = reg.get("running")
     if not run:
         return True
-    if identity(int(run["pid"])) == run["start"]:
+    if same_process(identity, int(run["pid"]), str(run["start"])):
         log_line(home, clock, f"slice of {run['job']} (pid {run['pid']}) from an earlier runner is still alive; waiting, not signalling")
-        while identity(int(run["pid"])) == run["start"]:
+        while same_process(identity, int(run["pid"]), str(run["start"])):
             if stop.count:
                 return False
             clock.sleep(IDLE_S)
@@ -347,7 +390,7 @@ def _wait_survivor(home: Path, clock: Clock, identity: Callable[[int], str | Non
 def run_slice(home: Path, job: Job, clock: Clock, launcher: Launcher, stop: StopFlag) -> tuple[int | None, float, bool]:
     """Start one window of `job`, wait for its end; returns (exit code, elapsed seconds, terminated by us)."""
     t0 = clock.now()
-    child = launcher.start(job.rendered_argv(), job.cwd, home / "logs" / f"{job.name}.log")
+    child = launcher.start(job.rendered_argv(), job.cwd, job_log(home, job.name))
     with registry(home) as reg:
         reg["running"] = {"job": job.name, "pid": child.pid, "start": child.start, "started_at": t0}
     log_line(home, clock, f"slice of {job.name} started (pid {child.pid}, window {job.window_min:g} min)")
@@ -489,13 +532,26 @@ def describe(home: Path, identity: Callable[[int], str | None]) -> dict[str, Any
     if path.exists():
         try:
             rec = json.loads(path.read_text())
-            lock = {"pid": rec["pid"], "start": rec["start"], "alive": identity(int(rec["pid"])) == rec["start"]}
+            lock = {"pid": rec["pid"], "start": rec["start"], "alive": same_process(identity, int(rec["pid"]), str(rec["start"]))}
         except (ValueError, KeyError, TypeError):
             lock = {"corrupt": True}
     running = snapshot.get("running")
     if running:
-        running["alive"] = identity(int(running["pid"])) == running["start"]
-    return {"home": str(home), "lock": lock, "running": running, "backoff": snapshot["backoff"], "jobs": snapshot["jobs"]}
+        running["alive"] = same_process(identity, int(running["pid"]), str(running["start"]))
+    jobs = {}
+    for j in jobs_of(snapshot):
+        shown = asdict(j)
+        shown["argv"] = redact(j.argv)
+        shown["done_check"] = redact(j.done_check) if j.done_check else None
+        jobs[j.name] = shown
+    return {
+        "home": str(home),
+        "lock": lock,
+        "running": running,
+        "backoff": snapshot["backoff"],
+        "jobs": jobs,
+        "refused_entries": invalid_entries(snapshot),
+    }
 
 
 def _state_word(j: Job, identity: Callable[[int], str | None]) -> str:
@@ -546,6 +602,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.cmd == "add":
         cmd = job_cmd
+        try:
+            check_name(args.name)
+        except ValueError as e:
+            print(f"add: {e}", file=sys.stderr)
+            return 2
         if not cmd or args.window_min <= 0 or args.grace_min < 0 or args.max_failures < 1:
             print("add: need -- COMMAND, a positive window and at least one allowed failure", file=sys.stderr)
             return 2
@@ -575,9 +636,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         with registry(home) as reg:
             job.vruntime = fair_start(reg, job.name)
             put(reg, job)
-        print(f"registered {job.name}: {shlex.join(job.rendered_argv())} (cwd {job.cwd})")
+        print(f"registered {job.name}: {shlex.join(redact(job.rendered_argv()))} (cwd {job.cwd})")
+        if job.done_check is None:
+            print(
+                f"add: warning: {job.name} has no --done-check; a resumable job keeps getting slices after its work is finished "
+                "(pause it, or re-add it with a done check)",
+                file=sys.stderr,
+            )
         return 0
     if args.cmd in ("pause", "resume"):
+        try:
+            check_name(args.name)
+        except ValueError as e:
+            print(f"{args.cmd}: {e}", file=sys.stderr)
+            return 2
         with registry(home) as reg:
             raw = reg["jobs"].get(args.name)
             if raw is None:
@@ -600,6 +672,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"home {info['home']}; lock {info['lock'] or 'free'}; running {info['running'] or 'nothing'}; "
                 f"backoff {info['backoff'] or 'none'}"
             )
+        if info["refused_entries"]:
+            print(f"refused registry entries (unsafe or mismatched names; never run): {', '.join(info['refused_entries'])}")
         for raw in info["jobs"].values():
             j = Job.from_json(raw)
             est = "-" if j.est_remaining_min is None else f"{j.est_remaining_min:.0f}m"
