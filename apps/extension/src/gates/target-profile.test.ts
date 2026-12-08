@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { ANALYZER_WORKER_PATH } from "../analyzer/workerPort.ts";
 import { type BuiltFiles, evaluateBuilt, LAZY_ONLY_MARKER } from "./built-gate.ts";
 import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
 import {
   ALLOWED_PERMISSIONS,
+  ANALYZER_WORKER_FILE,
   BROWSER_PROFILES,
   backgroundErrors,
+  backgroundWorkerErrors,
   browserSpecificSettingsErrors,
   lintManifest,
   profileForBrowser,
@@ -347,5 +350,65 @@ describe("shared background helper", () => {
   it("is silent for a Chromium manifest without a background and requires one for firefox", () => {
     expect(backgroundErrors({}, reader(files()))).toEqual([]);
     expect(has(backgroundErrors({}, reader(files()), "firefox"), "background.scripts is required")).toBe(true);
+  });
+});
+
+// CIB-152 (ADR-0008 section 14): the Worker analyzer host. An additional firefox-only allowance; chromium gains a tightening (its
+// background may reference no Worker at all) and never covers the Worker host bundle.
+describe("Worker analyzer host (firefox only)", () => {
+  const bg = (src: string) => [{ rel: "background.js", src }];
+  it("names the bundle the product builds, under firefox only", () => {
+    expect(ANALYZER_WORKER_FILE).toBe(ANALYZER_WORKER_PATH);
+    expect(TARGET_PROFILES.firefox.analyzerWorker).toBe(ANALYZER_WORKER_FILE);
+    expect(TARGET_PROFILES.chromium.analyzerWorker).toBeNull();
+  });
+  it("covers analyzerWorker.js under firefox, and leaves it uncovered under chromium (negative control)", () => {
+    const all = ["background.js", ANALYZER_WORKER_FILE, "manifest.json"];
+    expect(uncoveredScriptFiles(firefox(), [], all, [], "firefox")).toEqual([]);
+    expect(uncoveredScriptFiles(chromium(), [], all, [], "chromium").join()).toContain(
+      `build file ${ANALYZER_WORKER_FILE} is not covered`,
+    );
+    expect(uncoveredScriptFiles(chromium(), [], all).join()).toContain(ANALYZER_WORKER_FILE);
+  });
+  it.each([
+    ["a backtick literal", "new Worker(`/analyzerWorker.js`)"],
+    ["a double-quoted literal", 'new Worker("/analyzerWorker.js")'],
+    ["a single-quoted literal", "new Worker('/analyzerWorker.js')"],
+  ])("firefox accepts exactly one construction as %s", (_n, site) => {
+    expect(backgroundWorkerErrors(bg(`var s=()=>${site};`), "firefox")).toEqual([]);
+  });
+  it.each([
+    ["no construction", "var a=1;", "exactly once, found 0"],
+    ["two constructions", 'new Worker("/analyzerWorker.js");new Worker("/analyzerWorker.js")', "exactly once, found 2"],
+    ["another URL", 'new Worker("/other.js")', "other than"],
+    ["an options argument", 'new Worker("/analyzerWorker.js",{type:"module"})', "other than"],
+    ["a computed URL", "new Worker(u)", "other than"],
+    ["a relative URL", 'new Worker("analyzerWorker.js")', "other than"],
+    ["a SharedWorker", 'new Worker("/analyzerWorker.js");new SharedWorker("/analyzerWorker.js")', "other than"],
+    ["a bare Worker reference", 'new Worker("/analyzerWorker.js");var W=Worker', "other than"],
+  ])("negative control: firefox refuses %s", (_n, src, text) => {
+    expect(has(backgroundWorkerErrors(bg(src), "firefox"), text)).toBe(true);
+  });
+  it("firefox counts the one construction across all background files", () => {
+    const two = [
+      { rel: "a.js", src: 'new Worker("/analyzerWorker.js")' },
+      { rel: "b.js", src: 'new Worker("/analyzerWorker.js")' },
+    ];
+    expect(has(backgroundWorkerErrors(two, "firefox"), "found 2")).toBe(true);
+  });
+  it.each([
+    ["the Firefox host construction", 'new Worker("/analyzerWorker.js")'],
+    ["any Worker reference", "var W=Worker"],
+    ["a SharedWorker", 'new SharedWorker("/x.js")'],
+  ])("negative control: chromium refuses %s in its service worker", (_n, src) => {
+    expect(has(backgroundWorkerErrors(bg(src)), "a chromium background must not reference Worker")).toBe(true);
+    expect(has(lint(chromium(), "chromium", files({ "background.js": src })), "must not reference Worker")).toBe(true);
+  });
+  it("chromium accepts a background with no Worker reference (unchanged)", () => {
+    expect(backgroundWorkerErrors(bg(CLEAN_BG))).toEqual([]);
+    expect(backgroundWorkerErrors(bg("var ServiceWorkerGlobalScope=1;"))).toEqual([]);
+  });
+  it("firefox refuses a background without the construction through the manifest lint", () => {
+    expect(has(lint(firefox(), "firefox"), "exactly once, found 0")).toBe(true);
   });
 });
