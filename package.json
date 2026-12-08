@@ -18,6 +18,7 @@
     "test:e2e:golden": "node tools/chrome-e2e/golden/cli.mjs --layer g1,g3",
     "test:e2e:golden:typescript": "node tools/chrome-e2e/golden/cli.mjs --layer g1 --lang typescript",
     "test:e2e:golden:python": "node tools/chrome-e2e/golden/cli.mjs --layer g1 --lang python",
+    "test:e2e:golden:python-engine": "node tools/chrome-e2e/golden/pyEngine.mjs",
     "test:e2e:golden:live": "node tools/chrome-e2e/golden/cli.mjs --layer g2",
     "test:e2e:golden:mobile": "node tools/chrome-e2e/golden/cli.mjs --layer g3",
     "test:e2e:golden:unit": "node --test tools/chrome-e2e/golden/*.test.mjs"
