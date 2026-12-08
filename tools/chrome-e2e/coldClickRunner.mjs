@@ -360,13 +360,17 @@ async function etagCheck() {
 async function probe(out) {
   const cfg = envConfig();
   const cells = process.env.CELLS ? JSON.parse(fs.readFileSync(process.env.CELLS, "utf8")) : builtinCells();
-  const plan = [
-    ["ky-sha", 3],
-    ["ky-branch", 2],
-    ["ky-sha-tagged", 1],
-    ["react-sha", 2],
-    ["react-branch", 2],
-  ].flatMap(([id, n]) => Array.from({ length: n }, () => cells.find((c) => c.id === id)));
+  // PROBE_PLAN="react-sha:1,ky-branch:1" overrides the default plan (same bound of 10 runs); NO_INDEX=1 skips the index step (cost-only cells).
+  const counts = process.env.PROBE_PLAN
+    ? process.env.PROBE_PLAN.split(",").map((x) => [x.split(":")[0], Number(x.split(":")[1])])
+    : [
+        ["ky-sha", 3],
+        ["ky-branch", 2],
+        ["ky-sha-tagged", 1],
+        ["react-sha", 2],
+        ["react-branch", 2],
+      ];
+  const plan = counts.flatMap(([id, n]) => Array.from({ length: n }, () => cells.find((c) => c.id === id)));
   if (plan.length > 10) throw new Error("the probe is bounded to 10 runs");
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-cold-click-probe-"));
   const netLog = path.join(profile, "..", `${path.basename(profile)}.netlog.json`);
@@ -381,10 +385,13 @@ async function probe(out) {
   try {
     const before = await readRate();
     const indexCell = cells.find((c) => c.index);
-    const page = await openPage(b, indexCell.href);
-    await sleep(3000);
-    const indexed = await indexPage(b, page, indexCell);
-    await closePage(b, page);
+    let indexed = { phase: "skipped" };
+    if (process.env.NO_INDEX !== "1") {
+      const page = await openPage(b, indexCell.href);
+      await sleep(3000);
+      indexed = await indexPage(b, page, indexCell);
+      await closePage(b, page);
+    }
     const after = await readRate();
     result.setup = {
       cell: indexCell.id,
@@ -487,7 +494,9 @@ async function runLoop({ stateFile, resume, runs, navDelayS }) {
         const res = await indexPage(b, page, cell);
         await closePage(b, page);
         const after = await readRate();
-        if (res.phase !== "complete") throw new Error(`index of ${cell.id} ended as ${res.phase}`);
+        // "partial" is a finished Tier A index (ADR-0016); whether the build SERVES it is judged per run (status indexed or partial, never incomplete).
+        if (res.phase !== "complete" && res.phase !== "partial")
+          throw new Error(`index of ${cell.id} ended as ${res.phase}`);
         indexed[cell.observed] = { calls: after.used - before.used, at: new Date().toISOString() };
         fs.writeFileSync(indexedMarker, JSON.stringify(indexed));
       }
