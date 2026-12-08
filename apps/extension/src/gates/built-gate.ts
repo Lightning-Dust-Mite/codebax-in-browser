@@ -5,6 +5,7 @@ import {
   lazyImportCount,
   lintChunk,
   lintManifest,
+  type TargetProfileId,
 } from "./manifest-lint.ts";
 import {
   BUDGET_GZ_BYTES,
@@ -45,7 +46,11 @@ export interface BuiltReport {
 
 const fail = (errors: readonly string[]): BuiltReport => ({ ok: false, bootstrapGz: 0, lazyGz: 0, lines: [], errors });
 
-export function evaluateBuilt(manifest: unknown, files: BuiltFiles): BuiltReport {
+export function evaluateBuilt(
+  manifest: unknown,
+  files: BuiltFiles,
+  profile: TargetProfileId = "chromium",
+): BuiltReport {
   const errors: string[] = [];
   const lines: string[] = [];
   const shape = contentScriptShapeErrors(manifest);
@@ -53,11 +58,15 @@ export function evaluateBuilt(manifest: unknown, files: BuiltFiles): BuiltReport
 
   // Manifest lint (WAR required and exact, permissions, content script shape, per-bundle residue and import rules).
   errors.push(
-    ...lintManifest(manifest, (rel) => {
-      const src = files.read(rel);
-      if (src === null) throw new Error("file not found");
-      return src;
-    }),
+    ...lintManifest(
+      manifest,
+      (rel) => {
+        const src = files.read(rel);
+        if (src === null) throw new Error("file not found");
+        return src;
+      },
+      profile,
+    ),
   );
 
   // The chunk file must exist, be a distinct packaged file, and pass the chunk lint.

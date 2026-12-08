@@ -15,7 +15,10 @@ export function servePartialFlagFromEnv(env: Record<string, string | undefined>)
 }
 
 /** A vite plugin that records the flag the build was compiled with (outside the extension, like the Python flag report). */
-export function servePartialFlagReportPlugin(enabled: boolean): {
+export function servePartialFlagReportPlugin(
+  enabled: boolean,
+  reportDir = ".output-report",
+): {
   name: string;
   configResolved(config: { root: string }): void;
   generateBundle(): void;
@@ -27,7 +30,7 @@ export function servePartialFlagReportPlugin(enabled: boolean): {
       root = config.root;
     },
     generateBundle() {
-      const dir = path.join(root, ".output-report");
+      const dir = path.join(root, reportDir);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, SERVE_PARTIAL_REPORT_FILE), `${JSON.stringify({ schema: 1, enabled })}\n`);
     },

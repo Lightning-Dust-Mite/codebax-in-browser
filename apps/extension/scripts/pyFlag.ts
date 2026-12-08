@@ -17,7 +17,10 @@ export function pyAnalysisFlagFromEnv(env: Record<string, string | undefined>): 
 }
 
 /** A vite plugin that records the flag the build was compiled with (outside the extension, like the TypeScript source report). */
-export function pyFlagReportPlugin(enabled: boolean): {
+export function pyFlagReportPlugin(
+  enabled: boolean,
+  reportDir = ".output-report",
+): {
   name: string;
   configResolved(config: { root: string }): void;
   generateBundle(): void;
@@ -29,7 +32,7 @@ export function pyFlagReportPlugin(enabled: boolean): {
       root = config.root;
     },
     generateBundle() {
-      const dir = path.join(root, ".output-report");
+      const dir = path.join(root, reportDir);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, PY_FLAG_REPORT_FILE), `${JSON.stringify({ schema: 1, enabled })}\n`);
     },

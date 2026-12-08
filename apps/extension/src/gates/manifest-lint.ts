@@ -44,7 +44,8 @@ const ALLOWED_WAR_ENTRY_KEYS = ["resources", "matches", "use_dynamic_url"];
  * Anything else fails closed: absent, other or wildcard resources, more origins, `extension_ids`, a missing or non-true
  * `use_dynamic_url`, extra entries, string (MV2) entries.
  */
-export function warErrors(manifest: Json): string[] {
+export function warErrors(manifest: Json, profile: TargetProfileId = "chromium"): string[] {
+  const dynamicUrl = TARGET_PROFILES[profile].warDynamicUrl;
   const war = manifest["web_accessible_resources"];
   if (war === undefined)
     return ["web_accessible_resources is required: exactly the allowlisted lazy chunk entry (ADR-0009)"];
@@ -54,13 +55,18 @@ export function warErrors(manifest: Json): string[] {
   if (!isObj(entry)) return ["web_accessible_resources entry must be an object (ADR-0009)"];
   const errors: string[] = [];
   for (const key of Object.keys(entry))
-    if (!ALLOWED_WAR_ENTRY_KEYS.includes(key))
+    if (
+      !(dynamicUrl ? ALLOWED_WAR_ENTRY_KEYS : ALLOWED_WAR_ENTRY_KEYS.filter((k) => k !== "use_dynamic_url")).includes(
+        key,
+      )
+    )
       errors.push(`web_accessible_resources entry key "${key}" is not allowed`);
   if (!sameJson(entry["resources"], [LAZY_CHUNK_WAR_RESOURCE]))
     errors.push(`web_accessible_resources resources must be exactly ${JSON.stringify([LAZY_CHUNK_WAR_RESOURCE])}`);
   if (!sameJson(entry["matches"], ALLOWED_MATCHES))
     errors.push(`web_accessible_resources matches must be exactly ${JSON.stringify(ALLOWED_MATCHES)}`);
-  if (entry["use_dynamic_url"] !== true) errors.push("web_accessible_resources use_dynamic_url must be true");
+  if (dynamicUrl && entry["use_dynamic_url"] !== true)
+    errors.push("web_accessible_resources use_dynamic_url must be true");
   return errors;
 }
 /** ADR-0011: the options page's published path. The built page (and the scripts it loads) are linted by options-gate.ts. */
@@ -88,6 +94,90 @@ export function optionsUiErrors(manifest: Json): string[] {
 // Founder decision 2026-12-03 (ADR-0002): exactly these, nothing broader. Exact-list comparison, so any extra entry fails closed.
 export const ALLOWED_PERMISSIONS: readonly string[] = ["offscreen"];
 export const ALLOWED_HOST_PERMISSIONS: readonly string[] = ["https://codeload.github.com/*"];
+
+/**
+ * CIB-152 (ADR-0008 12.5): target profiles. `chromium` holds the constants above and is what every call without a profile means; the
+ * `firefox` profile is an ADDITIONAL profile, never a relaxation: each Chromium assertion applies unchanged under `chromium`, and the
+ * rules a profile does not name (CSP, content scripts, host permissions, bundle residue, eval) are identical for both.
+ */
+export type TargetProfileId = "chromium" | "firefox";
+export interface TargetProfile {
+  readonly id: TargetProfileId;
+  readonly permissions: readonly string[];
+  /** The only `background` key: `service_worker` (Chromium) or `scripts` (a Firefox event page). The other one is a shape error. */
+  readonly backgroundKey: "service_worker" | "scripts";
+  /** Chromium requires `use_dynamic_url: true` on the WAR entry; Firefox has no such key (random per-install UUID origins) and refuses it. */
+  readonly warDynamicUrl: boolean;
+  /** Whether a built `offscreen.html` and the `offscreen` permission belong to the target (Firefox has no offscreen API). */
+  readonly offscreenDocument: boolean;
+  /** Whether `browser_specific_settings` (shape-checked by `browserSpecificSettingsErrors`) is allowed at all. */
+  readonly browserSpecificSettings: boolean;
+}
+export const TARGET_PROFILES: Readonly<Record<TargetProfileId, TargetProfile>> = Object.freeze({
+  chromium: Object.freeze({
+    id: "chromium",
+    permissions: ALLOWED_PERMISSIONS,
+    backgroundKey: "service_worker",
+    warDynamicUrl: true,
+    offscreenDocument: true,
+    browserSpecificSettings: false,
+  }),
+  firefox: Object.freeze({
+    id: "firefox",
+    permissions: [],
+    backgroundKey: "scripts",
+    warDynamicUrl: false,
+    offscreenDocument: false,
+    browserSpecificSettings: true,
+  }),
+});
+/** WXT browser name -> gate profile. Any browser not listed has no profile and is an error (no Safari or Opera artifact by accident). */
+export const BROWSER_PROFILES: Readonly<Record<string, TargetProfileId>> = Object.freeze({
+  chrome: "chromium",
+  edge: "chromium",
+  firefox: "firefox",
+});
+export function profileForBrowser(browser: string): TargetProfileId {
+  const id = Object.hasOwn(BROWSER_PROFILES, browser) ? BROWSER_PROFILES[browser] : undefined;
+  if (id === undefined)
+    throw new Error(
+      `no gate profile for browser ${JSON.stringify(browser)} (known: ${Object.keys(BROWSER_PROFILES).join(", ")})`,
+    );
+  return id;
+}
+/** First Firefox with the Navigation API (ADR-0008 C8); the profile accepts any `strict_min_version` major at or above it. */
+export const FIREFOX_MIN_STRICT_MAJOR = 147;
+const GECKO_KEYS = ["id", "strict_min_version", "data_collection_permissions"];
+
+/**
+ * Firefox `browser_specific_settings`: exactly `{gecko: {id, strict_min_version, data_collection_permissions}}`. `id` is an
+ * `name@domain` string (MV3 signing requires one), `strict_min_version` a Firefox version whose major is at least 147, and
+ * `data_collection_permissions` exactly `{required: ["none"]}` (the add-on collects nothing, ADR-0002). Other browsers' keys
+ * (`safari`, `gecko_android`, ...) and extra gecko keys are errors. Under the chromium profile the key is not allowed at all.
+ */
+export function browserSpecificSettingsErrors(manifest: Json): string[] {
+  const bss = manifest["browser_specific_settings"];
+  if (!isObj(bss)) return ["browser_specific_settings must be an object"];
+  const errors: string[] = [];
+  for (const key of Object.keys(bss))
+    if (key !== "gecko") errors.push(`browser_specific_settings key "${key}" is not allowed (gecko only)`);
+  const gecko = bss["gecko"];
+  if (!isObj(gecko)) return [...errors, "browser_specific_settings.gecko must be an object"];
+  for (const key of Object.keys(gecko))
+    if (!GECKO_KEYS.includes(key)) errors.push(`browser_specific_settings.gecko key "${key}" is not allowed`);
+  const id = gecko["id"];
+  if (typeof id !== "string" || !/^[^@\s]+@[^@\s]+$/.test(id))
+    errors.push("browser_specific_settings.gecko.id must be a name@domain string");
+  const min = gecko["strict_min_version"];
+  const major = typeof min === "string" ? /^(\d{1,4})(?:\.\d{1,4}){0,2}$/.exec(min)?.[1] : undefined;
+  if (major === undefined || Number(major) < FIREFOX_MIN_STRICT_MAJOR)
+    errors.push(
+      `browser_specific_settings.gecko.strict_min_version must be a version of at least ${FIREFOX_MIN_STRICT_MAJOR}`,
+    );
+  if (!sameJson(gecko["data_collection_permissions"], { required: ["none"] }))
+    errors.push('browser_specific_settings.gecko.data_collection_permissions must be exactly {"required":["none"]}');
+  return errors;
+}
 
 /** Shape problems in `content_scripts`. Anything unexpected is an error: the gates must fail closed, never filter it away. */
 export function contentScriptShapeErrors(manifest: unknown): string[] {
@@ -162,13 +252,62 @@ export function lazyImportCount(src: string): number {
   return dynamicImports(src).lazyLoads;
 }
 
-export function lintManifest(manifest: unknown, readBundle: (rel: string) => string): string[] {
+/**
+ * The background bundles are always loaded too: they must not carry the analyzer, Node modules or tooling (ADR-0006) or eval. One helper
+ * for both profiles, so a Firefox `scripts` background gets exactly the rules the Chromium `service_worker` gets. The key the profile does
+ * not use is a shape error (chromium + `scripts`, firefox + `service_worker`), never silently ignored.
+ */
+export function backgroundErrors(
+  manifest: Json,
+  readBundle: (rel: string) => string,
+  profile: TargetProfileId = "chromium",
+): string[] {
+  const key = TARGET_PROFILES[profile].backgroundKey;
+  const other = key === "service_worker" ? "scripts" : "service_worker";
+  const background = manifest["background"];
+  if (!isObj(background)) return profile === "firefox" ? [`background.${key} is required (a Firefox event page)`] : [];
+  const errors: string[] = [];
+  if (background[other] !== undefined)
+    errors.push(`background.${other} is not allowed for the ${profile} profile (only ${key})`);
+  const declared = background[key];
+  let files: string[];
+  if (key === "scripts") {
+    if (!Array.isArray(declared) || declared.length === 0 || !declared.every((f) => typeof f === "string"))
+      return [...errors, "background.scripts must be a non-empty array of strings"];
+    files = declared as string[];
+    for (const k of Object.keys(background))
+      if (k !== "scripts" && k !== other) errors.push(`background key "${k}" is not allowed for the firefox profile`);
+  } else {
+    if (declared !== undefined && typeof declared !== "string")
+      return [...errors, "background.service_worker must be a string"];
+    files = typeof declared === "string" ? [declared] : [];
+  }
+  const what = key === "scripts" ? "background script" : "service worker";
+  for (const rel of files) {
+    try {
+      const src = readBundle(rel);
+      errors.push(...bundleResidue(src).map((p) => `${rel}: ${p}`));
+      errors.push(...typescriptResidue(src).map((p) => `${rel}: ${p}`));
+      if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${rel} must not use eval/new Function`);
+    } catch (e) {
+      errors.push(`${rel}: cannot read declared ${what} (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  return errors;
+}
+
+export function lintManifest(
+  manifest: unknown,
+  readBundle: (rel: string) => string,
+  profile: TargetProfileId = "chromium",
+): string[] {
   if (!isObj(manifest)) return ["manifest is not an object"];
+  const target = TARGET_PROFILES[profile];
   const errors: string[] = [...contentScriptShapeErrors(manifest)];
   if (manifest["manifest_version"] !== 3) errors.push("manifest_version must be 3");
-  if (!sameJson(manifest["permissions"], ALLOWED_PERMISSIONS))
+  if (!sameJson(manifest["permissions"], target.permissions))
     errors.push(
-      `permissions must be exactly ${JSON.stringify(ALLOWED_PERMISSIONS)}, got ${JSON.stringify(manifest["permissions"])}`,
+      `permissions must be exactly ${JSON.stringify(target.permissions)}, got ${JSON.stringify(manifest["permissions"])}`,
     );
   if (!sameJson(manifest["host_permissions"], ALLOWED_HOST_PERMISSIONS))
     errors.push(
@@ -177,14 +316,19 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
   if (manifest["optional_permissions"] !== undefined) errors.push("optional_permissions not allowed (any value)");
   if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
   for (const key of Object.keys(manifest))
-    if (!ALLOWED_TOP_LEVEL_KEYS.includes(key)) errors.push(`manifest key "${key}" is not on the allowlist`);
+    if (
+      !ALLOWED_TOP_LEVEL_KEYS.includes(key) &&
+      !(target.browserSpecificSettings && key === "browser_specific_settings")
+    )
+      errors.push(`manifest key "${key}" is not on the allowlist`);
+  if (target.browserSpecificSettings) errors.push(...browserSpecificSettingsErrors(manifest));
   // Exact JSON equality: one key (`extension_pages`), the exact string. No normalisation, so whitespace, ordering and case variants, an
   // added `sandbox` key and a string-form policy all fail. This is a static check of the manifest text; the browser enforces the policy.
   if (!sameJson(manifest["content_security_policy"], EXPECTED_CONTENT_SECURITY_POLICY))
     errors.push(
       `content_security_policy must be exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}, got ${JSON.stringify(manifest["content_security_policy"])}`,
     );
-  errors.push(...warErrors(manifest));
+  errors.push(...warErrors(manifest, profile));
   errors.push(...optionsUiErrors(manifest));
   if (manifest["externally_connectable"] !== undefined) errors.push("externally_connectable not allowed");
   const cs: unknown[] = Array.isArray(manifest["content_scripts"]) ? (manifest["content_scripts"] as unknown[]) : [];
@@ -223,19 +367,7 @@ export function lintManifest(manifest: unknown, readBundle: (rel: string) => str
     if (/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src))
       errors.push(`${rel} must not make network requests (dormant bootstrap)`);
   }
-  // The background service worker is always loaded too: it must not carry the analyzer, Node modules or tooling (ADR-0006).
-  const background = manifest["background"];
-  const worker = isObj(background) ? background["service_worker"] : undefined;
-  if (typeof worker === "string") {
-    try {
-      const src = readBundle(worker);
-      errors.push(...bundleResidue(src).map((p) => `${worker}: ${p}`));
-      errors.push(...typescriptResidue(src).map((p) => `${worker}: ${p}`));
-      if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${worker} must not use eval/new Function`);
-    } catch (e) {
-      errors.push(`${worker}: cannot read declared service worker (${e instanceof Error ? e.message : String(e)})`);
-    }
-  }
+  errors.push(...backgroundErrors(manifest, readBundle, profile));
   return errors;
 }
 
@@ -528,19 +660,26 @@ export function uncoveredScriptFiles(
   offscreenScripts: readonly string[],
   allFiles: readonly string[],
   optionsScripts: readonly string[] = [],
+  profile: TargetProfileId = "chromium",
 ): string[] {
   const m = isObj(manifest) ? manifest : {};
   const background = m["background"];
-  const worker = isObj(background) ? background["service_worker"] : undefined;
+  const target = TARGET_PROFILES[profile];
+  // A background file is covered only under the key its profile allows: a `scripts` file in a Chromium build stays uncovered.
+  const declared = isObj(background) ? background[target.backgroundKey] : undefined;
+  // `service_worker` is covered only as a string (the form backgroundErrors lints); an array is covered only under `scripts`.
+  const backgroundFiles = (
+    target.backgroundKey === "scripts" && Array.isArray(declared) ? declared : [declared]
+  ).filter((f): f is string => typeof f === "string");
   const covered = new Set<string>([
     ...offscreenScripts.map((s) => s.replace(/^\//, "")),
-    ...(typeof worker === "string" ? [worker] : []),
+    ...backgroundFiles,
     ...contentScriptFiles(manifest, ["js"]),
     LAZY_CHUNK_WAR_RESOURCE,
     PY_WORKER_FILE,
     ...PY_ENGINE_FILES,
     ...optionsScripts.map((s) => s.replace(/^\//, "")),
-    "offscreen.html",
+    ...(target.offscreenDocument ? ["offscreen.html"] : []),
     OPTIONS_PAGE,
     "manifest.json",
   ]);

@@ -1,4 +1,5 @@
 import { defineConfig } from "wxt";
+import { manifestFor } from "./scripts/manifestFor.ts";
 import { offscreenLibsPlugin } from "./scripts/offscreenLibs.ts";
 import { PY_FLAG_DEFINE, pyAnalysisFlagFromEnv, pyFlagReportPlugin } from "./scripts/pyFlag.ts";
 import {
@@ -6,8 +7,31 @@ import {
   servePartialFlagFromEnv,
   servePartialFlagReportPlugin,
 } from "./scripts/servePartialFlag.ts";
+import { reportDirName, type TargetBrowser } from "./scripts/targetBrowser.ts";
 import { typescriptSourceReportPlugin } from "./scripts/typescriptSourceReport.ts";
 import { EXTENSION_PAGES_CSP } from "./src/gates/extensionPagesCsp.ts";
+
+// The Chromium manifest, exactly as it was when `manifest` was a plain object. CIB-152 A4: `chrome` and `edge` return it unchanged
+// (scripts/manifestFor.ts); `firefox` derives the Firefox profile from it; any other browser throws.
+const CHROMIUM_MANIFEST = {
+  name: "Codebax in Browser",
+  description:
+    "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
+  // Founder decision 2026-12-03 (ADR-0002): exactly `offscreen` and codeload.github.com, nothing broader. The gates in
+  // src/gates/manifest-lint.ts fail the build on anything else. No scripting, no <all_urls>.
+  permissions: ["offscreen"],
+  host_permissions: ["https://codeload.github.com/*"],
+  // CIB-29 E2: a browser-enforced egress allowlist for every extension page and worker (service worker, offscreen document, the Python
+  // worker), exactly the string of src/gates/extensionPagesCsp.ts. It is NOT zero network and no containment claim (see that file). The
+  // lint requires exact equality in the build. `wxt dev` (command "serve") is the only case WXT rewrites it: it adds the dev server origin
+  // to script-src and a `sandbox` policy, so a dev manifest is not the production manifest and is never checked by check-built.
+  content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
+  // ADR-0009 (founder packet B2): the only web-accessible file is the lazy chunk, built from entrypoints/lazy.ts. It is loaded
+  // by the content script's import(browser.runtime.getURL("/lazy.js")) after the first user intent. Exactly this entry: WXT adds
+  // no WAR of its own for an unlisted script (only for cssInjectionMode "ui"), and it passes a user MV3 entry through unchanged.
+  // `use_dynamic_url` is spelled out because WXT sets it only on the entries it generates itself.
+  web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
+};
 
 export default defineConfig({
   // Vite's modulepreload polyfill injects a `fetch` into every HTML entry chunk. The offscreen document must contain no network API
@@ -17,7 +41,8 @@ export default defineConfig({
   // check-built binds the offscreen lint's compiler exemptions to it.
   // CIB-97: the Tier A partial-serving switch (scripts/servePartialFlag.ts) is defined the same way, default OFF.
   // CIB-26: the Python routing flag is computed here from the build environment (before copyPyEngine runs) and defined into every bundle.
-  vite: () => {
+  vite: ({ browser }) => {
+    const reportDir = reportDirName(browser as TargetBrowser);
     const pyFlag = pyAnalysisFlagFromEnv(process.env);
     const servePartial = servePartialFlagFromEnv(process.env);
     return {
@@ -28,15 +53,22 @@ export default defineConfig({
       },
       plugins: [
         offscreenLibsPlugin(),
-        typescriptSourceReportPlugin(),
-        pyFlagReportPlugin(pyFlag),
-        servePartialFlagReportPlugin(servePartial),
+        typescriptSourceReportPlugin(reportDir),
+        pyFlagReportPlugin(pyFlag, reportDir),
+        servePartialFlagReportPlugin(servePartial, reportDir),
       ],
     };
   },
   // ADR-0011 (CIB-33): the options page is built in its own pass. WXT builds all HTML pages in one Rollup run and splits any module two
   // pages share into a chunk, which would give the offscreen document an import (its lint forbids any). Alone, the page is one file.
   hooks: {
+    // CIB-152: Firefox has no `offscreen` API (Bugzilla 1807830), so its build carries no offscreen document; the Firefox gate profile
+    // requires its absence. Chromium targets are untouched. The Worker analyzer host entry for Firefox is a later step (B2).
+    "entrypoints:resolved": (wxt, entrypoints) => {
+      if (wxt.config.browser !== "firefox") return;
+      for (let i = entrypoints.length - 1; i >= 0; i--)
+        if (entrypoints[i]?.name === "offscreen") entrypoints.splice(i, 1);
+    },
     "entrypoints:grouped": (_wxt, groups) => {
       const at = groups.findIndex((g) => Array.isArray(g) && g.some((e) => e.name === "options"));
       const group = groups[at];
@@ -49,23 +81,5 @@ export default defineConfig({
         );
     },
   },
-  manifest: {
-    name: "Codebax in Browser",
-    description:
-      "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
-    // Founder decision 2026-12-03 (ADR-0002): exactly `offscreen` and codeload.github.com, nothing broader. The gates in
-    // src/gates/manifest-lint.ts fail the build on anything else. No scripting, no <all_urls>.
-    permissions: ["offscreen"],
-    host_permissions: ["https://codeload.github.com/*"],
-    // CIB-29 E2: a browser-enforced egress allowlist for every extension page and worker (service worker, offscreen document, the Python
-    // worker), exactly the string of src/gates/extensionPagesCsp.ts. It is NOT zero network and no containment claim (see that file). The
-    // lint requires exact equality in the build. `wxt dev` (command "serve") is the only case WXT rewrites it: it adds the dev server origin
-    // to script-src and a `sandbox` policy, so a dev manifest is not the production manifest and is never checked by check-built.
-    content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
-    // ADR-0009 (founder packet B2): the only web-accessible file is the lazy chunk, built from entrypoints/lazy.ts. It is loaded
-    // by the content script's import(browser.runtime.getURL("/lazy.js")) after the first user intent. Exactly this entry: WXT adds
-    // no WAR of its own for an unlisted script (only for cssInjectionMode "ui"), and it passes a user MV3 entry through unchanged.
-    // `use_dynamic_url` is spelled out because WXT sets it only on the entries it generates itself.
-    web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"], use_dynamic_url: true }],
-  },
+  manifest: ({ browser }) => manifestFor(browser, CHROMIUM_MANIFEST),
 });
