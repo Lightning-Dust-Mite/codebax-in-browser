@@ -1,0 +1,829 @@
+{
+ "schema": "gateb-partial-frame/v2",
+ "members": [
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "v1-complete-bucket-and-pr-311-evidence"
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 6,
+    "total": 6,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "v1-complete-bucket-and-pr-311-evidence"
+  },
+  {
+   "repo": "fastify/fastify-cli",
+   "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:fastify-tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot",
+    "scan covers 4 of 6 tsconfigs: other partial reasons may exist"
+   ],
+   "scan": {
+    "fetched": 4,
+    "total": 6,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "jestjs/jest",
+   "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node18/tsconfig.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot",
+    "scan covers 12 of 132 tsconfigs: other partial reasons may exist"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 132,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 103,
+    "total": 103,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "v1-complete-bucket-and-pr-311-evidence"
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "notes": [
+    "scan covers 12 of 30 tsconfigs: other partial reasons may exist"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 30,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [
+    "scan covers 12 of 80 tsconfigs: other partial reasons may exist"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 80,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "design"
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot"
+   ],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 11,
+    "total": 11,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "v1-complete-bucket-and-pr-311-evidence"
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "status": "candidate_unverified",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node20/tsconfig.json"
+   ],
+   "notes": [
+    "workspace packages not checked: a spec may resolve inside the snapshot",
+    "scan covers 8 of 9 tsconfigs: other partial reasons may exist"
+   ],
+   "scan": {
+    "fetched": 8,
+    "total": 9,
+    "truncated": false
+   },
+   "design_exposed": false,
+   "exposure": null
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "status": "eligible",
+   "excluded_because": [],
+   "partial_reasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "notes": [],
+   "scan": {
+    "fetched": 12,
+    "total": 12,
+    "truncated": false
+   },
+   "design_exposed": true,
+   "exposure": "v1-complete-bucket-and-pr-311-evidence"
+  }
+ ],
+ "excluded": [
+  {
+   "repo": "chalk/chalk",
+   "sha": "72110019e147683f60e13fa0ff5c14a0c27cd9fe",
+   "status": "excluded",
+   "excluded_because": [
+    "no-tsconfig-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 0,
+    "total": 0,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "colinhacks/zod",
+   "sha": "9758cb66f47e82328f80ca59974dad0707f9ed48",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 22,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "date-fns/date-fns",
+   "sha": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+   "status": "excluded",
+   "excluded_because": [
+    "workspace-resolved-only"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 11,
+    "total": 21,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "drizzle-team/drizzle-orm",
+   "sha": "3bcb6a27ec1f4f1602aeeb0af2f5aec61010d72d",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 32,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "facebook/docusaurus",
+   "sha": "1223ca77b185b984d6e92a8caf9fa6794adba545",
+   "status": "excluded",
+   "excluded_because": [
+    "workspace-resolved-only"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 12,
+    "total": 61,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "honojs/hono",
+   "sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 25,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "immerjs/immer",
+   "sha": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "microsoft/playwright",
+   "sha": "2cfa0bc6777a4b385a39d02c398738c850f03602",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 6,
+    "total": 7,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "0872778d60bc6e424fef02fd4f8101a0f0927802",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 14,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "nestjs/nest",
+   "sha": "83d65dc57a82d81e640626e235bec280e2c791aa",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 154,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "oclif/core",
+   "sha": "09ce96c608da7c31884101c87b1530d1495b4f31",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 2,
+    "total": 15,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "pmndrs/zustand",
+   "sha": "e76346b36c1e29e4de747996748fda3b22cda6d9",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 2,
+    "total": 2,
+    "truncated": false
+   },
+   "design_exposed": true
+  },
+  {
+   "repo": "prisma/prisma",
+   "sha": "a62d38a1ead06d13f221b9ea5238d3b94fd925f2",
+   "status": "excluded",
+   "excluded_because": [
+    "workspace-resolved-only"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 12,
+    "total": 227,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "puppeteer/puppeteer",
+   "sha": "030db590f237319caa8e263844952cece720be63",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 16,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "remix-run/react-router",
+   "sha": "841342556282fb20f62083de94ed1cedd97b290b",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 49,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "sindresorhus/execa",
+   "sha": "6f856d55bd3ea8b3f240a7fc4502d2ac50697eec",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 1,
+    "total": 1,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "supabase/supabase-js",
+   "sha": "4804bc062079f6e39e867beb63820ad8a6257bcf",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 29,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "sveltejs/kit",
+   "sha": "8e7c87c2b234cb4d560f5c11f0ae3083b53e2671",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 85,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "sveltejs/svelte",
+   "sha": "653d2d0216a2c45b61b762421caaf0bd8b8104a4",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 5,
+    "total": 7,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "TanStack/query",
+   "sha": "d03679b8f634106d013b7ebafcfaaa44116a8667",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 277,
+    "truncated": false
+   },
+   "design_exposed": true
+  },
+  {
+   "repo": "TanStack/router",
+   "sha": "b8fbe03407df72f2c951a40b66255a47ff70635a",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 521,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "tj/commander.js",
+   "sha": "a5a7dc084d4d2b7932e85ca049c5204e50a2c721",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 3,
+    "total": 3,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "trpc/trpc",
+   "sha": "c2ea990c35360a12a4349f9793c90f05f9eb97f2",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 62,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "typescript-eslint/typescript-eslint",
+   "sha": "4c943856827d7435abb055b93ccabb24bd387b4e",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 103,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "umijs/umi",
+   "sha": "4ba341e036be25eee79c60f2cf5308596cfa6532",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 89,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "unjs/ofetch",
+   "sha": "1dbc37fd1ceab832fc7c90cad81b1091c95ba563",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 1,
+    "total": 1,
+    "truncated": false
+   },
+   "design_exposed": true
+  },
+  {
+   "repo": "vercel/swr",
+   "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 9,
+    "total": 9,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "vitejs/vite",
+   "sha": "c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 57,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "vitest-dev/vitest",
+   "sha": "fa8530230d0b7845c71b148954c171e1fd03cc85",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 12,
+    "total": 53,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "vuejs/core",
+   "sha": "5cef53d1a8de26cde91e4d2ee0ac26104875679e",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 6,
+    "total": 6,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "vuejs/pinia",
+   "sha": "31fdcddb631eda63d038bde1b6692dbdec8ec9ad",
+   "status": "excluded",
+   "excluded_because": [
+    "no-package-extends-observed"
+   ],
+   "partial_reasons": [],
+   "notes": [
+    "scan is a lower bound"
+   ],
+   "scan": {
+    "fetched": 3,
+    "total": 7,
+    "truncated": false
+   },
+   "design_exposed": false
+  },
+  {
+   "repo": "withastro/astro",
+   "sha": "f11a768bf790aff1ea099b579b4321631e7827dd",
+   "status": "excluded",
+   "excluded_because": [
+    "workspace-resolved-only"
+   ],
+   "partial_reasons": [],
+   "notes": [],
+   "scan": {
+    "fetched": 12,
+    "total": 227,
+    "truncated": false
+   },
+   "design_exposed": false
+  }
+ ],
+ "counts": {
+  "records": 46,
+  "eligible": 6,
+  "candidate_unverified": 8,
+  "excluded": 32
+ },
+ "confirm_with_indexer": "each member must show exactly these partialReasons in the indexer (S2b1) before any label",
+ "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377"
+}

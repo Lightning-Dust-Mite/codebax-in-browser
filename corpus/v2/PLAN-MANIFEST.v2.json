@@ -1,0 +1,30 @@
+{
+ "schema": "gateb-corpus-plan-manifest/v2",
+ "plan": "docs/engineering/GATE-B-CORPUS-V2-PLAN.md",
+ "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+ "classification_run_revision": "ba653d3",
+ "v1_inputs_sha256": {
+  "corpus/split-TypeScript.json": "51f1e052317bb21d2ab896da6915e55bbafd883a20dfdd69c0184750c4a57086",
+  "corpus/admitted-TypeScript.json": "fbcded490dc5de45965f4ffc0109c5d7514177d02c823ae5c1df6d22572b17cb",
+  "corpus/heldout-draw-plan.json": "3afb2d57c2dc8c35734eec969ad3ceddadbae1032088e9368a19610bfa0b8570",
+  "corpus/heldout/labels-TypeScript.json": "69e54c8e2bac397f138b1920c606b6f2bacac5516494fdd52860fb3392455031",
+  "corpus/heldout/draw-TypeScript.json": "e81b4c9a382a2b291863d34fceb11a1c8143073bc4e8f389c86717abde9b1afb",
+  "corpus/partial/frame-v1.json": "90c41c335c5882de3d94d170c5e8494bc7108620335bf3c20969e7d998fdff89",
+  "corpus/partial/split-v1.json": "e794fd4d719d90ce2d7ef6579c26039764b31a77779d3fe700b96cc21dd49f2f",
+  "corpus/partial/frame-input-v1.json": "fcc856ecc6608ad33a9d7b10d39b130e2aae4f11a14693b72f53f548ccadff8e",
+  "corpus/eligibility/TypeScript-batch1.json": "defcdb6ad74857a5d6e4f9a21e59ce223d857403cb49f6ba328246e7c6b67750",
+  "corpus/eligibility/TypeScript-batch2.json": "61363c5579716503a116b2682335331d1eb72d8839b97b9d1943fe2f6d5e83b3",
+  "corpus/candidates/ranking-TypeScript.json": "2d698d0972d377b32cde897539b10873c0b8b5ebf7036dbbea989d103eb226e0",
+  "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json": "8da3352fce5d5af79ac5f25b8c0e03f701a3139bc87864f52619696ac4348625",
+  "docs/engineering/evidence/CIB-23/complete-bucket-config-data/manifest.json": "5acffdbc6eda0f9c188c8387b4e6e4c6e0f6f08febf81a7da990db10570a956d"
+ },
+ "v2_outputs_sha256": {
+  "corpus/split-TypeScript.v2.json": "af80e83b6af39d8a1caebfdffb26cc7f27c35e6f562b80076e898443f3bbea53",
+  "corpus/v2/reclassification-TypeScript.v2.json": "ce22eeb59a7d8a238a0efd52ad80f55e7ca1a2ec56879ab383cd45d52e61fc73",
+  "corpus/v2/expansion-queue-TypeScript.v2.json": "3056dfe6699fe7f46594404c13c649555f47a72b2cc79d9ce19e36e309bc9838",
+  "corpus/v2/partial-frame.v2.json": "307f3a36a5f18315a2842c683e48a3619e611a7ad317120cf0766f28b995ec92",
+  "corpus/v2/partial-split.v2.json": "c40632169e57f3fc1a8a3a83165ea22c7e75d82a200614a474d61702e3a43659",
+  "corpus/v2/exclusion-log-TypeScript.v2.json": "2f9487633a4defde7f546e1f351bd5faa6f411939ab77cd5c8c7bcf508fc6929"
+ },
+ "frozen": "this manifest is committed before any v2 label or score; its own hash is the commit that adds it"
+}
