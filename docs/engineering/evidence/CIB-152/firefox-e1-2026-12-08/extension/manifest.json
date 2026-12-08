@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "E1 Firefox spike (throwaway)",
+  "version": "0.0.1",
+  "description": "CIB-152 spike E1. Not product code.",
+  "permissions": [],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+  },
+  "web_accessible_resources": [{ "resources": ["lazy.js"], "matches": ["http://127.0.0.1/*"] }],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "e1-spike@codebax.invalid",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}
