@@ -29,6 +29,7 @@ from typing import Any
 import corpus_stats as cs
 import corpus_weighted as cw
 import power_analysis as pa
+import sim_fast
 import sim_population as sp
 from corpus_stats import METRICS, PASS, SymbolOutcome
 
@@ -75,6 +76,10 @@ def grouped_bootstrap_ratios(clusters: Units, resamples: int, seed: int) -> list
     for (u, d), c in types:
         plan.append((u, d, c / (n - taken)))
         taken += c
+    if _FAST["on"]:  # bit-identical values and stream (sim_fast, item 3)
+        reps = sim_fast.grouped_draws(rng, plan, n, resamples)
+        reps.sort()
+        return reps
     binom = rng.binomialvariate
     reps = []
     for _ in range(resamples):
@@ -90,6 +95,26 @@ def grouped_bootstrap_ratios(clusters: Units, resamples: int, seed: int) -> list
         reps.append(num / den if den > 0 else 0.0)
     reps.sort()
     return reps
+
+
+_FAST: dict[str, bool] = {"on": False}
+
+
+@contextlib.contextmanager
+def use_fast() -> Iterator[None]:
+    """Run the block on the bit-identical fast paths of `sim_fast`: `corpus_stats.binom_cdf` and `corpus_stats.cp_lower` are swapped for
+    the cached ones and the grouped bootstrap inlines its binomial draws. Same values, same random stream, same counts; always restored
+    (also on error). Nested use is allowed."""
+    module: dict[str, Any] = cs.__dict__
+    saved = {name: module[name] for name in ("binom_cdf", "cp_lower")}
+    was_on = _FAST["on"]
+    module["binom_cdf"], module["cp_lower"] = sim_fast.binom_cdf, sim_fast.cp_lower
+    _FAST["on"] = True
+    try:
+        yield
+    finally:
+        module.update(saved)
+        _FAST["on"] = was_on
 
 
 @contextlib.contextmanager
