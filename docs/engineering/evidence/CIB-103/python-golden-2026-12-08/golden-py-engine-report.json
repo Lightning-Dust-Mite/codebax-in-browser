@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "lane": "python-engine",
+  "NOTE": "EXPERIMENTAL Python. An engine-in-real-Chrome lane, not a user journey, and no accuracy or support claim. The mandatory LIVE github.com evidence is never substituted by this fixture lane.",
+  "evidenceSource": "fresh-run",
+  "harnessDir": "<scratch>/py-local/lane/harness",
+  "harnessExit": 0,
+  "status": "PASS",
+  "exitCode": 0,
+  "counts": {
+    "PASS": 8,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_RUN": 1
+  },
+  "scenarios": [
+    {
+      "id": "GJ-PY-ENGINE-GATE-HARNESS",
+      "title": "The Python-verify harness run itself passed",
+      "expected": "report.verdict \"PASS\" with no failed assertion, and report.python.status \"RAN\"",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-IDENTITY-001",
+      "title": "The engine in the built extension is the lock-pinned engine, and the build routes Python",
+      "expected": "every engine file in the build has the lock's sha256 and size; the build log says \"py engine: INCLUDED (sha256, size and finding multiset equal py-engine.lock.json)\" and \"py flag: routing ON\"",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-INDEX-001",
+      "title": "Three real analyses complete, publish a shard for every Python file and none for the rest",
+      "expected": "each of the 3 analyses replies complete, indexed 3, skipped 0, published to the store; analyzer pyright-codebax 1.1.415+*; shards exactly [app.py, pkg/__init__.py, pkg/core.py]; no shard for notes.txt; repeated analyses byte-identical",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-DEF-001",
+      "title": "Go to Definition targets on the fixture, from the real worker's shards",
+      "expected": "12 literal use sites each resolve to their declaration (constructor call -> class, alias -> class)",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-REF-001",
+      "title": "Find references of class Widget is the exact literal set",
+      "expected": "references of pkg/core.py:1:6 are exactly [app.py:2:16, app.py:3:21, app.py:3:31, app.py:5:4, app.py:8:4, pkg/__init__.py:2:18, pkg/core.py:9:16, pkg/core.py:10:11]",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-EXTERNAL-001",
+      "title": "A stdlib import is an external target, never a navigable path",
+      "expected": "app.py:1:7 os is \"external\"",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-CSP-001",
+      "title": "The Python worker runs under the shipped CSP and cannot reach the network",
+      "expected": "no CSP violation during the analyses; a fetch from inside the worker to the reachable local server is rejected with a CSP signal and 0 server hits; the worker requested nothing outside the extension origin",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-ENGINE-CANCEL-001",
+      "title": "Cancel mid-analysis is acknowledged in budget, publishes nothing, and a fresh worker answers again",
+      "expected": "cancel acked within 250 ms, job ends unavailable/cancelled with 0 result messages, the worker is gone within 30000 ms; a respawned worker answers complete",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": []
+    },
+    {
+      "id": "GJ-PY-JOURNEY-001",
+      "title": "Python index-and-lookup user journey (content script, cards, Open)",
+      "status": "NOT_RUN",
+      "mandatory": false,
+      "reasons": [
+        "declared gap: this lane drives the analysis step directly; no Python journey (unindexed offer, index, progress, completion, next lookup, result label, Open) exists in the harness"
+      ],
+      "expected": "not defined yet"
+    }
+  ],
+  "control": null,
+  "build": {
+    "dir": "apps/extension/.output/chrome-mv3",
+    "files": 12,
+    "treeSha256": "63636a7fd4e7fb5847d52c28f091b305cb3646eea41969a5f9f839815d792a0f",
+    "backgroundJsSha256": "46ade9bc5531916530840a2309b95801f3141a2a4d0e14479b26cecf3543eae2",
+    "lazyJsSha256": "fd4c5247a1dd1f253d609e6a3f996731d2a690cb084f1b98c75393eba773623a"
+  },
+  "os": {
+    "platform": "darwin",
+    "release": "24.6.0",
+    "arch": "x64",
+    "node": "v24.20.0"
+  },
+  "durationMs": 306627
+}
