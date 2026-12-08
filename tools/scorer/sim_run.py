@@ -2,20 +2,22 @@
 
 SYNTHETIC ONLY: it never opens a label, draw, agreement file, analyzer output or heldout tree.
 
-Heavy work: the FULL runs (V1, V2, V3, V7, V8) are about 150 CPU hours (measured PILOT; docs/engineering/GATE-B-V3-SIMULATION-RUN-PLAN.md
-supersedes the protocol's earlier 100 h estimate) and are NOT started by any test or by this module's import. Run
+Heavy work: the FULL runs (V1, V2, V3, V7, V8) are measured in docs/engineering/GATE-B-V3-SIMULATION-RUN-PLAN.md (Optimization section:
+CPU hours per check on the reference and the fast paths) and are NOT started by any test or by this module's import. Run
 `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy` first (`run --admission` does it for you, retrying
-for up to
-10 minutes); one heavy lane at a time.
+for up to 10 minutes; `--procs` above 1 always does it before any worker is spawned); one heavy lane at a time.
 
 Design:
 - A JOB is one cell of one check with a total replication count. A CHUNK is a contiguous replicate range of one job. Every seed is derived
-  from
-  (base seed, cell, replicate), so a chunked run, a resumed run and a single run give IDENTICAL counts (tested).
+  from (base seed, cell, replicate), so a chunked, resumed, single or multi-process run gives IDENTICAL counts (tested).
+- `--procs N` (1..6) runs chunks of up to N jobs at once in a spawn process pool, ONE chunk in flight per job, so `done` stays a
+  contiguous prefix and the state schema is the merged #329 one. Workers never touch files; the parent merges and saves each finished chunk.
+- By default chunks run inside `sim_validate.use_fast()` (bit-identical values, random stream and counts; `sim_fast`); `--reference` runs
+  the reference paths.
 - The STATE file (default outside the repository, `~/.cache/codebax-gateb-v3-sim/state.json`) is written atomically after every chunk. It
-  records the
-  configuration; a resume with a different seed, resample count or chunk size is refused rather than silently mixing runs. Delete nothing
-  by hand.
+  records the configuration; a resume with a different seed, resample count or chunk size is refused rather than silently mixing runs, and
+  a different git revision needs `--allow-revision-change` (recorded). Each run and the CPU per engine are recorded outside the
+  configuration, for `status`. Delete nothing by hand.
 - RESULTS are written to a directory that is gitignored (`corpus/v3/sim-results/`); only a small summary is committed, labelled
   SMOKE/PILOT/FULL.
 
@@ -23,7 +25,10 @@ Commands: `plan`, `pilot`, `smoke`, `run`, `status`, `summary`.
 """
 
 import argparse
+import concurrent.futures
+import contextlib
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
@@ -34,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 import power_analysis as pa
+import sim_fast
 import sim_validate as sv
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,6 +50,7 @@ BASE_SEED = 20261208
 FROZEN_B = 4000
 ADMISSION_TIMEOUT = 120  # seconds for one admission check
 STATE_VERSION = 1
+MAX_PROCS = 6  # one heavy lane on a 6-core machine; the parent asks memory admission before spawning any worker
 
 # replicates per chunk, sized so that one chunk is a few minutes of CPU (see the run plan; set from the PILOT measurement)
 CHUNK_SIZE: Mapping[str, int] = {"V1": 25, "V2": 250, "V3b": 25, "V8": 25}
@@ -131,24 +138,131 @@ def save_state(path: Path, state: Mapping[str, Any]) -> None:
     tmp.replace(path)
 
 
-def run_job_chunks(
-    job: Job, state: dict[str, Any], resamples: int, seed: int, save: Callable[[], None], max_chunks: int | None, deadline: float | None
-) -> int:
-    """Advance one job by whole chunks, saving after each. Returns the chunks run."""
+def _engine(fast: bool) -> str:
+    return "fast" if fast else "reference"
+
+
+def run_chunk(job: Job, start: int, stop: int, resamples: int, seed: int, fast: bool) -> tuple[str, int, int, sv.Counts, float]:
+    """One chunk, in this process or in a worker: (job id, start, stop, counts, CPU seconds). `fast` runs it inside `sv.use_fast()`
+    (bit-identical values, random stream and counts; entered here because the swap does not cross a process boundary)."""
+    t0 = time.process_time()
+    with sv.use_fast() if fast else contextlib.nullcontext():
+        counts = job.chunk(start, stop, resamples, seed)
+    return job.job_id, start, stop, counts, time.process_time() - t0
+
+
+def _entry(state: dict[str, Any], job: Job) -> dict[str, Any]:
     entry = state["jobs"].setdefault(job.job_id, {"done": 0, "counts": {}, "cpu_seconds": 0.0})
-    size = CHUNK_SIZE[job.check]
+    # CPU per engine, for `status`; work done before this field existed was done by the reference code (the merged #329 driver)
+    entry.setdefault("cpu_by_engine", {"reference": {"reps": entry["done"], "cpu_seconds": entry["cpu_seconds"]}})
+    return entry
+
+
+def record_chunk(state: dict[str, Any], job: Job, start: int, stop: int, counts: Mapping[str, int], cpu: float, fast: bool) -> None:
+    """Merge one finished chunk. `done` stays a contiguous prefix: a chunk is accepted only at the current `done`."""
+    entry = _entry(state, job)
+    if start != entry["done"]:
+        raise RuntimeError(f"job {job.job_id}: chunk [{start}, {stop}) does not start at done={entry['done']}")
+    entry["cpu_seconds"] += cpu
+    engine = entry["cpu_by_engine"].setdefault(_engine(fast), {"reps": 0, "cpu_seconds": 0.0})
+    engine["reps"] += stop - start
+    engine["cpu_seconds"] += cpu
+    entry["counts"] = sv.merge_counts(entry["counts"], counts)
+    entry["done"] = stop
+
+
+def _next_range(state: dict[str, Any], job: Job) -> tuple[int, int] | None:
+    entry = _entry(state, job)
+    if entry["done"] >= job.total:
+        return None
+    return entry["done"], min(entry["done"] + CHUNK_SIZE[job.check], job.total)
+
+
+def run_job_chunks(
+    job: Job,
+    state: dict[str, Any],
+    resamples: int,
+    seed: int,
+    save: Callable[[], None],
+    max_chunks: int | None,
+    deadline: float | None,
+    fast: bool = True,
+) -> int:
+    """Advance one job by whole chunks in this process, saving after each. Returns the chunks run."""
     ran = 0
-    while entry["done"] < job.total:
+    while (span := _next_range(state, job)) is not None:
         if (max_chunks is not None and ran >= max_chunks) or (deadline is not None and time.time() >= deadline):
             break
-        start, stop = entry["done"], min(entry["done"] + size, job.total)
-        t0 = time.process_time()
-        counts = job.chunk(start, stop, resamples, seed)
-        entry["cpu_seconds"] += time.process_time() - t0
-        entry["counts"] = sv.merge_counts(entry["counts"], counts)
-        entry["done"] = stop
+        _, start, stop, counts, cpu = run_chunk(job, span[0], span[1], resamples, seed, fast)
+        record_chunk(state, job, start, stop, counts, cpu, fast)
         save()
         ran += 1
+    return ran
+
+
+class WorkerFailed(RuntimeError):
+    """A worker process died or a chunk raised; every chunk finished before it is saved, the failed chunk is not."""
+
+
+def run_parallel(
+    jobs: Sequence[Job],
+    state: dict[str, Any],
+    resamples: int,
+    seed: int,
+    save: Callable[[], None],
+    max_chunks: int | None,
+    deadline: float | None,
+    procs: int,
+    fast: bool = True,
+) -> int:
+    """Run chunks of up to `procs` jobs at once in a spawn process pool, at most ONE chunk in flight per job, so `done` stays a contiguous
+    prefix and the state schema is unchanged. Only this (parent) process writes the state, atomically, after every finished chunk. Each
+    chunk's counts depend only on (job, start, stop, seed), so the result is independent of `procs` and of completion order. After the
+    deadline or `max_chunks` no new chunk is started; chunks already running are finished and saved. Returns the chunks run."""
+    if not 1 <= procs <= MAX_PROCS:
+        raise ValueError(f"procs must be in 1..{MAX_PROCS}")
+    waiting = [j for j in jobs if _next_range(state, j) is not None]
+    submitted = ran = 0
+
+    def may_start() -> bool:
+        return (max_chunks is None or submitted < max_chunks) and (deadline is None or time.time() < deadline)
+
+    ctx = multiprocessing.get_context("spawn")
+    with concurrent.futures.ProcessPoolExecutor(max_workers=procs, mp_context=ctx) as pool:
+        running: dict[concurrent.futures.Future[tuple[str, int, int, sv.Counts, float]], Job] = {}
+
+        def start(job: Job) -> None:
+            nonlocal submitted
+            span = _next_range(state, job)
+            assert span is not None
+            running[pool.submit(run_chunk, job, span[0], span[1], resamples, seed, fast)] = job
+            submitted += 1
+
+        while waiting and len(running) < procs and may_start():
+            start(waiting.pop(0))
+        failure: BaseException | None = None
+        while running:
+            finished, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in finished:
+                job = running.pop(future)
+                try:
+                    _, lo, hi, counts, cpu = future.result()
+                except BaseException as exc:  # noqa: BLE001 - recorded and re-raised after the other running chunks are saved
+                    failure = failure or exc
+                    continue
+                record_chunk(state, job, lo, hi, counts, cpu, fast)
+                save()
+                ran += 1
+                if failure is None and may_start():
+                    try:
+                        if _next_range(state, job) is not None:
+                            start(job)
+                        elif waiting:
+                            start(waiting.pop(0))
+                    except concurrent.futures.process.BrokenProcessPool as exc:
+                        failure = exc
+        if failure is not None:
+            raise WorkerFailed(f"{type(failure).__name__}: {failure}") from failure
     return ran
 
 
@@ -259,22 +373,63 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     return 0
 
 
+def bootstrap_path(fast: bool) -> str:
+    if not fast:
+        return "reference (binomialvariate)"
+    if sim_fast.inline_binomial_matches_stdlib():
+        return "fast-inline"
+    return "fast-cp, bootstrap fallback to binomialvariate (self-check failed)"
+
+
 def cmd_run(args: argparse.Namespace) -> int:
-    if args.admission and not admission_admits():
-        print("BLOCKED: memory admission did not ADMIT heavy work; nothing was started")
+    fast = not args.reference
+    if (args.admission or args.procs > 1) and not admission_admits():
+        print("BLOCKED: memory admission did not ADMIT heavy work; nothing was started (no worker spawned)")
         return 3
     state_path = args.state_dir / "state.json"
     state = load_state(state_path, BASE_SEED, args.resamples, args.allow_revision_change)
     jobs = [j for j in full_jobs(informative=args.informative) if not args.check or j.check in args.check]
     deadline = time.time() + args.max_minutes * 60 if args.max_minutes else None
+    run: dict[str, Any] = {
+        "revision": sv.revision(),
+        "engine": _engine(fast),
+        "bootstrap": bootstrap_path(fast),
+        "procs": args.procs,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "chunks": 0,
+        "replicates": 0,
+        "cpu_seconds": 0.0,
+        "wall_seconds": 0.0,
+    }
+    state.setdefault("runs", []).append(run)
+    print(f"engine {run['engine']}, bootstrap {run['bootstrap']}, procs {args.procs}, revision {run['revision']}")
+    t_wall = time.time()
+    before = {j.job_id: dict(state["jobs"].get(j.job_id, {"done": 0, "cpu_seconds": 0.0})) for j in jobs}
+
+    def save() -> None:
+        run["wall_seconds"] = time.time() - t_wall
+        run["replicates"] = sum(state["jobs"].get(j.job_id, {}).get("done", 0) - before[j.job_id]["done"] for j in jobs)
+        run["cpu_seconds"] = sum(state["jobs"].get(j.job_id, {}).get("cpu_seconds", 0.0) - before[j.job_id]["cpu_seconds"] for j in jobs)
+        save_state(state_path, state)
+
     chunks = 0
-    for job in jobs:
-        left = None if args.max_chunks is None else args.max_chunks - chunks
-        if left is not None and left <= 0:
-            break
-        chunks += run_job_chunks(job, state, args.resamples, BASE_SEED, lambda: save_state(state_path, state), left, deadline)
-        if deadline is not None and time.time() >= deadline:
-            break
+    try:
+        if args.procs > 1:
+            chunks = run_parallel(jobs, state, args.resamples, BASE_SEED, save, args.max_chunks, deadline, args.procs, fast)
+        else:
+            for job in jobs:
+                left = None if args.max_chunks is None else args.max_chunks - chunks
+                if left is not None and left <= 0:
+                    break
+                chunks += run_job_chunks(job, state, args.resamples, BASE_SEED, save, left, deadline, fast)
+                if deadline is not None and time.time() >= deadline:
+                    break
+    except WorkerFailed as exc:
+        print(f"FAILED: {exc}; every chunk finished before the failure is saved in {state_path}; rerun the same command to resume")
+        return 4
+    finally:
+        run["chunks"] += chunks
+        save()
     results = collect_results(jobs, state, args.resamples, BASE_SEED, "FULL")
     args.results_dir.mkdir(parents=True, exist_ok=True)
     (args.results_dir / "results.json").write_text(json.dumps([r.to_json() for r in results], indent=1, sort_keys=True) + "\n")
@@ -282,14 +437,75 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _per_rep(engine: Mapping[str, Any] | None) -> float | None:
+    return engine["cpu_seconds"] / engine["reps"] if engine and engine.get("reps") else None
+
+
+def status_lines(state: Mapping[str, Any], jobs: Sequence[Job], seed: int, resamples: int) -> list[str]:
+    """Read-only progress report: per-job completion, CPU seconds per replicate by engine (reference = the merged #329 code, fast =
+    `sv.use_fast`), the measured speedup per check, the recorded runs and revision changes, and the remaining CPU hours."""
+    config = state.get("config", {})
+    lines = [f"state revision {config.get('revision')}; this code {sv.revision()}"]
+    if config.get("seed") != seed or config.get("resamples") != resamples:
+        lines.append(f"WARNING: state seed/resamples {config.get('seed')}/{config.get('resamples')} differ from {seed}/{resamples}")
+    lines += [f"revision change {c.get('from')} -> {c.get('to')}" for c in state.get("revision_changes", [])]
+    by_check: dict[str, dict[str, float]] = {}
+    for job in jobs:
+        entry = state["jobs"].get(job.job_id, {})
+        done = entry.get("done", 0)
+        engines = entry.get("cpu_by_engine") or {"reference": {"reps": done, "cpu_seconds": entry.get("cpu_seconds", 0.0)}}
+        agg = by_check.setdefault(job.check, {"done": 0, "total": 0, "ref_reps": 0, "ref_cpu": 0.0, "fast_reps": 0, "fast_cpu": 0.0})
+        agg["done"] += done
+        agg["total"] += job.total
+        for name, key in (("reference", "ref"), ("fast", "fast")):
+            e = engines.get(name)
+            if e:
+                agg[f"{key}_reps"] += e["reps"]
+                agg[f"{key}_cpu"] += e["cpu_seconds"]
+        if done:
+            rates = ", ".join(f"{n} {_per_rep(e):.2f} s/rep" for n, e in sorted(engines.items()) if _per_rep(e) is not None)
+            lines.append(f"{job.job_id}: {done}/{job.total} ({100.0 * done / job.total:.1f}%) {rates}")
+    remaining_cpu = 0.0
+    for check, a in by_check.items():
+        ref = a["ref_cpu"] / a["ref_reps"] if a["ref_reps"] else None
+        fst = a["fast_cpu"] / a["fast_reps"] if a["fast_reps"] else None
+        speed = f"speedup {ref / fst:.2f}x" if ref and fst else "speedup n/a (needs both engines on this check)"
+        per = fst or ref
+        left = a["total"] - a["done"]
+        if per is not None:
+            remaining_cpu += left * per
+        ref_text = "n/a" if ref is None else f"{ref:.2f}"
+        fast_text = "n/a" if fst is None else f"{fst:.2f}"
+        lines.append(f"{check}: {int(a['done'])}/{int(a['total'])} replicates; reference {ref_text} s/rep, fast {fast_text} s/rep; {speed}")
+    for run in state.get("runs", []):
+        wall = run.get("wall_seconds") or 0.0
+        rate = f"{3600.0 * run['replicates'] / wall:.0f} replicates per wall hour" if wall > 0 else "no wall time"
+        head = f"run {run.get('started')} {run.get('engine')} procs {run.get('procs')} rev {str(run.get('revision'))[:8]}"
+        lines.append(f"{head}: {run.get('chunks')} chunks, {run.get('replicates')} replicates, {rate}")
+    done = sum(a["done"] for a in by_check.values())
+    total = sum(a["total"] for a in by_check.values())
+    cpu = sum(e.get("cpu_seconds", 0.0) for e in state["jobs"].values())
+    lines.append(f"replicates done {int(done)}/{int(total)}; cpu hours so far {cpu / 3600.0:.2f}")
+    lines.append(f"remaining at the measured rates (checks without a rate excluded): {remaining_cpu / 3600.0:.1f} CPU hours")
+    return lines
+
+
 def cmd_status(args: argparse.Namespace) -> int:
-    state = load_state(args.state_dir / "state.json", BASE_SEED, args.resamples, args.allow_revision_change)
-    jobs = full_jobs(informative=args.informative)
-    done = sum(state["jobs"].get(j.job_id, {}).get("done", 0) for j in jobs)
-    total = sum(j.total for j in jobs)
-    cpu = sum(e["cpu_seconds"] for e in state["jobs"].values())
-    print(f"replicates done {done}/{total}; cpu hours so far {cpu / 3600.0:.2f}")
+    """Read-only: never writes the state and never refuses a revision difference (it reports it)."""
+    path = args.state_dir / "state.json"
+    if not path.exists():
+        print(f"no state at {path}")
+        return 0
+    state = json.loads(path.read_text())
+    print("\n".join(status_lines(state, full_jobs(informative=args.informative), BASE_SEED, args.resamples)))
     return 0
+
+
+def _procs(text: str) -> int:
+    value = int(text)
+    if not 1 <= value <= MAX_PROCS:
+        raise argparse.ArgumentTypeError(f"--procs must be in 1..{MAX_PROCS}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -319,6 +535,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--allow-revision-change", action="store_true", help="resume a state made at another git revision (recorded in the state)"
         )
+        p.add_argument(
+            "--procs", type=_procs, default=1, help=f"worker processes 1..{MAX_PROCS}; above 1 always asks memory admission first"
+        )
+        p.add_argument("--reference", action="store_true", help="run the reference code paths instead of the bit-identical fast ones")
         p.set_defaults(func=func)
     return parser
 
