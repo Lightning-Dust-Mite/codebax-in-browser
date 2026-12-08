@@ -5,6 +5,7 @@
       "apps/**",
       "tools/bench/**",
       "tools/chrome-e2e/**",
+      "tools/firefox-e2e/**",
       "tools/fixture-preview/**",
       "tools/panel-driver/**",
       "tools/pyright-browser/**",
