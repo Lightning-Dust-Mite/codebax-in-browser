@@ -101,10 +101,17 @@ def decide(
     return Decision("run", "unconsumed marker, no live session, budget available", fresh)
 
 
-def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None) -> str:
+def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None, plan_path: Path | None = None) -> str:
     ids = ", ".join(markers)
     where = str(campaign_dir.resolve()) if campaign_dir is not None else "."
     consume_cmd = f"python3 {shlex.quote(str(Path(__file__).resolve()))} consume {shlex.quote(where)} <marker>"
+    plan = (
+        f" The dispatcher wrote an advisory plan to {plan_path} (next light/medium tasks, heavy workloads to register, derived campaign "
+        "status; see tools/campaign/dispatch.py). Verify it against CAMPAIGN_STATE.json, then run the listed tasks in parallel slots; "
+        "an empty PR queue is never a reason to stop while the plan names executable or blocked work."
+        if plan_path is not None
+        else ""
+    )
     return (
         "Resume the CIB campaign (host-local continuation, marker(s): "
         f"{ids}). Read CAMPAIGN_STATE.json, HANDOFF.md and .claude/completions/<marker>.json in the campaign directory, process "
@@ -112,7 +119,7 @@ def resume_prompt(markers: Sequence[str], campaign_dir: Path | None = None) -> s
         "continue the next actionable task. Respect resource admission, the founder-decision boundaries recorded in "
         f"CAMPAIGN_STATE.json and the STOP file. When a marker is fully processed, run `{consume_cmd}` "
         "for it (never move the file by hand: that leaves a stale job record). "
-        "Do not start a second heavy job while admission refuses."
+        "Do not start a second heavy job while admission refuses." + plan
     )
 
 
@@ -162,8 +169,11 @@ def run(
     dry_run: bool = False,
     command: Sequence[str] | None = None,
     lsof: Callable[[], str] | None = None,
+    plan_hook: Callable[[Path, float], Path | None] | None = None,
 ) -> Decision:
-    """One launch attempt. `command` overrides the claude invocation (tests); `lsof` overrides session detection."""
+    """One launch attempt. `command` overrides the claude invocation (tests); `lsof` overrides session detection. `plan_hook(campaign
+    dir, now)` writes the dispatcher's advisory plan and returns its path; by default it runs only for a real launch (no `command`
+    override). It is called only when a session is about to start, and a failure in it never blocks the launch."""
     t = time.time() if now is None else now
     claude_dir = campaign_dir / ".claude"
     comp = claude_dir / "completions"
@@ -197,13 +207,20 @@ def run(
         _log(campaign_dir, f"{decision.action}: {decision.reason} markers={list(markers)}")
         if decision.action != "run" or dry_run:
             return decision
+        hook = plan_hook if plan_hook is not None else default_plan_hook if command is None else None
+        plan_path: Path | None = None
+        if hook is not None:
+            try:
+                plan_path = hook(campaign_dir, t)
+            except Exception as e:  # planning is advisory: whatever fails, the continuation itself must still start
+                _log(campaign_dir, f"dispatch plan not written: {type(e).__name__}")
         ledger.runs.append(t)
         _save(ledger_path, ledger)
         # An explicit session id (CAMPAIGN_STATE.json `resume_session_id`) is exact; `--continue` takes the most recent conversation
         # in the directory, which may not be the campaign session (NOT_VERIFIED, see the continuation doc).
         pick = [f"--resume={session_id}"] if session_id else ["--continue"]
         cmd = list(command) if command is not None else [
-            "claude", "-p", resume_prompt(decision.markers, campaign_dir), *pick, "--permission-mode", "auto",
+            "claude", "-p", resume_prompt(decision.markers, campaign_dir, plan_path), *pick, "--permission-mode", "auto",
         ]  # fmt: skip
         out = claude_dir / "resume-runs"
         out.mkdir(exist_ok=True)
@@ -221,6 +238,14 @@ def run(
         _save(ledger_path, ledger)
         _log(campaign_dir, f"run finished ok={ok} failures={ledger.failures} log={log_file.name}")
         return decision
+
+
+def default_plan_hook(campaign_dir: Path, now: float) -> Path | None:
+    """The dispatcher's plan next to (not inside) the completion markers: `.claude/dispatch/plan.json`. Imported here because
+    dispatch imports lane, which imports this module."""
+    import dispatch
+
+    return dispatch.write_plan(campaign_dir, now)
 
 
 def write_marker(
