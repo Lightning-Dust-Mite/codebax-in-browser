@@ -74,7 +74,7 @@
     },
     "generator": "tools/scorer/power_analysis.py",
     "joint_power_bounds_five_assessable_tests": [
-      2.220446049250313e-16,
+      0.0,
       0.8
     ],
     "n_eff_800_check": {
@@ -1428,7 +1428,7 @@
       11000
     ],
     "budget_rule": "smallest ladder rung >= ceil(1182 x kish(m_star_target, 0.3)); m_star_target = sum(t^2)/sum(t) over served-target multiplicities of the served frame; above top rung: INFEASIBLE_AT_PREREGISTERED_DRAW for power (floors never lowered)",
-    "continuation_rule": "A15: classify 19 queue repositories (ranks 240-299), then batches of 20; repository count only",
+    "continuation_rule": "PROTOCOL A14 (merged, PR 327): classify 19 queue repositories (ranks 240-299), then batches of 20; repository count only",
     "feasibility_inputs": "served flags and served targets only (no correctness); needs reuse-log row first",
     "mode": "census if total served <= budget else equal-probability sample at budget / total served",
     "repository_floor": "expected labelled served sites < 10 -> census for that repository",
@@ -1437,7 +1437,19 @@
       "heldout_repositories_with_served_sites": 8,
       "served_labelled_sites": 300
     },
-    "served_site_budget": "from ladder by budget_rule (2750 for m_star_target <= 5.4)"
+    "served_site_budget": "from ladder by budget_rule (2750 for m_star_target <= 5.4)",
+    "structural_feasibility_pr327": {
+      "decision_needed": "founder / statistician decision on the 8-repository floor; floors not lowered; the continuation does not address it",
+      "expected_repos_with_served_site": 5.85,
+      "expected_served_sites_current_draw": 158.4,
+      "floor_repos": 8,
+      "floor_served_sites": 300,
+      "repos_with_served_site_if_all_labelled": 7,
+      "structurally_feasible_for_any_draw_rule": false,
+      "zero_served": [
+        "shadcn-ui/ui"
+      ]
+    }
   },
   "preserved": {
     "complete_bucket_stop_rule": "first 9 (38 repositories: 20 heldout, 18 dev)",
@@ -1475,6 +1487,7 @@
     "type": "single equal-probability draw over the union frame (key threshold on the committed v1 seed)",
     "v1_labelled_symbols": "reused as the nested prefix u <= u_300 (assert nesting before freeze); sensitivity analysis on new-only symbols",
     "v1_reuse_checks": {
+      "fallback_and_sensitivity": "exclude the whole key band u <= u_300 in every in-domain repository (equal probability pi* - u_300)",
       "first_300_recomputed_ids_equal_committed_v1_main_list": "required, keys only, logged",
       "typescript_batches_027_029_12_packets": "re-labelled blind by a fresh adjudicator, handled as double-labelled; sensitivity analysis without them"
     },
@@ -1484,19 +1497,39 @@
   "status": "DRAFT_PENDING_VALIDATION",
   "validation": {
     "bootstrap": {
+      "all_cells_full_rule": true,
+      "estimated_cpu_hours": 100,
+      "grouped_bootstrap": "cluster types, random.binomialvariate; equivalence tested",
       "numpy": "not chosen; owner request if the pure-Python budget is too large",
       "resamples_frozen": 4000,
-      "stage1": "CP-on-effective-n component only (rigorous upper bound by Holm monotonicity)",
-      "stage2": "full rule at the frozen B with the grouped bootstrap (equivalence tested)"
+      "screening_stage": "none: a CP-only screen is NOT a valid upper bound for the actual rule (withdrawn)"
     },
     "consequences": {
       "C1": "raise stress ICC to smallest of 0.5, 1.0 that passes; recompute S; if 1.0 fails redesign",
       "C2": "add structural repository term from {0.002, 0.005, 0.01}; recompute S",
-      "C3": "S := S x simulated realised deff / planned deff, round up to 250",
-      "C4": "if type-I inflation or miscoverage concentrates at low effective n, enforce an effective-n floor = smallest n_eff at which every V1/V2 criterion holds (simulation only)"
+      "C3": "S := S x simulated realised deff / planned deff, round up to 250, capped at S_max = 2 x planned S",
+      "C4": "if type-I inflation or miscoverage concentrates at low effective n, enforce an effective-n floor = smallest n_eff at which every V1/V2 criterion holds (simulation only)",
+      "C5": "terminal CLAIM_RESTRICTED: if power fails at rho_repo > 0 because n_eff <= R/rho_repo (R=20, rho_repo 0.05 -> 400 < 477) or S_max is reached, Gate B PASS is claimed only for rho_repo <= the largest tested value that met the criterion; no scaling past S_max, no top-up after freeze"
     },
     "criteria_fixed_before_running": true,
-    "criteria_formula": "upper99 <= nominal + 3 x sqrt(nominal x (1 - nominal) / R)",
+    "criteria_formula": "per cell exact one-sided binomial test of H0 rate <= nominal at level 0.01 / number_of_cells; fail iff rejected",
+    "grid": {
+      "V1": {
+        "R": 2000,
+        "cells": 16
+      },
+      "V2": {
+        "R": [
+          4000,
+          10000
+        ],
+        "cells": 24
+      },
+      "V3b": {
+        "R": 500,
+        "cells": 12
+      }
+    },
     "ids": [
       "V1",
       "V2",
