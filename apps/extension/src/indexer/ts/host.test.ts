@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs, globSegment, LIB_DIR, MAX_FILE_BYTES, normalizeSnapshotPath } from "./host";
 
@@ -111,28 +111,54 @@ describe("the host drives the compiler without a file system", () => {
 describe("hostile patterns and inputs", () => {
   const many = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`a/b/c/d/e/f${i}.ts`, ""]));
   const vfs = createSnapshotVfs(snapshotOf(many), new Map());
-  const timed = (fn: () => unknown): number => {
-    const t = performance.now();
-    fn();
-    return performance.now() - t;
-  };
+  // These bounds were proxies for "the matcher does a bounded amount of work": the per-call step budget (MATCH_STEP_BUDGET) is
+  // what bounds it, and exhausting it is counted by patternLimitHits(). So a pattern that is cheap must not touch the budget.
 
-  it("matches 12 consecutive `**` plus a literal that never matches in well under 100 ms (include)", () => {
+  // The matcher collapses adjacent `**` and memoises on (pattern index, path index); it tests a non-`**` pattern segment for wildcards
+  // once per cell it reaches, so the number of RegExp.test calls counts the cells visited (1801 measured for 300 files x 7 segments).
+  // With both defences removed it is about 1.8 million.
+  const regexTests = (fn: () => void): number => {
+    const spy = vi.spyOn(RegExp.prototype, "test");
+    try {
+      fn();
+      return spy.mock.calls.length;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const CELLS = 300 * 8;
+
+  it("matches 12 consecutive `**` plus a literal that never matches by visiting each cell once (include)", () => {
     const include = `${"**/".repeat(12)}nomatch.ts`;
     let out: readonly string[] = ["x"];
-    expect(timed(() => (out = vfs.parseHost.readDirectory("/", [".ts"], undefined, [include])))).toBeLessThan(100);
+    const tests = regexTests(() => (out = vfs.parseHost.readDirectory("/", [".ts"], undefined, [include])));
+    expect(tests).toBeLessThanOrEqual(CELLS);
     expect(out).toEqual([]);
+    expect(vfs.patternLimitHits()).toBe(0);
   });
   it("does the same for an exclude (prefix matching)", () => {
     const exclude = `${"**/".repeat(12)}nomatch`;
     let out: readonly string[] = [];
-    expect(timed(() => (out = vfs.parseHost.readDirectory("/", [".ts"], [exclude], ["**/*"])))).toBeLessThan(100);
+    const tests = regexTests(() => (out = vfs.parseHost.readDirectory("/", [".ts"], [exclude], ["**/*"])));
+    expect(tests).toBeLessThanOrEqual(3 * CELLS); // include `**/*` and the exclude each walk the cells (5401 measured)
     expect(out).toHaveLength(300);
+    expect(vfs.patternLimitHits()).toBe(0);
   });
-  it("globs a 200-character segment with 8 stars in linear time", () => {
+  it("globs a 200-character segment with 8 stars in linear time: a bounded number of character reads", () => {
     const pattern = `${"a*".repeat(8)}b`;
     const text = "a".repeat(200);
-    expect(timed(() => expect(globSegment(pattern, text)).toBe(false))).toBeLessThan(20);
+    // Count every read of the pattern and the text (and throw past a cap so a super-linear matcher fails fast instead of hanging).
+    const CAP = 10 * (pattern.length + text.length);
+    let reads = 0;
+    const counted = (s: string): string =>
+      new Proxy(new String(s), {
+        get(target, prop) {
+          if (++reads > CAP) throw new Error(`globSegment read more than ${CAP} characters: not linear`);
+          const v = Reflect.get(target, prop) as unknown;
+          return typeof v === "function" ? v.bind(target) : v;
+        },
+      }) as unknown as string;
+    expect(globSegment(counted(pattern), counted(text))).toBe(false);
     expect(globSegment("a*b?d", "aXXbcd")).toBe(true);
     expect(globSegment("*.ts", "x.ts")).toBe(true);
     expect(globSegment("*.ts", "x.tsx")).toBe(false);
@@ -170,18 +196,16 @@ describe("hostile patterns and inputs", () => {
     expect(v.refused().parseError.has("deep.ts")).toBe(true);
   });
   it("charges glob work to the step budget: a long segment against a many-star pattern is refused, not evaluated", () => {
-    const long = `${"a".repeat(250)}.ts`;
+    const long = "a".repeat(250);
+    // (the keys must end in .ts: the earlier spelling produced keys ending in a digit, so the extension filter skipped every file)
     const v = createSnapshotVfs(
-      snapshotOf(
-        Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`${long}${i}`.replace(".ts", `${i}.ts`), ""])),
-      ),
+      snapshotOf(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`${long}${i}.ts`, ""]))),
       new Map(),
     );
     const pattern = `${"*a".repeat(60)}*b`;
-    const t = performance.now();
     const out = v.parseHost.readDirectory("/", [".ts"], undefined, [pattern, pattern, pattern]);
-    expect(performance.now() - t).toBeLessThan(2000);
     expect(out).toEqual([]);
+    expect(v.patternLimitHits()).toBe(1); // refused by the step budget (charged before globSegment runs), not an empty match
   });
   it("polls the stop signal while evaluating patterns", () => {
     let polls = 0;
