@@ -75,7 +75,7 @@ function recordModule(id: string, record: ModuleRecord): void {
 const chunks: Record<string, ChunkReport> = {};
 
 /** Minimal structural Vite/Rolldown plugin (vite is not a direct dependency). `pre`: it sees each module's source as loaded. */
-export function typescriptSourceReportPlugin(): {
+export function typescriptSourceReportPlugin(reportDir = ".output-report"): {
   name: string;
   enforce: "pre";
   configResolved(config: { root: string }): void;
@@ -117,7 +117,7 @@ export function typescriptSourceReportPlugin(): {
         const conflicts = ids.filter((id) => conflicting.has(id));
         chunks[file] = { typescript, compilerLike, ...(conflicts.length > 0 ? { conflicts } : {}) };
       }
-      const dir = path.join(root, ".output-report");
+      const dir = path.join(root, reportDir);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(
         path.join(dir, REPORT_FILE),

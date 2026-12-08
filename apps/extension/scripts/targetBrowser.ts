@@ -30,6 +30,15 @@ export function browserFromArgs(argv: readonly string[]): TargetBrowser {
   return value;
 }
 
+/**
+ * Where the build-time sidecar reports (compiler source hashes, flag states) go, next to `.output`. Chrome keeps `.output-report`, which
+ * the hosted workflows and tests read; any other browser gets its own directory, so a Firefox build can never leave reports that
+ * check-built then reads for a Chrome build, or the other way round.
+ */
+export function reportDirName(browser: TargetBrowser): string {
+  return browser === DEFAULT_BROWSER ? ".output-report" : `.output-report-${browser}`;
+}
+
 /** The WXT output directory name for a browser, always MV3. */
 export function outputDirName(browser: TargetBrowser): string {
   return `${browser}-mv3`;

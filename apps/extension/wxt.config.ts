@@ -7,6 +7,7 @@ import {
   servePartialFlagFromEnv,
   servePartialFlagReportPlugin,
 } from "./scripts/servePartialFlag.ts";
+import { reportDirName, type TargetBrowser } from "./scripts/targetBrowser.ts";
 import { typescriptSourceReportPlugin } from "./scripts/typescriptSourceReport.ts";
 import { EXTENSION_PAGES_CSP } from "./src/gates/extensionPagesCsp.ts";
 
@@ -40,7 +41,8 @@ export default defineConfig({
   // check-built binds the offscreen lint's compiler exemptions to it.
   // CIB-97: the Tier A partial-serving switch (scripts/servePartialFlag.ts) is defined the same way, default OFF.
   // CIB-26: the Python routing flag is computed here from the build environment (before copyPyEngine runs) and defined into every bundle.
-  vite: () => {
+  vite: ({ browser }) => {
+    const reportDir = reportDirName(browser as TargetBrowser);
     const pyFlag = pyAnalysisFlagFromEnv(process.env);
     const servePartial = servePartialFlagFromEnv(process.env);
     return {
@@ -51,9 +53,9 @@ export default defineConfig({
       },
       plugins: [
         offscreenLibsPlugin(),
-        typescriptSourceReportPlugin(),
-        pyFlagReportPlugin(pyFlag),
-        servePartialFlagReportPlugin(servePartial),
+        typescriptSourceReportPlugin(reportDir),
+        pyFlagReportPlugin(pyFlag, reportDir),
+        servePartialFlagReportPlugin(servePartial, reportDir),
       ],
     };
   },

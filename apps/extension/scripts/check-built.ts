@@ -29,7 +29,7 @@ import {
   servePartialFlagFromEnv,
   servePartialFlagProblems,
 } from "./servePartialFlag.ts";
-import { browserFromArgs, outputDirFor } from "./targetBrowser.ts";
+import { browserFromArgs, outputDirFor, reportDirName } from "./targetBrowser.ts";
 import { type NoticesLockHolder, noticesProblems } from "./thirdPartyNotices.ts";
 import { bindBundledCompiler, REPORT_FILE } from "./typescriptSourceReport.ts";
 
@@ -38,6 +38,7 @@ const browser = browserFromArgs(process.argv.slice(2));
 // profile). The output directory comes from the browser name, never from the profile.
 const profile = profileForBrowser(browser);
 const outDir = outputDirFor(browser);
+const reportDir = reportDirName(browser);
 // The compiler identity is observed from the script, and every place that resolves `typescript` for the offscreen build must land on
 // the same real file (the offscreen entry; the parser running here is checked inside), plus the frozen-lockfile tarball integrity.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,7 +57,7 @@ const offscreenChunk = fs.existsSync(offscreenHtmlFile)
   : undefined;
 const readReport = (): unknown => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(pkgRoot, ".output-report", REPORT_FILE), "utf8")) as unknown;
+    return JSON.parse(fs.readFileSync(path.join(pkgRoot, reportDir, REPORT_FILE), "utf8")) as unknown;
   } catch {
     return undefined;
   }
@@ -126,7 +127,7 @@ offscreenErrors.push(
 // still names the define was not replaced.
 const pyFlagReport = ((): unknown => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(pkgRoot, ".output-report", PY_FLAG_REPORT_FILE), "utf8")) as unknown;
+    return JSON.parse(fs.readFileSync(path.join(pkgRoot, reportDir, PY_FLAG_REPORT_FILE), "utf8")) as unknown;
   } catch {
     return undefined;
   }
@@ -138,9 +139,7 @@ const pyFlagUnreplaced = allFiles.filter(
 // and no script may still name the define. Its state is printed on every run; ON is a developer-preview build and is never a release build.
 const servePartialReport = ((): unknown => {
   try {
-    return JSON.parse(
-      fs.readFileSync(path.join(pkgRoot, ".output-report", SERVE_PARTIAL_REPORT_FILE), "utf8"),
-    ) as unknown;
+    return JSON.parse(fs.readFileSync(path.join(pkgRoot, reportDir, SERVE_PARTIAL_REPORT_FILE), "utf8")) as unknown;
   } catch {
     return undefined;
   }
