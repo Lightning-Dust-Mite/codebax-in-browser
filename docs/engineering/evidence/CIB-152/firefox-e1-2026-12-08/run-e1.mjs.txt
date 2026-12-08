@@ -43,12 +43,17 @@ try {
         "moz:firefoxOptions": {
           binary: firefoxBin,
           args: ["-headless"],
-          prefs: { "extensions.webextensions.base-content-security-policy": "", "datareporting.policy.dataSubmissionEnabled": false },
+          // E1_DEFAULT_BASE_CSP=1 leaves Firefox's base extension CSP at its default; otherwise it is emptied (the first runs did this).
+          prefs: {
+            ...(process.env.E1_DEFAULT_BASE_CSP === "1" ? {} : { "extensions.webextensions.base-content-security-policy": "" }),
+            "datareporting.policy.dataSubmissionEnabled": false,
+          },
         },
       },
     },
   });
   sid = session.sessionId;
+  results.baseCspEmptied = process.env.E1_DEFAULT_BASE_CSP !== "1";
   results.browser = {
     browserName: session.capabilities.browserName,
     browserVersion: session.capabilities.browserVersion,
@@ -109,6 +114,7 @@ try {
   results.checks.abcd_worker = await sendB({ op: "worker-checks" }, 30000);
   log("worker-checks", JSON.stringify(results.checks.abcd_worker));
 
+  if (process.env.E1_MODE === "quick") throw new Error("keepalive-mode-complete");
   // (b) keep-alive scenarios. Each records bootId before and after; a changed bootId means the event page was unloaded.
   async function bootNow() {
     const r = await sendB({ op: "boot" });
