@@ -98,7 +98,7 @@ export function invalidReason(run) {
   if (run.cpuThrottle !== PROTOCOL.cpuThrottle) return `cpu-throttle-${run.cpuThrottle}`;
   if (run.workerStoppedBefore !== true) return "worker-not-cold";
   const r = run.reply;
-  if (!r || r.ok !== true) return `reply-${r?.reason ?? "none"}`;
+  if (r?.ok !== true) return `reply-${r?.reason ?? "none"}`;
   if (!SERVED_STATUSES.includes(r.status)) return `status-${r.status}`;
   if (!Number.isFinite(run.ms)) return "no-latency";
   return null;
