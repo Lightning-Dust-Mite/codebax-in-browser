@@ -87,6 +87,21 @@ const flush = async () => {
 };
 const shadows = () => [...document.body.children].map((c) => rootOf(c)).filter((r): r is ShadowRoot => r !== null);
 const panel = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: usages"]'));
+const menu = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: actions"]'));
+const menuButton = (text: string) =>
+  [...(menu()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.startsWith(text));
+/** A user's own press on one of our buttons: pointerdown on it, then the trusted click it produces (detail 1, as a pointer click has). */
+function press(button: Element): MouseEvent {
+  const down = new PointerEvent("pointerdown", {
+    bubbles: true,
+    composed: true,
+    pointerType: "touch",
+    isPrimary: true,
+  });
+  Object.defineProperty(down, "isTrusted", { value: true });
+  button.dispatchEvent(down);
+  return mouse(button, { detail: 1 });
+}
 const rowButtons = () => [...(panel()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
 const chipHost = (text: string) => [...document.body.children].find((c) => rootOf(c)?.textContent?.includes(text));
 
@@ -393,7 +408,7 @@ describe("Navigate mode on a touch device", () => {
     expect(panel()).toBeUndefined();
   });
 
-  it("with Navigate on, a trusted touch tap on a token opens the usages sheet and prevents nothing", async () => {
+  it("with Navigate on, a trusted touch tap on a token opens the action menu (no usages request yet) and prevents nothing", async () => {
     const w = await on(world());
     const up = new PointerEvent("pointerup", {
       bubbles: true,
@@ -410,6 +425,10 @@ describe("Navigate mode on a touch device", () => {
     w.token.dispatchEvent(up);
     await flush();
     expect(up.defaultPrevented).toBe(false);
+    expect(usagesRequests(w)).toBe(0);
+    expect(menuButton("Go to definition")).toBeDefined();
+    press(menuButton("Find usages") as Element);
+    await flush();
     expect(usagesRequests(w)).toBe(1);
     expect(rowButtons()).toHaveLength(1);
   });
@@ -436,11 +455,14 @@ describe("Navigate mode on a touch device", () => {
     selection?.removeAllRanges();
     await flush();
     expect(usagesRequests(w)).toBe(0);
+    expect(menu()).toBeUndefined();
   });
 
   it("turning Navigate off closes the sheet and stops listening; a row tap then does one hard load as with the mouse", async () => {
     const w = await on(world());
     tap(w.token);
+    await flush();
+    press(menuButton("Find usages") as Element);
     await flush();
     mouse(rowButtons()[0] as Element, {});
     expect(w.assign).toHaveBeenCalledTimes(1);
@@ -450,5 +472,6 @@ describe("Navigate mode on a touch device", () => {
     tap(w.token);
     await flush();
     expect(usagesRequests(w)).toBe(1);
+    expect(menu()).toBeUndefined();
   });
 });
