@@ -183,7 +183,7 @@ What is given up:
 | Bootstrap budget | 5120 B gzip (`gates/size-gate.ts:7`) | SRC |
 | Bootstrap measured | `content.js` 2151 B gzip at `a9b5134b` | DOC (matrix C8) |
 | Bootstrap delta of this design | **0 B**: no change to `intent.ts`, the content script or the manifest (D7) | design |
-| Lazy chunk budget | **20480 B gzip** (`gates/size-gate.ts:55`). The 18432 B named in the brief was superseded on the same day (2026-12-07) by the whole-scope raise; the measured chunk is already above 18432 B. | SRC; ADR-0009 notes |
+| Lazy chunk budget | **20480 B gzip** (`gates/size-gate.ts:55`, `LAZY_CHUNK_BUDGET_GZ_BYTES`). **The 18432 B figure (named in the CIB-69 brief and in ADR-0009's first 2026-12-07 note) is superseded by 20480 B** (ADR-0009 second note, same day, whole-scope). 18432 B must not be used as the budget for this work: the measured chunk is already above it. | SRC; ADR-0009 notes |
 | Lazy chunk measured | 18530 B gzip (CI run 47859668866) and 18496 B gzip (`a9b5134b`) | DOC, not re-measured here (NOT_RUN) |
 | Headroom | about 1438 B to the 19968 B review trigger; about 1950 B to the budget | derived from DOC |
 | Slice estimates | O3 menu: 250 to 500 B. D4 duration bound: under 50 B. D5 toggle anchoring: 100 to 200 B, as its own slice. O3': under 200 B. | CANDIDATE, NOT_VERIFIED (no build was run) |
@@ -222,13 +222,14 @@ Gate for implementation (no gate edit):
 | U7 | Teardown: add and remove listener spies balance after toggle OFF and after route leave; no timers pending | FP-6/7 |
 | U8 | Seeded mutations: (i) a handler that navigates on the page tap itself fails U4/U1; (ii) a handler that calls `preventDefault` on `pointerup` or `click` fails U5 | non-vacuity |
 | U9 | Desktop regression: the existing Cmd/Ctrl-click, Alt-click and golden-journey tests pass unchanged; `git diff` of `lazy/gesture.ts`, `lazy/sink.ts` and the logic of `lazy/navigate.ts` is empty | I2, I5 |
+| U10 | **The tap's own click on a freshly drawn button (mandatory).** The lookup can settle within microtasks when the core already holds the shard, so the menu can exist before the browser hit-tests the tap's compatibility `click`. That click must not activate "Go to definition" (or "Find usages"). Required construction: the menu buttons are rendered **through `lazy/panelHost.ts`**, keeping its `pressed` guard (`panelHost.ts:109`, `:206-214`: a click counts only if it is trusted and its `pointerdown` started on the same button, or it is a keyboard activation with `detail === 0`), and the menu's host is reported through `onPanelHost`, otherwise `navigateRow` refuses (`inPanel` false or `panelHost === null`, `usagesWiring.ts:151-158`). Test: page `pointerdown` on the token, menu mounts synchronously under the point, then the trusted `click` of that same tap lands on the new button -> **no sink call and no usages request**; positive control: a fresh `pointerdown` + `click` on the button navigates once. Seeded mutation: a menu rendered outside `panelHost` (no `pressed` guard) must fail this test | I3, (d) |
 
 ### 8.2 Automatable under emulation (functional evidence only; run on demand with heavy admission; labelled, never a device result)
 
 | # | Lane | Checks |
 |---|---|---|
-| E1 | Gecko `DESKTOP_EMULATION`: the X3 harness `touchProbe.mjs.txt`, mode B prefs | Tap -> menu. "Go to definition" -> definition surface. "Find usages" -> usages view. A 60 px drag -> nothing. None of the 8 events prevented. A real definition **navigation** needs an indexed fixture snapshot (X3 used an unindexed one), so it is NOT_RUN until that fixture is used. |
-| E2 | Chromium `DESKTOP_THROTTLED`: CDP touch (X1) and `tools/chrome-e2e/extras-late/previewMobile.mjs` | Same checks as E1, plus the toggle centre inside the visual viewport at 390 x 844 with an overflowing layout viewport (D5). `previewMobile.mjs` currently expects "tap opens the usages sheet", so its expectation **changes** in the implementation PR. Whether it runs in hosted CI was not established here (no touch or mobile match in `.github/workflows/ci.yml`): NOT_VERIFIED. |
+| E1 | Gecko `DESKTOP_EMULATION`: the X3 harness `touchProbe.mjs.txt`, mode B prefs | Tap -> menu. "Go to definition" -> definition surface. "Find usages" -> usages view. A 60 px drag -> nothing. None of the 8 events prevented. **Compat-click check (U10 under emulation):** a single tap on a token whose answer is already held (second tap on the same token) leaves the menu open with no definition surface and no usages view until a separate tap on a menu button; the event log shows the tap's `click` target and that nothing navigated. A real definition **navigation** needs an indexed fixture snapshot (X3 used an unindexed one), so it is NOT_RUN until that fixture is used. |
+| E2 | Chromium `DESKTOP_THROTTLED`: CDP touch (X1) and `tools/chrome-e2e/extras-late/previewMobile.mjs` | Same checks as E1, plus the toggle centre inside the visual viewport at 390 x 844 with an overflowing layout viewport (D5). Same compat-click check as E1 (CDP `Input.dispatchTouchEvent` tap on a token with a held answer -> menu only, no navigation, no usages view). **`previewMobile.mjs` update (required in S1):** it currently expects "a tap in Navigate mode opens the usages sheet" (`previewMobile.mjs:92`, `:98`); S1 changes it to: tap -> the action menu is present (screenshot `navigate-menu`), then a separate tap on "Find usages" -> the usages sheet (the existing screenshot), and it fails if the sheet appears after the first tap alone. Whether it runs in hosted CI was not established here (no touch or mobile match in `.github/workflows/ci.yml`): NOT_VERIFIED. |
 
 Not producible under any emulation available here:
 - long-press and native selection handles (C6e);
@@ -283,7 +284,7 @@ These sit inside B8's "UI details" and Q-4:
 | F2 | Any relaxation of never-hijack: `preventDefault` or `touch-action` on page content; suppressing the long-press callout or `contextmenu`; long-press as a navigation trigger that coexists with the OS callout (O2) | B8 principle, I1 | No relaxation |
 | F3 | Raising the lazy budget above 20480 B or the bootstrap above 5120 B, or accepting a slice over the 500 B or 19968 B review triggers without cuts | Founder-owned budgets (ADR-0009) | Cut, or use O3' |
 | F4 | D7 open item 1: navigation on stale branch pages (hint differs from the fresh tip). Touch Go to Definition inherits it unchanged. | Already listed as an open founder item in D7 | Refuse with `stale` |
-| F5 | The touch support claim (which browsers or platforms), and whether CIB-69 may close while its device rows remain NOT_VERIFIED or DEFERRED, if the live acceptance text requires device evidence | Product claim (Q-7 follow-on); relaxing a written criterion | No claim; the ticket stays open on device rows |
+| F5 | The touch support claim (which browsers or platforms), and whether CIB-69 may close while its device rows remain NOT_VERIFIED or DEFERRED, if the live acceptance text requires device evidence | Product claim (Q-7 follow-on); relaxing a written criterion. Whether the live CIB-69 acceptance text requires device evidence was **not checked** (Jira read NOT_RUN, section 12), so this row is NOT_VERIFIED against the ticket | No claim; the ticket stays open on device rows |
 
 Owner actions (not decisions): O1 (a real Android phone) and X4 (an Android emulator, heavy) from the matrix section 6 are what turn the
 8.3 rows from NOT_RUN into results.
@@ -294,7 +295,7 @@ In scope, as two separate PRs after this ADR is accepted, each with measured `la
 
 | Slice | Files | Tests |
 |---|---|---|
-| S1: menu and duration bound | `lazy/usagesWiring.ts` (`onPointerUp`), `lazy/advancedController.ts` (`openMenuAt`, menu state reusing `run`/`locate`/`jump`), `lazy/panelHost.ts` or `lazy/usagesView.ts` (menu render), the `via` doc comment in `lazy/navigate.ts`, `tools/chrome-e2e/extras-late/previewMobile.mjs` (expectation) | U1 to U9 |
+| S1: menu and duration bound | `lazy/usagesWiring.ts` (`onPointerUp`), `lazy/advancedController.ts` (`openMenuAt`, menu state reusing `run`/`locate`/`jump`), `lazy/panelHost.ts` or `lazy/usagesView.ts` (menu render), the `via` doc comment in `lazy/navigate.ts`, `tools/chrome-e2e/extras-late/previewMobile.mjs` (expectation) | U1 to U10; E1/E2 compat-click check |
 | S2: toggle reachability | `lazy/navigateToggle.ts` (and its wiring in `lazy/usagesWiring.ts`) | U7; E2 viewport check |
 
 Out of scope, not to be edited by either slice:
@@ -324,6 +325,6 @@ CANDIDATE stands as labelled.
 
 | Check | Result |
 |---|---|
-| Live Jira CIB-69 read | NOT_RUN |
+| Live Jira CIB-69 read | NOT_RUN (retried on request for the follow-up commit: the plugin Atlassian `getJiraIssue` tool and a tool-search loader were not available to the authoring agent). F5 is therefore NOT reconciled with the live acceptance text: NOT_VERIFIED |
 | `git diff --check` | run on the commit; see the PR |
 | Pre-commit hooks | none are installed or configured in the repository (no `.pre-commit-config.yaml`, no `core.hooksPath`) |
