@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs } from "./host";
 import {
+  MAX_CONFIG_BYTES,
   MAX_CONFIGS,
   MAX_PACKAGE_JSON_BYTES,
   MAX_PACKAGE_JSON_TOTAL,
@@ -365,10 +366,19 @@ describe("file selection semantics and config parse budget", () => {
     expect(c?.partialReasons).toContain("files-limit");
   });
   it("parses each base once per plan: configs sharing the same big bases are not refused", () => {
+    const bases = 5;
+    const uses = 4; // configs extending every base
+    // The budget counts text length, so a long string value is as heavy for it as any structure but costs the parser almost nothing.
+    // Sized by the budget itself: all bases counted once fit (with slack), counted once per use they would be refused.
+    const baseBytes = Math.floor(MAX_CONFIG_BYTES / bases) - 1024;
+    const big = `{"k":"${"x".repeat(baseBytes - 8)}"}`;
+    expect(big.length).toBe(baseBytes);
+    expect(bases * big.length).toBeLessThanOrEqual(MAX_CONFIG_BYTES);
+    expect(bases * big.length * uses).toBeGreaterThan(MAX_CONFIG_BYTES);
     const files: Record<string, string> = { "a.ts": "" };
-    const leaves = Array.from({ length: 5 }, (_, i) => `../l${i}.json`);
-    for (let i = 0; i < 5; i++) files[`l${i}.json`] = leaf;
-    for (let c = 0; c < 4; c++) files[`c${c}/tsconfig.json`] = JSON.stringify({ extends: leaves });
+    const leaves = Array.from({ length: bases }, (_, i) => `../l${i}.json`);
+    for (let i = 0; i < bases; i++) files[`l${i}.json`] = big;
+    for (let c = 0; c < uses; c++) files[`c${c}/tsconfig.json`] = JSON.stringify({ extends: leaves });
     // Count config reads at the planner's own seam: it reads a config's text only to JSON-parse it, so reads are parses.
     const vfs = createSnapshotVfs(snapshotOf(files), loadLibFiles());
     const reads = new Map<string, number>();
@@ -380,8 +390,8 @@ describe("file selection semantics and config parse budget", () => {
       },
     });
     // Deterministic: each shared base is parsed exactly once (4 times without the per-plan cache), which also keeps the
-    // 2 MiB byte budget (5 bases of about 400 KB, counted once) from being spent.
-    for (let i = 0; i < 5; i++) expect(reads.get(`l${i}.json`)).toBe(1);
+    // byte budget (5 bases of about 400 KB, counted once) from being spent.
+    for (let i = 0; i < bases; i++) expect(reads.get(`l${i}.json`)).toBe(1);
     expect(p.configs.every((c) => !c.partialReasons.includes("config-bytes-limit"))).toBe(true);
   });
   it("stops parsing past the byte budget: wide distinct bases finish quickly and are refused", () => {
