@@ -14,8 +14,7 @@ benchmarks/mvp1/v1-data/headed-*/
 
 # scripted Pyright browser build output (CIB-22); regenerate, never commit
 tools/pyright-browser/out/
-.output-report/
-.output-report-firefox/
+.output-report*/
 
 # fixture preview build output (CIB-21); regenerate, never commit
 tools/fixture-preview/out/

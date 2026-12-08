@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type FakeWorker, fakeKeepAlive, fakeWorker } from "../../tests/support/fakeWorker";
-import { createWorkerLifecycle, KEEP_ALIVE_INTERVAL_MS } from "./workerLifecycle";
+import {
+  createWorkerLifecycle,
+  KEEP_ALIVE_INTERVAL_MS,
+  keepAliveIntervalMs,
+  MIN_KEEP_ALIVE_INTERVAL_MS,
+  type WorkerLifecycle,
+} from "./workerLifecycle";
 
 function setup() {
   const workers: FakeWorker[] = [];
@@ -156,6 +162,72 @@ describe("createWorkerLifecycle: keep-alive only while a lease is held (ADR-0008
     const lease = await lifecycle.acquire();
     expect([...ka.state.timers.values()].map((t) => t.ms)).toEqual([10_000]);
     lease.release();
+  });
+
+  it.each([
+    ["absent", undefined, 10_000],
+    ["NaN", Number.NaN, 10_000],
+    ["Infinity", Number.POSITIVE_INFINITY, 10_000],
+    ["-Infinity", Number.NEGATIVE_INFINITY, 10_000],
+    ["zero", 0, 10_000],
+    ["negative", -5, 10_000],
+    ["below 1 ms", 0.5, 10_000],
+    ["1 ms", 1, 1_000],
+    ["below the 1 s minimum", 500, 1_000],
+    ["inside the range", 5_000, 5_000],
+    ["exactly 10 s", 10_000, 10_000],
+    ["above 10 s", 60_000, 10_000],
+  ])("normalises a configured interval that is %s to a value in [1 s, 10 s]", async (_n, configured, expected) => {
+    expect(keepAliveIntervalMs(configured)).toBe(expected);
+    expect(expected).toBeGreaterThanOrEqual(MIN_KEEP_ALIVE_INTERVAL_MS);
+    const ka = fakeKeepAlive();
+    const lifecycle = createWorkerLifecycle({
+      spawn: fakeWorker,
+      keepAlive: configured === undefined ? ka.keepAlive : { ...ka.keepAlive, intervalMs: configured },
+    });
+    const lease = await lifecycle.acquire();
+    expect([...ka.state.timers.values()].map((t) => t.ms)).toEqual([expected]);
+    lease.release();
+  });
+
+  it("regression: a first ping that ends the lifecycle leaves no timer, no negative lease count, and a clean next acquire", async () => {
+    vi.useFakeTimers();
+    const workers: FakeWorker[] = [];
+    let lifecycle: WorkerLifecycle | undefined;
+    let pings = 0;
+    lifecycle = createWorkerLifecycle({
+      spawn: () => {
+        const w = fakeWorker();
+        workers.push(w);
+        return w;
+      },
+      keepAlive: {
+        ping: () => {
+          pings++;
+          if (pings === 1) void lifecycle?.recycle(); // the very first ping recycles (synchronously ends the epoch)
+          return Promise.resolve();
+        },
+      },
+    });
+    const stale = await lifecycle.acquire();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(lifecycle.keepingAlive).toBe(false);
+    expect(lifecycle.active).toBe(0);
+    expect(workers[0]?.terminated).toBe(true);
+    stale.release();
+    expect(lifecycle.active).toBe(0);
+    const fresh = await lifecycle.acquire();
+    expect(workers).toHaveLength(2);
+    expect(lifecycle.active).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    stale.release();
+    expect(lifecycle.active).toBe(1);
+    fresh.release();
+    expect(lifecycle.active).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(workers[1]?.terminated).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pings).toBe(2);
   });
 
   it("stops on recycle and on a Worker crash, and restarts with the next lease", async () => {

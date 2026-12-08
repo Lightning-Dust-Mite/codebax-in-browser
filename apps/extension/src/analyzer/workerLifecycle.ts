@@ -24,10 +24,22 @@ export interface HostWorker {
 
 /** E1 tested exactly 10 s (ADR-0008 section 13 item 8); intervals above it are NOT_VERIFIED, so this is the upper bound. */
 export const KEEP_ALIVE_INTERVAL_MS = 10_000;
+/** Lower bound for a configured interval: a smaller finite value is raised to it, so a mistake cannot become a busy loop. */
+export const MIN_KEEP_ALIVE_INTERVAL_MS = 1_000;
+
+/**
+ * The interval actually used: absent, non-finite or below 1 ms means the default 10 s; otherwise clamped to [1 s, 10 s]. The upper
+ * bound is the only value spike E1 tested; nothing longer is ever used.
+ */
+export function keepAliveIntervalMs(configured: number | undefined): number {
+  if (configured === undefined || !Number.isFinite(configured) || configured < 1) return KEEP_ALIVE_INTERVAL_MS;
+  return Math.min(Math.max(configured, MIN_KEEP_ALIVE_INTERVAL_MS), KEEP_ALIVE_INTERVAL_MS);
+}
 
 export type KeepAlive = {
   /** One bounded extension API call that resets the event-page idle timer. Its result and any rejection are ignored. */
   ping(): unknown;
+  /** Clamped by `keepAliveIntervalMs`. */
   intervalMs?: number;
   /** Timer functions, injectable for tests. Default: the global `setInterval` / `clearInterval`. */
   setInterval?: (run: () => void, ms: number) => unknown;
@@ -49,7 +61,7 @@ export interface WorkerLifecycle extends LeaseSource {
 
 export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive: KeepAlive }): WorkerLifecycle {
   const ka = opts.keepAlive;
-  const intervalMs = Math.min(ka.intervalMs ?? KEEP_ALIVE_INTERVAL_MS, KEEP_ALIVE_INTERVAL_MS);
+  const intervalMs = keepAliveIntervalMs(ka.intervalMs);
   const startTimer = ka.setInterval ?? ((run: () => void, ms: number): unknown => setInterval(run, ms));
   const stopTimer = ka.clearInterval ?? ((h: unknown): void => clearInterval(h as ReturnType<typeof setInterval>));
   const handlers = new Set<(message: unknown) => void>();
@@ -66,10 +78,12 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
       // A failing ping must not fail the job; the event page may then be unloaded, which fails the job closed.
     }
   };
+  // The timer exists BEFORE the first ping: a ping that synchronously ends the lifecycle (recycle, crash) then finds it and stops
+  // it, instead of leaving an interval running with no lease.
   const startKeepAlive = (): void => {
     if (timer !== undefined) return;
-    ping();
     timer = { handle: startTimer(ping, intervalMs) };
+    ping();
   };
   const stopKeepAlive = (): void => {
     if (timer === undefined) return;
@@ -103,8 +117,10 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
         }
       }
     });
-    // An uncaught error or an undeserialisable message: the Worker is not trusted to finish the job. It is terminated and every
-    // lease invalidated; the pending request then ends through the client's timeout and forceRelease, i.e. `unavailable`.
+    // An uncaught error or an undeserialisable message: the Worker is not trusted to finish the job. It is terminated, every lease
+    // is invalidated and the keep-alive stops. Either way the job fails closed: if the event page stays loaded the client's timeout
+    // (default 120 s) answers `unavailable`; on Firefox the page is more likely unloaded first (about 30 s after the last API call,
+    // ADR-0008 section 13), and the caller's pending reply then rejects, which the content script treats as `unavailable`.
     const crash = (): void => {
       if (live()) shutdown();
     };
@@ -123,8 +139,9 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
     async acquire() {
       if (worker === undefined) worker = spawn();
       leases++;
-      startKeepAlive();
+      // The lease belongs to the epoch it was counted in, read before anything that can end that epoch.
       const mine = epoch;
+      startKeepAlive();
       let released = false;
       const lease: Lease = {
         release() {
