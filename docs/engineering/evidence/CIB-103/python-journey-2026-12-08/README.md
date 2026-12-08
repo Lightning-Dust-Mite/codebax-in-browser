@@ -24,7 +24,8 @@ Python tarball and the fake API answers for it). Contract: `docs/engineering/GOL
   from the fixture text and the contract rules, and committed in `7ceb13b2` **before** the first Python journey run (run 1 below).
   Sources:
   - the offer sentence and buttons (language-independent, GJ-TS-INDEX-001);
-  - ADR-0007 A9 (the finished view offers Dismiss only);
+  - the finished-view button rule of GJ-TS-INDEX-004 (visible buttons exactly [Dismiss]; ADR-0007 A9 forbids re-offering "Index this
+    version" for an identical rebuild);
   - ADR-0004 ("cross-file targets navigate to the SAME snapshot SHA URL with `#L<line>`");
   - `analyzerHost.ts:66` (no Tier A for Python, so no partial label card).
 

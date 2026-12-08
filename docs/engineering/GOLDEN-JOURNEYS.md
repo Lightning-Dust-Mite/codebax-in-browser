@@ -380,5 +380,7 @@ and its test. CI wiring is a proposal only (protected path): `docs/engineering/p
 - What the old expectation caught that the new one does not: nothing. A gap judged nothing.
 - Change control: closing a gap with a stricter check needs only review (rule above). No TypeScript literal, judge, gap or exit rule
   changed. The replay of a TypeScript G1 output gives identical TypeScript rows and the same exit code before and after.
+- Exit behaviour of an existing command: `pnpm test:e2e:golden:python` used to judge only the placeholder (NOT_RUN, exit 3). It now
+  runs the PY_VERIFY harness and, on a build without the Python engine (the default `.output/chrome-mv3`), is BLOCKED (exit 2).
 - Test edits: `judge.test.mjs` now asserts the G1 declared-gap rule on GJ-PY-USAGES-001 (GJ-PY-JOURNEY-001 left G1), and the list of
   known controls includes the three Python controls.
