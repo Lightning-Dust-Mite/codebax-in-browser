@@ -53,7 +53,7 @@ Existing language tests (SRC; listed, not run):
 |---|---|---|---|---|---|---|---|---|
 | TypeScript compiler 5.9.3 (shipped as `codebax-ts`) | Pinned in `apps/extension/package.json` (SRC). JS compiler; offscreen bundle measured 3,986,456 B raw and 1,326,964 B gzip against a 1,600,000 B gzip budget (`size-gate.ts`, SRC). JavaScript is indexed through `allowJs: true`, `checkJs: false` (`indexer/ts/projects.ts:62-63`, SRC) | GO | GO | GO (snapshot only; `node_modules` absent, so externals abstain; ADR-0016) | GO (budgeted) | UNKNOWN (Gate B NOT_VERIFIED) | GO (Apache-2.0) | see N1 |
 | TypeScript 6.0.x | `typescript@6.0.3`, 2026-04-16 (API, npm). `@typescript/typescript6@6.0.2` re-exports the 6.0 API (API, S2) | GO | UNKNOWN (no scan) | GO | UNKNOWN | UNKNOWN | GO (Apache-2.0) | GO |
-| TypeScript 7 (native) | `typescript@7.0.2`, 2026-07-08. Depends on 20 per-platform native packages; exports only `unstable/*` API entry points (API, npm). "TypeScript 7.0 ... does not ship with an API" (S2). `microsoft/typescript-go` is to be archived (S3) | NO-GO (native; no browser build found) | n/a | n/a | n/a | n/a | GO (Apache-2.0) | GO |
+| TypeScript 7 (native) | `typescript@7.0.2`, 2026-07-08. Depends on 20 per-platform native packages; exports only `unstable/*` API entry points (API, npm). "TypeScript 7.0 ... does not ship with an API" (S2). `microsoft/typescript-go` is archived (API: `archived` true, last push 2026-08-31; S3) | NO-GO (native; no browser build found) | n/a | n/a | n/a | n/a | GO (Apache-2.0) | GO |
 | scip-typescript | v0.6.2, 2026-11-10, Apache-2.0 (API). Node CLI producing SCIP | NO-GO in the extension | n/a | n/a | n/a | n/a | GO | GO |
 
 **scip-typescript: REJECT** under the CIB-119 rule "no duplication of existing analyzers". It wraps the same TypeScript checker that the extension already runs.
@@ -85,7 +85,7 @@ What exists in the repository (SRC):
 | Language | Analyzer | Facts (source) | A1 | A2 | A3 | A4 | A5 | A6 | A7 |
 |---|---|---|---|---|---|---|---|---|---|
 | Go | gopls | `gopls/v0.24.0` (tag commit 2026-10-14), BSD-3-Clause (API, S4). Metadata comes "from go/packages, which takes care of invoking `go list`" (S5). No official JS or WASM artifact found (S4) | NO-GO (as shipped) | n/a | NO-GO (needs the `go` command) | n/a | GO (engine-grade) | GO | GO |
-| Go | `go/types` stdlib compiled with `GOOS=js GOARCH=wasm` or `wasip1` (a custom indexer, as for TypeScript) | Go documents js/wasm builds with `wasm_exec.js` (S6). Whether `go/types` plus an in-snapshot importer works under WASM: NOT_VERIFIED | UNKNOWN | N3 (`wasm_exec.js` eval use NOT_VERIFIED) | UNKNOWN (likely: in-module packages resolvable from source; other modules external) | UNKNOWN | UNKNOWN | GO (BSD-3-Clause) | GO |
+| Go | `go/types` stdlib compiled with `GOOS=js GOARCH=wasm` or `wasip1` (a custom indexer, as for TypeScript) | Go documents js/wasm builds with `wasm_exec.js` (S6). `lib/wasm/wasm_exec.js` at `golang/go` master is 16,992 B and contains no `eval(` or `new Function` (API, read 2026-12-08). Whether `go/types` plus an in-snapshot importer works under WASM: NOT_VERIFIED | UNKNOWN | N3 (`wasm_exec.js` itself needs no eval) | UNKNOWN (likely: in-module packages resolvable from source; other modules external) | UNKNOWN | UNKNOWN | GO (BSD-3-Clause) | GO |
 | Go | scip-go | v0.2.10, 2026-11-20, Apache-2.0; native; runs `go` commands (API, S7) | NO-GO | n/a | NO-GO | n/a | GO | GO | GO |
 | Rust | rust-analyzer | Weekly releases; latest `2026-12-07`; MIT OR Apache-2.0 (API, S8). Build scripts and proc macros run by default; `cargo.noDeps` gives offline analysis without dependency metadata (S9). `rust-project.json` alternative (S10) | NO-GO (native) | n/a | UNKNOWN (with build scripts and proc macros off; degradation NOT_VERIFIED) | n/a | GO (engine-grade) | GO | GO |
 | Rust | rust-analyzer compiled to WASM by us from a pinned source revision (the DEFER route) | No upstream-maintained WASM build exists (next row). Would be a self-maintained build (policy N4). Build scripts and proc macros off. Whether it compiles to `wasm32` without threads: NOT_VERIFIED | UNKNOWN (self-built; N4) | N3 | UNKNOWN | UNKNOWN | UNKNOWN | GO (MIT OR Apache-2.0) | UNKNOWN (we would own it) |
@@ -105,7 +105,7 @@ What exists in the repository (SRC):
 | PHP | Intelephense | 1.18.5, 2026-06-21. Server licence "Intelephense Licence": "personal, non-transferable, non-exclusive licence"; premium features keyed (npm tarball `LICENSE.txt`) | NO-GO (Node) | n/a | UNKNOWN | n/a | GO | NO-GO (proprietary) | GO |
 | PHP | Phpactor | 2026.11.22.0, MIT (API). Needs a PHP runtime and Composer autoload | NO-GO | n/a | UNKNOWN | n/a | GO | GO | GO |
 | PHP | Phpactor on a PHP-to-WASM runtime (for example `@php-wasm/web` 3.1.68, 2026-12-07, from WordPress Playground; npm) | Runtime licence GPL-2.0-or-later (npm). Whether Phpactor runs on it: NOT_VERIFIED | UNKNOWN | N3 | UNKNOWN | UNKNOWN | GO (Phpactor) | NO-GO (GPL runtime, policy 6) | GO |
-| PHP | mago (`mago-wasm`) | 1.65.1, 2026-12-06, Apache-2.0 (API). The WASM crate exports `run`, `lint`, `analyze`, `format`, `getRules`, `getPlugins` over a single code string (API, `crates/wasm/src/lib.rs`). No definition or references API | GO (official crate) | N3 | UNKNOWN (single file) | UNKNOWN | NO-GO (no definition or references API) | GO | GO |
+| PHP | mago (`mago-wasm`) | 1.65.1, 2026-12-06, Apache-2.0 (API). The WASM crate exports `run`, `lint`, `analyze`, `format`, `getRules`, `getPlugins`, `getIntegrations` over a single code string (API, `crates/wasm/src/lib.rs`). No definition or references API | GO (official crate) | N3 | UNKNOWN (single file) | UNKNOWN | NO-GO (no definition or references API) | GO | GO |
 | PHP | scip-php (`davidrjenni`) | No releases; MIT; last push 2026-07-09 (API). PHP CLI | NO-GO | n/a | NO-GO (Composer) | n/a | UNKNOWN | GO | UNKNOWN |
 | Ruby | Sorbet (`sorbet.run`) | Sorbet `0.6.13744...` 2026-12-07, Apache-2.0 (API). `sorbet.run` commits "the Sorbet WASM payload" on each master build (S18) | GO (official WASM payload) | N3 | UNKNOWN (gems absent: RBI or abstain) | UNKNOWN | UNKNOWN (strong on `# typed:` code; untyped Ruby method calls likely abstain) | GO | GO |
 | Ruby | scip-ruby | v0.5.1, 2026-10-22, Apache-2.0 (API); native (Sorbet-based) | NO-GO | n/a | UNKNOWN | n/a | UNKNOWN | GO | GO |
@@ -136,7 +136,7 @@ The ratings below are judgments from the ecosystem's dependency structure, not s
 
 ## 3. Popularity input (GitHub Octoverse)
 
-Octoverse 2026 (S21; metric: distinct monthly contributors per repository primary language, September 2025 to September 2026) says: "TypeScript first, Python second, and JavaScript third". It also says "Rust grew fastest by percentage among the top languages, doubling in the past year". The 2026 page gives no full ordered top 10.
+Octoverse 2026 (S21; metric: "distinct accounts each month that took part through pushes, pull requests, issues, reviews, or comments", each attributed to a repository's primary language; period October 1, 2025 to September 30, 2026) says: "TypeScript first, Python second, and JavaScript third". It also says "Rust grew fastest by percentage among the top languages, doubling in the past year". The 2026 page gives no full ordered top 10.
 
 Octoverse 2025 (S22) lists, after TypeScript, Python and JavaScript: "Java, C#, PHP, Shell, C++, HCL, and Go". That ranking is by the number of distinct monthly contributors who committed code in that language.
 
@@ -150,7 +150,7 @@ The ranking is by "can it reach SUPPORTED under the policy at the lowest new tru
 |---|---|---|---|---|---|
 | 1 | Python | **GO** (continue) | Existing Pyright browser build | ADR-0010 amendment items 1 to 8; v3 frozen and validated; Gate B run; licence audit before external distribution | F1; N2 (budget for the existing engine); release approval (separate) |
 | 2 | JavaScript | **GO** (evidence). What starts now: the F2 decision packet, and ADR-0018 M1 to M5, which include the honest-unsupported UX (M3) and the claim record (M5). The JavaScript corpus itself waits for N5 | Existing TypeScript engine | F2 decided; ADR-0018 M1 to M5; a JavaScript corpus and protocol after the TypeScript and Python v3 protocol runs (N5(a)) | F2; F1; N5 |
-| 3 | Go | **DEFER** (first new-engine spike) | Custom indexer on `go/types` compiled to WASM (preferred over gopls: no `go list`, no module download) | N3 decided; F4 packet; CIB-121 lazy loading; spike proving `go/types` under WASM with an in-snapshot importer, no network, abstention on other modules | N3, F4, N2, N5 |
+| 3 | Go | **DEFER → SPIKE now** (policy section 8.1; GO follows a spike PASS) | Custom indexer on `go/types` compiled to WASM (preferred over gopls: no `go list`, no module download) | Spike (needs no N3 or F4): `go/types` under WASM in a standalone Worker, in-snapshot importer, no network, abstention on other modules, size, memory, licence. After PASS: GO, then the F4 packet with N3 and N2; CIB-121 lazy loading before EXPERIMENTAL | Spike: N7 only. After GO: F4, N3, N2; corpus: N5 |
 | 4 | Rust | **DEFER, past MVP 1.x** (N4 recommendation (a) excludes a self-maintained build in MVP 1.x) | rust-analyzer compiled to WASM by us from a pinned source revision, without build scripts or proc macros | N3; N4 changed to (b); evidence that analysis without macros keeps precision with honest abstention | N3, N4, F4, N2 |
 | 5 | Dart | **DEFER** | Dart analyzer as DartPad uses it | Establish the artifact form (JS or WASM, `eval`), size and licence of the bundled SDK summaries | F4, possibly N3, N2 |
 | 6 | Ruby | **DEFER** | Sorbet WASM (as `sorbet.run`) | N3; a claim scope limited to typed files must be acceptable (product decision) | N3, F4, N2; claim-scope decision |
@@ -162,7 +162,7 @@ The ranking is by "can it reach SUPPORTED under the policy at the lowest new tru
 | n/a | scip-typescript | **REJECT** | n/a | Duplicates the existing TypeScript engine | none |
 | n/a | tree-sitter, stack-graphs | **REJECT** as a navigation engine | n/a | Syntax only (F3); stack-graphs archived | F3 |
 
-Rank 1 and 2 add no new runtime surface. Every rank from 3 down needs WebAssembly (N3) or a new delivery mode (N6). That is why the recommended order completes evidence on what already ships before the first new engine. It is not a reason to serialise unrelated work: the Go spike may start once N3 and F4 are decided, in parallel with Gate B.
+Rank 1 and 2 add no new runtime surface. Every rank from 3 down needs WebAssembly (N3) or a new delivery mode (N6). That is why the recommended order completes evidence on what already ships before the first new engine. It is not a reason to serialise unrelated work. The Go spike may start now, in parallel with Gate B, because a spike needs neither N3 nor F4 (policy section 8.1). N3 and F4 are raised only after the spike passes, which is when ADR-0018 F4 expects a GO (proposed amendment A-2).
 
 ## 5. What this survey does not establish
 
@@ -181,11 +181,11 @@ Rank 1 and 2 add no new runtime surface. Every rank from 3 down needs WebAssembl
 |---|---|---|
 | S1 | [Chrome: Manifest content security policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy) | Default policy disables WebAssembly; minimum `script-src 'self' 'wasm-unsafe-eval'`; `'unsafe-eval'` rejected |
 | S2 | [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) (2026-07-08) | No API in 7.0; 7.1 to add a new API; `@typescript/typescript6` |
-| S3 | [microsoft/typescript-go](https://github.com/microsoft/typescript-go) | Staging repo, native port complete, archive planned |
+| S3 | [microsoft/typescript-go](https://github.com/microsoft/typescript-go) | Staging repo, native port complete; now archived (API) |
 | S4 | [golang/tools](https://github.com/golang/tools) (tags `gopls/*`) | gopls version, licence |
 | S5 | [gopls implementation design](https://go.dev/gopls/design/implementation) | go/packages invokes `go list` |
 | S6 | [Go wiki: WebAssembly](https://go.dev/wiki/WebAssembly) | js/wasm builds, `wasm_exec.js` |
-| S7 | [sourcegraph/scip-go](https://github.com/sourcegraph/scip-go) | Version, licence, `go` command dependence |
+| S7 | [scip-code/scip-go](https://github.com/scip-code/scip-go) (formerly `sourcegraph/scip-go`) | Version, licence, `go` command dependence |
 | S8 | [rust-lang/rust-analyzer releases](https://github.com/rust-lang/rust-analyzer/releases) | Release cadence, licence |
 | S9 | [rust-analyzer configuration](https://rust-analyzer.github.io/book/configuration.html) | Build scripts, proc macros, `cargo.noDeps` |
 | S10 | [rust-analyzer non-Cargo projects](https://rust-analyzer.github.io/book/non_cargo_based_projects.html) | `rust-project.json` |
