@@ -1,0 +1,577 @@
+{
+ "schema": "gateb-exclusion-log/v2.freeze2",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "supersedes": "corpus/v2/exclusion-log-TypeScript.v2.json (kept unchanged)",
+ "carried_freeze1_entries": [
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)",
+   "status": "carried",
+   "rerun_result": {
+    "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+    "bucket": "excluded",
+    "code": "other-partial-reason"
+   }
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused",
+    "reference-missing"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)",
+   "status": "carried",
+   "rerun_result": {
+    "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+    "bucket": "excluded",
+    "code": "other-partial-reason"
+   }
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)",
+   "status": "carried",
+   "rerun_result": {
+    "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+    "bucket": "excluded",
+    "code": "other-partial-reason"
+   }
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "workspace-link-unproven",
+   "detail": [
+    "@tih/tsconfig/nextjs.json"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)",
+   "status": "resolved",
+   "rerun_result": {
+    "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+    "bucket": "complete",
+    "code": "indexer-complete"
+   }
+  }
+ ],
+ "entries": [
+  {
+   "repo": "vitejs/vite",
+   "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "stage": "retained-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "config-syntax",
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "ChromeDevTools/chrome-devtools-mcp",
+   "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "stage": "retained-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "reference-missing"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "pear-devs/pear-desktop",
+   "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "stage": "retained-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused",
+    "reference-missing"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "heldout"
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "v1_split": "dev"
+  },
+  {
+   "repo": "fastify/fastify-cli",
+   "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+   "stage": "frame-confirmation",
+   "bucket_excluded_from": [
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "jestjs/jest",
+   "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+   "stage": "frame-confirmation",
+   "bucket_excluded_from": [
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "vbenjs/vue-vben-admin",
+   "sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "workspace-link-unproven",
+   "detail": [
+    "@vben/tsconfig/library.json",
+    "@vben/tsconfig/node.json",
+    "@vben/tsconfig/web-app.json",
+    "@vben/tsconfig/web.json"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "package-extends-only",
+   "detail": null,
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "placed_in": "partial-frame"
+  },
+  {
+   "repo": "shardeum/shardeum",
+   "sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "package-extends-only",
+   "detail": null,
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes",
+   "placed_in": "partial-frame"
+  },
+  {
+   "repo": "alibaba/page-agent",
+   "sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "diagnostic",
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "yamadashy/repomix",
+   "sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "postcss/postcss",
+   "sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "firecrawl/open-lovable",
+   "sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "fingerprintjs/fingerprintjs",
+   "sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "tailwindlabs/headlessui",
+   "sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "nextauthjs/next-auth",
+   "sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "JimLiu/baoyu-skills",
+   "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "JedWatson/react-select",
+   "sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "Molunerfinn/PicGo",
+   "sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "oldj/SwitchHosts",
+   "sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "bvaughn/react-virtualized",
+   "sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "discordjs/discord.js",
+   "sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "walkinglabs/learn-harness-engineering",
+   "sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "EveryInc/compound-engineering-plugin",
+   "sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "toon-format/toon",
+   "sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  },
+  {
+   "repo": "homebridge/homebridge",
+   "sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "stage": "queue-classification",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "not-reached-by-stop-rule",
+   "detail": null,
+   "evidence": "corpus/v2/expansion-queue-TypeScript.v2.json",
+   "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+   "rerun_when": "never classified: the stop rule fired first"
+  }
+ ],
+ "counts": {
+  "complete": 38,
+  "partial_frame": 13,
+  "exclusions_new": 33
+ }
+}

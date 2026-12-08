@@ -1,0 +1,327 @@
+{
+ "schema": "gateb-complete-split/v2.freeze2",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "status": "SUFFICIENT",
+ "rule": "v1 assignments frozen (never re-ranked); re-qualifying nine return as dev_exposed; new ones split among themselves by sha256(salt + lower-cased name), first ceil(k/2) heldout",
+ "counts": {
+  "heldout": 20,
+  "dev": 18,
+  "total": 38
+ },
+ "repos": [
+  {
+   "full_name": "yangshun/tech-interview-handbook",
+   "pinned_sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "split": "dev",
+   "role": "dev_exposed",
+   "origin": "v1-nine-returned",
+   "v1_rank": 15,
+   "v1_split": "dev"
+  },
+  {
+   "full_name": "TauricResearch/TradingAgents",
+   "pinned_sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 20
+  },
+  {
+   "full_name": "OpenCut-app/OpenCut",
+   "pinned_sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 30
+  },
+  {
+   "full_name": "ChatGPTNextWeb/NextChat",
+   "pinned_sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 42
+  },
+  {
+   "full_name": "coder/code-server",
+   "pinned_sha": "15047abf271f8705139e2bca056846db731c683c",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 50
+  },
+  {
+   "full_name": "Fission-AI/OpenSpec",
+   "pinned_sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 54
+  },
+  {
+   "full_name": "upstash/context7",
+   "pinned_sha": "51ccead2e791f5276438e7483903351785074cec",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 61
+  },
+  {
+   "full_name": "usememos/memos",
+   "pinned_sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 63
+  },
+  {
+   "full_name": "reduxjs/redux",
+   "pinned_sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 70
+  },
+  {
+   "full_name": "pmndrs/zustand",
+   "pinned_sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 74
+  },
+  {
+   "full_name": "vuejs/core",
+   "pinned_sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 82
+  },
+  {
+   "full_name": "slidevjs/slidev",
+   "pinned_sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 96
+  },
+  {
+   "full_name": "type-challenges/type-challenges",
+   "pinned_sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 99
+  },
+  {
+   "full_name": "slab/quill",
+   "pinned_sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 104
+  },
+  {
+   "full_name": "react-hook-form/react-hook-form",
+   "pinned_sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 113
+  },
+  {
+   "full_name": "vercel/hyper",
+   "pinned_sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 115
+  },
+  {
+   "full_name": "AykutSarac/jsoncrack.com",
+   "pinned_sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 116
+  },
+  {
+   "full_name": "colinhacks/zod",
+   "pinned_sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 117
+  },
+  {
+   "full_name": "lfnovo/open-notebook",
+   "pinned_sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 125
+  },
+  {
+   "full_name": "nolimits4web/swiper",
+   "pinned_sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 127
+  },
+  {
+   "full_name": "hexojs/hexo",
+   "pinned_sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 128
+  },
+  {
+   "full_name": "vercel-labs/skills",
+   "pinned_sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 129
+  },
+  {
+   "full_name": "ueberdosis/tiptap",
+   "pinned_sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 152
+  },
+  {
+   "full_name": "DayuanJiang/next-ai-draw-io",
+   "pinned_sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 166
+  },
+  {
+   "full_name": "alan2207/bulletproof-react",
+   "pinned_sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 176
+  },
+  {
+   "full_name": "lissy93/web-check",
+   "pinned_sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 179
+  },
+  {
+   "full_name": "nativefier/nativefier",
+   "pinned_sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 180
+  },
+  {
+   "full_name": "jaredpalmer/formik",
+   "pinned_sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "split": "heldout",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 186
+  },
+  {
+   "full_name": "pmndrs/react-three-fiber",
+   "pinned_sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "split": "dev",
+   "role": "v1_frozen",
+   "origin": "v1-retained",
+   "v1_rank": 188
+  },
+  {
+   "full_name": "honojs/hono",
+   "pinned_sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "split": "dev",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 194,
+   "rank_key": "89d91c8f7fab7383c4725147ed18ac0bc47885175ef06e3bf3e635e46c8f0f5d"
+  },
+  {
+   "full_name": "floating-ui/floating-ui",
+   "pinned_sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "split": "heldout",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 196,
+   "rank_key": "04ff60cf9331d21449753f6380531bc504f5ddbc2d1591635f442b96b21fcf8a"
+  },
+  {
+   "full_name": "vercel/swr",
+   "pinned_sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "split": "dev",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 199,
+   "rank_key": "ea042f269dd975b53dc4f677fe0234e6730d3e076f95a6660a0e012ae4be59f0"
+  },
+  {
+   "full_name": "codex-team/editor.js",
+   "pinned_sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "split": "heldout",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 204,
+   "rank_key": "5c22db1a3a6075f0b0fcdd1f3b7f56900146d9b201e49097922f92dc5da36df9"
+  },
+  {
+   "full_name": "tobi/qmd",
+   "pinned_sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "split": "heldout",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 207,
+   "rank_key": "2b7493e914b9b016630cdf198578e7902db890a1ca2dca85089d84c4db99314c"
+  },
+  {
+   "full_name": "ianstormtaylor/slate",
+   "pinned_sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "split": "dev",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 208,
+   "rank_key": "fc97a031ab5e4e262aec3e80e53668268256ca235f26d10cbbec0ef8f7edd0c0"
+  },
+  {
+   "full_name": "ReactiveX/rxjs",
+   "pinned_sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "split": "heldout",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 209,
+   "rank_key": "5448eb242efe531ba519a0229ffed93b7396013ce6bbd16631bdf40a722940be"
+  },
+  {
+   "full_name": "sequelize/sequelize",
+   "pinned_sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "split": "dev",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 226,
+   "rank_key": "aad3a7edbcea2b60ef1d60001f72483e09e528ca53e872785bb507aab3d9e1a4"
+  },
+  {
+   "full_name": "google-labs-code/design.md",
+   "pinned_sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "split": "heldout",
+   "role": "v2_expansion",
+   "origin": "v2-expansion",
+   "queue_rank": 239,
+   "rank_key": "7b7dd954602f80b5639e63c3488af37831726ea60582b0e36744353998ee972f"
+  }
+ ]
+}

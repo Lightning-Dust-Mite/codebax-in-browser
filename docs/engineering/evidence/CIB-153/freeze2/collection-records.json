@@ -1,0 +1,1320 @@
+{
+ "records": [
+  {
+   "repo": "TauricResearch/TradingAgents",
+   "sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "tree_was_cached": true,
+   "tree_hash": "96b9ac810db7863e5438aaebd04c5d25e458cf2da19c71253b77aaa58f979351",
+   "tree_files": 176,
+   "tree_bytes": 1996058,
+   "config_data": {
+    "full_name": "TauricResearch/TradingAgents",
+    "sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+    "files": 10,
+    "bytes": 1628783,
+    "skipped_oversize": [],
+    "tarball_bytes": 4628256,
+    "data_hash": "15e1f8266a9781cd65eefcea95762069cc42644d5526157a4dee445d2e2a750b",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "OpenCut-app/OpenCut",
+   "sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "tree_was_cached": true,
+   "tree_hash": "7729ab08df3c9bd63ac33199af65b4c76b1678c537edb13868ebc7896b5be2ae",
+   "tree_files": 67,
+   "tree_bytes": 223832,
+   "config_data": {
+    "full_name": "OpenCut-app/OpenCut",
+    "sha": "e668010778568641babef2cc40be4703ae6916d6",
+    "files": 9,
+    "bytes": 6478,
+    "skipped_oversize": [],
+    "tarball_bytes": 227074,
+    "data_hash": "8b83c8c051105c9aafb8e02c9c14b7b910beab62eb1d77c7320bf23397271318",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "ChatGPTNextWeb/NextChat",
+   "sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "tree_was_cached": true,
+   "tree_hash": "22789067cf081958c6f5c445c8eae471a53b467109008390d8d652d410319aaa",
+   "tree_files": 186,
+   "tree_bytes": 1338548,
+   "config_data": {
+    "full_name": "ChatGPTNextWeb/NextChat",
+    "sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+    "files": 9,
+    "bytes": 211328,
+    "skipped_oversize": [],
+    "tarball_bytes": 7416100,
+    "data_hash": "a6beef0635c82d47db18c2a5236630febe23ff0c3f400bf4d0e9bc6b8dd1e39a",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "vitejs/vite",
+   "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "tree_was_cached": true,
+   "tree_hash": "030ff7c7e831a070ed459e368a61941abc74e53bceafdc033b7e6cf92559cf0e",
+   "tree_files": 697,
+   "tree_bytes": 3218655,
+   "config_data": {
+    "full_name": "vitejs/vite",
+    "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+    "files": 416,
+    "bytes": 114974,
+    "skipped_oversize": [],
+    "tarball_bytes": 13262573,
+    "data_hash": "88b77398bafe8427d0861adbbfad7372860b0787cb7826b9ef1126046fb5a2be",
+    "package_json": 318,
+    "pnpm_workspace_yaml": [
+     "packages/vite/src/node/server/__tests__/fixtures/pnpm/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "coder/code-server",
+   "sha": "15047abf271f8705139e2bca056846db731c683c",
+   "tree_was_cached": true,
+   "tree_hash": "3a6a4ebe51e0102342281b53206b36eeffcdb1fd6472db0eeac05e2f9bbe1293",
+   "tree_files": 90,
+   "tree_bytes": 396413,
+   "config_data": {
+    "full_name": "coder/code-server",
+    "sha": "15047abf271f8705139e2bca056846db731c683c",
+    "files": 17,
+    "bytes": 16325,
+    "skipped_oversize": [],
+    "tarball_bytes": 800237,
+    "data_hash": "b550ffa8878a67f68e060e7859e9ca5f399b27ad5a661a44c7fc6a06302ed56c",
+    "package_json": 3,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml",
+     "test/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "Fission-AI/OpenSpec",
+   "sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "tree_was_cached": true,
+   "tree_hash": "286ce6e839825a4e52473383f7994e12bc25b4f4e58e306f93b6cb1570157f13",
+   "tree_files": 521,
+   "tree_bytes": 6053099,
+   "config_data": {
+    "full_name": "Fission-AI/OpenSpec",
+    "sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+    "files": 8,
+    "bytes": 10596,
+    "skipped_oversize": [],
+    "tarball_bytes": 3203110,
+    "data_hash": "40bb75dc6ad59a3a94a5ccf29e48a4c6dbc77bba2d7c881776cd9b2e0ff3d15e",
+    "package_json": 2,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml",
+     "website/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "upstash/context7",
+   "sha": "51ccead2e791f5276438e7483903351785074cec",
+   "tree_was_cached": true,
+   "tree_hash": "81c822870a61f23f5c02f79d7fad89b4f5d929e29d15a8b64c10c518d58689a2",
+   "tree_files": 218,
+   "tree_bytes": 1748526,
+   "config_data": {
+    "full_name": "upstash/context7",
+    "sha": "51ccead2e791f5276438e7483903351785074cec",
+    "files": 52,
+    "bytes": 94831,
+    "skipped_oversize": [],
+    "tarball_bytes": 23274373,
+    "data_hash": "2269814f0e3e5453ce8b2f3788b2a4c79f5e1e1cd168eab5906c1ed41fe2c8e6",
+    "package_json": 9,
+    "pnpm_workspace_yaml": [
+     "examples/eve-docs-agent/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "usememos/memos",
+   "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "tree_was_cached": true,
+   "tree_hash": "f9fef32c3cc2e4498d18eb21a2450fa52efde2be4735ebbf38f637a32bef88ec",
+   "tree_files": 717,
+   "tree_bytes": 4223749,
+   "config_data": {
+    "full_name": "usememos/memos",
+    "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+    "files": 55,
+    "bytes": 4338291,
+    "skipped_oversize": [],
+    "tarball_bytes": 3657681,
+    "data_hash": "90af4526c449442e78849939e2526f03beb3483cf239a3306977698e200223f0",
+    "package_json": 1,
+    "pnpm_workspace_yaml": [
+     "web/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "reduxjs/redux",
+   "sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "tree_was_cached": true,
+   "tree_hash": "f891a0a020bbcb2efd16bfae4312d54c1787d7acc70a97602cfec1cf53edbc0b",
+   "tree_files": 84,
+   "tree_bytes": 255292,
+   "config_data": {
+    "full_name": "reduxjs/redux",
+    "sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+    "files": 25,
+    "bytes": 20720,
+    "skipped_oversize": [],
+    "tarball_bytes": 15463550,
+    "data_hash": "b5a567e312f9b02a8bf0d8831db0f3f8f2511c46f0db89b9fc1d12131572a158",
+    "package_json": 9,
+    "pnpm_workspace_yaml": [
+     "docs/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml",
+     "website/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "ChromeDevTools/chrome-devtools-mcp",
+   "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "tree_was_cached": true,
+   "tree_hash": "a553f4cf1ce861ce428cccd46a7a035df9e2ae9323fde2ab50b514cf93c02b05",
+   "tree_files": 298,
+   "tree_bytes": 3076558,
+   "config_data": {
+    "full_name": "ChromeDevTools/chrome-devtools-mcp",
+    "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+    "files": 24,
+    "bytes": 53416,
+    "skipped_oversize": [],
+    "tarball_bytes": 3926096,
+    "data_hash": "69c9f6b2f360c306c36f5cd3e1fd97a675edb79a03beab8cb2e5f1a5a3a354c5",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "pmndrs/zustand",
+   "sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "tree_was_cached": true,
+   "tree_hash": "f548a56ed6ee9c69e54d2fbeb9f198777de397e8078b46eee7ff4bc0b164d239",
+   "tree_files": 38,
+   "tree_bytes": 317904,
+   "config_data": {
+    "full_name": "pmndrs/zustand",
+    "sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+    "files": 8,
+    "bytes": 9496,
+    "skipped_oversize": [],
+    "tarball_bytes": 1115506,
+    "data_hash": "fca06f51589524c9aaaf0dad4d687bb79b79975b18ee1e8848aa2fe5044b5625",
+    "package_json": 3,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "vuejs/core",
+   "sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "tree_was_cached": true,
+   "tree_hash": "5fd51ec17fd95080b509ffe6a581fff8a191d60fe72f975a73d7acf0fc8624aa",
+   "tree_files": 499,
+   "tree_bytes": 4788391,
+   "config_data": {
+    "full_name": "vuejs/core",
+    "sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+    "files": 34,
+    "bytes": 28460,
+    "skipped_oversize": [],
+    "tarball_bytes": 1674681,
+    "data_hash": "f1711cc1b4e37f03020f7392faf665fc9018801f5ea0451fb0b86d31062c408b",
+    "package_json": 22,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "slidevjs/slidev",
+   "sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "tree_was_cached": true,
+   "tree_hash": "8aea9e0b70a2d1def17e971e72e005aabd5945631baf513d49c7b5e57736ee58",
+   "tree_files": 322,
+   "tree_bytes": 1088980,
+   "config_data": {
+    "full_name": "slidevjs/slidev",
+    "sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+    "files": 38,
+    "bytes": 107571,
+    "skipped_oversize": [],
+    "tarball_bytes": 16514840,
+    "data_hash": "2765dcb0fb0767475e23220b75400d5cceb57befddd64bec314b78570f1100c6",
+    "package_json": 15,
+    "pnpm_workspace_yaml": [
+     "packages/create-app/template/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "type-challenges/type-challenges",
+   "sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "tree_was_cached": true,
+   "tree_hash": "5c22b9e4f8cdc422680982760d0dbcc527847f81952ee59bd5ccf37eec1733fd",
+   "tree_files": 406,
+   "tree_bytes": 192370,
+   "config_data": {
+    "full_name": "type-challenges/type-challenges",
+    "sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+    "files": 14,
+    "bytes": 9773,
+    "skipped_oversize": [],
+    "tarball_bytes": 351852,
+    "data_hash": "c4e66e67397f00a8ec49c20637d0d8c3b73c637c11ed684bf3d64246a9359509",
+    "package_json": 3,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "slab/quill",
+   "sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "tree_was_cached": true,
+   "tree_hash": "44d5576fc0a55d982302771281bb0877c95f66d03bf6ab484d0c7c4a70686154",
+   "tree_files": 123,
+   "tree_bytes": 585383,
+   "config_data": {
+    "full_name": "slab/quill",
+    "sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+    "files": 11,
+    "bytes": 8677,
+    "skipped_oversize": [],
+    "tarball_bytes": 715959,
+    "data_hash": "e0fe0e41cd124338078d20aa41f20f6a0b5cbab777f2f72b6b3fafcf4015385d",
+    "package_json": 3,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "react-hook-form/react-hook-form",
+   "sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "tree_was_cached": true,
+   "tree_hash": "aa11c6caf6c7ed6c9de6e95d91e6a78d5acbc4b70d86a167e6f6ae12b65abfcd",
+   "tree_files": 427,
+   "tree_bytes": 2614726,
+   "config_data": {
+    "full_name": "react-hook-form/react-hook-form",
+    "sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+    "files": 15,
+    "bytes": 23237,
+    "skipped_oversize": [],
+    "tarball_bytes": 3359476,
+    "data_hash": "f526fe47dabbbd80f3012fff87fbcbf9bbfc79df01c84896559a59abc7500a81",
+    "package_json": 3,
+    "pnpm_workspace_yaml": [
+     "app/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "vercel/hyper",
+   "sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "tree_was_cached": true,
+   "tree_hash": "c19a482940f9a34f5aeeaa75202393931228926cc37c1b080aa378f8b211ef77",
+   "tree_files": 113,
+   "tree_bytes": 344162,
+   "config_data": {
+    "full_name": "vercel/hyper",
+    "sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+    "files": 18,
+    "bytes": 59255,
+    "skipped_oversize": [],
+    "tarball_bytes": 2783796,
+    "data_hash": "55bb6392a0d345acd8487cac6f7e0e7e573479a245e82b6be9d6cb51b1698a0b",
+    "package_json": 2,
+    "pnpm_workspace_yaml": [
+     "app/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "AykutSarac/jsoncrack.com",
+   "sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "tree_was_cached": true,
+   "tree_hash": "2b9bd99514182107d2f4737be7e6a19b6f38b5eb72418dee9b8ea6cbafc4e248",
+   "tree_files": 111,
+   "tree_bytes": 276749,
+   "config_data": {
+    "full_name": "AykutSarac/jsoncrack.com",
+    "sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+    "files": 20,
+    "bytes": 30912,
+    "skipped_oversize": [],
+    "tarball_bytes": 1728413,
+    "data_hash": "198c095b280e0decb2ad6e0f6d6fba19f433b3f47ae4f678f5fe430d1cd677a2",
+    "package_json": 5,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "colinhacks/zod",
+   "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "tree_was_cached": true,
+   "tree_hash": "e0d61364bbf6e713740f20cb2a28562a6ffbf5d7b10f575452592f8b72efd2c2",
+   "tree_files": 539,
+   "tree_bytes": 3638825,
+   "config_data": {
+    "full_name": "colinhacks/zod",
+    "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+    "files": 41,
+    "bytes": 29735,
+    "skipped_oversize": [],
+    "tarball_bytes": 10459855,
+    "data_hash": "65914daf9a0e739dbad6cf6aca935a011315fd0398ebad975a8b2120e6193cd3",
+    "package_json": 9,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "lfnovo/open-notebook",
+   "sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "tree_was_cached": true,
+   "tree_hash": "db023ca3c1e557e3e338f69524ebd6ee311759c21d4b16bf348a9ffaf7db905c",
+   "tree_files": 276,
+   "tree_bytes": 2041742,
+   "config_data": {
+    "full_name": "lfnovo/open-notebook",
+    "sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+    "files": 4,
+    "bytes": 4044,
+    "skipped_oversize": [],
+    "tarball_bytes": 2622889,
+    "data_hash": "98d2925ee8d2f91e98ede5a78b29757b6fda5bb5a3f7b09862ece10252650368",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "nolimits4web/swiper",
+   "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "tree_was_cached": true,
+   "tree_hash": "8dff6ff500b9c9d7da290328fb8e53c369eb4b1d2cfba7b833384871b1e2a1ce",
+   "tree_files": 149,
+   "tree_bytes": 643724,
+   "config_data": {
+    "full_name": "nolimits4web/swiper",
+    "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+    "files": 13,
+    "bytes": 25504,
+    "skipped_oversize": [],
+    "tarball_bytes": 1451498,
+    "data_hash": "633419812b0aa90c593681dae4d0f3e5253c9496442693e4f1c31a18a013fbf7",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "hexojs/hexo",
+   "sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "tree_was_cached": true,
+   "tree_hash": "34ee14deac8a3c6df88bfc8c5732344655bd9d81329b6c553e129cef690f78aa",
+   "tree_files": 273,
+   "tree_bytes": 942910,
+   "config_data": {
+    "full_name": "hexojs/hexo",
+    "sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+    "files": 4,
+    "bytes": 2958,
+    "skipped_oversize": [],
+    "tarball_bytes": 492485,
+    "data_hash": "de531ede1553f388e7d76e2ff4d6760f9e308e52a49f1c1d6f3b9dee82b8e853",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "vercel-labs/skills",
+   "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "tree_was_cached": true,
+   "tree_hash": "114419ca1e9a15a0febe8a7e3ae6c4dd929a650194c47d246403f3f4f4c4cb69",
+   "tree_files": 199,
+   "tree_bytes": 2022267,
+   "config_data": {
+    "full_name": "vercel-labs/skills",
+    "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+    "files": 4,
+    "bytes": 4658,
+    "skipped_oversize": [],
+    "tarball_bytes": 527330,
+    "data_hash": "698b76f24e96fc4e870c719c7af4b0fd99475f45ad6a26dd412afe327ae1bf41",
+    "package_json": 1,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "ueberdosis/tiptap",
+   "sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "tree_was_cached": true,
+   "tree_hash": "f50aa2b37d44e364221a293b33526be591591d0ac77f55170be48ca7d6665011",
+   "tree_files": 1352,
+   "tree_bytes": 4366124,
+   "config_data": {
+    "full_name": "ueberdosis/tiptap",
+    "sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+    "files": 82,
+    "bytes": 103811,
+    "skipped_oversize": [],
+    "tarball_bytes": 3829066,
+    "data_hash": "962e3856cacb3e83995ab3f410e76191c729b2ffc901d234ff8c0af7f18f82da",
+    "package_json": 64,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "DayuanJiang/next-ai-draw-io",
+   "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "tree_was_cached": true,
+   "tree_hash": "7e91962a8a4974f1e2935a88797d4421b9a9b2e0c4fe12eeb7048eccccca9e86",
+   "tree_files": 453,
+   "tree_bytes": 4620402,
+   "config_data": {
+    "full_name": "DayuanJiang/next-ai-draw-io",
+    "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+    "files": 26,
+    "bytes": 496063,
+    "skipped_oversize": [],
+    "tarball_bytes": 4339106,
+    "data_hash": "7245b0978698f5aa8cb512a8416d62bfed92bfc9d6d658fe176917958c291139",
+    "package_json": 3,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "alan2207/bulletproof-react",
+   "sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "tree_was_cached": true,
+   "tree_hash": "cedbce568faaeec3dbd65936182a1612a096cca71f02e73c63307dcdb97c7421",
+   "tree_files": 425,
+   "tree_bytes": 588019,
+   "config_data": {
+    "full_name": "alan2207/bulletproof-react",
+    "sha": "9506629ed003a561c6627735480cce4994244bb4",
+    "files": 13,
+    "bytes": 14608,
+    "skipped_oversize": [],
+    "tarball_bytes": 1052912,
+    "data_hash": "9ce3059eef2593c374ba3f5bd6254791ba4013ca970e526156af9a6cf3646673",
+    "package_json": 4,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "lissy93/web-check",
+   "sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "tree_was_cached": true,
+   "tree_hash": "e6648344edb07877bd5376298b8188878abcc29f64fa3c825b2774d077b84a69",
+   "tree_files": 170,
+   "tree_bytes": 392971,
+   "config_data": {
+    "full_name": "lissy93/web-check",
+    "sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+    "files": 5,
+    "bytes": 238901,
+    "skipped_oversize": [],
+    "tarball_bytes": 19328266,
+    "data_hash": "e5bddb77e0b9b3266de866961b07fe9460b923edc7fcf5b10b07d3c1d080fc88",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "nativefier/nativefier",
+   "sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "tree_was_cached": true,
+   "tree_hash": "6406b4e0eeb0662ef3e9647f0b8c8a9be9b70cf8b6aa4e35f621bb333c215642",
+   "tree_files": 66,
+   "tree_bytes": 288053,
+   "config_data": {
+    "full_name": "nativefier/nativefier",
+    "sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+    "files": 7,
+    "bytes": 10599,
+    "skipped_oversize": [],
+    "tarball_bytes": 2172202,
+    "data_hash": "e7071ef3c0d574ee27bbaf3d24f5aac55cafbcf370e6ff548da6ffb1d31d0956",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "jaredpalmer/formik",
+   "sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "tree_was_cached": true,
+   "tree_hash": "a1f48dca6948ca24341073ed1e91d0a61e224c1156eb81fb2fd0f05a8fd80ca8",
+   "tree_files": 96,
+   "tree_bytes": 367710,
+   "config_data": {
+    "full_name": "jaredpalmer/formik",
+    "sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+    "files": 32,
+    "bytes": 30296,
+    "skipped_oversize": [],
+    "tarball_bytes": 6207112,
+    "data_hash": "469faeebe003c6af1cafe14d1b1f84302fcf43818fd33e468cd3e94c610388a8",
+    "package_json": 16,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "pear-devs/pear-desktop",
+   "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "tree_was_cached": true,
+   "tree_hash": "024ad5aaccb3108e5cf44f29b7d337eb84e40b0affaa3271a5aa94c721860c65",
+   "tree_files": 259,
+   "tree_bytes": 895576,
+   "config_data": {
+    "full_name": "pear-devs/pear-desktop",
+    "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+    "files": 78,
+    "bytes": 1883333,
+    "skipped_oversize": [],
+    "tarball_bytes": 3655924,
+    "data_hash": "3527b8cef24b43b21851571c3e0d3a2bb2170bd32acfb568f576be3231fd4d5f",
+    "package_json": 1,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "pmndrs/react-three-fiber",
+   "sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "tree_was_cached": true,
+   "tree_hash": "39abe0d08e210d82282e2a0be3f819645fbe6704e159fa22b1e35d32cb46c54e",
+   "tree_files": 104,
+   "tree_bytes": 484641,
+   "config_data": {
+    "full_name": "pmndrs/react-three-fiber",
+    "sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+    "files": 10,
+    "bytes": 11630,
+    "skipped_oversize": [],
+    "tarball_bytes": 2442827,
+    "data_hash": "59cffc5a9fcea905d19a9c91a4601356db352551ae20a1e6b11f52d03f42e58e",
+    "package_json": 6,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "tree_was_cached": true,
+   "tree_hash": "bff33b20e0834ff1499960d7ef4a3dc75efcee6989c22107e26241dc95512745",
+   "tree_files": 538,
+   "tree_bytes": 3313529,
+   "config_data": {
+    "full_name": "Crosstalk-Solutions/project-nomad",
+    "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+    "files": 14,
+    "bytes": 310927,
+    "skipped_oversize": [],
+    "tarball_bytes": 10725411,
+    "data_hash": "066d18cd0f7f69b3677b0b754d58f2f2cecee7328650ef2bc499306ffb1b480c",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "tree_was_cached": true,
+   "tree_hash": "c4dfe18230aefaa0766014adb341c2d9193bbfd901ed5b66da058d4190edbc33",
+   "tree_files": 271,
+   "tree_bytes": 1677620,
+   "config_data": {
+    "full_name": "Egonex-AI/Understand-Anything",
+    "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+    "files": 33,
+    "bytes": 213548,
+    "skipped_oversize": [],
+    "tarball_bytes": 25152343,
+    "data_hash": "090c257b93b67343ccb9b67d898cdfa8f0c28232a6edd00099d2077d09f93f16",
+    "package_json": 9,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml",
+     "understand-anything-plugin/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "tree_was_cached": true,
+   "tree_hash": "c0aa2e564e9a187bf76abd6415383f8fa39dcb69e59ece711d0816d390330d95",
+   "tree_files": 696,
+   "tree_bytes": 2241621,
+   "config_data": {
+    "full_name": "lerna/lerna",
+    "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+    "files": 654,
+    "bytes": 173374,
+    "skipped_oversize": [],
+    "tarball_bytes": 3633799,
+    "data_hash": "fcc16ba241fa10326b914d8caae6d1d3ec9cf9c14cc55beccb27085671d390bc",
+    "package_json": 403,
+    "pnpm_workspace_yaml": [
+     "libs/commands/run/__fixtures__/pnpm/pnpm-workspace.yaml",
+     "libs/core/src/lib/project/__fixtures__/pnpm/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "tree_was_cached": true,
+   "tree_hash": "7d7776b9a82838cc5a2253d3959805c161816455c26fc520e3e66f2df44c3c0a",
+   "tree_files": 356,
+   "tree_bytes": 999562,
+   "config_data": {
+    "full_name": "lyswhut/lx-music-desktop",
+    "sha": "84b463818107c13933505d937519f3554225f537",
+    "files": 17,
+    "bytes": 699583,
+    "skipped_oversize": [],
+    "tarball_bytes": 13074700,
+    "data_hash": "d97f2459e74face5fe3a678675ce8a0cd0b3cfc7e844c11e9de2e253bedb057b",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "tree_was_cached": true,
+   "tree_hash": "2021875af60effe787ab42a59a01432107f8c38f5c5196447cbe97d1888d1c71",
+   "tree_files": 219,
+   "tree_bytes": 912669,
+   "config_data": {
+    "full_name": "socketio/socket.io",
+    "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+    "files": 140,
+    "bytes": 78789,
+    "skipped_oversize": [
+     "packages/socket.io/test/fixtures/big.json"
+    ],
+    "tarball_bytes": 8406195,
+    "data_hash": "88fd6710c319b1329602938a2378df228b96762b0aa01154b272ef9cea751419",
+    "package_json": 77,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "tree_was_cached": true,
+   "tree_hash": "8d252617c1a375493e4d2c165904dd94bc1b3b0efe39d1bcb59eec6304237826",
+   "tree_files": 529,
+   "tree_bytes": 5433326,
+   "config_data": {
+    "full_name": "styled-components/styled-components",
+    "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+    "files": 35,
+    "bytes": 27143,
+    "skipped_oversize": [
+     "packages/styled-components/src/parser/wpt-corpus/corpus.json"
+    ],
+    "tarball_bytes": 3488113,
+    "data_hash": "a0dbd60be48ae2a2ab1e6beefcb21dfdffc32c916c4ff0137e9f308ada99bea8",
+    "package_json": 11,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "tree_was_cached": true,
+   "tree_hash": "314431c0052f91219ef72791b3130e0326be477c67f188d98344299fe88e3db4",
+   "tree_files": 320,
+   "tree_bytes": 1382299,
+   "config_data": {
+    "full_name": "vadimdemedes/ink",
+    "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+    "files": 3,
+    "bytes": 3166,
+    "skipped_oversize": [],
+    "tarball_bytes": 470035,
+    "data_hash": "27e477da7b514dc7bc31cebe0caa274068d2efac4262e9d59447f4afe3eaf420",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "tree_was_cached": true,
+   "tree_hash": "ffec49da6b5679fbb9a208f88d22e01fc96c5c20362ff6b2ab30817e45506a13",
+   "tree_files": 636,
+   "tree_bytes": 1579799,
+   "config_data": {
+    "full_name": "xyflow/xyflow",
+    "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+    "files": 31,
+    "bytes": 23583,
+    "skipped_oversize": [],
+    "tarball_bytes": 903100,
+    "data_hash": "54097bec9d492178fdfcfc6d8120136c14f53850c3e5d77349855e88f5298924",
+    "package_json": 13,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "tree_was_cached": true,
+   "tree_hash": "89ff11afbb595d0903a38b57cf567d1476928848f3b609cdd4dd54cd37136b04",
+   "tree_files": 294,
+   "tree_bytes": 1057249,
+   "config_data": {
+    "full_name": "yangshun/tech-interview-handbook",
+    "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+    "files": 16,
+    "bytes": 367961,
+    "skipped_oversize": [
+     "apps/portal/prisma/data/cities.json"
+    ],
+    "tarball_bytes": 15278230,
+    "data_hash": "b79e2ccf91b5a13eba1fc2bdbbe30d5faaa8764f4933cd20955cd42aebe258bb",
+    "package_json": 5,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "tree_was_cached": false,
+   "tree_hash": "c2368cde5fc995182d2c023bcec78f66bce2ff244f77884eab3ba12313920c9b",
+   "tree_files": 53,
+   "tree_bytes": 477018,
+   "config_data": {
+    "full_name": "cheeriojs/cheerio",
+    "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+    "files": 8,
+    "bytes": 14039,
+    "skipped_oversize": [],
+    "tarball_bytes": 337754,
+    "data_hash": "77694e3438f30535ff50b09a3b90aba66fe5ca9d1989060abc358374560ada3f",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "fastify/fastify-cli",
+   "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+   "tree_was_cached": false,
+   "tree_hash": "18581148ca952de9a871cfb556b7c3aec67116a03e5913a8e89c4470a89d5067",
+   "tree_files": 31,
+   "tree_bytes": 13632,
+   "config_data": {
+    "full_name": "fastify/fastify-cli",
+    "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+    "files": 19,
+    "bytes": 7339,
+    "skipped_oversize": [],
+    "tarball_bytes": 60719,
+    "data_hash": "8339d9d949863d75f642ff09b4e50c44760b8162c0b6c4063a6951f6f3e06461",
+    "package_json": 7,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "jestjs/jest",
+   "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+   "tree_was_cached": false,
+   "tree_hash": "9395da1de0e33b69840509e20109f56ee7933a9987a78d38975297689d30110e",
+   "tree_files": 1109,
+   "tree_bytes": 4611020,
+   "config_data": {
+    "full_name": "jestjs/jest",
+    "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+    "files": 556,
+    "bytes": 407185,
+    "skipped_oversize": [],
+    "tarball_bytes": 24636725,
+    "data_hash": "b395c31d58556825ee24106abf101a1e924b2b117cbfea51e67cbea68340d9f0",
+    "package_json": 382,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "tree_was_cached": false,
+   "tree_hash": "0fd77e7cfca18792ed7c05c06990f8c26469644277bb4c6b3fedf7d1ea306651",
+   "tree_files": 653,
+   "tree_bytes": 3131673,
+   "config_data": {
+    "full_name": "reduxjs/redux-toolkit",
+    "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+    "files": 107,
+    "bytes": 285656,
+    "skipped_oversize": [],
+    "tarball_bytes": 1679899,
+    "data_hash": "7254bcb9bd6f99ba5fe9054f53ec0d2df6e89c9d2f27c6d74561eec4fd9ddb24",
+    "package_json": 28,
+    "pnpm_workspace_yaml": [
+     "examples/publish-ci/expo/pnpm-workspace.yaml",
+     "examples/publish-ci/next/pnpm-workspace.yaml",
+     "examples/publish-ci/node/pnpm-workspace.yaml",
+     "examples/publish-ci/react-native/pnpm-workspace.yaml",
+     "examples/publish-ci/vite/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "tree_was_cached": false,
+   "tree_hash": "f1fa27b2b727fbcf2b40d592e373cc915912347ec0fb6f33cc8b18dd592efe15",
+   "tree_files": 4555,
+   "tree_bytes": 20070968,
+   "config_data": {
+    "full_name": "shadcn-ui/ui",
+    "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+    "files": 1051,
+    "bytes": 3942449,
+    "skipped_oversize": [
+     "apps/v4/registry/directory.json"
+    ],
+    "tarball_bytes": 22448767,
+    "data_hash": "bde4ccf61cf4ea0c9ff4ef6eb18da807b324cae78fb1778c9538b969a2dd8dd6",
+    "package_json": 80,
+    "pnpm_workspace_yaml": [
+     "packages/tests/fixtures/vite-monorepo-imports/pnpm-workspace.yaml",
+     "pnpm-workspace.yaml",
+     "templates/astro-app/pnpm-workspace.yaml",
+     "templates/astro-monorepo/pnpm-workspace.yaml",
+     "templates/next-app/pnpm-workspace.yaml",
+     "templates/next-monorepo/pnpm-workspace.yaml",
+     "templates/react-router-app/pnpm-workspace.yaml",
+     "templates/react-router-monorepo/pnpm-workspace.yaml",
+     "templates/start-app/pnpm-workspace.yaml",
+     "templates/start-monorepo/pnpm-workspace.yaml",
+     "templates/vite-app/pnpm-workspace.yaml",
+     "templates/vite-monorepo/pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "tree_was_cached": false,
+   "tree_hash": "3d0206ff38f1be3de493bdef9f6135ba6750d23259e4d6a1475724a68c267d50",
+   "tree_files": 180,
+   "tree_bytes": 2590971,
+   "config_data": {
+    "full_name": "sindresorhus/got",
+    "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+    "files": 3,
+    "bytes": 5119,
+    "skipped_oversize": [],
+    "tarball_bytes": 889932,
+    "data_hash": "269384014ff730243c5dea199a5f5e23386a39c015c74fbaa156db197848e8f1",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "tree_was_cached": false,
+   "tree_hash": "c1ca3f61c1250e8623be089e26d4126eb8439aa4b15b8ae516b9c5df33d15bb0",
+   "tree_files": 102,
+   "tree_bytes": 1083650,
+   "config_data": {
+    "full_name": "sindresorhus/ky",
+    "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "files": 4,
+    "bytes": 2792,
+    "skipped_oversize": [],
+    "tarball_bytes": 416433,
+    "data_hash": "b97bb47279ab7101e1f7ab946241d93dc9a408385219440e27ff47c19a555385",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "tree_was_cached": false,
+   "tree_hash": "bba273ad4b04875244625c62b2f2c3811b4409ffd325904074dbb2eef90f7b1b",
+   "tree_files": 652,
+   "tree_bytes": 4902748,
+   "config_data": {
+    "full_name": "sindresorhus/type-fest",
+    "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+    "files": 4,
+    "bytes": 2694,
+    "skipped_oversize": [],
+    "tarball_bytes": 2001732,
+    "data_hash": "a58c59562569e698e7ad2967d70b07a8002d91823369326e67596164b53f017c",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "tree_was_cached": false,
+   "tree_hash": "1dbb90b6b62db960c9f805505cf1aac0821beaab7e1250e5de5c02f6ef169995",
+   "tree_files": 3634,
+   "tree_bytes": 10898098,
+   "config_data": {
+    "full_name": "typeorm/typeorm",
+    "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+    "files": 37,
+    "bytes": 24610,
+    "skipped_oversize": [],
+    "tarball_bytes": 2157384,
+    "data_hash": "5b479d0aa198164fe634a803fef92d69965274b11b3421dbeaa7327955afd746",
+    "package_json": 6,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "vbenjs/vue-vben-admin",
+   "sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "tree_was_cached": false,
+   "tree_hash": "1fb96eae629aa5969472a15e89b1bc702256c151c3582e9b9ffc436e8aeb0fc1",
+   "tree_files": 886,
+   "tree_bytes": 2010968,
+   "config_data": {
+    "full_name": "vbenjs/vue-vben-admin",
+    "sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+    "files": 157,
+    "bytes": 176478,
+    "skipped_oversize": [],
+    "tarball_bytes": 6015198,
+    "data_hash": "ccb081887f272cae2868c7f9f6e305c1e1d0034e0a0a84ad3e4f456e62608aa3",
+    "package_json": 46,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "honojs/hono",
+   "sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "tree_was_cached": false,
+   "tree_hash": "e6c9cc47afe9e7ea7dbdfc7e333f0ba613be80d65ba4c2a4131cabb38f45b101",
+   "tree_files": 485,
+   "tree_bytes": 3057840,
+   "config_data": {
+    "full_name": "honojs/hono",
+    "sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+    "files": 54,
+    "bytes": 51752,
+    "skipped_oversize": [],
+    "tarball_bytes": 1799804,
+    "data_hash": "c89d20602e2823197d3b4ea089be5699977a1d9f9e4c2b77349471a213cd690e",
+    "package_json": 14,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "floating-ui/floating-ui",
+   "sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "tree_was_cached": false,
+   "tree_hash": "3520396f7984cd16b4b69e3fac2cf2d120d03e99f14a72fc159d77d054ca4138",
+   "tree_files": 339,
+   "tree_bytes": 1235968,
+   "config_data": {
+    "full_name": "floating-ui/floating-ui",
+    "sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+    "files": 58,
+    "bytes": 102010,
+    "skipped_oversize": [],
+    "tarball_bytes": 10886095,
+    "data_hash": "edf008ca5d9c28835edcc8f6d3c00fdde1dad186454b431914353cab9cbbbadf",
+    "package_json": 12,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "tree_was_cached": false,
+   "tree_hash": "2d958c1649fab3076ea197722372b4c5a2e745f5ae1423a866fe65eaf7c40431",
+   "tree_files": 345,
+   "tree_bytes": 758300,
+   "config_data": {
+    "full_name": "refined-github/refined-github",
+    "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+    "files": 13,
+    "bytes": 68889,
+    "skipped_oversize": [],
+    "tarball_bytes": 1748674,
+    "data_hash": "2241aba6ba537868f4974903f4e6063e118c3782174ddb5802970ded459ef624",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "vercel/swr",
+   "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "tree_was_cached": false,
+   "tree_hash": "38d756fe66bb5625fb2462f223909dcff36c58be2c18a5bef36d98f617f7d50e",
+   "tree_files": 206,
+   "tree_bytes": 648764,
+   "config_data": {
+    "full_name": "vercel/swr",
+    "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+    "files": 39,
+    "bytes": 22188,
+    "skipped_oversize": [],
+    "tarball_bytes": 250697,
+    "data_hash": "4a7ffa9016175d581abfb79eb43d430f1fd8178a266cb179e7b6839af252440a",
+    "package_json": 26,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "codex-team/editor.js",
+   "sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "tree_was_cached": false,
+   "tree_hash": "9da9bcae073310501a21bf4eed9f155f6b3aef02588d8fc374e3a6852cb59840",
+   "tree_files": 241,
+   "tree_bytes": 991279,
+   "config_data": {
+    "full_name": "codex-team/editor.js",
+    "sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+    "files": 7,
+    "bytes": 5586,
+    "skipped_oversize": [],
+    "tarball_bytes": 2954313,
+    "data_hash": "7a41708f724fd93218e48df1ccc6872d1182f5f8765db0bebf3a56dd267c98be",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "tobi/qmd",
+   "sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "tree_was_cached": false,
+   "tree_hash": "d51faed6714ae28af1b5c7fd9b76d424d132ee449682e07e6cce911f4c823037",
+   "tree_files": 167,
+   "tree_bytes": 2789294,
+   "config_data": {
+    "full_name": "tobi/qmd",
+    "sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+    "files": 10,
+    "bytes": 79698,
+    "skipped_oversize": [],
+    "tarball_bytes": 1624049,
+    "data_hash": "c4d255f7be345911c7f0d920c8b2b429acf331e83fc497e691f6a9a77aba66e0",
+    "package_json": 1,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "ianstormtaylor/slate",
+   "sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "tree_was_cached": false,
+   "tree_hash": "a8e200640c2ad71bea189fa449e0c50a1124605e3d12530a76ee7945a9106070",
+   "tree_files": 1625,
+   "tree_bytes": 1970501,
+   "config_data": {
+    "full_name": "ianstormtaylor/slate",
+    "sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+    "files": 30,
+    "bytes": 21014,
+    "skipped_oversize": [],
+    "tarball_bytes": 4049463,
+    "data_hash": "2a5730257ecad0a19ed28016f95747b5e2858d5e6c1c369b2ee6658add9c6910",
+    "package_json": 9,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "ReactiveX/rxjs",
+   "sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "tree_was_cached": false,
+   "tree_hash": "c1dae42a1ea1a5d4e7c418133e7c3380b7069e648407f9b81b229c4cc3f4f644",
+   "tree_files": 791,
+   "tree_bytes": 5429742,
+   "config_data": {
+    "full_name": "ReactiveX/rxjs",
+    "sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+    "files": 78,
+    "bytes": 2517860,
+    "skipped_oversize": [
+     "packages/rxjs/test/ported/manifest.generated.json",
+     "packages/rxjs/test/ported/migration-evidence-ledger.generated.json"
+    ],
+    "tarball_bytes": 6893103,
+    "data_hash": "7cc365960cd85cac303d45710660093089b5e0813b1d0ec5761276dd1dd806d6",
+    "package_json": 10,
+    "pnpm_workspace_yaml": [
+     "pnpm-workspace.yaml"
+    ]
+   }
+  },
+  {
+   "repo": "shardeum/shardeum",
+   "sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "tree_was_cached": false,
+   "tree_hash": "aa11847e1f8d8cf631e9d9202345fafa4b0d8d192ef782073163000bcbb6a0ea",
+   "tree_files": 307,
+   "tree_bytes": 2675253,
+   "config_data": {
+    "full_name": "shardeum/shardeum",
+    "sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+    "files": 32,
+    "bytes": 84116,
+    "skipped_oversize": [
+     "src/config/genesis.json",
+     "src/config/mainnet.genesis.json",
+     "src/config/stagenet.genesis.json"
+    ],
+    "tarball_bytes": 14931080,
+    "data_hash": "ce4dd93e3bb239dbdcddcc6de674e6e24dead025d17e8ed42163b183675f3328",
+    "package_json": 3,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "tree_was_cached": false,
+   "tree_hash": "0646ae3ddf86d5e9065444f46f56c9498cfb5e29a3b94ff66b5e6853e2ad70b2",
+   "tree_files": 53,
+   "tree_bytes": 471773,
+   "config_data": {
+    "full_name": "cheeriojs/cheerio",
+    "sha": "302777b884402274dddad28c886bb27e9e642e4c",
+    "files": 8,
+    "bytes": 13266,
+    "skipped_oversize": [],
+    "tarball_bytes": 336414,
+    "data_hash": "5f0132a413dc2e41ffff466dbca9b878b7c95302853774b8ec849996b4424899",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "sequelize/sequelize",
+   "sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "tree_was_cached": false,
+   "tree_hash": "1953433e832ec4a8a5ee8bfaa64937a22d4b017b13ca8fb98c7bec2029f06ba9",
+   "tree_files": 628,
+   "tree_bytes": 3591874,
+   "config_data": {
+    "full_name": "sequelize/sequelize",
+    "sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+    "files": 51,
+    "bytes": 41162,
+    "skipped_oversize": [],
+    "tarball_bytes": 2627665,
+    "data_hash": "3b1584f53c4c93426e714be6891675c0942c242f0d80c1191b565ec5e399baab",
+    "package_json": 14,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "alibaba/page-agent",
+   "sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "tree_was_cached": false,
+   "tree_hash": "75dbdb442678c46255a5997a7f7d92d6aac411e672d9de2227896ab5c0a953d1",
+   "tree_files": 157,
+   "tree_bytes": 633980,
+   "config_data": {
+    "full_name": "alibaba/page-agent",
+    "sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+    "files": 25,
+    "bytes": 23382,
+    "skipped_oversize": [],
+    "tarball_bytes": 396914,
+    "data_hash": "ca2c6fd7cf4167197f84a49f301916621970d4b53e8ed1634aea4fc4be3892de",
+    "package_json": 9,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "yamadashy/repomix",
+   "sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "tree_was_cached": false,
+   "tree_hash": "ce96381be30637f6f605d1d8d3148a113648e91087f7b56fdf9910cf1f0a36d1",
+   "tree_files": 419,
+   "tree_bytes": 2387811,
+   "config_data": {
+    "full_name": "yamadashy/repomix",
+    "sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+    "files": 70,
+    "bytes": 162169,
+    "skipped_oversize": [],
+    "tarball_bytes": 4227822,
+    "data_hash": "dbfaad796c8b23dff8ae73b2180f5dcd50b11971a8bcb5d5b1d412086d8c3fda",
+    "package_json": 6,
+    "pnpm_workspace_yaml": []
+   }
+  },
+  {
+   "repo": "google-labs-code/design.md",
+   "sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "tree_was_cached": false,
+   "tree_hash": "c4f251d9479586517a6e7bd03e66eab9b71f94d48ecb1622c18f792ef6ae8403",
+   "tree_files": 94,
+   "tree_bytes": 475123,
+   "config_data": {
+    "full_name": "google-labs-code/design.md",
+    "sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+    "files": 9,
+    "bytes": 55090,
+    "skipped_oversize": [],
+    "tarball_bytes": 216973,
+    "data_hash": "3f5c0ecc332910ab7c0d1fc20fbf06dffdc864c7a17494133f586ba257688691",
+    "package_json": 2,
+    "pnpm_workspace_yaml": []
+   }
+  }
+ ]
+}

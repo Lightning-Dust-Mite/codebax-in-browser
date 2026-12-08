@@ -1,0 +1,36 @@
+{
+ "schema": "gateb-corpus-freeze2-manifest/v2",
+ "plan": "docs/engineering/GATE-B-CORPUS-V2-PLAN.md",
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "classification_run_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "freeze1_manifest": {
+  "path": "corpus/v2/PLAN-MANIFEST.v2.json",
+  "sha256": "7b2ff23407edef77a6fda2f1b20b75429798826daddbe0ba72808b6c0c581f28",
+  "note": "its v1_inputs_sha256 (including the heldout label and draw files) is cited, not re-hashed: no label file was read"
+ },
+ "frozen_inputs_sha256": {
+  "corpus/split-TypeScript.json": "51f1e052317bb21d2ab896da6915e55bbafd883a20dfdd69c0184750c4a57086",
+  "corpus/split-TypeScript.v2.json": "af80e83b6af39d8a1caebfdffb26cc7f27c35e6f562b80076e898443f3bbea53",
+  "corpus/v2/partial-frame.v2.json": "307f3a36a5f18315a2842c683e48a3619e611a7ad317120cf0766f28b995ec92",
+  "corpus/v2/expansion-queue-TypeScript.v2.json": "3056dfe6699fe7f46594404c13c649555f47a72b2cc79d9ce19e36e309bc9838",
+  "corpus/v2/exclusion-log-TypeScript.v2.json": "2f9487633a4defde7f546e1f351bd5faa6f411939ab77cd5c8c7bcf508fc6929",
+  "corpus/v2/PLAN-MANIFEST.v2.json": "7b2ff23407edef77a6fda2f1b20b75429798826daddbe0ba72808b6c0c581f28"
+ },
+ "recorded_inputs_sha256": {
+  "docs/engineering/evidence/CIB-153/freeze2/indexer-records.json": "ce5c2f44542414b9020d7b71a06893ddfe8a8bbc38c2e4334c2fa27449f1d3b5",
+  "docs/engineering/evidence/CIB-153/freeze2/frame-records.json": "0f964a7c744ee5b6646674da306b48ea0882892d9e6eb79d95f0cbf1fa5ec872",
+  "docs/engineering/evidence/CIB-153/freeze2/collection-records.json": "20385dea6d4442af37695043086bf78c602465e555bc8c7bc3fca8644183e726",
+  "docs/engineering/evidence/CIB-153/freeze2/network-log.json": "b7add0d23698f5f227b4e5ba52cde49af400d2b00ab037ff32be30d8b76a1985",
+  "docs/engineering/evidence/CIB-153/freeze2/harness.test.ts.txt": "a6e44a965f167b865e35ff746fc178adb8e3194a93e76686c5ea0b7a70a1e8da"
+ },
+ "outputs_sha256": {
+  "corpus/v2/freeze2/classification-records.freeze2.json": "bcad84397a32138254afe35e82db7821f2e515aca4344dd15170d1a9ba2a5493",
+  "corpus/v2/freeze2/complete-split.freeze2.json": "3f7d375bc6f8652bdb417b41fc124791a4760cd75f14d9a8a8d5a58002991b38",
+  "corpus/v2/freeze2/exclusion-log.freeze2.json": "7e5dfd32b6c543cf22e3d026c5f8c10c26c39b5019921b76824be3e3052c6187",
+  "corpus/v2/freeze2/labelling-gate.freeze2.json": "5083222c744d96325dbb8146f1749a762920ef578a71f37df72c21c495bf80e9",
+  "corpus/v2/freeze2/partial-frame.freeze2.json": "7fa1e5a033b29c96d4592a34eb6b04d98646f4f1fa87755b68f60e2365e9c6e4",
+  "corpus/v2/freeze2/partial-split.freeze2.json": "e477dfa179d8feeddefbb76b8c8f007f664bf22e6aaadda90ba8dce27feed493",
+  "corpus/v2/freeze2/queue-walk.freeze2.json": "a8106e35637a35b3c432ebff060349ee6e5b959701badf0b91f885a34fed30a3"
+ },
+ "frozen": "committed before any v2 label, draw or score"
+}

@@ -1,0 +1,2209 @@
+{
+ "indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "run_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "records": [
+  {
+   "repo": "TauricResearch/TradingAgents",
+   "sha": "121265d18d467ac717f7af99cb0d669c15d2e73c",
+   "files": 183,
+   "packageJsons": 1,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 32,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "OpenCut-app/OpenCut",
+   "sha": "e668010778568641babef2cc40be4703ae6916d6",
+   "files": 75,
+   "packageJsons": 2,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 30,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "ChatGPTNextWeb/NextChat",
+   "sha": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
+   "files": 194,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "vitejs/vite",
+   "sha": "6c68fe964263fcab977813252d9b9d1b8ef9aada",
+   "files": 1056,
+   "packageJsons": 318,
+   "configs": 55,
+   "configsDropped": 0,
+   "ms": 149,
+   "partialConfigs": [
+    {
+     "path": "packages/create-vite/template-svelte-ts/tsconfig.app.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/svelte/tsconfig.json"
+     ]
+    },
+    {
+     "path": "packages/create-vite/template-vue-ts/tsconfig.app.json",
+     "reasons": [
+      "extends-not-relative:@vue/tsconfig/tsconfig.dom.json"
+     ]
+    },
+    {
+     "path": "packages/vite/src/node/__tests__/fixtures/scan-tsconfig/src/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "playground/tsconfig-json-load-error/has-error/tsconfig.json",
+     "reasons": [
+      "config-syntax"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "config-syntax",
+    "extends-not-relative:@tsconfig/svelte/tsconfig.json",
+    "extends-not-relative:@vue/tsconfig/tsconfig.dom.json",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "coder/code-server",
+   "sha": "15047abf271f8705139e2bca056846db731c683c",
+   "files": 104,
+   "packageJsons": 3,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 32,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "Fission-AI/OpenSpec",
+   "sha": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+   "files": 527,
+   "packageJsons": 2,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 35,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "upstash/context7",
+   "sha": "51ccead2e791f5276438e7483903351785074cec",
+   "files": 257,
+   "packageJsons": 9,
+   "configs": 10,
+   "configsDropped": 0,
+   "ms": 45,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "usememos/memos",
+   "sha": "d7c8b6703e101a4eb9a7cc1091adebf7024a26de",
+   "files": 771,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 34,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "reduxjs/redux",
+   "sha": "ce8d8362218b43219437badba5ec23e3cfaa918e",
+   "files": 103,
+   "packageJsons": 9,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 30,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "ChromeDevTools/chrome-devtools-mcp",
+   "sha": "6e07ea6792172de34b7ddace0d22e314a4f5b4ee",
+   "files": 320,
+   "packageJsons": 1,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 34,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/core/root/bundle-tsconfig.ref.json",
+      "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/formatter_worker/worker_entrypoint-tsconfig.ref.json",
+      "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/heap_snapshot_worker/worker_entrypoint-tsconfig.ref.json",
+      "reference-missing:/out/Default/gen/third_party/devtools-frontend/mcp/mcp-tsconfig.ref.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/core/root/bundle-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/formatter_worker/worker_entrypoint-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/front_end/entrypoints/heap_snapshot_worker/worker_entrypoint-tsconfig.ref.json",
+    "reference-missing:/out/Default/gen/third_party/devtools-frontend/mcp/mcp-tsconfig.ref.json"
+   ]
+  },
+  {
+   "repo": "pmndrs/zustand",
+   "sha": "5d66d53be80363b94491868b41325ea058fd16bb",
+   "files": 44,
+   "packageJsons": 3,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "vuejs/core",
+   "sha": "dd0e8bd33d99f9a584ac4bac0ff1d1eb9edb7f7a",
+   "files": 527,
+   "packageJsons": 22,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 43,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "slidevjs/slidev",
+   "sha": "dd05e1d93e4fd1aa23ff68714f25886abac92be2",
+   "files": 354,
+   "packageJsons": 15,
+   "configs": 6,
+   "configsDropped": 0,
+   "ms": 48,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "type-challenges/type-challenges",
+   "sha": "91220864b0cbb84106c3b97e8d116316db2856e7",
+   "files": 416,
+   "packageJsons": 3,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 39,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "slab/quill",
+   "sha": "539cbffd0a13b18e9c65eb84dd35e6596e403158",
+   "files": 132,
+   "packageJsons": 3,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "react-hook-form/react-hook-form",
+   "sha": "170a9e75bd4deb44d4c90ba7e196628ba95148d1",
+   "files": 438,
+   "packageJsons": 3,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 41,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "vercel/hyper",
+   "sha": "890a332ed9c35ed87343647d3ec6611b8045b157",
+   "files": 127,
+   "packageJsons": 2,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 32,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "AykutSarac/jsoncrack.com",
+   "sha": "c30e379df2c35af5f7d6e81476acf329d3980598",
+   "files": 126,
+   "packageJsons": 5,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 33,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "colinhacks/zod",
+   "sha": "c2f7775808bd38e051850ec347005529f786f5d5",
+   "files": 558,
+   "packageJsons": 9,
+   "configs": 11,
+   "configsDropped": 0,
+   "ms": 61,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "lfnovo/open-notebook",
+   "sha": "ef2ef536f0a22af363c03429333af699f0e643ca",
+   "files": 279,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 30,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "nolimits4web/swiper",
+   "sha": "34cb13c712aa3061651ce0056a73cfb29288ffa2",
+   "files": 155,
+   "packageJsons": 2,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "hexojs/hexo",
+   "sha": "36e6a73058cef7502291a69171f052b83eae42dd",
+   "files": 276,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "vercel-labs/skills",
+   "sha": "45961128e9e3ef2e3e7d4214bef9d4a1a3949bd6",
+   "files": 201,
+   "packageJsons": 1,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "ueberdosis/tiptap",
+   "sha": "7c880161f3768f93a56d1b17a754fc593f3c5265",
+   "files": 1427,
+   "packageJsons": 64,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 71,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "DayuanJiang/next-ai-draw-io",
+   "sha": "f89e9c60a9c092281767e7c0db05baec7ac3927c",
+   "files": 475,
+   "packageJsons": 3,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 42,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "alan2207/bulletproof-react",
+   "sha": "9506629ed003a561c6627735480cce4994244bb4",
+   "files": 435,
+   "packageJsons": 4,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 38,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "lissy93/web-check",
+   "sha": "7e1c18eef06fcf4c296926ac7a6c2c92d7fd0140",
+   "files": 174,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 28,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "nativefier/nativefier",
+   "sha": "9078a3071a3c7fab977d4e0bb54d3579af8296f3",
+   "files": 69,
+   "packageJsons": 2,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "jaredpalmer/formik",
+   "sha": "91475adbf33579561e580eceea0c031f4ec2e992",
+   "files": 120,
+   "packageJsons": 16,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "pear-devs/pear-desktop",
+   "sha": "e41fbd346d90e6331e26dff1e5c6c3740a97fab6",
+   "files": 335,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 24,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "pmndrs/react-three-fiber",
+   "sha": "d74622ea8ed717f7212d7e19d65ff3e325508389",
+   "files": 112,
+   "packageJsons": 6,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 25,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "files": 550,
+   "packageJsons": 2,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 37,
+   "partialConfigs": [
+    {
+     "path": "admin/inertia/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+     ]
+    },
+    {
+     "path": "admin/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+    "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+   ]
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "files": 298,
+   "packageJsons": 9,
+   "configs": 6,
+   "configsDropped": 0,
+   "ms": 39,
+   "partialConfigs": [
+    {
+     "path": "homepage/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "files": 1247,
+   "packageJsons": 403,
+   "configs": 100,
+   "configsDropped": 0,
+   "ms": 193,
+   "partialConfigs": [
+    {
+     "path": "website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@docusaurus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@docusaurus/tsconfig"
+   ]
+  },
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "files": 367,
+   "packageJsons": 1,
+   "configs": 6,
+   "configsDropped": 0,
+   "ms": 38,
+   "partialConfigs": [
+    {
+     "path": "src/common/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "src/lang/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "src/main/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "src/renderer-lyric/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "src/renderer/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/recommended/tsconfig.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@tsconfig/recommended/tsconfig.json",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "files": 322,
+   "packageJsons": 77,
+   "configs": 30,
+   "configsDropped": 0,
+   "ms": 63,
+   "partialConfigs": [
+    {
+     "path": "examples/ReactNativeExample/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@react-native/typescript-config/tsconfig.json"
+     ]
+    },
+    {
+     "path": "examples/nuxt-example/server/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "examples/nuxt-example/tsconfig.json",
+     "reasons": [
+      "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.app.json",
+      "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.node.json",
+      "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.server.json",
+      "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.shared.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@react-native/typescript-config/tsconfig.json",
+    "extends-refused",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.app.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.node.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.server.json",
+    "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.shared.json"
+   ]
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "files": 553,
+   "packageJsons": 11,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 56,
+   "partialConfigs": [
+    {
+     "path": "packages/ios-benchmark/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@react-native/typescript-config"
+     ]
+    },
+    {
+     "path": "packages/native-showcase/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:expo/tsconfig.base"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ]
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "files": 321,
+   "packageJsons": 1,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [
+    {
+     "path": "test/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sindresorhus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@sindresorhus/tsconfig",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "files": 655,
+   "packageJsons": 13,
+   "configs": 10,
+   "configsDropped": 0,
+   "ms": 68,
+   "partialConfigs": [
+    {
+     "path": "examples/astro-xyflow/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    },
+    {
+     "path": "examples/svelte/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:$app/tsconfig"
+     ]
+    },
+    {
+     "path": "packages/svelte/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:$app/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:$app/tsconfig",
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "files": 309,
+   "packageJsons": 5,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 41,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "files": 58,
+   "packageJsons": 2,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [
+    {
+     "path": "website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "fastify/fastify-cli",
+   "sha": "90e5f5a4df550ef8cd5571190c4181595747a521",
+   "files": 44,
+   "packageJsons": 7,
+   "configs": 6,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [
+    {
+     "path": "templates/app-ts/test/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "templates/app-ts/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:fastify-tsconfig"
+     ]
+    },
+    {
+     "path": "templates/plugin/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:fastify-tsconfig"
+     ]
+    },
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:fastify-tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:fastify-tsconfig",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "jestjs/jest",
+   "sha": "aa88f7cf0bfc7a3a2efbfcab97914886b22d4454",
+   "files": 1533,
+   "packageJsons": 382,
+   "configs": 130,
+   "configsDropped": 0,
+   "ms": 83,
+   "partialConfigs": [
+    {
+     "path": "e2e/test-match-default/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "e2e/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "examples/angular/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "examples/expect-extend/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/babel-jest/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/babel-jest/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/babel-plugin-jest-hoist/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/babel-plugin-jest-hoist/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/create-jest/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/create-jest/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/diff-sequences/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/diff-sequences/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect-utils/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect-utils/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect-utils/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/expect/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-changed-files/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-circus/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-circus/src/legacy-code-todo-rewrite/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-circus/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-cli/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-cli/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-cli/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-config/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-config/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-console/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-console/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-core/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-core/src/lib/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-core/src/plugins/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-core/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-create-cache-key-function/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-create-cache-key-function/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-diff/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-diff/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-docblock/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-docblock/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-each/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-each/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-jsdom-abstract/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-jsdom-abstract/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-jsdom/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-jsdom/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-node/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment-node/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-environment/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-expect/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-expect/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-fake-timers/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-fake-timers/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-get-type/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-get-type/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-globals/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-globals/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-haste-map/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-haste-map/src/crawlers/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-haste-map/src/lib/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-haste-map/src/watchers/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-haste-map/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-jasmine2/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-jasmine2/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-leak-detector/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-leak-detector/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-matcher-utils/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-matcher-utils/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-message-util/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-message-util/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-mock/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-mock/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-mock/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-pattern/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-phabricator/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-regex-util/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-regex-util/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-reporters/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-reporters/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-reporters/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-resolve-dependencies/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-resolve-dependencies/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-resolve/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-resolve/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-resolve/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runner/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runner/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runner/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runtime/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runtime/src/internals/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-runtime/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-schemas/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-snapshot-utils/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-snapshot/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-snapshot/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-snapshot/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-source-map/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-source-map/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-test-result/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-test-result/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-test-sequencer/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-test-sequencer/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-transform/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-transform/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-types/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-types/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-util/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-util/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-validate/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-validate/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-watcher/src/lib/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-watcher/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-worker/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-worker/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-worker/src/base/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-worker/src/workers/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest-worker/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest/__typetests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/jest/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/pretty-format/src/__tests__/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/pretty-format/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/test-globals/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/test-utils/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/node18/tsconfig.json"
+     ]
+    },
+    {
+     "path": "website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@docusaurus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node18/tsconfig.json",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "files": 730,
+   "packageJsons": 28,
+   "configs": 25,
+   "configsDropped": 0,
+   "ms": 114,
+   "partialConfigs": [
+    {
+     "path": "examples/publish-ci/expo/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:expo/tsconfig.base"
+     ]
+    },
+    {
+     "path": "examples/publish-ci/react-native/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@react-native/typescript-config"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@react-native/typescript-config",
+    "extends-not-relative:expo/tsconfig.base"
+   ]
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "files": 5526,
+   "packageJsons": 80,
+   "configs": 76,
+   "configsDropped": 0,
+   "ms": 701,
+   "partialConfigs": [
+    {
+     "path": "templates/astro-app/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    },
+    {
+     "path": "templates/astro-monorepo/apps/web/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "files": 181,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sindresorhus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "files": 103,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 27,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sindresorhus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "files": 653,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sindresorhus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "files": 3662,
+   "packageJsons": 6,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 116,
+   "partialConfigs": [
+    {
+     "path": "apps/playground/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/node20/tsconfig.json"
+     ]
+    },
+    {
+     "path": "apps/website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@docusaurus/tsconfig"
+     ]
+    },
+    {
+     "path": "packages/codemod/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/node20/tsconfig.json"
+     ]
+    },
+    {
+     "path": "packages/legacy-naming-strategies/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/node20/tsconfig.json"
+     ]
+    },
+    {
+     "path": "packages/typeorm/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@tsconfig/node20/tsconfig.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@docusaurus/tsconfig",
+    "extends-not-relative:@tsconfig/node20/tsconfig.json"
+   ]
+  },
+  {
+   "repo": "vbenjs/vue-vben-admin",
+   "sha": "1b46346fd1fad2aeabae9d379341471821eb753f",
+   "files": 993,
+   "packageJsons": 46,
+   "configs": 48,
+   "configsDropped": 0,
+   "ms": 132,
+   "partialConfigs": [
+    {
+     "path": "apps/backend-mock/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "apps/web-antd/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "apps/web-antd/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "apps/web-antdv-next/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "apps/web-antdv-next/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "apps/web-ele/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "apps/web-ele/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "apps/web-naive/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "apps/web-naive/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "apps/web-tdesign/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "apps/web-tdesign/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "docs/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "internal/lint-configs/eslint-config/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "internal/lint-configs/oxfmt-config/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "internal/lint-configs/oxlint-config/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "internal/node-utils/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "internal/tailwind-config/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "internal/vite-config/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "packages/@core/base/design/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/base/icons/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/base/shared/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/library.json"
+     ]
+    },
+    {
+     "path": "packages/@core/base/typings/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/library.json"
+     ]
+    },
+    {
+     "path": "packages/@core/composables/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/library.json"
+     ]
+    },
+    {
+     "path": "packages/@core/preferences/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/form-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/layout-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/menu-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/popup-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/shadcn-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/@core/ui-kit/tabs-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/constants/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/access/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/common-ui/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/hooks/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/layouts/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/plugins/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/effects/request/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/icons/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/locales/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/preferences/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/stores/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/styles/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/types/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web.json"
+     ]
+    },
+    {
+     "path": "packages/utils/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/library.json"
+     ]
+    },
+    {
+     "path": "playground/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/web-app.json"
+     ]
+    },
+    {
+     "path": "playground/tsconfig.node.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "scripts/turbo-run/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    },
+    {
+     "path": "scripts/vsh/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@vben/tsconfig/node.json"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@vben/tsconfig/library.json",
+    "extends-not-relative:@vben/tsconfig/node.json",
+    "extends-not-relative:@vben/tsconfig/web-app.json",
+    "extends-not-relative:@vben/tsconfig/web.json"
+   ]
+  },
+  {
+   "repo": "honojs/hono",
+   "sha": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+   "files": 514,
+   "packageJsons": 14,
+   "configs": 23,
+   "configsDropped": 0,
+   "ms": 71,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "floating-ui/floating-ui",
+   "sha": "c3042f1f37d96dfadff1d8894daa31e120d89ed4",
+   "files": 369,
+   "packageJsons": 12,
+   "configs": 26,
+   "configsDropped": 0,
+   "ms": 60,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "files": 357,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sindresorhus/tsconfig"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:@sindresorhus/tsconfig"
+   ]
+  },
+  {
+   "repo": "vercel/swr",
+   "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+   "files": 236,
+   "packageJsons": 26,
+   "configs": 9,
+   "configsDropped": 0,
+   "ms": 40,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "codex-team/editor.js",
+   "sha": "5c6a3d414cd0b9f3055d547039d5289d41c02ea2",
+   "files": 245,
+   "packageJsons": 1,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "tobi/qmd",
+   "sha": "8be0c42395c02ff73bce6d6c2e67d7905b0a771c",
+   "files": 175,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 25,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "ianstormtaylor/slate",
+   "sha": "583dac0a8a61f45a54aa705ca89524bcb3858644",
+   "files": 1640,
+   "packageJsons": 9,
+   "configs": 13,
+   "configsDropped": 0,
+   "ms": 89,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "ReactiveX/rxjs",
+   "sha": "60d632c3878d7237f2d405d9517091899d553f6d",
+   "files": 849,
+   "packageJsons": 10,
+   "configs": 14,
+   "configsDropped": 0,
+   "ms": 74,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "shardeum/shardeum",
+   "sha": "0c454caf067f7b896569eabdd5f47cb8b61738b3",
+   "files": 337,
+   "packageJsons": 3,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 27,
+   "partialConfigs": [
+    {
+     "path": "tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "302777b884402274dddad28c886bb27e9e642e4c",
+   "files": 58,
+   "packageJsons": 2,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [
+    {
+     "path": "website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "sequelize/sequelize",
+   "sha": "6f4cca6a74639b5d057f3823359489b52902191e",
+   "files": 661,
+   "packageJsons": 14,
+   "configs": 16,
+   "configsDropped": 0,
+   "ms": 65,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "alibaba/page-agent",
+   "sha": "d8dd334487cb2de14206aa8ca939a1613cd612dc",
+   "files": 173,
+   "packageJsons": 9,
+   "configs": 7,
+   "configsDropped": 0,
+   "ms": 36,
+   "partialConfigs": [
+    {
+     "path": "packages/core/tsconfig.json",
+     "reasons": [
+      "diagnostic:TS6046"
+     ]
+    },
+    {
+     "path": "packages/extension/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "diagnostic:TS6046",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "yamadashy/repomix",
+   "sha": "3ab8d1f8e8fe5203a7dcb0c21a9da47a7666ae7a",
+   "files": 481,
+   "packageJsons": 6,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 37,
+   "partialConfigs": [
+    {
+     "path": "browser/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "google-labs-code/design.md",
+   "sha": "db977b3c1d1f309269f43d5d17ae828d54bd6ae3",
+   "files": 100,
+   "packageJsons": 2,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 24,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  }
+ ]
+}
