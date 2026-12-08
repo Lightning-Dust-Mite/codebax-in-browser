@@ -19,7 +19,7 @@ const SHA_A = "a".repeat(40);
 const ID = "ext-id";
 const GENEROUS = { maxCallsPerTab: 100_000, maxCallsPerWindow: 100_000, maxCallsPerHour: 100_000 };
 const sender = (url: string) => ({ id: ID, url, frameId: 0, tab: { id: 1 } });
-const shaUrl = (path: string, sha = SHA_A) => `https://github.com/o/r/blob/${sha}/${path}`;
+const shaUrl = (path: string, sha = SHA_A, repo = "o/r") => `https://github.com/${repo}/blob/${sha}/${path}`;
 const ask = (href: string, observed = SHA_A) => ({ kind: "shard", href, observed });
 
 type World = {
@@ -28,17 +28,22 @@ type World = {
   tags: Head[];
   headsComplete: boolean;
   commit: boolean;
+  /** Per-repository id answers (key `owner/repo`, lowercase); a repository not listed gets `id`. */
+  ids?: Record<string, number>;
+  headsFail?: ApiResult<never>;
 };
 let factory: IDBFactory;
 let world: World;
 
-function fakeApi(): GithubApi & { calls: string[]; pins: number[] } {
+function fakeApi(): GithubApi & { calls: string[]; pins: number[]; pinned: string[] } {
   const self = {
     calls: [] as string[],
     pins: [] as number[],
-    repoId: async () => {
+    pinned: [] as string[],
+    repoId: async (o: string, r: string) => {
       self.calls.push("repoId");
-      return world.id;
+      const own = world.ids?.[`${o}/${r}`.toLowerCase()];
+      return own === undefined ? world.id : { ok: true as const, value: own };
     },
     isCommit: async () => {
       self.calls.push("isCommit");
@@ -46,6 +51,7 @@ function fakeApi(): GithubApi & { calls: string[]; pins: number[] } {
     },
     matchingHeads: async (_o: string, _r: string, prefix: string) => {
       self.calls.push("heads");
+      if (world.headsFail !== undefined) return world.headsFail;
       return {
         ok: true as const,
         value: { heads: world.heads.filter((h) => h.name.startsWith(prefix)), complete: world.headsComplete },
@@ -58,8 +64,9 @@ function fakeApi(): GithubApi & { calls: string[]; pins: number[] } {
         value: { heads: world.tags.filter((h) => h.name.startsWith(prefix)), complete: true },
       };
     },
-    pin: (_o: string, _r: string, id: number) => {
+    pin: (o: string, r: string, id: number) => {
       self.pins.push(id);
+      self.pinned.push(`${o}/${r}`);
     },
   };
   return self;
@@ -159,6 +166,66 @@ describe("SHA-route repository-id memo", () => {
     expect(await handleShardQuery(d, ask(shaUrl("c/x.ts")), sender(shaUrl("c/x.ts")))).toMatchObject({
       status: "indexed",
     });
+  });
+
+  it("keys the memo by owner/repo lowercased: O/R and o/r share one entry", async () => {
+    const t = 1_000_000;
+    const d = mk(() => t);
+    const first = shaUrl("a/x.ts", SHA_A, "O/R");
+    await handleShardQuery(d, ask(first), sender(first));
+    d.api.calls.length = 0;
+    const second = shaUrl("b/x.ts", SHA_A, "o/r");
+    await handleShardQuery(d, ask(second), sender(second));
+    expect(d.api.calls).toEqual(["heads", "tags", "isCommit"]); // 3 calls, not 4
+  });
+
+  it("never lends one repository's id to another repository of the same owner", async () => {
+    await seed(42, ["a/x.ts"]);
+    await seed(77, ["b/x.ts"]);
+    world.ids = { "o/r": 42, "o/r2": 77 };
+    const t = 1_000_000;
+    const d = mk(() => t);
+    const mine = shaUrl("a/x.ts", SHA_A, "o/r");
+    expect(await handleShardQuery(d, ask(mine), sender(mine))).toMatchObject({ status: "indexed" });
+    d.api.calls.length = 0;
+    const other = shaUrl("b/x.ts", SHA_A, "o/r2");
+    const reply = await handleShardQuery(d, ask(other), sender(other));
+    expect(d.api.calls).toEqual(["repoId", "heads", "tags", "isCommit"]); // its own id read, the full uncached path
+    expect(d.api.pinned).not.toContain("o/r2"); // never pinned to a remembered id
+    expect(reply).toMatchObject({ status: "indexed" }); // answered from o/r2's own id 77, not o/r's 42
+    // and the reverse owner: same repo name under another owner
+    world.ids = { "o/r": 42, "p/r": 78 };
+    d.api.calls.length = 0;
+    const third = shaUrl("c/x.ts", SHA_A, "p/r");
+    await handleShardQuery(d, ask(third), sender(third));
+    expect(d.api.calls[0]).toBe("repoId");
+  });
+
+  it("a budget refusal and a rate-limit answer give the same reply with a memo hit as without", async () => {
+    await seed(42, ["a/x.ts", "b/x.ts"]);
+    const t = 1_000_000;
+    const warm = mk(() => t);
+    await handleShardQuery(warm, ask(shaUrl("a/x.ts")), sender(shaUrl("a/x.ts")));
+    // rate-limited heads answer
+    world.headsFail = { ok: false, reason: "rate-limited" };
+    const hit = await handleShardQuery(warm, ask(shaUrl("b/x.ts")), sender(shaUrl("b/x.ts")));
+    const miss = await handleShardQuery(
+      mk(() => t),
+      ask(shaUrl("b/x.ts")),
+      sender(shaUrl("b/x.ts")),
+    );
+    expect(hit).toEqual(miss);
+    expect(hit).toEqual({ ok: false, reason: "rate-limited" });
+    // no budget at all: refused with no call, memo or not
+    world.headsFail = undefined;
+    const zero = { maxCallsPerTab: 0, maxCallsPerWindow: 0, maxCallsPerHour: 0 };
+    const warm2 = { ...mk(() => t), budget: createCallBudget(zero) };
+    warm2.refMemo.beginRepoId({ owner: "o", repo: "r", refAndPath: "", sha: SHA_A }).save(42); // a memo hit is available
+    const refusedHit = await handleShardQuery(warm2, ask(shaUrl("b/x.ts")), sender(shaUrl("b/x.ts")));
+    const cold2 = { ...mk(() => t), budget: createCallBudget(zero) };
+    const refusedMiss = await handleShardQuery(cold2, ask(shaUrl("b/x.ts")), sender(shaUrl("b/x.ts")));
+    expect(refusedHit).toEqual(refusedMiss);
+    expect(refusedHit).toEqual({ ok: false, reason: "too-many-requests" });
   });
 
   it("never remembers a failed id read", async () => {
