@@ -119,7 +119,6 @@ class Admission(unittest.TestCase):
         with mock.patch.object(sr.subprocess, "run", side_effect=hang), contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(sr.admission_admits(retry_seconds=0))
 
-
     def test_run_is_blocked_without_admission_and_creates_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sr, "admission_admits", return_value=False):
             buf = io.StringIO()
