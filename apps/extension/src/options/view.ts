@@ -1,3 +1,4 @@
+import { MAX_BUDGET_BYTES, MIN_BUDGET_BYTES, parseBudgetMiB } from "../store/budgetSetting";
 import type { StoreEntry } from "../store/shardStore";
 
 // Index storage page (ADR-0011, CIB-33): lists the snapshots in the local shard store and lets the user clear one repository or
@@ -14,20 +15,32 @@ export type OptionsStore = {
   close(): void;
 };
 
+/** The user's cache limit (CIB-42). `enforce` evicts least recently used snapshots down to a new, lower limit right away. */
+export type LimitControl = {
+  get(): Promise<number>;
+  set(bytes: number): Promise<boolean>;
+  reset(): Promise<void>;
+  enforce(bytes: number): Promise<void>;
+};
+
 export type OptionsDeps = {
   /** Opens the store; called once per load or action, and the handle is closed right after, so a later schema upgrade is never blocked. */
   openStore: () => Promise<OptionsStore>;
-  /** Aggregate budget shown next to the total (the store's policy default). */
+  /** Aggregate budget shown next to the total (the store's policy default). With `limit`, the saved limit replaces it once loaded. */
   budgetBytes: number;
+  /** When present, the page shows the limit as an editable setting. */
+  limit?: LimitControl;
 };
 
 /** Typed failure shown to the user. The raw error is never rendered: only these fixed messages. */
-export type OptionsFailure = "open-failed" | "read-failed" | "clear-failed";
+export type OptionsFailure = "open-failed" | "read-failed" | "clear-failed" | "limit-invalid" | "limit-failed";
 
 export const FAILURE_MESSAGES: Readonly<Record<OptionsFailure, string>> = {
   "open-failed": "The local index store could not be opened. Nothing was changed.",
   "read-failed": "The stored snapshots could not be read. Nothing was changed.",
   "clear-failed": "Clearing failed. Some snapshots may still be stored; the list below is what is stored now.",
+  "limit-invalid": `Enter a size from ${MIN_BUDGET_BYTES / 1048576} to ${MAX_BUDGET_BYTES / 1048576} MiB. The limit was not changed.`,
+  "limit-failed": "The limit could not be saved or applied. Check the list below for what is stored now.",
 };
 
 export type OptionsController = {
@@ -75,6 +88,7 @@ type State = {
   failure: OptionsFailure | null;
   confirmingAll: boolean;
   busy: boolean;
+  budget: number;
 };
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; failure: OptionsFailure };
@@ -110,7 +124,7 @@ async function withStore<T>(
 /** Renders the page into `root` and keeps it current. Nothing runs except in response to the first load and to the user's clicks. */
 export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsController {
   const doc = root.ownerDocument;
-  const state: State = { entries: [], failure: null, confirmingAll: false, busy: true };
+  const state: State = { entries: [], failure: null, confirmingAll: false, busy: true, budget: deps.budgetBytes };
   let current: Promise<void> = Promise.resolve();
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
@@ -129,15 +143,51 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
 
   const totalBytes = (): number => state.entries.reduce((n, e) => n + e.bytes, 0);
 
+  let limitDraft = "";
+  const limitForm = (): HTMLElement => {
+    const form = el("p");
+    const input = el("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.value = limitDraft || String(state.budget / 1048576);
+    input.disabled = state.busy;
+    input.setAttribute("aria-label", "Cache limit in MiB");
+    input.addEventListener("input", () => {
+      limitDraft = input.value;
+    });
+    form.append(
+      el("span", "Cache limit (MiB): "),
+      input,
+      button("Save limit", () => {
+        const parsed = parseBudgetMiB(input.value);
+        if (!parsed.ok) {
+          state.failure = "limit-invalid";
+          render();
+          return;
+        }
+        act(() => runLimit((l) => l.set(parsed.bytes).then((ok) => (ok ? parsed.bytes : null))));
+      }),
+      button("Reset limit", () => {
+        act(() =>
+          runLimit(async (l) => {
+            await l.reset();
+            return null;
+          }),
+        );
+      }),
+    );
+    return form;
+  };
+
   const render = (): void => {
     const groups = groupByRepository(state.entries);
     const children: HTMLElement[] = [el("h1", "Codebax index storage")];
     const total = totalBytes();
-    const pct = deps.budgetBytes > 0 ? Math.min(100, (total / deps.budgetBytes) * 100) : 0;
+    const pct = state.budget > 0 ? Math.min(100, (total / state.budget) * 100) : 0;
     children.push(
       el(
         "p",
-        `${state.entries.length} ${state.entries.length === 1 ? "snapshot" : "snapshots"} in ${groups.length} ${groups.length === 1 ? "repository" : "repositories"}: ${formatBytes(total)} of ${formatBytes(deps.budgetBytes)} (${pct.toFixed(1)}%)`,
+        `${state.entries.length} ${state.entries.length === 1 ? "snapshot" : "snapshots"} in ${groups.length} ${groups.length === 1 ? "repository" : "repositories"}: ${formatBytes(total)} of ${formatBytes(state.budget)} (${pct.toFixed(1)}%)`,
       ),
     );
     const meter = el("progress");
@@ -150,6 +200,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
         "Indexes are built on this device only and are rebuilt on demand. Clearing them frees disk space and sends nothing anywhere.",
       ),
     );
+    if (deps.limit !== undefined) children.push(limitForm());
     if (state.failure !== null) {
       const alert = el("p", FAILURE_MESSAGES[state.failure]);
       alert.setAttribute("role", "alert");
@@ -230,6 +281,23 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
     if (!r.ok) state.failure = r.failure;
   };
 
+  /** Saves (or resets) the limit, applies a lower limit by evicting now, then re-reads the limit and the list. */
+  const runLimit = async (op: (l: LimitControl) => Promise<number | null>): Promise<void> => {
+    const l = deps.limit;
+    if (l === undefined) return;
+    limitDraft = "";
+    try {
+      const saved = await op(l);
+      const effective = await l.get();
+      if (saved !== null && saved !== effective) throw new Error("limit not saved");
+      state.budget = effective;
+      await l.enforce(effective);
+    } catch {
+      state.failure = "limit-failed";
+    }
+    await load();
+  };
+
   /** One user action at a time: clicks while busy are ignored, and the buttons are disabled meanwhile. */
   const act = (work: () => Promise<void>): void => {
     if (state.busy) return;
@@ -249,6 +317,13 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
 
   render();
   current = (async () => {
+    if (deps.limit !== undefined) {
+      try {
+        state.budget = await deps.limit.get();
+      } catch {
+        state.failure = "limit-failed";
+      }
+    }
     await load();
     state.busy = false;
     render();
