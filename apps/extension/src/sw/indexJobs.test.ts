@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CancelOutcome } from "../analyzer/client";
 import { type AnalysisJob, type AnalysisReply, createAnalysis } from "../analyzer/swAnalysis";
+import { createSwAnalyzer } from "../analyzer/swWiring";
+import { parseStatusReply as parsePageStatusReply } from "../lazy/indexClient";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import type { LoadOptions, LoadOutcome } from "../snapshotLoader";
@@ -500,5 +502,25 @@ describe("index: resources are released on complete, cancel and failure", () => 
     expect(h.d.jobs.busy()).toBe(false);
     expect(await status(h.d, job)).toMatchObject({ phase });
     expect(await start(h.d)).toBe(uuid(2));
+  });
+});
+
+describe("index: no analyzer host", () => {
+  it("a no-host analysis ends the job failed with reason no-host, which both wire parsers accept", async () => {
+    const sw = createSwAnalyzer({
+      runtime: { id: ID } as never,
+      host: { kind: "none" },
+      openStore: async () => {
+        throw new Error("never opened");
+      },
+    });
+    const { d, ld } = setup({ analyze: sw.analyze });
+    const job = await start(d, 1);
+    ld.finish(LOADED);
+    await flush();
+    const raw = await send(d, { kind: "indexStatus", jobId: job }, sender(1));
+    expect(raw).toMatchObject({ ok: true, status: "job", phase: "failed", reason: "no-host" });
+    expect(parseStatusReply(raw)).toMatchObject({ ok: true, phase: "failed", reason: "no-host" });
+    expect(parsePageStatusReply(raw)).toMatchObject({ ok: true, status: "job", phase: "failed" });
   });
 });
