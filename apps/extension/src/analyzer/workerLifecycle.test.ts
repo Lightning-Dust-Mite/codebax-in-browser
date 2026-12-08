@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type FakeWorker, fakeKeepAlive, fakeWorker } from "../../tests/support/fakeWorker";
-import { createWorkerLifecycle, KEEP_ALIVE_INTERVAL_MS } from "./workerLifecycle";
+import {
+  createWorkerLifecycle,
+  KEEP_ALIVE_INTERVAL_MS,
+  type WorkerLifecycle,
+} from "./workerLifecycle";
 
 function setup() {
   const workers: FakeWorker[] = [];
@@ -156,6 +160,46 @@ describe("createWorkerLifecycle: keep-alive only while a lease is held (ADR-0008
     const lease = await lifecycle.acquire();
     expect([...ka.state.timers.values()].map((t) => t.ms)).toEqual([10_000]);
     lease.release();
+  });
+
+  it("regression: a first ping that ends the lifecycle leaves no timer, no negative lease count, and a clean next acquire", async () => {
+    vi.useFakeTimers();
+    const workers: FakeWorker[] = [];
+    let lifecycle: WorkerLifecycle | undefined;
+    let pings = 0;
+    lifecycle = createWorkerLifecycle({
+      spawn: () => {
+        const w = fakeWorker();
+        workers.push(w);
+        return w;
+      },
+      keepAlive: {
+        ping: () => {
+          pings++;
+          if (pings === 1) void lifecycle?.recycle(); // the very first ping recycles (synchronously ends the epoch)
+          return Promise.resolve();
+        },
+      },
+    });
+    const stale = await lifecycle.acquire();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(lifecycle.keepingAlive).toBe(false);
+    expect(lifecycle.active).toBe(0);
+    expect(workers[0]?.terminated).toBe(true);
+    stale.release();
+    expect(lifecycle.active).toBe(0);
+    const fresh = await lifecycle.acquire();
+    expect(workers).toHaveLength(2);
+    expect(lifecycle.active).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    stale.release();
+    expect(lifecycle.active).toBe(1);
+    fresh.release();
+    expect(lifecycle.active).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(workers[1]?.terminated).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pings).toBe(2);
   });
 
   it("stops on recycle and on a Worker crash, and restarts with the next lease", async () => {
