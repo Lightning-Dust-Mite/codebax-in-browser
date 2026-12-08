@@ -16,10 +16,10 @@ The contract is `docs/engineering/GOLDEN-JOURNEYS.md` (ADR-0017). "Python check"
 | GJ-TS-INDEX-001 unindexed offer | none | none | NOT_RUN | ghPhase has no Python flow: no fake `.py` blob page, no Python fixture tarball or API answers for the journey (B1) |
 | GJ-TS-INDEX-002 real index job | none (journey); engine side: GJ-PY-ENGINE-INDEX-001 | this record, section 3 | journey NOT_RUN; engine PASS (fixture) | B1 |
 | GJ-TS-INDEX-003 progress | none | none | NOT_RUN | B1 |
-| GJ-TS-INDEX-004 completion text | none | none | NOT_RUN | B1. A complete Python index would show the complete view, not the Partial sentence; the Python expected text is not defined yet |
+| GJ-TS-INDEX-004 completion text | none | none | NOT_RUN | B1. The completion card text for a Python job was never observed (NOT_VERIFIED); no Python expected text is defined yet |
 | GJ-TS-IDLE-001/002 idle Dismiss/Escape | none | none | NOT_RUN | B1 |
 | GJ-TS-NEXT-001..003 next lookup without reload | none | none | NOT_RUN | B1 |
-| GJ-TS-RESULT-001 definition result | none (journey); engine side: GJ-PY-ENGINE-DEF-001 | section 3 | journey NOT_RUN; engine targets PASS (fixture) | B1. The Tier A partial label is a TypeScript eligibility path; the Python result card text was not observed and is NOT_VERIFIED |
+| GJ-TS-RESULT-001 definition result | none (journey); engine side: GJ-PY-ENGINE-DEF-001 | section 3 | journey NOT_RUN; engine targets PASS (fixture) | B1. Tier A eligibility is decided in the TypeScript indexer (`apps/extension/src/indexer/ts/tierA.ts`; `indexer/ts/analyzerHost.ts:66` says the Tier A flag is "Absent for Python"), so the Partial-label card does not apply as written; the Python result card text was never observed (NOT_VERIFIED) |
 | GJ-TS-OPEN-001 Open same-commit URL | none | none | NOT_RUN | B1 |
 | GJ-TS-USAGES-001 (Alt-click usages) | none (journey); engine side: GJ-PY-ENGINE-REF-001 | section 3 | journey NOT_RUN; reference set PASS (fixture) | B1 |
 | G2 live github.com | none | none | NOT_RUN | B2: no pinned live Python subject and expected literals; live quota (60 unauthenticated core calls/h) to be budgeted; depends on B1 for the flows |
@@ -84,8 +84,9 @@ Run-4 observations (one run, one machine, report only, no threshold):
   real `pyWorker.js` complete three analyses of the 3-file fixture. Every one of the 12 hand-written Go to Definition targets and the
   exact Widget reference set match. `import os` is external. The worker's fetch to a reachable local server is CSP-blocked. A cancel is
   acknowledged within budget and publishes nothing.
-- **Expected vs observed**: identical on runs 2 and 4. The hand-written literals were written before either replay. The hosted
-  harness's own expectation module agreed independently.
+- **Expected vs observed**: identical on runs 2 and 4. The literals were written before either replay. They are the same sites as the
+  harness's own `pyFixture.mjs` (which the author had read): two hand-written copies that agree, so a drift in either is caught. That is
+  not independent evidence of correctness.
 - **Does not prove**:
   - any user-visible Python journey step (section 1);
   - accuracy on real repositories (Gate B for Python is CIB-29, NOT_VERIFIED);

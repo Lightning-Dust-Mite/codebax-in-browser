@@ -18,15 +18,20 @@ run or artifact:
 ## Exact diff
 
 ```diff
-@@ -470,6 +470,9 @@ jobs:
+--- a/.github/workflows/pyright-overlay-build.yml
++++ b/.github/workflows/pyright-overlay-build.yml
+@@ -471,6 +471,9 @@
+
        - name: Harness unit tests (decoder, classifiers, Python expectations)
          run: node --test tools/chrome-e2e/*.test.mjs
-
++
 +      - name: Golden journey unit tests (judges, exit codes, negative controls; includes the Python engine lane)
 +        run: node --test tools/chrome-e2e/golden/*.test.mjs
-+
+
        - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-@@ -640,6 +643,9 @@ jobs:
+         with:
+@@ -639,6 +642,9 @@
+           PROVENANCE_JSON: ${{ runner.temp }}/chrome-e2e-python-out/provenance.json
          run: xvfb-run -a --server-args="-screen 0 1280x1024x24" node tools/chrome-e2e/run.mjs
 
 +      - name: Golden Python engine lane (judges the run above; no second browser run; EXPERIMENTAL Python)
@@ -34,9 +39,10 @@ run or artifact:
 +
        - name: Summary
          if: ${{ !cancelled() }}
+         run: |
 ```
 
-Line numbers are those of `mvp-1.0` at `9934acf1`. The judge step must not use `if: always()`: a crashed harness leaves no report, the
+Generated with `diff -u` against `mvp-1.0` at `9934acf1` (blank context lines are written empty; `git apply --check` accepts it). The judge step must not use `if: always()`: a crashed harness leaves no report, the
 judge says BLOCKED (exit 2) and the job fails honestly.
 
 ## What it would and would not prove
