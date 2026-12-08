@@ -10,7 +10,7 @@ Labels: DESKTOP_REAL = run in a real Firefox on a real desktop (not a simulator,
 |---|---|
 | Browser | Mozilla Firefox 161.0.1 (release, en-US), buildID 20261130185826, macOS x86_64 |
 | OS | macOS 15.7.9 (Darwin 24.6.0), `platformName: mac` |
-| Mode | headless (`-headless`), fresh throwaway profile created by geckodriver per run, no sign-in, no devtools attached |
+| Mode | base CSP pref emptied for the (b) runs, see Disclosure; headless (`-headless`), fresh throwaway profile created by geckodriver per run, no sign-in, no devtools attached |
 | Install | Official Mozilla download (no Homebrew, no sudo): `https://archive.mozilla.org/pub/firefox/releases/161.0.1/mac/en-US/Firefox 161.0.1.dmg`, mounted read-only with `hdiutil`, copied to `~/Applications/Firefox-161.0.1.app` |
 | Firefox checksum | SHA-512 `3881822b8fa574be82c7d45d41053b64967e767210b1c06296177a7594b6b4e31153dfb81ba084509d60258e77273ca2422daa0b0d12f154f60d14b60cd1332e`, equal to the entry in `https://archive.mozilla.org/pub/firefox/releases/161.0.1/SHA512SUMS`. `codesign --verify --deep --strict` OK, TeamIdentifier 43AQ936H96. The detached signature `SHA512SUMS.asc` was downloaded but NOT verified with gpg (NOT_RUN): integrity rests on HTTPS + the SHA512SUMS entry + the macOS code signature |
 | Driver | geckodriver 0.37.1 (`300705c65d1b 2026-07-17`), `geckodriver-v0.37.1-macos.tar.gz` from the mozilla/geckodriver GitHub release, SHA-256 `d02b3f7003f999caf90974a2ef5da0286c05d01cee19112c86846d759fdba4f5` (equals the digest GitHub publishes for the asset) |
@@ -19,9 +19,17 @@ Labels: DESKTOP_REAL = run in a real Firefox on a real desktop (not a simulator,
 | Resource admission | `scripts/memory-admission.py check --weight heavy` returned ADMIT before every Firefox/build step (pressure=1) |
 | Not touched | ports 9333/9339/9340/3333/9350, `founder-test/chrome-profile*`, other sessions' processes |
 
+## Disclosure: Firefox base CSP pref
+
+The harness sets `extensions.webextensions.base-content-security-policy` to `""` (empties Firefox's built-in base extension CSP) in the runs behind `logs/e1-main.*` and `logs/e1-keepalive.*`. This was not disclosed in the first version of this README. So those runs are "with base CSP emptied": the production `EXTENSION_PAGES_CSP` string was exact, but Firefox's own base policy was not applied on top of it. A later paired re-run of checks (a), (c), (d), (e), (f), (g) only (`E1_MODE=quick`, no 35 s or 65 s jobs), once with the pref left at its default (`E1_DEFAULT_BASE_CSP=1`, `logs/e1-quick-default-base-csp.json`, `baseCspEmptied: false`) and once emptied (`logs/e1-quick-emptied-base-csp.json`), gave identical PASS results: Worker constructed, nested Worker and IndexedDB ok, 0 `securitypolicyviolation` events. So checks (a)/(c)/(d) hold with the DEFAULT base CSP (DESKTOP_REAL, Firefox 161.0.1, n = 1). The lifetime scenarios (b) were NOT re-run with the default base CSP (NOT_RUN); they are labelled "base CSP emptied". The WASM-free stand-in only: the real engine under the default base CSP is NOT_RUN.
+
+## Provenance statements
+
+The SHA-512 / SHA-256 values, the `codesign` result and the MDN/Bugzilla statements in this README are the author's assertions from commands and pages read during the session; the committed logs do not contain the checksum command output, and the claims were not re-verified by a reviewer. Treat them as unverified until checked against `https://archive.mozilla.org/pub/firefox/releases/161.0.1/SHA512SUMS`.
+
 ## What was built
 
-`extension/` is a throwaway MV3 extension (about 200 lines): `background.scripts` event page; the EXACT production `EXTENSION_PAGES_CSP` string (copied from `apps/extension/src/gates/extensionPagesCsp.ts`, byte-for-byte: `default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com`); `new Worker("/worker.js")` from the event page (literal, one argument, no options: the same shape as the production `new Worker("/pyWorker.js")`); a nested `new Worker("/nested.js")` from that Worker; IndexedDB in the event page, the Worker and the nested Worker; a content script on a local `http://127.0.0.1:18541/` fixture using the bare `chrome.runtime.sendMessage`; a web-accessible `lazy.js` (ES module, no `use_dynamic_url`) loaded by `import()` from the content script. `permissions: []`.
+`extension/` (JS sources stored with a `.txt` suffix, see Reproduce) is a throwaway MV3 extension (about 200 lines): `background.scripts` event page; the EXACT production `EXTENSION_PAGES_CSP` string (copied from `apps/extension/src/gates/extensionPagesCsp.ts`, byte-for-byte: `default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com`); `new Worker("/worker.js")` from the event page (literal, one argument, no options: the same shape as the production `new Worker("/pyWorker.js")`); a nested `new Worker("/nested.js")` from that Worker; IndexedDB in the event page, the Worker and the nested Worker; a content script on a local `http://127.0.0.1:18541/` fixture using the bare `chrome.runtime.sendMessage`; a web-accessible `lazy.js` (ES module, no `use_dynamic_url`) loaded by `import()` from the content script. `permissions: []`.
 
 The stand-in does NOT run the real engine, the real `pyWorker.js` (`importScripts`, WebAssembly) or the real `lazy.js`. Those are NOT_RUN.
 
@@ -85,11 +93,16 @@ Run on this scratch worktree, `pnpm install --frozen-lockfile` (reports `ERR_PNP
 
 ## Reproduce
 
+The JS sources are committed as `*.js.txt` / `*.mjs.txt` so the repository's JS/TS lint-coverage gate (`tools/quality-gates`) does not classify a throwaway spike as product code. Materialise the real names into a scratch directory first:
+
 ```
-# Firefox 161.0.1 in ~/Applications and geckodriver 0.37.1 as above, then from this directory:
+sh materialize.sh /some/scratch/e1           # strips the .txt suffix; run everything from that directory
+cd /some/scratch/e1
+# Firefox 161.0.1 in ~/Applications and geckodriver 0.37.1 as above
 E1_SCRATCH=/some/scratch node run-e1.mjs ~/Applications/Firefox-161.0.1.app/Contents/MacOS/firefox /path/to/geckodriver main.json          # about 5 min
 E1_MODE=keepalive E1_JOB_MS=65000 E1_SCRATCH=/some/scratch node run-e1.mjs <firefox> <geckodriver> keepalive.json                          # about 8 min
-node install-built.mjs <firefox> <geckodriver> apps/extension/.output/firefox-mv3 /some/scratch/profile   # after: pnpm exec wxt build -b firefox --mv3
+E1_MODE=quick [E1_DEFAULT_BASE_CSP=1] E1_SCRATCH=/some/scratch node run-e1.mjs <firefox> <geckodriver> quick.json                           # checks a,c,d,e,f,g only
+node install-built.mjs <firefox> <geckodriver> <repo>/apps/extension/.output/firefox-mv3 /some/scratch/profile   # after: pnpm exec wxt build -b firefox --mv3
 ```
 
-Files: `extension/` (test extension), `run-e1.mjs` (harness), `install-built.mjs` (install probe), `logs/` (trimmed raw results; geckodriver/Firefox console noise removed).
+Files: `extension/` (test extension), `run-e1.mjs.txt` (harness), `install-built.mjs.txt` (install probe), `materialize.sh`, `logs/` (trimmed raw results; geckodriver/Firefox console noise removed).

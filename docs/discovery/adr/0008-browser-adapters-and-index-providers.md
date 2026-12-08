@@ -510,7 +510,7 @@ PROPOSED (re-based 2026-12-08, section 12.10; follow-up 2026-12-08, section 12.1
 
 ## 13. Spike E1 result: Firefox desktop event-page Worker host (2026-12-08, CIB-152; append-only; evidence, not an acceptance)
 
-Evidence: `docs/engineering/evidence/CIB-152/firefox-e1-2026-12-08/` (README, harness, test extension source, trimmed logs). Labels: DESKTOP_REAL = Firefox 161.0.1 (release, buildID 20261130185826) on macOS 15.7.9 x86_64, headless, throwaway profile, geckodriver 0.37.1, temporary add-on. A stand-in extension was used, not the product build and not the real engine. This section does not change the status of the ADR (PROPOSED) and does not edit sections 1 to 12.
+Evidence: `docs/engineering/evidence/CIB-152/firefox-e1-2026-12-08/` (README, harness, test extension source stored as `.txt`, trimmed logs). Disclosure (added after review): the (b) lifetime runs and the first (a) run used a Firefox pref that empties the base extension CSP; a paired quick re-run of (a), (c) to (g) with the DEFAULT base CSP gave the same PASS results (n = 1), while (b) was NOT re-run with the default base CSP (NOT_RUN). Checksum and MDN statements in the evidence README are author assertions, not re-verified by committed logs. Labels: DESKTOP_REAL = Firefox 161.0.1 (release, buildID 20261130185826) on macOS 15.7.9 x86_64, headless, throwaway profile, geckodriver 0.37.1, temporary add-on. A stand-in extension was used, not the product build and not the real engine. This section does not change the status of the ADR (PROPOSED) and does not edit sections 1 to 12.
 
 **Results against the 12.6 spike E1 items**
 
