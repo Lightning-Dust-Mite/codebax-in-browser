@@ -344,6 +344,20 @@ def partial_served_sizing(
     return rows
 
 
+PARTIAL_BUDGET_LADDER: tuple[int, ...] = (2750, 5500, 11000)
+
+
+def partial_budget_rung(m_star_target: float, n_eff_power: int, rho: float = ICC_STRESS) -> int | None:
+    """Smallest rung of the served-site budget ladder at or above the 80%-power size for the served-target cluster size, else None.
+
+    `m_star_target` is the size-weighted served-target multiplicity sum(t^2) / sum(t) of the SERVED frame (structural data: served flags
+    and served targets, no correctness). None means the power size exceeds the top rung (INFEASIBLE_AT_PREREGISTERED_DRAW for power;
+    the scorer floors are reported separately and are never lowered).
+    """
+    needed = math.ceil(n_eff_power * kish(m_star_target, rho) - 1e-9)
+    return next((rung for rung in PARTIAL_BUDGET_LADDER if rung >= needed), None)
+
+
 def partial_census_or_sample(served_sites: int, budget: int) -> dict[str, Any]:
     """Pre-registered served-site rule: label ALL served sites within the budget, else sample at pi = budget / served."""
     if served_sites < 0 or budget < 1:
@@ -420,6 +434,8 @@ def protocol_numbers() -> dict[str, Any]:
         "n_eff_power_first": p_first,
         "n_eff_power_robust": p_robust,
         "served_sites_by_cluster_size": partial_served_sizing(zero_n, p_robust, (1.0, 2.0, 3.0, 5.0, 10.0)),
+        "budget_ladder": list(PARTIAL_BUDGET_LADDER),
+        "budget_rung_by_cluster_size": {str(m): partial_budget_rung(m, p_robust) for m in (1.0, 2.0, 3.0, 5.0, 5.4, 6.0, 10.0)},
         "scorer_floors": {"served_labelled_sites": 300, "distinct_served_targets": 100, "heldout_repositories_with_served_sites": 8},
     }
     return out

@@ -205,6 +205,14 @@ class Sizing(unittest.TestCase):
         self.assertTrue(pa.v1_prefix_nesting(300, 170_214, pa.sampling_rate(4500, 170_000)))
         self.assertFalse(pa.v1_prefix_nesting(300, 170_214, 0.001))
 
+    def test_partial_budget_rung_is_the_smallest_sufficient_rung(self) -> None:
+        self.assertEqual(pa.PARTIAL_BUDGET_LADDER, (2750, 5500, 11000))
+        self.assertEqual(pa.partial_budget_rung(1.0, 1182), 2750)
+        self.assertEqual(pa.partial_budget_rung(5.4, 1182), 2750)  # 1,182 x 2.32 = 2,742
+        self.assertEqual(pa.partial_budget_rung(6.0, 1182), 5500)
+        self.assertEqual(pa.partial_budget_rung(10.0, 1182), 5500)
+        self.assertIsNone(pa.partial_budget_rung(40.0, 1182))  # beyond the top rung: infeasible for power, floors never lowered
+
     def test_partial_sizing_and_census_rule(self) -> None:
         rows = pa.partial_served_sizing(299, 1182, (1.0, 3.0))
         self.assertEqual([r["sites_zero_error"] for r in rows], [299, 479])
