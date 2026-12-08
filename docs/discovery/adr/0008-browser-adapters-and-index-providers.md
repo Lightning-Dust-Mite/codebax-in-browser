@@ -507,3 +507,29 @@ PROPOSED (re-based 2026-12-08, section 12.10; follow-up 2026-12-08, section 12.1
 
 ## Reference: founder packet B decisions (2026-12-03)
 `../FOUNDER-DECISIONS-2026-12-03b.md` B2 approves true lazy byte delivery with conditions (relevant to adapter content delivery), B4 and B5 set the Firefox, Android, Safari and mobile scope, and B10 delegates adapter and index-provider abstraction choices to engineering with ADR records. This ADR's status is unchanged (PROPOSED); its content changed as recorded in section 12 and 12.11.
+
+## 13. Spike E1 result: Firefox desktop event-page Worker host (2026-12-08, CIB-152; append-only; evidence, not an acceptance)
+
+Evidence: `docs/engineering/evidence/CIB-152/firefox-e1-2026-12-08/` (README, harness, test extension source, trimmed logs). Labels: DESKTOP_REAL = Firefox 161.0.1 (release, buildID 20261130185826) on macOS 15.7.9 x86_64, headless, throwaway profile, geckodriver 0.37.1, temporary add-on. A stand-in extension was used, not the product build and not the real engine. This section does not change the status of the ADR (PROPOSED) and does not edit sections 1 to 12.
+
+**Results against the 12.6 spike E1 items**
+
+| Item | Result |
+|---|---|
+| (1) Event page constructs a Worker under the exact production `EXTENSION_PAGES_CSP` | PASS, DESKTOP_REAL: `new Worker("/worker.js")` constructed and ran; 0 `securitypolicyviolation` events. The CSP3 inference in 12.6 (`script-src 'self'` admits a same-extension Worker) holds on Firefox 161. No `worker-src`, `child-src` or CSP change was needed, so the Worker host does not become a Level 2 decision on the CSP axis |
+| (2) Worker survives a >= 30 s job | FAIL on its own: the event page is unloaded about 30 s after the last extension event or API call even with a running Worker (35 s and 65 s jobs). It survives only with a keep-alive, see below |
+| (3) Nested Worker | PASS |
+| (4) IndexedDB in the event page, Worker and nested Worker | PASS |
+| (5) bare `chrome.runtime.sendMessage` returns a Promise in a content script | PASS (also inside an `import()`-ed module). F9 becomes KNOWN (Firefox 161); no B4 portability fix is indicated by this evidence |
+| (6) Sender fields | PASS: `id`, `frameId` 0, `tab`, `url` (plus `origin`, `documentId`) are present for a content-script message. F10 becomes KNOWN for Firefox 161 |
+| (7) `import()` of a web-accessible script without `use_dynamic_url` | PASS on an `http://127.0.0.1` fixture; NOT_RUN on github.com. F11 becomes KNOWN for the fixture case and stays NOT_VERIFIED for github.com |
+| (8) MDN event-page lifetime contradiction | Measured. A pending `sendMessage` reply, an open `runtime.connect` port, a running Worker and Worker `postMessage` heartbeats each did NOT keep the event page alive (the reply rejected with "Could not establish connection. Receiving end does not exist." at about 30 s). A bounded extension API call from the event page every 10 s (`runtime.getPlatformInfo()`, no permission), a content-script `sendMessage` every 10 s and a content-script port message every 10 s each did (65 s job). This agrees with the MDN "Background scripts" page and contradicts the MDN introduction. F3 becomes KNOWN (single observations, n = 1 per scenario; intervals above 10 s not tried) |
+
+**What this changes**
+
+1. Worker host: viable on the CSP axis (no CSP change), conditionally viable on the lifetime axis. It is viable only if the host keeps the event page alive while a lease or job is active, with an event-page timer that makes an extension API call at an interval of at most 10 s (the only value tested) and stops at zero leases. This changes the 12.6 design ("no timers", `offscreenLifecycle.ts` semantics): the Firefox `workerLifecycle` needs a keep-alive that exists only while leases > 0. It must fail closed: if the event page is unloaded mid-job the Worker is destroyed, the in-flight request must resolve `unavailable`, and the next request re-spawns. The failure was observed for a pending reply (rejection); the product transport was NOT_RUN.
+2. A page-side keep-alive (content-script ping) also works but ties analysis to an open tab; it is not recommended as the primary mechanism.
+3. The iframe option stays rejected (CSP). The keep-alive is a Level 1 design input to B1/B2, not a new Level 2 item, unless it is judged to change a product guarantee.
+4. Real-build gaps for the protected-gate edits (A3/B1) are listed in the evidence README: the documented `pnpm --filter @codebax/extension build -b firefox` builds Chromium and exits 0 (pnpm appends the flag to the last chained command); `chrome-mv3` is hard-coded in `check-built.ts`, `copyPyEngine.ts` and `thirdPartyNotices.ts`; WXT builds `firefox-mv2` unless `--mv3`; the MV3 Firefox manifest fails `uncoveredScriptFiles` for `background.js` (`background.scripts` is not linted); `permissions: ["offscreen"]`, the offscreen document and `use_dynamic_url: true` carry over; `browser_specific_settings` is not in `ALLOWED_TOP_LEVEL_KEYS`.
+
+**Not established (NOT_RUN or NOT_VERIFIED)**: the real `pyWorker.js` and engine (WebAssembly, `importScripts`) in a Firefox Worker under this CSP; github.com page-CSP interaction with the content-script `import()`; ESR 153.8.0 and Firefox 121; a non-headless normal profile; intervals above 10 s and jobs above 65 s; memory and cold-start cost; the real extension's runtime on Firefox; F7 (`use_dynamic_url` security equivalence), F12 and the Safari rows are untouched. No "supported" claim for Firefox follows (tiers doc, section 2 note 2).
