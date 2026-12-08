@@ -89,7 +89,8 @@ describe("a put superseded by another tab reports stored only when the winner sa
       budgetBytes: 10_000,
       now: () => 1_000,
       onPutPhase: async (phase) => {
-        if (phase === "tx1-committed") await during(await openShardStore({ factory, budgetBytes: 10_000, now: () => 5_000 }));
+        if (phase === "tx1-committed")
+          await during(await openShardStore({ factory, budgetBytes: 10_000, now: () => 5_000 }));
       },
     });
     handles.push(a);
