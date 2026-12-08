@@ -23,7 +23,7 @@ schema: 1
 as_of: "2026-12-08"
 ready_for_release: false          # portfolio: never a single state
 policy_file_branches: [mvp-1.0, mvp-1.1, mvp-2.0, mvp-2.1, mvp-3.0]   # installed policy, five branches; untouched here
-remote_branches_present: [main, mvp-1.0]   # git ls-remote 2026-12-08; others not created
+remote_branches_present: [main, mvp-1.0, mvp-1.1]   # git ls-remote 2026-12-08; mvp-1.1 created from the mvp-1.0 checkpoint (PL-0001); others not created
 baseline_main: 5ff3d2b33175e8b7cf47d7da15bca154e7a60b29               # DOC VERSIONING-AND-RELEASE.md; origin/main unchanged 2026-12-08
 mvp-1.0_head_at_authoring: bc853d875b8fd32a4184632ec9f9569519051377    # moves; record the SHA actually used at each sync
 
@@ -44,10 +44,10 @@ nodes:
   mvp-1.1:
     version: "1.1"
     kind: release_version
-    state: NOT_STARTED
-    branch_exists: false
+    state: DEV_ACTIVE               # development entry only; READY_FOR_RELEASE false
+    branch_exists: true
     source_branch: mvp-1.0
-    source_checkpoint: NOT_SET      # recorded when the founder creates the branch
+    source_checkpoint: "mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7"   # PL-0001; reviewed checkpoint, 2026-12-08; PR-head CI only, no push CI on mvp-1.0
     upstream_edges:
       - {from: mvp-1.0, kind: architectural, evidence: "CIB-44 DOM canary and CIB-41/42 harden the MVP1.0 adapter, indexer and store (JIRA summaries)"}
       - {from: mvp-1.0, kind: functional,    evidence: "CIB-125 reuses the Gate B method (CIB-23/58); CIB-126 extends golden journeys CIB-101 (JIRA, CIB-118 text)"}
@@ -197,7 +197,7 @@ Per version, never per portfolio. A version is in exactly one state.
 | `MERGED_BACK` | Version branch merged into `main` after verified release. |
 | `PARKED` | Deliberately deferred (SaaS 4.0). |
 
-Current (2026-12-08, from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1, 2.0, 2.1, 3.0 `NOT_STARTED`; 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
+Current (2026-12-08, from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1 `DEV_ACTIVE` (branch created from the PL-0001 checkpoint `mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7`, development entry only, not released); 2.0, 2.1, 3.0 `NOT_STARTED`; 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
 
 ## 6. Development-entry versus release-entry conditions
 
