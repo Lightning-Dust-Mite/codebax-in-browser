@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "tool": "adapter-canary",
+  "tier": 2,
+  "startedAt": "2026-12-08T06:39:22.390Z",
+  "provenance": {
+    "gitCommit": "08f7bf89d794359cdc7aeca4420cbf6bf539d0ef",
+    "node": "v24.20.0",
+    "platform": "darwin 24.6.0 x64"
+  },
+  "requests": 5,
+  "quota": {
+    "readable": true,
+    "remaining": 20,
+    "limit": 60,
+    "resetMs": 1796712063000
+  },
+  "targets": [
+    {
+      "id": "blob-permalink",
+      "url": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/core/constants.ts",
+      "kind": "blob",
+      "status": "MATCH",
+      "http": 200,
+      "fetchedAtMs": 1796711963616,
+      "ok": true,
+      "checks": [
+        {
+          "id": "embedded-data-single",
+          "ok": true,
+          "detail": "1 react-app.embeddedData script(s)"
+        },
+        {
+          "id": "hint-matches-url",
+          "ok": true,
+          "detail": "sha 3541888878c4d303a8bc2ad61815f4e048f55a5d"
+        },
+        {
+          "id": "code-region-single",
+          "ok": true,
+          "detail": "1 .react-code-lines element(s)"
+        },
+        {
+          "id": "rows-numbered",
+          "ok": true,
+          "detail": "307 .react-file-line row(s), 0 unnumbered"
+        },
+        {
+          "id": "rows-ascending-unique",
+          "ok": true,
+          "detail": "first 1, last 307"
+        }
+      ],
+      "observations": {
+        "cursorAreaInServerHtml": 0,
+        "githubRelease": "e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa"
+      },
+      "hint": {
+        "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/core/constants.ts"
+      }
+    },
+    {
+      "id": "blob-permalink-2",
+      "url": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/index.ts",
+      "kind": "blob",
+      "status": "MATCH",
+      "http": 200,
+      "fetchedAtMs": 1796711967167,
+      "ok": true,
+      "checks": [
+        {
+          "id": "embedded-data-single",
+          "ok": true,
+          "detail": "1 react-app.embeddedData script(s)"
+        },
+        {
+          "id": "hint-matches-url",
+          "ok": true,
+          "detail": "sha 3541888878c4d303a8bc2ad61815f4e048f55a5d"
+        },
+        {
+          "id": "code-region-single",
+          "ok": true,
+          "detail": "1 .react-code-lines element(s)"
+        },
+        {
+          "id": "rows-numbered",
+          "ok": true,
+          "detail": "114 .react-file-line row(s), 0 unnumbered"
+        },
+        {
+          "id": "rows-ascending-unique",
+          "ok": true,
+          "detail": "first 1, last 114"
+        }
+      ],
+      "observations": {
+        "cursorAreaInServerHtml": 0,
+        "githubRelease": "e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa"
+      },
+      "hint": {
+        "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/index.ts"
+      }
+    },
+    {
+      "id": "blob-branch",
+      "url": "https://github.com/sindresorhus/ky/blob/main/source/core/constants.ts",
+      "kind": "blob",
+      "status": "MATCH",
+      "http": 200,
+      "fetchedAtMs": 1796711970836,
+      "ok": true,
+      "checks": [
+        {
+          "id": "embedded-data-single",
+          "ok": true,
+          "detail": "1 react-app.embeddedData script(s)"
+        },
+        {
+          "id": "hint-matches-url",
+          "ok": true,
+          "detail": "sha 3541888878c4d303a8bc2ad61815f4e048f55a5d"
+        },
+        {
+          "id": "code-region-single",
+          "ok": true,
+          "detail": "1 .react-code-lines element(s)"
+        },
+        {
+          "id": "rows-numbered",
+          "ok": true,
+          "detail": "307 .react-file-line row(s), 0 unnumbered"
+        },
+        {
+          "id": "rows-ascending-unique",
+          "ok": true,
+          "detail": "first 1, last 307"
+        }
+      ],
+      "observations": {
+        "cursorAreaInServerHtml": 0,
+        "githubRelease": "e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa"
+      },
+      "hint": {
+        "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/core/constants.ts"
+      }
+    },
+    {
+      "id": "pr-files",
+      "url": "https://github.com/octocat/Hello-World/pull/1/files",
+      "kind": "dormant",
+      "status": "MATCH",
+      "http": 200,
+      "fetchedAtMs": 1796711975913,
+      "ok": true,
+      "checks": [],
+      "observations": {
+        "codeRegions": 0,
+        "rows": 0,
+        "embeddedDataScripts": 0,
+        "githubRelease": "e34fc82a7ce5da1ac27cbdc981f6fcc100eaf0fa"
+      },
+      "note": "route.ts returns null for this URL, so the bootstrap stays dormant whatever the DOM is; observations only"
+    }
+  ],
+  "softNav": {
+    "status": "PARTIAL",
+    "staleRejectedAtoB": true,
+    "staleRejectedBtoA": true,
+    "note": "server-side contract only; a Navigation API transition in a real browser is NOT_RUN"
+  },
+  "notRun": [
+    "hydrated DOM (needs a browser)",
+    "soft navigation in a browser",
+    "textarea overlay"
+  ],
+  "verdict": "OK",
+  "partial": false,
+  "finishedAt": "2026-12-08T06:39:35.927Z"
+}
