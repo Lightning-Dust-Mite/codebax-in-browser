@@ -1,0 +1,23 @@
+{
+ "schema": "gateb-labelling-gate/v2.continuation",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "partial": {
+  "bucket": "partial",
+  "frame_conditions_met": true,
+  "labelling_allowed": false,
+  "counts": {
+   "heldout": 8,
+   "dev": 8
+  },
+  "shortfall": [
+   "independent statistical review NOT_RUN (plan section 6: required before draws, blind labelling and scoring)"
+  ],
+  "not_run": [
+   "new heldout draws",
+   "blind labelling",
+   "scoring",
+   "human spot-check (CIB-33)"
+  ]
+ },
+ "stop_condition": "repositories only: non-exposed frame members versus the floor of the unchanged split rule"
+}

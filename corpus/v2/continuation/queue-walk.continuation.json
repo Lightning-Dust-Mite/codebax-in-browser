@@ -1,0 +1,279 @@
+{
+ "schema": "gateb-queue-walk/v2.continuation",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "amendment": "docs/engineering/GATE-B-CORPUS-V2-PLAN.md (addendum partial-bucket continuation); docs/corpus/PROTOCOL.md A14",
+ "supersedes": "corpus/v2/freeze2/queue-walk.freeze2.json entries coded not-reached-by-stop-rule (that file is kept unchanged)",
+ "batches": [
+  {
+   "batch": 1,
+   "entries": [
+    {
+     "rank": 240,
+     "full_name": "t3-oss/create-t3-app",
+     "pinned_sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d"
+    },
+    {
+     "rank": 243,
+     "full_name": "postcss/postcss",
+     "pinned_sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7"
+    },
+    {
+     "rank": 245,
+     "full_name": "firecrawl/open-lovable",
+     "pinned_sha": "806b8072f28afea11fa2b028cac1449eff74c511"
+    },
+    {
+     "rank": 247,
+     "full_name": "getredash/redash",
+     "pinned_sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc"
+    },
+    {
+     "rank": 248,
+     "full_name": "fingerprintjs/fingerprintjs",
+     "pinned_sha": "7a738d0e9920c7431b34aff24b345a21f9054855"
+    },
+    {
+     "rank": 249,
+     "full_name": "tailwindlabs/headlessui",
+     "pinned_sha": "eea57cf46fd6767ed1059012f7073b88eb159fba"
+    },
+    {
+     "rank": 254,
+     "full_name": "nextauthjs/next-auth",
+     "pinned_sha": "a1a16a5a7780488c7449feece410033f445d0b31"
+    },
+    {
+     "rank": 257,
+     "full_name": "mobxjs/mobx",
+     "pinned_sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72"
+    },
+    {
+     "rank": 259,
+     "full_name": "JimLiu/baoyu-skills",
+     "pinned_sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c"
+    },
+    {
+     "rank": 262,
+     "full_name": "JedWatson/react-select",
+     "pinned_sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad"
+    },
+    {
+     "rank": 267,
+     "full_name": "Molunerfinn/PicGo",
+     "pinned_sha": "5522e03695d1591663228c40b74727c6a3a1bfbd"
+    },
+    {
+     "rank": 269,
+     "full_name": "oldj/SwitchHosts",
+     "pinned_sha": "ea0e23600d081aab824ab27a6faefeb509312b19"
+    },
+    {
+     "rank": 271,
+     "full_name": "nilbuild/driver.js",
+     "pinned_sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45"
+    },
+    {
+     "rank": 273,
+     "full_name": "bvaughn/react-virtualized",
+     "pinned_sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8"
+    },
+    {
+     "rank": 277,
+     "full_name": "discordjs/discord.js",
+     "pinned_sha": "4f18e1534d3f434db4059ac784e059bae5136255"
+    },
+    {
+     "rank": 278,
+     "full_name": "walkinglabs/learn-harness-engineering",
+     "pinned_sha": "fe2c4ebd2010aa877b504e141437729296c934e8"
+    },
+    {
+     "rank": 286,
+     "full_name": "EveryInc/compound-engineering-plugin",
+     "pinned_sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45"
+    },
+    {
+     "rank": 296,
+     "full_name": "toon-format/toon",
+     "pinned_sha": "604e499918f68c60dff0f0b44f31b31db962a0f6"
+    },
+    {
+     "rank": 299,
+     "full_name": "homebridge/homebridge",
+     "pinned_sha": "40cbf08eed3785fa272be7d147704b0368d7c059"
+    }
+   ]
+  }
+ ],
+ "outcome_mapping": {
+  "package-extends-only": "joins the partial frame (non-exposed)",
+  "indexer-complete": "NOT admitted to the complete bucket, logged complete-after-stop-rule",
+  "other": "excluded or held with the stable corpus_v2 code"
+ },
+ "counts": {
+  "classified": 19,
+  "partial_frame_candidate": 3,
+  "already_frame_member": 0,
+  "complete_not_admitted": 14,
+  "excluded": 2,
+  "held": 0,
+  "frame_members": 16,
+  "non_exposed_members": 10,
+  "heldout": 8,
+  "dev": 8
+ },
+ "outcomes": [
+  {
+   "batch": 1,
+   "rank": 240,
+   "full_name": "t3-oss/create-t3-app",
+   "pinned_sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "outcome": "partial_frame_candidate",
+   "code": "package-extends-only"
+  },
+  {
+   "batch": 1,
+   "rank": 243,
+   "full_name": "postcss/postcss",
+   "pinned_sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 245,
+   "full_name": "firecrawl/open-lovable",
+   "pinned_sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 247,
+   "full_name": "getredash/redash",
+   "pinned_sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "outcome": "partial_frame_candidate",
+   "code": "package-extends-only"
+  },
+  {
+   "batch": 1,
+   "rank": 248,
+   "full_name": "fingerprintjs/fingerprintjs",
+   "pinned_sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 249,
+   "full_name": "tailwindlabs/headlessui",
+   "pinned_sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 254,
+   "full_name": "nextauthjs/next-auth",
+   "pinned_sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "outcome": "excluded",
+   "code": "other-partial-reason"
+  },
+  {
+   "batch": 1,
+   "rank": 257,
+   "full_name": "mobxjs/mobx",
+   "pinned_sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 259,
+   "full_name": "JimLiu/baoyu-skills",
+   "pinned_sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 262,
+   "full_name": "JedWatson/react-select",
+   "pinned_sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 267,
+   "full_name": "Molunerfinn/PicGo",
+   "pinned_sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 269,
+   "full_name": "oldj/SwitchHosts",
+   "pinned_sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 271,
+   "full_name": "nilbuild/driver.js",
+   "pinned_sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "outcome": "partial_frame_candidate",
+   "code": "package-extends-only"
+  },
+  {
+   "batch": 1,
+   "rank": 273,
+   "full_name": "bvaughn/react-virtualized",
+   "pinned_sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 277,
+   "full_name": "discordjs/discord.js",
+   "pinned_sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "outcome": "excluded",
+   "code": "other-partial-reason"
+  },
+  {
+   "batch": 1,
+   "rank": 278,
+   "full_name": "walkinglabs/learn-harness-engineering",
+   "pinned_sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 286,
+   "full_name": "EveryInc/compound-engineering-plugin",
+   "pinned_sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 296,
+   "full_name": "toon-format/toon",
+   "pinned_sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  },
+  {
+   "batch": 1,
+   "rank": 299,
+   "full_name": "homebridge/homebridge",
+   "pinned_sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "outcome": "complete_not_admitted",
+   "code": "complete-after-stop-rule"
+  }
+ ]
+}

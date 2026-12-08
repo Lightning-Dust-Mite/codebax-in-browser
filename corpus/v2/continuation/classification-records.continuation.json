@@ -1,0 +1,260 @@
+{
+ "schema": "gateb-corpus-classifications/v2.continuation",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "freeze2_indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "classification_run_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "rule": "corpus_v2.classify(): pure function of (indexer record, frame record); no accuracy data, no label opened",
+ "records": [
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strictest"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "continuation-queue",
+   "queue_rank": 240,
+   "batch": 1
+  },
+  {
+   "repo": "postcss/postcss",
+   "sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 243,
+   "batch": 1
+  },
+  {
+   "repo": "firecrawl/open-lovable",
+   "sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 245,
+   "batch": 1
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/base"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "continuation-queue",
+   "queue_rank": 247,
+   "batch": 1
+  },
+  {
+   "repo": "fingerprintjs/fingerprintjs",
+   "sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 248,
+   "batch": 1
+  },
+  {
+   "repo": "tailwindlabs/headlessui",
+   "sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 249,
+   "batch": 1
+  },
+  {
+   "repo": "nextauthjs/next-auth",
+   "sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "indexer_reasons": [
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 254,
+   "batch": 1
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 257,
+   "batch": 1
+  },
+  {
+   "repo": "JimLiu/baoyu-skills",
+   "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 259,
+   "batch": 1
+  },
+  {
+   "repo": "JedWatson/react-select",
+   "sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 262,
+   "batch": 1
+  },
+  {
+   "repo": "Molunerfinn/PicGo",
+   "sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 267,
+   "batch": 1
+  },
+  {
+   "repo": "oldj/SwitchHosts",
+   "sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 269,
+   "batch": 1
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "exposure": null,
+   "bucket": "partial_frame_member",
+   "code": "package-extends-only",
+   "frame_status": "eligible",
+   "indexer_confirmed": true,
+   "stage": "continuation-queue",
+   "queue_rank": 271,
+   "batch": 1
+  },
+  {
+   "repo": "bvaughn/react-virtualized",
+   "sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 273,
+   "batch": 1
+  },
+  {
+   "repo": "discordjs/discord.js",
+   "sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "indexer_reasons": [
+    "diagnostic:TS6046",
+    "extends-not-relative:@sapphire/ts-config",
+    "extends-not-relative:@sapphire/ts-config/extra-strict",
+    "extends-refused"
+   ],
+   "exposure": null,
+   "bucket": "excluded",
+   "code": "other-partial-reason",
+   "detail": [
+    "diagnostic",
+    "extends-refused"
+   ],
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 277,
+   "batch": 1
+  },
+  {
+   "repo": "walkinglabs/learn-harness-engineering",
+   "sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 278,
+   "batch": 1
+  },
+  {
+   "repo": "EveryInc/compound-engineering-plugin",
+   "sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 286,
+   "batch": 1
+  },
+  {
+   "repo": "toon-format/toon",
+   "sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 296,
+   "batch": 1
+  },
+  {
+   "repo": "homebridge/homebridge",
+   "sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "indexer_reasons": [],
+   "exposure": null,
+   "bucket": "complete",
+   "code": "indexer-complete",
+   "frame_status": null,
+   "stage": "continuation-queue",
+   "queue_rank": 299,
+   "batch": 1
+  }
+ ]
+}
