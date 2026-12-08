@@ -154,7 +154,7 @@ Reading ADR-0018 F4 this way ("ranked GO" means GO after a spike, not before it)
 | State | Meaning | Entry criteria (all required) | User-facing wording |
 |---|---|---|---|
 | UNSUPPORTED | Initial state: no descriptor, not routed | none | "not supported" (`unsupported-language`, honest wording per M3) |
-| SPIKE | Out-of-extension feasibility work; nothing shipped | Section 8.1 step 1: Jira DEFER; highest-ranked DEFER language, or one meeting the same rule; no NO-GO axis on the chosen route | none (not routed) |
+| SPIKE | Out-of-extension feasibility work; nothing shipped | Starts once N7 is decided. Section 8.1 step 1: Jira DEFER; highest-ranked DEFER language, or one meeting the same rule; no NO-GO axis on the chosen route | none (not routed) |
 | CANDIDATE | Spike passed; Jira GO; no product code yet | Section 8.1 steps 2 and 3; the survey row updated with measured values | none (still not routed: "not supported") |
 | EXPERIMENTAL | Engine and descriptor exist; routed **only** in designated development or E2E builds, by a build-derived switch | ADR-0018 descriptor and adapter with contract tests (section 7 there); F4 packet approved for every new runtime surface (dependency, WASM, `new Worker`, CSP, host); N3 approved if WASM; N2 size budget set; licence inventory done; engine hash lock; network-isolation negative tests; fake-engine routing and key-isolation tests | builds labelled "accuracy NOT_VERIFIED"; never in a default build |
 | ROUTED | On in the default build; accuracy not yet established | Real-browser chain verification on the exact head; resource lifecycle measured (CIB-121); security review; honest unsupported and partial UX (M3); founder approval for enabling in the default build | "accuracy NOT_VERIFIED" wherever accuracy is implied |
@@ -175,7 +175,7 @@ The state falls back to the highest state whose criteria still hold. A language 
 | TypeScript (`.ts`, `.tsx`, `.mts`, `.cts`) | `codebax-ts@5.9.3` | ROUTED | Gate B NOT_VERIFIED; v3 draft unfrozen |
 | JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) | `codebax-ts@5.9.3` (`allowJs: true`, `checkJs: false`) | ROUTED | No corpus at all (ADR-0018 G1); F2 |
 | Python (`.py`, `.pyi`) | `pyright-codebax` (Pyright 1.1.415 browser build, hash-pinned) | EXPERIMENTAL | Development and E2E builds only (ADR-0010 amendment); real-browser items 1 to 8 NOT_VERIFIED; Gate B NOT_RUN |
-| Every other language | none | UNSUPPORTED | No new language has a Jira GO yet. Go is eligible for SPIKE now (section 8.1); see the survey ranking |
+| Every other language | none | UNSUPPORTED | No new language has a Jira GO yet. Go is eligible for SPIKE once N7 is decided (section 8.1; recommended (a), Level 1 routine); see the survey ranking |
 
 ## 9. Decisions
 
