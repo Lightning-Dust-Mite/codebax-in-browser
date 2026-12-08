@@ -404,7 +404,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
           }
         }
         return { ok: false, reason: "quota" };
-      } catch {
+      } catch (e) {
+        // Another handle (a second tab) replaced our writing record, and so owns this snapshot. If it has published an entry that satisfies
+        // this put by now, the snapshot IS stored: report that instead of a failure the caller would retry or re-index for.
+        if (e instanceof WriteSupersededError) {
+          const found = (await allManifests().catch(() => [])).find((m) => m.id === id && published(m));
+          if (found !== undefined && rankOf(found) >= rank && (await shardsIntact(found).catch(() => false)))
+            return { ok: true, deduped: true, evicted: 0 };
+        }
         return { ok: false, reason: "error" };
       }
     });
