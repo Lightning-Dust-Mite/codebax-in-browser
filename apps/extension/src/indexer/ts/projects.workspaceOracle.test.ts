@@ -146,6 +146,25 @@ const accepted: Record<string, Fixture> = {
     },
     links: { "app/node_modules/@acme/cfg": "packages/cfg" },
   },
+  "tech-interview-handbook layout: workspace:0.0.0 with pnpm-workspace.yaml and a relative base chain": {
+    config: "apps/portal/tsconfig.json",
+    files: {
+      "package.json": '{"name":"tih","private":true,"workspaces":["packages/*","apps/*"]}',
+      "pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n  - 'packages/*'\n",
+      "apps/portal/package.json":
+        '{"name":"@tih/portal","version":"0.0.0","devDependencies":{"@tih/tsconfig":"workspace:0.0.0"}}',
+      "apps/portal/tsconfig.json":
+        '{"exclude":["node_modules"],"extends":"@tih/tsconfig/nextjs.json","compilerOptions":{"rootDir":"src","outDir":"dist","baseUrl":"./src","paths":{"~/*":["*"]}},"include":["src","next-env.d.ts"]}',
+      "apps/portal/src/a.ts": "",
+      "apps/portal/next-env.d.ts": "",
+      "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.0","private":true}',
+      "packages/tsconfig/base.json":
+        '{"compilerOptions":{"strict":true,"moduleResolution":"node","skipLibCheck":true},"exclude":["node_modules"]}',
+      "packages/tsconfig/nextjs.json":
+        '{"extends":"./base.json","compilerOptions":{"allowJs":true,"jsx":"preserve","module":"esnext","target":"es5","lib":["dom","esnext"]},"include":["next-env.d.ts","**/*.ts","**/*.tsx"]}',
+    },
+    links: { "apps/portal/node_modules/@tih/tsconfig": "packages/tsconfig" },
+  },
 };
 
 describe("workspace extends against TypeScript 5.9.3 getParsedCommandLineOfConfigFile", () => {
@@ -227,4 +246,36 @@ describe("workspace extends against TypeScript 5.9.3 getParsedCommandLineOfConfi
     expect(got.c.partial).toBe(true);
     expect((got.options as Record<string, unknown>).strict).toBeUndefined();
   });
+});
+
+describe("workspace:<exact version> against TypeScript, refusals", () => {
+  const tih = accepted[
+    "tech-interview-handbook layout: workspace:0.0.0 with pnpm-workspace.yaml and a relative base chain"
+  ] as Fixture;
+  const reason = "extends-not-relative:@tih/tsconfig/nextjs.json";
+  const refused: Record<string, Record<string, string>> = {
+    "version mismatch": { "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.1"}' },
+    "version missing": { "packages/tsconfig/package.json": '{"name":"@tih/tsconfig"}' },
+    "caret range": {
+      "apps/portal/package.json": '{"name":"@tih/portal","devDependencies":{"@tih/tsconfig":"workspace:^0.0.0"}}',
+    },
+    "tilde range": {
+      "apps/portal/package.json": '{"name":"@tih/portal","devDependencies":{"@tih/tsconfig":"workspace:~"}}',
+    },
+    "root workspaces not covering the directory": {
+      "package.json": '{"name":"tih","workspaces":["apps/*"]}',
+    },
+    "exports map": {
+      "packages/tsconfig/package.json":
+        '{"name":"@tih/tsconfig","version":"0.0.0","exports":{"./nextjs.json":"./nextjs.json"}}',
+    },
+    "cycle in the base chain": { "packages/tsconfig/base.json": '{"extends":"./nextjs.json"}' },
+  };
+  for (const [name, files] of Object.entries(refused)) {
+    it(`stays partial with today's reason: ${name}`, () => {
+      const got = ours({ ...tih, files: { ...tih.files, ...files } });
+      expect(got.c.partial).toBe(true);
+      expect(got.c.partialReasons).toEqual([reason]);
+    });
+  }
 });

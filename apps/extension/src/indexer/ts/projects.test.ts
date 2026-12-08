@@ -555,6 +555,166 @@ describe("workspace package extends", () => {
   });
 });
 
+describe("workspace exact-version extends (ADR-0016 section 6.5, tech-interview-handbook layout)", () => {
+  const REASON = ["extends-not-relative:@tih/tsconfig/nextjs.json"];
+  const tih = (over: Record<string, string | null> = {}): Record<string, string> => {
+    const files: Record<string, string | null> = {
+      "package.json": '{"name":"tech-interview-handbook","private":true,"workspaces":["packages/*","apps/*"]}',
+      "pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n  - 'packages/*'\n",
+      "apps/portal/package.json": JSON.stringify({
+        name: "@tih/portal",
+        version: "0.0.0",
+        devDependencies: { "@tih/tsconfig": "workspace:0.0.0", "@types/node": "^18.0.0" },
+      }),
+      "apps/portal/tsconfig.json": JSON.stringify({
+        exclude: ["node_modules"],
+        extends: "@tih/tsconfig/nextjs.json",
+        compilerOptions: { rootDir: "src", outDir: "dist", baseUrl: "./src", paths: { "~/*": ["*"] } },
+        include: ["src", "next-env.d.ts"],
+      }),
+      "apps/portal/src/a.ts": "export const a = 1;",
+      "apps/portal/next-env.d.ts": "",
+      "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.0","private":true}',
+      "packages/tsconfig/base.json":
+        '{"compilerOptions":{"strict":true,"moduleResolution":"node"},"exclude":["node_modules"]}',
+      "packages/tsconfig/nextjs.json":
+        '{"extends":"./base.json","compilerOptions":{"target":"es5","jsx":"preserve","module":"esnext"},"include":["next-env.d.ts","**/*.ts"]}',
+      ...over,
+    };
+    return Object.fromEntries(Object.entries(files).filter((e): e is [string, string] => e[1] !== null));
+  };
+  const portal = (files: Record<string, string>) =>
+    plan(files).configs.find((c) => c.path === "apps/portal/tsconfig.json");
+  const withRange = (range: string, extra: Record<string, string | null> = {}) =>
+    tih({
+      "apps/portal/package.json": JSON.stringify({ name: "@tih/portal", devDependencies: { "@tih/tsconfig": range } }),
+      ...extra,
+    });
+
+  it("resolves workspace:<exact version> and becomes complete when nothing else is partial", () => {
+    const c = portal(tih());
+    expect(c?.partialReasons).toEqual([]);
+    expect(c?.partial).toBe(false);
+    expect(c?.options.strict).toBe(true);
+    expect(c?.options.target).toBe(1); // ES5 from nextjs.json
+    expect(c?.rootNames).toEqual(["/apps/portal/next-env.d.ts", "/apps/portal/src/a.ts"]);
+  });
+
+  it("accepts the exact range from dependencies and optionalDependencies, and with a non-zero version", () => {
+    for (const field of ["dependencies", "optionalDependencies"]) {
+      const files = tih({
+        "apps/portal/package.json": JSON.stringify({
+          name: "@tih/portal",
+          [field]: { "@tih/tsconfig": "workspace:0.0.0" },
+        }),
+      });
+      expect(portal(files)?.partial, field).toBe(false);
+    }
+    const v = tih({
+      "apps/portal/package.json": '{"name":"@tih/portal","devDependencies":{"@tih/tsconfig":"workspace:12.3.4"}}',
+      "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"12.3.4"}',
+    });
+    expect(portal(v)?.partial).toBe(false);
+  });
+
+  it("still accepts workspace:* beside the exact range (every declaration must be proven)", () => {
+    const files = tih({
+      "apps/portal/package.json":
+        '{"name":"@tih/portal","dependencies":{"@tih/tsconfig":"workspace:*"},"devDependencies":{"@tih/tsconfig":"workspace:0.0.0"}}',
+    });
+    expect(portal(files)?.partial).toBe(false);
+  });
+
+  it("stays partial with today's reason for every refusal", () => {
+    const refusals: Record<string, Record<string, string>> = {
+      versionMismatch: tih({ "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.1"}' }),
+      versionMissing: tih({ "packages/tsconfig/package.json": '{"name":"@tih/tsconfig"}' }),
+      versionNotPlain: tih({ "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.0-beta.1"}' }),
+      versionNotString: tih({ "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":0}' }),
+      duplicateName: tih({ "tools/dup/package.json": '{"name":"@tih/tsconfig","version":"0.0.0"}' }),
+      caretRange: withRange("workspace:^0.0.0"),
+      tildeRange: withRange("workspace:~0.0.0"),
+      bareCaret: withRange("workspace:^"),
+      bareTilde: withRange("workspace:~"),
+      comparator: withRange("workspace:>=0.0.0"),
+      leadingZero: withRange("workspace:00.0.0"),
+      differentExactRange: withRange("workspace:0.0.1"),
+      plainRangeNotWorkspace: withRange("0.0.0"),
+      mixedWithCaret: tih({
+        "apps/portal/package.json":
+          '{"name":"@tih/portal","dependencies":{"@tih/tsconfig":"workspace:^0.0.0"},"devDependencies":{"@tih/tsconfig":"workspace:0.0.0"}}',
+      }),
+      noDeclaredLink: tih({ "apps/portal/package.json": '{"name":"@tih/portal","version":"0.0.0"}' }),
+      exportsMap: tih({
+        "packages/tsconfig/package.json":
+          '{"name":"@tih/tsconfig","version":"0.0.0","exports":{"./nextjs.json":"./nextjs.json"}}',
+      }),
+      typesVersions: tih({
+        "packages/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.0","typesVersions":{"*":{}}}',
+      }),
+      cycle: tih({ "packages/tsconfig/base.json": '{"extends":"./nextjs.json"}' }),
+      selfCycle: tih({ "packages/tsconfig/nextjs.json": '{"extends":"./nextjs.json"}' }),
+      packageOutsideSnapshot: tih({
+        "packages/tsconfig/package.json": null,
+        "packages/tsconfig/base.json": null,
+        "packages/tsconfig/nextjs.json": null,
+      }),
+      extendsTargetMissing: tih({ "packages/tsconfig/nextjs.json": null }),
+      rootWorkspacesNotCovering: tih({
+        "package.json": '{"name":"tech-interview-handbook","workspaces":["apps/*"]}',
+      }),
+      rootWorkspacesAbsent: tih({ "package.json": '{"name":"tech-interview-handbook","private":true}' }),
+      rootWorkspacesNegation: tih({
+        "package.json": '{"name":"tech-interview-handbook","workspaces":["packages/*","apps/*","!packages/tsconfig"]}',
+      }),
+      packageUnderNodeModules: tih({
+        "package.json": '{"name":"tech-interview-handbook","workspaces":["**"]}',
+        "packages/tsconfig/package.json": null,
+        "packages/tsconfig/base.json": null,
+        "packages/tsconfig/nextjs.json": null,
+        "node_modules/@tih/tsconfig/package.json": '{"name":"@tih/tsconfig","version":"0.0.0"}',
+        "node_modules/@tih/tsconfig/nextjs.json": '{"compilerOptions":{"strict":true}}',
+      }),
+      anotherPackageJsonUnreadable: tih({ "tools/package.json": "{ not json" }),
+    };
+    for (const [name, files] of Object.entries(refusals)) {
+      const c = portal(files);
+      expect(c?.partial, name).toBe(true);
+      expect(c?.partialReasons, name).toEqual(REASON);
+    }
+  });
+
+  it("is complete only if no other partial reason remains", () => {
+    const external = tih({ "packages/tsconfig/base.json": '{"extends":"@tsconfig/node20/tsconfig.json"}' });
+    expect(portal(external)?.partial).toBe(true);
+    expect(portal(external)?.partialReasons).toEqual(REASON);
+    const mixed = tih({
+      "apps/portal/tsconfig.json": '{"extends":["@tih/tsconfig/nextjs.json","@other/x"],"include":["src"]}',
+    });
+    expect(portal(mixed)?.partialReasons).toEqual(["extends-not-relative:@other/x", ...REASON]);
+    const referenceMissing = tih({
+      "apps/portal/tsconfig.json": '{"extends":"@tih/tsconfig/nextjs.json","references":[{"path":"./nope"}]}',
+    });
+    expect(portal(referenceMissing)?.partialReasons).toEqual(["reference-missing:/apps/portal/nope"]);
+  });
+
+  it("refuses a tsconfig field that escapes the package directory", () => {
+    for (const field of ["../../apps/portal/other.json", "../x/../../../other.json", "/apps/portal/other.json"]) {
+      const c = portal(portalWithField(field));
+      expect(c?.partialReasons, field).toEqual(["extends-not-relative:@tih/tsconfig"]);
+    }
+    expect(portal(portalWithField("./base.json"))?.partial).toBe(false);
+  });
+
+  function portalWithField(field: string): Record<string, string> {
+    return tih({
+      "apps/portal/tsconfig.json": '{"extends":"@tih/tsconfig","include":["src"]}',
+      "apps/portal/other.json": '{"compilerOptions":{"strict":true}}',
+      "packages/tsconfig/package.json": JSON.stringify({ name: "@tih/tsconfig", version: "0.0.0", tsconfig: field }),
+    });
+  }
+});
+
 describe("workspace extends hardening", () => {
   const base = (over: Record<string, string> = {}): Record<string, string> => ({
     "package.json": '{"name":"root","private":true}',
