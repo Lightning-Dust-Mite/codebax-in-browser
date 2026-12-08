@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import lane
@@ -19,11 +20,14 @@ ME = 4242
 class FakeClock:
     def __init__(self) -> None:
         self.t = 1_000_000.0
+        self.on_sleep: Callable[[], None] | None = None
 
     def now(self) -> float:
         return self.t
 
     def sleep(self, seconds: float) -> None:
+        if self.on_sleep is not None:
+            self.on_sleep()
         self.t += max(0.0, seconds)
 
 
@@ -99,13 +103,13 @@ class LaneCase(unittest.TestCase):
         self.admissions: list[str] = []
         self.verdicts: list[str] = []
         self.stop = StopFlag()
+        self.admit_fn: Callable[[str], tuple[str, str]] = self.admit
         quiet = contextlib.redirect_stdout(io.StringIO())
         quiet.__enter__()
         self.addCleanup(quiet.__exit__, None, None, None)
 
-    def add(self, name: str, **kw: object) -> None:
-        window = float(kw.pop("window_min", 30.0))  # type: ignore[arg-type]
-        job = Job(name=name, argv=["job", name, "{minutes}"], cwd="/nonexistent", window_min=window, **kw)  # type: ignore[arg-type]
+    def add(self, name: str, window_min: float = 30.0, **kw: Any) -> None:
+        job = Job(name=name, argv=["job", name, "{minutes}"], cwd="/nonexistent", window_min=window_min, **kw)
         with registry(self.home) as reg:
             reg["jobs"][name] = lane.asdict(job)
 
@@ -114,17 +118,23 @@ class LaneCase(unittest.TestCase):
         verdict = self.verdicts.pop(0) if self.verdicts else "ADMIT"
         return verdict, verdict
 
-    def go(self, **kw: object) -> int:
+    def go(
+        self,
+        max_slices: int | None = None,
+        starvation_windows: int = lane.DEFAULT_STARVATION_WINDOWS,
+        probe: Callable[[Sequence[str], str], int] = lambda argv, cwd: 1,
+    ) -> int:
         return run_loop(
             self.home,
             clock=self.clock,
             launcher=self.launcher,
-            admit=self.admit,
+            admit=self.admit_fn,
             identity=self.procs,
-            probe=kw.pop("probe", lambda argv, cwd: 1),  # type: ignore[arg-type]
+            probe=probe,
             stop=self.stop,
             pid=ME,
-            **kw,  # type: ignore[arg-type]
+            starvation_windows=starvation_windows,
+            max_slices=max_slices,
         )
 
     def job(self, name: str) -> dict[str, object]:
@@ -146,6 +156,13 @@ class Fairness(LaneCase):
         # charged by measured minutes: the 15-minute job gets about four windows per sim window, the sim still runs
         self.assertEqual(self.launcher.started.count("sim"), 2)
         self.assertEqual(self.launcher.started.count("cold"), 8)
+
+    def test_default_starvation_bound_caps_the_long_jobs_share_by_windows(self) -> None:
+        # the bound counts windows, not minutes: at 60/15 and K=3 the sim gets 3 of 10 slices (W_sim / (W_sim + K * W_short) of lane time)
+        self.add("sim", window_min=60.0)
+        self.add("cold", window_min=15.0)
+        self.go(max_slices=10)
+        self.assertEqual((self.launcher.started.count("sim"), self.launcher.started.count("cold")), (3, 7))
 
     def test_interactive_runs_first_and_batch_is_never_starved_past_the_bound(self) -> None:
         self.add("golden", priority="interactive", window_min=10.0)
@@ -198,7 +215,7 @@ class Admission(LaneCase):
             stamps.append(self.clock.t)
             return orig(weight)
 
-        self.admit = timed  # type: ignore[method-assign]
+        self.admit_fn = timed
         self.go(max_slices=3)
         self.assertTrue(all(b - a >= lane.ADMISSION_MIN_INTERVAL_S for a, b in zip(stamps, stamps[1:], strict=False)))
 
@@ -300,15 +317,13 @@ class Signals(LaneCase):
         with registry(self.home) as reg:
             reg["running"] = {"job": "sim", "pid": 900, "start": "old", "started_at": self.clock.t}
         sleeps = {"n": 0}
-        real_sleep = self.clock.sleep
 
-        def sleep(seconds: float) -> None:
+        def survivor_exits_on_third_sleep() -> None:
             sleeps["n"] += 1
             if sleeps["n"] == 3:
-                self.procs.table.pop(900)
-            real_sleep(seconds)
+                self.procs.table.pop(900, None)
 
-        self.clock.sleep = sleep  # type: ignore[method-assign]
+        self.clock.on_sleep = survivor_exits_on_third_sleep
         with mock.patch("os.kill") as kill:
             self.go(max_slices=1)
             kill.assert_not_called()
