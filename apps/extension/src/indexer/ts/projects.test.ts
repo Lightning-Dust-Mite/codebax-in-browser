@@ -12,6 +12,43 @@ import {
 
 const plan = (files: Record<string, string>) => planProjects(createSnapshotVfs(snapshotOf(files), loadLibFiles()));
 
+/**
+ * Plan while recording what crosses the planner's two seams, so a bound is asserted as an operation count rather than elapsed time:
+ * `matched` is every spec list handed to the indexer's glob matcher (`matchPrefix` / `readDirectory`), `reads` counts config reads.
+ */
+const planSpied = (files: Record<string, string>) => {
+  const vfs = createSnapshotVfs(snapshotOf(files), loadLibFiles());
+  const matched: string[][] = [];
+  const reads = new Map<string, number>();
+  let hasCalls = 0;
+  let readBytes = 0;
+  const p = planProjects({
+    ...vfs,
+    has: (key) => {
+      hasCalls++;
+      return vfs.has(key);
+    },
+    readText: (key) => {
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+      const text = vfs.readText(key);
+      readBytes += text?.length ?? 0;
+      return text;
+    },
+    matchPrefix: (rootDir, extensions, specs) => {
+      matched.push([...specs]);
+      return vfs.matchPrefix(rootDir, extensions, specs);
+    },
+    parseHost: {
+      ...vfs.parseHost,
+      readDirectory: (rootDir, extensions, excludes, includes, depth) => {
+        if (includes !== undefined && includes.length > 0) matched.push([...includes]);
+        return vfs.parseHost.readDirectory(rootDir, extensions, excludes, includes, depth);
+      },
+    },
+  });
+  return { p, matched, reads, hasCalls: () => hasCalls, readBytes: () => readBytes };
+};
+
 describe("planProjects", () => {
   it("assigns each file to the deepest config that lists it and the rest to the inferred project", () => {
     const p = plan({
@@ -121,38 +158,39 @@ describe("limits", () => {
 describe("spec bounds before TypeScript compiles them", () => {
   const chain = (n: number, tail: string) => `${"**/".repeat(n)}${tail}`;
   const spaced = (n: number, tail: string) => `${Array.from({ length: n }, (_, i) => `d${i}`).join("/**/")}/**/${tail}`;
-  it("collapses adjacent ** without changing meaning: 20 of them parse instantly and the config is not partial", () => {
-    const t = performance.now();
-    const c = plan({
+  it("collapses adjacent ** without changing meaning: 20 of them reach the matcher as one and the config is not partial", () => {
+    // The time bound was a proxy for "the matcher never sees the 20-deep spec"; assert the specs it is actually handed.
+    const { p, matched } = planSpied({
       "tsconfig.json": JSON.stringify({ include: [chain(20, "nomatch.ts"), "**/*.ts"], exclude: [chain(20, "zz")] }),
       "a.ts": "",
-    }).configs[0];
-    expect(performance.now() - t).toBeLessThan(100);
+    });
+    const c = p.configs[0];
+    expect([...new Set(matched.flat())].sort()).toEqual(["**/*.ts", "**/nomatch.ts", "**/zz"]);
     expect(c?.partialReasons).toEqual([]);
     expect(c?.rootNames).toEqual(["/a.ts"]);
   });
-  it("refuses an include or exclude with more than 3 ** (20 separated ones) in under 100 ms, partial and owning nothing", () => {
+  it("refuses an include or exclude with more than 3 ** (20 separated ones) before any matching, partial and owning nothing", () => {
     for (const cfg of [
       { include: [spaced(20, "nomatch.ts")], exclude: [spaced(20, "zz")] },
       { include: ["**/*.ts"], exclude: [spaced(20, "zz")] },
       { include: ["a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b"] },
     ]) {
-      const t = performance.now();
-      const c = plan({ "tsconfig.json": JSON.stringify(cfg), "a.ts": "" }).configs[0];
-      expect(performance.now() - t).toBeLessThan(100);
+      // The time bound was a proxy for "the refused spec never reaches the matcher": nothing may be handed to it.
+      const { p, matched } = planSpied({ "tsconfig.json": JSON.stringify(cfg), "a.ts": "" });
+      const c = p.configs[0];
+      expect(matched).toEqual([]);
       expect(c?.partialReasons).toContain("pattern-limit");
       expect(c?.rootNames).toEqual([]);
     }
   });
   it("refuses the same specs when they sit in a relative base config", () => {
-    const t = performance.now();
-    const p = plan({
+    const { p, matched } = planSpied({
       "base.json": JSON.stringify({ include: [spaced(20, "nomatch.ts")] }),
       "mid.json": '{"extends":"./base.json"}',
       "tsconfig.json": '{"extends":"./mid"}',
       "a.ts": "",
     });
-    expect(performance.now() - t).toBeLessThan(100);
+    expect(matched).toEqual([]);
     expect(p.configs[0]?.partialReasons).toContain("pattern-limit");
     expect(p.inferred).toEqual(["a.ts"]);
   });
@@ -217,9 +255,11 @@ describe("extends graph safety", () => {
     for (let i = 0; i < 7; i++)
       for (const side of sides)
         files[`l${i}${side}.json`] = JSON.stringify(i === 6 ? {} : { extends: sides.map((x) => `./l${i + 1}${x}`) });
-    const t = performance.now();
-    const c = plan(files).configs[0];
-    expect(performance.now() - t).toBeLessThan(500);
+    const { p, hasCalls } = planSpied(files);
+    const c = p.configs[0];
+    // The time bound was a proxy for "the walk does not revisit a shared base": a revisit costs extra snapshot lookups (130 here
+    // without the seen-set, 22 with it), so bound the lookups instead.
+    expect(hasCalls()).toBeLessThan(40);
     expect(c?.partialReasons).toContain("extends-refused");
     expect(c?.rootNames).toEqual([]);
   });
@@ -265,7 +305,7 @@ describe("extends graph safety", () => {
 describe("per-segment wildcards and base extends the walker cannot follow", () => {
   const star = "*a*a*a*a*a*a*a*a*b";
   const long = "a".repeat(1000);
-  it("refuses many wildcards in ONE segment (catastrophic regex) in under 100 ms, in the config and in a base", () => {
+  it("refuses many wildcards in ONE segment (catastrophic regex) before any matching, in the config and in a base", () => {
     for (const files of [
       { "tsconfig.json": JSON.stringify({ include: [long], exclude: [star] }), "a.ts": "" },
       {
@@ -279,9 +319,9 @@ describe("per-segment wildcards and base extends the walker cannot follow", () =
         "a.ts": "",
       },
     ]) {
-      const t = performance.now();
-      const c = plan(files).configs[0];
-      expect(performance.now() - t).toBeLessThan(100);
+      const { p, matched } = planSpied(files);
+      const c = p.configs[0];
+      expect(matched).toEqual([]);
       expect(c?.partialReasons).toContain("pattern-limit");
       expect(c?.rootNames).toEqual([]);
     }
@@ -394,7 +434,7 @@ describe("file selection semantics and config parse budget", () => {
     for (let i = 0; i < bases; i++) expect(reads.get(`l${i}.json`)).toBe(1);
     expect(p.configs.every((c) => !c.partialReasons.includes("config-bytes-limit"))).toBe(true);
   });
-  it("stops parsing past the byte budget: wide distinct bases finish quickly and are refused", () => {
+  it("stops parsing past the byte budget: wide distinct bases are refused once the budget is spent", () => {
     const files: Record<string, string> = { "a.ts": "" };
     for (let c = 0; c < 4; c++) {
       const mids = ["a", "b"].map((m) => `./m${c}${m}.json`);
@@ -405,9 +445,11 @@ describe("file selection semantics and config parse budget", () => {
         for (let i = 0; i < 5; i++) files[`c${c}/leaf${c}${m}${i}.json`] = leaf;
       }
     }
-    const t = performance.now();
-    const p = plan(files);
-    expect(performance.now() - t).toBeLessThan(5000);
+    // The time bound was a proxy for "no config text is read once the budget is spent": bound the bytes actually read.
+    const { p, readBytes } = planSpied(files);
+    const totalBytes = Object.entries(files).reduce((n, [k, v]) => n + (k.endsWith(".json") ? v.length : 0), 0);
+    expect(totalBytes).toBeGreaterThan(MAX_CONFIG_BYTES * 2);
+    expect(readBytes()).toBeLessThanOrEqual(MAX_CONFIG_BYTES + leaf.length);
     expect(p.configs.some((c) => c.partialReasons.includes("config-bytes-limit"))).toBe(true);
     expect(
       p.configs.filter((c) => c.partialReasons.includes("config-bytes-limit")).every((c) => c.rootNames.length === 0),

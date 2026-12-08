@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
@@ -230,10 +230,22 @@ describe("extractTar: caps give a visible partial state", () => {
 describe("extractTar: hardening found in review", () => {
   it("applies the time cap to a STALLED stream with no signal (real timer, not only a check between chunks)", async () => {
     const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => undefined) });
-    const started = performance.now();
-    const r = await extractTar(stalled, { limits: { maxMillis: 60 } });
-    expect(r).toMatchObject({ complete: false, stopReason: "timeout" });
-    expect(performance.now() - started).toBeLessThan(1000);
+    // The elapsed-time bound was a proxy for "a real timer ends a stalled read at the cap": drive that timer on a fake clock.
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const done = extractTar(stalled, { limits: { maxMillis: 60 } }).then((r) => {
+        settled = true;
+        return r;
+      });
+      await vi.advanceTimersByTimeAsync(59);
+      expect(settled).toBe(false); // the cap has not been reached yet
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true); // reached: the timer alone ended the stalled read
+      expect(await done).toMatchObject({ complete: false, stopReason: "timeout" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not arm a timer above the setTimeout limit (it would overflow and fire at once)", async () => {
@@ -332,14 +344,26 @@ describe("extractTar: hardening found in review", () => {
 });
 
 describe("extractTar: cancellation", () => {
-  it("acknowledges an abort on a stalled stream within 250 ms", async () => {
+  it("acknowledges an abort on a stalled stream without waiting for any timer", async () => {
     const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => undefined) });
     const ctl = new AbortController();
-    const started = performance.now();
-    setTimeout(() => ctl.abort(), 20);
-    const r = await extractTar(stalled, { signal: ctl.signal });
-    expect(r).toMatchObject({ complete: false, stopReason: "aborted" });
-    expect(performance.now() - started).toBeLessThan(250);
+    // The 250 ms bound was a proxy for "the abort itself unblocks the read": on a fake clock that never advances, no timer can help.
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const done = extractTar(stalled, { signal: ctl.signal }).then((r) => {
+        settled = true;
+        return r;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false); // genuinely stalled
+      ctl.abort();
+      await vi.advanceTimersByTimeAsync(0); // flush promise jobs only; the clock does not move
+      expect(settled).toBe(true);
+      expect(await done).toMatchObject({ complete: false, stopReason: "aborted" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns at once when already aborted", async () => {
