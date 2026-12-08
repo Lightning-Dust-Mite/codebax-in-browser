@@ -12,7 +12,7 @@ and fills no part of the G3 device layer (`GJ-DEV-JOURNEY-001` stays NOT_RUN). E
 | Browser | Chrome for Testing `Chrome/143.0.7499.4` (`~/.cache/codebax-toolchain/browsers/chromium-1200`), `--headless=new`, macOS 15.7.9 x86_64 |
 | Profile and ports | fresh `mkdtemp` profile, deleted after the run; `--remote-debugging-port=0` (ephemeral). Ports 9333, 9339, 9340, 3333 and 9350, `founder-test/chrome-profile*`, pid 42778 and `cbx-gateb-v3-simrun` were not touched |
 | Network | `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`; the github.com page and `api.github.com` were answered through CDP `Fetch` interception (the same fixture and fake API as G1: `ghLib.buildBlobPage`, `fixtureApiAnswer`) |
-| Extension | the built `chrome-mv3` output of the #338 review worktree (copied, not rebuilt). That worktree was checked out at `a9b5134b` at 17:07:48 +0800 (reflog) with a clean tree, and both `chrome-mv3` and `firefox-mv3` were written at 17:08:05 to 17:08:13; the build command itself was not recorded, so "built from `a9b5134b`" is an inference from these timestamps. `git diff a9b5134b 2bbbf91b -- apps/extension` is empty, so the extension sources equal `mvp-1.1@2bbbf91b`; the only root difference is one added `package.json` script line (`test:e2e:golden:python-engine`), not part of the build. Tree hash of the copied files: `079b6fa91ccf751440e4522d9b37c283b2b0951c403feb1e1162cc6c5768984e` (sha256 of sorted per-file sha256 lines) |
+| Extension | the built `chrome-mv3` output of the #338 review worktree (copied, not rebuilt). That worktree was checked out at `a9b5134b` at 17:07:48 +0800 (reflog) with a clean tree, and both `chrome-mv3` and `firefox-mv3` were written at 17:08:05 to 17:08:13; the build command itself was not recorded, so "built from `a9b5134b`" is an inference from these timestamps. `git diff a9b5134b 2bbbf91b -- apps/extension` is empty, so the extension sources equal `mvp-1.1@2bbbf91b`; the only root differences are one added `package.json` script line (`test:e2e:golden:python-engine`) and 3 added `.gitignore` lines, neither part of the build. Tree hash of the copied files: `079b6fa91ccf751440e4522d9b37c283b2b0951c403feb1e1162cc6c5768984e` (sha256 of sorted per-file sha256 lines) |
 | Emulation | `Emulation.setDeviceMetricsOverride {width 390, height 844, deviceScaleFactor 3, mobile true}` and `Emulation.setTouchEmulationEnabled {maxTouchPoints 5}` on the page, before navigation. User agent NOT changed (desktop UA). Observed in the page: `(pointer: coarse)` true, `(hover: none)` true, `maxTouchPoints` 5 |
 | Input | `Input.dispatchTouchEvent` (trusted touch input). A main-world bubble-phase listener logged every pointer, touch and click event (`pointerType`, `isTrusted`, `defaultPrevented`) as a positive control |
 | Admission | `memory-admission.py check --weight heavy` ADMIT (`pressure=1`, swap I/O 0.0 to 0.3 MiB/s); see the disclosure below |
@@ -39,6 +39,7 @@ from the check-before-every-heavy-run rule, recorded here.
 | Check | Result | Observation |
 |---|---|---|
 | content script runs under mobile emulation | PASS | `content-scripts/content.js` parsed in the page |
+| emulated coarse pointer (control) | PASS | `(pointer: coarse)` true, `(hover: none)` true, `maxTouchPoints` 5 in the page |
 | H1 dormancy before any touch | PASS | no `lazy.js` before the first tap |
 | fixture positive control | PASS | the transparent `#read-only-cursor-text-area` overlay (CIB-85) is the element at the token point, as on live github.com desktop |
 | touch produces a trusted `pointerover` | PASS | `pointerType: "touch"`, `isTrusted: true`, target the textarea |
@@ -46,9 +47,10 @@ from the check-before-every-heavy-run rule, recorded here.
 | H3 Navigate toggle on a coarse pointer | PASS | mounted, `aria-pressed="false"` (`usagesWiring.ts`, `boot.ts` `coarse()`) |
 | H4 toggle OFF: a tap opens nothing | PASS | no usages or indexing surface; the 4 `api.github.com` calls seen are the chunk's route resolution at load, not the tap |
 | no `preventDefault` on any tap | PASS | `pointerdown`, `pointerup`, `touchstart`, `touchend`, `click` all `defaultPrevented: false`, toggle off and on |
-| toggle size | PASS | 79 x 48 CSS px (>= 48 x 48) |
+| toggle size | PASS | 79 x 48 CSS px (>= 48 x 48); the recorded x, y (442, 958) are the button's centre |
 | toggle ON by a trusted tap | PASS | `aria-pressed="true"` |
 | H6 a drag (60 px) is not a tap | PASS | no surface; the browser sent `pointercancel` (it took the gesture for scrolling) |
+| token point still on the code after the drag (control) | PASS | the element under the recomputed point is the code overlay; the tap was sent in visual-viewport coordinates (offset y 84 after the drag) |
 | H5 Navigate ON + tap on a token reaches Find Usages | PASS | the snapshot is not indexed, so the answer is the "Code indexing" view: "This version is not indexed yet." with "Start indexing". No indexing was started |
 | H7 selection guard | informational | a selection set by script was collapsed by the tap's own `pointerdown` on the textarea before `pointerup`, so the guard's input was already collapsed. Long-press (how a device creates a selection) cannot be produced faithfully with CDP touch events: NOT_RUN |
 
@@ -56,7 +58,7 @@ from the check-before-every-heavy-run rule, recorded here.
 
 `innerWidth` 498 and `innerHeight` 1078 (the layout viewport) against a visual viewport of 390 x 844 at scale 1: the fixture's
 `white-space: pre` code lines make the page wider than the device, so the layout viewport grows. The toggle is `position: fixed` against
-the layout viewport (`right: 16px; bottom: 96px`) and was measured at x 442, y 958, outside the visual viewport
+the layout viewport (`right: 16px; bottom: 96px`) and was measured with its centre at x 442, y 958 (layout coordinates), outside the visual viewport
 (`insideVisualViewport: false`). A user would have to pan to see it. The probe could still tap it because CDP input is not limited to
 the visible area. Whether real github.com mobile web pages overflow the same way is NOT_VERIFIED (the fixture copies the desktop DOM
 shape; the mobile github.com markup was not read). This is a candidate defect for CIB-69 (anchor to `visualViewport`), not a device fact.
