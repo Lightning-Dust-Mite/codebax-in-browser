@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SnapshotKey } from "../snapshot";
-import { openShardStore, type ShardStore } from "./shardStore";
+import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "./shardStore";
 
 function keyOf(over: Partial<SnapshotKey> = {}): SnapshotKey {
   return {
@@ -78,5 +78,57 @@ describe("host isolation of the key", () => {
     expect((await t.putSnapshot(foreign, shards(2))).ok).toBe(false);
     expect(await t.list({ includePartial: true })).toEqual([]);
     expect(await t.totalBytes()).toBe(0);
+  });
+});
+
+describe("a put superseded by another tab reports stored only when the winner satisfies it", () => {
+  /** Tab A puts `key` as complete; at the gap between its two transactions, `during` runs on a second handle with a later clock. */
+  async function supersededPut(during: (other: ShardStore) => Promise<void>) {
+    const a = await openShardStore({
+      factory,
+      budgetBytes: 10_000,
+      now: () => 1_000,
+      onPutPhase: async (phase) => {
+        if (phase === "tx1-committed") await during(await openShardStore({ factory, budgetBytes: 10_000, now: () => 5_000 }));
+      },
+    });
+    handles.push(a);
+    return a.putSnapshot(keyOf(), shards(7));
+  }
+
+  it("a winner of lower rank (partial) does not satisfy a complete put: error", async () => {
+    const r = await supersededPut(async (other) => {
+      expect((await other.putSnapshot(keyOf(), shards(7), { completeness: "partial" })).ok).toBe(true);
+      other.close();
+    });
+    expect(r).toEqual({ ok: false, reason: "error" });
+  });
+
+  it("a winner whose shards are missing does not satisfy the put: error", async () => {
+    const r = await supersededPut(async (other) => {
+      expect((await other.putSnapshot(keyOf(), shards(7))).ok).toBe(true);
+      other.close();
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        const q = factory.open(DEFAULT_DB_NAME);
+        q.onsuccess = () => res(q.result);
+        q.onerror = () => rej(q.error);
+      });
+      await new Promise<void>((res, rej) => {
+        const tx = db.transaction("shards", "readwrite");
+        tx.objectStore("shards").clear();
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+      db.close();
+    });
+    expect(r).toEqual({ ok: false, reason: "error" });
+  });
+
+  it("a complete winner with every shard satisfies the put: ok, deduped", async () => {
+    const r = await supersededPut(async (other) => {
+      expect((await other.putSnapshot(keyOf(), shards(7))).ok).toBe(true);
+      other.close();
+    });
+    expect(r).toEqual({ ok: true, deduped: true, evicted: 0 });
   });
 });
