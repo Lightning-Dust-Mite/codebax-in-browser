@@ -30,6 +30,15 @@ The audit (Appendix A) finds that the persistent formats are already language-ne
 
 Language enters the Gate B scorer twice. The scorer's language names differ from the extension's ids. The Holm family is built from whatever languages the caller passes in.
 
+### 1.1 Reused records (CIB-120 says to reuse CIB-4, CIB-66, CIB-48 and CIB-104; read from Jira 2026-12-08)
+
+| Ticket | What it establishes | How this ADR relies on it |
+|---|---|---|
+| CIB-4 (MVP 1.0 semantic engine, In Progress) | A versioned provider and query protocol; snapshot identity of repo, commit, config, dependency fingerprint and analyzer or schema; UTF-8 and UTF-16 mapping; explicit unresolved results; the 99/99/95 targets | Sections 3.3 and 3.4 reuse its protocol, identity and position rules unchanged. Its "dependency fingerprint" is only partly realised today (Python: the engine hash; TypeScript: the pinned version plus a hand-bumped options tag; no repository dependency inputs). Section 3.4 records this as an existing limitation (G7) |
+| CIB-66 (ADR-0008) | Browser adapters, host selection and the deferred `IndexProvider` seam | Section 5: host selection is per browser; `IndexProvider` is orthogonal and deferred to CIB-73 |
+| CIB-48 (MVP 2.0 SCIP import and export, WASM-versus-native benchmark) | A SCIP index is accepted only with an exact repository, commit and analyzer or schema match; Rust or WASM only where measured | A SCIP-imported or exported index is a producer identity (`AnalyzerIdentity`) and goes through the same key check. No SCIP or WASM work is designed here; WASM for any new engine is decision F4 |
+| CIB-104 (cross-browser epic) | One codebase, shared analyzers and protocol, adapters only for demonstrated differences, no permanent keep-alive, no per-browser forks | The registry is browser-independent. Firefox reaches every language through the same ADR-0008 section 13 host |
+
 ## 2. Decision drivers
 
 1. **Preserve MVP 1.0 behaviour exactly.** Keep the same `SnapshotKey` values, shard bytes, wire strings (`"typescript"`, `"javascript"`, `"python"`) and refusal order: route before download, identity before store. Leave the frozen scorer and gates unchanged.
@@ -85,8 +94,8 @@ The registry provides three pure functions. Each one replaces existing duplicate
 | Function | Replaces |
 |---|---|
 | `routeLanguage(path, flags) -> { ok: true; descriptor } \| { ok: false; reason: "unsupported-language" }` | `languageOfPath` (`analysisKey.ts:39-44`) together with the four copies of the routing guard (`swHandler.ts:102-103`, `sw/shardQuery.ts:185-186`, `sw/indexJobs.ts:128-129`, `sw/usagesQuery.ts:46-47`) |
-| `analyzerOf(id)` | the four Python-or-TypeScript ternaries (`analysisKey.ts:76`, `analysisKey.ts:92`, `sw/shardQuery.ts:81-83`, `sw/indexJobs.ts:76`) and the TypeScript-only config branch (`analysisKey.ts:77`) |
-| `sourceFilter(id)` | the duplicated `PY_SOURCE` regexes (`sw/indexJobs.ts:46`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48`) and the snapshot allowlist source regex (`snapshot/allowlist.ts:6`), which becomes the union of all descriptors' suffixes |
+| `analyzerOf(id)` | the two Python-or-TypeScript analyzer ternaries (`analysisKey.ts:92`, `sw/shardQuery.ts:81-83`), the options-tag ternary (`analysisKey.ts:76`) and the TypeScript-only config branch (`analysisKey.ts:77`) |
+| `sourceFilter(id)` | the progress file-count ternary (`sw/indexJobs.ts:76`), the duplicated `PY_SOURCE` regexes (`sw/indexJobs.ts:46`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48`) and the snapshot allowlist source regex (`snapshot/allowlist.ts:6`), which becomes the union of all descriptors' suffixes |
 
 **Equivalence requirement.** On every input, the registry reproduces today's constants and outputs byte for byte. This covers `TS_ANALYZER`, `PY_ANALYZER`, `TS_OPTIONS_TAG`, `PY_OPTIONS_TAG`, the `CONFIG` regex, `configFingerprint`, `snapshotKeyFor` and `languageOfPath`. Section 7 states this as executable tests. The registry changes where these decisions live. It changes no value.
 
@@ -158,6 +167,7 @@ A claim is a tuple: (extension `LanguageId`, feature, `analyzer.id@version`, cor
 
 - **Name mapping.** The scorer names languages `"TypeScript"` and `"Python"` (`tools/scorer/corpus_fetch.py:33-36`, `tools/scorer/corpus_labels_artifact.py:21`). The extension uses lower-case ids. The descriptor's `gateBLanguage` is the only mapping. `javascript` maps to `null`, because the TypeScript corpus keeps only `.ts`, `.tsx`, `.mts` and `.cts` source files (`corpus_fetch.py:35`). JavaScript therefore has no accuracy evidence of its own and may not borrow TypeScript's (gap G1, decision F2).
 - **No cross-language pooling.** `corpus_stats.evaluate` already prepares each language separately (`tools/scorer/corpus_stats.py:463-475`). However, its Holm family is 3 metrics times however many languages the caller passes (`corpus_stats.py:476-477`). The frozen v3 protocol pre-registers exactly 6 tests, TypeScript and Python (`GATE-B-SAMPLING-PROTOCOL-V3.md` section 3). Passing a third language into that call would silently change the TypeScript and Python verdicts. **Contract rule: a new language never enters the frozen TypeScript and Python evaluation.** It gets its own pre-registered protocol and its own corpus version, frozen before any label or score is read, and its own call. The per-test stringency of that call is decision F1.
+- **Precision tier.** The per-language, per-feature precision tier is the claim verdict (PASS, NOT_VERIFIED or NOT_RUN) read from this claim record. It is never declared in the descriptor. The descriptor's `Tier` only says whether a semantic engine produces the feature at all.
 - **Two claims stay distinct.** Engine routing evidence (fake-engine tests, ADR-0010 amendment) and accuracy evidence (Gate B) are different claims. A descriptor's `capabilities` say what the engine produces, never how accurate it is.
 
 ## 4. What changes and what does not (for the implementing tickets)
@@ -174,7 +184,7 @@ A claim is a tuple: (extension `LanguageId`, feature, `analyzer.id@version`, cor
 
 - **ADR-0008 section 6 `IndexProvider`.** That interface answers where a shard comes from: local on-demand, prebuilt import or personal remote (deferred to CIB-73). This ADR answers which engine produces shards for a language. The two are orthogonal. An `IndexProvider` would carry `Provenance.producer`, which equals this ADR's `AnalyzerIdentity` `{id, version}`, and must refuse `analyzer-incompatible` when the producer is not a registered descriptor's analyzer. This ADR therefore does not use the word "IndexProvider" and adds no provider id. The name `sw/indexRegistry.ts` (the one-job registry) is unrelated, and the new module is deliberately not called a registry of jobs.
 - **ADR-0008 section 12.4 host selection** is per browser, not per language. A descriptor's `host` field names which analyzer-zone context it needs. On a browser where `selectAnalyzerHost` returns `none`, every language is `unavailable: no-host`. On Firefox, the section 13 Worker host and keep-alive is the only path for any language, Python and TypeScript alike.
-- **ADR-0010** (Python worker), **ADR-0012** (CBXR, coverage), **ADR-0016** (Tier A partial serving, TypeScript only today: the serving tag is set only by the TypeScript producer).
+- **ADR-0010** (Python worker), **ADR-0012** (CBXR, coverage), **ADR-0016** (Tier A partial serving, TypeScript only today: by grep, no file under `indexer/py/` sets the serving tag; the wire parser accepts it generically, `analyzer/protocol.ts:327-330`).
 - **CIB-119** chooses which languages to add, using this contract as the acceptance checklist. **CIB-121** owns lazy loading and lifecycle. **CIB-124** owns polyglot routing and collision regression.
 
 ## 6. Minimal migration plan (one ticket per PR; each keeps MVP 1.0 behaviour; base `mvp-1.1`)
@@ -277,7 +287,7 @@ Public compatibility: the extension is unreleased (`READY_FOR_RELEASE` false). T
 |---|---|---|---|
 | S1 | Path to language | `analyzer/analysisKey.ts:10`, `:30-44` | A closed union of three ids. Three regexes. TypeScript beats JavaScript beats Python in that order |
 | S2 | Routing guard, four copies | `swHandler.ts:102-103`, `sw/shardQuery.ts:185-186`, `sw/indexJobs.ts:128-129`, `sw/usagesQuery.ts:46-47` | `language === "python" && pythonEnabled !== true` |
-| S3 | Analyzer choice, four ternaries | `analysisKey.ts:76`, `:92`, `sw/shardQuery.ts:81-83`, `sw/indexJobs.ts:76` | Python or else TypeScript. Any third id would silently become TypeScript |
+| S3 | Python-or-TypeScript ternaries | Analyzer choice: `analysisKey.ts:92`, `sw/shardQuery.ts:81-83`. Options tag: `analysisKey.ts:76`. Progress file count: `sw/indexJobs.ts:76` | Python or else TypeScript. Any third id would silently become TypeScript |
 | S4 | Config fingerprint inputs | `analysisKey.ts:47`, `:71-84`; duplicate regex at `snapshot/allowlist.ts:8` | TypeScript configs hashed, Python hashes the tag only. Two copies of the same regex |
 | S5 | Snapshot allowlist | `snapshot/allowlist.ts:6` | The union of source suffixes, kept in step with S1 by hand |
 | S6 | Python source filter, three copies | `sw/indexJobs.ts:46-51`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48` | `/\.pyi?$/` |
@@ -289,7 +299,7 @@ Public compatibility: the extension is unreleased (`READY_FOR_RELEASE` false). T
 | S12 | Progress UI | `lazy/indexProgressView.ts:101` | `"Indexing Python files"` string |
 | S13 | Gates (protected) | `gates/boundaries.ts:169-173` (`typescriptResidue`), `gates/manifest-lint.ts:1`, `:220`, `:233`, `gates/py-engine-state.ts:1` | TypeScript compiler residue rules and the Python engine file list |
 | S14 | Gate B corpus and scorer | `tools/scorer/corpus_fetch.py:33-36`, `corpus_eligibility.py:20`, `corpus_labels_artifact.py:21`, `power_analysis.py:406`, `corpus_stats.py:440-477`; seeds per language in `GATE-B-SAMPLING-PROTOCOL-V3.md` section 5.1 | Names are `"TypeScript"` and `"Python"`. The Holm family size depends on the number of languages passed |
-| S15 | Tier A partial serving | `store/shardStore.ts:50`, `sw/shardQuery.ts:196-199`, ADR-0016 | The mechanism is generic. Only the TypeScript producer sets the tag |
+| S15 | Tier A partial serving | `store/shardStore.ts:50`, `sw/shardQuery.ts:196-199`, ADR-0016 | The mechanism is generic (`analyzer/protocol.ts:327-330`). No file under `indexer/py/` sets the tag (grep) |
 
 ### A.3 Gaps (ranked by consequence)
 
