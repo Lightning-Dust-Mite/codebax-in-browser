@@ -1,0 +1,215 @@
+{
+ "host": "codeload.github.com",
+ "auth": "none (token-less)",
+ "entries": [
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/t3-oss/create-t3-app/tar.gz/4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "http_code": 200,
+   "bytes": 1484796,
+   "seconds": 1.41,
+   "at": "2026-12-08T03:45:25+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "postcss/postcss",
+   "sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/postcss/postcss/tar.gz/4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "http_code": 200,
+   "bytes": 193545,
+   "seconds": 0.56,
+   "at": "2026-12-08T03:45:30+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "firecrawl/open-lovable",
+   "sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/firecrawl/open-lovable/tar.gz/806b8072f28afea11fa2b028cac1449eff74c511",
+   "http_code": 200,
+   "bytes": 685313,
+   "seconds": 0.87,
+   "at": "2026-12-08T03:45:36+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/getredash/redash/tar.gz/4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "http_code": 200,
+   "bytes": 38315995,
+   "seconds": 15.24,
+   "at": "2026-12-08T03:45:56+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "fingerprintjs/fingerprintjs",
+   "sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/fingerprintjs/fingerprintjs/tar.gz/7a738d0e9920c7431b34aff24b345a21f9054855",
+   "http_code": 200,
+   "bytes": 249676,
+   "seconds": 0.92,
+   "at": "2026-12-08T03:46:02+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "tailwindlabs/headlessui",
+   "sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/tailwindlabs/headlessui/tar.gz/eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "http_code": 200,
+   "bytes": 581849,
+   "seconds": 0.81,
+   "at": "2026-12-08T03:46:07+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "nextauthjs/next-auth",
+   "sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/nextauthjs/next-auth/tar.gz/a1a16a5a7780488c7449feece410033f445d0b31",
+   "http_code": 200,
+   "bytes": 14251793,
+   "seconds": 4.98,
+   "at": "2026-12-08T03:46:17+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/mobxjs/mobx/tar.gz/8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "http_code": 200,
+   "bytes": 5883363,
+   "seconds": 3.38,
+   "at": "2026-12-08T03:46:27+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "JimLiu/baoyu-skills",
+   "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/JimLiu/baoyu-skills/tar.gz/bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "http_code": 200,
+   "bytes": 20823689,
+   "seconds": 6.15,
+   "at": "2026-12-08T03:46:37+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "JedWatson/react-select",
+   "sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/JedWatson/react-select/tar.gz/4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "http_code": 200,
+   "bytes": 470169,
+   "seconds": 0.73,
+   "at": "2026-12-08T03:46:43+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "Molunerfinn/PicGo",
+   "sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/Molunerfinn/PicGo/tar.gz/5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "http_code": 200,
+   "bytes": 3069360,
+   "seconds": 2.02,
+   "at": "2026-12-08T03:46:50+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "oldj/SwitchHosts",
+   "sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/oldj/SwitchHosts/tar.gz/ea0e23600d081aab824ab27a6faefeb509312b19",
+   "http_code": 200,
+   "bytes": 1966604,
+   "seconds": 1.81,
+   "at": "2026-12-08T03:46:56+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/nilbuild/driver.js/tar.gz/7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "http_code": 200,
+   "bytes": 4695249,
+   "seconds": 3.13,
+   "at": "2026-12-08T03:47:04+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "bvaughn/react-virtualized",
+   "sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/bvaughn/react-virtualized/tar.gz/5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "http_code": 200,
+   "bytes": 542937,
+   "seconds": 0.91,
+   "at": "2026-12-08T03:47:09+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "discordjs/discord.js",
+   "sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/discordjs/discord.js/tar.gz/4f18e1534d3f434db4059ac784e059bae5136255",
+   "http_code": 200,
+   "bytes": 8871806,
+   "seconds": 3.71,
+   "at": "2026-12-08T03:47:17+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "walkinglabs/learn-harness-engineering",
+   "sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/walkinglabs/learn-harness-engineering/tar.gz/fe2c4ebd2010aa877b504e141437729296c934e8",
+   "http_code": 200,
+   "bytes": 25401089,
+   "seconds": 25.4,
+   "at": "2026-12-08T03:47:48+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "EveryInc/compound-engineering-plugin",
+   "sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/EveryInc/compound-engineering-plugin/tar.gz/2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "http_code": 200,
+   "bytes": 6749781,
+   "seconds": 3.52,
+   "at": "2026-12-08T03:47:57+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "toon-format/toon",
+   "sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/toon-format/toon/tar.gz/604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "http_code": 200,
+   "bytes": 446029,
+   "seconds": 1.65,
+   "at": "2026-12-08T03:48:04+00:00",
+   "curl_rc": 0
+  },
+  {
+   "repo": "homebridge/homebridge",
+   "sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "purpose": "tree+config-data",
+   "url": "https://codeload.github.com/homebridge/homebridge/tar.gz/40cbf08eed3785fa272be7d147704b0368d7c059",
+   "http_code": 200,
+   "bytes": 827356,
+   "seconds": 1.13,
+   "at": "2026-12-08T03:48:09+00:00",
+   "curl_rc": 0
+  }
+ ]
+}
