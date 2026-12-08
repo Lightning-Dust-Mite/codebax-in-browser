@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apiRequestsFromNetlog, summariseRequests } from "./coldClickNetlog.mjs";
+import { apiRequestsFromNetlog, networkCallsIn, summariseRequests } from "./coldClickNetlog.mjs";
 
 const TYPES = {
   URL_REQUEST_START_JOB: 1,
@@ -11,7 +11,7 @@ const TYPES = {
 };
 const ev = (id, type, time, params) => ({ source: { id }, type: TYPES[type], time: String(time), params });
 const LOG = {
-  constants: { logEventTypes: TYPES },
+  constants: { logEventTypes: TYPES, timeTickOffset: "1000" },
   events: [
     ev(7, "URL_REQUEST_START_JOB", 10, { url: "https://api.github.com/repos/o/r", method: "GET" }),
     ev(7, "HTTP_TRANSACTION_SEND_REQUEST_HEADERS", 11, {
@@ -53,4 +53,11 @@ test("summary counts network requests, 304s and a cache-served request separatel
 test("an empty or foreign log gives no requests", () => {
   assert.deepEqual(apiRequestsFromNetlog({}), []);
   assert.deepEqual(apiRequestsFromNetlog(null), []);
+});
+
+test("networkCallsIn attributes network calls by endpoint kind inside a window and ignores cache-served ones", () => {
+  const reqs = apiRequestsFromNetlog(LOG);
+  const w = networkCallsIn(reqs, 1000 + 10, 1000 + 25);
+  assert.deepEqual(w, { network: 2, kinds: ["repo-id", "commit"], cacheServed: 0 });
+  assert.deepEqual(networkCallsIn(reqs, 1000 + 28, 1000 + 45), { network: 1, kinds: ["other"], cacheServed: 1 });
 });
