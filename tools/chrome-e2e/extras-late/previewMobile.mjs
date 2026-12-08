@@ -10,14 +10,24 @@ const toggleRect = `(() => {
   return null;
 })()`;
 
-// The centre of a button of the action menu (ADR-0019), found by its text; null while the menu is not drawn.
-const menuButtonRect = (text) => `(() => {
-  for (const c of document.body.children) {
-    const b = c.shadowRoot && [...c.shadowRoot.querySelectorAll("button")].find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)}));
-    if (b) { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-  }
-  return null;
-})()`;
+// A button of the action menu (ADR-0019) by its text, found through the CDP DOM tree: the panel's shadow root is CLOSED, so page script
+// (evalPage) cannot see it. Returns the centre of the button in viewport CSS px, or null while it is not drawn.
+const textOf = (n) => (n.nodeValue ?? "") + (n.children ?? []).map(textOf).join("");
+const findButtons = (n, acc = []) => {
+  if (n === null || typeof n !== "object") return acc;
+  if (n.nodeName === "BUTTON") acc.push(n);
+  for (const k of [...(n.children ?? []), ...(n.shadowRoots ?? []), ...(n.contentDocument ? [n.contentDocument] : [])])
+    findButtons(k, acc);
+  return acc;
+};
+async function menuButtonCentre(cdp, pageSession, text) {
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+  const b = findButtons(root).find((n) => textOf(n).trim().startsWith(text));
+  if (b === undefined) return null;
+  const { model } = await cdp.send("DOM.getBoxModel", { nodeId: b.nodeId }, pageSession, 20_000);
+  const q = model.content;
+  return { x: (q[0] + q[2] + q[4] + q[6]) / 4, y: (q[1] + q[3] + q[5] + q[7]) / 4 };
+}
 
 export async function run(env) {
   const need = (id, reason) => {
@@ -94,7 +104,7 @@ export async function run(env) {
     await tap(token);
     const findUsages = await waitFor(
       "the action menu",
-      async () => await evalPage(menuButtonRect("Find usages")).catch(() => null),
+      async () => await menuButtonCentre(cdp, pageSession, "Find usages").catch(() => null),
       10_000,
     ).catch(() => null);
     if (findUsages === null) {
