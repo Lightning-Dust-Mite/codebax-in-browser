@@ -1,0 +1,267 @@
+[
+ {
+  "repo": "Crosstalk-Solutions/project-nomad",
+  "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+  "files": 550,
+  "packageJsons": 2,
+  "configs": 2,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "admin/inertia/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+    ]
+   },
+   {
+    "path": "admin/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@adonisjs/tsconfig/tsconfig.app.json",
+   "extends-not-relative:@adonisjs/tsconfig/tsconfig.client.json"
+  ]
+ },
+ {
+  "repo": "Egonex-AI/Understand-Anything",
+  "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+  "files": 298,
+  "packageJsons": 9,
+  "configs": 6,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "homepage/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:astro/tsconfigs/strict"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:astro/tsconfigs/strict"
+  ]
+ },
+ {
+  "repo": "lerna/lerna",
+  "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+  "files": 1247,
+  "packageJsons": 403,
+  "configs": 100,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "website/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@docusaurus/tsconfig"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@docusaurus/tsconfig"
+  ]
+ },
+ {
+  "repo": "lyswhut/lx-music-desktop",
+  "sha": "84b463818107c13933505d937519f3554225f537",
+  "files": 367,
+  "packageJsons": 1,
+  "configs": 6,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "src/common/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "src/lang/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "src/main/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "src/renderer-lyric/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "src/renderer/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@tsconfig/recommended/tsconfig.json"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@tsconfig/recommended/tsconfig.json",
+   "extends-refused"
+  ]
+ },
+ {
+  "repo": "socketio/socket.io",
+  "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+  "files": 322,
+  "packageJsons": 77,
+  "configs": 30,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "examples/ReactNativeExample/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@react-native/typescript-config/tsconfig.json"
+    ]
+   },
+   {
+    "path": "examples/nuxt-example/server/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "examples/nuxt-example/tsconfig.json",
+    "reasons": [
+     "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.app.json",
+     "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.node.json",
+     "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.server.json",
+     "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.shared.json"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@react-native/typescript-config/tsconfig.json",
+   "extends-refused",
+   "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.app.json",
+   "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.node.json",
+   "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.server.json",
+   "reference-missing:/examples/nuxt-example/.nuxt/tsconfig.shared.json"
+  ]
+ },
+ {
+  "repo": "styled-components/styled-components",
+  "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+  "files": 553,
+  "packageJsons": 11,
+  "configs": 5,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "packages/ios-benchmark/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@react-native/typescript-config"
+    ]
+   },
+   {
+    "path": "packages/native-showcase/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:expo/tsconfig.base"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@react-native/typescript-config",
+   "extends-not-relative:expo/tsconfig.base"
+  ]
+ },
+ {
+  "repo": "vadimdemedes/ink",
+  "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+  "files": 321,
+  "packageJsons": 1,
+  "configs": 2,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "test/tsconfig.json",
+    "reasons": [
+     "extends-refused"
+    ]
+   },
+   {
+    "path": "tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@sindresorhus/tsconfig"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@sindresorhus/tsconfig",
+   "extends-refused"
+  ]
+ },
+ {
+  "repo": "xyflow/xyflow",
+  "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+  "files": 655,
+  "packageJsons": 13,
+  "configs": 10,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "examples/astro-xyflow/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:astro/tsconfigs/strict"
+    ]
+   },
+   {
+    "path": "examples/svelte/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:$app/tsconfig"
+    ]
+   },
+   {
+    "path": "packages/svelte/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:$app/tsconfig"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:$app/tsconfig",
+   "extends-not-relative:astro/tsconfigs/strict"
+  ]
+ },
+ {
+  "repo": "yangshun/tech-interview-handbook",
+  "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+  "files": 309,
+  "packageJsons": 5,
+  "configs": 1,
+  "configsDropped": 0,
+  "partialConfigs": [
+   {
+    "path": "apps/portal/tsconfig.json",
+    "reasons": [
+     "extends-not-relative:@tih/tsconfig/nextjs.json"
+    ]
+   }
+  ],
+  "buildPartial": true,
+  "allReasons": [
+   "extends-not-relative:@tih/tsconfig/nextjs.json"
+  ]
+ }
+]
