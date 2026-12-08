@@ -117,8 +117,10 @@ export function createWorkerLifecycle(opts: { spawn: () => HostWorker; keepAlive
         }
       }
     });
-    // An uncaught error or an undeserialisable message: the Worker is not trusted to finish the job. It is terminated and every
-    // lease invalidated; the pending request then ends through the client's timeout and forceRelease, i.e. `unavailable`.
+    // An uncaught error or an undeserialisable message: the Worker is not trusted to finish the job. It is terminated, every lease
+    // is invalidated and the keep-alive stops. Either way the job fails closed: if the event page stays loaded the client's timeout
+    // (default 120 s) answers `unavailable`; on Firefox the page is more likely unloaded first (about 30 s after the last API call,
+    // ADR-0008 section 13), and the caller's pending reply then rejects, which the content script treats as `unavailable`.
     const crash = (): void => {
       if (live()) shutdown();
     };
