@@ -2,7 +2,7 @@
 // worker). It decides WHEN a commit resolution is run at all; HOW MANY API calls the worker may spend, and whether GitHub is cooling
 // down after a rate-limit answer, is decided per call by sw/callBudget.ts (CIB-25, call units; this module no longer counts starts).
 // One commit resolution costs 3 calls for a COLD branch URL (repository id, branch list, tag list), 1 call for a WARM one (the branch
-// list, always read fresh; the id and tag names come from sw/refMemo.ts for one window) and 4 for a SHA URL; it costs them even when
+// list, always read fresh; the id and tag names come from sw/refMemo.ts for one window) and 4 for a SHA URL (3 when the repository id of owner/repo is remembered for one window, CIB-143); it costs them even when
 // the answer is `unindexed`.
 //
 // What is bounded here: the commit RESOLUTION, the only step that touches the network. The store lookup after it is local.

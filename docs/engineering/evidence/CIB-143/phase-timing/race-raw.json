@@ -1,0 +1,4562 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-08T00:00:18.776Z",
+ "modes": {
+  "race": {
+   "rows": [
+    {
+     "cold": true,
+     "file": "source/core/Ky.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": true,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "stopped",
+     "workerEventsSeen": [
+      "starting",
+      "running"
+     ],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 63968
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 20.3,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 39,
+      "bootToSendMs": 2.7,
+      "sendToFirstApiMs": 190.5,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 190.5,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 5,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 10,
+      "lastApiEndToReplyMs": 55.5,
+      "sendToReplyMs": 256,
+      "intentToReplyMs": 297.7,
+      "workerStartMs": 144,
+      "workerStartObserved": true,
+      "repoIdWithGapMs": 191.5,
+      "repoIdShareOfIntentToReply": 0.643,
+      "replyToPressMs": -279,
+      "pressToClickEventMs": 2.8,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 17,
+      "apiBeforeMove": 2
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688025586.8,
+       "trusted": true,
+       "eventT": 1796688025577.7
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688025603.4001,
+       "trusted": true,
+       "eventT": 1796688025588.5
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688025605.5,
+       "trusted": true,
+       "eventT": 1796688025604.9001
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688025608.2,
+       "trusted": true,
+       "eventT": 1796688025607.9001
+      },
+      {
+       "k": "click",
+       "t": 1796688025608.3,
+       "trusted": true,
+       "eventT": 1796688025607.9001
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688025608.4001,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688025625.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688025626.6
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688025627.2
+      },
+      {
+       "k": "send",
+       "t": 1796688025628.5,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688025884.5,
+       "ok": true,
+       "status": "partial",
+       "bytes": 63968
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/core/constants.ts",
+     "mode": "race",
+     "dwellMs": -1,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5184
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -399,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 26.9,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 33.7,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 33.7,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 8,
+      "lastApiEndToReplyMs": 11.4,
+      "sendToReplyMs": 53.1,
+      "intentToReplyMs": 82.1,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 34.7,
+      "repoIdShareOfIntentToReply": 0.423,
+      "replyToPressMs": 343.8,
+      "pressToClickEventMs": 2.6,
+      "pressToHandledMs": 7.1,
+      "pressToUiMountedMs": 6.9,
+      "pressToUiTwoFramesMs": 57
+     },
+     "harness": {
+      "moveToPressMs": 424,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688036501.2998,
+       "trusted": true,
+       "eventT": 1796688036498.9
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688036520.2998,
+       "trusted": true,
+       "eventT": 1796688036502.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688036528.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688036528.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688036529.2
+      },
+      {
+       "k": "send",
+       "t": 1796688036530.2998,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688036583.4,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5184
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688036927.2,
+       "trusted": true,
+       "eventT": 1796688036926.5
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688036929.5999,
+       "trusted": true,
+       "eventT": 1796688036929.2
+      },
+      {
+       "k": "click",
+       "t": 1796688036929.7998,
+       "trusted": true,
+       "eventT": 1796688036929.2
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688036934.0999,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688036934.2998,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688036984.2
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/ForceRetryError.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 2288
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -46.2,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 26.9,
+      "bootToSendMs": 2.2,
+      "sendToFirstApiMs": 2.1,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 2.1,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 4,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 8,
+      "lastApiEndToReplyMs": 9.9,
+      "sendToReplyMs": 20,
+      "intentToReplyMs": 49.1,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 2.1,
+      "repoIdShareOfIntentToReply": 0.043,
+      "replyToPressMs": 24,
+      "pressToClickEventMs": 1.8,
+      "pressToHandledMs": 5.3,
+      "pressToUiMountedMs": 5.2,
+      "pressToUiTwoFramesMs": 26.2
+     },
+     "harness": {
+      "moveToPressMs": 72,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688047484.8,
+       "trusted": true,
+       "eventT": 1796688047482.7
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688047502.3,
+       "trusted": true,
+       "eventT": 1796688047486.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688047511.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688047512.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688047512.8
+      },
+      {
+       "k": "send",
+       "t": 1796688047513.9,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688047533.9,
+       "ok": true,
+       "status": "partial",
+       "bytes": 2288
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688047557.9,
+       "trusted": true,
+       "eventT": 1796688047557.5
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688047559.5999,
+       "trusted": true,
+       "eventT": 1796688047559.3
+      },
+      {
+       "k": "click",
+       "t": 1796688047559.7,
+       "trusted": true,
+       "eventT": 1796688047559.3
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688047563.0999,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688047563.2,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688047584.0999
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/HTTPError.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1952
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -3,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 24.3,
+      "bootToSendMs": 2.3,
+      "sendToFirstApiMs": 20.4,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 20.4,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 1
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 10.8,
+      "sendToReplyMs": 36.2,
+      "intentToReplyMs": 62.8,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 20.4,
+      "repoIdShareOfIntentToReply": 0.325,
+      "replyToPressMs": -35.5,
+      "pressToClickEventMs": 2.1,
+      "pressToHandledMs": 4.5,
+      "pressToUiMountedMs": 37.6,
+      "pressToUiTwoFramesMs": 42.6
+     },
+     "harness": {
+      "moveToPressMs": 21,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688058518,
+       "trusted": true,
+       "eventT": 1796688058505.9
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688058535.5,
+       "trusted": true,
+       "eventT": 1796688058521.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688058542.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688058543
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688058543.4
+      },
+      {
+       "k": "send",
+       "t": 1796688058544.6,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688058545.3,
+       "trusted": true,
+       "eventT": 1796688058543.1
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688058547.3,
+       "trusted": true,
+       "eventT": 1796688058546.9
+      },
+      {
+       "k": "click",
+       "t": 1796688058547.4,
+       "trusted": true,
+       "eventT": 1796688058546.9
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688058549.8,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688058580.8,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1952
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688058582.9,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688058587.9
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/NetworkError.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 756
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -96.8,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 24.7,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 3.2,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 3.2,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 5,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 9,
+      "lastApiEndToReplyMs": 10.8,
+      "sendToReplyMs": 23,
+      "intentToReplyMs": 49.8,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 3.2,
+      "repoIdShareOfIntentToReply": 0.064,
+      "replyToPressMs": 71.7,
+      "pressToClickEventMs": 2,
+      "pressToHandledMs": 5.7,
+      "pressToUiMountedMs": 5.6,
+      "pressToUiTwoFramesMs": 27.7
+     },
+     "harness": {
+      "moveToPressMs": 120,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688069485,
+       "trusted": true,
+       "eventT": 1796688069481.2
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688069501.9,
+       "trusted": true,
+       "eventT": 1796688069485.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688069509.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688069510.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688069510.7
+      },
+      {
+       "k": "send",
+       "t": 1796688069511.8,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688069534.8,
+       "ok": true,
+       "status": "partial",
+       "bytes": 756
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688069606.5,
+       "trusted": true,
+       "eventT": 1796688069606
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688069608.3,
+       "trusted": true,
+       "eventT": 1796688069608.1
+      },
+      {
+       "k": "click",
+       "t": 1796688069608.5,
+       "trusted": true,
+       "eventT": 1796688069608.1
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688069612.1,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688069612.2,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688069634.2
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/NonError.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1044
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -46.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 22.5,
+      "bootToSendMs": 1.9,
+      "sendToFirstApiMs": 23.1,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 23.1,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 7,
+      "lastApiEndToReplyMs": 10,
+      "sendToReplyMs": 40.1,
+      "intentToReplyMs": 64.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 23.1,
+      "repoIdShareOfIntentToReply": 0.358,
+      "replyToPressMs": 4.5,
+      "pressToClickEventMs": 1.6,
+      "pressToHandledMs": 4.8,
+      "pressToUiMountedMs": 4.8,
+      "pressToUiTwoFramesMs": 46.1
+     },
+     "harness": {
+      "moveToPressMs": 65,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688080518.5,
+       "trusted": true,
+       "eventT": 1796688080503.3
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688080535.5,
+       "trusted": true,
+       "eventT": 1796688080522.7002
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688080541
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688080541.7002
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688080542
+      },
+      {
+       "k": "send",
+       "t": 1796688080542.9001,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688080583,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1044
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688080587.5,
+       "trusted": true,
+       "eventT": 1796688080587.2002
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688080588.9001,
+       "trusted": true,
+       "eventT": 1796688080588.7002
+      },
+      {
+       "k": "click",
+       "t": 1796688080589.1,
+       "trusted": true,
+       "eventT": 1796688080588.7002
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688080592.3,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688080592.3,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688080633.6
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/ResponseSizeError.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 796
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -2.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 26.3,
+      "bootToSendMs": 1.9,
+      "sendToFirstApiMs": 20.1,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 20.1,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 10.9,
+      "sendToReplyMs": 36,
+      "intentToReplyMs": 64.2,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 21.1,
+      "repoIdShareOfIntentToReply": 0.329,
+      "replyToPressMs": -35.4,
+      "pressToClickEventMs": 1.6,
+      "pressToHandledMs": 3.7,
+      "pressToUiMountedMs": 37.4,
+      "pressToUiTwoFramesMs": 42.7
+     },
+     "harness": {
+      "moveToPressMs": 26,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688091517.7,
+       "trusted": true,
+       "eventT": 1796688091507.7
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688091536,
+       "trusted": true,
+       "eventT": 1796688091518.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688091544
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688091544.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688091545
+      },
+      {
+       "k": "send",
+       "t": 1796688091545.9,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688091546.5,
+       "trusted": true,
+       "eventT": 1796688091544.5999
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688091548,
+       "trusted": true,
+       "eventT": 1796688091547.7998
+      },
+      {
+       "k": "click",
+       "t": 1796688091548.0999,
+       "trusted": true,
+       "eventT": 1796688091547.7998
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688091550.2,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688091581.9,
+       "ok": true,
+       "status": "partial",
+       "bytes": 796
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688091583.9,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688091589.2
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/SchemaValidationError.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 448
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -97.7,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 28.2,
+      "bootToSendMs": 2.4,
+      "sendToFirstApiMs": 1.2,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 1.2,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 7,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 12,
+      "lastApiEndToReplyMs": 12.2,
+      "sendToReplyMs": 25.4,
+      "intentToReplyMs": 56,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 2.2,
+      "repoIdShareOfIntentToReply": 0.039,
+      "replyToPressMs": 69.9,
+      "pressToClickEventMs": 1.7,
+      "pressToHandledMs": 4.8,
+      "pressToUiMountedMs": 4.7,
+      "pressToUiTwoFramesMs": 40.5
+     },
+     "harness": {
+      "moveToPressMs": 124,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688102534.2002,
+       "trusted": true,
+       "eventT": 1796688102531.9001
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688102551.6,
+       "trusted": true,
+       "eventT": 1796688102535.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688102562.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688102563.2002
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688102563.6
+      },
+      {
+       "k": "send",
+       "t": 1796688102564.8,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688102590.2002,
+       "ok": true,
+       "status": "partial",
+       "bytes": 448
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688102660.1,
+       "trusted": true,
+       "eventT": 1796688102659.7002
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688102661.7002,
+       "trusted": true,
+       "eventT": 1796688102661.5
+      },
+      {
+       "k": "click",
+       "t": 1796688102661.8,
+       "trusted": true,
+       "eventT": 1796688102661.5
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688102664.8,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688102664.9001,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688102700.6
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/TimeoutError.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 624
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -17.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.7,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 21.4,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 21.4,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 11.3,
+      "sendToReplyMs": 37.7,
+      "intentToReplyMs": 63.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 21.4,
+      "repoIdShareOfIntentToReply": 0.337,
+      "replyToPressMs": -22.3,
+      "pressToClickEventMs": 1.7,
+      "pressToHandledMs": 4.2,
+      "pressToUiMountedMs": 24.1,
+      "pressToUiTwoFramesMs": 40.3
+     },
+     "harness": {
+      "moveToPressMs": 37,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688113518.8,
+       "trusted": true,
+       "eventT": 1796688113510.5
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688113537.8,
+       "trusted": true,
+       "eventT": 1796688113522.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688113542.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688113543.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688113543.5
+      },
+      {
+       "k": "send",
+       "t": 1796688113544.6,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688113560,
+       "trusted": true,
+       "eventT": 1796688113559.6
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688113561.7,
+       "trusted": true,
+       "eventT": 1796688113561.4001
+      },
+      {
+       "k": "click",
+       "t": 1796688113561.7,
+       "trusted": true,
+       "eventT": 1796688113561.4001
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688113564.2,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688113582.3,
+       "ok": true,
+       "status": "partial",
+       "bytes": 624
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688113584.1,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688113600.3
+      }
+     ]
+    },
+    {
+     "cold": true,
+     "file": "source/index.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": true,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "stopped",
+     "workerEventsSeen": [
+      "starting",
+      "running"
+     ],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5552
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 18.1,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 38.5,
+      "bootToSendMs": 2.5,
+      "sendToFirstApiMs": 136.8,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 136.8,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 3,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 35,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 40,
+      "lastApiEndToReplyMs": 19,
+      "sendToReplyMs": 195.8,
+      "intentToReplyMs": 236.8,
+      "workerStartMs": 127,
+      "workerStartObserved": true,
+      "repoIdWithGapMs": 136.8,
+      "repoIdShareOfIntentToReply": 0.578,
+      "replyToPressMs": -216.4,
+      "pressToClickEventMs": 2.6,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 15,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688125051.2,
+       "trusted": true,
+       "eventT": 1796688125044.2998
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688125069.0999,
+       "trusted": true,
+       "eventT": 1796688125056.2998
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688125071.5999,
+       "trusted": true,
+       "eventT": 1796688125071
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688125074,
+       "trusted": true,
+       "eventT": 1796688125073.7
+      },
+      {
+       "k": "click",
+       "t": 1796688125074.2,
+       "trusted": true,
+       "eventT": 1796688125073.7
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688125074.2998,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688125089.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688125090.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688125091
+      },
+      {
+       "k": "send",
+       "t": 1796688125092.2,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688125288,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5552
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/types/ResponsePromise.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 0,
+     "replyStatus": null,
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -97,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 22.3,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": null,
+      "apiCalls": [],
+      "apiCallCount": 0,
+      "apiSpanMs": null,
+      "lastApiEndToReplyMs": null,
+      "sendToReplyMs": null,
+      "intentToReplyMs": null,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": null,
+      "repoIdShareOfIntentToReply": null,
+      "replyToPressMs": null,
+      "pressToClickEventMs": 1.8,
+      "pressToHandledMs": 4.1,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 110,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688136151.4001,
+       "trusted": true,
+       "eventT": 1796688136143.5
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688136168.3,
+       "trusted": true,
+       "eventT": 1796688136160
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688136173.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688136174.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688136174.7
+      },
+      {
+       "k": "send",
+       "t": 1796688136175.7,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688136270.7,
+       "trusted": true,
+       "eventT": 1796688136270.2
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688136272.4001,
+       "trusted": true,
+       "eventT": 1796688136272.1
+      },
+      {
+       "k": "click",
+       "t": 1796688136272.5,
+       "trusted": true,
+       "eventT": 1796688136272.1
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688136274.8,
+       "trusted": true,
+       "prevented": true
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/types/hooks.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 2,
+     "replyStatus": null,
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -16.2,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 27,
+      "bootToSendMs": 2.5,
+      "sendToFirstApiMs": 175.8,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 175.8,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 107,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 2,
+      "apiSpanMs": 107,
+      "lastApiEndToReplyMs": null,
+      "sendToReplyMs": null,
+      "intentToReplyMs": null,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 175.8,
+      "repoIdShareOfIntentToReply": null,
+      "replyToPressMs": null,
+      "pressToClickEventMs": 2.8,
+      "pressToHandledMs": 6.9,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 42,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688147117.7,
+       "trusted": true,
+       "eventT": 1796688147111.8
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688147134.9,
+       "trusted": true,
+       "eventT": 1796688147119
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688147144.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688147145.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688147146
+      },
+      {
+       "k": "send",
+       "t": 1796688147147.2,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688147160.9,
+       "trusted": true,
+       "eventT": 1796688147160.4
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688147163.6,
+       "trusted": true,
+       "eventT": 1796688147162.8
+      },
+      {
+       "k": "click",
+       "t": 1796688147163.7,
+       "trusted": true,
+       "eventT": 1796688147162.8
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688147167.8,
+       "trusted": true,
+       "prevented": true
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/types/ky.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 2884
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 18.8,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 39.8,
+      "bootToSendMs": 3,
+      "sendToFirstApiMs": 139.1,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 139.1,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 86,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 4,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 4,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 94,
+      "lastApiEndToReplyMs": 13.8,
+      "sendToReplyMs": 246.9,
+      "intentToReplyMs": 289.7,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 139.1,
+      "repoIdShareOfIntentToReply": 0.48,
+      "replyToPressMs": -268.7,
+      "pressToClickEventMs": 2.8,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 16,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688158151.1,
+       "trusted": true,
+       "eventT": 1796688158139
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688158168.9,
+       "trusted": true,
+       "eventT": 1796688158156.5
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688158172.1,
+       "trusted": true,
+       "eventT": 1796688158171.5
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688158174.9,
+       "trusted": true,
+       "eventT": 1796688158174.5
+      },
+      {
+       "k": "click",
+       "t": 1796688158174.9,
+       "trusted": true,
+       "eventT": 1796688158174.5
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688158175,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688158190.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688158191.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688158192.5
+      },
+      {
+       "k": "send",
+       "t": 1796688158193.9,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688158440.8,
+       "ok": true,
+       "status": "partial",
+       "bytes": 2884
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/types/options.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5608
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -46.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.5,
+      "bootToSendMs": 1.9,
+      "sendToFirstApiMs": 23.4,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 23.4,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 11.7,
+      "sendToReplyMs": 40.1,
+      "intentToReplyMs": 65.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 24.4,
+      "repoIdShareOfIntentToReply": 0.373,
+      "replyToPressMs": 4.5,
+      "pressToClickEventMs": 1.9,
+      "pressToHandledMs": 6.6,
+      "pressToUiMountedMs": 6.5,
+      "pressToUiTwoFramesMs": 29.7
+     },
+     "harness": {
+      "moveToPressMs": 65,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688169018.2,
+       "trusted": true,
+       "eventT": 1796688169009.5
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688169036.2,
+       "trusted": true,
+       "eventT": 1796688169022.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688169041.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688169042.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688169042.7
+      },
+      {
+       "k": "send",
+       "t": 1796688169043.6,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688169083.7,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5608
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688169088.2,
+       "trusted": true,
+       "eventT": 1796688169087.9
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688169090,
+       "trusted": true,
+       "eventT": 1796688169089.8
+      },
+      {
+       "k": "click",
+       "t": 1796688169090.1,
+       "trusted": true,
+       "eventT": 1796688169089.8
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688169094.7,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688169094.8,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688169117.9
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/types/retry.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1048
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -16,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 22.6,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 7.6,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 7.6,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 14.1,
+      "sendToReplyMs": 26.7,
+      "intentToReplyMs": 51.4,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 7.6,
+      "repoIdShareOfIntentToReply": 0.148,
+      "replyToPressMs": -12.8,
+      "pressToClickEventMs": 2.3,
+      "pressToHandledMs": 5.4,
+      "pressToUiMountedMs": 14.9,
+      "pressToUiTwoFramesMs": 43.9
+     },
+     "harness": {
+      "moveToPressMs": 33,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688180035.7,
+       "trusted": true,
+       "eventT": 1796688180023.1
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688180053.2,
+       "trusted": true,
+       "eventT": 1796688180041.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688180058.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688180059
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688180059.3
+      },
+      {
+       "k": "send",
+       "t": 1796688180060.4001,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688180074.3,
+       "trusted": true,
+       "eventT": 1796688180073.8
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688180076.5,
+       "trusted": true,
+       "eventT": 1796688180075.8
+      },
+      {
+       "k": "click",
+       "t": 1796688180076.6,
+       "trusted": true,
+       "eventT": 1796688180075.8
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688180079.7,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688180087.1,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1048
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688180089.2,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688180118.2
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/body.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 14260
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 16.8,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 38.9,
+      "bootToSendMs": 2.3,
+      "sendToFirstApiMs": 27,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 27,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 1
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 7,
+      "lastApiEndToReplyMs": 16,
+      "sendToReplyMs": 50,
+      "intentToReplyMs": 91.2,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 27,
+      "repoIdShareOfIntentToReply": 0.296,
+      "replyToPressMs": -69.1,
+      "pressToClickEventMs": 2.1,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 20,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688191050.8,
+       "trusted": true,
+       "eventT": 1796688191042.3
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688191069,
+       "trusted": true,
+       "eventT": 1796688191052.1
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688191072.9,
+       "trusted": true,
+       "eventT": 1796688191072.4
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688191074.8,
+       "trusted": true,
+       "eventT": 1796688191074.6
+      },
+      {
+       "k": "click",
+       "t": 1796688191075,
+       "trusted": true,
+       "eventT": 1796688191074.6
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688191075,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688191089.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688191090.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688191090.8
+      },
+      {
+       "k": "send",
+       "t": 1796688191092,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688191142,
+       "ok": true,
+       "status": "partial",
+       "bytes": 14260
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/delay.ts",
+     "mode": "race",
+     "dwellMs": -1,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1180
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -348,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 25.9,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": 20.7,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 20.7,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 4,
+      "lastApiEndToReplyMs": 10.4,
+      "sendToReplyMs": 35.1,
+      "intentToReplyMs": 63,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 20.7,
+      "repoIdShareOfIntentToReply": 0.329,
+      "replyToPressMs": 310.9,
+      "pressToClickEventMs": 2.6,
+      "pressToHandledMs": 6.8,
+      "pressToUiMountedMs": 6.7,
+      "pressToUiTwoFramesMs": 40.6
+     },
+     "harness": {
+      "moveToPressMs": 368,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688202019.4,
+       "trusted": true,
+       "eventT": 1796688202008.5999
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688202036.4,
+       "trusted": true,
+       "eventT": 1796688202023.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688202045.2998
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688202046
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688202046.2998
+      },
+      {
+       "k": "send",
+       "t": 1796688202047.2998,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688202082.4,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1180
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688202393.2998,
+       "trusted": true,
+       "eventT": 1796688202392.4
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688202395.7,
+       "trusted": true,
+       "eventT": 1796688202395.4
+      },
+      {
+       "k": "click",
+       "t": 1796688202395.9,
+       "trusted": true,
+       "eventT": 1796688202395.4
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688202400,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688202400.0999,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688202433.9
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/is-network-error.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1320
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -46.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23,
+      "bootToSendMs": 1.9,
+      "sendToFirstApiMs": 25.4,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 25.4,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 6,
+      "lastApiEndToReplyMs": 12,
+      "sendToReplyMs": 43.4,
+      "intentToReplyMs": 68.3,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 25.4,
+      "repoIdShareOfIntentToReply": 0.372,
+      "replyToPressMs": 1.2,
+      "pressToClickEventMs": 1.6,
+      "pressToHandledMs": 4.8,
+      "pressToUiMountedMs": 4.7,
+      "pressToUiTwoFramesMs": 28.9
+     },
+     "harness": {
+      "moveToPressMs": 65,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688213018.7,
+       "trusted": true,
+       "eventT": 1796688213004.4001
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688213035.7,
+       "trusted": true,
+       "eventT": 1796688213023.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688213041.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688213042.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688213042.7
+      },
+      {
+       "k": "send",
+       "t": 1796688213043.6,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688213087,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1320
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688213088.2,
+       "trusted": true,
+       "eventT": 1796688213087.5
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688213089.7,
+       "trusted": true,
+       "eventT": 1796688213089.5
+      },
+      {
+       "k": "click",
+       "t": 1796688213089.8,
+       "trusted": true,
+       "eventT": 1796688213089.5
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688213092.9001,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688213093,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688213117.1
+      }
+     ]
+    },
+    {
+     "cold": true,
+     "file": "source/utils/merge.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": true,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "stopped",
+     "workerEventsSeen": [
+      "starting",
+      "running"
+     ],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 26568
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -2.7,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 25.1,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 126.2,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 126.2,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 15.5,
+      "sendToReplyMs": 146.7,
+      "intentToReplyMs": 173.9,
+      "workerStartMs": 120,
+      "workerStartObserved": true,
+      "repoIdWithGapMs": 126.2,
+      "repoIdShareOfIntentToReply": 0.726,
+      "replyToPressMs": -146.1,
+      "pressToClickEventMs": 3.7,
+      "pressToHandledMs": 7.6,
+      "pressToUiMountedMs": 149.3,
+      "pressToUiTwoFramesMs": 189.5
+     },
+     "harness": {
+      "moveToPressMs": 22,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688224517.6,
+       "trusted": true,
+       "eventT": 1796688224512.2
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688224536.7,
+       "trusted": true,
+       "eventT": 1796688224521.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688224542.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688224543.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688224543.8
+      },
+      {
+       "k": "send",
+       "t": 1796688224544.8,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688224545.4001,
+       "trusted": true,
+       "eventT": 1796688224543.2
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688224549,
+       "trusted": true,
+       "eventT": 1796688224548.7
+      },
+      {
+       "k": "click",
+       "t": 1796688224549.1,
+       "trusted": true,
+       "eventT": 1796688224548.7
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688224553,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688224691.5,
+       "ok": true,
+       "status": "partial",
+       "bytes": 26568
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688224694.7,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688224734.9001
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/normalize.ts",
+     "mode": "race",
+     "dwellMs": -1,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5472
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -396.4,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 31.9,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": 11.2,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 11.2,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 43.5,
+      "sendToReplyMs": 59.7,
+      "intentToReplyMs": 93.6,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 11.2,
+      "repoIdShareOfIntentToReply": 0.12,
+      "replyToPressMs": 334.7,
+      "pressToClickEventMs": 1.8,
+      "pressToHandledMs": 5.4,
+      "pressToUiMountedMs": 5.3,
+      "pressToUiTwoFramesMs": 54.5
+     },
+     "harness": {
+      "moveToPressMs": 410,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688235483.9,
+       "trusted": true,
+       "eventT": 1796688235480.2
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688235503.4,
+       "trusted": true,
+       "eventT": 1796688235501.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688235515.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688235516.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688235516.8
+      },
+      {
+       "k": "send",
+       "t": 1796688235517.8,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688235577.5,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5472
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688235912.2,
+       "trusted": true,
+       "eventT": 1796688235911.7
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688235913.9,
+       "trusted": true,
+       "eventT": 1796688235913.6
+      },
+      {
+       "k": "click",
+       "t": 1796688235914,
+       "trusted": true,
+       "eventT": 1796688235913.6
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688235917.5,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688235917.6,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688235966.7
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/options.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 2344
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -48.8,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.2,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 8.8,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 8.8,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 10.4,
+      "sendToReplyMs": 24.2,
+      "intentToReplyMs": 49.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 8.8,
+      "repoIdShareOfIntentToReply": 0.178,
+      "replyToPressMs": 22.5,
+      "pressToClickEventMs": 2.2,
+      "pressToHandledMs": 6.1,
+      "pressToUiMountedMs": 6.1,
+      "pressToUiTwoFramesMs": 27.1
+     },
+     "harness": {
+      "moveToPressMs": 61,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688246534.9001,
+       "trusted": true,
+       "eventT": 1796688246528.6
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688246553,
+       "trusted": true,
+       "eventT": 1796688246544.7002
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688246558.1
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688246558.9001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688246559.1
+      },
+      {
+       "k": "send",
+       "t": 1796688246560.2002,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688246584.4001,
+       "ok": true,
+       "status": "partial",
+       "bytes": 2344
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688246606.9001,
+       "trusted": true,
+       "eventT": 1796688246606.3
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688246609,
+       "trusted": true,
+       "eventT": 1796688246608.8
+      },
+      {
+       "k": "click",
+       "t": 1796688246609.1,
+       "trusted": true,
+       "eventT": 1796688246608.8
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688246613,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688246613,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688246634
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/timeout.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1852
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 2.8,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 32.6,
+      "bootToSendMs": 2.3,
+      "sendToFirstApiMs": 6.3,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 6.3,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 7,
+      "lastApiEndToReplyMs": 12.7,
+      "sendToReplyMs": 26,
+      "intentToReplyMs": 60.9,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 7.3,
+      "repoIdShareOfIntentToReply": 0.12,
+      "replyToPressMs": -31.1,
+      "pressToClickEventMs": 1.8,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 29,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688257478.8,
+       "trusted": true,
+       "eventT": 1796688257478.2
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688257496.6,
+       "trusted": true,
+       "eventT": 1796688257495.1
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688257508.6,
+       "trusted": true,
+       "eventT": 1796688257508.3
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688257510.3,
+       "trusted": true,
+       "eventT": 1796688257510
+      },
+      {
+       "k": "click",
+       "t": 1796688257510.4001,
+       "trusted": true,
+       "eventT": 1796688257510
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688257510.5,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688257511.4001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688257512.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688257512.6
+      },
+      {
+       "k": "send",
+       "t": 1796688257513.7,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688257539.7,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1852
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/utils/type-guards.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 2328
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -98.4,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.5,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": 8.5,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 8.5,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 10.6,
+      "sendToReplyMs": 24.1,
+      "intentToReplyMs": 49.6,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 8.5,
+      "repoIdShareOfIntentToReply": 0.171,
+      "replyToPressMs": 72.3,
+      "pressToClickEventMs": 1.5,
+      "pressToHandledMs": 4.8,
+      "pressToUiMountedMs": 4.8,
+      "pressToUiTwoFramesMs": 26.9
+     },
+     "harness": {
+      "moveToPressMs": 121,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688268535,
+       "trusted": true,
+       "eventT": 1796688268530
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688268553.6,
+       "trusted": true,
+       "eventT": 1796688268535.9001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688268558.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688268559.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688268559.5
+      },
+      {
+       "k": "send",
+       "t": 1796688268560.5,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688268584.6,
+       "ok": true,
+       "status": "partial",
+       "bytes": 2328
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688268656.9001,
+       "trusted": true,
+       "eventT": 1796688268656.4001
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688268658.4001,
+       "trusted": true,
+       "eventT": 1796688268658.1
+      },
+      {
+       "k": "click",
+       "t": 1796688268658.4001,
+       "trusted": true,
+       "eventT": 1796688268658.1
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688268661.7,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688268661.7,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688268683.8
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/core/Ky.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 63968
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -17.7,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 25.5,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": 24.7,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 24.7,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 6,
+      "lastApiEndToReplyMs": 17,
+      "sendToReplyMs": 47.7,
+      "intentToReplyMs": 75.2,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 24.7,
+      "repoIdShareOfIntentToReply": 0.328,
+      "replyToPressMs": -32,
+      "pressToClickEventMs": 3.7,
+      "pressToHandledMs": 9.4,
+      "pressToUiMountedMs": 36.9,
+      "pressToUiTwoFramesMs": 42.9
+     },
+     "harness": {
+      "moveToPressMs": 39,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688279517.7998,
+       "trusted": true,
+       "eventT": 1796688279514.7998
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688279535.4,
+       "trusted": true,
+       "eventT": 1796688279521.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688279543.2998
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688279544
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688279544.2998
+      },
+      {
+       "k": "send",
+       "t": 1796688279545.2998,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688279561,
+       "trusted": true,
+       "eventT": 1796688279560.4
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688279564.5999,
+       "trusted": true,
+       "eventT": 1796688279563.2
+      },
+      {
+       "k": "click",
+       "t": 1796688279564.7,
+       "trusted": true,
+       "eventT": 1796688279563.2
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688279570.4,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688279593,
+       "ok": true,
+       "status": "partial",
+       "bytes": 63968
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688279597.9,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688279603.9
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/core/constants.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5184
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -2.8,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 24.5,
+      "bootToSendMs": 2.2,
+      "sendToFirstApiMs": 24,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 24,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 4,
+      "lastApiEndToReplyMs": 13.7,
+      "sendToReplyMs": 41.7,
+      "intentToReplyMs": 68.4,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 24,
+      "repoIdShareOfIntentToReply": 0.351,
+      "replyToPressMs": -41.1,
+      "pressToClickEventMs": 1.8,
+      "pressToHandledMs": 4.6,
+      "pressToUiMountedMs": 43.8,
+      "pressToUiTwoFramesMs": 87.2
+     },
+     "harness": {
+      "moveToPressMs": 22,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688290519.3,
+       "trusted": true,
+       "eventT": 1796688290511.5999
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688290537.8,
+       "trusted": true,
+       "eventT": 1796688290522.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688290543.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688290544.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688290544.9
+      },
+      {
+       "k": "send",
+       "t": 1796688290546,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688290546.5999,
+       "trusted": true,
+       "eventT": 1796688290546.2
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688290548.3,
+       "trusted": true,
+       "eventT": 1796688290548
+      },
+      {
+       "k": "click",
+       "t": 1796688290548.4,
+       "trusted": true,
+       "eventT": 1796688290548
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688290551.2,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688290587.7,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5184
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688290590.4,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688290633.8
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/ForceRetryError.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 2288
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -90.9,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 31.6,
+      "bootToSendMs": 1.8,
+      "sendToFirstApiMs": 20.7,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 20.7,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 49,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 53,
+      "lastApiEndToReplyMs": 8.6,
+      "sendToReplyMs": 82.3,
+      "intentToReplyMs": 115.7,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 20.7,
+      "repoIdShareOfIntentToReply": 0.179,
+      "replyToPressMs": 6.8,
+      "pressToClickEventMs": 1.9,
+      "pressToHandledMs": 5.1,
+      "pressToUiMountedMs": 4.9,
+      "pressToUiTwoFramesMs": 26.8
+     },
+     "harness": {
+      "moveToPressMs": 120,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688301466.9,
+       "trusted": true,
+       "eventT": 1796688301461.0999
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688301483.9,
+       "trusted": true,
+       "eventT": 1796688301468.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688301498.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688301499
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688301499.2998
+      },
+      {
+       "k": "send",
+       "t": 1796688301500.2998,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688301582.5999,
+       "ok": true,
+       "status": "partial",
+       "bytes": 2288
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688301589.4,
+       "trusted": true,
+       "eventT": 1796688301589.0999
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688301591.2998,
+       "trusted": true,
+       "eventT": 1796688301591
+      },
+      {
+       "k": "click",
+       "t": 1796688301591.2998,
+       "trusted": true,
+       "eventT": 1796688301591
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688301594.2998,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688301594.5,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688301616.2
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/HTTPError.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1952
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -14.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 41.8,
+      "bootToSendMs": 2,
+      "sendToFirstApiMs": 26.1,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 26.1,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 6,
+      "lastApiEndToReplyMs": 11.6,
+      "sendToReplyMs": 43.7,
+      "intentToReplyMs": 87.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 26.1,
+      "repoIdShareOfIntentToReply": 0.298,
+      "replyToPressMs": -31.2,
+      "pressToClickEventMs": 1.7,
+      "pressToHandledMs": 4.1,
+      "pressToUiMountedMs": 33.2,
+      "pressToUiTwoFramesMs": 58.9
+     },
+     "harness": {
+      "moveToPressMs": 47,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688312501.0999,
+       "trusted": true,
+       "eventT": 1796688312490.2998
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688312518.2,
+       "trusted": true,
+       "eventT": 1796688312514.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688312542.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688312543.5
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688312543.7998
+      },
+      {
+       "k": "send",
+       "t": 1796688312544.9,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688312557.4,
+       "trusted": true,
+       "eventT": 1796688312557
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688312559,
+       "trusted": true,
+       "eventT": 1796688312558.9
+      },
+      {
+       "k": "click",
+       "t": 1796688312559.0999,
+       "trusted": true,
+       "eventT": 1796688312558.9
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688312561.5,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688312588.5999,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1952
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688312590.5999,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688312616.2998
+      }
+     ]
+    },
+    {
+     "cold": true,
+     "file": "source/errors/NetworkError.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": true,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "stopped",
+     "workerEventsSeen": [
+      "starting",
+      "running"
+     ],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 756
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 21,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 41,
+      "bootToSendMs": 2.4,
+      "sendToFirstApiMs": 122.7,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 122.7,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 36,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 41,
+      "lastApiEndToReplyMs": 14.8,
+      "sendToReplyMs": 178.5,
+      "intentToReplyMs": 221.9,
+      "workerStartMs": 117,
+      "workerStartObserved": true,
+      "repoIdWithGapMs": 123.7,
+      "repoIdShareOfIntentToReply": 0.557,
+      "replyToPressMs": -201.9,
+      "pressToClickEventMs": 1.5,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 19,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688324016.9,
+       "trusted": true,
+       "eventT": 1796688324015.2998
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688324034.0999,
+       "trusted": true,
+       "eventT": 1796688324032.7998
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688324036.9,
+       "trusted": true,
+       "eventT": 1796688324036.5
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688324038.2998,
+       "trusted": true,
+       "eventT": 1796688324038.0999
+      },
+      {
+       "k": "click",
+       "t": 1796688324038.4,
+       "trusted": true,
+       "eventT": 1796688324038.0999
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688324038.4,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688324057.9
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688324058.7998
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688324059.2
+      },
+      {
+       "k": "send",
+       "t": 1796688324060.2998,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688324238.7998,
+       "ok": true,
+       "status": "partial",
+       "bytes": 756
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/NonError.ts",
+     "mode": "race",
+     "dwellMs": 100,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 1044
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -96,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.8,
+      "bootToSendMs": 2.3,
+      "sendToFirstApiMs": 11,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 11,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 11,
+      "sendToReplyMs": 27,
+      "intentToReplyMs": 53.1,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 11,
+      "repoIdShareOfIntentToReply": 0.207,
+      "replyToPressMs": 66.7,
+      "pressToClickEventMs": 2.1,
+      "pressToHandledMs": 5.6,
+      "pressToUiMountedMs": 5.6,
+      "pressToUiTwoFramesMs": 30.6
+     },
+     "harness": {
+      "moveToPressMs": 117,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688335033.9,
+       "trusted": true,
+       "eventT": 1796688335024.4
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688335052.2,
+       "trusted": true,
+       "eventT": 1796688335035.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688335057.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688335058.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688335058.9
+      },
+      {
+       "k": "send",
+       "t": 1796688335060,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688335087,
+       "ok": true,
+       "status": "partial",
+       "bytes": 1044
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688335153.7,
+       "trusted": true,
+       "eventT": 1796688335153.2
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688335155.7,
+       "trusted": true,
+       "eventT": 1796688335155.4
+      },
+      {
+       "k": "click",
+       "t": 1796688335155.8,
+       "trusted": true,
+       "eventT": 1796688335155.4
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688335159.3,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688335159.3,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688335184.3
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/ResponseSizeError.ts",
+     "mode": "race",
+     "dwellMs": 20,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 796
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -12.4,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 37.4,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 36.3,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 36.3,
+        "callMs": 1
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 11.4,
+      "sendToReplyMs": 52.7,
+      "intentToReplyMs": 92.2,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 37.3,
+      "repoIdShareOfIntentToReply": 0.405,
+      "replyToPressMs": -42.4,
+      "pressToClickEventMs": 5.1,
+      "pressToHandledMs": 7.6,
+      "pressToUiMountedMs": 44.4,
+      "pressToUiTwoFramesMs": 72.3
+     },
+     "harness": {
+      "moveToPressMs": 44,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688345995.2,
+       "trusted": true,
+       "eventT": 1796688345994.3
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688346001.8,
+       "trusted": true,
+       "eventT": 1796688345996
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688346032.5999
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688346033.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688346033.5999
+      },
+      {
+       "k": "send",
+       "t": 1796688346034.7,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688346045,
+       "trusted": true,
+       "eventT": 1796688346044.5999
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688346050.0999,
+       "trusted": true,
+       "eventT": 1796688346049.5999
+      },
+      {
+       "k": "click",
+       "t": 1796688346050.0999,
+       "trusted": true,
+       "eventT": 1796688346049.5999
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688346052.5999,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688346087.4,
+       "ok": true,
+       "status": "partial",
+       "bytes": 796
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688346089.4,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688346117.3
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/SchemaValidationError.ts",
+     "mode": "race",
+     "dwellMs": 0,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 448
+     },
+     "chunkBootedBeforePress": false,
+     "clickListenerRegisteredAfterPressMs": 16.9,
+     "handled": false,
+     "productPrevented": false,
+     "uiMounted": false,
+     "phases": {
+      "intentToBootMs": 38.4,
+      "bootToSendMs": 3,
+      "sendToFirstApiMs": 1.6,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 1.6,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 6,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 10,
+      "lastApiEndToReplyMs": 11.6,
+      "sendToReplyMs": 23.2,
+      "intentToReplyMs": 64.6,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 1.6,
+      "repoIdShareOfIntentToReply": 0.025,
+      "replyToPressMs": -43.1,
+      "pressToClickEventMs": 1.7,
+      "pressToHandledMs": null,
+      "pressToUiMountedMs": null,
+      "pressToUiTwoFramesMs": null
+     },
+     "harness": {
+      "moveToPressMs": 18,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688357032,
+       "trusted": true,
+       "eventT": 1796688357014.9
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688357049.2,
+       "trusted": true,
+       "eventT": 1796688357035.4
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688357053.5,
+       "trusted": true,
+       "eventT": 1796688357053.2
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688357055.2,
+       "trusted": true,
+       "eventT": 1796688357054.9
+      },
+      {
+       "k": "click",
+       "t": 1796688357055.2,
+       "trusted": true,
+       "eventT": 1796688357054.9
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688357055.2998,
+       "trusted": true,
+       "prevented": false
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688357070.4
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688357071.2
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688357071.7
+      },
+      {
+       "k": "send",
+       "t": 1796688357073.4,
+       "kind": "shard"
+      },
+      {
+       "k": "reply",
+       "t": 1796688357096.5999,
+       "ok": true,
+       "status": "partial",
+       "bytes": 448
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/errors/TimeoutError.ts",
+     "mode": "race",
+     "dwellMs": 50,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 624
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -45.9,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23.5,
+      "bootToSendMs": 2.1,
+      "sendToFirstApiMs": 27.8,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 27.8,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 12,
+      "sendToReplyMs": 44.8,
+      "intentToReplyMs": 70.4,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 27.8,
+      "repoIdShareOfIntentToReply": 0.395,
+      "replyToPressMs": -1,
+      "pressToClickEventMs": 2.1,
+      "pressToHandledMs": 5.1,
+      "pressToUiMountedMs": 5,
+      "pressToUiTwoFramesMs": 45.1
+     },
+     "harness": {
+      "moveToPressMs": 66,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688368048.6,
+       "trusted": true,
+       "eventT": 1796688368034
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688368066.1,
+       "trusted": true,
+       "eventT": 1796688368051.7
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688368072.1
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688368072.8
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688368073.1
+      },
+      {
+       "k": "send",
+       "t": 1796688368074.2,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688368118,
+       "trusted": true,
+       "eventT": 1796688368117.6
+      },
+      {
+       "k": "reply",
+       "t": 1796688368119,
+       "ok": true,
+       "status": "partial",
+       "bytes": 624
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688368120,
+       "trusted": true,
+       "eventT": 1796688368119.2
+      },
+      {
+       "k": "click",
+       "t": 1796688368120.1,
+       "trusted": true,
+       "eventT": 1796688368119.2
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688368123,
+       "tag": "DIV"
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688368123.1,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688368163.1
+      }
+     ]
+    },
+    {
+     "cold": false,
+     "file": "source/index.ts",
+     "mode": "race",
+     "dwellMs": 5,
+     "expectCold": false,
+     "status": "RAN",
+     "wrapperInstalled": true,
+     "workerBefore": "running",
+     "workerEventsSeen": [],
+     "apiCallsMade": 4,
+     "replyStatus": {
+      "k": "reply",
+      "ok": true,
+      "status": "partial",
+      "bytes": 5552
+     },
+     "chunkBootedBeforePress": true,
+     "clickListenerRegisteredAfterPressMs": -2.5,
+     "handled": true,
+     "productPrevented": true,
+     "uiMounted": true,
+     "phases": {
+      "intentToBootMs": 23,
+      "bootToSendMs": 1.9,
+      "sendToFirstApiMs": 29.8,
+      "apiCalls": [
+       {
+        "kind": "repoId",
+        "gapBeforeMs": 29.8,
+        "callMs": 0
+       },
+       {
+        "kind": "heads",
+        "gapBeforeMs": 1,
+        "callMs": 1
+       },
+       {
+        "kind": "tags",
+        "gapBeforeMs": 1,
+        "callMs": 0
+       },
+       {
+        "kind": "commit",
+        "gapBeforeMs": 2,
+        "callMs": 0
+       }
+      ],
+      "apiCallCount": 4,
+      "apiSpanMs": 5,
+      "lastApiEndToReplyMs": 12.8,
+      "sendToReplyMs": 47.6,
+      "intentToReplyMs": 72.5,
+      "workerStartMs": null,
+      "workerStartObserved": false,
+      "repoIdWithGapMs": 29.8,
+      "repoIdShareOfIntentToReply": 0.411,
+      "replyToPressMs": -47,
+      "pressToClickEventMs": 3.4,
+      "pressToHandledMs": 5.8,
+      "pressToUiMountedMs": 49.7,
+      "pressToUiTwoFramesMs": 72.6
+     },
+     "harness": {
+      "moveToPressMs": 20,
+      "apiBeforeMove": 1
+     },
+     "marks": [
+      {
+       "k": "pointerover",
+       "t": 1796688379039.3,
+       "trusted": true,
+       "eventT": 1796688379029.2
+      },
+      {
+       "k": "pointerover",
+       "t": 1796688379056.9001,
+       "trusted": true,
+       "eventT": 1796688379042.9001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688379062.3
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688379062.9001
+      },
+      {
+       "k": "click-listener-registered",
+       "t": 1796688379063.3
+      },
+      {
+       "k": "send",
+       "t": 1796688379064.2,
+       "kind": "shard"
+      },
+      {
+       "k": "pointerdown",
+       "t": 1796688379064.8,
+       "trusted": true,
+       "eventT": 1796688379062.8
+      },
+      {
+       "k": "pointerup",
+       "t": 1796688379068.1,
+       "trusted": true,
+       "eventT": 1796688379067.8
+      },
+      {
+       "k": "click",
+       "t": 1796688379068.2,
+       "trusted": true,
+       "eventT": 1796688379067.8
+      },
+      {
+       "k": "click-bubble",
+       "t": 1796688379070.6,
+       "trusted": true,
+       "prevented": true
+      },
+      {
+       "k": "reply",
+       "t": 1796688379111.8,
+       "ok": true,
+       "status": "partial",
+       "bytes": 5552
+      },
+      {
+       "k": "ui-mounted",
+       "t": 1796688379114.5,
+       "tag": "DIV"
+      },
+      {
+       "k": "ui-two-frames",
+       "t": 1796688379137.4001
+      }
+     ]
+    }
+   ],
+   "summary": {
+    "0": {
+     "trials": 6,
+     "ran": 6,
+     "handled": 0,
+     "bootedBeforePress": 0,
+     "listenerAfterPress": 6
+    },
+    "5": {
+     "trials": 6,
+     "ran": 6,
+     "handled": 5,
+     "bootedBeforePress": 5,
+     "listenerAfterPress": 1
+    },
+    "20": {
+     "trials": 6,
+     "ran": 6,
+     "handled": 6,
+     "bootedBeforePress": 6,
+     "listenerAfterPress": 0
+    },
+    "50": {
+     "trials": 6,
+     "ran": 6,
+     "handled": 6,
+     "bootedBeforePress": 6,
+     "listenerAfterPress": 0
+    },
+    "100": {
+     "trials": 6,
+     "ran": 6,
+     "handled": 6,
+     "bootedBeforePress": 6,
+     "listenerAfterPress": 0
+    },
+    "-1": {
+     "trials": 3,
+     "ran": 3,
+     "handled": 3,
+     "bootedBeforePress": 3,
+     "listenerAfterPress": 0
+    }
+   }
+  }
+ },
+ "build": {
+  "treeSha256": "89eca4e8d8895767632686dde9c372e921542f8e6f104d85324a2d1f76588073",
+  "files": 10
+ },
+ "tarballSha256": "d1459746065d3c45dc1470ebf058b9cf5795351e1f5ad8032393a62cf3d568ea",
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "jhjbfnpmfdoodabhoelecdoecldiljli",
+  "debugPort": 9381,
+  "keepAliveTimeoutMs": 60000
+ },
+ "setup": {
+  "ingest": {
+   "status": "complete",
+   "files": 102,
+   "bytes": 1085970
+  },
+  "stored": {
+   "reply": {
+    "status": "partial",
+    "reasons": [
+     "index-partial"
+    ],
+    "indexed": 98,
+    "skipped": 0,
+    "cached": true
+   },
+   "entry": {
+    "completeness": "partial",
+    "serving": 1,
+    "shardCount": 98,
+    "bytes": 1379075
+   },
+   "shardPaths": 98
+  },
+  "candidateFiles": 23
+ },
+ "finishedAt": "2026-12-08T00:06:29.589Z"
+}
