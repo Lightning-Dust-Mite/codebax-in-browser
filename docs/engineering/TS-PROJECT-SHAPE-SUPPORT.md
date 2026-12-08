@@ -9,7 +9,7 @@ below) handles completely, which it handles only partially (and the exact `parti
 so that an unsupported shape is reported rather than silently guessed.
 
 Paths are relative to `apps/extension/src/indexer/ts/` unless they start with `docs/`. "T" = `projects.test.ts`, "RO" =
-`projects.relativeOracle.test.ts`, "WO" = `projects.workspaceOracle.test.ts`.
+`projects.relativeOracle.test.ts`, "WO" = `projects.workspaceOracle.test.ts`, "IR" = `importResolution.oracle.test.ts`.
 
 ## 1. Labels
 
@@ -140,7 +140,7 @@ oracle makes `node_modules/<name>` a symlink to the package, as a package manage
 |---|---|---|
 | Solution-style root (`"files": []` plus `references`), each referenced config owns its sources; reference by file or by directory | SUPPORTED_COMPLETE for root-file selection | `projects.ts:718-724, 747-751`; T:98-114; RO:91-101 |
 | Reference to a path with no config in the snapshot | PARTIAL(`reference-missing:<path>`) | `projects.ts:723`; T:98-114 |
-| Imports across a reference resolve to sources (no `.d.ts` output is needed) | by design (comment `projects.ts:747-751`); the resolution accuracy across references is not covered by an oracle, see gap G6 | T:98-114 asserts ownership only |
+| Imports across a reference resolve to sources (no `.d.ts` output is needed) | by design (comment `projects.ts:747-751`); `ts.resolveModuleName` over the snapshot host equals tsc's on a real directory for a composite pair reached by relative path and by `paths` alias (IR fixture "project references", PASS, `importResolution.oracle.test.ts`; `ts.createProgram` with `projectReferences` was NOT_RUN); see gap G6 | T:98-114 asserts ownership only |
 
 ### 4.6 Size envelope (caps in code)
 
@@ -178,7 +178,7 @@ Per-file and per-snapshot source caps are outside this document.
 | G3 | Root `workspaces` globs with negation (`!x`), braces or unusual characters are not understood and refuse; how common they are is unmeasured. | `projects.ts:176-214`; T:718-722 |
 | G4 | An explicit `.json` entry in `include` or `files` is not a root (JSON is not indexed). Only the no-explicit-entry case is compared with tsc. | `projects.ts:527, 639`; RO:58-60 |
 | G5 | Configs with names other than `tsconfig.json`/`jsconfig.json` that nothing references or extends are not discovered. No test pins this. | `projects.ts:758-762` |
-| G6 | Import resolution across project references and through `paths`/`baseUrl`/`rootDirs`/`moduleSuffixes` is not differential-tested against tsc here. RO compares root files only; WO compares root files and options for workspace `extends`. ADR-0016 section 6.1 treats `paths`, `baseUrl` and aliases as Tier B in partial builds. | RO:132-143; WO:176-186 |
+| G6 | PARTIAL. `importResolution.oracle.test.ts` ("IR") compares `ts.resolveModuleName` over the snapshot host (options from `planProjects`) with tsc on a real temp directory: 11 synthetic fixtures, 51 queries (relative extensionless/index/`.js`->`.ts`/json, node10, node16 ESM vs CJS, `baseUrl`+`paths` incl. fallback and extends-base resolution, `rootDirs`, `moduleSuffixes`, project references, package `imports`, self-name `exports`): all agree (PASS). Known differences, pinned as expected-gap tests that fail when the gap closes: dependency stubs under `node_modules`, `@types`, and workspace packages imported by name resolve in tsc and are unresolved here, because the snapshot has no `node_modules` (G6-dep-stub, G6-at-types, G6-workspace-link). NOT_RUN: `createProgram`-level file sets, `typeRoots`/`types`, `preserveSymlinks`, case-insensitive file systemsClassic mode, real repositories. Served-definition accuracy (Gate B) is NOT_VERIFIED. | IR; RO:132-143; WO:176-186 |
 | G7 | Which real repositories of the 41-repo sample reach `partial: false` after the workspace rules: not re-run for this document. REPORT.md predates the workspace and exact-version rules (CIB-93, CIB-143). | REPORT.md section 1 |
 | G8 | `config-unreadable` and `diagnostic:TS<code>` have no direct unit test of the reason string. `config-syntax` is tested for behaviour, not the string. | section 3 |
 | G9 | Yarn PnP (`.pnp.cjs`), `extends` through `node_modules` that a repository vendors into the snapshot, package `imports`, TypeScript 5.x `extends` of a package `exports` subpath: not handled and not tested. A package with `exports` is refused, not resolved. | `projects.ts:299`; REPORT.md section 6 ("package.json `imports`" unverified) |
