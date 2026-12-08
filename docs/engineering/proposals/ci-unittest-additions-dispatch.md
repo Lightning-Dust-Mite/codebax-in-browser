@@ -16,7 +16,7 @@ Proposed (an owner edit in a reviewed PR):
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m unittest -v test_campaign_resume test_lane test_dispatch
 ```
 
-* `test_dispatch` is the new module (40 tests; fake clock, fake process table, tmp lane home, no real subprocess, about 0.5 s). It imports
+* `test_dispatch` is the new module (43 tests; fake clock, fake process table, tmp lane home, no real subprocess, about 0.5 s). It imports
   `FakeClock`, `FakeProcs` and `FakeLauncher` from `test_lane`, so `test_lane` must be present (it is, and is itself not in CI yet; see
   `HEAVY-LANE-SCHEDULING.md`, owner action 1).
 * The tests set `CODEBAX_LANE_HOME` and patch `lane.DEFAULT_HOME` to a tmp directory; they read nothing under `~/.cache` or
