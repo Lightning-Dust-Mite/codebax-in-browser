@@ -153,6 +153,19 @@ class CommittedV2DataTest(unittest.TestCase):
             self.assertEqual({k: v for k, v in c.items() if k != "v1_split"}, again)
         self.assertEqual(recl["counts"][COMPLETE], 0)
 
+    def test_tech_interview_handbook_addendum_is_the_rule_applied_to_the_exact_version_record(self) -> None:
+        add = self.load("corpus/v2/reclassification.indexer-5807fa6.json")
+        evidence = {r["repo"]: r for r in self.load(add["evidence"])}
+        frames = {r["repo"]: r for r in add["frame_records"]}
+        self.assertEqual(len(add["repos"]), 1)
+        c = add["repos"][0]
+        again = classify(evidence[c["repo"]], frames[c["repo"]], exposure=c["exposure"])
+        self.assertEqual({k: v for k, v in c.items() if k != "v1_split"}, again)
+        self.assertEqual((c["bucket"], c["v1_split"]), (COMPLETE, "dev"))
+        frozen = {x["repo"]: x for x in self.load("corpus/v2/reclassification-TypeScript.v2.json")["repos"]}
+        self.assertEqual(frozen[c["repo"]]["bucket"], HOLD)
+        self.assertFalse(add["bucket_membership_files_changed"])
+
     def test_complete_v2_split_keeps_v1_assignments_and_no_reclassified_repository(self) -> None:
         v1 = {r["full_name"]: r["split"] for r in self.load("corpus/split-TypeScript.json")["repos"]}
         v2 = self.load("corpus/split-TypeScript.v2.json")
