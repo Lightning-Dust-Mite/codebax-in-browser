@@ -2,7 +2,7 @@
 
 Status: recorded 2026-12-08. Documentation only. It authorizes nothing: no branch creation, no policy-file edit, no tag, no release, no deployment. READY_FOR_RELEASE is **false** for every version and for the portfolio.
 
-Jira ticket: NOT_SET. The key named in the work request (CIB-86) is live "[Website] Information architecture and navigation", a website ticket, so it was not used (see `TICKET-ID-VERIFICATION.md`). The coordinator assigns the key before the PR is opened.
+Jira ticket: CIB-156. The key named in the original work request (CIB-86) is live "[Website] Information architecture and navigation", a website ticket, so it was not used (see `TICKET-ID-VERIFICATION.md`); CIB-156 was created for this record.
 
 ## 1. Purpose and the one rule
 
