@@ -1,0 +1,2198 @@
+{
+  "label": "DESKTOP_EMULATION (not a device)",
+  "started": "2026-12-08T14:30:14.217Z",
+  "modes": {
+    "A": {
+      "mode": "A",
+      "prefs": {},
+      "label": "DESKTOP_EMULATION",
+      "checks": [
+        {
+          "id": "env-reported",
+          "status": "PASS",
+          "detail": {
+            "anyCoarse": false,
+            "coarse": false,
+            "fine": true,
+            "hoverNone": false,
+            "innerHeight": 815,
+            "innerWidth": 500,
+            "maxTouchPoints": 0,
+            "ontouchstart": false,
+            "platform": "MacIntel",
+            "touchEvent": "undefined",
+            "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+            "vvH": 815,
+            "vvW": 500
+          }
+        },
+        {
+          "id": "control-coarse-pointer-as-configured",
+          "status": "PASS",
+          "detail": {
+            "wantCoarse": false,
+            "coarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 0,
+            "ontouchstart": false
+          }
+        },
+        {
+          "id": "control-fixture-textarea-overlays-token",
+          "status": "PASS",
+          "detail": {
+            "top": "read-only-cursor-text-area"
+          }
+        },
+        {
+          "id": "control-bidi-saw-fixture-page-request",
+          "status": "PASS",
+          "detail": {
+            "n": 2
+          }
+        },
+        {
+          "id": "H1-dormant-before-any-input",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          }
+        },
+        {
+          "id": "CONTROL-mouse-Meta-click-reaches-Go-to-Definition",
+          "status": "PASS",
+          "detail": {
+            "surface": {
+              "toggle": null,
+              "hosts": 1,
+              "closedHosts": 0,
+              "closedPanelHost": false,
+              "definitionNotice": true,
+              "indexingView": false,
+              "usagesView": false,
+              "otherNotice": false,
+              "anySurface": true,
+              "texts": "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}This version is not indexed yet.Index this | Index this version | Dismiss",
+              "closedElems": [
+                {
+                  "label": null,
+                  "text": "Index this version"
+                },
+                {
+                  "label": null,
+                  "text": "Dismiss"
+                }
+              ]
+            },
+            "keyEvents": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": true,
+                "prevented": true,
+                "pt": "mouse",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "CONTROL-mouse-Alt-click-reaches-Find-Usages",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": true,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | Dismiss",
+            "closedElems": [
+              {
+                "label": "Code indexing",
+                "text": "This version is not indexed yet.\nStart indexingDismiss"
+              },
+              {
+                "label": null,
+                "text": "Start indexing"
+              },
+              {
+                "label": null,
+                "text": ""
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          }
+        },
+        {
+          "id": "T1-touch-tap-produces-trusted-pointerover-touch",
+          "status": "PASS",
+          "detail": {
+            "pointerover": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "pointerover",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ],
+            "all": [
+              "pointerover:touch",
+              "pointerdown:touch",
+              "touchstart:null",
+              "pointerup:touch",
+              "touchend:null",
+              "mousedown:null",
+              "mouseup:null",
+              "click:touch"
+            ]
+          }
+        },
+        {
+          "id": "T1-touch-tap-no-preventDefault",
+          "status": "PASS",
+          "detail": [
+            "pointerover:false",
+            "pointerdown:false",
+            "touchstart:false",
+            "pointerup:false",
+            "touchend:false",
+            "mousedown:false",
+            "mouseup:false",
+            "click:false"
+          ]
+        },
+        {
+          "id": "C6a-touch-tap-is-intent-toggle-mounts-after-tap",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "mode A reports a fine pointer, so the toggle is not offered by design (coarse() false); intent is not observable without the toggle",
+            "toggle": null
+          }
+        },
+        {
+          "id": "T1-no-Go-to-Definition-surface-after-plain-tap",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          }
+        },
+        {
+          "id": "C6c-T2-plain-touch-tap-no-definition",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          }
+        },
+        {
+          "id": "C6b-toggle-ON-by-touch-tap",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "no toggle in mode A (fine pointer)"
+          }
+        },
+        {
+          "id": "C6b-Navigate-ON-touch-tap-reaches-Find-Usages",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "toggle unavailable"
+          }
+        },
+        {
+          "id": "C6c-T3-Navigate-ON-touch-tap-is-not-Go-to-Definition",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "toggle unavailable"
+          }
+        },
+        {
+          "id": "T4-touch-source-delivered-as-touch",
+          "status": "PASS",
+          "detail": {
+            "touch": [
+              "pointerover:meta=false",
+              "pointerdown:meta=false",
+              "pointerup:meta=false",
+              "click:meta=false"
+            ],
+            "clicks": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6c-T4-Meta-plus-touch-tap-reaches-Go-to-Definition",
+          "status": "NOT_VERIFIED",
+          "detail": {
+            "surface": {
+              "toggle": null,
+              "hosts": 0,
+              "closedHosts": 0,
+              "closedPanelHost": false,
+              "definitionNotice": false,
+              "indexingView": false,
+              "usagesView": false,
+              "otherNotice": false,
+              "anySurface": false,
+              "texts": "",
+              "closedElems": []
+            },
+            "clicks": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ],
+            "modifierCarriedToTouchClick": false,
+            "note": "driver did not carry the held Meta key into the touch-derived events, so the question is not answerable with this input path",
+            "touchModifierState": [
+              "pointerover:meta=false",
+              "pointerdown:meta=false",
+              "pointerup:meta=false",
+              "click:meta=false"
+            ]
+          }
+        },
+        {
+          "id": "T5-drag-opens-no-definition-surface",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          }
+        },
+        {
+          "id": "C6e-long-press",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "long press (selection, context menu) is not faithfully producible with WebDriver synthesised touch"
+          }
+        }
+      ],
+      "observations": {
+        "env": {
+          "anyCoarse": false,
+          "coarse": false,
+          "fine": true,
+          "hoverNone": false,
+          "innerHeight": 815,
+          "innerWidth": 500,
+          "maxTouchPoints": 0,
+          "ontouchstart": false,
+          "platform": "MacIntel",
+          "touchEvent": "undefined",
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+          "vvH": 815,
+          "vvW": 500
+        },
+        "tokenPoint": {
+          "line": 7,
+          "col": 17,
+          "pt": {
+            "x": 224,
+            "y": 170
+          },
+          "topElementId": "read-only-cursor-text-area"
+        },
+        "mouseControl": {
+          "surface": {
+            "toggle": null,
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": true,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}This version is not indexed yet.Index this | Index this version | Dismiss",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Index this version"
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": true,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": true,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": true,
+              "prevented": true,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ],
+          "platform": "MacIntel"
+        },
+        "altControl": {
+          "surface": {
+            "toggle": null,
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": true,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "[role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | Dismiss",
+            "closedElems": [
+              {
+                "label": "Code indexing",
+                "text": "This version is not indexed yet.\nStart indexingDismiss"
+              },
+              {
+                "label": null,
+                "text": "Start indexing"
+              },
+              {
+                "label": null,
+                "text": ""
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          },
+          "events": [
+            "pointerover:mouse:alt=true",
+            "pointerdown:mouse:alt=true",
+            "mousedown:null:alt=true",
+            "pointerup:mouse:alt=true",
+            "mouseup:null:alt=true",
+            "click:mouse:alt=true"
+          ]
+        },
+        "t1": {
+          "surface": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t2": {
+          "surface": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t4": {
+          "surface": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t5": {
+          "before": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          },
+          "after": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          },
+          "events": [
+            "pointerover:touch",
+            "pointerdown:touch",
+            "touchstart:null",
+            "pointerup:touch",
+            "touchend:null"
+          ]
+        }
+      },
+      "requests": [
+        {
+          "t": 15706,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 15797,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 17612,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 17683,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 19444,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 19522,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 30687,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 30750,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 40714,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 40781,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        }
+      ],
+      "notes": [
+        "SIGTERM sent to own pid 79752 (still alive after session delete)"
+      ],
+      "admission": "ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=10% load/core=0.5",
+      "apiServerLog": [
+        {
+          "t": 17453,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "status": 200
+        },
+        {
+          "t": 17459,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "status": 200
+        },
+        {
+          "t": 17460,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "status": 200
+        },
+        {
+          "t": 17465,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+          "status": 200
+        }
+      ],
+      "apiServerPort": 53250,
+      "geckodriverPort": 53251,
+      "browser": {
+        "browserName": "firefox",
+        "browserVersion": "161.0.1",
+        "buildID": "20261130185826",
+        "platformName": "mac",
+        "geckodriverVersion": "0.37.1",
+        "headless": true,
+        "pid": 79759
+      },
+      "webSocketUrl": "ws://127.0.0.1:53258/session/<id>",
+      "ports": {
+        "geckodriver": 53251,
+        "webSocket": 53258,
+        "remoteDebuggerAddress": null
+      },
+      "addonId": "codebax-in-browser@codebax.invalid",
+      "controlOk": true,
+      "requestSummary": {
+        "served 200 github.com": 5,
+        "fail github.com": 5
+      },
+      "sawExtensionOriginRequests": false,
+      "sawApiGithubRequests": false,
+      "backgroundApiRequestsServedLocally": 4
+    },
+    "B": {
+      "mode": "B",
+      "prefs": {
+        "ui.primaryPointerCapabilities": 1,
+        "ui.allPointerCapabilities": 1,
+        "dom.w3c_touch_events.enabled": 1,
+        "dom.maxtouchpoints.testing.value": 5
+      },
+      "label": "DESKTOP_EMULATION",
+      "checks": [
+        {
+          "id": "env-reported",
+          "status": "PASS",
+          "detail": {
+            "anyCoarse": true,
+            "coarse": true,
+            "fine": false,
+            "hoverNone": true,
+            "innerHeight": 815,
+            "innerWidth": 500,
+            "maxTouchPoints": 5,
+            "ontouchstart": false,
+            "platform": "MacIntel",
+            "touchEvent": "function",
+            "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+            "vvH": 815,
+            "vvW": 500
+          }
+        },
+        {
+          "id": "control-coarse-pointer-as-configured",
+          "status": "PASS",
+          "detail": {
+            "wantCoarse": true,
+            "coarse": true,
+            "hoverNone": true,
+            "maxTouchPoints": 5,
+            "ontouchstart": false
+          }
+        },
+        {
+          "id": "control-fixture-textarea-overlays-token",
+          "status": "PASS",
+          "detail": {
+            "top": "read-only-cursor-text-area"
+          }
+        },
+        {
+          "id": "control-bidi-saw-fixture-page-request",
+          "status": "PASS",
+          "detail": {
+            "n": 2
+          }
+        },
+        {
+          "id": "H1-dormant-before-any-input",
+          "status": "PASS",
+          "detail": {
+            "toggle": null,
+            "hosts": 0,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": false,
+            "texts": "",
+            "closedElems": []
+          }
+        },
+        {
+          "id": "CONTROL-mouse-Meta-click-reaches-Go-to-Definition",
+          "status": "PASS",
+          "detail": {
+            "surface": {
+              "toggle": {
+                "pressed": "false"
+              },
+              "hosts": 2,
+              "closedHosts": 0,
+              "closedPanelHost": false,
+              "definitionNotice": true,
+              "indexingView": false,
+              "usagesView": false,
+              "otherNotice": false,
+              "anySurface": true,
+              "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}This version is not indexed yet.Index this | Navigate | Index this version | Dismiss",
+              "closedElems": [
+                {
+                  "label": null,
+                  "text": "Navigate"
+                },
+                {
+                  "label": null,
+                  "text": "Index this version"
+                },
+                {
+                  "label": null,
+                  "text": "Dismiss"
+                }
+              ]
+            },
+            "keyEvents": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": true,
+                "prevented": true,
+                "pt": "mouse",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "CONTROL-mouse-Alt-click-reaches-Find-Usages",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 2,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": true,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | Navigate | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | D",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              },
+              {
+                "label": "Code indexing",
+                "text": "This version is not indexed yet.\nStart indexingDismiss"
+              },
+              {
+                "label": null,
+                "text": "Start indexing"
+              },
+              {
+                "label": null,
+                "text": ""
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          }
+        },
+        {
+          "id": "T1-touch-tap-produces-trusted-pointerover-touch",
+          "status": "PASS",
+          "detail": {
+            "pointerover": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "pointerover",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ],
+            "all": [
+              "pointerover:touch",
+              "pointerdown:touch",
+              "touchstart:null",
+              "pointerup:touch",
+              "touchend:null",
+              "mousedown:null",
+              "mouseup:null",
+              "click:touch"
+            ]
+          }
+        },
+        {
+          "id": "T1-touch-tap-no-preventDefault",
+          "status": "PASS",
+          "detail": [
+            "pointerover:false",
+            "pointerdown:false",
+            "touchstart:false",
+            "pointerup:false",
+            "touchend:false",
+            "mousedown:false",
+            "mouseup:false",
+            "click:false"
+          ]
+        },
+        {
+          "id": "C6a-touch-tap-is-intent-toggle-mounts-after-tap",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          }
+        },
+        {
+          "id": "T1-no-Go-to-Definition-surface-after-plain-tap",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6c-T2-plain-touch-tap-no-definition",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6b-toggle-ON-by-touch-tap",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "true"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6b-Navigate-ON-touch-tap-reaches-Find-Usages",
+          "status": "PASS",
+          "detail": {
+            "altControlOk": true,
+            "surface": {
+              "toggle": {
+                "pressed": "true"
+              },
+              "hosts": 2,
+              "closedHosts": 0,
+              "closedPanelHost": false,
+              "definitionNotice": false,
+              "indexingView": true,
+              "usagesView": false,
+              "otherNotice": false,
+              "anySurface": true,
+              "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | Navigate | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | D",
+              "closedElems": [
+                {
+                  "label": null,
+                  "text": "Navigate"
+                },
+                {
+                  "label": "Code indexing",
+                  "text": "This version is not indexed yet.\nStart indexingDismiss"
+                },
+                {
+                  "label": null,
+                  "text": "Start indexing"
+                },
+                {
+                  "label": null,
+                  "text": ""
+                },
+                {
+                  "label": null,
+                  "text": "Dismiss"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "C6c-T3-Navigate-ON-touch-tap-is-not-Go-to-Definition",
+          "status": "PASS",
+          "detail": {
+            "definitionNotice": false
+          }
+        },
+        {
+          "id": "T4-touch-source-delivered-as-touch",
+          "status": "PASS",
+          "detail": {
+            "touch": [
+              "pointerover:meta=false",
+              "pointerdown:meta=false",
+              "pointerup:meta=false",
+              "click:meta=false"
+            ],
+            "clicks": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6c-T4-Meta-plus-touch-tap-reaches-Go-to-Definition",
+          "status": "NOT_VERIFIED",
+          "detail": {
+            "surface": {
+              "toggle": {
+                "pressed": "false"
+              },
+              "hosts": 1,
+              "closedHosts": 0,
+              "closedPanelHost": false,
+              "definitionNotice": false,
+              "indexingView": false,
+              "usagesView": false,
+              "otherNotice": false,
+              "anySurface": true,
+              "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+              "closedElems": [
+                {
+                  "label": null,
+                  "text": "Navigate"
+                }
+              ]
+            },
+            "clicks": [
+              {
+                "alt": false,
+                "ctrl": false,
+                "k": "click",
+                "meta": false,
+                "prevented": false,
+                "pt": "touch",
+                "target": "read-only-cursor-text-area",
+                "trusted": true
+              }
+            ],
+            "modifierCarriedToTouchClick": false,
+            "note": "driver did not carry the held Meta key into the touch-derived events, so the question is not answerable with this input path",
+            "touchModifierState": [
+              "pointerover:meta=false",
+              "pointerdown:meta=false",
+              "pointerup:meta=false",
+              "click:meta=false"
+            ]
+          }
+        },
+        {
+          "id": "T5-drag-opens-no-definition-surface",
+          "status": "PASS",
+          "detail": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          }
+        },
+        {
+          "id": "C6e-long-press",
+          "status": "NOT_RUN",
+          "detail": {
+            "reason": "long press (selection, context menu) is not faithfully producible with WebDriver synthesised touch"
+          }
+        }
+      ],
+      "observations": {
+        "env": {
+          "anyCoarse": true,
+          "coarse": true,
+          "fine": false,
+          "hoverNone": true,
+          "innerHeight": 815,
+          "innerWidth": 500,
+          "maxTouchPoints": 5,
+          "ontouchstart": false,
+          "platform": "MacIntel",
+          "touchEvent": "function",
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+          "vvH": 815,
+          "vvW": 500
+        },
+        "tokenPoint": {
+          "line": 7,
+          "col": 17,
+          "pt": {
+            "x": 224,
+            "y": 170
+          },
+          "topElementId": "read-only-cursor-text-area"
+        },
+        "mouseControl": {
+          "surface": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 2,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": true,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}This version is not indexed yet.Index this | Navigate | Index this version | Dismiss",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              },
+              {
+                "label": null,
+                "text": "Index this version"
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": true,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": true,
+              "prevented": false,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": true,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": true,
+              "prevented": true,
+              "pt": "mouse",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ],
+          "platform": "MacIntel"
+        },
+        "altControl": {
+          "surface": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 2,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": true,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | Navigate | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | D",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              },
+              {
+                "label": "Code indexing",
+                "text": "This version is not indexed yet.\nStart indexingDismiss"
+              },
+              {
+                "label": null,
+                "text": "Start indexing"
+              },
+              {
+                "label": null,
+                "text": ""
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          },
+          "events": [
+            "pointerover:mouse:alt=true",
+            "pointerdown:mouse:alt=true",
+            "mousedown:null:alt=true",
+            "pointerup:mouse:alt=true",
+            "mouseup:null:alt=true",
+            "click:mouse:alt=true"
+          ]
+        },
+        "t1": {
+          "surface": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t2": {
+          "surface": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "toggleRect": {
+          "h": 48,
+          "vvH": 815,
+          "vvW": 500,
+          "w": 79.31666564941406,
+          "x": 444,
+          "y": 695
+        },
+        "t3": {
+          "surface": {
+            "toggle": {
+              "pressed": "true"
+            },
+            "hosts": 2,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": true,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | [role=status]:not(.sr){display:flex;flex-wrap:wrap;gap:8px;align-items:center}p{margin:0 0 4px}This version is not index | Navigate | This version is not indexed yet.\nStart indexingDismiss | Start indexing |  | D",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              },
+              {
+                "label": "Code indexing",
+                "text": "This version is not indexed yet.\nStart indexingDismiss"
+              },
+              {
+                "label": null,
+                "text": "Start indexing"
+              },
+              {
+                "label": null,
+                "text": ""
+              },
+              {
+                "label": null,
+                "text": "Dismiss"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t4": {
+          "surface": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          },
+          "events": [
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerover",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerdown",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchstart",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "pointerup",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "touchend",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mousedown",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "mouseup",
+              "meta": false,
+              "prevented": false,
+              "pt": null,
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            },
+            {
+              "alt": false,
+              "ctrl": false,
+              "k": "click",
+              "meta": false,
+              "prevented": false,
+              "pt": "touch",
+              "target": "read-only-cursor-text-area",
+              "trusted": true
+            }
+          ]
+        },
+        "t5": {
+          "before": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          },
+          "after": {
+            "toggle": {
+              "pressed": "false"
+            },
+            "hosts": 1,
+            "closedHosts": 0,
+            "closedPanelHost": false,
+            "definitionNotice": false,
+            "indexingView": false,
+            "usagesView": false,
+            "otherNotice": false,
+            "anySurface": true,
+            "texts": "button[aria-pressed=true]{background:#0969da;color:#fff;border-color:#0969da}Navigate | Navigate",
+            "closedElems": [
+              {
+                "label": null,
+                "text": "Navigate"
+              }
+            ]
+          },
+          "events": [
+            "pointerover:touch",
+            "pointerdown:touch",
+            "touchstart:null",
+            "pointerup:touch",
+            "touchend:null"
+          ]
+        }
+      },
+      "requests": [
+        {
+          "t": 61290,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 61367,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 63177,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 63244,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 65006,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 65076,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 70903,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 70985,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        },
+        {
+          "t": 80757,
+          "method": "GET",
+          "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "initiator": "other",
+          "context": "page",
+          "action": "served 200"
+        },
+        {
+          "t": 80834,
+          "method": "GET",
+          "url": "https://github.com/favicon.ico",
+          "initiator": "other",
+          "context": "page",
+          "action": "fail"
+        }
+      ],
+      "notes": [
+        "SIGTERM sent to own pid 80332 (still alive after session delete)"
+      ],
+      "admission": "ADMIT heavy | pressure=1 swapIO=0.4MiB/s compressor=10% load/core=0.6",
+      "apiServerLog": [
+        {
+          "t": 62997,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "status": 200
+        },
+        {
+          "t": 63002,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "status": 200
+        },
+        {
+          "t": 63004,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "status": 200
+        },
+        {
+          "t": 63008,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+          "status": 200
+        }
+      ],
+      "apiServerPort": 53284,
+      "geckodriverPort": 53286,
+      "browser": {
+        "browserName": "firefox",
+        "browserVersion": "161.0.1",
+        "buildID": "20261130185826",
+        "platformName": "mac",
+        "geckodriverVersion": "0.37.1",
+        "headless": true,
+        "pid": 80333
+      },
+      "webSocketUrl": "ws://127.0.0.1:53289/session/<id>",
+      "ports": {
+        "geckodriver": 53286,
+        "webSocket": 53289,
+        "remoteDebuggerAddress": null
+      },
+      "addonId": "codebax-in-browser@codebax.invalid",
+      "controlOk": true,
+      "requestSummary": {
+        "served 200 github.com": 5,
+        "fail github.com": 5
+      },
+      "sawExtensionOriginRequests": false,
+      "sawApiGithubRequests": false,
+      "backgroundApiRequestsServedLocally": 4
+    }
+  },
+  "finished": "2026-12-08T14:31:40.421Z"
+}

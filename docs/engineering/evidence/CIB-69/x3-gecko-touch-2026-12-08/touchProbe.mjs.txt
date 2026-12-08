@@ -1,0 +1,547 @@
+// CIB-69 X3 touch-input probe (throwaway; stored in the evidence directory as .txt). LABEL: DESKTOP_EMULATION. It is NOT a device.
+// Desktop Firefox (Gecko) driven by geckodriver. Touch is WebDriver pointer actions with pointerType "touch" (synthesised input), and in
+// mode B two Gecko prefs make the desktop report a coarse, hover-less primary pointer and touch points. It runs the BUILT firefox-mv3
+// product extension, unmodified, as a temporary add-on, on the G1 github.com blob-page fixture (tools/chrome-e2e/ghLib.mjs). The fixture
+// and the fake GitHub API are served by WebDriver BiDi network interception; every other request is failed, so nothing leaves the machine.
+//   node touchProbe.mjs --repo <worktree> --firefox <binary> --geckodriver <binary> --ext <built firefox-mv3 dir> --scratch <dir>
+//        --out <dir> [--modes A,B] [--admission <path to memory-admission.py>]
+// It does not implement or test any product touch feature: it records what the EXISTING code does with touch input.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+
+const arg = (k) => {
+  const i = process.argv.indexOf(`--${k}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const REPO = arg("repo");
+const FIREFOX = arg("firefox");
+const GECKO = arg("geckodriver");
+const EXT = arg("ext");
+const SCRATCH = arg("scratch");
+const OUT = arg("out");
+const MODES = (arg("modes") ?? "A,B").split(",");
+const ADMISSION = arg("admission");
+for (const [k, v] of Object.entries({ repo: REPO, firefox: FIREFOX, geckodriver: GECKO, ext: EXT, scratch: SCRATCH, out: OUT }))
+  if (typeof v !== "string") throw new Error(`--${k} is required`);
+const FORBIDDEN_PORTS = new Set([9333, 9339, 9340, 3333, 9350]);
+const { buildBlobPage, fixtureApiAnswer, tokenPointExpression } = await import(path.join(REPO, "tools/chrome-e2e/ghLib.mjs"));
+const { FILES, IDENTITY, locate } = await import(path.join(REPO, "tools/chrome-e2e/fixture.mjs"));
+
+fs.mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const t0 = Date.now();
+const now = () => Date.now() - t0;
+const page = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
+const apiSpec = { owner: IDENTITY.owner, repo: IDENTITY.repo, repoId: IDENTITY.repoId, shas: [IDENTITY.sha] };
+const LINE = 7;
+const COL = locate("src/util.ts", LINE, "add");
+
+/** Mode A: stock prefs. Mode B: Gecko told the primary pointer is coarse (bit 1) with no hover, and touch events on, 5 touch points. */
+const MODE_PREFS = {
+  A: {},
+  B: {
+    "ui.primaryPointerCapabilities": 1,
+    "ui.allPointerCapabilities": 1,
+    "dom.w3c_touch_events.enabled": 1,
+    "dom.maxtouchpoints.testing.value": 5,
+  },
+};
+
+const results = { label: "DESKTOP_EMULATION (not a device)", started: new Date().toISOString(), modes: {} };
+
+function admit() {
+  if (!ADMISSION) return "not-checked";
+  const r = spawnSync("python3", [ADMISSION, "check", "--weight", "heavy"], { encoding: "utf8" });
+  const line = r.stdout.trim().split("\n").pop() ?? "";
+  console.log("admission:", line);
+  if (!line.startsWith("ADMIT")) throw new Error(`admission refused: ${line}`);
+  return line;
+}
+
+function startGecko(profileRoot) {
+  const child = spawn(GECKO, ["--port", "0", "--websocket-port", "0", "--profile-root", profileRoot], { stdio: ["ignore", "pipe", "pipe"] });
+  const logStream = fs.createWriteStream(path.join(OUT, `geckodriver-${path.basename(profileRoot)}.log`));
+  child.stdout.pipe(logStream);
+  child.stderr.pipe(logStream);
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      reject(new Error("geckodriver reported no port"));
+    }, 15_000);
+    const onData = (c) => {
+      buf += c.toString();
+      const m = /Listening on 127\.0\.0\.1:(\d{1,5})\b/.exec(buf);
+      if (!m) return;
+      clearTimeout(timer);
+      resolve({ child, port: Number(m[1]) });
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.once("exit", (c) => reject(new Error(`geckodriver exited (${c})`)));
+  });
+}
+
+/**
+ * The extension background's own requests (api.github.com) are NOT visible to BiDi interception in Firefox 161 (observed: run 3, zero
+ * such requests logged). So the fake API is also served by a local HTTPS server: the two API hosts resolve to 127.0.0.1
+ * (network.dns.localDomains) and port 443 is mapped to this server's ephemeral port (network.socket.forcePort); the self-signed
+ * certificate is accepted through WebDriver acceptInsecureCerts. The page itself still comes from BiDi. Nothing leaves the machine.
+ */
+async function startApiServer(apiLog) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-x3-tls-"));
+  const key = path.join(dir, "k.pem");
+  const crt = path.join(dir, "c.pem");
+  const g = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt, "-days", "1", "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:codeload.github.com"], { encoding: "utf8" });
+  if (g.status !== 0) throw new Error(`openssl failed: ${g.stderr}`);
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(crt) }, (req, res) => {
+    const url = `https://${req.headers.host}${req.url}`;
+    const a = fixtureApiAnswer(req.method, url, apiSpec);
+    apiLog.push({ t: now(), method: req.method, url: url.slice(0, 160), status: a?.status ?? 404 });
+    res.writeHead(a?.status ?? 404, { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" });
+    res.end(JSON.stringify(a?.body ?? { message: "not part of the fixture" }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { server, port: server.address().port };
+}
+
+async function runMode(mode) {
+  const rec = { mode, prefs: MODE_PREFS[mode], label: "DESKTOP_EMULATION", checks: [], observations: {}, requests: [], notes: [] };
+  results.modes[mode] = rec;
+  // status: PASS (the stated expectation held; for the C6c-*-no-definition checks the expectation is "the existing code gives no Go to Definition from touch", so PASS there CONFIRMS THE GAP), FAIL (the expectation did not hold), NOT_RUN, NOT_VERIFIED.
+  const check = (id, status, detail) => {
+    rec.checks.push({ id, status, detail });
+    console.log(`[${mode}] ${status} ${id} ${JSON.stringify(detail).slice(0, 260)}`);
+  };
+  rec.admission = admit();
+  rec.apiServerLog = [];
+  const api = await startApiServer(rec.apiServerLog);
+  rec.apiServerPort = api.port;
+  if (FORBIDDEN_PORTS.has(api.port)) throw new Error('forbidden api server port');
+  const profileRoot = fs.mkdtempSync(path.join(SCRATCH, `x3-${mode}-profiles-`));
+  const { child: gd, port } = await startGecko(profileRoot);
+  rec.geckodriverPort = port;
+  let sid;
+  let ffPid;
+  let bidi;
+  const wd = async (method, p, body) => {
+    const r = await fetch(`http://127.0.0.1:${port}${p}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(`${method} ${p}: ${JSON.stringify(j).slice(0, 400)}`);
+    return j.value;
+  };
+  const S = (p) => `/session/${sid}${p}`;
+  const exec = (script, args = []) => wd("POST", S("/execute/sync"), { script, args });
+  try {
+    const session = await wd("POST", "/session", {
+      capabilities: {
+        alwaysMatch: {
+          browserName: "firefox",
+          webSocketUrl: true,
+          acceptInsecureCerts: true,
+          // A proxy on a closed local port: anything BiDi does not answer fails instead of reaching the internet.
+          proxy: { proxyType: "manual", httpProxy: "127.0.0.1:1", sslProxy: "127.0.0.1:1", noProxy: ["api.github.com", "codeload.github.com"] },
+          "moz:firefoxOptions": {
+            binary: FIREFOX,
+            args: ["-headless"],
+            prefs: {
+              ...MODE_PREFS[mode],
+              "datareporting.policy.dataSubmissionEnabled": false,
+              "network.dns.localDomains": "api.github.com,codeload.github.com",
+              "network.socket.forcePort": `443=${api.port}`,
+              "network.proxy.allow_hijacking_localhost": true,
+              "app.update.auto": false,
+              "app.update.enabled": false,
+            },
+          },
+        },
+      },
+    });
+    sid = session.sessionId;
+    const c = session.capabilities;
+    ffPid = c["moz:processID"];
+    rec.browser = { browserName: c.browserName, browserVersion: c.browserVersion, buildID: c["moz:buildID"], platformName: c.platformName, platformVersion: c.platformVersion, geckodriverVersion: c["moz:geckodriverVersion"], headless: c["moz:headless"], pid: ffPid };
+    rec.webSocketUrl = String(c.webSocketUrl).replace(/\/session\/.*/, "/session/<id>");
+    const wsPort = Number(new URL(c.webSocketUrl).port);
+    const marionettePort = c["moz:debuggerAddress"] ? Number(String(c["moz:debuggerAddress"]).split(":")[1]) : null;
+    rec.ports = { geckodriver: port, webSocket: wsPort, remoteDebuggerAddress: c["moz:debuggerAddress"] ?? null };
+    for (const p of [port, wsPort, marionettePort]) if (FORBIDDEN_PORTS.has(p)) throw new Error(`forbidden port in use: ${p}`);
+    console.log(`[${mode}] session`, JSON.stringify(rec.browser), JSON.stringify(rec.ports));
+
+    // ---- BiDi: serve the fixture and the fake API; fail everything else; log every request ----
+    bidi = new WebSocket(c.webSocketUrl);
+    await new Promise((res, rej) => {
+      bidi.onopen = res;
+      bidi.onerror = () => rej(new Error("BiDi websocket error"));
+    });
+    let nextId = 1;
+    const waiting = new Map();
+    const bidiSend = (method, params) =>
+      new Promise((res, rej) => {
+        const id = nextId++;
+        waiting.set(id, { res, rej });
+        bidi.send(JSON.stringify({ id, method, params }));
+      });
+    const answerFor = (url, method) => {
+      if (url === page.url) return { status: 200, headers: page.headers, body: page.html };
+      const a = fixtureApiAnswer(method, url, apiSpec);
+      if (a !== null)
+        return {
+          status: a.status,
+          headers: [{ name: "content-type", value: "application/json; charset=utf-8" }, { name: "access-control-allow-origin", value: "*" }],
+          body: JSON.stringify(a.body),
+        };
+      return null;
+    };
+    bidi.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id !== undefined) {
+        const w = waiting.get(m.id);
+        waiting.delete(m.id);
+        if (w) (m.type === "error" ? w.rej(new Error(`${m.error}: ${m.message}`)) : w.res(m.result));
+        return;
+      }
+      if (m.method !== "network.beforeRequestSent" || !m.params.isBlocked) return;
+      const { request } = m.params;
+      const url = request.url;
+      const entry = { t: now(), method: request.method, url: url.slice(0, 200), initiator: m.params.initiator?.type ?? null, context: m.params.context ? "page" : "no-context" };
+      if (!/^https?:/.test(url)) {
+        entry.action = "continue";
+        rec.requests.push(entry);
+        bidiSend("network.continueRequest", { request: request.request }).catch(() => {});
+        return;
+      }
+      const a = answerFor(url, request.method);
+      if (a === null) {
+        entry.action = "fail";
+        rec.requests.push(entry);
+        bidiSend("network.failRequest", { request: request.request }).catch(() => {});
+        return;
+      }
+      entry.action = `served ${a.status}`;
+      rec.requests.push(entry);
+      bidiSend("network.provideResponse", {
+        request: request.request,
+        statusCode: a.status,
+        headers: a.headers.map((h) => ({ name: h.name, value: { type: "string", value: h.value } })),
+        body: { type: "string", value: a.body },
+      }).catch((e) => rec.notes.push(`provideResponse failed: ${e.message}`));
+    };
+    await bidiSend("session.subscribe", { events: ["network.beforeRequestSent"] });
+    await bidiSend("network.addIntercept", { phases: ["beforeRequestSent"] });
+
+    // ---- install the product extension unmodified ----
+    const installed = await wd("POST", `/session/${sid}/moz/addon/install`, { path: EXT, temporary: true });
+    rec.addonId = installed;
+    console.log(`[${mode}] addon installed`, installed);
+
+    await wd("POST", S("/window/rect"), { width: 480, height: 900 });
+    await wd("POST", S("/url"), { url: page.url });
+    for (let i = 0; i < 80; i++) {
+      const ok = await exec(`return location.href===arguments[0]&&document.readyState==="complete"`, [page.url]).catch(() => false);
+      if (ok) break;
+      await sleep(150);
+    }
+    await sleep(1500); // document_idle content script
+
+    const env = () =>
+      exec(
+        `return {coarse:matchMedia("(pointer: coarse)").matches,anyCoarse:matchMedia("(any-pointer: coarse)").matches,fine:matchMedia("(pointer: fine)").matches,hoverNone:matchMedia("(hover: none)").matches,maxTouchPoints:navigator.maxTouchPoints,ontouchstart:"ontouchstart" in window,touchEvent:typeof TouchEvent,platform:navigator.platform,innerWidth,innerHeight,vvW:visualViewport.width,vvH:visualViewport.height,ua:navigator.userAgent}`,
+      );
+    rec.observations.env = await env();
+    const installLogger = () =>
+      exec(
+        `window.__ev=[];for(const k of ["pointerover","pointerdown","pointerup","pointercancel","touchstart","touchend","mousedown","mouseup","click","contextmenu"])window.addEventListener(k,e=>window.__ev.push({k,pt:e.pointerType??null,trusted:e.isTrusted,prevented:e.defaultPrevented,meta:!!e.metaKey,ctrl:!!e.ctrlKey,alt:!!e.altKey,target:(e.target&&e.target.id)||(e.target&&e.target.nodeName)||null}),false);return true`,
+      );
+    const events = () => exec("const r=window.__ev.splice(0);return r");
+    const ui = () =>
+      exec(
+        `const o={toggle:null,hosts:0,closedHosts:0,openRootTexts:[]};for(const c of document.body.children){const r=c.shadowRoot;if(!r){if(c.tagName==="DIV"&&!c.id&&!c.className)o.closedHosts++;continue;}o.hosts++;const b=r.querySelector("button");if(b&&b.textContent==="Navigate")o.toggle={pressed:b.getAttribute("aria-pressed")};const t=(r.textContent||"").replace(/:host[^}]*}|\\.[a-z]+\\{[^}]*}|button\\{[^}]*}/g,"").trim();if(t)o.openRootTexts.push(t.slice(0,120));}return o`,
+      );
+    // Closed shadow roots (the usages and indexing panel) are read through WebDriver's shadow-root commands, which can see them.
+    const closedPanels = async () => {
+      const found = [];
+      const hosts = await wd("POST", S("/elements"), { using: "css selector", value: "body > *" });
+      for (const h of hosts) {
+        const id = Object.values(h)[0];
+        let sr = null;
+        try {
+          sr = await wd("GET", S(`/element/${id}/shadow`));
+        } catch {
+          continue;
+        }
+        const srId = Object.values(sr)[0];
+        const els = await wd("POST", S(`/shadow/${srId}/elements`), { using: "css selector", value: "[aria-label],button" }).catch(() => []);
+        for (const e of els) {
+          const eid = Object.values(e)[0];
+          const label = await wd("GET", S(`/element/${eid}/attribute/aria-label`)).catch(() => null);
+          const text = await wd("GET", S(`/element/${eid}/text`)).catch(() => "");
+          found.push({ label, text: String(text).slice(0, 80) });
+        }
+      }
+      return found;
+    };
+    const surface = async () => {
+      const u = await ui();
+      const cp = await closedPanels();
+      const texts = [...u.openRootTexts, ...cp.map((x) => x.text)].join(" | ");
+      return {
+        toggle: u.toggle,
+        hosts: u.hosts,
+        closedHosts: u.closedHosts,
+        // Definition notice (notice.ts, kind unindexed): the text plus an "Index this version" button. Usages/indexing view: aria-label
+        // "Code indexing" or "Code navigation: usages" and a "Start indexing" button.
+        definitionNotice: /not indexed yet/.test(texts) && /Index this version/.test(texts),
+        indexingView: cp.some((x) => x.label === "Code indexing" || /Start indexing/.test(x.text)),
+        usagesView: cp.some((x) => x.label === "Code navigation: usages"),
+        closedPanelHost: u.closedHosts > 0,
+        otherNotice: /unavailable|No definition|Could not read|Navigation may not/.test(texts),
+        anySurface: texts.length > 0 || cp.length > 0,
+        texts: texts.slice(0, 300),
+        closedElems: cp,
+      };
+    };
+    const tokenPoint = async () => {
+      const pt = await exec(`return (${tokenPointExpression(LINE, COL, 3)})`);
+      const top = await exec(`const e=document.elementFromPoint(arguments[0],arguments[1]);return e&&e.id`, [pt.x, pt.y]);
+      return { pt, top };
+    };
+    const actions = (a) => wd("POST", S("/actions"), { actions: a });
+    const release = () => wd("DELETE", S("/actions")).catch(() => {});
+    // Ticks 0..4 are the pointer's pause, move, down, pause, up; the modifier is released at tick 5, after the pointer is up.
+    const keyHold = (mods) => ({ type: "key", id: "kb", actions: [...mods.map((m) => ({ type: "keyDown", value: m })), ...[0, 0, 0, 0].map(() => ({ type: "pause", duration: 0 })), ...mods.map((m) => ({ type: "keyUp", value: m }))] });
+    const touchTap = (x, y, mods = []) => {
+      const acts = [];
+      if (mods.length)
+        acts.push(keyHold(mods));
+      acts.push({
+        type: "pointer",
+        id: "finger",
+        parameters: { pointerType: "touch" },
+        actions: [
+          ...(mods.length ? [{ type: "pause", duration: 0 }] : []),
+          { type: "pointerMove", duration: 0, x, y, origin: "viewport" },
+          { type: "pointerDown", button: 0 },
+          { type: "pause", duration: 60 },
+          { type: "pointerUp", button: 0 },
+        ],
+      });
+      return actions(acts);
+    };
+    const touchDrag = (x, y) =>
+      actions([
+        {
+          type: "pointer",
+          id: "finger",
+          parameters: { pointerType: "touch" },
+          actions: [
+            { type: "pointerMove", duration: 0, x, y, origin: "viewport" },
+            { type: "pointerDown", button: 0 },
+            ...[1, 2, 3, 4, 5, 6].map((i) => ({ type: "pointerMove", duration: 30, x, y: y - i * 10, origin: "viewport" })),
+            { type: "pointerUp", button: 0 },
+          ],
+        },
+      ]);
+    const mouseClick = (x, y, mods = []) => {
+      const acts = [];
+      if (mods.length)
+        acts.push(keyHold(mods));
+      acts.push({
+        type: "pointer",
+        id: "mouse",
+        parameters: { pointerType: "mouse" },
+        actions: [
+          ...(mods.length ? [{ type: "pause", duration: 0 }] : []),
+          { type: "pointerMove", duration: 0, x, y, origin: "viewport" },
+          { type: "pointerDown", button: 0 },
+          { type: "pause", duration: 40 },
+          { type: "pointerUp", button: 0 },
+        ],
+      });
+      return actions(acts);
+    };
+    const META = "";
+    const reload = async () => {
+      await release();
+      await wd("POST", S("/url"), { url: "about:blank" });
+      await wd("POST", S("/url"), { url: page.url });
+      for (let i = 0; i < 80; i++) {
+        const ok = await exec(`return location.href===arguments[0]&&document.readyState==="complete"`, [page.url]).catch(() => false);
+        if (ok) break;
+        await sleep(150);
+      }
+      await sleep(1500);
+      await installLogger();
+      return tokenPoint();
+    };
+    const waitSurface = async (pred, ms = 6000) => {
+      const end = Date.now() + ms;
+      let s = await surface();
+      while (!pred(s) && Date.now() < end) {
+        await sleep(300);
+        s = await surface();
+      }
+      return s;
+    };
+    const slim = (s) => ({ toggle: s.toggle, hosts: s.hosts, closedHosts: s.closedHosts, closedPanelHost: s.closedPanelHost, definitionNotice: s.definitionNotice, indexingView: s.indexingView, usagesView: s.usagesView, otherNotice: s.otherNotice, anySurface: s.anySurface, texts: s.texts, closedElems: s.closedElems });
+
+    // ---- controls ----
+    await installLogger();
+    const e = rec.observations.env;
+    check("env-reported", "PASS", e);
+    const wantCoarse = mode === "B";
+    check("control-coarse-pointer-as-configured", wantCoarse ? (e.coarse && e.hoverNone && e.maxTouchPoints > 0 ? "PASS" : "FAIL") : "PASS", { wantCoarse, coarse: e.coarse, hoverNone: e.hoverNone, maxTouchPoints: e.maxTouchPoints, ontouchstart: e.ontouchstart });
+    const { pt, top } = await tokenPoint();
+    rec.observations.tokenPoint = { line: LINE, col: COL, pt, topElementId: top };
+    check("control-fixture-textarea-overlays-token", top === "read-only-cursor-text-area" ? "PASS" : "FAIL", { top });
+    check("control-bidi-saw-fixture-page-request", rec.requests.some((r) => r.url === page.url && r.action === "served 200") ? "PASS" : "FAIL", { n: rec.requests.length });
+    const ctl0 = await surface();
+    check("H1-dormant-before-any-input", !ctl0.toggle && !ctl0.anySurface ? "PASS" : "FAIL", slim(ctl0));
+
+    // ---- C-MOUSE: positive control. A trusted mouse Meta-click on the token must reach the Go to Definition path. ----
+    {
+      await mouseClick(pt.x, pt.y, [META]);
+      const s = await waitSurface((x) => x.definitionNotice || x.otherNotice || x.indexingView, 8000);
+      const ev = await events();
+      rec.observations.mouseControl = { surface: slim(s), events: ev, platform: e.platform };
+      const ok = s.definitionNotice || s.otherNotice;
+      check("CONTROL-mouse-Meta-click-reaches-Go-to-Definition", ok ? "PASS" : "FAIL", { surface: slim(s), keyEvents: ev.filter((x) => x.k === "click") });
+      rec.controlOk = ok;
+    }
+
+    // ---- C-ALT: positive control for the usages surface: a trusted mouse Alt-click must open Find Usages (indexing view) ----
+    let altOk = false;
+    {
+      const pa = await reload();
+      await mouseClick(pa.pt.x, pa.pt.y, ["\uE00A"]);
+      const sa = await waitSurface((x) => x.indexingView || x.usagesView || x.closedPanelHost || x.otherNotice, 8000);
+      const eva = await events();
+      altOk = sa.indexingView || sa.usagesView || sa.closedPanelHost;
+      rec.observations.altControl = { surface: slim(sa), events: eva.map((x) => `${x.k}:${x.pt}:alt=${x.alt}`) };
+      check("CONTROL-mouse-Alt-click-reaches-Find-Usages", altOk ? "PASS" : "FAIL", slim(sa));
+    }
+
+    // ---- T1: a touch tap on the code is intent (C6a): the lazy chunk loads and, on a coarse pointer, mounts the Navigate toggle ----
+    let p = await reload();
+    await touchTap(p.pt.x, p.pt.y);
+    let s = await waitSurface((x) => x.toggle !== null, 6000);
+    let ev = await events();
+    rec.observations.t1 = { surface: slim(s), events: ev };
+    const pe = ev.filter((x) => x.k === "pointerover");
+    check("T1-touch-tap-produces-trusted-pointerover-touch", pe.some((x) => x.pt === "touch" && x.trusted) ? "PASS" : "FAIL", { pointerover: pe, all: ev.map((x) => `${x.k}:${x.pt}`) });
+    check("T1-touch-tap-no-preventDefault", ev.filter((x) => ["pointerdown", "pointerup", "touchstart", "touchend", "click"].includes(x.k)).every((x) => !x.prevented) ? "PASS" : "FAIL", ev.map((x) => `${x.k}:${x.prevented}`));
+    if (mode === "B") check("C6a-touch-tap-is-intent-toggle-mounts-after-tap", s.toggle ? "PASS" : "FAIL", slim(s));
+    else check("C6a-touch-tap-is-intent-toggle-mounts-after-tap", "NOT_RUN", { reason: "mode A reports a fine pointer, so the toggle is not offered by design (coarse() false); intent is not observable without the toggle", toggle: s.toggle });
+    check("T1-no-Go-to-Definition-surface-after-plain-tap", !s.definitionNotice && !s.otherNotice ? "PASS" : "FAIL", slim(s));
+
+    // ---- T2: Navigate OFF, a second plain touch tap ----
+    await touchTap(p.pt.x, p.pt.y);
+    s = await waitSurface((x) => x.anySurface && !x.toggle, 3000);
+    ev = await events();
+    rec.observations.t2 = { surface: slim(s), events: ev };
+    check("C6c-T2-plain-touch-tap-no-definition", !s.definitionNotice && !s.otherNotice && !s.indexingView && !s.usagesView ? "PASS" : "FAIL", slim(s));
+
+    // ---- T3: toggle ON by touch, then a touch tap on the token: expected Find Usages (indexing view), NOT Go to Definition ----
+    if (mode === "B" && s.toggle) {
+      const tg = await exec(`for(const c of document.body.children){const b=c.shadowRoot&&c.shadowRoot.querySelector("button");if(b&&b.textContent==="Navigate"){const r=b.getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:r.width,h:r.height,vvW:visualViewport.width,vvH:visualViewport.height}}}return null`);
+      rec.observations.toggleRect = tg;
+      await touchTap(tg.x, tg.y);
+      await sleep(500);
+      const s2 = await surface();
+      check("C6b-toggle-ON-by-touch-tap", s2.toggle?.pressed === "true" ? "PASS" : "FAIL", slim(s2));
+      await events();
+      const pp = await tokenPoint();
+      await touchTap(pp.pt.x, pp.pt.y);
+      s = await waitSurface((x) => x.indexingView || x.usagesView || x.closedPanelHost || x.definitionNotice || x.otherNotice, 8000);
+      ev = await events();
+      rec.observations.t3 = { surface: slim(s), events: ev };
+      check("C6b-Navigate-ON-touch-tap-reaches-Find-Usages", !altOk ? "NOT_VERIFIED" : s.indexingView || s.usagesView || s.closedPanelHost ? "PASS" : "FAIL", { altControlOk: altOk, surface: slim(s) });
+      check("C6c-T3-Navigate-ON-touch-tap-is-not-Go-to-Definition", !s.definitionNotice ? "PASS" : "FAIL", { definitionNotice: s.definitionNotice });
+    } else {
+      check("C6b-toggle-ON-by-touch-tap", "NOT_RUN", { reason: mode === "A" ? "no toggle in mode A (fine pointer)" : "toggle did not mount" });
+      check("C6b-Navigate-ON-touch-tap-reaches-Find-Usages", "NOT_RUN", { reason: "toggle unavailable" });
+      check("C6c-T3-Navigate-ON-touch-tap-is-not-Go-to-Definition", "NOT_RUN", { reason: "toggle unavailable" });
+    }
+
+    // ---- T4: Meta held through a keyboard source while a touch tap lands: does a touch-derived click carry the modifier? ----
+    p = await reload();
+    await touchTap(p.pt.x, p.pt.y, [META]);
+    s = await waitSurface((x) => x.definitionNotice || x.otherNotice, 8000);
+    ev = await events();
+    rec.observations.t4 = { surface: slim(s), events: ev };
+    const clicks = ev.filter((x) => x.k === "click");
+    const touchEvents = ev.filter((x) => x.pt === "touch");
+    check("T4-touch-source-delivered-as-touch", touchEvents.length > 0 ? "PASS" : "FAIL", { touch: touchEvents.map((x) => `${x.k}:meta=${x.meta}`), clicks });
+    const modCarried = clicks.some((x) => x.meta);
+    check("C6c-T4-Meta-plus-touch-tap-reaches-Go-to-Definition", !modCarried ? "NOT_VERIFIED" : s.definitionNotice || s.otherNotice ? "PASS" : "FAIL", { surface: slim(s), clicks, modifierCarriedToTouchClick: modCarried, note: modCarried ? null : "driver did not carry the held Meta key into the touch-derived events, so the question is not answerable with this input path", touchModifierState: touchEvents.map((x) => `${x.k}:meta=${x.meta}`) });
+
+    // ---- T5: a drag (control) never reaches any surface ----
+    p = await reload();
+    await touchTap(p.pt.x, p.pt.y); // intent
+    await sleep(800);
+    await events();
+    const before = await surface();
+    const pp = await tokenPoint();
+    await touchDrag(pp.pt.x, pp.pt.y);
+    await sleep(1500);
+    s = await surface();
+    ev = await events();
+    rec.observations.t5 = { before: slim(before), after: slim(s), events: ev.map((x) => `${x.k}:${x.pt}`) };
+    check("T5-drag-opens-no-definition-surface", !s.definitionNotice && !s.otherNotice ? "PASS" : "FAIL", slim(s));
+
+    // ---- long-press ----
+    check("C6e-long-press", "NOT_RUN", { reason: "long press (selection, context menu) is not faithfully producible with WebDriver synthesised touch" });
+
+    rec.requestSummary = rec.requests.reduce((acc, r) => {
+      const k = `${r.action} ${new URL(r.url).host}`;
+      acc[k] = (acc[k] ?? 0) + 1;
+      return acc;
+    }, {});
+    rec.sawExtensionOriginRequests = rec.requests.some((r) => r.url.startsWith("moz-extension:"));
+    rec.sawApiGithubRequests = rec.requests.some((r) => /api\.github\.com/.test(r.url));
+    rec.backgroundApiRequestsServedLocally = rec.apiServerLog.length;
+    return rec;
+  } finally {
+    try {
+      api.server.close();
+    } catch {}
+    try {
+      bidi?.close();
+    } catch {}
+    try {
+      if (sid) await wd("DELETE", `/session/${sid}`);
+    } catch {}
+    await sleep(500);
+    for (const pid of [ffPid, gd.pid]) {
+      if (!pid) continue;
+      try {
+        process.kill(pid, 0);
+        process.kill(pid, "SIGTERM");
+        rec.notes.push(`SIGTERM sent to own pid ${pid} (still alive after session delete)`);
+      } catch {}
+    }
+  }
+}
+
+let failure = null;
+for (const m of MODES) {
+  try {
+    await runMode(m);
+  } catch (e) {
+    failure = e;
+    results.modes[m] ??= { mode: m };
+    results.modes[m].harnessError = String(e.stack ?? e);
+    console.error(`[${m}] HARNESS ERROR`, e);
+  }
+}
+results.finished = new Date().toISOString();
+fs.writeFileSync(path.join(OUT, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+process.exit(failure ? 1 : 0);
