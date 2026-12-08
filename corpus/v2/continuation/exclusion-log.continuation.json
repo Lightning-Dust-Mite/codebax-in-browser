@@ -1,0 +1,353 @@
+{
+ "schema": "gateb-exclusion-log/v2.continuation",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "supersedes": "corpus/v2/freeze2/exclusion-log.freeze2.json (kept unchanged); its not-reached entries are resolved here",
+ "entries": [
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 240,
+   "outcome": "partial_frame_candidate",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "package-extends-only",
+   "detail": null,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strictest"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "postcss/postcss",
+   "sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 243,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "firecrawl/open-lovable",
+   "sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 245,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 247,
+   "outcome": "partial_frame_candidate",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "package-extends-only",
+   "detail": null,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/base"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "fingerprintjs/fingerprintjs",
+   "sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 248,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "tailwindlabs/headlessui",
+   "sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 249,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "nextauthjs/next-auth",
+   "sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 254,
+   "outcome": "excluded",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "indexer_reasons": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 257,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "JimLiu/baoyu-skills",
+   "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 259,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "JedWatson/react-select",
+   "sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 262,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "Molunerfinn/PicGo",
+   "sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 267,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "oldj/SwitchHosts",
+   "sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 269,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 271,
+   "outcome": "partial_frame_candidate",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "package-extends-only",
+   "detail": null,
+   "indexer_reasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "bvaughn/react-virtualized",
+   "sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 273,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "discordjs/discord.js",
+   "sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 277,
+   "outcome": "excluded",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "diagnostic",
+    "extends-refused"
+   ],
+   "indexer_reasons": [
+    "diagnostic:TS6046",
+    "extends-not-relative:@sapphire/ts-config",
+    "extends-not-relative:@sapphire/ts-config/extra-strict",
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "indexer revision changes"
+  },
+  {
+   "repo": "walkinglabs/learn-harness-engineering",
+   "sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 278,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "EveryInc/compound-engineering-plugin",
+   "sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 286,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "toon-format/toon",
+   "sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 296,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  },
+  {
+   "repo": "homebridge/homebridge",
+   "sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "stage": "continuation-classification",
+   "batch": 1,
+   "queue_rank": 299,
+   "outcome": "complete_not_admitted",
+   "bucket_excluded_from": [
+    "complete"
+   ],
+   "code": "complete-after-stop-rule",
+   "detail": null,
+   "indexer_reasons": [],
+   "evidence": "docs/engineering/evidence/CIB-153/continuation/indexer-records.json",
+   "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+   "rerun_when": "never: the complete stop rule already fired (a later complete result returns only as dev_exposed, R2)"
+  }
+ ],
+ "counts": {
+  "entries": 19
+ }
+}

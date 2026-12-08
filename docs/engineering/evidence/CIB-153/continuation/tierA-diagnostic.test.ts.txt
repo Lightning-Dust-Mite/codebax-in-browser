@@ -1,0 +1,45 @@
+// Structure-only diagnostic (CIB-153 continuation): why is a build NOT eligible for Tier A? Copied to
+// apps/extension/src/indexer/ts/zzDiagCheck.test.ts for a run and deleted afterwards. Reads no label, scores nothing.
+import fs from "node:fs";
+import path from "node:path";
+import { it } from "vitest";
+import { loadLibFiles } from "../../../tests/support/tsLibs";
+import { indexSnapshot } from "./indexSnapshot";
+
+function walk(root: string, dir: string, out: Map<string, Uint8Array>): void {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) walk(root, p, out);
+    else if (e.isFile()) out.set(path.relative(root, p).split(path.sep).join("/"), new Uint8Array(fs.readFileSync(p)));
+  }
+}
+
+it("tier A diagnostic", () => {
+  const inp = JSON.parse(fs.readFileSync(process.env.CBX_IN as string, "utf8")) as { repo: string; sha: string; tree: string }[];
+  const libFiles = loadLibFiles();
+  const res = inp.map((r) => {
+    const files = new Map<string, Uint8Array>();
+    walk(r.tree, r.tree, files);
+    const out = indexSnapshot(files, { libFiles, inputComplete: true });
+    const cov = out.coverage;
+    const reasons = new Map<string, number>();
+    for (const c of cov.configs) for (const x of c.partialReasons) reasons.set(x.replace(/:.*/, ""), (reasons.get(x.replace(/:.*/, "")) ?? 0) + 1);
+    return {
+      repo: r.repo,
+      sha: r.sha,
+      status: out.status,
+      tierA: (out as { tierA?: boolean }).tierA ?? null,
+      files: cov.files,
+      limits: cov.limits,
+      cancelled: cov.cancelled,
+      configs: cov.configs.length,
+      partialConfigs: cov.configs.filter((c) => c.partial).length,
+      partialReasonKinds: Object.fromEntries(reasons),
+      unresolvedSpecifiers: cov.unresolvedSpecifiers,
+      occurrences: cov.occurrences,
+      tierABlock: cov.tierA ?? null,
+    };
+  });
+  fs.writeFileSync(process.env.CBX_OUT as string, JSON.stringify(res, null, 1));
+});

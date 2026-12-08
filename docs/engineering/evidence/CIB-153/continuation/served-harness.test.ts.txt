@@ -1,0 +1,67 @@
+// Outcome-blind served-flag harness (CIB-153 continuation). Copied to apps/extension/src/indexer/ts/zzServedCheck.test.ts for a run
+// and deleted afterwards, never committed as a test. Structure only: runs the UNCHANGED `indexSnapshot` (Tier A fold, `inputComplete: true`)
+// over the cached tree overlaid with its config data and writes, per repository, the build status, coverage counters and every SERVED
+// cell (file, line, UTF-16 start, target file, target line, target start). No label, no correctness, no accuracy datum is read or produced;
+// nothing from the analysed repository is executed (file bytes are only parsed by the TypeScript checker).
+import fs from "node:fs";
+import path from "node:path";
+import { it } from "vitest";
+import { decodeShard, FLAG_ABSTAIN, FLAG_EXTERNAL } from "../../defShard";
+import { loadLibFiles } from "../../../tests/support/tsLibs";
+import { indexSnapshot } from "./indexSnapshot";
+
+function walk(root: string, dir: string, out: Map<string, Uint8Array>): void {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue; // data only, never follow links
+    if (e.isDirectory()) walk(root, p, out);
+    else if (e.isFile()) out.set(path.relative(root, p).split(path.sep).join("/"), new Uint8Array(fs.readFileSync(p)));
+  }
+}
+
+it("served flags", () => {
+  const inp = JSON.parse(fs.readFileSync(process.env.CBX_IN as string, "utf8")) as { repo: string; sha: string; tree: string }[];
+  const libFiles = loadLibFiles();
+  const res = inp.map((r) => {
+    const files = new Map<string, Uint8Array>();
+    walk(r.tree, r.tree, files);
+    const t0 = Date.now();
+    const out = indexSnapshot(files, { libFiles, inputComplete: true });
+    const ms = Date.now() - t0;
+    const served: (string | number)[][] = [];
+    let total = 0;
+    let abstained = 0;
+    let external = 0;
+    if (out.status !== "cancelled") {
+      const shards = (out as { shards?: Map<string, Uint8Array> }).shards ?? new Map<string, Uint8Array>();
+      for (const [file, bytes] of shards) {
+        const d = decodeShard(bytes, file);
+        if (!d.ok) throw new Error(`bad shard ${file}: ${d.reason}`);
+        const s = d.shard;
+        for (let i = 0; i < s.flags.length; i++) {
+          total++;
+          const f = s.flags[i] as number;
+          if (f & FLAG_ABSTAIN) abstained++;
+          else if (f & FLAG_EXTERNAL) external++;
+          else served.push([file, s.occ[3 * i] as number, s.occ[3 * i + 1] as number, s.paths[s.targets[3 * i] as number] as string, s.targets[3 * i + 1] as number, s.targets[3 * i + 2] as number]);
+        }
+      }
+    }
+    const cov = out.coverage;
+    return {
+      repo: r.repo,
+      sha: r.sha,
+      files: files.size,
+      status: out.status,
+      tierA: (out as { tierA?: boolean }).tierA ?? null,
+      ms,
+      shardOccurrences: total,
+      shardAbstained: abstained,
+      shardExternal: external,
+      shardServed: served.length,
+      coverage: cov === undefined ? null : { files: cov.files, occurrences: cov.occurrences, limits: cov.limits, tierA: cov.tierA ?? null, partialConfigs: cov.configs.filter((c) => c.partial).length, configs: cov.configs.length },
+      served,
+    };
+  });
+  fs.writeFileSync(process.env.CBX_OUT as string, JSON.stringify(res));
+});

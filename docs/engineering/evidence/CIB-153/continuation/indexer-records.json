@@ -1,0 +1,320 @@
+{
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "run_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "records": [
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "files": 173,
+   "packageJsons": 4,
+   "configs": 4,
+   "configsDropped": 0,
+   "ms": 87,
+   "partialConfigs": [
+    {
+     "path": "www/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strictest"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strictest"
+   ]
+  },
+  {
+   "repo": "postcss/postcss",
+   "sha": "4b3c10ad9dcca278940a978301d89b87371fd0a7",
+   "files": 54,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 32,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "firecrawl/open-lovable",
+   "sha": "806b8072f28afea11fa2b028cac1449eff74c511",
+   "files": 284,
+   "packageJsons": 2,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 38,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "files": 372,
+   "packageJsons": 3,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 45,
+   "partialConfigs": [
+    {
+     "path": "website/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/base"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/base"
+   ]
+  },
+  {
+   "repo": "fingerprintjs/fingerprintjs",
+   "sha": "7a738d0e9920c7431b34aff24b345a21f9054855",
+   "files": 120,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "tailwindlabs/headlessui",
+   "sha": "eea57cf46fd6767ed1059012f7073b88eb159fba",
+   "files": 376,
+   "packageJsons": 6,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 47,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "nextauthjs/next-auth",
+   "sha": "a1a16a5a7780488c7449feece410033f445d0b31",
+   "files": 628,
+   "packageJsons": 46,
+   "configs": 45,
+   "configsDropped": 0,
+   "ms": 111,
+   "partialConfigs": [
+    {
+     "path": "apps/dev/sveltekit/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "apps/examples/sveltekit/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    },
+    {
+     "path": "packages/frameworks-sveltekit/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "mobxjs/mobx",
+   "sha": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72",
+   "files": 159,
+   "packageJsons": 7,
+   "configs": 9,
+   "configsDropped": 0,
+   "ms": 46,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "JimLiu/baoyu-skills",
+   "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+   "files": 306,
+   "packageJsons": 15,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 32,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "JedWatson/react-select",
+   "sha": "4b6948078684bee394e09dd8e7cdc2d7f89e0fad",
+   "files": 262,
+   "packageJsons": 12,
+   "configs": 5,
+   "configsDropped": 0,
+   "ms": 39,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "Molunerfinn/PicGo",
+   "sha": "5522e03695d1591663228c40b74727c6a3a1bfbd",
+   "files": 392,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 37,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "oldj/SwitchHosts",
+   "sha": "ea0e23600d081aab824ab27a6faefeb509312b19",
+   "files": 177,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "files": 152,
+   "packageJsons": 7,
+   "configs": 3,
+   "configsDropped": 0,
+   "ms": 30,
+   "partialConfigs": [
+    {
+     "path": "apps/docs/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    },
+    {
+     "path": "apps/playground/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:astro/tsconfigs/strict"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "extends-not-relative:astro/tsconfigs/strict"
+   ]
+  },
+  {
+   "repo": "bvaughn/react-virtualized",
+   "sha": "5b294ff47df7133fc69724fb3645f42fba76aaf8",
+   "files": 377,
+   "packageJsons": 3,
+   "configs": 2,
+   "configsDropped": 0,
+   "ms": 33,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "discordjs/discord.js",
+   "sha": "4f18e1534d3f434db4059ac784e059bae5136255",
+   "files": 999,
+   "packageJsons": 30,
+   "configs": 28,
+   "configsDropped": 0,
+   "ms": 101,
+   "partialConfigs": [
+    {
+     "path": "apps/guide/tsconfig.json",
+     "reasons": [
+      "diagnostic:TS6046"
+     ]
+    },
+    {
+     "path": "packages/create-discord-bot/template/Bun/TypeScript/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sapphire/ts-config",
+      "extends-not-relative:@sapphire/ts-config/extra-strict"
+     ]
+    },
+    {
+     "path": "packages/create-discord-bot/template/TypeScript/tsconfig.json",
+     "reasons": [
+      "extends-not-relative:@sapphire/ts-config",
+      "extends-not-relative:@sapphire/ts-config/extra-strict"
+     ]
+    },
+    {
+     "path": "packages/scripts/turbo/generators/templates/default/tsconfig.json",
+     "reasons": [
+      "extends-refused"
+     ]
+    }
+   ],
+   "buildPartial": true,
+   "allReasons": [
+    "diagnostic:TS6046",
+    "extends-not-relative:@sapphire/ts-config",
+    "extends-not-relative:@sapphire/ts-config/extra-strict",
+    "extends-refused"
+   ]
+  },
+  {
+   "repo": "walkinglabs/learn-harness-engineering",
+   "sha": "fe2c4ebd2010aa877b504e141437729296c934e8",
+   "files": 592,
+   "packageJsons": 16,
+   "configs": 15,
+   "configsDropped": 0,
+   "ms": 64,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "EveryInc/compound-engineering-plugin",
+   "sha": "2346bcd68bb2958fc6404e894ecf1f98ceb44e45",
+   "files": 609,
+   "packageJsons": 65,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 31,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "toon-format/toon",
+   "sha": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+   "files": 93,
+   "packageJsons": 5,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 26,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  },
+  {
+   "repo": "homebridge/homebridge",
+   "sha": "40cbf08eed3785fa272be7d147704b0368d7c059",
+   "files": 182,
+   "packageJsons": 1,
+   "configs": 1,
+   "configsDropped": 0,
+   "ms": 29,
+   "partialConfigs": [],
+   "buildPartial": false,
+   "allReasons": []
+  }
+ ]
+}

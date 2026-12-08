@@ -1,0 +1,4594 @@
+{
+ "schema": "gateb-served-cells/v1",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "note": "STRUCTURE ONLY: counts of frame sites, sites served by the unchanged Tier A engine and multiplicities of distinct served targets per repository-by-kind-group cell. No label, correctness, draw or score. Engine flags are used for counting only.",
+ "tree_basis": "cached corpus tree (TypeScript sources and tsconfig files) overlaid with its config data; indexSnapshot inputComplete=true, default time budget",
+ "repos": [
+  {
+   "repo": "cheeriojs/cheerio",
+   "sha": "8eaa0ebc1e690ae2dc37de4a74bf6c12aeabe947",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 1403,
+    "files": 58
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 21304,
+     "answered": 425,
+     "external": 0,
+     "abstained": 20879,
+     "abstainedByReason": {
+      "unresolved-alias": 3836,
+      "not-tier-a": 14016,
+      "no-symbol": 2916,
+      "no-declaration": 111
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 13,
+     "served": 425,
+     "folded": 14016,
+     "foldedByRule": {
+      "ineligible-file": 13403,
+      "external": 553,
+      "member": 55,
+      "multi-file": 1,
+      "specifier-form": 4
+     },
+     "hops": 1,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 2
+   },
+   "shard_occurrences": 21304,
+   "shard_served": 425,
+   "cells": {
+    "ident": {
+     "N": 14937,
+     "S": 424
+    },
+    "import_spec": {
+     "N": 370,
+     "S": 0
+    },
+    "member": {
+     "N": 6004,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     136
+    ],
+    [
+     2,
+     0,
+     0,
+     67
+    ],
+    [
+     3,
+     0,
+     0,
+     19
+    ],
+    [
+     4,
+     0,
+     0,
+     9
+    ],
+    [
+     5,
+     0,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     0,
+     3
+    ],
+    [
+     7,
+     0,
+     0,
+     1
+    ],
+    [
+     9,
+     0,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 52,
+   "frame_sites": 21311,
+   "served_cells_total": 425,
+   "served_cells_matched_to_a_frame_site": 424,
+   "served_cells_without_a_frame_site": 1
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 4863,
+    "files": 550
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 111026,
+     "answered": 60161,
+     "external": 0,
+     "abstained": 50865,
+     "abstainedByReason": {
+      "unresolved-alias": 8951,
+      "not-tier-a": 13807,
+      "no-declaration": 1529,
+      "no-symbol": 26578
+     },
+     "multiDeclaration": 17
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 529,
+     "served": 60161,
+     "folded": 13807,
+     "foldedByRule": {
+      "specifier-form": 2261,
+      "member": 10214,
+      "multi-file": 1,
+      "ineligible-file": 1200,
+      "external": 131
+     },
+     "hops": 582,
+     "variantsMax": 11
+    },
+    "partialConfigs": 2,
+    "configs": 2
+   },
+   "shard_occurrences": 111026,
+   "shard_served": 60161,
+   "cells": {
+    "ident": {
+     "N": 83469,
+     "S": 59388
+    },
+    "import_spec": {
+     "N": 2669,
+     "S": 773
+    },
+    "member": {
+     "N": 24876,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     14754
+    ],
+    [
+     2,
+     0,
+     0,
+     5956
+    ],
+    [
+     2,
+     1,
+     0,
+     65
+    ],
+    [
+     3,
+     0,
+     0,
+     2940
+    ],
+    [
+     3,
+     1,
+     0,
+     62
+    ],
+    [
+     3,
+     2,
+     0,
+     27
+    ],
+    [
+     4,
+     0,
+     0,
+     1437
+    ],
+    [
+     4,
+     1,
+     0,
+     41
+    ],
+    [
+     4,
+     2,
+     0,
+     18
+    ],
+    [
+     4,
+     3,
+     0,
+     2
+    ],
+    [
+     5,
+     0,
+     0,
+     706
+    ],
+    [
+     5,
+     1,
+     0,
+     26
+    ],
+    [
+     5,
+     2,
+     0,
+     12
+    ],
+    [
+     5,
+     3,
+     0,
+     1
+    ],
+    [
+     5,
+     4,
+     0,
+     1
+    ],
+    [
+     6,
+     0,
+     0,
+     373
+    ],
+    [
+     6,
+     1,
+     0,
+     13
+    ],
+    [
+     6,
+     2,
+     0,
+     17
+    ],
+    [
+     6,
+     3,
+     0,
+     4
+    ],
+    [
+     6,
+     4,
+     0,
+     1
+    ],
+    [
+     7,
+     0,
+     0,
+     232
+    ],
+    [
+     7,
+     1,
+     0,
+     8
+    ],
+    [
+     7,
+     2,
+     0,
+     11
+    ],
+    [
+     7,
+     3,
+     0,
+     4
+    ],
+    [
+     7,
+     4,
+     0,
+     1
+    ],
+    [
+     8,
+     0,
+     0,
+     167
+    ],
+    [
+     8,
+     1,
+     0,
+     10
+    ],
+    [
+     8,
+     2,
+     0,
+     13
+    ],
+    [
+     8,
+     3,
+     0,
+     2
+    ],
+    [
+     8,
+     4,
+     0,
+     3
+    ],
+    [
+     9,
+     0,
+     0,
+     105
+    ],
+    [
+     9,
+     1,
+     0,
+     5
+    ],
+    [
+     9,
+     2,
+     0,
+     8
+    ],
+    [
+     9,
+     3,
+     0,
+     2
+    ],
+    [
+     9,
+     4,
+     0,
+     5
+    ],
+    [
+     9,
+     5,
+     0,
+     1
+    ],
+    [
+     9,
+     6,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     73
+    ],
+    [
+     10,
+     1,
+     0,
+     6
+    ],
+    [
+     10,
+     2,
+     0,
+     6
+    ],
+    [
+     10,
+     3,
+     0,
+     1
+    ],
+    [
+     10,
+     5,
+     0,
+     1
+    ],
+    [
+     11,
+     0,
+     0,
+     54
+    ],
+    [
+     11,
+     1,
+     0,
+     3
+    ],
+    [
+     11,
+     2,
+     0,
+     7
+    ],
+    [
+     11,
+     3,
+     0,
+     1
+    ],
+    [
+     11,
+     4,
+     0,
+     2
+    ],
+    [
+     12,
+     0,
+     0,
+     41
+    ],
+    [
+     12,
+     1,
+     0,
+     2
+    ],
+    [
+     12,
+     2,
+     0,
+     10
+    ],
+    [
+     12,
+     3,
+     0,
+     7
+    ],
+    [
+     12,
+     4,
+     0,
+     1
+    ],
+    [
+     12,
+     7,
+     0,
+     1
+    ],
+    [
+     13,
+     0,
+     0,
+     28
+    ],
+    [
+     13,
+     2,
+     0,
+     6
+    ],
+    [
+     13,
+     4,
+     0,
+     2
+    ],
+    [
+     14,
+     0,
+     0,
+     24
+    ],
+    [
+     14,
+     1,
+     0,
+     2
+    ],
+    [
+     14,
+     2,
+     0,
+     3
+    ],
+    [
+     14,
+     3,
+     0,
+     1
+    ],
+    [
+     14,
+     4,
+     0,
+     1
+    ],
+    [
+     15,
+     0,
+     0,
+     23
+    ],
+    [
+     15,
+     2,
+     0,
+     1
+    ],
+    [
+     15,
+     3,
+     0,
+     1
+    ],
+    [
+     15,
+     4,
+     0,
+     1
+    ],
+    [
+     16,
+     0,
+     0,
+     19
+    ],
+    [
+     16,
+     2,
+     0,
+     3
+    ],
+    [
+     16,
+     5,
+     0,
+     1
+    ],
+    [
+     17,
+     0,
+     0,
+     16
+    ],
+    [
+     17,
+     1,
+     0,
+     1
+    ],
+    [
+     17,
+     2,
+     0,
+     2
+    ],
+    [
+     17,
+     6,
+     0,
+     1
+    ],
+    [
+     18,
+     0,
+     0,
+     7
+    ],
+    [
+     18,
+     2,
+     0,
+     1
+    ],
+    [
+     19,
+     0,
+     0,
+     8
+    ],
+    [
+     19,
+     2,
+     0,
+     2
+    ],
+    [
+     19,
+     3,
+     0,
+     1
+    ],
+    [
+     19,
+     6,
+     0,
+     1
+    ],
+    [
+     20,
+     0,
+     0,
+     5
+    ],
+    [
+     20,
+     9,
+     0,
+     1
+    ],
+    [
+     21,
+     0,
+     0,
+     12
+    ],
+    [
+     21,
+     1,
+     0,
+     1
+    ],
+    [
+     22,
+     0,
+     0,
+     3
+    ],
+    [
+     22,
+     1,
+     0,
+     1
+    ],
+    [
+     23,
+     0,
+     0,
+     4
+    ],
+    [
+     23,
+     2,
+     0,
+     1
+    ],
+    [
+     23,
+     3,
+     0,
+     1
+    ],
+    [
+     24,
+     0,
+     0,
+     3
+    ],
+    [
+     24,
+     2,
+     0,
+     1
+    ],
+    [
+     25,
+     0,
+     0,
+     5
+    ],
+    [
+     25,
+     1,
+     0,
+     1
+    ],
+    [
+     25,
+     6,
+     0,
+     1
+    ],
+    [
+     26,
+     0,
+     0,
+     2
+    ],
+    [
+     26,
+     2,
+     0,
+     1
+    ],
+    [
+     27,
+     0,
+     0,
+     4
+    ],
+    [
+     29,
+     0,
+     0,
+     2
+    ],
+    [
+     30,
+     0,
+     0,
+     2
+    ],
+    [
+     31,
+     0,
+     0,
+     1
+    ],
+    [
+     32,
+     0,
+     0,
+     2
+    ],
+    [
+     35,
+     0,
+     0,
+     1
+    ],
+    [
+     37,
+     0,
+     0,
+     3
+    ],
+    [
+     38,
+     0,
+     0,
+     2
+    ],
+    [
+     40,
+     0,
+     0,
+     1
+    ],
+    [
+     41,
+     0,
+     0,
+     1
+    ],
+    [
+     42,
+     0,
+     0,
+     1
+    ],
+    [
+     47,
+     0,
+     0,
+     1
+    ],
+    [
+     50,
+     0,
+     0,
+     1
+    ],
+    [
+     51,
+     0,
+     0,
+     1
+    ],
+    [
+     59,
+     0,
+     0,
+     1
+    ],
+    [
+     77,
+     0,
+     0,
+     1
+    ],
+    [
+     91,
+     1,
+     0,
+     1
+    ],
+    [
+     108,
+     14,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 538,
+   "frame_sites": 111014,
+   "served_cells_total": 60161,
+   "served_cells_matched_to_a_frame_site": 60161,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": false,
+    "ms": 3913,
+    "files": 298
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 76517,
+     "answered": 0,
+     "external": 0,
+     "abstained": 76517,
+     "abstainedByReason": {
+      "unresolved-alias": 6121,
+      "not-tier-a": 59554,
+      "no-symbol": 10615,
+      "no-declaration": 227
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 0,
+     "served": 0,
+     "folded": 59554,
+     "foldedByRule": {
+      "ineligible-file": 54863,
+      "external": 4691
+     },
+     "hops": 0,
+     "variantsMax": 0
+    },
+    "partialConfigs": 1,
+    "configs": 6
+   },
+   "shard_occurrences": 76517,
+   "shard_served": 0,
+   "cells": {
+    "ident": {
+     "N": 56645,
+     "S": 0
+    },
+    "import_spec": {
+     "N": 1553,
+     "S": 0
+    },
+    "member": {
+     "N": 18290,
+     "S": 0
+    }
+   },
+   "target_vectors": [],
+   "frame_files": 270,
+   "frame_sites": 76488,
+   "served_cells_total": 0,
+   "served_cells_matched_to_a_frame_site": 0,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "getredash/redash",
+   "sha": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 4578,
+    "files": 372
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 84833,
+     "answered": 30,
+     "external": 0,
+     "abstained": 84803,
+     "abstainedByReason": {
+      "unresolved-alias": 6956,
+      "not-tier-a": 61662,
+      "no-symbol": 16002,
+      "no-declaration": 183
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 1,
+     "served": 30,
+     "folded": 61662,
+     "foldedByRule": {
+      "ineligible-file": 58820,
+      "external": 2842
+     },
+     "hops": 0,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 5
+   },
+   "shard_occurrences": 84833,
+   "shard_served": 30,
+   "cells": {
+    "ident": {
+     "N": 61811,
+     "S": 30
+    },
+    "import_spec": {
+     "N": 2599,
+     "S": 0
+    },
+    "member": {
+     "N": 20049,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     22
+    ],
+    [
+     2,
+     0,
+     0,
+     4
+    ]
+   ],
+   "frame_files": 315,
+   "frame_sites": 84459,
+   "served_cells_total": 30,
+   "served_cells_matched_to_a_frame_site": 30,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 9734,
+    "files": 1247
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 68624,
+     "answered": 224,
+     "external": 0,
+     "abstained": 68400,
+     "abstainedByReason": {
+      "unresolved-alias": 2782,
+      "no-symbol": 15830,
+      "not-tier-a": 49436,
+      "no-declaration": 352
+     },
+     "multiDeclaration": 5
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 13,
+     "served": 224,
+     "folded": 49436,
+     "foldedByRule": {
+      "ineligible-file": 45715,
+      "external": 3445,
+      "member": 264,
+      "specifier-form": 12
+     },
+     "hops": 3,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 100
+   },
+   "shard_occurrences": 68624,
+   "shard_served": 224,
+   "cells": {
+    "ident": {
+     "N": 49796,
+     "S": 224
+    },
+    "import_spec": {
+     "N": 1939,
+     "S": 0
+    },
+    "member": {
+     "N": 16883,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     114
+    ],
+    [
+     2,
+     0,
+     0,
+     15
+    ],
+    [
+     3,
+     0,
+     0,
+     9
+    ],
+    [
+     4,
+     0,
+     0,
+     8
+    ],
+    [
+     5,
+     0,
+     0,
+     3
+    ],
+    [
+     6,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 694,
+   "frame_sites": 68618,
+   "served_cells_total": 224,
+   "served_cells_matched_to_a_frame_site": 224,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "sha": "7c442ae7e2722585de297ffe97b6e3e99e951b45",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 2940,
+    "files": 152
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 52813,
+     "answered": 13050,
+     "external": 0,
+     "abstained": 39763,
+     "abstainedByReason": {
+      "unresolved-alias": 4179,
+      "not-tier-a": 25258,
+      "no-symbol": 10017,
+      "no-declaration": 309
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 67,
+     "served": 13050,
+     "folded": 25258,
+     "foldedByRule": {
+      "specifier-form": 1929,
+      "member": 1049,
+      "terminal": 5,
+      "multi-file": 1,
+      "ineligible-file": 18799,
+      "external": 3475
+     },
+     "hops": 34,
+     "variantsMax": 11
+    },
+    "partialConfigs": 2,
+    "configs": 3
+   },
+   "shard_occurrences": 52813,
+   "shard_served": 13050,
+   "cells": {
+    "ident": {
+     "N": 38148,
+     "S": 13049
+    },
+    "import_spec": {
+     "N": 1292,
+     "S": 0
+    },
+    "member": {
+     "N": 13362,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     4181
+    ],
+    [
+     2,
+     0,
+     0,
+     1007
+    ],
+    [
+     3,
+     0,
+     0,
+     424
+    ],
+    [
+     4,
+     0,
+     0,
+     186
+    ],
+    [
+     5,
+     0,
+     0,
+     141
+    ],
+    [
+     6,
+     0,
+     0,
+     68
+    ],
+    [
+     7,
+     0,
+     0,
+     49
+    ],
+    [
+     8,
+     0,
+     0,
+     39
+    ],
+    [
+     9,
+     0,
+     0,
+     47
+    ],
+    [
+     10,
+     0,
+     0,
+     22
+    ],
+    [
+     11,
+     0,
+     0,
+     25
+    ],
+    [
+     12,
+     0,
+     0,
+     26
+    ],
+    [
+     13,
+     0,
+     0,
+     22
+    ],
+    [
+     14,
+     0,
+     0,
+     15
+    ],
+    [
+     15,
+     0,
+     0,
+     12
+    ],
+    [
+     16,
+     0,
+     0,
+     10
+    ],
+    [
+     17,
+     0,
+     0,
+     8
+    ],
+    [
+     18,
+     0,
+     0,
+     6
+    ],
+    [
+     19,
+     0,
+     0,
+     6
+    ],
+    [
+     20,
+     0,
+     0,
+     3
+    ],
+    [
+     21,
+     0,
+     0,
+     5
+    ],
+    [
+     22,
+     0,
+     0,
+     2
+    ],
+    [
+     23,
+     0,
+     0,
+     3
+    ],
+    [
+     24,
+     0,
+     0,
+     4
+    ],
+    [
+     25,
+     0,
+     0,
+     1
+    ],
+    [
+     26,
+     0,
+     0,
+     1
+    ],
+    [
+     27,
+     0,
+     0,
+     2
+    ],
+    [
+     28,
+     0,
+     0,
+     1
+    ],
+    [
+     30,
+     0,
+     0,
+     3
+    ],
+    [
+     49,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 138,
+   "frame_sites": 52802,
+   "served_cells_total": 13050,
+   "served_cells_matched_to_a_frame_site": 13049,
+   "served_cells_without_a_frame_site": 1
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "sha": "00c0dc138a55c46b801cf7287630b887bfb41058",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 16567,
+    "files": 730
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 140365,
+     "answered": 1651,
+     "external": 0,
+     "abstained": 138714,
+     "abstainedByReason": {
+      "unresolved-alias": 6394,
+      "not-tier-a": 104883,
+      "no-symbol": 26156,
+      "no-declaration": 1281
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 47,
+     "served": 1651,
+     "folded": 104883,
+     "foldedByRule": {
+      "ineligible-file": 98931,
+      "external": 5434,
+      "specifier-form": 288,
+      "member": 230
+     },
+     "hops": 58,
+     "variantsMax": 11
+    },
+    "partialConfigs": 2,
+    "configs": 25
+   },
+   "shard_occurrences": 140365,
+   "shard_served": 1651,
+   "cells": {
+    "ident": {
+     "N": 106018,
+     "S": 1644
+    },
+    "import_spec": {
+     "N": 4089,
+     "S": 1
+    },
+    "member": {
+     "N": 30053,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     635
+    ],
+    [
+     1,
+     1,
+     0,
+     1
+    ],
+    [
+     2,
+     0,
+     0,
+     222
+    ],
+    [
+     3,
+     0,
+     0,
+     48
+    ],
+    [
+     4,
+     0,
+     0,
+     40
+    ],
+    [
+     5,
+     0,
+     0,
+     13
+    ],
+    [
+     6,
+     0,
+     0,
+     10
+    ],
+    [
+     8,
+     0,
+     0,
+     4
+    ],
+    [
+     9,
+     0,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     2
+    ],
+    [
+     11,
+     0,
+     0,
+     4
+    ],
+    [
+     15,
+     0,
+     0,
+     2
+    ]
+   ],
+   "frame_files": 639,
+   "frame_sites": 140160,
+   "served_cells_total": 1651,
+   "served_cells_matched_to_a_frame_site": 1645,
+   "served_cells_without_a_frame_site": 6
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "sha": "06d22eeac079e507b95604b770b936dd96e7a1e2",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 2060,
+    "files": 357
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 27649,
+     "answered": 14166,
+     "external": 0,
+     "abstained": 13483,
+     "abstainedByReason": {
+      "unresolved-alias": 3236,
+      "no-symbol": 2799,
+      "not-tier-a": 7047,
+      "no-declaration": 401
+     },
+     "multiDeclaration": 113
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 343,
+     "served": 14166,
+     "folded": 7047,
+     "foldedByRule": {
+      "external": 4174,
+      "member": 1349,
+      "hop-ambiguous": 894,
+      "multi-file": 63,
+      "alias-kind": 527,
+      "specifier-form": 40
+     },
+     "hops": 187,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 1
+   },
+   "shard_occurrences": 27649,
+   "shard_served": 14166,
+   "cells": {
+    "ident": {
+     "N": 21028,
+     "S": 13883
+    },
+    "import_spec": {
+     "N": 1095,
+     "S": 220
+    },
+    "member": {
+     "N": 5344,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     1689
+    ],
+    [
+     2,
+     0,
+     0,
+     2273
+    ],
+    [
+     2,
+     1,
+     0,
+     24
+    ],
+    [
+     3,
+     0,
+     0,
+     1015
+    ],
+    [
+     3,
+     1,
+     0,
+     23
+    ],
+    [
+     3,
+     2,
+     0,
+     7
+    ],
+    [
+     4,
+     0,
+     0,
+     373
+    ],
+    [
+     4,
+     1,
+     0,
+     6
+    ],
+    [
+     4,
+     2,
+     0,
+     6
+    ],
+    [
+     4,
+     3,
+     0,
+     4
+    ],
+    [
+     5,
+     0,
+     0,
+     158
+    ],
+    [
+     5,
+     1,
+     0,
+     2
+    ],
+    [
+     5,
+     2,
+     0,
+     5
+    ],
+    [
+     5,
+     3,
+     0,
+     3
+    ],
+    [
+     5,
+     4,
+     0,
+     1
+    ],
+    [
+     6,
+     0,
+     0,
+     72
+    ],
+    [
+     6,
+     1,
+     0,
+     1
+    ],
+    [
+     6,
+     3,
+     0,
+     1
+    ],
+    [
+     6,
+     5,
+     0,
+     1
+    ],
+    [
+     7,
+     0,
+     0,
+     41
+    ],
+    [
+     7,
+     3,
+     0,
+     1
+    ],
+    [
+     7,
+     5,
+     0,
+     1
+    ],
+    [
+     8,
+     0,
+     0,
+     21
+    ],
+    [
+     9,
+     0,
+     0,
+     19
+    ],
+    [
+     9,
+     2,
+     0,
+     2
+    ],
+    [
+     9,
+     4,
+     0,
+     1
+    ],
+    [
+     9,
+     6,
+     0,
+     1
+    ],
+    [
+     9,
+     8,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     12
+    ],
+    [
+     10,
+     3,
+     0,
+     1
+    ],
+    [
+     11,
+     0,
+     0,
+     4
+    ],
+    [
+     11,
+     4,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     7
+    ],
+    [
+     12,
+     9,
+     0,
+     1
+    ],
+    [
+     13,
+     0,
+     0,
+     2
+    ],
+    [
+     13,
+     11,
+     0,
+     1
+    ],
+    [
+     18,
+     0,
+     0,
+     3
+    ],
+    [
+     20,
+     17,
+     0,
+     1
+    ],
+    [
+     21,
+     0,
+     0,
+     2
+    ],
+    [
+     23,
+     0,
+     0,
+     2
+    ],
+    [
+     28,
+     0,
+     0,
+     1
+    ],
+    [
+     29,
+     0,
+     0,
+     1
+    ],
+    [
+     42,
+     21,
+     0,
+     1
+    ],
+    [
+     43,
+     0,
+     0,
+     1
+    ],
+    [
+     305,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 343,
+   "frame_sites": 27467,
+   "served_cells_total": 14166,
+   "served_cells_matched_to_a_frame_site": 14103,
+   "served_cells_without_a_frame_site": 63
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "sha": "e4734c7c1a09272e5fad0713cee2b35979eedad4",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": false,
+    "ms": 30969,
+    "files": 5526
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 737960,
+     "answered": 0,
+     "external": 0,
+     "abstained": 737960,
+     "abstainedByReason": {
+      "not-tier-a": 543593,
+      "no-declaration": 11465,
+      "no-symbol": 80295,
+      "unresolved-alias": 102607
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 0,
+     "served": 0,
+     "folded": 543593,
+     "foldedByRule": {
+      "ineligible-file": 519828,
+      "external": 23765
+     },
+     "hops": 0,
+     "variantsMax": 0
+    },
+    "partialConfigs": 2,
+    "configs": 76
+   },
+   "shard_occurrences": 737960,
+   "shard_served": 0,
+   "cells": {
+    "ident": {
+     "N": 606342,
+     "S": 0
+    },
+    "import_spec": {
+     "N": 43088,
+     "S": 0
+    },
+    "member": {
+     "N": 82839,
+     "S": 0
+    }
+   },
+   "target_vectors": [],
+   "frame_files": 4546,
+   "frame_sites": 732269,
+   "served_cells_total": 0,
+   "served_cells_matched_to_a_frame_site": 0,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "sindresorhus/got",
+   "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 6647,
+    "files": 181
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 142099,
+     "answered": 83530,
+     "external": 0,
+     "abstained": 58569,
+     "abstainedByReason": {
+      "unresolved-alias": 11076,
+      "no-symbol": 25035,
+      "not-tier-a": 19962,
+      "no-declaration": 2496
+     },
+     "multiDeclaration": 135
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 177,
+     "served": 83530,
+     "folded": 19962,
+     "foldedByRule": {
+      "alias-kind": 3558,
+      "external": 7423,
+      "member": 7979,
+      "multi-file": 11,
+      "specifier-form": 5,
+      "next-outside": 986
+     },
+     "hops": 90,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 1
+   },
+   "shard_occurrences": 142099,
+   "shard_served": 83530,
+   "cells": {
+    "ident": {
+     "N": 104526,
+     "S": 83211
+    },
+    "import_spec": {
+     "N": 1005,
+     "S": 307
+    },
+    "member": {
+     "N": 36552,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     18333
+    ],
+    [
+     2,
+     0,
+     0,
+     10690
+    ],
+    [
+     2,
+     1,
+     0,
+     15
+    ],
+    [
+     3,
+     0,
+     0,
+     6020
+    ],
+    [
+     3,
+     1,
+     0,
+     9
+    ],
+    [
+     3,
+     2,
+     0,
+     2
+    ],
+    [
+     3,
+     3,
+     0,
+     1
+    ],
+    [
+     4,
+     0,
+     0,
+     2017
+    ],
+    [
+     4,
+     1,
+     0,
+     15
+    ],
+    [
+     4,
+     2,
+     0,
+     3
+    ],
+    [
+     4,
+     3,
+     0,
+     1
+    ],
+    [
+     5,
+     0,
+     0,
+     845
+    ],
+    [
+     5,
+     1,
+     0,
+     3
+    ],
+    [
+     5,
+     2,
+     0,
+     4
+    ],
+    [
+     6,
+     0,
+     0,
+     386
+    ],
+    [
+     6,
+     1,
+     0,
+     1
+    ],
+    [
+     6,
+     2,
+     0,
+     4
+    ],
+    [
+     6,
+     3,
+     0,
+     2
+    ],
+    [
+     7,
+     0,
+     0,
+     192
+    ],
+    [
+     7,
+     1,
+     0,
+     1
+    ],
+    [
+     7,
+     2,
+     0,
+     1
+    ],
+    [
+     7,
+     3,
+     0,
+     2
+    ],
+    [
+     8,
+     0,
+     0,
+     98
+    ],
+    [
+     8,
+     1,
+     0,
+     2
+    ],
+    [
+     8,
+     3,
+     0,
+     2
+    ],
+    [
+     8,
+     7,
+     0,
+     1
+    ],
+    [
+     9,
+     0,
+     0,
+     58
+    ],
+    [
+     9,
+     1,
+     0,
+     3
+    ],
+    [
+     9,
+     2,
+     0,
+     1
+    ],
+    [
+     9,
+     3,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     43
+    ],
+    [
+     10,
+     1,
+     0,
+     1
+    ],
+    [
+     11,
+     0,
+     0,
+     31
+    ],
+    [
+     11,
+     1,
+     0,
+     1
+    ],
+    [
+     11,
+     3,
+     0,
+     2
+    ],
+    [
+     11,
+     4,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     30
+    ],
+    [
+     12,
+     3,
+     0,
+     1
+    ],
+    [
+     12,
+     5,
+     0,
+     2
+    ],
+    [
+     13,
+     0,
+     0,
+     13
+    ],
+    [
+     14,
+     0,
+     0,
+     13
+    ],
+    [
+     14,
+     1,
+     0,
+     1
+    ],
+    [
+     14,
+     4,
+     0,
+     1
+    ],
+    [
+     15,
+     0,
+     0,
+     14
+    ],
+    [
+     15,
+     2,
+     0,
+     1
+    ],
+    [
+     16,
+     0,
+     0,
+     11
+    ],
+    [
+     16,
+     1,
+     0,
+     2
+    ],
+    [
+     16,
+     3,
+     0,
+     1
+    ],
+    [
+     17,
+     0,
+     0,
+     8
+    ],
+    [
+     18,
+     0,
+     0,
+     7
+    ],
+    [
+     18,
+     7,
+     0,
+     1
+    ],
+    [
+     19,
+     0,
+     0,
+     10
+    ],
+    [
+     19,
+     2,
+     0,
+     1
+    ],
+    [
+     20,
+     0,
+     0,
+     8
+    ],
+    [
+     21,
+     0,
+     0,
+     6
+    ],
+    [
+     21,
+     5,
+     0,
+     1
+    ],
+    [
+     22,
+     0,
+     0,
+     2
+    ],
+    [
+     23,
+     0,
+     0,
+     4
+    ],
+    [
+     24,
+     0,
+     0,
+     4
+    ],
+    [
+     25,
+     0,
+     0,
+     4
+    ],
+    [
+     25,
+     3,
+     0,
+     1
+    ],
+    [
+     26,
+     5,
+     0,
+     1
+    ],
+    [
+     27,
+     2,
+     0,
+     1
+    ],
+    [
+     28,
+     0,
+     0,
+     2
+    ],
+    [
+     29,
+     0,
+     0,
+     3
+    ],
+    [
+     30,
+     0,
+     0,
+     2
+    ],
+    [
+     31,
+     5,
+     0,
+     2
+    ],
+    [
+     32,
+     0,
+     0,
+     2
+    ],
+    [
+     33,
+     0,
+     0,
+     2
+    ],
+    [
+     35,
+     0,
+     0,
+     1
+    ],
+    [
+     35,
+     2,
+     0,
+     2
+    ],
+    [
+     37,
+     0,
+     0,
+     1
+    ],
+    [
+     38,
+     0,
+     0,
+     1
+    ],
+    [
+     38,
+     8,
+     0,
+     1
+    ],
+    [
+     39,
+     0,
+     0,
+     3
+    ],
+    [
+     39,
+     4,
+     0,
+     1
+    ],
+    [
+     43,
+     0,
+     0,
+     1
+    ],
+    [
+     43,
+     1,
+     0,
+     1
+    ],
+    [
+     43,
+     8,
+     0,
+     1
+    ],
+    [
+     44,
+     4,
+     0,
+     1
+    ],
+    [
+     48,
+     1,
+     0,
+     1
+    ],
+    [
+     48,
+     3,
+     0,
+     1
+    ],
+    [
+     50,
+     0,
+     0,
+     1
+    ],
+    [
+     53,
+     8,
+     0,
+     1
+    ],
+    [
+     61,
+     0,
+     0,
+     1
+    ],
+    [
+     62,
+     0,
+     0,
+     1
+    ],
+    [
+     67,
+     4,
+     0,
+     1
+    ],
+    [
+     70,
+     1,
+     0,
+     1
+    ],
+    [
+     71,
+     0,
+     0,
+     1
+    ],
+    [
+     74,
+     0,
+     0,
+     1
+    ],
+    [
+     81,
+     0,
+     0,
+     1
+    ],
+    [
+     166,
+     0,
+     0,
+     1
+    ],
+    [
+     226,
+     24,
+     0,
+     1
+    ],
+    [
+     286,
+     28,
+     0,
+     1
+    ],
+    [
+     334,
+     25,
+     0,
+     1
+    ],
+    [
+     1953,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 178,
+   "frame_sites": 142083,
+   "served_cells_total": 83530,
+   "served_cells_matched_to_a_frame_site": 83518,
+   "served_cells_without_a_frame_site": 12
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 3107,
+    "files": 103
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 54921,
+     "answered": 3362,
+     "external": 0,
+     "abstained": 51559,
+     "abstainedByReason": {
+      "no-symbol": 7541,
+      "no-declaration": 1042,
+      "not-tier-a": 40978,
+      "unresolved-alias": 1998
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 31,
+     "served": 3362,
+     "folded": 40978,
+     "foldedByRule": {
+      "member": 359,
+      "ineligible-file": 35455,
+      "external": 5164
+     },
+     "hops": 69,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 1
+   },
+   "shard_occurrences": 54921,
+   "shard_served": 3362,
+   "cells": {
+    "ident": {
+     "N": 41818,
+     "S": 3179
+    },
+    "import_spec": {
+     "N": 429,
+     "S": 183
+    },
+    "member": {
+     "N": 12680,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     386
+    ],
+    [
+     1,
+     1,
+     0,
+     2
+    ],
+    [
+     2,
+     0,
+     0,
+     244
+    ],
+    [
+     2,
+     1,
+     0,
+     25
+    ],
+    [
+     2,
+     2,
+     0,
+     7
+    ],
+    [
+     3,
+     0,
+     0,
+     165
+    ],
+    [
+     3,
+     1,
+     0,
+     10
+    ],
+    [
+     3,
+     2,
+     0,
+     4
+    ],
+    [
+     4,
+     0,
+     0,
+     97
+    ],
+    [
+     4,
+     1,
+     0,
+     3
+    ],
+    [
+     4,
+     2,
+     0,
+     3
+    ],
+    [
+     4,
+     3,
+     0,
+     2
+    ],
+    [
+     4,
+     4,
+     0,
+     1
+    ],
+    [
+     5,
+     0,
+     0,
+     31
+    ],
+    [
+     5,
+     1,
+     0,
+     2
+    ],
+    [
+     5,
+     2,
+     0,
+     5
+    ],
+    [
+     5,
+     3,
+     0,
+     4
+    ],
+    [
+     5,
+     4,
+     0,
+     1
+    ],
+    [
+     6,
+     0,
+     0,
+     24
+    ],
+    [
+     6,
+     1,
+     0,
+     4
+    ],
+    [
+     6,
+     2,
+     0,
+     2
+    ],
+    [
+     6,
+     3,
+     0,
+     2
+    ],
+    [
+     6,
+     4,
+     0,
+     2
+    ],
+    [
+     7,
+     0,
+     0,
+     14
+    ],
+    [
+     7,
+     2,
+     0,
+     3
+    ],
+    [
+     7,
+     7,
+     0,
+     1
+    ],
+    [
+     8,
+     0,
+     0,
+     13
+    ],
+    [
+     8,
+     2,
+     0,
+     1
+    ],
+    [
+     9,
+     0,
+     0,
+     9
+    ],
+    [
+     9,
+     1,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     1
+    ],
+    [
+     10,
+     2,
+     0,
+     1
+    ],
+    [
+     10,
+     3,
+     0,
+     1
+    ],
+    [
+     10,
+     4,
+     0,
+     1
+    ],
+    [
+     10,
+     6,
+     0,
+     1
+    ],
+    [
+     11,
+     0,
+     0,
+     5
+    ],
+    [
+     11,
+     3,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     2
+    ],
+    [
+     13,
+     0,
+     0,
+     3
+    ],
+    [
+     13,
+     2,
+     0,
+     1
+    ],
+    [
+     13,
+     4,
+     0,
+     1
+    ],
+    [
+     14,
+     0,
+     0,
+     3
+    ],
+    [
+     15,
+     0,
+     0,
+     1
+    ],
+    [
+     16,
+     4,
+     0,
+     1
+    ],
+    [
+     17,
+     0,
+     0,
+     2
+    ],
+    [
+     18,
+     0,
+     0,
+     1
+    ],
+    [
+     18,
+     4,
+     0,
+     1
+    ],
+    [
+     19,
+     0,
+     0,
+     1
+    ],
+    [
+     20,
+     0,
+     0,
+     1
+    ],
+    [
+     21,
+     0,
+     0,
+     1
+    ],
+    [
+     24,
+     0,
+     0,
+     1
+    ],
+    [
+     28,
+     0,
+     0,
+     1
+    ],
+    [
+     31,
+     0,
+     0,
+     1
+    ],
+    [
+     40,
+     7,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 102,
+   "frame_sites": 54927,
+   "served_cells_total": 3362,
+   "served_cells_matched_to_a_frame_site": 3362,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "sha": "50dae0b4fd17fadf8ce5fbd5a2cea5d1f09deef6",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 81982,
+    "files": 653
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 189812,
+     "answered": 82913,
+     "external": 0,
+     "abstained": 106899,
+     "abstainedByReason": {
+      "not-tier-a": 49654,
+      "no-declaration": 736,
+      "unresolved-alias": 27533,
+      "no-symbol": 28976
+     },
+     "multiDeclaration": 135
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 648,
+     "served": 82913,
+     "folded": 49654,
+     "foldedByRule": {
+      "specifier-form": 37639,
+      "external": 9315,
+      "member": 2699,
+      "multi-file": 1
+     },
+     "hops": 637,
+     "variantsMax": 6
+    },
+    "partialConfigs": 1,
+    "configs": 1
+   },
+   "shard_occurrences": 189812,
+   "shard_served": 82913,
+   "cells": {
+    "ident": {
+     "N": 140144,
+     "S": 70574
+    },
+    "import_spec": {
+     "N": 1492,
+     "S": 0
+    },
+    "member": {
+     "N": 31323,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     36536
+    ],
+    [
+     2,
+     0,
+     0,
+     6098
+    ],
+    [
+     3,
+     0,
+     0,
+     2400
+    ],
+    [
+     4,
+     0,
+     0,
+     804
+    ],
+    [
+     5,
+     0,
+     0,
+     390
+    ],
+    [
+     6,
+     0,
+     0,
+     198
+    ],
+    [
+     7,
+     0,
+     0,
+     148
+    ],
+    [
+     8,
+     0,
+     0,
+     85
+    ],
+    [
+     9,
+     0,
+     0,
+     77
+    ],
+    [
+     10,
+     0,
+     0,
+     45
+    ],
+    [
+     11,
+     0,
+     0,
+     40
+    ],
+    [
+     12,
+     0,
+     0,
+     28
+    ],
+    [
+     13,
+     0,
+     0,
+     24
+    ],
+    [
+     14,
+     0,
+     0,
+     18
+    ],
+    [
+     15,
+     0,
+     0,
+     12
+    ],
+    [
+     16,
+     0,
+     0,
+     4
+    ],
+    [
+     17,
+     0,
+     0,
+     15
+    ],
+    [
+     18,
+     0,
+     0,
+     9
+    ],
+    [
+     19,
+     0,
+     0,
+     13
+    ],
+    [
+     20,
+     0,
+     0,
+     7
+    ],
+    [
+     21,
+     0,
+     0,
+     10
+    ],
+    [
+     22,
+     0,
+     0,
+     4
+    ],
+    [
+     23,
+     0,
+     0,
+     7
+    ],
+    [
+     24,
+     0,
+     0,
+     6
+    ],
+    [
+     25,
+     0,
+     0,
+     2
+    ],
+    [
+     26,
+     0,
+     0,
+     9
+    ],
+    [
+     27,
+     0,
+     0,
+     3
+    ],
+    [
+     28,
+     0,
+     0,
+     4
+    ],
+    [
+     29,
+     0,
+     0,
+     2
+    ],
+    [
+     30,
+     0,
+     0,
+     3
+    ],
+    [
+     31,
+     0,
+     0,
+     1
+    ],
+    [
+     32,
+     0,
+     0,
+     1
+    ],
+    [
+     33,
+     0,
+     0,
+     2
+    ],
+    [
+     34,
+     0,
+     0,
+     3
+    ],
+    [
+     35,
+     0,
+     0,
+     4
+    ],
+    [
+     36,
+     0,
+     0,
+     1
+    ],
+    [
+     37,
+     0,
+     0,
+     1
+    ],
+    [
+     39,
+     0,
+     0,
+     2
+    ],
+    [
+     41,
+     0,
+     0,
+     2
+    ],
+    [
+     42,
+     0,
+     0,
+     1
+    ],
+    [
+     44,
+     0,
+     0,
+     1
+    ],
+    [
+     48,
+     0,
+     0,
+     1
+    ],
+    [
+     49,
+     0,
+     0,
+     1
+    ],
+    [
+     50,
+     0,
+     0,
+     1
+    ],
+    [
+     51,
+     0,
+     0,
+     1
+    ],
+    [
+     53,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     0,
+     0,
+     1
+    ],
+    [
+     58,
+     0,
+     0,
+     1
+    ],
+    [
+     59,
+     0,
+     0,
+     1
+    ],
+    [
+     61,
+     0,
+     0,
+     1
+    ],
+    [
+     69,
+     0,
+     0,
+     1
+    ],
+    [
+     72,
+     0,
+     0,
+     1
+    ],
+    [
+     91,
+     0,
+     0,
+     1
+    ],
+    [
+     96,
+     0,
+     0,
+     1
+    ],
+    [
+     100,
+     0,
+     0,
+     1
+    ],
+    [
+     210,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 328,
+   "frame_sites": 172959,
+   "served_cells_total": 82913,
+   "served_cells_matched_to_a_frame_site": 70574,
+   "served_cells_without_a_frame_site": 12339
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 7531,
+    "files": 553
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 205915,
+     "answered": 8616,
+     "external": 0,
+     "abstained": 197299,
+     "abstainedByReason": {
+      "unresolved-alias": 6973,
+      "not-tier-a": 146027,
+      "no-declaration": 3674,
+      "no-symbol": 40625
+     },
+     "multiDeclaration": 10
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 95,
+     "served": 8616,
+     "folded": 146027,
+     "foldedByRule": {
+      "specifier-form": 1790,
+      "member": 968,
+      "multi-file": 65,
+      "ineligible-file": 132484,
+      "external": 10720
+     },
+     "hops": 101,
+     "variantsMax": 11
+    },
+    "partialConfigs": 2,
+    "configs": 5
+   },
+   "shard_occurrences": 205915,
+   "shard_served": 8616,
+   "cells": {
+    "ident": {
+     "N": 157834,
+     "S": 8614
+    },
+    "import_spec": {
+     "N": 3163,
+     "S": 2
+    },
+    "member": {
+     "N": 44496,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     1480
+    ],
+    [
+     1,
+     1,
+     0,
+     1
+    ],
+    [
+     2,
+     0,
+     0,
+     738
+    ],
+    [
+     3,
+     0,
+     0,
+     612
+    ],
+    [
+     4,
+     0,
+     0,
+     138
+    ],
+    [
+     5,
+     0,
+     0,
+     134
+    ],
+    [
+     6,
+     0,
+     0,
+     36
+    ],
+    [
+     7,
+     0,
+     0,
+     59
+    ],
+    [
+     8,
+     0,
+     0,
+     17
+    ],
+    [
+     9,
+     0,
+     0,
+     36
+    ],
+    [
+     10,
+     0,
+     0,
+     10
+    ],
+    [
+     11,
+     0,
+     0,
+     17
+    ],
+    [
+     11,
+     1,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     2
+    ],
+    [
+     13,
+     0,
+     0,
+     23
+    ],
+    [
+     14,
+     0,
+     0,
+     1
+    ],
+    [
+     15,
+     0,
+     0,
+     4
+    ],
+    [
+     16,
+     0,
+     0,
+     5
+    ],
+    [
+     17,
+     0,
+     0,
+     6
+    ],
+    [
+     18,
+     0,
+     0,
+     3
+    ],
+    [
+     19,
+     0,
+     0,
+     3
+    ],
+    [
+     21,
+     0,
+     0,
+     8
+    ],
+    [
+     25,
+     0,
+     0,
+     2
+    ],
+    [
+     27,
+     0,
+     0,
+     1
+    ],
+    [
+     33,
+     0,
+     0,
+     2
+    ],
+    [
+     37,
+     0,
+     0,
+     1
+    ],
+    [
+     50,
+     0,
+     0,
+     1
+    ],
+    [
+     51,
+     0,
+     0,
+     1
+    ],
+    [
+     73,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 524,
+   "frame_sites": 205493,
+   "served_cells_total": 8616,
+   "served_cells_matched_to_a_frame_site": 8616,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "t3-oss/create-t3-app",
+   "sha": "4709861f7e67a15564c0460c13e7b4b6cfcae40d",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 1829,
+    "files": 173
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 12191,
+     "answered": 1541,
+     "external": 0,
+     "abstained": 10650,
+     "abstainedByReason": {
+      "unresolved-alias": 1727,
+      "not-tier-a": 5919,
+      "no-symbol": 2894,
+      "no-declaration": 110
+     },
+     "multiDeclaration": 0
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 21,
+     "served": 1541,
+     "folded": 5919,
+     "foldedByRule": {
+      "ineligible-file": 5238,
+      "external": 368,
+      "specifier-form": 50,
+      "member": 263
+     },
+     "hops": 11,
+     "variantsMax": 11
+    },
+    "partialConfigs": 1,
+    "configs": 4
+   },
+   "shard_occurrences": 12191,
+   "shard_served": 1541,
+   "cells": {
+    "ident": {
+     "N": 9323,
+     "S": 1541
+    },
+    "import_spec": {
+     "N": 516,
+     "S": 0
+    },
+    "member": {
+     "N": 2354,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     1035
+    ],
+    [
+     2,
+     0,
+     0,
+     109
+    ],
+    [
+     3,
+     0,
+     0,
+     50
+    ],
+    [
+     4,
+     0,
+     0,
+     15
+    ],
+    [
+     5,
+     0,
+     0,
+     5
+    ],
+    [
+     6,
+     0,
+     0,
+     4
+    ],
+    [
+     7,
+     0,
+     0,
+     3
+    ],
+    [
+     8,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 158,
+   "frame_sites": 12193,
+   "served_cells_total": 1541,
+   "served_cells_matched_to_a_frame_site": 1541,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "sha": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+   "split": "heldout",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 19859,
+    "files": 3662
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 378992,
+     "answered": 175057,
+     "external": 0,
+     "abstained": 203935,
+     "abstainedByReason": {
+      "unresolved-alias": 9583,
+      "no-symbol": 45052,
+      "not-tier-a": 147984,
+      "no-declaration": 1316
+     },
+     "multiDeclaration": 631
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 3389,
+     "served": 175057,
+     "folded": 147984,
+     "foldedByRule": {
+      "member": 72709,
+      "specifier-form": 49877,
+      "multi-file": 27,
+      "external": 22133,
+      "alias-kind": 1,
+      "next-outside": 13,
+      "ineligible-file": 3224
+     },
+     "hops": 8385,
+     "variantsMax": 11
+    },
+    "partialConfigs": 5,
+    "configs": 5
+   },
+   "shard_occurrences": 378992,
+   "shard_served": 175057,
+   "cells": {
+    "ident": {
+     "N": 237936,
+     "S": 174989
+    },
+    "import_spec": {
+     "N": 17474,
+     "S": 68
+    },
+    "member": {
+     "N": 123578,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     45219
+    ],
+    [
+     1,
+     1,
+     0,
+     30
+    ],
+    [
+     2,
+     0,
+     0,
+     13483
+    ],
+    [
+     2,
+     1,
+     0,
+     14
+    ],
+    [
+     3,
+     0,
+     0,
+     7182
+    ],
+    [
+     3,
+     1,
+     0,
+     5
+    ],
+    [
+     4,
+     0,
+     0,
+     4428
+    ],
+    [
+     4,
+     1,
+     0,
+     5
+    ],
+    [
+     4,
+     2,
+     0,
+     1
+    ],
+    [
+     5,
+     0,
+     0,
+     2878
+    ],
+    [
+     5,
+     1,
+     0,
+     4
+    ],
+    [
+     6,
+     0,
+     0,
+     1685
+    ],
+    [
+     7,
+     0,
+     0,
+     1043
+    ],
+    [
+     7,
+     1,
+     0,
+     2
+    ],
+    [
+     8,
+     0,
+     0,
+     559
+    ],
+    [
+     9,
+     0,
+     0,
+     400
+    ],
+    [
+     10,
+     0,
+     0,
+     257
+    ],
+    [
+     10,
+     1,
+     0,
+     1
+    ],
+    [
+     11,
+     0,
+     0,
+     186
+    ],
+    [
+     11,
+     1,
+     0,
+     1
+    ],
+    [
+     12,
+     0,
+     0,
+     156
+    ],
+    [
+     13,
+     0,
+     0,
+     155
+    ],
+    [
+     13,
+     1,
+     0,
+     1
+    ],
+    [
+     14,
+     0,
+     0,
+     99
+    ],
+    [
+     15,
+     0,
+     0,
+     94
+    ],
+    [
+     16,
+     0,
+     0,
+     69
+    ],
+    [
+     16,
+     1,
+     0,
+     1
+    ],
+    [
+     17,
+     0,
+     0,
+     46
+    ],
+    [
+     18,
+     0,
+     0,
+     33
+    ],
+    [
+     19,
+     0,
+     0,
+     36
+    ],
+    [
+     20,
+     0,
+     0,
+     20
+    ],
+    [
+     21,
+     0,
+     0,
+     23
+    ],
+    [
+     22,
+     0,
+     0,
+     20
+    ],
+    [
+     23,
+     0,
+     0,
+     21
+    ],
+    [
+     24,
+     0,
+     0,
+     18
+    ],
+    [
+     25,
+     0,
+     0,
+     16
+    ],
+    [
+     26,
+     0,
+     0,
+     11
+    ],
+    [
+     27,
+     0,
+     0,
+     9
+    ],
+    [
+     28,
+     0,
+     0,
+     7
+    ],
+    [
+     29,
+     0,
+     0,
+     5
+    ],
+    [
+     30,
+     0,
+     0,
+     9
+    ],
+    [
+     31,
+     0,
+     0,
+     10
+    ],
+    [
+     32,
+     0,
+     0,
+     6
+    ],
+    [
+     33,
+     0,
+     0,
+     5
+    ],
+    [
+     33,
+     1,
+     0,
+     1
+    ],
+    [
+     34,
+     0,
+     0,
+     2
+    ],
+    [
+     35,
+     0,
+     0,
+     5
+    ],
+    [
+     36,
+     0,
+     0,
+     1
+    ],
+    [
+     37,
+     0,
+     0,
+     2
+    ],
+    [
+     38,
+     0,
+     0,
+     5
+    ],
+    [
+     39,
+     0,
+     0,
+     3
+    ],
+    [
+     40,
+     0,
+     0,
+     1
+    ],
+    [
+     41,
+     0,
+     0,
+     4
+    ],
+    [
+     42,
+     0,
+     0,
+     2
+    ],
+    [
+     44,
+     0,
+     0,
+     6
+    ],
+    [
+     45,
+     0,
+     0,
+     4
+    ],
+    [
+     46,
+     0,
+     0,
+     4
+    ],
+    [
+     47,
+     0,
+     0,
+     2
+    ],
+    [
+     48,
+     0,
+     0,
+     2
+    ],
+    [
+     49,
+     0,
+     0,
+     2
+    ],
+    [
+     50,
+     0,
+     0,
+     2
+    ],
+    [
+     52,
+     0,
+     0,
+     1
+    ],
+    [
+     55,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     0,
+     0,
+     1
+    ],
+    [
+     57,
+     0,
+     0,
+     2
+    ],
+    [
+     58,
+     0,
+     0,
+     1
+    ],
+    [
+     60,
+     0,
+     0,
+     1
+    ],
+    [
+     62,
+     0,
+     0,
+     1
+    ],
+    [
+     66,
+     0,
+     0,
+     2
+    ],
+    [
+     67,
+     0,
+     0,
+     2
+    ],
+    [
+     68,
+     0,
+     0,
+     1
+    ],
+    [
+     71,
+     0,
+     0,
+     1
+    ],
+    [
+     72,
+     0,
+     0,
+     1
+    ],
+    [
+     75,
+     0,
+     0,
+     1
+    ],
+    [
+     78,
+     0,
+     0,
+     2
+    ],
+    [
+     81,
+     0,
+     0,
+     1
+    ],
+    [
+     82,
+     0,
+     0,
+     1
+    ],
+    [
+     83,
+     0,
+     0,
+     1
+    ],
+    [
+     89,
+     0,
+     0,
+     1
+    ],
+    [
+     90,
+     0,
+     0,
+     1
+    ],
+    [
+     94,
+     1,
+     0,
+     1
+    ],
+    [
+     95,
+     0,
+     0,
+     1
+    ],
+    [
+     101,
+     0,
+     0,
+     1
+    ],
+    [
+     104,
+     0,
+     0,
+     1
+    ],
+    [
+     109,
+     0,
+     0,
+     1
+    ],
+    [
+     113,
+     0,
+     0,
+     1
+    ],
+    [
+     121,
+     0,
+     0,
+     1
+    ],
+    [
+     123,
+     0,
+     0,
+     1
+    ],
+    [
+     137,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 3634,
+   "frame_sites": 378988,
+   "served_cells_total": 175057,
+   "served_cells_matched_to_a_frame_site": 175057,
+   "served_cells_without_a_frame_site": 0
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "split": "dev",
+   "indexer": {
+    "status": "partial",
+    "tierA": true,
+    "ms": 5196,
+    "files": 655
+   },
+   "coverage": {
+    "occurrences": {
+     "total": 73260,
+     "answered": 4025,
+     "external": 0,
+     "abstained": 69235,
+     "abstainedByReason": {
+      "unresolved-alias": 7870,
+      "not-tier-a": 52111,
+      "no-symbol": 8794,
+      "no-declaration": 460
+     },
+     "multiDeclaration": 18
+    },
+    "limits": {
+     "configsDropped": 0,
+     "programsDropped": 0,
+     "programsFailed": 0,
+     "aborted": false
+    },
+    "tierA": {
+     "eligibleFiles": 104,
+     "served": 4025,
+     "folded": 52111,
+     "foldedByRule": {
+      "member": 322,
+      "specifier-form": 10,
+      "ineligible-file": 48796,
+      "external": 2971,
+      "multi-file": 12
+     },
+     "hops": 16,
+     "variantsMax": 11
+    },
+    "partialConfigs": 3,
+    "configs": 10
+   },
+   "shard_occurrences": 73260,
+   "shard_served": 4025,
+   "cells": {
+    "ident": {
+     "N": 57944,
+     "S": 3988
+    },
+    "import_spec": {
+     "N": 4564,
+     "S": 24
+    },
+    "member": {
+     "N": 10586,
+     "S": 0
+    }
+   },
+   "target_vectors": [
+    [
+     1,
+     0,
+     0,
+     1787
+    ],
+    [
+     1,
+     1,
+     0,
+     5
+    ],
+    [
+     2,
+     0,
+     0,
+     345
+    ],
+    [
+     2,
+     1,
+     0,
+     3
+    ],
+    [
+     3,
+     0,
+     0,
+     129
+    ],
+    [
+     3,
+     1,
+     0,
+     6
+    ],
+    [
+     3,
+     2,
+     0,
+     2
+    ],
+    [
+     4,
+     0,
+     0,
+     63
+    ],
+    [
+     5,
+     0,
+     0,
+     29
+    ],
+    [
+     5,
+     2,
+     0,
+     1
+    ],
+    [
+     6,
+     0,
+     0,
+     11
+    ],
+    [
+     7,
+     0,
+     0,
+     4
+    ],
+    [
+     8,
+     0,
+     0,
+     2
+    ],
+    [
+     9,
+     0,
+     0,
+     1
+    ],
+    [
+     10,
+     0,
+     0,
+     4
+    ],
+    [
+     11,
+     0,
+     0,
+     2
+    ],
+    [
+     12,
+     0,
+     0,
+     3
+    ],
+    [
+     13,
+     0,
+     0,
+     2
+    ],
+    [
+     14,
+     0,
+     0,
+     1
+    ],
+    [
+     16,
+     0,
+     0,
+     1
+    ],
+    [
+     19,
+     0,
+     0,
+     1
+    ],
+    [
+     21,
+     0,
+     0,
+     2
+    ],
+    [
+     26,
+     2,
+     0,
+     1
+    ],
+    [
+     29,
+     0,
+     0,
+     1
+    ],
+    [
+     29,
+     2,
+     0,
+     1
+    ],
+    [
+     49,
+     0,
+     0,
+     1
+    ],
+    [
+     60,
+     0,
+     0,
+     1
+    ],
+    [
+     79,
+     0,
+     0,
+     1
+    ],
+    [
+     81,
+     0,
+     0,
+     1
+    ]
+   ],
+   "frame_files": 625,
+   "frame_sites": 73094,
+   "served_cells_total": 4025,
+   "served_cells_matched_to_a_frame_site": 4012,
+   "served_cells_without_a_frame_site": 13
+  }
+ ]
+}

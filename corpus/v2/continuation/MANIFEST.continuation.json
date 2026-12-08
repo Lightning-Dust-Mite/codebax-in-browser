@@ -1,0 +1,39 @@
+{
+ "schema": "gateb-corpus-continuation-manifest/v1",
+ "plan": "docs/engineering/GATE-B-CORPUS-V2-PLAN.md",
+ "protocol_amendment": "docs/corpus/PROTOCOL.md A14",
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "freeze2_indexer_revision": "6a7e3bad32fa3c65b9533f351624d9c1cf0a8139",
+ "classification_run_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "freeze2_files_sha256": {
+  "corpus/v2/freeze2/MANIFEST.freeze2.json": "52190a3c91475df92be4dee4596656a45462dd564ab2b55ce6bd25873f3410b1",
+  "corpus/v2/freeze2/classification-records.freeze2.json": "bcad84397a32138254afe35e82db7821f2e515aca4344dd15170d1a9ba2a5493",
+  "corpus/v2/freeze2/complete-split.freeze2.json": "3f7d375bc6f8652bdb417b41fc124791a4760cd75f14d9a8a8d5a58002991b38",
+  "corpus/v2/freeze2/exclusion-log.freeze2.json": "7e5dfd32b6c543cf22e3d026c5f8c10c26c39b5019921b76824be3e3052c6187",
+  "corpus/v2/freeze2/labelling-gate.freeze2.json": "5083222c744d96325dbb8146f1749a762920ef578a71f37df72c21c495bf80e9",
+  "corpus/v2/freeze2/partial-frame.freeze2.json": "7fa1e5a033b29c96d4592a34eb6b04d98646f4f1fa87755b68f60e2365e9c6e4",
+  "corpus/v2/freeze2/partial-split.freeze2.json": "e477dfa179d8feeddefbb76b8c8f007f664bf22e6aaadda90ba8dce27feed493",
+  "corpus/v2/freeze2/queue-walk.freeze2.json": "a8106e35637a35b3c432ebff060349ee6e5b959701badf0b91f885a34fed30a3"
+ },
+ "freeze2_note": "cited and re-hashed to show the Freeze 2 outputs are unchanged; no label or heldout file was read",
+ "recorded_inputs_sha256": {
+  "docs/engineering/evidence/CIB-153/continuation/collection-records.json": "ef6c8f6b9268d9a2a5b6ce29f06fd11476d2a05e9766914fe046c55315cc44d1",
+  "docs/engineering/evidence/CIB-153/continuation/frame-records.json": "e64100b534e9d25a4de717f8095823f47d6da8d94c3deb44b0bf5548f611d512",
+  "docs/engineering/evidence/CIB-153/continuation/indexer-records.json": "e4e07d93e08f448c69fe883e84f1d0d558ad9dbebf8df1f9a08cb191f88c64fa",
+  "docs/engineering/evidence/CIB-153/continuation/network-log.json": "a8057efeb57260a4a28d30e2c1a83463510e56f111290a8bf5f1f5429ad737f2",
+  "docs/engineering/evidence/CIB-153/continuation/served-cells.json": "f61cf80b2248aa24e20edc7e920833f7ef00515a6b8ee2685648e9b757e95004",
+  "docs/engineering/evidence/CIB-153/continuation/served-harness.test.ts.txt": "60c0996e02b00ab026667d0c0289141988aba427b978be023dbeb9057539678f",
+  "docs/engineering/evidence/CIB-153/continuation/tierA-diagnostic.json": "fe3da025ddd2c4f0a1c080ee92030668746b22f8d3ef8f84d882d7cd4fe3685f",
+  "docs/engineering/evidence/CIB-153/continuation/tierA-diagnostic.test.ts.txt": "da5aaf68287cfc443339c7db78893c69ef52d4947dea3aa9bc208057afd02665"
+ },
+ "outputs_sha256": {
+  "corpus/v2/continuation/classification-records.continuation.json": "18f8f8b261e5a9494c518299eec2127c603c275dc39bf3db37aa517f8c0eb0ab",
+  "corpus/v2/continuation/exclusion-log.continuation.json": "2752f7e4dfd0f896fbca10a84ae698aaf591d2fee79fe277a7e6a60f164feb99",
+  "corpus/v2/continuation/labelling-gate.continuation.json": "e8cc983337cc49f0a278583a3fb9e80543e8c3b8830de4f0a5cf1e75facf705c",
+  "corpus/v2/continuation/partial-frame.continuation.json": "29b6318b80040a642deb08f80970a2af8f2cf999b56830da1f83f4049007316e",
+  "corpus/v2/continuation/partial-split.continuation.json": "f3ddb907978c94ee1fd148f4f08f6548d7fea675c9b73389dd8cd848aa1c4f25",
+  "corpus/v2/continuation/queue-walk.continuation.json": "f9bef718ae423e604f1d9e4fb339ca56ab12be756312b3bf09822cd84946543e",
+  "corpus/v2/continuation/served-feasibility.continuation.json": "ad42f1fb2136efff2220c0f7f3227a9b329bde4cb8dd324465bcb5dfd1ba1cfe"
+ },
+ "frozen": "committed before any v2 label, draw or score; labelling_allowed stays false"
+}

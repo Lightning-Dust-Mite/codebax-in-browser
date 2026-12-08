@@ -1,0 +1,578 @@
+{
+ "schema": "gateb-served-feasibility/v1",
+ "floors_unchanged": {
+  "served_labelled_sites": 300,
+  "distinct_served_targets": 100,
+  "heldout_repos_with_served_sites": 8
+ },
+ "current_draw": {
+  "rule": "corpus_partial_sample.draw",
+  "cap_per_repository_kind_cell": 60,
+  "totals_heldout": {
+   "cap": 60,
+   "expected_served_sites": 158.41627556489684,
+   "expected_distinct_targets": 156.20044285151107,
+   "expected_repos_with_served_site": 5.85164227152999,
+   "p_at_least_min_repos_with_served_site": 0.0,
+   "sites_to_label": 1440
+  },
+  "versus_floors": {
+   "served_sites": {
+    "required": 300,
+    "expected": 158.41627556489684,
+    "met": false
+   },
+   "distinct_served_targets": {
+    "required": 100,
+    "expected": 156.20044285151107,
+    "met": true
+   },
+   "heldout_repos_with_served_sites": {
+    "required": 8,
+    "expected": 5.85164227152999,
+    "p_at_least_required": 0.0,
+    "met": false
+   }
+  }
+ },
+ "ceiling_if_every_site_labelled": {
+  "repos": [
+   {
+    "repo": "cheeriojs/cheerio",
+    "sites": 21311,
+    "served_sites": 424,
+    "distinct_served_targets": 240
+   },
+   {
+    "repo": "getredash/redash",
+    "sites": 84459,
+    "served_sites": 30,
+    "distinct_served_targets": 26
+   },
+   {
+    "repo": "nilbuild/driver.js",
+    "sites": 52802,
+    "served_sites": 13049,
+    "distinct_served_targets": 6320
+   },
+   {
+    "repo": "refined-github/refined-github",
+    "sites": 27467,
+    "served_sites": 14103,
+    "distinct_served_targets": 5794
+   },
+   {
+    "repo": "shadcn-ui/ui",
+    "sites": 732269,
+    "served_sites": 0,
+    "distinct_served_targets": 0
+   },
+   {
+    "repo": "sindresorhus/type-fest",
+    "sites": 172959,
+    "served_sites": 70574,
+    "distinct_served_targets": 47035
+   },
+   {
+    "repo": "t3-oss/create-t3-app",
+    "sites": 12193,
+    "served_sites": 1541,
+    "distinct_served_targets": 1222
+   },
+   {
+    "repo": "typeorm/typeorm",
+    "sites": 378988,
+    "served_sites": 175057,
+    "distinct_served_targets": 78333
+   }
+  ],
+  "served_sites": 274778,
+  "distinct_served_targets": 138970,
+  "repos_with_served_site": 7,
+  "repos_with_zero_served_sites": [
+   "shadcn-ui/ui"
+  ],
+  "versus_floors": {
+   "served_sites": {
+    "required": 300,
+    "available": 274778,
+    "met": true
+   },
+   "distinct_served_targets": {
+    "required": 100,
+    "available": 138970,
+    "met": true
+   },
+   "heldout_repos_with_served_sites": {
+    "required": 8,
+    "available": 7,
+    "met": false
+   }
+  }
+ },
+ "structurally_feasible_for_any_draw_rule": false,
+ "minimal_larger_draw_rule_specification": {
+  "margin_1.0": {
+   "smallest_uniform_cap_per_floor": {
+    "served_sites": 114,
+    "distinct_targets": 39,
+    "repos_with_served_site": null
+   },
+   "blocking_floors_no_draw_can_meet": [
+    "repos_with_served_site"
+   ],
+   "uniform_cap_meeting_all_floors": null,
+   "totals_at_cap": null,
+   "served_stratified_draw_meeting_site_and_target_floors": {
+    "k_per_cell": 34,
+    "expected_served_sites": 302.0,
+    "expected_distinct_targets": 286.21657780023406,
+    "sites_to_label": 302
+   }
+  },
+  "margin_1.25": {
+   "smallest_uniform_cap_per_floor": {
+    "served_sites": 143,
+    "distinct_targets": 48,
+    "repos_with_served_site": null
+   },
+   "blocking_floors_no_draw_can_meet": [
+    "repos_with_served_site"
+   ],
+   "uniform_cap_meeting_all_floors": null,
+   "totals_at_cap": null,
+   "served_stratified_draw_meeting_site_and_target_floors": {
+    "k_per_cell": 44,
+    "expected_served_sites": 382.0,
+    "expected_distinct_targets": 359.77864916763355,
+    "sites_to_label": 382
+   }
+  }
+ },
+ "dev_descriptive": {
+  "totals_current_cap": {
+   "cap": 60,
+   "expected_served_sites": 165.2883980817794,
+   "expected_distinct_targets": 157.64438772996456,
+   "expected_repos_with_served_site": 5.808226148288395,
+   "p_at_least_min_repos_with_served_site": 0.0,
+   "sites_to_label": 1440
+  },
+  "ceiling": {
+   "repos": [
+    {
+     "repo": "Crosstalk-Solutions/project-nomad",
+     "sites": 111014,
+     "served_sites": 60161,
+     "distinct_served_targets": 27476
+    },
+    {
+     "repo": "Egonex-AI/Understand-Anything",
+     "sites": 76488,
+     "served_sites": 0,
+     "distinct_served_targets": 0
+    },
+    {
+     "repo": "lerna/lerna",
+     "sites": 68618,
+     "served_sites": 224,
+     "distinct_served_targets": 150
+    },
+    {
+     "repo": "reduxjs/redux-toolkit",
+     "sites": 140160,
+     "served_sites": 1645,
+     "distinct_served_targets": 982
+    },
+    {
+     "repo": "sindresorhus/got",
+     "sites": 142083,
+     "served_sites": 83518,
+     "distinct_served_targets": 38984
+    },
+    {
+     "repo": "sindresorhus/ky",
+     "sites": 54927,
+     "served_sites": 3362,
+     "distinct_served_targets": 1102
+    },
+    {
+     "repo": "styled-components/styled-components",
+     "sites": 205493,
+     "served_sites": 8616,
+     "distinct_served_targets": 3343
+    },
+    {
+     "repo": "xyflow/xyflow",
+     "sites": 73094,
+     "served_sites": 4012,
+     "distinct_served_targets": 2411
+    }
+   ],
+   "served_sites": 161538,
+   "distinct_served_targets": 74448,
+   "repos_with_served_site": 7,
+   "repos_with_zero_served_sites": [
+    "Egonex-AI/Understand-Anything"
+   ]
+  }
+ },
+ "indexer_revision": "56074c7d2bc9f754c88028b8c86ce3aae218b5a1",
+ "inputs": {
+  "docs/engineering/evidence/CIB-153/continuation/served-cells.json": "f61cf80b2248aa24e20edc7e920833f7ef00515a6b8ee2685648e9b757e95004"
+ },
+ "per_repository": [
+  {
+   "repo": "cheeriojs/cheerio",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 14937,
+     "S": 424
+    },
+    "import_spec": {
+     "N": 370,
+     "S": 0
+    },
+    "member": {
+     "N": 6004,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 240,
+   "shard_occurrences": 21304
+  },
+  {
+   "repo": "Crosstalk-Solutions/project-nomad",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 83469,
+     "S": 59388
+    },
+    "import_spec": {
+     "N": 2669,
+     "S": 773
+    },
+    "member": {
+     "N": 24876,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 27476,
+   "shard_occurrences": 111026
+  },
+  {
+   "repo": "Egonex-AI/Understand-Anything",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": false,
+   "cells": {
+    "ident": {
+     "N": 56645,
+     "S": 0
+    },
+    "import_spec": {
+     "N": 1553,
+     "S": 0
+    },
+    "member": {
+     "N": 18290,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 0,
+   "shard_occurrences": 76517
+  },
+  {
+   "repo": "getredash/redash",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 61811,
+     "S": 30
+    },
+    "import_spec": {
+     "N": 2599,
+     "S": 0
+    },
+    "member": {
+     "N": 20049,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 26,
+   "shard_occurrences": 84833
+  },
+  {
+   "repo": "lerna/lerna",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 49796,
+     "S": 224
+    },
+    "import_spec": {
+     "N": 1939,
+     "S": 0
+    },
+    "member": {
+     "N": 16883,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 150,
+   "shard_occurrences": 68624
+  },
+  {
+   "repo": "nilbuild/driver.js",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 38148,
+     "S": 13049
+    },
+    "import_spec": {
+     "N": 1292,
+     "S": 0
+    },
+    "member": {
+     "N": 13362,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 6320,
+   "shard_occurrences": 52813
+  },
+  {
+   "repo": "reduxjs/redux-toolkit",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 106018,
+     "S": 1644
+    },
+    "import_spec": {
+     "N": 4089,
+     "S": 1
+    },
+    "member": {
+     "N": 30053,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 982,
+   "shard_occurrences": 140365
+  },
+  {
+   "repo": "refined-github/refined-github",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 21028,
+     "S": 13883
+    },
+    "import_spec": {
+     "N": 1095,
+     "S": 220
+    },
+    "member": {
+     "N": 5344,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 5794,
+   "shard_occurrences": 27649
+  },
+  {
+   "repo": "shadcn-ui/ui",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": false,
+   "cells": {
+    "ident": {
+     "N": 606342,
+     "S": 0
+    },
+    "import_spec": {
+     "N": 43088,
+     "S": 0
+    },
+    "member": {
+     "N": 82839,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 0,
+   "shard_occurrences": 737960
+  },
+  {
+   "repo": "sindresorhus/got",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 104526,
+     "S": 83211
+    },
+    "import_spec": {
+     "N": 1005,
+     "S": 307
+    },
+    "member": {
+     "N": 36552,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 38984,
+   "shard_occurrences": 142099
+  },
+  {
+   "repo": "sindresorhus/ky",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 41818,
+     "S": 3179
+    },
+    "import_spec": {
+     "N": 429,
+     "S": 183
+    },
+    "member": {
+     "N": 12680,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 1102,
+   "shard_occurrences": 54921
+  },
+  {
+   "repo": "sindresorhus/type-fest",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 140144,
+     "S": 70574
+    },
+    "import_spec": {
+     "N": 1492,
+     "S": 0
+    },
+    "member": {
+     "N": 31323,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 47035,
+   "shard_occurrences": 189812
+  },
+  {
+   "repo": "styled-components/styled-components",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 157834,
+     "S": 8614
+    },
+    "import_spec": {
+     "N": 3163,
+     "S": 2
+    },
+    "member": {
+     "N": 44496,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 3343,
+   "shard_occurrences": 205915
+  },
+  {
+   "repo": "t3-oss/create-t3-app",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 9323,
+     "S": 1541
+    },
+    "import_spec": {
+     "N": 516,
+     "S": 0
+    },
+    "member": {
+     "N": 2354,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 1222,
+   "shard_occurrences": 12191
+  },
+  {
+   "repo": "typeorm/typeorm",
+   "split": "heldout",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 237936,
+     "S": 174989
+    },
+    "import_spec": {
+     "N": 17474,
+     "S": 68
+    },
+    "member": {
+     "N": 123578,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 78333,
+   "shard_occurrences": 378992
+  },
+  {
+   "repo": "xyflow/xyflow",
+   "split": "dev",
+   "indexer_status": "partial",
+   "tierA_eligible_build": true,
+   "cells": {
+    "ident": {
+     "N": 57944,
+     "S": 3988
+    },
+    "import_spec": {
+     "N": 4564,
+     "S": 24
+    },
+    "member": {
+     "N": 10586,
+     "S": 0
+    }
+   },
+   "distinct_served_targets": 2411,
+   "shard_occurrences": 73260
+  }
+ ]
+}
