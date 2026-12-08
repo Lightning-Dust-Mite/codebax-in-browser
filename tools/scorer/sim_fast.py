@@ -33,6 +33,11 @@ import corpus_stats as cs
 ZERO_EXP_BELOW = -800.0  # exp(x) == 0.0 for every x < -745.2 in IEEE double; -800 leaves a wide margin
 CP_CACHE_SIZE = 1 << 16
 
+# The frozen functions, captured before any swap: non-integer counts are delegated to them, so the caches (which would conflate 5 and 5.0)
+# only ever see ints and a float count behaves exactly as in the reference.
+_REFERENCE_BINOM_CDF = cs.binom_cdf
+_REFERENCE_CP_LOWER = cs.cp_lower
+
 Plan = list[tuple[int, int, float]]  # (num, den, conditional probability) per cluster type, as built by grouped_bootstrap_ratios
 # (num, den, q, flipped (q > 0.5), p after the symmetry, log2(1 - p after the symmetry))
 PlanRow = tuple[int, int, float, bool, float, float]
@@ -50,6 +55,8 @@ def _log_binom_coefficients(n: int) -> tuple[float, ...]:
 
 def binom_cdf(k: int, n: int, p: float) -> float:
     """Bit-identical to `corpus_stats.binom_cdf` (same guards, same terms, same summation order)."""
+    if type(k) is not int or type(n) is not int:
+        return _REFERENCE_BINOM_CDF(k, n, p)
     if k < 0:
         return 0.0
     if k >= n:
@@ -95,6 +102,8 @@ def _cp_lower_bisection(successes: int, n: int, alpha: float) -> float:
 
 def cp_lower(successes: int, n: int, alpha: float) -> float:
     """Bit-identical to `corpus_stats.cp_lower`, including its argument validation."""
+    if type(successes) is not int or type(n) is not int:
+        return _REFERENCE_CP_LOWER(successes, n, alpha)
     cs._check_counts(successes, n)
     cs._check_alpha(alpha)
     if successes == 0:
