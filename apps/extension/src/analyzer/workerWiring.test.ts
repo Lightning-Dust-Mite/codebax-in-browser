@@ -3,6 +3,7 @@ import { key } from "../../tests/support/analyzerPort";
 import { type FakeWorker, fakeKeepAlive, fakeWorker } from "../../tests/support/fakeWorker";
 import { startOffscreenHandler } from "../indexer/ts/offscreenHandler";
 import { makeSnapshotIdentity, type SnapshotIdentity } from "../snapshot/identity";
+import { wrap } from "./protocol";
 import type { SwAnalyzerEnv } from "./swWiring";
 import { createWorkerScopePort, PARENT_SENDER } from "./workerScopePort";
 import { createWorkerSwAnalyzer } from "./workerWiring";
@@ -149,13 +150,34 @@ describe("createWorkerSwAnalyzer", () => {
     await vi.waitFor(() => expect(workers).toHaveLength(2));
   });
 
-  it("drops a reply that does not come from the Worker the event page owns (an old, terminated Worker)", async () => {
-    const { sw, workers, stopAll } = setup(complete);
-    await sw.analyze({ identity, language: "typescript", files, coverage: { complete: true } });
-    // workers[0] is terminated; a late message from it must not reach the client
-    workers[0]?.emit({ channel: "codebax-analyzer", v: 1, type: "error", id: "x", code: "internal" });
-    const again = await sw.analyze({ identity, language: "typescript", files, coverage: { complete: true } });
-    stopAll();
-    expect(again.status).toBe("complete");
+  it("drops a reply for the live request when it comes from an old, terminated Worker (sender check, not an unknown id)", async () => {
+    vi.useFakeTimers();
+    const hang: Analyze = () => new Promise(() => undefined) as never;
+    const { sw, workers } = setup(hang, { timeoutMs: 1_000, cancelAckMs: 10, releaseMs: 100 });
+    // Job A on workers[0]: the Worker crashes, the job times out, workers[0] is terminated and no longer owned.
+    const a = sw.analyze({ identity, language: "typescript", files, coverage: { complete: true } });
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    workers[0]?.fail("error");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await a).toEqual({ status: "unavailable", reason: "timeout" });
+    // Job B on workers[1]: its request id is real and pending.
+    let settled: unknown;
+    const b = sw.analyze({ identity, language: "typescript", files, coverage: { complete: true } }).then((r) => {
+      settled = r;
+      return r;
+    });
+    await vi.waitFor(() => expect(workers[1]?.posted).toHaveLength(1));
+    const pendingId = (workers[1]?.posted[0] as { id: string }).id;
+    // A well-formed terminal reply for B's id, delivered by the OLD Worker: it must not settle B.
+    workers[0]?.emit(
+      wrap({ type: "result", id: pendingId, verdict: { status: "unavailable", reason: "analyzer-error" } }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(settled).toBeUndefined();
+    // The same reply from the owned Worker does settle it, so the id and the message were valid.
+    workers[1]?.emit(
+      wrap({ type: "result", id: pendingId, verdict: { status: "unavailable", reason: "analyzer-error" } }),
+    );
+    expect(await b).toEqual({ status: "unavailable", reason: "analyzer-error" });
   });
 });
