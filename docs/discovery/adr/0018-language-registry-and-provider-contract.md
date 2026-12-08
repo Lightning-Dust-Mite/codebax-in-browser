@@ -4,11 +4,13 @@ Status: PROPOSED. An independent review precedes ACCEPTED. Nothing in this ADR i
 
 Base: `origin/mvp-1.1` at `8a0f0155` (equal to `mvp-1.0` at the mvp-1.1 checkpoint). Every `file:line` below was read at that commit. Paths are under `apps/extension/` unless stated otherwise. Evidence classes: SRC (read from this repository), BUILT (read from a locally built bundle whose source revision was not recorded, so it is indicative only), NOT_RUN (nothing executed). The audit with full evidence is Appendix A. The evidence note is `docs/engineering/evidence/CIB-120/README.md`.
 
-Numbering: the brief named `0017`, but `0017-golden-journey-test-strategy.md` already exists on `mvp-1.0` and `mvp-1.1`. No branch or open PR adds `0018`, so this ADR is `0018`.
+Numbering: the brief named `0017`, but `0017-golden-journey-test-strategy.md` already exists on `mvp-1.0` and `mvp-1.1`. When this was written, no branch or open PR added `0018`, so this ADR is `0018`. **Reservation and collision rule.** `0018` exists only on `mvp-1.1`, and `mvp-1.0` keeps moving. A new ADR on `mvp-1.0` could therefore also take `0018`. If that happens before or during propagation between versions, the ADR that merged to its branch first keeps `0018`. This ADR is renumbered to the next free number on every branch, and its in-repo references are updated in the same PR. ADR ids are otherwise stable (`docs/discovery/DOC-CONVENTIONS.md`). The repository has no ADR index file to update. The coordinator's decision registry lives outside the repository and is not edited here.
 
 Authority and inputs:
 - Jira CIB-120 (parent CIB-118; siblings CIB-119, the OSS analyzer survey, and CIB-121, lazy loading and resource lifecycle; downstream CIB-124, polyglot routing at MVP 2.0), read 2026-12-08.
-- The founder dev-ahead decision of 2026-12-08 (`CAMPAIGN_STATE.json` `founder_decisions_2026_12_08b.dev_ahead`): versions are developed in parallel, version isolation is preserved, and `READY_FOR_RELEASE` is false.
+- The founder dev-ahead decision of 2026-12-08 (`founder_decisions_2026_12_08b.dev_ahead`): versions are developed in parallel and version isolation is preserved.
+- Release state `READY_FOR_RELEASE` = false, from the top-level `ready_for_release` field of the same file.
+- Both come from `CAMPAIGN_STATE.json`, the coordinator's workspace file. It is outside this repository and was read, not edited.
 - The founder navigation decision of 2026-12-03: unresolved means abstain, and there is no lexical guessing.
 - ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008 (sections 6, 12 and 13), ADR-0010, ADR-0012, ADR-0016.
 - `docs/engineering/GATE-B-SAMPLING-PROTOCOL-V3.md`.
@@ -41,10 +43,10 @@ Language enters the Gate B scorer twice. The scorer's language names differ from
 
 ## 2. Decision drivers
 
-1. **Preserve MVP 1.0 behaviour exactly.** Keep the same `SnapshotKey` values, shard bytes, wire strings (`"typescript"`, `"javascript"`, `"python"`) and refusal order: route before download, identity before store. Leave the frozen scorer and gates unchanged.
+1. **Preserve MVP 1.0 behaviour exactly.** Keep the same `SnapshotKey` values, shard bytes, wire strings (`"typescript"`, `"javascript"`, `"python"`) and refusal order: commit resolution, then route, then snapshot download, identity before store. Leave the frozen scorer and gates unchanged.
 2. **No speculative refactor and no duplicated registry** (CIB-120 acceptance). Replace the existing duplicated decisions with one table. Do not wrap the TypeScript or Python indexers in a new class hierarchy.
 3. **Keep one semantic engine per language and the same shard formats everywhere** (ADR-0008 driver 1).
-4. **Fail closed.** An unknown or disabled language is refused before any download, any analyzer construction and any engine load. The refusal is stated to the user as "not supported", never as a generic outage.
+4. **Fail closed.** An unknown or disabled language is refused after commit resolution through the repository API (unchanged), but before the snapshot download, before the store is opened, and before any analyzer construction or engine load. The refusal is stated to the user as "not supported", never as a generic outage.
 5. **Never pool accuracy across languages.** A Gate B claim attaches to one language, one feature and one analyzer identity.
 6. **Do not grow any permission, host, CSP, dependency, storage-retention or budget surface by adding a language** (founder decisions of 2026-12-03 and CIB-121).
 
@@ -63,7 +65,7 @@ type AnalyzerIdentity = {
   id: string;            // SnapshotKey.analyzer.id, e.g. "codebax-ts", "pyright-codebax"
   version: string;       // SnapshotKey.analyzer.version; MUST change when the engine build, its pinned dependency or its bundled stubs change
   optionsTag: string;    // first frame of configFingerprint; bumped when the indexer's options change
-  /** Snapshot paths whose bytes enter configFingerprint (sorted, length-framed). Empty means only `optionsTag` is hashed (Python today). */
+  /** Snapshot paths whose bytes enter configFingerprint (sorted, length-framed). `null` means only `optionsTag` is hashed (Python today). */
   configInputs: RegExp | null;
   /** Where it may run. Every value is an analyzer-zone context, never the service worker or a page. */
   host: "offscreen-document" | "offscreen-worker";
@@ -95,13 +97,22 @@ The registry provides three pure functions. Each one replaces existing duplicate
 |---|---|
 | `routeLanguage(path, flags) -> { ok: true; descriptor } \| { ok: false; reason: "unsupported-language" }` | `languageOfPath` (`analysisKey.ts:39-44`) together with the four copies of the routing guard (`swHandler.ts:102-103`, `sw/shardQuery.ts:185-186`, `sw/indexJobs.ts:128-129`, `sw/usagesQuery.ts:46-47`) |
 | `analyzerOf(id)` | the two Python-or-TypeScript analyzer ternaries (`analysisKey.ts:92`, `sw/shardQuery.ts:81-83`), the options-tag ternary (`analysisKey.ts:76`) and the TypeScript-only config branch (`analysisKey.ts:77`) |
-| `sourceFilter(id)` | the progress file-count ternary (`sw/indexJobs.ts:76`), the duplicated `PY_SOURCE` regexes (`sw/indexJobs.ts:46`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48`) and the snapshot allowlist source regex (`snapshot/allowlist.ts:6`), which becomes the union of all descriptors' suffixes |
+| `sourceFilter(id)` | the progress file-count ternary (`sw/indexJobs.ts:76`), the duplicated Python file patterns (`analysisKey.ts:33`, `sw/indexJobs.ts:46`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48`) and the snapshot allowlist source regex (`snapshot/allowlist.ts:6`), which becomes the union of all descriptors' suffixes |
 
 **Equivalence requirement.** On every input, the registry reproduces today's constants and outputs byte for byte. This covers `TS_ANALYZER`, `PY_ANALYZER`, `TS_OPTIONS_TAG`, `PY_OPTIONS_TAG`, the `CONFIG` regex, `configFingerprint`, `snapshotKeyFor` and `languageOfPath`. Section 7 states this as executable tests. The registry changes where these decisions live. It changes no value.
 
-### 3.2 Routing is by explicit path suffix, before download
+### 3.2 Routing is by explicit path suffix, before the snapshot download
 
-Language is decided from the file path alone, before any network request. This is today's behaviour (`swHandler.ts:7-9`). The rules are:
+Language is decided from the file path alone. The decision is made before the snapshot download (`swHandler.ts:7-9`), but after commit resolution through the repository API. At all four guard sites, `api.github.com` resolution runs first:
+
+| Site | Commit resolution | Language guard |
+|---|---|---|
+| `swHandler.ts` | `:84` (`resolveRoute`) | `:102-103` |
+| `sw/shardQuery.ts` | `:182` | `:185-186` |
+| `sw/indexJobs.ts` | `:125` | `:128-129` |
+| `sw/usagesQuery.ts` | `:44` | `:46-47` |
+
+The API adapter is `githubApi.ts:14`. This ADR keeps that order unchanged. The resolved path is what the guard reads. The rules are:
 - **Content sniffing is rejected.** Shebangs, linguist attributes and modelines would need bytes before the download decision (section 8, A5).
 - **Mixed TypeScript and JavaScript** stays one analyzer and one snapshot key. `typescript` and `javascript` share `codebax-ts`, and both hash `TS_OPTIONS_TAG` (`analysisKey.ts:76-81`). So a `.js` page and a `.ts` page of the same commit resolve to the same snapshot.
 - **Declaration and stub files** (`.d.ts`, `.pyi`) route to the language of their implementation family, as today.
@@ -124,7 +135,7 @@ It reports outcomes only through the existing typed states:
 | Target outside the snapshot (library, stdlib) | `FLAG_EXTERNAL` (`defShard.ts:20`). Never navigates |
 | Feature tier `off` | An explicit refusal. A missing `refCoverage` means "unknown", never "no usages" (`analyzer/protocol.ts:63-72`, ADR-0012 section 5a) |
 | Snapshot not fully indexed | `partial` with typed reasons (`protocol.ts:46`). Served only under ADR-0016's tag and build switch |
-| Language not routed (unknown, or disabled by build) | `unsupported-language` before any download (`swHandler.ts:102-108`) |
+| Language not routed (unknown, or disabled by build) | `unsupported-language` before the snapshot download and before the store is opened (`swHandler.ts:102-108`; commit resolution has already run, section 3.2) |
 | Engine failure, libraries or stubs missing, no host | `unavailable` with `analyzer-error`, `libs-unavailable`, `files-unavailable` or `no-host` (`protocol.ts:47`, `swAnalysis.ts:19`) |
 
 **Positions.** CBXS columns are UTF-16 code units and lines are 1-based (`defShard.ts:1-8`, ADR-0004). Paths are NFC UTF-8 (`defShard.ts:51-56`). A provider whose engine reports UTF-8 byte offsets or code points converts exactly once, inside its adapter, before encoding. This mirrors Python's adapter, which needs no conversion because Pyright positions are JavaScript string offsets (`indexer/py/navAdapter.ts:16`). The scorer converts to code points once, at its own boundary. Each descriptor's adapter test must include a non-BMP identifier and a non-BMP string before the identifier on the same line.
@@ -148,7 +159,7 @@ Python already meets this: the version carries the first 12 hex digits of the en
 - the TypeScript single-run slot in the offscreen handler (`indexer/ts/offscreenHandler.ts:120-134`);
 - the client's 30 s release.
 
-A descriptor may declare a tighter `jobTimeoutMs`; Python's is 100 s (`indexer/py/pyWorkerFiles.ts:21`). The founder-approved budgets are unchanged: 512 MiB build peak, 30 MiB idle, reclaim within 30 s, cancel acknowledgement within 250 ms. A new language is never a reason to raise them (CIB-121). Lazy loading, "only the selected analyzer is instantiated" and per-language memory measurement are owned by CIB-121. This ADR records one input for it: the offscreen document decodes the TypeScript library blob at start-up for every language (`entrypoints/offscreen/main.ts:20-23`), so a Python job pays for it (gap G5).
+A descriptor may declare a tighter `jobTimeoutMs`; Python's is 100 s (`indexer/py/pyWorkerFiles.ts:21`). The founder-approved budgets are unchanged: 512 MiB build peak, 30 MiB idle, reclaim within 30 s, cancel acknowledgement within 250 ms. A new language is never a reason to raise them (CIB-121). Lazy loading, "only the selected analyzer is instantiated" and per-language memory measurement are owned by CIB-121. This ADR records one input for it: the offscreen document decodes the TypeScript library blob once per document, at start-up (`entrypoints/offscreen/main.ts:20-23`). Every request, Python included, waits on that decode through the gated port (`:40`). See gap G5.
 
 **Trust boundary.** Providers run only in the analyzer zone, meaning the offscreen document or its one identity-bound Worker:
 - never in the service worker, which is guarded by the `typescriptResidue` and `bundleResidue` lints (`gates/manifest-lint.ts:230-234`, `gates/boundaries.ts:169-173`);
@@ -192,7 +203,7 @@ A claim is a tuple: (extension `LanguageId`, feature, `analyzer.id@version`, cor
 | Step | Change | Level | Gate or ASK |
 |---|---|---|---|
 | M1 | Add `languages.ts` and the contract tests of section 7 (golden equivalence with today's constants). No caller changes. | 1 | None. Unit tests only. Verify the built service worker with `check-built` on hosted CI, because the residue lint is quote-sensitive (gap G8) |
-| M2 | Point the four routing guards, four ternaries and three `PY_SOURCE` copies at the registry. Existing tests unchanged and green. | 1 | Same as M1. The snapshot allowlist (`snapshot/allowlist.ts`) is not a protected path, but its output must stay identical (golden test) |
+| M2 | Point the four routing guards, four ternaries and four Python file-pattern copies at the registry. Existing tests unchanged and green. | 1 | Same as M1. The snapshot allowlist (`snapshot/allowlist.ts`) is not a protected path, but its output must stay identical (golden test) |
 | M3 | Honest unsupported UX: carry `unsupported-language` to the page as its own status in `lazy/transport.ts:44` and `lazy/indexClient.ts:96`, with one short string ("Codebax doesn't support this language yet."). | 1 for the code, but the bytes count against the founder-approved lazy and content budgets | Needs measured lazy-chunk bytes before and after, and the size gate. If any `src/gates/**` constant must change, it needs an owner ASK with a patch, independent review and hosted CI (ADR-0008 section 12.5 procedure) |
 | M4 | Offscreen fail-closed on an unregistered language before `getLibFiles()` and before any engine (`indexer/ts/offscreenHandler.ts:106-111`). Defence in depth: the service worker already refuses first. | 1 | None |
 | M5 | Per-language Gate B claim record (a doc table keyed by the section 3.6 tuple). No scorer change. | 1 | None. The scorer stays frozen |
@@ -203,7 +214,7 @@ A claim is a tuple: (extension `LanguageId`, feature, `analyzer.id@version`, cor
 CIB-120 requires executable contract tests. This PR is docs only by instruction, so that criterion is **DEFERRED**. The owner is the M1 implementing ticket (a CIB-120 child or follow-up, to be created by the coordinator). The trigger is the merge of this ADR as PROPOSED. CIB-120 therefore cannot close as fully passing on this PR. The tests M1 must add:
 
 1. **Golden equivalence.** For a fixed path table, `routeLanguage` equals today's `languageOfPath` plus the guard. The table covers every suffix in `analysisKey.ts:30-33`, upper-case variants (`FOO.PY`, which stays unsupported), `.d.ts`, `.d.mts`, `.pyi`, `.json`, `.md`, an empty string and paths with dots in directories, each with Python on and off. Also: `analyzerOf` equals `TS_ANALYZER` and `PY_ANALYZER`; `configFingerprint` and `snapshotKeyFor` produce identical hex and keys for a fixed snapshot of each language.
-2. **Unknown language: no initialization.** An unknown suffix yields `unsupported-language` with zero `fetch`, zero `openStore`, zero analyzer client and zero offscreen document. A spy asserts each count is 0 (M2). An offscreen request with an unregistered `language` string gets `unsupported-language` without calling `getLibFiles` or the Python factory (M4).
+2. **Unknown language: no initialization.** An unknown suffix yields `unsupported-language` with zero snapshot loads (`deps.load`), zero `openStore`, zero analyzer client and zero offscreen document. A spy asserts each count is 0 (M2). Repository API calls for commit resolution stay as they are today, and the refusal order is unchanged (section 3.2). An offscreen request with an unregistered `language` string gets `unsupported-language` without calling `getLibFiles` or the Python factory (M4).
 3. **Descriptor invariants.**
    - Ids are unique, lower-case and at most 32 bytes.
    - Suffix sets are pairwise disjoint.
@@ -290,7 +301,7 @@ Public compatibility: the extension is unreleased (`READY_FOR_RELEASE` false). T
 | S3 | Python-or-TypeScript ternaries | Analyzer choice: `analysisKey.ts:92`, `sw/shardQuery.ts:81-83`. Options tag: `analysisKey.ts:76`. Progress file count: `sw/indexJobs.ts:76` | Python or else TypeScript. Any third id would silently become TypeScript |
 | S4 | Config fingerprint inputs | `analysisKey.ts:47`, `:71-84`; duplicate regex at `snapshot/allowlist.ts:8` | TypeScript configs hashed, Python hashes the tag only. Two copies of the same regex |
 | S5 | Snapshot allowlist | `snapshot/allowlist.ts:6` | The union of source suffixes, kept in step with S1 by hand |
-| S6 | Python source filter, three copies | `sw/indexJobs.ts:46-51`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48` | `/\.pyi?$/` |
+| S6 | Python file pattern, four copies | `analyzer/analysisKey.ts:33` (`PY_FAMILY`), `sw/indexJobs.ts:46-51`, `indexer/py/vfs.ts:7`, `indexer/py/driver.ts:48` | `/\.pyi?$/` |
 | S7 | Offscreen dispatch | `indexer/ts/offscreenHandler.ts:106-125` | `python` goes to the Python engine. Everything else goes to the TypeScript path, which needs the libraries first |
 | S8 | TypeScript language guard | `indexer/ts/analyzerHost.ts:70`, `:119`, `:132` | Python, if it reaches the TypeScript path, is refused here |
 | S9 | Python build switch | `analyzer/swWiring.ts:15-24`, `entrypoints/background.ts:58`, `:80`, `scripts/pyFlag.ts:10-15` | One boolean per language, build-derived |
@@ -309,13 +320,13 @@ Public compatibility: the extension is unreleased (`READY_FOR_RELEASE` false). T
 | G2 | The Gate B Holm family grows with every language passed to `evaluate`. Adding a language to the frozen call changes the TypeScript and Python verdicts | `tools/scorer/corpus_stats.py:463-477`; v3 protocol section 3 | SRC | Rule in 3.6, F1, test 6 |
 | G3 | Unsupported language is not stated honestly on the definition or index paths. Every non-stale refusal becomes `unavailable` ("Indexing isn't available right now."). Only Find Usages says "Usages aren't available for this language." | `lazy/transport.ts:44`, `lazy/indexClient.ts:96`, `lazy/indexProgressView.ts:58`, `lazy/usagesView.ts:106` | SRC | M3 |
 | G4 | A third language id would fall through to TypeScript in every ternary (S3) and in the offscreen dispatch (S7), instead of being refused | S3, S7 | SRC (by reading; not reachable today because S1 is closed) | M2, M4 |
-| G5 | The offscreen document decodes the TypeScript library blob at start-up for every job, Python included. "Only the selected analyzer is instantiated" does not hold for TypeScript libraries | `entrypoints/offscreen/main.ts:20-23` | SRC; cost NOT_RUN | CIB-121 |
+| G5 | The offscreen document decodes the TypeScript library blob once per document, at start-up, whatever language caused the document to be created. Every request, Python included, waits on that decode, because the port is gated on `ready`. "Only the selected analyzer is instantiated" therefore does not hold for TypeScript libraries | `entrypoints/offscreen/main.ts:20-23` (decode), `:40` (`gatePort(..., ready)`) | SRC; cost NOT_RUN | CIB-121 |
 | G6 | An unregistered `language` string that reached the offscreen handler would take the TypeScript path and wait for the libraries before `analyze()` refuses it | `indexer/ts/offscreenHandler.ts:106-111`, `analyzerHost.ts:119` | SRC; unreachable from the service worker today | M4 |
 | G7 | The TypeScript bundled library set changes the key only through a manually bumped `TS_OPTIONS_TAG`, with no test tying it to `libSet.ts` or the library blob hash (unlike Python's lock test) | `analysisKey.ts:15-16`, `pyEngineIdentity.ts:10-12` | SRC | M1 test (follow-up) |
 | G8 | The service-worker residue lint matches `"typescript"` and `'typescript'` only. The shipped language id survives because the bundler emits it in backticks. A registry spelled differently by a future bundler could trip a protected gate, or a real residue could slip through | `gates/boundaries.ts:171`; BUILT bundle shows `` `typescript` `` | BUILT (unrecorded revision) | Hosted `check-built` on M1 and M2 |
 | G9 | Generated and vendored files are routed and indexed like hand-written source. There is no linguist or `.gitattributes` handling in the extension, although the corpus reads `.gitattributes` | `snapshot/allowlist.ts:1-11`; `tools/scorer/corpus_fetch.py:37` | UNKNOWN impact | CIB-119 or CIB-124 |
-| G10 | Duplicated knowledge: two config regexes (S4), three Python source regexes (S6), and the allowlist kept in step with S1 by hand (S5) | S4 to S6 | SRC | M2 |
-| G11 | Requests for `.ts` and `.js` of the same snapshot produce the same key but are not de-duplicated by the analyzer client, which compares the `language` string | `analyzer/client.ts:241-246` | SRC; impact small (one job slot) | Optional in M2 |
+| G10 | Duplicated knowledge: two config regexes (S4), four Python file patterns (S6), and the allowlist kept in step with S1 by hand (S5) | S4 to S6 | SRC | M2 |
+| G11 | Concurrent requests for a `.ts` page and a `.js` page of the same snapshot produce the same key, but the analyzer client compares the `language` string. The second request therefore gets `unavailable` (`conflicting-request`), a refusal the user can see, instead of sharing the first job | `analyzer/client.ts:243-247` | SRC; not reproduced in a browser | M2 (compare the analyzer identity, not the language id) |
 | G12 | The Python key ignores `pyproject.toml` (the engine reads no config), while the corpus keeps it. If a future Python engine reads it, the key must include it | `analysisKey.ts:68-69`, `:77`; `corpus_fetch.py:37` | SRC | Fingerprint rule 3.4 |
 
 ### A.4 Not established
