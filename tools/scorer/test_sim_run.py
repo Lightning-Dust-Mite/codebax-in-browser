@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,7 +89,37 @@ class Chunking(unittest.TestCase):
             self.assertEqual(sr.run_job_chunks(job, state, B, 5, lambda: None, None, deadline=0.0), 0)
 
 
+class Revision(unittest.TestCase):
+    def test_a_state_from_another_revision_is_refused_unless_explicitly_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            old = {**sr._config(5, B), "revision": "0000old"}
+            sr.save_state(path, {"config": old, "jobs": {"j": {"done": 1, "counts": {}, "cpu_seconds": 0.0}}})
+            with self.assertRaises(SystemExit):
+                sr.load_state(path, 5, B)
+            state = sr.load_state(path, 5, B, allow_revision_change=True)
+            self.assertEqual(state["revision_changes"], [{"from": "0000old", "to": sv.revision()}])
+            self.assertEqual(state["jobs"]["j"]["done"], 1)
+            with self.assertRaises(SystemExit):  # the override never excuses another seed or resample count
+                sr.load_state(path, 6, B, allow_revision_change=True)
+
+    def test_informative_cells_are_opt_in(self) -> None:
+        base, extra = sr.full_jobs(), sr.full_jobs(informative=True)
+        self.assertEqual(len(extra) - len(base), 6)
+        added = [j for j in extra if j.job_id not in {b.job_id for b in base}]
+        self.assertTrue(all(j.cell_obj.informative and j.total == sr.INFORMATIVE_REPLICATIONS for j in added))
+
+
 class Admission(unittest.TestCase):
+    def test_a_hanging_admission_check_times_out_and_does_not_admit(self) -> None:
+        def hang(*args: object, **kwargs: object) -> None:
+            self.assertEqual(kwargs["timeout"], sr.ADMISSION_TIMEOUT)
+            raise subprocess.TimeoutExpired("memory-admission", sr.ADMISSION_TIMEOUT)
+
+        with mock.patch.object(sr.subprocess, "run", side_effect=hang), contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(sr.admission_admits(retry_seconds=0))
+
+
     def test_run_is_blocked_without_admission_and_creates_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sr, "admission_admits", return_value=False):
             buf = io.StringIO()
