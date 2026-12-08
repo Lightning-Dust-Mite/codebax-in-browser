@@ -387,5 +387,101 @@ class Registry(LaneCase):
         self.assertIsNone(lane.process_start(0))
 
 
+class Names(LaneCase):
+    def cli(self, *words: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = lane.main(["--home", str(self.home), *words])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_add_refuses_unsafe_names(self) -> None:
+        for bad in ("../x", "../../../escape", "/abs/path", "", "a" * 65, "caf\u00e9", ".hidden", "a/b"):
+            with self.subTest(name=bad):
+                rc, _, err = self.cli("add", bad, "--cwd", ".", "--", "true")
+                self.assertEqual(rc, 2)
+                self.assertIn("unsafe job name", err)
+        self.assertEqual(self.cli("add", "a" * 64, "--cwd", ".", "--", "true")[0], 0)
+        self.assertEqual(self.cli("pause", "../x")[0], 2)
+        with registry(self.home) as reg:
+            self.assertEqual(list(reg["jobs"]), ["a" * 64])
+
+    def test_a_poisoned_registry_entry_is_never_run_nor_used_as_a_path(self) -> None:
+        self.add("good")
+        with registry(self.home) as reg:
+            evil = dict(reg["jobs"]["good"], name="../../escape")
+            reg["jobs"]["../../escape"] = evil
+            reg["jobs"]["/tmp/abs"] = dict(evil, name="/tmp/abs")
+            reg["jobs"]["mismatch"] = dict(evil, name="good")
+        self.go(max_slices=3)
+        self.assertEqual(self.launcher.started, ["good", "good", "good"])
+        self.assertEqual(sorted(p.name for p in self.home.rglob("*") if "escape" in p.name), [])
+        info = lane.describe(self.home, self.procs)
+        self.assertEqual(sorted(info["refused_entries"]), ["'../../escape'", "'/tmp/abs'", "'mismatch'"])
+        with self.assertRaises(ValueError):
+            lane.job_log(self.home, "../x")
+
+    def test_add_warns_without_a_done_check_and_redacts_assignments(self) -> None:
+        rc, out, err = self.cli("add", "cold", "--cwd", ".", "--", "env", "API_TOKEN=s3cret", "node", "r.mjs")
+        self.assertEqual(rc, 0)
+        self.assertIn("API_TOKEN=***", out)
+        self.assertNotIn("s3cret", out + err)
+        self.assertIn("no --done-check", err)
+        rc, out, _ = self.cli("status", "--json")
+        self.assertNotIn("s3cret", out)
+        self.assertEqual(json.loads(out)["jobs"]["cold"]["argv"], ["env", "API_TOKEN=***", "node", "r.mjs"])
+        self.assertNotIn("no --done-check", self.cli("add", "g", "--cwd", ".", "--done-check", "true", "--", "x")[2])
+
+
+class Policy(unittest.TestCase):
+    def test_equal_vruntime_goes_to_the_job_that_ended_earlier_not_the_first_name(self) -> None:
+        a = Job(name="a", argv=["x"], cwd="/", vruntime=10.0, last_end=200.0)
+        b = Job(name="b", argv=["x"], cwd="/", vruntime=10.0, last_end=100.0)
+        self.assertEqual(pick([a, b], 3), b)
+
+    def test_class_beats_name_and_virtual_time(self) -> None:
+        batch = Job(name="a-batch", argv=["x"], cwd="/", vruntime=0.0)
+        inter = Job(name="z-interactive", argv=["x"], cwd="/", priority="interactive", vruntime=50.0, last_end=999.0)
+        self.assertEqual(pick([batch, inter], 3), inter)
+
+
+class UnknownIdentity(LaneCase):
+    def test_a_survivor_whose_start_was_never_read_counts_as_alive(self) -> None:
+        self.add("sim")
+        self.procs.table[900] = "real-start"
+        with registry(self.home) as reg:
+            reg["running"] = {"job": "sim", "pid": 900, "start": lane.UNKNOWN_START, "started_at": self.clock.t}
+        sleeps = {"n": 0}
+
+        def exits_on_third_sleep() -> None:
+            sleeps["n"] += 1
+            if sleeps["n"] == 3:
+                self.procs.table.pop(900, None)
+
+        self.clock.on_sleep = exits_on_third_sleep
+        survivor_alive_during_slice: list[bool] = []
+        self.launcher.during.append(lambda c: survivor_alive_during_slice.append(900 in self.procs.table))
+        self.go(max_slices=1)
+        self.assertGreaterEqual(sleeps["n"], 3)
+        self.assertFalse(any(survivor_alive_during_slice))
+        self.assertEqual(self.launcher.started, ["sim"])
+
+    def test_ps_failure_now_counts_as_alive_and_never_permits_a_signal(self) -> None:
+        self.assertTrue(lane.same_process(lambda pid: lane.UNKNOWN_START, 5, "s"))
+        self.assertFalse(lane.same_process(lambda pid: None, 5, "s"))
+        self.assertFalse(lane.same_process(lambda pid: "other", 5, "s"))
+        proc = mock.Mock(pid=31337)
+        proc.poll.return_value = None
+        child = lane.PopenChild(proc, lane.UNKNOWN_START, lambda pid: lane.UNKNOWN_START)
+        with mock.patch("os.kill") as kill:
+            self.assertFalse(child.terminate())
+            kill.assert_not_called()
+
+    def test_failed_ps_at_launch_is_recorded_as_unknown(self) -> None:
+        proc = mock.Mock(pid=31337)
+        with mock.patch("subprocess.Popen", return_value=proc):
+            child = lane.PopenLauncher(identity=lambda pid: None).start(["x"], ".", Path(self._tmp.name) / "l" / "x.log")
+        self.assertEqual(child.start, lane.UNKNOWN_START)
+
+
 if __name__ == "__main__":
     unittest.main()
