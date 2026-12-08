@@ -248,6 +248,31 @@ class DraftAgreesWithTheScript(unittest.TestCase):
         self.assertIn("no human statistician has reviewed", doc)
         self.assertIn("human-unverified", doc)
 
+    def test_doc_pins_the_key_numbers_and_withdraws_the_invalid_screen(self) -> None:
+        doc = (DRAFT.parents[2] / "docs" / "engineering" / "GATE-B-SAMPLING-PROTOCOL-V3.md").read_text()
+        for needle in (
+            "1,767",
+            "4,500",
+            "4,000",
+            "477",
+            "13.2",
+            "28.7",
+            "158.4",
+            "structurally_feasible_for_any_draw_rule",
+            "CLAIM_RESTRICTED",
+        ):
+            self.assertIn(needle, doc, needle)
+        self.assertNotIn("rigorous upper bound by Holm", doc.replace("withdrawn", "").split("There is no screening stage")[0])
+        self.assertIn("There is no screening stage", doc)
+
+    def test_rung_coverage_closed_form(self) -> None:
+        for rung, limit in ((2750, 5.4219), (5500, 13.1771), (11000, 28.6875)):
+            self.assertAlmostEqual(1 + (rung / 1182 - 1) / 0.3, limit, places=3)
+            self.assertEqual(pa.partial_budget_rung(limit - 0.001, 1182), rung)
+
+    def test_joint_power_lower_bound_is_exactly_zero(self) -> None:
+        self.assertEqual(pa.joint_power_bounds(0.8, 5)[0], 0.0)
+
     def test_numbers_are_deterministic(self) -> None:
         self.assertEqual(json.dumps(pa.protocol_numbers(), sort_keys=True), json.dumps(pa.protocol_numbers(), sort_keys=True))
 
