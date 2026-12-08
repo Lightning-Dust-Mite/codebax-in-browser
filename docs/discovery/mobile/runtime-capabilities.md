@@ -9,7 +9,7 @@ Retrieved 2026-12-03. Probe: `benchmarks/mobile-probe/`.
 | Run | Status | Reason |
 |---|---|---|
 | Probe in desktop Chromium (Playwright, `desktop-proxy`) | NOT_RUN | `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy` returned REFUSE (exit 77, `hysteresis: recovering (0/3 good checks >= 30s apart)`) on every attempt over about 15 minutes of polling on 2026-12-03. Not bypassed. |
-| Probe in desktop WebKit / Firefox | NOT_RUN | Only `chromium-1200` and `chromium_headless_shell-1200` are installed in `~/.cache/codebax-toolchain/browsers`; nothing was downloaded. |
+| Probe in desktop Chromium, Firefox (Playwright build 144.0.2, not Firefox 161) and WebKit 26.0 (Playwright build) | DESKTOP_EMULATION, RAN 2026-12-08 UTC | Reports and labels: `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/`. Supersedes the NOT_RUN rows for desktop engines; mobile devices remain NOT_RUN. |
 | Probe on iOS Safari, Android Firefox, any phone, simulator or emulator | NOT_RUN | No device or Xcode/Android image available here. |
 | Probe page served over localhost and its CSP variants fetched | PASS (headers only) | `node` request to `serve.mjs` returned the expected `Content-Security-Policy` per `?variant=`; no browser executed the page. |
 | `node --test benchmarks/mobile-probe/probe-core.test.js benchmarks/mobile-probe/serve.test.mjs` | PASS | 9 tests (schema validator, pure helpers, server robustness and variant headers). |
