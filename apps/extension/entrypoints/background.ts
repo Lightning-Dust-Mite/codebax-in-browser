@@ -7,7 +7,7 @@ import { createWorkerSwAnalyzer } from "../src/analyzer/workerWiring";
 import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
-import { openShardStore } from "../src/store/shardStore";
+import { openConfiguredShardStore } from "../src/store/configuredStore";
 import { createCallBudget, tabBucket } from "../src/sw/callBudget";
 import { handleIndexMessage } from "../src/sw/indexJobs";
 import { isIndexMessage } from "../src/sw/indexMessages";
@@ -36,12 +36,12 @@ export default defineBackground(() => {
         // The Firefox analyzer host: the one literal Worker construction of this background (entrypoints/analyzerWorker.ts).
         spawn: () => new Worker("/analyzerWorker.js") as HostWorker,
         keepAlive: { ping: () => browser.runtime.getPlatformInfo() },
-        openStore: () => openShardStore(),
+        openStore: () => openConfiguredShardStore(),
       })
     : createSwAnalyzer({
         runtime: browser.runtime as unknown as RuntimeLike,
         host: selectAnalyzerHost(browser),
-        openStore: () => openShardStore(),
+        openStore: () => openConfiguredShardStore(),
       });
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
@@ -63,7 +63,7 @@ export default defineBackground(() => {
     if (isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
       const deps = {
         createApi: () => createGithubApi({ onRateSignal: budget.observe }),
-        openStore: () => openShardStore(),
+        openStore: () => openConfiguredShardStore(),
         runtimeId: browser.runtime.id,
         bound,
         refMemo,
