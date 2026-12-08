@@ -15,9 +15,18 @@ Implementation: [`tools/campaign/lane.py`](../../tools/campaign/lane.py) (stdlib
    state file keeps the progress, and the next window may go to a different job.
 2. **Fairness.** `interactive` jobs (short, a person waits on them: golden journeys, a cross-browser check) run before `batch` jobs.
    Inside a class, the job with the least charged run time goes next. Every slice charges its measured minutes (deficit/virtual-time
-   style), so two equal jobs alternate windows. A 60-minute sim window therefore buys about four 15-minute cold-click windows.
+   style), so two equal jobs alternate windows.
 3. **Starvation bound.** A ready job that has been passed over `--starvation-windows` times (default 3) runs next, whatever its
    class. The long sim always gets a window at least every fourth slice, and so does any other batch job.
+   - The bound counts WINDOWS, not minutes, so it favours long windows. When a long job competes with K-bound short jobs, its share of
+     lane time is about W_long / (W_long + K x W_short).
+     - With the defaults (K = 3) and a 60-minute sim window against 15-minute cold-click windows, the sim gets 3 of 10 slices
+       (tested), about 57% of lane time.
+     - At a 240-minute sim window (the in-flight run's) it would be about 84%: close to the monopoly the directive forbids.
+   - Keep the sim window close to the other jobs' windows: the template uses 60 minutes, never 240. Without the bound (pure deficit,
+     tested with K = 10), 60/15 gives 2 sim and 8 cold-click slices, an equal split of minutes.
+   - A job that stayed blocked for a long time without `pause` accumulates no charge. It then catches up at up to K:1 until its
+     virtual time is level. For a long block, use `pause` and later `resume`: `resume` levels the job's virtual time with the others.
 4. **Admission before every slice.** `memory-admission.py check --weight <heavy|light>` runs before each slice, at least 60 s apart.
    - REFUSE starts nothing. So does an unparseable answer: the check fails closed.
    - After a refusal, that weight backs off: 60 s, doubling, capped at 15 min.
@@ -99,6 +108,7 @@ The paths assume the usual worktrees under `~/lightning-dust-mite/`. Adjust them
   therefore 15 min.
 - Registered PAUSED and blocked by the in-flight pid 42778.
 - The cwd must be the worktree on the revision the state file is pinned to.
+- `add --blocked-by 42778` refuses when that process has already ended. In that case drop the flag; there is nothing left to wait for.
 
 ```sh
 python3 tools/campaign/lane.py add gateb-sim --cwd ~/lightning-dust-mite/cbx-gateb-v3-simrun/tools/scorer \
@@ -112,6 +122,9 @@ python3 tools/campaign/lane.py add gateb-sim --cwd ~/lightning-dust-mite/cbx-gat
 - At 3 to 4 api.github.com calls per run against 60 per hour, 12 runs use about 48 calls.
 - `--stop-after` bounds runs, not time. If the quota reading says a run does not fit, the runner sleeps until `x-ratelimit-reset`
   while holding the slice. Keep K small so a window rarely sleeps.
+- Overrun: the scheduler sends SIGTERM to the `node` leader only. `coldClickRunner.mjs` installs a SIGINT handler but not a SIGTERM
+  handler at this revision, so an overrun SIGTERM may leave its Chrome running. The scheduler never kills it; clean it up by hand.
+  Give the job a generous grace so this stays exceptional.
 - The FIRST invocation must omit `--resume` (the runner refuses `--resume` without a state file, and refuses a fresh start over an
   existing one). Run it once by hand, then register.
 
@@ -203,7 +216,8 @@ From <https://docs.github.com/en/site-policy/github-terms/github-terms-for-addit
 
 - **Purpose.** The simulation validates the statistical acceptance protocol of this repository's own scorer (Gate B). That is
   testing of the software project, not unrelated compute.
-- **Volume.** About 150 CPU hours, roughly 9,000 runner-minutes, is about 1.4 times this month's total Actions usage.
+- **Volume.** About 150 CPU hours, roughly 9,000 runner-minutes, is about 1.4 times the Actions usage of the first 8 days of
+  December (6,317 min). At that rate a full month is about 24,000 min, so it is roughly 0.4 times a month.
   - At list price that is about $54 gross, and $0 net for a public repository.
   - It is not obviously "disproportionate", but it is large. "excessive usage may result in the restriction of access" is a real
     risk: a restriction would also stop the project's ordinary CI.
