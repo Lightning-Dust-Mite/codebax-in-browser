@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { PY_WORKER_URL } from "../../scripts/offscreenAstLint.ts";
 import { pyWorkerVerified } from "../../scripts/pyBuildChecks.ts";
+import { ANALYZER_WORKER_PATH } from "../analyzer/workerPort.ts";
 import { PY_ENGINE_URLS, PY_WORKER_FILE } from "../indexer/py/pyWorkerFiles.ts";
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -32,20 +33,37 @@ function workerReferences(rel: string): { name: string; construct: ts.NewExpress
   return out;
 }
 
-describe("the shipped sources hold exactly one Worker construction (ADR-0010 decision 2, Option A)", () => {
+// The Worker constructions of the shipped sources, each with the one literal URL it must pass. Chromium builds contain only the first:
+// the offscreen document's Python worker (ADR-0010 decision 2, Option A). The other two exist for Firefox only (CIB-152, ADR-0008
+// section 14): the Firefox analyzer Worker's own nested Python worker (entrypoints/analyzerWorker.ts, `include: ["firefox"]`), and
+// the event page's construction of that analyzer Worker, in the `import.meta.env.FIREFOX` branch of the background, which a
+// Chromium build folds away. That the Chromium build really holds no Firefox site is checked on the built files by check-built
+// (`backgroundWorkerErrors` and the profile-bound coverage of analyzerWorker.js in src/gates/manifest-lint.ts).
+const WORKER_SITES: readonly (readonly [file: string, url: string])[] = [
+  ["entrypoints/analyzerWorker.ts", PY_WORKER_URL],
+  ["entrypoints/background.ts", `/${ANALYZER_WORKER_PATH}`],
+  ["entrypoints/offscreen/main.ts", PY_WORKER_URL],
+];
+
+describe("the shipped sources hold exactly the listed Worker constructions (ADR-0010 Option A; ADR-0008 section 14)", () => {
   const files = [...sourceFiles("entrypoints"), ...sourceFiles("src")];
   const refs = files.flatMap((f) => workerReferences(f).map((r) => ({ file: f, ...r })));
 
-  it("is a single reference, a construction, in the offscreen entry", () => {
-    expect(refs.map((r) => `${r.file}:${r.name}:${r.construct !== undefined}`)).toEqual([
-      "entrypoints/offscreen/main.ts:Worker:true",
-    ]);
+  it("every reference is a construction, one per listed file, and nothing else names Worker or SharedWorker", () => {
+    expect(refs.map((r) => `${r.file}:${r.name}:${r.construct !== undefined}`).sort()).toEqual(
+      WORKER_SITES.map(([file]) => `${file}:Worker:true`),
+    );
   });
-  it("passes exactly one string literal equal to the published worker path", () => {
-    const site = refs[0]?.construct;
+  it.each(WORKER_SITES)("%s passes exactly one string literal, %s", (file, url) => {
+    const site = refs.find((r) => r.file === file)?.construct;
     expect(site?.arguments).toHaveLength(1);
     const [arg] = site?.arguments ?? [];
-    expect(arg !== undefined && ts.isStringLiteral(arg) ? arg.text : undefined).toBe(PY_WORKER_URL);
+    expect(arg !== undefined && ts.isStringLiteral(arg) ? arg.text : undefined).toBe(url);
+  });
+  it("the Firefox analyzer Worker entry is built for Firefox only", () => {
+    const src = fs.readFileSync(path.join(pkg, "entrypoints", "analyzerWorker.ts"), "utf8");
+    expect(src).toMatch(/\binclude:\s*\["firefox"\]/);
+    expect(fs.existsSync(path.join(pkg, "entrypoints", `${ANALYZER_WORKER_PATH.replace(/\.js$/, "")}.ts`))).toBe(true);
   });
   it("names a file the build produces: the worker entrypoint exists and the URL is its published name", () => {
     expect(fs.existsSync(path.join(pkg, "entrypoints", "pyWorker.ts"))).toBe(true);

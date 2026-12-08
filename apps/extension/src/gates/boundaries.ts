@@ -9,8 +9,15 @@ export const ALLOWED_BARE: readonly string[] = ["wxt/utils", "wxt/browser"];
  * Runtime dependencies allowed ONLY inside the analyzer zone (ADR-0006, founder decision 2026-12-03): the TypeScript compiler is
  * 1.6 MB gz and must never be reachable from the always-loaded content script or the background service worker. Path prefixes are
  * relative to the package root; a file outside them importing the package is a boundary violation even with a type-only import.
+ * `entrypoints/analyzerWorker.ts` is the Firefox form of the offscreen entry (CIB-152, ADR-0008 section 14): the same handler in a
+ * dedicated Worker of the event page, built for Firefox only. The entry is named as a file, not a directory: the rest of
+ * `entrypoints/` stays outside the zone.
  */
-export const ANALYZER_ZONE: readonly string[] = ["src/indexer/ts/", "entrypoints/offscreen/"];
+export const ANALYZER_ZONE: readonly string[] = [
+  "src/indexer/ts/",
+  "entrypoints/offscreen/",
+  "entrypoints/analyzerWorker.ts",
+];
 export const SCOPED_BARE: Readonly<Record<string, readonly string[]>> = { typescript: ANALYZER_ZONE };
 
 /** Is this package-relative path inside the analyzer zone? */
