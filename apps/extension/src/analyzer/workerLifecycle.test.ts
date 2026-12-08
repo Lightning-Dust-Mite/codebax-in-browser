@@ -3,6 +3,8 @@ import { type FakeWorker, fakeKeepAlive, fakeWorker } from "../../tests/support/
 import {
   createWorkerLifecycle,
   KEEP_ALIVE_INTERVAL_MS,
+  keepAliveIntervalMs,
+  MIN_KEEP_ALIVE_INTERVAL_MS,
   type WorkerLifecycle,
 } from "./workerLifecycle";
 
@@ -159,6 +161,32 @@ describe("createWorkerLifecycle: keep-alive only while a lease is held (ADR-0008
     });
     const lease = await lifecycle.acquire();
     expect([...ka.state.timers.values()].map((t) => t.ms)).toEqual([10_000]);
+    lease.release();
+  });
+
+  it.each([
+    ["absent", undefined, 10_000],
+    ["NaN", Number.NaN, 10_000],
+    ["Infinity", Number.POSITIVE_INFINITY, 10_000],
+    ["-Infinity", Number.NEGATIVE_INFINITY, 10_000],
+    ["zero", 0, 10_000],
+    ["negative", -5, 10_000],
+    ["below 1 ms", 0.5, 10_000],
+    ["1 ms", 1, 1_000],
+    ["below the 1 s minimum", 500, 1_000],
+    ["inside the range", 5_000, 5_000],
+    ["exactly 10 s", 10_000, 10_000],
+    ["above 10 s", 60_000, 10_000],
+  ])("normalises a configured interval that is %s to a value in [1 s, 10 s]", async (_n, configured, expected) => {
+    expect(keepAliveIntervalMs(configured)).toBe(expected);
+    expect(expected).toBeGreaterThanOrEqual(MIN_KEEP_ALIVE_INTERVAL_MS);
+    const ka = fakeKeepAlive();
+    const lifecycle = createWorkerLifecycle({
+      spawn: fakeWorker,
+      keepAlive: configured === undefined ? ka.keepAlive : { ...ka.keepAlive, intervalMs: configured },
+    });
+    const lease = await lifecycle.acquire();
+    expect([...ka.state.timers.values()].map((t) => t.ms)).toEqual([expected]);
     lease.release();
   });
 
