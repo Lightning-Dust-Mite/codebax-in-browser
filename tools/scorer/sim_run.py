@@ -166,7 +166,7 @@ def admission_admits(retry_seconds: int = 600, interval: int = 60) -> bool:
 def cmd_plan(args: argparse.Namespace) -> int:
     jobs = full_jobs()
     per_rep = args.seconds_per_v1_replicate
-    cheap = {"V1": per_rep, "V2": per_rep * 0.17, "V3b": per_rep, "V8": per_rep}  # V2: one metric, one language, one bootstrap pair
+    cheap = {"V1": per_rep, "V2": per_rep * 0.34, "V3b": per_rep, "V8": per_rep}  # V2: measured 2.7 s vs 8.0 s per V1 replicate (PILOT)
     total = 0.0
     for check in ("V1", "V2", "V3b", "V8"):
         sel = [j for j in jobs if j.check == check]
@@ -215,7 +215,7 @@ def cmd_smoke(args: argparse.Namespace) -> int:
         "label": "SMOKE",
         "statement": (
             "SMOKE run proving the pipeline executes; replications and resamples are far below the pre-registered values; "
-            "NOT the V1/V2/V3 result"
+            "NOT the V1/V2/V3 result; every 'failed' flag below is computed at the tiny smoke R and is NOT a criterion verdict"
         ),
         "resamples": args.resamples,
         "seed": BASE_SEED,
