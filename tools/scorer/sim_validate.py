@@ -603,19 +603,20 @@ def run_neff_sensitivity(
             ok = sum(1 for d in rule_deff[key] if d >= sim_deff)
             r = make_result("V3a", f"{cell.name}|{key}", asdict(cell), ok, replications, 0, seed, label,
                             extra={"simulated_deff": sim_deff, "mean_rule_stress_deff": sum(rule_deff[key]) / replications})  # fmt: skip
-            out.append(replace(r, failed=ok / replications < 0.95))
+            out.append(replace(r, failed=r.lower99 < 0.95))
     return out
 
 
 # ---------------------------------------------------------------- V4 / V6: weights and Holm
 
 
-def run_sampling_weights_checks(seed: int = 20261208) -> dict[str, Any]:
-    """V4 (a) to (d), synthetic."""
+def run_sampling_weights_checks(seed: int = 20261208, replications: int = 400, inclusion_seeds: int = 200) -> dict[str, Any]:
+    """V4 (a) to (d), synthetic. (a) uses `inclusion_seeds` draws; (c) uses `replications` simulated unequal-pi samples and checks
+    |bias| / SD < 0.1 with SD the standard deviation of the estimator across the replications (section 9.2 as interpreted there)."""
     setup = LANGUAGES["Python"]
     pop = _population(setup, 0.5, 1)
     pi = setup.pi_star
-    sizes = [len(sp.draw_sample(pop, pi, s)) for s in range(200)]
+    sizes = [len(sp.draw_sample(pop, pi, s)) for s in range(inclusion_seeds)]
     expected = pi * len(pop.repo_of)
     sigma = math.sqrt(len(pop.repo_of) * pi * (1 - pi) / len(sizes))
     mean_inclusion = sum(sizes) / len(sizes) / len(pop.repo_of)
@@ -629,7 +630,7 @@ def run_sampling_weights_checks(seed: int = 20261208) -> dict[str, Any]:
     # (c) unbiasedness in a simulated unequal-pi design: Horvitz-Thompson-style ratio over two strata with pi 0.5 and 0.1
     truth_num = truth_den = 0.0
     estimates = []
-    for rep in range(400):
+    for rep in range(replications):
         r2 = random.Random(sp.derive_seed(seed, "unequal", rep))
         num = den = 0.0
         for i in range(2000):
@@ -645,7 +646,7 @@ def run_sampling_weights_checks(seed: int = 20261208) -> dict[str, Any]:
         estimates.append(num / den)
     truth = truth_num / truth_den
     mean_est = sum(estimates) / len(estimates)
-    se = math.sqrt(sum((x - mean_est) ** 2 for x in estimates) / (len(estimates) - 1) / len(estimates))
+    sd = math.sqrt(sum((x - mean_est) ** 2 for x in estimates) / (len(estimates) - 1))
     # (d) Kish weight deff closed form on a three-weight example: weights 1, 2, 3 with one trial each: 3 * 14 / 36
     d_closed = cw.kish_weight_deff([1.0, 2.0, 3.0]) - 3 * 14 / 36
     return {
@@ -654,11 +655,13 @@ def run_sampling_weights_checks(seed: int = 20261208) -> dict[str, Any]:
         "a_pi_star": pi,
         "b_equal_weights_point_diff": b_point,
         "b_equal_weights_deff_diff": b_deff,
-        "c_bias_over_se": (mean_est - truth) / se,
+        "c_bias_over_sd": (mean_est - truth) / sd,
+        "replications": replications,
+        "inclusion_seeds": inclusion_seeds,
         "d_kish_weight_diff": d_closed,
         "passed": (
             abs(sum(sizes) / len(sizes) - expected) <= 4 * sigma and b_point < 1e-12 and b_deff < 1e-12
-            and abs(mean_est - truth) / se < 4.0 and abs(d_closed) < 1e-12
+            and abs(mean_est - truth) / sd < 0.1 and abs(d_closed) < 1e-12
         ),
     }  # fmt: skip
 
@@ -806,9 +809,12 @@ def run_enumeration(
                     {"TypeScript": ts, "Python": py}, resamples=resamples, seed=sp.derive_seed(seed, layout, placement, k)
                 )
                 r = results[BOUNDARY_TEST_K1]
+                live = [d for d in (o.def_correct + o.def_wrong for o in ts) if d > 0]
+                m_star = sum(d * d for d in live) / sum(live)
                 extra = {
                     "verdict": r.verdict,
                     "effective_n": r.effective_n,
+                    "effective_n_stress": r.trials / max(r.deff, cs.kish_deff(max(m_star, 1.0), cs.STRESS_ICC)),
                     "deff": r.deff,
                     "lower_bound": r.lower_bound,
                     "alpha_used": r.alpha_used,
@@ -822,7 +828,11 @@ def run_enumeration(
 
 
 def enumeration_checks(results: Sequence[CellResult]) -> dict[str, bool]:
-    """V7 criteria over the `run_enumeration` output (None-safe: a missing layout fails the check that needs it)."""
+    """V7 criteria over the `run_enumeration` output; a missing layout fails the check that needs it.
+
+    `spread_passes_up_to_tolerated`: for every layout, the spread placement PASSES for every simulated k up to the tolerated count
+    `pa.max_errors_at(n_eff, 0.99, alpha)`, with n_eff the rule's own STRESS effective n at k = 0 and alpha the Holm step alpha the rule used
+    there (raw errors k >= effective errors, so k <= tolerated is conservative)."""
     table = {(r.params["layout"], r.params["placement"], r.params["k"]): r for r in results}
     ks = sorted({k for _, _, k in table})
     monotone = True
@@ -830,15 +840,24 @@ def enumeration_checks(results: Sequence[CellResult]) -> dict[str, bool]:
     for layout, placement in {(a, b) for a, b, _ in table}:
         passes = [table[(layout, placement, k)].count for k in ks]
         monotone &= all(x >= y for x, y in zip(passes, passes[1:], strict=False))
-        if placement != "spread":
+        if placement != "spread" and (layout, "spread", ks[0]) in table:
             clustered_ok &= all(not (table[(layout, placement, k)].count and not table[(layout, "spread", k)].count) for k in ks)
-    caveat = all(table[key].extra["caveat_fewer_than_5"] for key in table if key[2] < 5 and key[2] > 0)
+    caveat = all(table[key].extra["caveat_fewer_than_5"] for key in table if 0 < key[2] < 5)
     zero_passes = table[("dev_mixture", "spread", 0)].count == 1 if ("dev_mixture", "spread", 0) in table else False
+    tolerated_ok = True
+    for layout in {a for a, _, _ in table}:
+        base = table.get((layout, "spread", 0))
+        if base is None:
+            tolerated_ok = False
+            continue
+        tolerated = pa.max_errors_at(math.floor(base.extra["effective_n_stress"]), 0.99, base.extra["alpha_used"])
+        tolerated_ok &= all(table[(layout, "spread", k)].count == 1 for k in ks if k <= tolerated and (layout, "spread", k) in table)
     return {
         "monotone": monotone,
         "clustered_never_passes_when_spread_fails": clustered_ok,
         "caveat_below_5": caveat,
         "k0_passes_dev_mixture": zero_passes,
+        "spread_passes_up_to_tolerated": tolerated_ok,
     }
 
 
