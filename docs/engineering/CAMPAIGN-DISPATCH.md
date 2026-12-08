@@ -45,7 +45,9 @@ Further findings from reading the code and the live state (read only):
   path therefore uses `lane.load`; only `sync --apply` enters `registry()` (tested: a read path that enters it fails the test).
 * **F10 (deployment):** the live launcher is a COPY in `<campaign>/.claude/hooks/campaign_resume.py` (plus the launchd plist
   `com.codebax.campaign-resume.plist`). A change to `tools/campaign/campaign_resume.py` reaches the running launcher only after someone
-  redeploys that copy. Until then the plan file is not written for resumed sessions.
+  redeploys that copy. Until then the plan file is not written for resumed sessions. A redeploy must copy `campaign_resume.py`,
+  `dispatch.py`, `lane.py` and `workloads.json` together (they import each other) and set `CODEBAX_REPO` to the checkout that `{REPO}`
+  means, because a copy under `.claude/hooks/` is not inside the repository.
 * **F11 (ports):** `golden/cli.mjs` defaults to `--port 9350`, a forbidden port. Every golden entry in the registry names an allowed one
   (9361-9364) and the validator rejects a forbidden port or a golden command without `--port`.
 
@@ -131,6 +133,9 @@ DISPATCH-DECISIONS.json (explicit)     DISPATCH-VERSIONS.json (explicit dev-ahea
   `present`), under the registry flock, with `fair_start` virtual time. It never edits an existing entry, `running`, `backoff` or
   `lane.lock`, and creates no runner. A registered job whose definition differs from the registry is reported under `drift` and left
   alone.
+* **Launch plan:** `campaign_resume.run` calls `dispatch.write_plan`, which first runs `consume` (the marker that triggered the launch
+  has not been through it yet) and then writes `.claude/dispatch/plan.json`. The resume prompt names the plan and the exact
+  `consume`, `next-tasks --claim`, `sync` and `sync --apply` commands; the loop is closed by the session running them, not by a daemon.
 * **`consume`:** events are `lane-done:<job>`, `lane-failed:<job>:<last_end>` and `marker:<id>:<finished_at>` (pending and processed
   markers). Each is applied once: success marks the subject done, releases `on_done` successors, frees the claim; failure frees the claim
   and counts toward quarantine. The ledger and all effects go into ONE atomic write under flock, so a crash before it loses nothing and
@@ -151,7 +156,8 @@ DISPATCH-DECISIONS.json (explicit)     DISPATCH-VERSIONS.json (explicit dev-ahea
 ## 5. Operating procedure
 
 ```sh
-cd ~/lightning-dust-mite/codebax-in-browser-repo      # a stable checkout: {REPO} in workloads.json resolves to it (--repo overrides)
+cd <dedicated worktree pinned to the revision under test>   # NOT the main checkout (detached at an old revision, never edited);
+                                                            # {REPO} in workloads.json resolves to it (--repo or $CODEBAX_REPO override)
 python3 tools/campaign/dispatch.py validate
 python3 tools/campaign/dispatch.py discover           # why each workload is eligible or not
 python3 tools/campaign/dispatch.py sync               # dry run: what would be registered, drift, lint
@@ -166,8 +172,10 @@ python3 tools/campaign/dispatch.py status
 Global flags: `--campaign DIR` (default `$CODEBAX_CAMPAIGN_DIR` or `~/lightning-dust-mite/codebax-in-browser`), `--lane-home`, `--registry`,
 `--repo`, `--decisions`, `--queue`, `--version-sync`.
 
-* Run `sync` from a long-lived checkout, not from a worktree that will be removed: `cwd` of every registered job is resolved at
-  registration time.
+* Run `sync` from a worktree that will stay: `cwd` of every registered job is resolved at registration time and the jobs write their
+  output there. Jobs with `done_check: ["true"]` (every golden, `chrome-e2e-python`, `firefox-e2e`, `vitest-full`) run once per
+  registration: the lane has no remove command and `consume` marks them done for good, so running them again on a new revision is a
+  manual step (a new lane home, or a person editing the lane registry), not something `sync` does.
 * When the founder answers a decision, record it in `DISPATCH-DECISIONS.json` (with the source), then run `sync --apply` again.
 * A new completion path: a worker finishing a task runs `campaign_resume.py mark-done <campaign> <task-id> <rc>`; the marker's id (or
   its `task`/`workload` field) names the task or workload it completes.
