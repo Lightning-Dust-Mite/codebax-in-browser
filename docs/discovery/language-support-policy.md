@@ -90,7 +90,7 @@ This is the founder's 2026-12-03 "no lexical guessing" decision and ADR-0018 dec
   - `'unsafe-eval'` is not allowed in MV3 extension pages at all.
   - Consequences:
     - An engine that needs `eval` or `new Function` at run time is NO-GO.
-    - An engine that needs WebAssembly is blocked until the founder decides decision N3 (section 9). That decision includes a protected-gate edit.
+    - An engine that needs WebAssembly is blocked until the founder decides decision N3 (section 9). That decision includes three protected-gate edits.
     - A pure-JS engine without `eval` fits the current CSP.
 - **Threads.** An engine that requires `SharedArrayBuffer` and cross-origin isolation is NO-GO for now. The offscreen worker is not cross-origin isolated (ADR-0010 section 6, measured).
 - **Budgets.** A language inherits the global bounds and may only narrow them (ADR-0018 section 3.5):
