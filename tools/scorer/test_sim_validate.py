@@ -136,6 +136,31 @@ class FrozenRuleIsTheRealRule(unittest.TestCase):
             (bound,) = sv.lower_bounds(data[language], metric, [r.alpha_used], resamples=B, seed=5)
             self.assertAlmostEqual(bound, r.lower_bound, places=12, msg=key)
 
+    def test_each_bootstrap_component_can_be_the_binding_bound(self) -> None:
+        """The decision bound is the minimum of CP and BOTH cluster bootstraps. Crafted replicates make one component the strict minimum;
+        a rule that dropped the repository (or the symbol) bootstrap from the minimum would report a higher bound and be caught."""
+        data = {"TypeScript": random_outcomes(1, p=0.0), "Python": random_outcomes(2, p=0.0)}
+
+        def craft(symbol_level: float, repo_level: float) -> sv.Bootstrap:
+            def boot(clusters: sv.Units, resamples: int, seed: int) -> list[float]:
+                return [
+                    symbol_level if seed % 2 == 0 else repo_level
+                ] * resamples  # evaluate uses seed (symbols) and seed + 1 (repositories)
+
+            return boot
+
+        def lower(symbol_level: float, repo_level: float) -> dict[str, float]:
+            res = sv.evaluate_frozen(data, resamples=B, seed=4, bootstrap=craft(symbol_level, repo_level))
+            return {k: r.lower_bound for k, r in res.items() if k != "TypeScript:reference_recall"}
+
+        neither = lower(1.0, 1.0)
+        repo_binding = lower(1.0, 0.5)
+        symbol_binding = lower(0.5, 1.0)
+        for key, value in neither.items():
+            self.assertGreater(value, 0.5, key)  # CP alone is above 0.5 on this error-free data
+            self.assertEqual(repo_binding[key], 0.5, key)
+            self.assertEqual(symbol_binding[key], 0.5, key)
+
     def test_rule_flags_are_the_verdicts(self) -> None:
         data = self.data()
         flags = sv.frozen_rule(data, B, 4)
