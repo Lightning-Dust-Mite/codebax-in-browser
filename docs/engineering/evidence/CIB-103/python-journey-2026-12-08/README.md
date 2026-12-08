@@ -45,11 +45,16 @@ Python tarball and the fake API answers for it). Contract: `docs/engineering/GOL
 
 ## 2. Runs
 
+Commit SHAs below are those the runs used, before the branch was rebased onto `mvp-1.0` `baedf4b2`. That rebase changed only
+`tools/campaign/**` and docs, and nothing under `tools/chrome-e2e/` or `apps/extension/`. Mapping: `7ceb13b2` (literals) is now
+`1f183c69`, and `7dc679b1` (run 1 head) is now `593ce96d`.
+
 | # | Command | Evidence class | Result |
 |---|---|---|---|
 | 0 | `cli.mjs --layer g1,g3 --reuse <TS harness output g1-run6>`, before and after the change | replay | TypeScript rows (status, reasons, observed, expected) identical, PASS exit 0 both times. The Python rows are non-mandatory NOT_RUN |
 | 1 | `cli.mjs --layer g1 --lang python --ext-dir <build>` at `7dc679b1` | LOCAL_EQUIVALENT fresh run | **PASS, exit 0**: 10 PASS (gate + 9 scenarios), 0 FAIL, 0 BLOCKED, 2 NOT_RUN (declared gaps TEXT-001, USAGES-001). Harness VERDICT PASS, 109 assertions, 0 failed. 525.9 s wall, 49.4 s user + 12.0 s sys |
 | 2 | `cli.mjs --layer g1 --lang python --ext-dir <build> --negative-control py-reask-off` (re-ask removed from a copy of `lazy.js`) | LOCAL_EQUIVALENT fresh run | **DETECTED** (exit 0): GJ-PY-NEXT-001, GJ-PY-RESULT-001 and GJ-PY-OPEN-001 FAIL in both flows. The next gesture showed "This version is not indexed yet." [Index this version, Dismiss], there were 0 Document requests, and the tab stayed on app.py. INDEX-001..004 and IDLE-001/002 still PASS. Unrelated, as expected: the harness gate FAILs on the TypeScript `index-flow-1/2-next-click-works-after-indexing`. 550.4 s wall |
+| 2b | `cli.mjs --layer g1,g3` fresh on the edited harness (rebased head `08803a37`), local TypeScript-only build (routing OFF, Tier A OFF; tree `d40920b84b4f...`) | LOCAL_EQUIVALENT fresh run | **PASS, exit 0**: gate + 11 TypeScript scenarios PASS (Tier A child, flow 3, Open included). The Python rows are non-mandatory NOT_RUN. 682.2 s wall |
 | 3 | `--negative-control py-wrong-commit` and `py-tamper-line`, `--reuse` run 1 | replay | both DETECTED: only GJ-PY-OPEN-001 FAIL |
 | 4 | `--lang python --reuse <TS harness output>` / `--lang python --ext-dir <build without pyright/>` / `--layer g2 --lang python` | replay / no browser | NOT_RUN exit 3 / BLOCKED exit 2 / NOT_RUN exit 3 (GJ-PY-JOURNEY-001 declared gap) |
 | 5 | `node --test tools/quality-gates/*.test.mjs tools/chrome-e2e/*.test.mjs tools/chrome-e2e/golden/*.test.mjs` | unit, no network | 455 tests PASS |
