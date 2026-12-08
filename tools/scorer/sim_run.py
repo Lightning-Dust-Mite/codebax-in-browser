@@ -11,7 +11,8 @@ Design:
 - A JOB is one cell of one check with a total replication count. A CHUNK is a contiguous replicate range of one job. Every seed is derived
   from (base seed, cell, replicate), so a chunked, resumed, single or multi-process run gives IDENTICAL counts (tested).
 - `--procs N` (1..6) runs chunks of up to N jobs at once in a spawn process pool, ONE chunk in flight per job, so `done` stays a
-  contiguous prefix and the state schema is the merged #329 one. Workers never touch files; the parent merges and saves each finished chunk.
+  contiguous prefix and the state format changes only additively (tolerated by the #329 driver). Workers never touch files; the parent
+  merges and saves each finished chunk. Never run two drivers on one state at once (there is no lock).
 - By default chunks run inside `sim_validate.use_fast()` (bit-identical values, random stream and counts; `sim_fast`); `--reference` runs
   the reference paths.
 - The STATE file (default outside the repository, `~/.cache/codebax-gateb-v3-sim/state.json`) is written atomically after every chunk. It
@@ -216,9 +217,9 @@ def run_parallel(
     fast: bool = True,
 ) -> int:
     """Run chunks of up to `procs` jobs at once in a spawn process pool, at most ONE chunk in flight per job, so `done` stays a contiguous
-    prefix and the state schema is unchanged. Only this (parent) process writes the state, atomically, after every finished chunk. Each
-    chunk's counts depend only on (job, start, stop, seed), so the result is independent of `procs` and of completion order. After the
-    deadline or `max_chunks` no new chunk is started; chunks already running are finished and saved. Returns the chunks run."""
+    prefix and the state format changes only additively. Only this (parent) process writes the state, atomically, after every finished
+    chunk. Each chunk's counts depend only on (job, start, stop, seed), so the result is independent of `procs` and of completion order.
+    After the deadline or `max_chunks` no new chunk is started; chunks already running are finished and saved. Returns the chunks run."""
     if not 1 <= procs <= MAX_PROCS:
         raise ValueError(f"procs must be in 1..{MAX_PROCS}")
     waiting = [j for j in jobs if _next_range(state, j) is not None]
@@ -412,23 +413,26 @@ def cmd_run(args: argparse.Namespace) -> int:
         run["cpu_seconds"] = sum(state["jobs"].get(j.job_id, {}).get("cpu_seconds", 0.0) - before[j.job_id]["cpu_seconds"] for j in jobs)
         save_state(state_path, state)
 
+    def chunk_saved() -> None:  # called once per merged chunk, so the count is right even when a worker failure ends the run
+        run["chunks"] += 1
+        save()
+
     chunks = 0
     try:
         if args.procs > 1:
-            chunks = run_parallel(jobs, state, args.resamples, BASE_SEED, save, args.max_chunks, deadline, args.procs, fast)
+            chunks = run_parallel(jobs, state, args.resamples, BASE_SEED, chunk_saved, args.max_chunks, deadline, args.procs, fast)
         else:
             for job in jobs:
                 left = None if args.max_chunks is None else args.max_chunks - chunks
                 if left is not None and left <= 0:
                     break
-                chunks += run_job_chunks(job, state, args.resamples, BASE_SEED, save, left, deadline, fast)
+                chunks += run_job_chunks(job, state, args.resamples, BASE_SEED, chunk_saved, left, deadline, fast)
                 if deadline is not None and time.time() >= deadline:
                     break
     except WorkerFailed as exc:
         print(f"FAILED: {exc}; every chunk finished before the failure is saved in {state_path}; rerun the same command to resume")
         return 4
     finally:
-        run["chunks"] += chunks
         save()
     results = collect_results(jobs, state, args.resamples, BASE_SEED, "FULL")
     args.results_dir.mkdir(parents=True, exist_ok=True)
