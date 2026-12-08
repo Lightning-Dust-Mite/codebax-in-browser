@@ -86,7 +86,10 @@ LIVE_GATEB = {
 FIXED_GATEB_DONE_CHECK = [
     "sh",
     "-c",
-    'PYTHONPATH=. python3 sim_run.py status --results-dir "$1" | awk \'/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ /^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; split($3,a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
+    'PYTHONPATH=. python3 sim_run.py status --results-dir "$1" | awk '
+    "'/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ "
+    "/^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; "
+    'split($3,a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
     "sh",
     f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
 ]
@@ -248,7 +251,9 @@ class RegistrySeed(Base):
         cwd = self.root / "scorer2"
         cwd.mkdir()
         (cwd / "sim_run.py").write_text(
-            "import sys\nd = sys.argv[sys.argv.index('--results-dir') + 1]\nprint('replicates done 1/1' if d.endswith('sim-results') and 'a b;$(touch pwned)' in d else 'no')\n",
+            "import sys\n"
+            "d = sys.argv[sys.argv.index('--results-dir') + 1]\n"
+            "print('replicates done 1/1' if d.endswith('sim-results') and 'a b;$(touch pwned)' in d else 'no')\n",
             encoding="utf-8",
         )
         self.assertEqual(lane.system_probe(argv, str(cwd)), 0)
