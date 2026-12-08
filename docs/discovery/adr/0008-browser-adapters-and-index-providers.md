@@ -1,4 +1,6 @@
-# ADR-0008: Browser capability and interaction adapters, and the index-provider seam (status: PROPOSED, CIB-66; an independent review precedes ACCEPTED; Level 1 routine architecture, no product guarantee changes; nothing here is measured on Firefox, Safari or a phone)
+# ADR-0008: Browser capability and interaction adapters, and the index-provider seam (status: PROPOSED, CIB-66; an independent review precedes ACCEPTED; Level 1 routine architecture, no product guarantee changes; nothing here is measured on Firefox, Safari or a phone; re-based to `origin/mvp-1.0` on 2026-12-08, see section 12)
+
+> **Re-base notice (2026-12-08, CIB-66).** Sections 1 to 11 below are the original text at `origin/main` `d42bfd2` and are kept for history, with four in-place amendments marked `[amended 2026-12-08]` (section 8, "Required amendments"). **Section 12 supersedes them where they differ:** it refreshes the section 3 evidence table against `origin/mvp-1.0` `1db9c09c`, applies the scope cut (the six-interface layer is reduced to a target profile plus analyzer-host selection), records the Firefox host choice, and records the live Jira acceptance criteria. Status stays PROPOSED.
 
 Base: `origin/main` `d42bfd2`. All `file:line` references below were re-read at that commit, paths under `apps/extension/` unless stated. Evidence classes: DOC (documentation read by the CIB-61/62/64/65 authors, not independently re-verified here), SRC (read from this repository), NOT_RUN (nothing executed). **No Firefox, Safari, simulator, emulator or device run has happened** (see "NOT_VERIFIED").
 
@@ -74,8 +76,16 @@ type QueryOutcome<T> =
   | { kind: "ambiguous"; candidates: readonly T[]; display: DisplayLabel } // ADR-0004: several genuine declarations
   | { kind: "partial"; value: T; missing: readonly PartialReason[]; display: DisplayLabel } // coverage gaps made explicit
   | { kind: "stale" } // produced by the service worker on identity mismatch; wanted/have keys stay SW-internal (logged, never sent)
-  | { kind: "unresolved"; reason: "import-unresolved" | "dynamic" | "no-symbol" | "external" } // abstain, ADR-0004
-  | { kind: "refused"; reason: RefusalReason }; // policy, capability, integrity or bound violation
+  | { kind: "unresolved"; reason: "import-unresolved" | "dynamic" | "no-symbol" | "external" | "no-index" | "not-covered" } // abstain, ADR-0004; `no-index`/`not-covered` added 2026-12-08 (amendment 1), distinct from the four ADR-0004 abstain reasons
+  | { kind: "unavailable"; reason: UnavailableReason } // [amended 2026-12-08, amendment 2] a capability or host is missing or died: no answer is possible, a retry may help
+  | { kind: "refused"; reason: RefusalReason }; // policy, identity, integrity, bound or consent violation: a retry cannot help
+
+/**
+ * [amended 2026-12-08, amendment 2] Machine reason for `unavailable`; the shipped wire pattern is `/^[a-z][a-z0-9-]{0,39}$/`
+ * (`src/sw/indexJobs.ts:44`, `src/lazy/indexClient.ts:130`). Closed union defined with the implementing task; it starts from the
+ * existing `AnalysisUnavailableReason` (`src/analyzer/swAnalysis.ts:17`) plus `no-host` (section 12.4).
+ */
+type UnavailableReason = string;
 
 /** Non-authoritative, for UI chips only (short sha + repo/ref label). Never an input to any decision. */
 type DisplayLabel = { shortSha: string; repoLabel: string; refLabel?: string };
@@ -91,7 +101,7 @@ type SnapshotBinding = {
 };
 ```
 
-`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `RefusalReason` is a closed string union defined with the implementing task; it extends the existing `Refused` (`src/swHandler.ts:22`) and `UnsupportedReason` (`src/lazy/domHit.ts:7`) sets, which stay authoritative. `PartialReason` is the set of **coverage gaps**: the existing file-skip reasons (`PyFileSkip`, `src/indexer/py/port.ts:115-129`, and the TypeScript equivalents) plus the bounds hit in `coverage.limits` (for example `filesDropped`, `totalStepsExhausted`, `configsDropped`, `programsDropped`). `PyAbstainReason` is NOT a partial reason: an abstained occurrence is a per-token `unresolved`, not a coverage gap.
+`SnapshotKeyLike` is the existing `SnapshotKey` (`src/snapshot.ts:11-21`); this ADR does not change it. `RefusalReason` is a closed string union defined with the implementing task; it extends the existing `Refused` (`src/swHandler.ts:22`) and `UnsupportedReason` (`src/lazy/domHit.ts:7`) sets, which stay authoritative. `PartialReason` is the set of **coverage gaps**: the existing file-skip reasons (`PyFileSkip`, `src/indexer/py/port.ts:115-129`) plus the bounds hit in `coverage.limits`. **[amended 2026-12-08, amendment 3, enumerated at `1db9c09c`]** Python bounds: `filesDropped`, `totalStepsExhausted`, `aborted` (`src/indexer/py/port.ts:151`). TypeScript bounds: `configsDropped`, `programsDropped`, `programsFailed`, `aborted`, `timedOut` (`src/indexer/ts/indexSnapshot.ts:120-127`); the TypeScript path has no per-file skip enum, its per-config partial reasons are free strings (`configs[].partialReasons`, `:118`), so the implementing task must close that set before it becomes a wire union. `PyAbstainReason` is explicitly NOT a partial reason: an abstained occurrence is a per-token `unresolved`, not a coverage gap.
 
 **Build outcomes are a different vocabulary from query outcomes.** An analyzer job returns the EXISTING `IndexOutcome` (TypeScript: `src/indexer/ts/indexSnapshot.ts:66-70`) or `PyIndexOutcome` (`src/indexer/py/port.ts:155-159`), unchanged:
 
@@ -182,13 +192,13 @@ Invariants: shards are immutable and keyed by the full snapshot key; `getShard` 
 interface Transport {
   /* SUPERSEDED in part by ADR-0013: the request may also carry one optional untrusted `observed` commit hint that can only make the worker refuse. */
   /** Content script to background: request carries href and token position only (threat model T2/T3); never a SHA or page text. */
-  lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget>>; // verdict + display only; never a binding or key. until amendment 2 (section 8) adds a distinct `unavailable` kind, it is carried as `refused` with an `unavailable` reason
+  lookup(req: LookupRequest): Promise<QueryOutcome<DefinitionTarget>>; // verdict + display only; never a binding or key. [amended 2026-12-08, amendments 2 and 4] `unavailable` is now its own `QueryOutcome` kind (it is no longer folded into `refused`); the page-facing reply carries a verdict plus `display`, never a `binding` or key. Shipped state at `1db9c09c`: the live reply is `ShardReply` (`src/messages.ts:122-127`, `sha` and `path` echoed for the page to compare with its own hint, no key) and `LookupReply` (`src/lazy/lookup.ts:28-37`, `reason: "unavailable" | "refused" | "stale"`)
   /** Current file's definition shard, delivered before the click (ADR-0002 decision 2). Mechanism chosen by measurement (V3). */
   fetchShard(href: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: "unavailable" | "refused" | "stale" }>; // identity verified by the service worker, not the page
 }
 ```
 
-Invariants: the sender is validated by one function (`src/messages.ts:41-45` today) on every browser; a closed port or killed worker maps to `unavailable`, never to an answer (`src/lazy/lookup.ts:19`); the `stale` decision is made in the service worker (or analyzer host), never in the page: the page never holds a snapshot key (`src/messages.ts:7-8` `DefShardRequest` carries only `href`, and `parseRequest` accepts only `{kind: "defShard", href}`), so the service worker compares the stored key against the key it resolved itself and returns `stale` or nothing. Returning a `binding` to the content script and comparing there is rejected (it would give the page a key to forge). Consequence: a new `lookup` message kind and a route-key change (ADR-0004 rule 4, `routeKey` in `src/routeWatch.ts:14-16` ignores the commit) need an amendment of `parseRequest` (task N5), with its own negative tests; the mechanism (JSON-safe encoding, port with transfer, `storage.local` read) is one per target and is chosen by measurement, not assumption; a keep-alive hack is never an implementation.
+Invariants: the sender is validated by one function (`src/messages.ts:41-45` today) on every browser; a closed port or killed worker maps to `unavailable`, never to an answer (`src/lazy/lookup.ts:19`); the `stale` decision is made in the service worker (or analyzer host), never in the page: the page never holds a snapshot key (`src/messages.ts:7-8` `DefShardRequest` carries only `href`, and `parseRequest` accepts only `{kind: "defShard", href}`), so the service worker compares the stored key against the key it resolved itself and returns `stale` or nothing. Returning a `binding` to the content script and comparing there is rejected (it would give the page a key to forge). Consequence: a new `lookup` message kind and a route-key change (ADR-0004 rule 4, `routeKey` in `src/routeWatch.ts:14-16` ignores the commit) need an amendment of `parseRequest` (task N5; **superseded 2026-12-08**: the shipped message kind is `{kind: "shard", href, observed?}`, `parseShardRequest` at `src/messages.ts:138`, and no `lookup` kind exists, so this amendment is deferred with the Transport rewrite, section 12.3), with its own negative tests; the mechanism (JSON-safe encoding, port with transfer, `storage.local` read) is one per target and is chosen by measurement, not assumption; a keep-alive hack is never an implementation.
 
 ### 5.5 InteractionSource
 
@@ -297,6 +307,8 @@ Dependencies note: steps 2-3 are the only ones that must precede any non-Chromiu
 
 ### Required amendments before ACCEPTED (tracked for the #93 mapping table)
 
+> Applied 2026-12-08: see section 12.8. The four items below are kept as originally written.
+
 1. `QueryOutcome` and `IndexProvider.shard` reasons: add `no-index` and `not-covered` (provider A on a large repository) as `unresolved` reasons visible to the UI mapping, distinct from the ADR-0004 abstain reasons (`import-unresolved`, `dynamic`, `no-symbol`, `external`).
 2. Split `unavailable` from `refused`: `unavailable` = a capability or host is missing or died (no answer is possible; retry may help); `refused` = policy, identity, integrity, bound or consent violation (a retry cannot help). Today `Transport.lookup` and `LookupReply` (`src/lazy/lookup.ts:14-16`) already separate them; `QueryOutcome` must expose the split instead of folding `unavailable` into `refused`.
 3. Fix the `PartialReason` set: the existing file-skip reasons plus `coverage.limits` bounds (section 5), explicitly excluding `PyAbstainReason`; enumerate the TypeScript equivalents when N3 lands.
@@ -334,13 +346,13 @@ Dependencies note: steps 2-3 are the only ones that must precede any non-Chromiu
 5. **Provider B/C**: whether the product wants a prebuilt-index path at all, and who is the trusted producer; **provider D** stays PARKED and needs its own founder decision if ever raised.
 6. **Minimum supported versions** (`strict_min_version` Firefox >= 147, Safari >= 26.2 from the Navigation API) as a product decision.
 7. **Store persistence** (`navigator.storage.persist()`) and eviction visibility (ADR-0007 open questions 2 and 4), now with a mobile eviction risk attached.
-8. **Lazy delivery of late code**: a true lazy mechanism needs `web_accessible_resources` or an equivalent that the manifest lint forbids today; this is a permissions-surface decision (founder decision 2). Until decided, byte budgets are measured with all code inline.
+8. **[Resolved 2026-12-08, section 12.2 row C15: ADR-0009 and the 2026-12-06 founder choice.]** **Lazy delivery of late code**: a true lazy mechanism needs `web_accessible_resources` or an equivalent that the manifest lint forbids today; this is a permissions-surface decision (founder decision 2). Until decided, byte budgets are measured with all code inline.
 
 None of these is a Level 2 product change that this ADR makes; they are listed because the migration plan depends on their answers.
 
 ## Status and review
 
-PROPOSED. Authored by the implementing agent; **not an independent review** and not self-accepted. ACCEPTED requires an independent review of: the section 3 evidence (each row checked against the cited line), the interface invariants, and that no adapter lacks an evidenced difference.
+PROPOSED (re-based 2026-12-08, section 12.9: still not independently reviewed, still not accepted). Authored by the implementing agent; **not an independent review** and not self-accepted. ACCEPTED requires an independent review of: the section 3 evidence (each row checked against the cited line), the interface invariants, and that no adapter lacks an evidenced difference.
 
 ## Reference: founder packet B decisions (2026-12-03)
 `../FOUNDER-DECISIONS-2026-12-03b.md` B2 approves true lazy byte delivery with conditions (relevant to adapter content delivery), B4 and B5 set the Firefox, Android, Safari and mobile scope, and B10 delegates adapter and index-provider abstraction choices to engineering with ADR records. This ADR's status and content are unchanged.
