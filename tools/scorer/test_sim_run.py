@@ -31,6 +31,17 @@ def crash_rule(outcomes: object, resamples: int, seed: int) -> dict[str, bool]:
     os._exit(17)
 
 
+def seed_rule(outcomes: object, resamples: int, seed: int) -> dict[str, bool]:
+    """Seed-revealing rule: the 16 low bits of each replicate's bootstrap seed become pass flags, so the counts depend on every seed a
+    chunk used (a seed that depended on the worker, the slot or the order would change them). Module level for spawned workers."""
+    return {f"bit{i}": bool(seed >> i & 1) for i in range(16)}
+
+
+def seed_jobs() -> list[sr.Job]:
+    cells = [sv.Type1Cell(0.3, 0.05, 0.5, 5), sv.Type1Cell(0.1, 0.0, 0.9, 1), sv.Type1Cell(0.3, 0.0, 0.2, 5)]
+    return [sr.Job(f"V1|{c.name}", "V1", c.name, 4, c, {"setups": SMALL, "rule": seed_rule}) for c in cells]
+
+
 def small_jobs() -> list[sr.Job]:
     """Four small jobs of three kinds with the frozen rule (V1, V3b, V8), several chunks each."""
     v1 = [sv.Type1Cell(0.3, 0.05, 0.5, 5), sv.Type1Cell(0.1, 0.0, 0.9, 1)]
@@ -132,6 +143,21 @@ class Parallel(unittest.TestCase):
         for procs in (1, 4, 6):
             self.assertEqual(strip_cpu(self.run_with(procs, jobs)), strip_cpu(serial), procs)
 
+    def test_process_count_does_not_change_seed_revealing_counts(self) -> None:
+        jobs = seed_jobs()
+        serial = self.run_with(0, jobs, fast=False)
+        for procs in (2, 3, 6):
+            self.assertEqual(strip_cpu(self.run_with(procs, jobs)), strip_cpu(serial), procs)
+
+    def test_the_seed_revealing_counts_do_depend_on_the_seed(self) -> None:
+        jobs = seed_jobs()
+        with mock.patch.dict(sr.CHUNK_SIZE, {"V1": 1}):
+            at = {s: {"jobs": {}} for s in (5, 6)}
+            for seed, state in at.items():
+                for job in jobs:
+                    sr.run_job_chunks(job, state, B, seed, lambda: None, None, None)
+        self.assertNotEqual(strip_cpu(at[5]), strip_cpu(at[6]))  # so a wrong seed in any worker cannot go unnoticed
+
     def test_engines_are_recorded_per_job(self) -> None:
         state = self.run_with(2, small_jobs()[:2])
         for entry in state["jobs"].values():
@@ -154,6 +180,19 @@ class Parallel(unittest.TestCase):
             resumed = sr.load_state(path, 5, B)
             sr.run_parallel([good], resumed, B, 5, lambda: sr.save_state(path, resumed), None, None, 2)
             self.assertEqual(resumed["jobs"][good.job_id]["counts"], good.chunk(0, 4, B, 5))
+
+    def test_the_run_log_counts_chunks_also_when_a_worker_fails(self) -> None:
+        good = small_job(4)
+        bad_cell = sv.Type1Cell(0.1, 0.0, 0.2, 5)
+        bad = sr.Job(f"V1|{bad_cell.name}", "V1", bad_cell.name, 2, bad_cell, {"setups": SMALL, "rule": crash_rule})
+        admit = mock.patch.object(sr, "admission_admits", return_value=True)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sr.CHUNK_SIZE, {"V1": 2}), \
+                mock.patch.object(sr, "full_jobs", return_value=[good, bad]), admit, contextlib.redirect_stdout(io.StringIO()):  # fmt: skip
+            rc = sr.main(["run", "--procs", "2", "--resamples", str(B), "--state-dir", tmp, "--results-dir", tmp])
+            self.assertEqual(rc, 4)
+            run = json.loads((Path(tmp) / "state.json").read_text())["runs"][-1]
+        self.assertGreaterEqual(run["replicates"], 2)
+        self.assertEqual(run["chunks"] * 2, run["replicates"])
 
     def test_a_chunk_that_does_not_start_at_done_is_refused(self) -> None:
         job = small_job(4)
