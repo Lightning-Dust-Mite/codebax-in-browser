@@ -112,7 +112,15 @@ export interface TargetProfile {
   readonly offscreenDocument: boolean;
   /** Whether `browser_specific_settings` (shape-checked by `browserSpecificSettingsErrors`) is allowed at all. */
   readonly browserSpecificSettings: boolean;
+  /**
+   * The analyzer host bundle a Worker-host target builds instead of the offscreen document (ADR-0008 section 14), or null. When set,
+   * that file is covered only under this profile (judged by the offscreen lint profile in check-built), and the background must
+   * construct it exactly once; when null, the file is uncovered and the background must construct no Worker at all.
+   */
+  readonly analyzerWorker: string | null;
 }
+/** The Firefox analyzer host bundle (entrypoints/analyzerWorker.ts, built for Firefox only). */
+export const ANALYZER_WORKER_FILE = "analyzerWorker.js";
 export const TARGET_PROFILES: Readonly<Record<TargetProfileId, TargetProfile>> = Object.freeze({
   chromium: Object.freeze({
     id: "chromium",
@@ -121,6 +129,7 @@ export const TARGET_PROFILES: Readonly<Record<TargetProfileId, TargetProfile>> =
     warDynamicUrl: true,
     offscreenDocument: true,
     browserSpecificSettings: false,
+    analyzerWorker: null,
   }),
   firefox: Object.freeze({
     id: "firefox",
@@ -129,6 +138,7 @@ export const TARGET_PROFILES: Readonly<Record<TargetProfileId, TargetProfile>> =
     warDynamicUrl: false,
     offscreenDocument: false,
     browserSpecificSettings: true,
+    analyzerWorker: ANALYZER_WORKER_FILE,
   }),
 });
 /** WXT browser name -> gate profile. Any browser not listed has no profile and is an error (no Safari or Opera artifact by accident). */
@@ -283,9 +293,11 @@ export function backgroundErrors(
     files = typeof declared === "string" ? [declared] : [];
   }
   const what = key === "scripts" ? "background script" : "service worker";
+  const sources: { rel: string; src: string }[] = [];
   for (const rel of files) {
     try {
       const src = readBundle(rel);
+      sources.push({ rel, src });
       errors.push(...bundleResidue(src).map((p) => `${rel}: ${p}`));
       errors.push(...typescriptResidue(src).map((p) => `${rel}: ${p}`));
       if (/\beval\s*\(|new Function\s*\(/.test(src)) errors.push(`${rel} must not use eval/new Function`);
@@ -293,6 +305,39 @@ export function backgroundErrors(
       errors.push(`${rel}: cannot read declared ${what} (${e instanceof Error ? e.message : String(e)})`);
     }
   }
+  if (sources.length === files.length) errors.push(...backgroundWorkerErrors(sources, profile));
+  return errors;
+}
+
+/**
+ * Worker constructions in the background bundles (CIB-152, ADR-0008 section 14). A profile without an analyzer Worker (chromium) allows
+ * none: no `Worker` or `SharedWorker` reference at all. A Worker-host profile (firefox) requires exactly one construction, across all
+ * background files, of the literal shape `new Worker("/<analyzerWorker>")` (one argument, any quote, no options), and no other
+ * reference. LIMIT: a lint on minified text, not a security control; an obfuscated reference (globalThis["Wor"+"ker"]) is not seen.
+ */
+export function backgroundWorkerErrors(
+  sources: readonly { rel: string; src: string }[],
+  profile: TargetProfileId = "chromium",
+): string[] {
+  const target = TARGET_PROFILES[profile].analyzerWorker;
+  const errors: string[] = [];
+  let sites = 0;
+  for (const { rel, src } of sources) {
+    let rest = src;
+    if (target !== null) {
+      const site = new RegExp(`\\bnew\\s+Worker\\s*\\(\\s*(["'\`])/${target.replace(/\./g, "\\.")}\\1\\s*\\)`, "g");
+      sites += [...src.matchAll(site)].length;
+      rest = src.replace(site, "");
+    }
+    if (/\b(?:Shared)?Worker\b/.test(rest))
+      errors.push(
+        target === null
+          ? `${rel}: a ${profile} background must not reference Worker or SharedWorker`
+          : `${rel}: references Worker or SharedWorker other than new Worker("/${target}")`,
+      );
+  }
+  if (target !== null && sites !== 1)
+    errors.push(`the ${profile} background must construct new Worker("/${target}") exactly once, found ${sites}`);
   return errors;
 }
 
@@ -680,6 +725,9 @@ export function uncoveredScriptFiles(
     ...PY_ENGINE_FILES,
     ...optionsScripts.map((s) => s.replace(/^\//, "")),
     ...(target.offscreenDocument ? ["offscreen.html"] : []),
+    // The Worker analyzer host bundle (ADR-0008 section 14): covered only under a profile that names it, and only together with
+    // check-built, which judges it with the offscreen lint profile under that profile. Under chromium it stays uncovered.
+    ...(target.analyzerWorker === null ? [] : [target.analyzerWorker]),
     OPTIONS_PAGE,
     "manifest.json",
   ]);

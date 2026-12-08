@@ -550,3 +550,15 @@ This section records the implementation of the 12.6 Worker host after the sectio
 **Delivery split.** The modules above, with unit tests over fakes, need no protected edit. Wiring them into the build does: `src/gates/py-worker-site.test.ts` pins exactly one `Worker` reference in all shipped sources (the offscreen entry), `src/gates/boundaries.ts` must put the new Worker entry in the analyzer zone (it reaches `src/indexer/ts`), and `uncoveredScriptFiles` in `src/gates/manifest-lint.ts` must cover `analyzerWorker.js` for the firefox profile only, with the offscreen lint profile applied to it (replacing the `analyzer host bundle lint (firefox): NOT_RUN` line). The wiring therefore ships together with those gate additions, not before them.
 
 **Not established here**: any Firefox runtime result for this code (the real-Firefox harness records its own labels); the keep-alive during the snapshot download, which runs before the analyzer lease is taken (NOT_VERIFIED); intervals above 10 s and jobs above 65 s (NOT_RUN in section 13). No "supported" claim for Firefox follows.
+
+## 15. B2 real-Firefox result (2026-12-08, CIB-152; append-only; evidence, not an acceptance)
+
+Evidence: `docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/` (harness `tools/firefox-e2e/`). DESKTOP_REAL, Firefox 161.0.1 headless on macOS, n = 1 per mode. The real built `analyzerWorker.js` was run from a harness event page that applies the section 14 keep-alive policy. In both modes, the DEFAULT base CSP and the emptied base CSP:
+- real TypeScript analyses completed in the event-page Worker under the production CSP;
+- there were no CSP violations;
+- a 65 s job with the keep-alive finished in the same event page;
+- the same job without it was unloaded (the control).
+
+The product's own `background.js` flow (github.com, the snapshot download, storage), Python with the locked engine, longer jobs and other intervals are NOT_RUN. No "supported" claim follows.
+
+Limit of the gate (recorded after the #338 review): `backgroundWorkerErrors` matches the one allowed `new Worker("/analyzerWorker.js")` site by a regular expression on minified text. A comment or string holding that text counts as the site, and an obfuscated construction (`new (self["Wor"+"ker"])(u)`) is not detected. It is a lint, not a security control; comment stripping was not added because it is not safe on minified output.

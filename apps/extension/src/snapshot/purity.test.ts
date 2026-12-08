@@ -52,9 +52,14 @@ describe("src/snapshot purity", () => {
   // indexer, no TypeScript compiler: asserted above and by the analyzer-zone gate). Every other entrypoint, above all the
   // always-loaded content script, must still not reach it, and the background must reach exactly this set and nothing from the zone.
   const BACKGROUND = "entrypoints/background.ts";
+  // The Firefox analyzer Worker (CIB-152) is the offscreen entry in a Worker: the same handler, in the analyzer zone, so it is
+  // exempt exactly as the offscreen entry is.
+  const FIREFOX_ANALYZER_WORKER = "entrypoints/analyzerWorker.ts";
 
-  it("is not reachable from the content script or any non-background, non-offscreen entrypoint", () => {
-    const entries = entrypoints.filter((f) => !f.startsWith("entrypoints/offscreen/") && f !== BACKGROUND);
+  it("is not reachable from the content script or any non-background, non-analyzer-host entrypoint", () => {
+    const entries = entrypoints.filter(
+      (f) => !f.startsWith("entrypoints/offscreen/") && f !== BACKGROUND && f !== FIREFOX_ANALYZER_WORKER,
+    );
     expect(entries.length).toBeGreaterThanOrEqual(1);
     expect(entries.some((f) => f.startsWith("entrypoints/content"))).toBe(true);
     const { files, unresolved } = reachableFiles(entries, read, exists);

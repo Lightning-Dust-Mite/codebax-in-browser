@@ -159,6 +159,18 @@ describe("analyzer zone (ADR-0006)", () => {
     expect(inAnalyzerZone("src/indexer/tsx/a.ts")).toBe(false);
     expect(inAnalyzerZone("src/indexer/py/a.ts")).toBe(false);
   });
+  it("holds the Firefox analyzer Worker entry as a file, not the rest of entrypoints/ (CIB-152)", () => {
+    expect(inAnalyzerZone("entrypoints/analyzerWorker.ts")).toBe(true);
+    expect(inNetworkBanZone("entrypoints/analyzerWorker.ts")).toBe(true);
+    for (const rel of [
+      "entrypoints/background.ts",
+      "entrypoints/content.ts",
+      "entrypoints/lazy.ts",
+      "entrypoints/pyWorker.ts",
+    ])
+      expect(inAnalyzerZone(rel)).toBe(false);
+    expect(boundaryProblem("typescript", 1, "entrypoints/background.ts")).toContain("allowed only inside");
+  });
   it("detects compiler residue in a bundle", () => {
     expect(typescriptResidue("var k=ts.SyntaxKind;")).toHaveLength(1);
     expect(typescriptResidue('import ts from "typescript"')).toHaveLength(1);

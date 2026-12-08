@@ -2,6 +2,8 @@ import { selectAnalyzerHost } from "../src/analyzer/hostSelect";
 import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
 import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED, SERVE_PARTIAL_TIER_A } from "../src/analyzer/swWiring";
+import type { HostWorker } from "../src/analyzer/workerLifecycle";
+import { createWorkerSwAnalyzer } from "../src/analyzer/workerWiring";
 import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
@@ -24,11 +26,23 @@ export default defineBackground(() => {
   // The analyzer path is built lazily: this only wires closures. The offscreen document, the analyzer client and its `runtime.onMessage`
   // listener come into being on the first analysis, so a page that never asks costs the worker nothing. `browser` is the chrome
   // namespace here; the adapters take the narrow subsets they use, hence the casts at this one seam.
-  const analyzer = createSwAnalyzer({
-    runtime: browser.runtime as unknown as RuntimeLike,
-    host: selectAnalyzerHost(browser),
-    openStore: () => openShardStore(),
-  });
+  // CIB-152: the analyzer host is chosen by the build target, never by sniffing at run time. `import.meta.env.FIREFOX` is WXT's
+  // build-time constant: a Chromium build folds it to `false` and keeps exactly the offscreen path below (the Worker host module is
+  // not in its bundle); a Firefox build has no offscreen API and runs the analyzer in a dedicated Worker of this event page, kept
+  // alive only while a job holds it (src/analyzer/workerLifecycle.ts, ADR-0008 sections 13 and 14).
+  const analyzer = import.meta.env.FIREFOX
+    ? createWorkerSwAnalyzer({
+        runtime: browser.runtime,
+        // The Firefox analyzer host: the one literal Worker construction of this background (entrypoints/analyzerWorker.ts).
+        spawn: () => new Worker("/analyzerWorker.js") as HostWorker,
+        keepAlive: { ping: () => browser.runtime.getPlatformInfo() },
+        openStore: () => openShardStore(),
+      })
+    : createSwAnalyzer({
+        runtime: browser.runtime as unknown as RuntimeLike,
+        host: selectAnalyzerHost(browser),
+        openStore: () => openShardStore(),
+      });
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
   const refMemo = createRefMemo();

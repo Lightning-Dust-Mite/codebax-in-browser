@@ -1,0 +1,26 @@
+*** You are running in headless mode.
+2026-12-08T07:57:09.667Z default session {"browserName":"firefox","browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","geckodriverVersion":"0.37.1","headless":true}
+2026-12-08T07:57:11.826Z default probe {"ts":{"type":"result","status":"complete","shards":2,"coverage":{"indexed":2,"skipped":0},"ms":1069},"tsWarm":{"type":"result","status":"complete","shards":2,"coverage":{"indexed":2,"skipped":0},"ms":658},"python":{"type":"result","status":"unavailable","reason":"analyzer-error","ms":41},"workerErrors":[],"violations":[]}
+[WARN  glean_core::core] failed to clear internal client info storage: An Rkv error occurred: key/value pair not found
+[WARN  glean_core::core] failed to clear internal client info storage: An Rkv error occurred: key/value pair not found
+2026-12-08T07:58:32.331Z default keepAlive {"ms":65000,"started":{"bootId":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","bootAt":1796716629790,"now":1796716631896,"started":true},"status":{"bootId":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","bootAt":1796716629790,"now":1796716712073,"record":{"state":"done","startedBoot":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","doneBoot":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","keepAlive":true,"ms":65000,"elapsedMs":66454,"analyses":44,"counts":{"result:complete":44},"pings":7,"workerErrors":[]},"violations":[]}}
+2026-12-08T07:59:52.612Z default noKeepAlive {"ms":65000,"started":{"bootId":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","bootAt":1796716629790,"now":1796716712337,"started":true},"status":{"bootId":"4e0b712e-f558-422b-82ef-5cc4b168c40a","bootAt":1796716792357,"now":1796716792362,"record":{"state":"running","startedBoot":"f102b31a-f0ff-4c78-a2c5-62352022ab6d","keepAlive":false,"ms":65000},"violations":[]}}
+*** You are running in headless mode.
+2026-12-08T07:59:58.288Z emptied session {"browserName":"firefox","browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","geckodriverVersion":"0.37.1","headless":true}
+2026-12-08T08:00:00.014Z emptied probe {"ts":{"type":"result","status":"complete","shards":2,"coverage":{"indexed":2,"skipped":0},"ms":819},"tsWarm":{"type":"result","status":"complete","shards":2,"coverage":{"indexed":2,"skipped":0},"ms":446},"python":{"type":"result","status":"unavailable","reason":"analyzer-error","ms":33},"workerErrors":[],"violations":[]}
+[WARN  glean_core::core] failed to clear internal client info storage: An Rkv error occurred: key/value pair not found
+[WARN  glean_core::core] failed to clear internal client info storage: An Rkv error occurred: key/value pair not found
+2026-12-08T08:01:20.323Z emptied keepAlive {"ms":65000,"started":{"bootId":"d3880e61-54e7-410c-bae7-e861ed34f62e","bootAt":1796716798532,"now":1796716800028,"started":true},"status":{"bootId":"d3880e61-54e7-410c-bae7-e861ed34f62e","bootAt":1796716798532,"now":1796716880065,"record":{"state":"done","startedBoot":"d3880e61-54e7-410c-bae7-e861ed34f62e","doneBoot":"d3880e61-54e7-410c-bae7-e861ed34f62e","keepAlive":true,"ms":65000,"elapsedMs":66433,"analyses":45,"counts":{"result:complete":45},"pings":7,"workerErrors":[]},"violations":[]}}
+2026-12-08T08:02:40.602Z emptied noKeepAlive {"ms":65000,"started":{"bootId":"d3880e61-54e7-410c-bae7-e861ed34f62e","bootAt":1796716798532,"now":1796716880328,"started":true},"status":{"bootId":"2f94d79d-2311-4464-9866-521d093b3505","bootAt":1796716960346,"now":1796716960350,"record":{"state":"running","startedBoot":"d3880e61-54e7-410c-bae7-e861ed34f62e","keepAlive":false,"ms":65000},"violations":[]}}
+default: PASS ts-analysis-in-worker
+default: PASS no-csp-violation-or-worker-error
+default: NOT_RUN python-nested-worker
+default: PASS job-with-keep-alive-survives
+default: PASS control-without-keep-alive-is-unloaded
+emptied: PASS ts-analysis-in-worker
+emptied: PASS no-csp-violation-or-worker-error
+emptied: NOT_RUN python-nested-worker
+emptied: PASS job-with-keep-alive-survives
+emptied: PASS control-without-keep-alive-is-unloaded
+overall: PASS (<scratch>/ffrun-full.json)
+rc=0
