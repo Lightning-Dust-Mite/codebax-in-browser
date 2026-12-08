@@ -831,8 +831,8 @@ def enumeration_checks(results: Sequence[CellResult]) -> dict[str, bool]:
     """V7 criteria over the `run_enumeration` output; a missing layout fails the check that needs it.
 
     `spread_passes_up_to_tolerated`: for every layout, the spread placement PASSES for every simulated k up to the tolerated count
-    `pa.max_errors_at(n_eff, 0.99, alpha)`, with n_eff the rule's own STRESS effective n at k = 0 and alpha the Holm step alpha the rule used
-    there (raw errors k >= effective errors, so k <= tolerated is conservative)."""
+    `pa.max_errors_at(n_eff, 0.99, alpha)`, with n_eff the rule's own STRESS effective n at k = 0 and alpha the Holm step alpha the
+    rule used there (raw errors k >= effective errors, so k <= tolerated is conservative)."""
     table = {(r.params["layout"], r.params["placement"], r.params["k"]): r for r in results}
     ks = sorted({k for _, _, k in table})
     monotone = True
