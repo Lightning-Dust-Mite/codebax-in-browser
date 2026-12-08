@@ -275,3 +275,84 @@ describe("coverage of the phase list", () => {
     expect(new Set(exercisedQuota)).toEqual(new Set(IN_TRANSACTION));
   });
 });
+
+describe("recovery without relying on the sweep", () => {
+  const names = (rows: { id: string; name?: string }[], id: string): string[] =>
+    rows
+      .filter((r) => r.id === id)
+      .map((r) => r.name ?? "")
+      .sort();
+
+  it("eviction really happened and the byte budget holds after a kill at every later phase", async () => {
+    for (const phase of PUT_PHASES.slice(PUT_PHASES.indexOf("evicted"))) {
+      factory = new IDBFactory();
+      const first = await openStore(12);
+      await first.putSnapshot(keyOf(1), snap(10));
+      first.close();
+      const fault = faultAt(phase);
+      const dying = await openStore(12, fault.hook);
+      const outcome = dying.putSnapshot(keyOf(2), snap(20)).catch(() => undefined);
+      await fault.reached;
+      if (IN_TRANSACTION.has(phase)) await outcome;
+      const next = await openStore(12);
+      expect(
+        (await next.list({ includePartial: true })).some((e) => e.id === keyString(keyOf(1))),
+        phase,
+      ).toBe(false);
+      expect(await next.totalBytes(), phase).toBeLessThanOrEqual(12);
+      expect(await next.putSnapshot(keyOf(2), snap(20)), phase).toMatchObject({ ok: true });
+      expect(await next.totalBytes(), phase).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("residue of an interrupted put is replaced by the next put of the same key, with no sweep in between", async () => {
+    const fault = faultAt("tx1-committed");
+    const dying = await openStore(100, fault.hook);
+    void dying.putSnapshot(keyOf(1), snap(10)).catch(() => undefined);
+    await fault.reached;
+    const id = keyString(keyOf(1));
+    expect(names(await rawAll("shards"), id)).toEqual(["a.ts", "b.ts", "c.ts"]); // the residue is there
+    const next = await openStore(100); // fresh: inside the stale window, so nothing is swept
+    const fewer = new Map([...snap(40)].slice(0, 2));
+    expect(await next.putSnapshot(keyOf(1), fewer)).toMatchObject({ ok: true });
+    expect(names(await rawAll("shards"), id)).toEqual(["a.ts", "b.ts"]); // no leftover shard of the dead put
+    expect((await next.getShard(keyOf(1), "c.ts")).ok).toBe(false);
+    expect((await next.getShard(keyOf(1), "a.ts")).ok).toBe(true);
+    await expectSwept();
+  });
+
+  it("a put whose writing record was swept mid-write does not publish a snapshot without shards", async () => {
+    let release!: () => void;
+    let reachedSignal!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const reached = new Promise<void>((r) => {
+      reachedSignal = r;
+    });
+    const slow = await openStore(100, async (p) => {
+      if (p !== "tx1-committed") return;
+      reachedSignal();
+      await gate; // a worker that stalls between the two transactions and then wakes up
+    });
+    const outcome = slow.putSnapshot(keyOf(1), snap(10));
+    await reached;
+    clock += STALE_WRITE_MS + 1;
+    await openStore(100); // another handle sweeps the stale writing record and its shards
+    expect(await rawAll("manifests")).toEqual([]);
+    release();
+    expect(await outcome).toEqual({ ok: false, reason: "error" });
+    expect(await rawAll("manifests")).toEqual([]);
+    expect(await rawAll("shards")).toEqual([]);
+    expect(await (await openStore(100)).list({ includePartial: true })).toEqual([]);
+  });
+
+  it("a non-quota failure inside the publish transaction removes its own residue at once", async () => {
+    const store = await openStore(100, (p) => {
+      if (p === "tx2-publishing") throw new Error("boom");
+    });
+    expect(await store.putSnapshot(keyOf(1), snap(10))).toEqual({ ok: false, reason: "error" });
+    expect((await rawAll("manifests")).filter((m) => m.state === "writing")).toEqual([]); // no clock advance, no sweep
+    expect(await rawAll("shards")).toEqual([]);
+  });
+});
