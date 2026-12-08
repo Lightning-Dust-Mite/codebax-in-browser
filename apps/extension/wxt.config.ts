@@ -60,6 +60,13 @@ export default defineConfig({
   // ADR-0011 (CIB-33): the options page is built in its own pass. WXT builds all HTML pages in one Rollup run and splits any module two
   // pages share into a chunk, which would give the offscreen document an import (its lint forbids any). Alone, the page is one file.
   hooks: {
+    // CIB-152: Firefox has no `offscreen` API (Bugzilla 1807830), so its build carries no offscreen document; the Firefox gate profile
+    // requires its absence. Chromium targets are untouched. The Worker analyzer host entry for Firefox is a later step (B2).
+    "entrypoints:resolved": (wxt, entrypoints) => {
+      if (wxt.config.browser !== "firefox") return;
+      for (let i = entrypoints.length - 1; i >= 0; i--)
+        if (entrypoints[i]?.name === "offscreen") entrypoints.splice(i, 1);
+    },
     "entrypoints:grouped": (_wxt, groups) => {
       const at = groups.findIndex((g) => Array.isArray(g) && g.some((e) => e.name === "options"));
       const group = groups[at];
