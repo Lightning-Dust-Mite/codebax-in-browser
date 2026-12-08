@@ -1,0 +1,92 @@
+"""Fetch DATA ONLY (package.json, pnpm-workspace.yaml, non-lockfile *.json) for pinned corpus commits.
+
+Token-less public read of codeload tarballs; nothing extracted is executed; safe extraction (regular files only, normalised
+relative paths, per-file/total caps, no links); writes <cache>/<owner>__<repo>/<sha>/TypeScript/config-data/ atomically.
+"""
+import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
+from pathlib import Path
+
+MAX_TARBALL = 400_000_000
+MAX_FILE = 1_000_000
+MAX_TOTAL = 60_000_000
+
+def wanted(rel: str) -> bool:
+    parts = rel.split("/")
+    name = parts[-1]
+    if "node_modules" in parts:
+        return False
+    if name == "pnpm-workspace.yaml":
+        return True
+    if not name.endswith(".json"):
+        return False
+    if name in ("package-lock.json", "npm-shrinkwrap.json") or name.endswith("-lock.json"):
+        return False
+    return True
+
+def fetch(full, sha, cache):
+    owner, name = full.split("/")
+    base = cache / f"{owner}__{name}" / sha / "TypeScript"
+    assert (base / "record.json").is_file(), base
+    dest = base / "config-data"
+    if dest.exists():
+        return json.loads((base / "config-data.record.json").read_text())
+    stage = Path(tempfile.mkdtemp(prefix="cfg-staging-", dir=base))
+    tb = stage / "src.tar.gz"
+    url = f"https://codeload.github.com/{full}/tar.gz/{sha}"
+    r = subprocess.run(["curl", "-fsSL", "--max-time", "600", "--max-filesize", str(MAX_TARBALL), "-o", str(tb), url],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise RuntimeError(f"download failed rc={r.returncode} {r.stderr[:200]}")
+    out = stage / "data"; out.mkdir()
+    total = 0; written = []; skipped = []
+    seen = set()
+    with tarfile.open(tb) as tf:
+        for m in tf:
+            if not m.isreg():
+                continue
+            parts = m.name.split("/")[1:]
+            if not parts or any(p in ("", ".", "..") for p in parts):
+                continue
+            rel = "/".join(parts)
+            if not wanted(rel):
+                continue
+            if rel.casefold() in seen:
+                raise RuntimeError(f"colliding name {rel}")
+            seen.add(rel.casefold())
+            if m.size > MAX_FILE:
+                skipped.append(rel); continue
+            total += m.size
+            if total > MAX_TOTAL:
+                raise RuntimeError("total cap")
+            tgt = out / rel; tgt.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(m) as s, open(tgt, "wb") as o:
+                shutil.copyfileobj(s, o)
+            written.append(rel)
+    written.sort()
+    h = hashlib.sha256()
+    for rel in written:
+        h.update(f"{rel}\0{hashlib.sha256((out/rel).read_bytes()).hexdigest()}\n".encode())
+    tarball_bytes = tb.stat().st_size
+    tb.unlink()
+    rec = {"full_name": full, "sha": sha, "files": len(written), "bytes": total, "skipped_oversize": skipped,
+           "tarball_bytes": tarball_bytes, "data_hash": h.hexdigest(),
+           "package_json": sum(1 for w in written if w.endswith("package.json")),
+           "pnpm_workspace_yaml": [w for w in written if w.endswith("pnpm-workspace.yaml")]}
+    os.replace(out, dest)
+    (base / "config-data.record.json").write_text(json.dumps(rec, indent=1) + "\n")
+    shutil.rmtree(stage, ignore_errors=True)
+    return rec
+
+if __name__ == "__main__":
+    cache = Path.home() / ".cache" / "codebax-corpus"
+    repos = json.load(open(sys.argv[1]))
+    res = []
+    for r in repos:
+        try:
+            res.append(fetch(r["repo"], r["sha"], cache))
+        except Exception as e:
+            res.append({"full_name": r["repo"], "sha": r["sha"], "error": str(e)})
+        print(json.dumps(res[-1])[:400], flush=True)
+        time.sleep(2)
+    json.dump(res, open(sys.argv[2], "w"), indent=1)

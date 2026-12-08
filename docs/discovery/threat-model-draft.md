@@ -18,3 +18,19 @@ Trust boundaries: (1) host page DOM/JS (untrusted, GitHub-controlled but also us
 | T11 | Page enumerates or abuses extension resources (fingerprinting; lazy chunks need `web_accessible_resources`) | expose only the single lazy chunk (`lazy.js`), matched to github.com; no other WAR; `use_dynamic_url: true` on Chromium per the 2026-12-03 founder decision (packet B), which supersedes the earlier advice not to rely on it (Octohint load failure in RESULTS.md: transitive chunk not listed, so the chunk must be self-contained); see ADR-0009 | manifest lint: WAR list equals the allow-list |
 
 Open: MV3 CSP requirement for WASM (`wasm-unsafe-eval`) and its store-review implications; GitHub token model for private repos (fine-grained PAT vs OAuth device flow vs session cookies — session-cookie reuse rejected as unsafe).
+
+## T-L3 update 2026-12-08 (CIB-77): the lazy chunk now has a message transport
+
+The table above is unchanged. This section records what changed for T2 and for forged messages and events since the transport was re-enabled; the design and its limits are in ADR-0009 ("Proposed addendum" section 1 and "Note 2026-12-08 (CIB-77)").
+
+| Aspect | Status | Evidence |
+|---|---|---|
+| A transport exists | Implemented | `lazy/boot.ts` calls `chrome.runtime.sendMessage(m)`; PR #243 |
+| Chunk may contain at most one `chrome.runtime.sendMessage(<identifier>)`, one `location.assign(<identifier>)`, one `location.reload()`; nothing else from `chrome`/`browser` | Implemented, lint on raw text (not a proof) | `lintChunk` allowance, PR #247; negative controls in `gates/chunk-gate.test.ts`; owner pins in `lazy/containment.test.ts` |
+| No `onMessage` or `connect` in the chunk, so nothing can be pushed into it | Implemented | rejected by the extension-API rule (`chunk-gate.test.ts`) |
+| Sender validated by the service worker (extension id, frame 0, tab, github.com origin, URL equals the request href; no `externally_connectable`) | PARTIALLY_VERIFIED: static read and unit tests (`messages.test.ts`) | not exercised by a forged message against the real handler: **NOT_RUN** |
+| Reply must carry its own `{sha, path}` and match the displayed commit and file | Implemented, unit tested (`transport.ts`, `transport.test.ts`) | hosted fixture run 47851149092: reply leg PASS (`docs/engineering/RUNTIME-MESSAGING-ROUNDTRIP-CIB-77.md`) |
+| Refresh needs a trusted click and a live user activation | Implemented | `lazy/surface.ts` (`e.isTrusted === true`, tested in `staleChip.test.ts`), `boot.ts` (`userActivation.isActive`) |
+| Independent exact-head review | On record for the gate (PR #247, head `4dee2e1`) and the wiring (PR #243, head `de58081`); current tip NOT_VERIFIED | `docs/discovery/security-review-CIB-77-runtime-messaging.md` |
+
+Accepted residuals recorded by the reviewer (raw-text lint limits): identifier escapes, history or navigation aliases, `dispatchEvent` click, string-built names. The runtime guards (mint and commit guard in `navigate.ts`, user-activation checks, controller identity checks, `validateSender`) are the control for those, not the lint. The status line of this document ("PROPOSED, unreviewed") is not changed by this section: no review of the threat model itself was found.

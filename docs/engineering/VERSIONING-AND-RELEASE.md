@@ -4,6 +4,8 @@ Status: convention recorded 2026-12-07. This is not authorization to tag, publis
 
 The convention is the owner's "Development-Ahead / Sequential Release" workflow (`coding-agent-environment/docs/OWNER-MERGE-WORKFLOW.md`, section "Version integration branches"). This page applies it to this repository.
 
+**Development may run ahead; release is strictly sequential (founder decision 2026-12-08).** Which version needs which upstream is recorded in `VERSION-DAG.md` (numeric order is not ancestry), and every sync or cherry-pick between versions is recorded in `PROPAGATION-LEDGER.md`. Where this page and the DAG differ on how a version is cut or when it may start, the DAG's development-entry and release-entry sections apply; the release-first, merge-back-second lifecycle below is unchanged. The decision itself is recorded in the coordinator's `CAMPAIGN_STATE.json` (`founder_decisions_2026_12_08`), outside this repository.
+
 ## Lifecycle: release first, merge back second
 1. Create a dedicated version branch (for example `mvp-1.0`) from the base (see "Branching the next version").
 2. Feature and fix branches start from the version branch.
@@ -19,7 +21,7 @@ Rules that follow:
 - Release artifacts, version metadata, changelog and the Docusaurus docs must all correspond to the exact released commit.
 
 ## Who decides what
-Convention (not enforced by the gate): the founder creates a version branch, and each next version is cut from the previous accepted version branch or its release tag.
+Convention (not enforced by the gate): the founder creates a version branch. It is cut from the upstream branch the version actually depends on (`VERSION-DAG.md`), at a recorded, reviewed checkpoint (`branch@sha`). The checkpoint may be a reviewed commit of an upstream that is not yet released; the previous version's acceptance and release are release-entry conditions, not development-entry conditions.
 
 | Decision | Owner |
 |---|---|
@@ -43,7 +45,7 @@ Working branches keep the format `<phase>/<ticket>/<type>/<summary>`, but their 
 
 One policy scheme: each version branch is listed under `branches` in the policy file BEFORE PRs target it. `future_head_prefixes` is a literal startswith match, only useful for working-branch names that differ from the version-branch name; a prefix such as `mvp-1.1/` cannot coexist with a branch named `mvp-1.1`.
 
-Next versions (`mvp-1.1`, `mvp-1.2`, `mvp-2.0`) are cut from the previous accepted version branch or its release tag, never from a `main` that holds unreleased work (convention).
+Next versions are cut from the upstream version branch named in `VERSION-DAG.md` at a reviewed checkpoint (or from its release tag once released), never from a `main` that holds unreleased work (convention). Numeric order is not ancestry: for example `mvp-2.1` is not assumed to descend from `mvp-2.0`.
 
 ## Historical deviation and reconciliation record
 Before 2026-12-07 about 200 PRs (the MVP 0.0 evidence and the MVP 1.0 development, including the developer-preview work) were merged directly into `main`. No tags or GitHub Releases exist, the package version is `0.0.0`, and the Jira Fix Versions MVP 0.0 (10359), MVP 1.0 (10360), MVP 1.1 (10361), MVP 2.0 (10362) and the MVP 1.2 candidate (10365) are all unreleased.
@@ -79,7 +81,7 @@ All items refer to the exact commit sha being released:
 - [ ] Merge-back PR from the version branch into `main` merged (merge commit), and `main` contains the tag commit (`git merge-base --is-ancestor <tag> origin/main`).
 
 ## What the owner policy supports, and six authorization categories
-Policy support today: an explicit, repository-scoped list of exact branch names. No wildcards, and no per-version prerequisites, status or expiry. Listing a branch that does not exist yet is allowed and inert, because the gate evaluates only the PR base. Prerequisites are by convention: a version branch is created only after its predecessor is accepted and released (Jira entry conditions), so an early listing cannot receive PRs.
+Policy support today: an explicit, repository-scoped list of exact branch names. No wildcards, and no per-version prerequisites, status or expiry. Listing a branch that does not exist yet is allowed and inert, because the gate evaluates only the PR base. Prerequisites are by convention: a version branch is created only after its development-entry conditions are met (`VERSION-DAG.md`, section 6: a reviewed upstream checkpoint and the version's Jira entry conditions), so an early listing cannot receive PRs. Release of a version additionally needs every earlier version in the release order to be released (release-entry conditions in the same section).
 
 Six separate authorizations; none implies another:
 1. Roadmap approval: founder, once. Advance roadmap approval is never permission to publish an unfinished version.
@@ -90,6 +92,14 @@ Six separate authorizations; none implies another:
 6. Post-release merge-back into `main`: founder GO, outside the gate, merge commit, only after the release is verified.
 
 A shared-config improvement (optional `requires_tag` / `status` fields) was proposed to the config owner; this convention does not need it.
+
+## Development ahead, sequential release (reconciliation 2026-12-08)
+- Development, technical acceptance and release are separate. Development of a later version does not wait for founder testing or a release GO of an earlier one.
+- Development entry needs a recorded reviewed upstream checkpoint (`branch@sha`) and the version's own Jira entry conditions. Release entry needs every earlier version released, the released upstream commit synced into the candidate, every acceptance gate PASS, and the founder's release GO.
+- Release first, merge-back second, is unchanged. The merge-back of a version branch into `main` stays a merge commit with its own founder GO. A future shared squash mechanism (owned by New Config Common, NOT_VERIFIED) does not change this rule unless a later founder decision says so.
+- Readiness is per version (`VERSION-DAG.md`, section 5). A merged PR, a passing test batch or a handoff is not a release state, and no portfolio-wide READY_FOR_RELEASE exists. READY_FOR_RELEASE is false today.
+- Syncs are controlled merge commits from a recorded upstream SHA, never force-pushes, and never move unfinished downstream work upward (`VERSION-DAG.md`, section 7).
+- Policy file: unchanged (five branches). The DAG documents a possible need for `mvp-1.2` (only after the CIB-60 entry is met) and for language-version branches (only after CIB-142 creates real Fix Versions); policy-file edits are owner-run.
 
 ## Open founder decisions
 1. The SemVer number mapping for a milestone, if any.

@@ -68,5 +68,5 @@ A future feature that persists any source text requires, before merge: an explic
 
 ## 7. Verification
 
-- A test or lint guard that the store receives only the shard kinds listed in section 5 as allowed is NOT_RUN (proposed follow-up).
+- A source-reading guard (`apps/extension/src/store/retention.test.ts`, CIB-80) fails when any file other than the hover codec and the indexer touches the CBXH codec or the `hoverShards` map, when a non-test file turns the hover producer on, or when `store/shardStore.ts` mentions hover. It proves that no CBXH path to the store exists in the source; it does not inspect a real browser's storage (NOT_VERIFIED at runtime), and it does not decide the open compliance item of section 5.
 - The section 5 audit should be re-run when a new writer to IndexedDB or any other storage is added.

@@ -1,0 +1,124 @@
+{
+ "source": "codeload.github.com tar.gz of the pinned sha, token-less; kept: package.json, pnpm-workspace.yaml and non-lockfile *.json up to 1 MB, not under node_modules",
+ "cache_location": "~/.cache/codebax-corpus/<owner>__<repo>/<sha>/TypeScript/config-data/ (+ config-data.record.json); not committed",
+ "data_hash": "sha256 over sorted 'path NUL file-sha256 LF' records, same construction as corpus_fetch.tree_hash",
+ "repos": [
+  {
+   "full_name": "Crosstalk-Solutions/project-nomad",
+   "sha": "8dcb8ea2f05e7edda7292b15d565b77f6b9b14ad",
+   "files": 14,
+   "bytes": 310927,
+   "skipped_oversize": [],
+   "tarball_bytes": 10725411,
+   "data_hash": "066d18cd0f7f69b3677b0b754d58f2f2cecee7328650ef2bc499306ffb1b480c",
+   "package_json": 2,
+   "pnpm_workspace_yaml": []
+  },
+  {
+   "full_name": "Egonex-AI/Understand-Anything",
+   "sha": "b232f356446295e4eaa05b9b285e08ce5cd5e8a0",
+   "files": 33,
+   "bytes": 213548,
+   "skipped_oversize": [],
+   "tarball_bytes": 25152343,
+   "data_hash": "090c257b93b67343ccb9b67d898cdfa8f0c28232a6edd00099d2077d09f93f16",
+   "package_json": 9,
+   "pnpm_workspace_yaml": [
+    "pnpm-workspace.yaml",
+    "understand-anything-plugin/pnpm-workspace.yaml"
+   ]
+  },
+  {
+   "full_name": "lerna/lerna",
+   "sha": "5a11360322e0366083a6d64260e06882508c6ace",
+   "files": 654,
+   "bytes": 173374,
+   "skipped_oversize": [],
+   "tarball_bytes": 3633799,
+   "data_hash": "fcc16ba241fa10326b914d8caae6d1d3ec9cf9c14cc55beccb27085671d390bc",
+   "package_json": 403,
+   "pnpm_workspace_yaml": [
+    "libs/commands/run/__fixtures__/pnpm/pnpm-workspace.yaml",
+    "libs/core/src/lib/project/__fixtures__/pnpm/pnpm-workspace.yaml"
+   ]
+  },
+  {
+   "full_name": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "files": 17,
+   "bytes": 699583,
+   "skipped_oversize": [],
+   "tarball_bytes": 13074700,
+   "data_hash": "d97f2459e74face5fe3a678675ce8a0cd0b3cfc7e844c11e9de2e253bedb057b",
+   "package_json": 1,
+   "pnpm_workspace_yaml": []
+  },
+  {
+   "full_name": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "files": 140,
+   "bytes": 78789,
+   "skipped_oversize": [
+    "packages/socket.io/test/fixtures/big.json"
+   ],
+   "tarball_bytes": 8406195,
+   "data_hash": "88fd6710c319b1329602938a2378df228b96762b0aa01154b272ef9cea751419",
+   "package_json": 77,
+   "pnpm_workspace_yaml": []
+  },
+  {
+   "full_name": "styled-components/styled-components",
+   "sha": "2adbccb48ed970826ca6b496ab118968d81688c0",
+   "files": 35,
+   "bytes": 27143,
+   "skipped_oversize": [
+    "packages/styled-components/src/parser/wpt-corpus/corpus.json"
+   ],
+   "tarball_bytes": 3488113,
+   "data_hash": "a0dbd60be48ae2a2ab1e6beefcb21dfdffc32c916c4ff0137e9f308ada99bea8",
+   "package_json": 11,
+   "pnpm_workspace_yaml": [
+    "pnpm-workspace.yaml"
+   ]
+  },
+  {
+   "full_name": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "files": 3,
+   "bytes": 3166,
+   "skipped_oversize": [],
+   "tarball_bytes": 470035,
+   "data_hash": "27e477da7b514dc7bc31cebe0caa274068d2efac4262e9d59447f4afe3eaf420",
+   "package_json": 1,
+   "pnpm_workspace_yaml": []
+  },
+  {
+   "full_name": "xyflow/xyflow",
+   "sha": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+   "files": 31,
+   "bytes": 23583,
+   "skipped_oversize": [],
+   "tarball_bytes": 903100,
+   "data_hash": "54097bec9d492178fdfcfc6d8120136c14f53850c3e5d77349855e88f5298924",
+   "package_json": 13,
+   "pnpm_workspace_yaml": [
+    "pnpm-workspace.yaml"
+   ]
+  },
+  {
+   "full_name": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "files": 16,
+   "bytes": 367961,
+   "skipped_oversize": [
+    "apps/portal/prisma/data/cities.json"
+   ],
+   "tarball_bytes": 15278230,
+   "data_hash": "b79e2ccf91b5a13eba1fc2bdbbe30d5faaa8764f4933cd20955cd42aebe258bb",
+   "package_json": 5,
+   "pnpm_workspace_yaml": [
+    "pnpm-workspace.yaml"
+   ]
+  }
+ ]
+}

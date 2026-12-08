@@ -119,20 +119,25 @@ async function resolveRouteUnchecked(
   }
   // The first path segment is all a prefix query needs: every candidate branch starts with it.
   const first = route.sha ?? route.refAndPath.split("/")[0] ?? "";
-  const heads = await api.matchingHeads(route.owner, route.repo, first);
+  // The branch and tag lists are independent of each other and both already pinned to `repoId`: ask them together (one round trip,
+  // not two, on a cold worker) and judge them in the same order as before, branches first.
+  const [heads, tags] = await Promise.all([
+    api.matchingHeads(route.owner, route.repo, first),
+    known === undefined ? api.matchingTags(route.owner, route.repo, first) : null,
+  ]);
   if (!heads.ok) return failure(heads);
   if (!heads.value.complete) return { ok: false, reason: "unavailable" }; // fail closed: the longest branch may be on the next page
   // GitHub resolves `blob/<ref>/<path>` against branches AND tags, and the URL alone cannot say which. Tags are not supported
   // in MVP1, and a tag that could be the ref (or a branch/tag collision) is refused, never guessed (wrong commit is release-blocking).
   let tagNames: readonly string[];
-  if (known === undefined) {
-    const tags = await api.matchingTags(route.owner, route.repo, first);
+  if (known !== undefined) {
+    tagNames = known.tagNames;
+  } else {
+    if (tags === null) return { ok: false, reason: "unavailable" }; // unreachable: a fresh resolution always reads the tags
     if (!tags.ok) return failure(tags);
     if (!tags.value.complete) return { ok: false, reason: "unavailable" };
     tagNames = tags.value.heads.map((t) => t.name);
     learned?.({ repoId, tagNames });
-  } else {
-    tagNames = known.tagNames;
   }
   if (tagNames.some((name) => couldBeRef(route.refAndPath, name))) return { ok: false, reason: "ambiguous" };
   if (route.sha !== undefined) {

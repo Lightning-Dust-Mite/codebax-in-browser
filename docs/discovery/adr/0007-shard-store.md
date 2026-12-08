@@ -68,7 +68,7 @@ A partial entry is the same content class as a complete one (DATA-RETENTION sect
 `analyzer/analysisCache.ts` and `indexer/ts/analyzerHost.ts` `cacheVerdict` are mirrored copies and must change together in the same PR. Only a TypeScript/JavaScript partial verdict may publish as partial. Python stays not cacheable when partial (ADR-0010, ADR-0012 section 5a). A `cancelled` or `unavailable` verdict never publishes. Cancellation, lifecycle and the caps of `docs/engineering/SNAPSHOT-CAPS.md` apply before publish exactly as for a complete build.
 
 ### A6. Query and wire path
-- The wire reserves a new status value `partial` for a reply that serves a hit from a partial entry. A client that predates it fails closed: the strict reply parser (`parseShardReply`) refuses an unknown status and the caller maps that to `unavailable`. Under the default policy (A8) the status `partial` is NEVER emitted: the reply from a partial entry is `incomplete`. Only an entry carrying the current `serving` tag (A1) may ever be served as `partial`, and only behind a build-time switch `SERVE_PARTIAL_TIER_A` that the serving slice will add (off in release builds; ADR-0016 section 6.4).
+- The wire reserves a new status value `partial` for a reply that serves a hit from a partial entry. A client that predates it fails closed: the strict reply parser (`parseShardReply`) refuses an unknown status and the caller maps that to `unavailable`. Under the default policy (A8) the status `partial` is NEVER emitted: the reply from a partial entry is `incomplete`. Only an entry carrying the current `serving` tag (A1) may ever be served as `partial`, and only behind the build-time switch `SERVE_PARTIAL_TIER_A` (`analyzer/swWiring.ts`, read by `sw/shardQuery.ts`; off in release builds; ADR-0016 section 6.4).
 - A file with no shard in a partial entry replies `incomplete`, never `unindexed` and never "not found": the miss proves nothing.
 - For usages (ADR-0012 section 5a), fail-closed under the default policy: usages from a partial snapshot are `unknown` with NO rows, the same as definitions (rows shown with `partial` would be results whose correctness is not established). The `partial` usages state with rows is reserved for what ADR-0016 may later permit. "No usages found" (`none`) is never shown from a partial entry.
 
@@ -84,7 +84,7 @@ A partial entry is the same content class as a complete one (DATA-RETENTION sect
 
 Update: ADR-0016 is now ACCEPTED-WITH-CONDITIONS and defines the serving policy (Tier A hits labelled partial, Tier B abstains), but it takes effect only after its release conditions (section 6.2) hold. Until then the default below stays in force.
 
-Implementation note (CIB-96): the eligibility pass and the store tag exist (ADR-0016 section 6.4) but no reader serves from them; developer-preview builds may switch serving on at build time with accuracy NOT_VERIFIED.
+Implementation note (CIB-96): the eligibility pass and the store tag exist (ADR-0016 section 6.4) and the service-worker reader (`sw/shardQuery.ts`, commit `a0c0f11`) serves a tagged Tier A shard as `partial` only when the build switch `SERVE_PARTIAL_TIER_A` is on (developer-preview builds; off by default); accuracy NOT_VERIFIED.
 
 Default until those conditions hold (M4, abstain-only): partial entries are stored and flagged, navigation hits are NOT served from them, and the reader replies `incomplete` (abstain). Find Usages is `unknown` with no rows per A6.
 
@@ -94,6 +94,8 @@ Default until those conditions hold (M4, abstain-only): partial entries are stor
 
 ### A10. Not in this change
 No code, no schema change, no UI text. NOT_VERIFIED: every behaviour above.
+
+Update 2026-12-08: the sentence above scopes the documentation change that added this addendum. Code has followed (the partial manifest and the default `incomplete` reply, the serving tag, the switch and the `partial` reply in `sw/shardQuery.ts`). The hosted fixture run records the stored partial entry and the `incomplete` reply and click as PASS (`docs/engineering/HOSTED-CHROME-E2E.md`); browser behaviour on live github.com stays NOT_VERIFIED.
 
 ## NOT_VERIFIED
 - Real Chromium IndexedDB behaviour: actual quota size, when `QuotaExceededError` surfaces (request, transaction or commit), eviction by the browser itself under storage pressure (the origin is "best effort" without persistence and the whole database may vanish: the store tolerates this because a missing snapshot is a miss, but it is not exercised), and behaviour in incognito. Tests use `fake-indexeddb` 6.2.8, which has no quota; quota is simulated by making `put` throw `QuotaExceededError`.

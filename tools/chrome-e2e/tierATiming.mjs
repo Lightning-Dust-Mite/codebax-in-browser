@@ -10,7 +10,7 @@
 //   MODE=live    one real github.com page of sindresorhus/ky@3541888, production `index` message, real download: index time, tier A count,
 //                JS heap before / after. At most ONE run per invocation (the unauthenticated GitHub API is 60 requests per hour, shared).
 //
-// env: CHROME_BIN EXT_DIR SW_BUNDLE OUT_DIR PORT (a free port, never 9333/9339/9340) KY_TARBALL (path of the pinned tarball) RUNS_FIXTURE RUNS_KY
+// env: CHROME_BIN EXT_DIR SW_BUNDLE OUT_DIR PORT (a free port, never 9333/9339/9340) KY_TARBALL (path of the pinned tarball) RUNS_FIXTURE RUNS_KY API_DELAY_MS (ms added to every fixture API answer, default 0) TLS_DIR TLS_PORT WARM_N COLD_N
 // Usage: node tools/chrome-e2e/tierATiming.mjs [phase ...]   (phases: index cancel lookup live)
 
 import { spawn } from "node:child_process";
@@ -342,7 +342,7 @@ async function startFixtureServer(page, apiSpec, log) {
   const dir = process.env.TLS_DIR ?? "";
   const srv = https.createServer(
     { key: fs.readFileSync(path.join(dir, "tls.key")), cert: fs.readFileSync(path.join(dir, "tls.crt")) },
-    (req, res) => {
+    async (req, res) => {
       const url = `https://${req.headers.host?.replace(/:\d+$/, "")}${req.url}`;
       if (url === page.url) {
         res.writeHead(200, Object.fromEntries(page.headers.map((h) => [h.name, h.value])));
@@ -351,6 +351,9 @@ async function startFixtureServer(page, apiSpec, log) {
       }
       const a = fixtureApiAnswer(req.method, url, apiSpec);
       log.push({ url, answered: a !== null });
+      // API_DELAY_MS: a fixed per-answer delay standing in for the network latency of api.github.com (default 0, loopback).
+      const delay = Number(process.env.API_DELAY_MS ?? 0);
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
       res.writeHead(a?.status ?? 404, {
         "content-type": "application/json; charset=utf-8",
         "access-control-allow-origin": "*",
