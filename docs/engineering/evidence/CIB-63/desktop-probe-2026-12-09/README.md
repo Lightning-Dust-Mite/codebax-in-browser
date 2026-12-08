@@ -1,6 +1,6 @@
 # CIB-63 capability probe: desktop engine runs (2026-12-09)
 
-Probe: `benchmarks/mobile-probe/` at base `fb2347b0` (origin/mvp-1.1). Command: `node benchmarks/mobile-probe/run.mjs --out-dir <dir>` (Playwright 1.57.0 from `~/.cache/codebax-toolchain/bench`, headless, loopback `127.0.0.1` static server, own Playwright contexts only). Heavy admission: `memory-admission.py check --weight heavy` returned ADMIT before the run. The report filenames carry the UTC date 2026-12-08 (run happened late 2026-12-08 UTC); the directory is named for the evidence date.
+Probe: `benchmarks/mobile-probe/` at base `fb2347b0` (origin/mvp-1.1). Command: `node benchmarks/mobile-probe/run.mjs --out-dir <dir>` (Playwright 1.57.0 from `~/.cache/codebax-toolchain/bench`, headless, loopback `127.0.0.1` static server, own Playwright contexts only). Heavy admission: the run was preceded by an ADMIT from `memory-admission.py check --weight heavy`; no artifact of that output is stored (NOT_VERIFIED). The report filenames carry the UTC date 2026-12-08 (run happened late 2026-12-08 UTC); the directory is named for the evidence date.
 
 ## Labels (read before using)
 
@@ -24,7 +24,7 @@ Default variant, differences between engines:
 | Probe | Chromium | Firefox | WebKit |
 |---|---|---|---|
 | worker (dedicated, module, shared, nested), wasm basic, SIMD, EH, IndexedDB, estimate, persist API, BroadcastChannel, large ArrayBuffer clone, lifecycle listeners | SUPPORTED | SUPPORTED | SUPPORTED |
-| opfs.root, opfs.sync_access_handle | SUPPORTED | SUPPORTED | ERROR (`UnknownError: operation failed for an unknown transient reason`). Treat as inconclusive: may be a property of the Playwright WebKit context, not of Safari. Needs a real Safari / simulator run. |
+| opfs.root, opfs.sync_access_handle | SUPPORTED | SUPPORTED | ERROR (`UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).` (a worker-context variant reports `Error: worker error: unknown`)). Treat as inconclusive: may be a property of the Playwright WebKit context, not of Safari. Needs a real Safari / simulator run. |
 | wasm.threads (default) | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED (no SharedArrayBuffer without cross-origin isolation) |
 | wasm.threads (`isolated` variant, COOP+COEP) | SUPPORTED | SUPPORTED | SUPPORTED |
 | perf.longtask | SUPPORTED | UNSUPPORTED | UNSUPPORTED |
