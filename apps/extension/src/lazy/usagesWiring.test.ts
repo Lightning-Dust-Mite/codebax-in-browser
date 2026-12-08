@@ -15,6 +15,7 @@ vi.mock("./advancedController", () => ({
       destroy: () => undefined,
       offerIndex: () => undefined,
       openUsagesAt: () => undefined,
+      openMenuAt: () => undefined,
       closePanel: () => undefined,
     };
   },

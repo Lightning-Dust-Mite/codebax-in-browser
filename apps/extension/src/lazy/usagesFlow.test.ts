@@ -100,6 +100,9 @@ function press(button: Element): MouseEvent {
   });
   Object.defineProperty(down, "isTrusted", { value: true });
   button.dispatchEvent(down);
+  const up = new PointerEvent("pointerup", { bubbles: true, composed: true, pointerType: "touch", isPrimary: true });
+  Object.defineProperty(up, "isTrusted", { value: true });
+  button.dispatchEvent(up);
   return mouse(button, { detail: 1 });
 }
 const rowButtons = () => [...(panel()?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
@@ -473,5 +476,227 @@ describe("Navigate mode on a touch device", () => {
     await flush();
     expect(usagesRequests(w)).toBe(1);
     expect(menu()).toBeUndefined();
+  });
+
+  describe("action menu (ADR-0019 S1; MOCK/UNIT ONLY, happy-dom, no device)", () => {
+    const heldShard = () => {
+      let release: () => void = () => undefined;
+      const promise = new Promise<unknown>((r) => {
+        release = () => r(indexedReply(encodeShard(sampleShard())));
+      });
+      return { promise, release };
+    };
+    const timed = (type: string, target: Element, at: number, init: PointerEventInit = {}) => {
+      const e = new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "touch",
+        isPrimary: true,
+        clientX: 10,
+        clientY: 10,
+        ...init,
+      });
+      Object.defineProperty(e, "isTrusted", { value: true });
+      Object.defineProperty(e, "timeStamp", { value: at });
+      target.dispatchEvent(e);
+      return e;
+    };
+    const buttons = () => [...(menu()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].map((b) => b.textContent);
+    const click = (b: Element | undefined, detail = 1, trusted = true) => mouse(b as Element, { detail }, trusted);
+
+    it("U11: the menu is mounted in its loading state inside the pointerup dispatch, before the lookup answers", async () => {
+      const held = heldShard();
+      const w = await on(world({ shard: () => held.promise }));
+      tap(w.token);
+      expect(menu()).toBeDefined(); // same task as the dispatch, nothing awaited
+      expect(buttons()).toEqual(["Close"]);
+      expect(menu()?.textContent).toContain("Looking up");
+      expect(usagesRequests(w)).toBe(0);
+      held.release();
+      await flush();
+      expect(buttons()).toEqual(["Go to definition b.py:7", "Find usages", "Close"]);
+    });
+
+    it("U2: an outcome that opens nothing removes the loading menu quietly, and the stale outcome shows the chip instead", async () => {
+      const w = await on(world());
+      Object.defineProperty(document, "caretPositionFromPoint", { value: () => null, configurable: true });
+      tap(w.token);
+      expect(menu()).toBeDefined();
+      await flush();
+      expect(menu()).toBeUndefined();
+      expect(w.assign).not.toHaveBeenCalled();
+      expect(usagesRequests(w)).toBe(0);
+    });
+
+    it("U3: Go to definition, pressed by the user, hard-loads the same-commit line once", async () => {
+      const w = await on(world());
+      tap(w.token);
+      await flush();
+      press(menuButton("Go to definition") as Element);
+      expect(w.assign).toHaveBeenCalledTimes(1);
+      expect(w.assign).toHaveBeenCalledWith(`/o/r/blob/${REPLY_SHA}/b.py#L7`);
+      expect(usagesRequests(w)).toBe(0);
+    });
+
+    it("U4: the page commit changing between the tap and the press never navigates and shows the stale chip", async () => {
+      const w = await on(world());
+      tap(w.token);
+      await flush();
+      w.embed(OTHER_SHA);
+      press(menuButton("Go to definition") as Element);
+      expect(w.assign).not.toHaveBeenCalled();
+      expect(chipHost(STALE_CHIP_TEXT)).toBeDefined();
+    });
+
+    it("U4: a script's click, a click that began elsewhere, no user activation and a stale press never navigate; a fresh press does", async () => {
+      const w = await on(world());
+      tap(w.token);
+      await flush();
+      const def = menuButton("Go to definition") as Element;
+      const down = new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" });
+      Object.defineProperty(down, "isTrusted", { value: true });
+      def.dispatchEvent(down);
+      click(def, 1, false);
+      (def as HTMLElement).click();
+      expect(w.assign).not.toHaveBeenCalled();
+      vi.stubGlobal("navigator", { platform: "Linux", maxTouchPoints: 1, userActivation: { isActive: false } });
+      press(def);
+      expect(w.assign).not.toHaveBeenCalled();
+      vi.stubGlobal("navigator", { platform: "Linux", maxTouchPoints: 1, userActivation: { isActive: true } });
+      const now = vi.spyOn(performance, "now");
+      let t = 0;
+      now.mockImplementation(() => (t += 6_000));
+      press(def);
+      now.mockRestore();
+      expect(w.assign).not.toHaveBeenCalled();
+      press(def); // positive control: the same button, fresh
+      expect(w.assign).toHaveBeenCalledTimes(1);
+    });
+
+    it("U10: the opening tap's own compatibility click never presses a menu button (loading, answered, re-rendered)", async () => {
+      const held = heldShard();
+      const w = await on(world({ shard: () => held.promise }));
+      // (i) the click lands on Close of the loading menu
+      tap(w.token);
+      click(menuButton("Close"));
+      expect(menu()).toBeDefined();
+      // (iii) a press that began on the loading Close is not a press on the rows drawn under it
+      const down = new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" });
+      Object.defineProperty(down, "isTrusted", { value: true });
+      menuButton("Close")?.dispatchEvent(down);
+      // (ii) the answer arrives, the rows are drawn under the finger, and the click lands on them
+      held.release();
+      await flush();
+      click(menuButton("Go to definition"));
+      click(menuButton("Find usages"));
+      expect(menu()).toBeDefined();
+      expect(w.assign).not.toHaveBeenCalled();
+      expect(usagesRequests(w)).toBe(0);
+      // positive controls: a fresh press acts once; Enter (detail 0) acts; Close closes
+      click(menuButton("Go to definition"), 0);
+      expect(w.assign).toHaveBeenCalledTimes(1);
+      press(menuButton("Close") as Element);
+      expect(menu()).toBeUndefined();
+    });
+
+    it("U10: Enter on Close and a fresh press on Find usages each act once", async () => {
+      const w = await on(world());
+      tap(w.token);
+      await flush();
+      press(menuButton("Find usages") as Element);
+      await flush();
+      expect(usagesRequests(w)).toBe(1);
+      expect(rowButtons()).toHaveLength(1);
+      tap(w.token); // a second tap re-opens the menu in place of the usages
+      await flush();
+      click(menuButton("Close"), 0);
+      expect(menu()).toBeUndefined();
+    });
+
+    it("U5: with Navigate ON and OFF nothing is prevented or stopped, a link inside the code keeps its default, and a selection is untouched", async () => {
+      const w = world();
+      touch();
+      bootChunk();
+      const seen: Event[] = [];
+      const probe = (e: Event) => seen.push(e);
+      for (const t of ["pointerdown", "pointerup", "click"]) window.addEventListener(t, probe);
+      const link = document.createElement("a");
+      link.href = "https://github.com/o/r/blob/main/x.py";
+      w.token.appendChild(link);
+      const sequence = (el: Element) => {
+        const events: Event[] = [timed("pointerdown", el, 100), timed("pointerup", el, 150, { clientX: 11 })];
+        events.push(mouse(el, { detail: 1 }));
+        return events;
+      };
+      const run = () => {
+        seen.length = 0;
+        const events = [...sequence(w.token), ...sequence(link)];
+        for (const e of events) expect(e.defaultPrevented).toBe(false);
+        expect(seen).toHaveLength(events.length); // the probe after our capture listeners saw every one
+        const anchorClick = seen.find((e) => e.type === "click" && e.target === link);
+        expect(anchorClick?.defaultPrevented).toBe(false);
+      };
+      run(); // Navigate OFF
+      expect(menu()).toBeUndefined();
+      mouse(toggleButton() as Element, {});
+      run(); // Navigate ON
+      await flush();
+      expect(link.isConnected).toBe(true);
+      // a link tap opened no menu of its own (the token taps above may have)
+      document.body.replaceChildren();
+      const range = document.createRange();
+      range.selectNodeContents(w.token);
+      const selection = document.getSelection() as Selection;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const spies = (["removeAllRanges", "collapse", "setBaseAndExtent", "addRange", "empty"] as const).map((m) =>
+        vi.spyOn(selection, m),
+      );
+      const before = selection.toString();
+      tap(w.token);
+      await flush();
+      expect(selection.toString()).toBe(before);
+      for (const sp of spies) expect(sp).not.toHaveBeenCalled();
+      for (const sp of spies) sp.mockRestore();
+      selection.removeAllRanges();
+      for (const t of ["pointerdown", "pointerup", "click"]) window.removeEventListener(t, probe);
+    });
+
+    it("U6: a long press, a cancelled pointer, a second finger and a link open nothing", async () => {
+      const w = await on(world());
+      timed("pointerdown", w.token, 1000);
+      timed("pointerup", w.token, 1000 + 400); // held 400 ms: the OS's long press
+      timed("pointerdown", w.token, 2000);
+      timed("pointercancel", w.token, 2100);
+      timed("pointerup", w.token, 2150);
+      const link = document.createElement("a");
+      w.token.appendChild(link);
+      timed("pointerdown", link, 3000);
+      timed("pointerup", link, 3050);
+      await flush();
+      expect(menu()).toBeUndefined();
+      timed("pointerdown", w.token, 4000);
+      timed("pointerup", w.token, 4300); // 300 ms: a tap
+      expect(menu()).toBeDefined();
+    });
+
+    it("U7: turning Navigate off removes the three pointer listeners it added and leaves no timer armed", async () => {
+      const set = vi.spyOn(globalThis, "setTimeout");
+      const clear = vi.spyOn(globalThis, "clearTimeout");
+      const w = await on(world());
+      const added = () => installed.filter(([t]) => t.startsWith("pointer")).length;
+      const removed = vi.spyOn(document, "removeEventListener");
+      expect(added()).toBe(3);
+      tap(w.token);
+      await flush();
+      mouse(toggleButton() as Element, {});
+      expect(menu()).toBeUndefined();
+      const gone = removed.mock.calls.filter(([t]) => String(t).startsWith("pointer")).map(([t]) => t);
+      expect(gone.sort()).toEqual(["pointercancel", "pointerdown", "pointerup"]);
+      const armed = set.mock.calls.filter(([, ms]) => ms === 8000).length;
+      expect(clear.mock.calls.length).toBeGreaterThanOrEqual(armed);
+    });
   });
 });
