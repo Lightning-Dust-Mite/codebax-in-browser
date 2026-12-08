@@ -94,3 +94,10 @@ This replaces the "k analyses" wording above. The ensemble is NOT k full analyse
 ## 7. Evidence-integrity label
 
 Experimental (sample measurements, not Gate B). Implementation behaviour is covered by unit and oracle tests (section 6.4); serving accuracy is NOT_VERIFIED; conditions 6.2 not yet met.
+
+## Addendum 2026-12-08 (CIB-153, founder decision): partial-bucket frame after the complete-bucket reclassification
+This appends to the record; nothing above is rewritten.
+- The 9 repositories of the v1 complete corpus are 0 of 9 complete (PR #311, preserved). Under the unchanged S2 frame rule of section 6.2 and S2-PLAN (partial only because of a package `extends` no workspace package resolves, the indexer's reasons being exactly `extends-not-relative:<spec>`), 5 enter the partial frame: project-nomad, Understand-Anything, lerna, styled-components, xyflow. lx-music-desktop, ink and socket.io are excluded (extra reasons `extends-refused`, `reference-missing`); tech-interview-handbook is held until the indexer revision links `workspace:<exact version>` (CIB-143, evidence there); its classification is re-run at that revision.
+- The 5 entrants are development-exposed and forced to `dev`; the partial frame is now 14 members and the unchanged split rule `gateb-partial-split/v1` is SUFFICIENT (8 heldout, 6 dev), with `labelling_allowed = false` until every member is confirmed against the indexer. Section 6.2 condition 1 (Gate B partial bucket measured) stays unmet; precision/recall requirements are unchanged; reference precision and recall stay NOT_RUN.
+- External-package resolution stays out of MVP1.0 (no registry host permission, no unrestricted fetching): partial repositories keep explicit partial indexes and honest abstention; the safe pinned data-only external config resolution is a future research task and not a prerequisite for this frame.
+- Plan, data and hashes: `docs/engineering/GATE-B-CORPUS-V2-PLAN.md`, `corpus/v2/`.
