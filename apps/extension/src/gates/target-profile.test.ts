@@ -154,6 +154,22 @@ describe("chromium profile (unchanged assertions)", () => {
       ]);
       expect(uncoveredScriptFiles(chromium(), [], all)).toEqual([]);
     });
+    it("refuses a non-string service_worker (an array hides files from the lint) and never covers its files", () => {
+      const evil = chromium({ background: { service_worker: ["background.js", "evil.js"] } });
+      const f = files({ "evil.js": "eval('1');new Function('x')" });
+      expect(has(lint(evil, undefined, f), "background.service_worker must be a string")).toBe(true);
+      expect(has(evaluateBuilt(evil, built(f)).errors as string[], "background.service_worker must be a string")).toBe(
+        true,
+      );
+      expect(evaluateBuilt(evil, built(f)).ok).toBe(false);
+      for (const sw of [["background.js"], 1, {}, null])
+        expect(has(lint(chromium({ background: { service_worker: sw } })), "must be a string")).toBe(true);
+      const all = ["background.js", "evil.js", CONTENT, "lazy.js", "options.html", "offscreen.html"];
+      expect(uncoveredScriptFiles(evil, [], all)).toEqual([
+        expect.stringContaining("build file background.js is not covered"),
+        expect.stringContaining("build file evil.js is not covered"),
+      ]);
+    });
     it("evaluateBuilt on a Firefox manifest fails under the default profile", () => {
       const r = evaluateBuilt(firefox(), built(files()));
       expect(r.ok).toBe(false);
