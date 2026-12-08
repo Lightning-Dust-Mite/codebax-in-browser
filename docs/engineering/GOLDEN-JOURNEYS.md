@@ -305,3 +305,24 @@ wired from `ghPhase.mjs`).
 The Alt-click to usages panel journey is judged by `tools/chrome-e2e/golden/altClickUsages.mjs` (scenario `GJ-TS-USAGES-001`) over the
 harness output of a G1 run: `node tools/chrome-e2e/golden/altClickUsages.mjs --reuse OUT/harness`. It is separate from `cli.mjs` and not
 yet part of `pnpm test:e2e:golden`. First PASS and provenance: `docs/engineering/evidence/CIB-31/alt-click-usages-2026-12-08.md`.
+
+## Python engine lane (CIB-103): an engine check, not a Python journey
+
+`tools/chrome-e2e/golden/pyEngine.mjs` judges the output of the existing real-Chrome Python phase (`run.mjs` with `PY_VERIFY=1`,
+`pyPhase.mjs`: the real offscreen document, the real `pyWorker.js`, the lock-pinned Pyright overlay engine, driven through the service
+worker's analysis step). It adds eight mandatory engine scenarios with hand-written literals (`GJ-PY-ENGINE-GATE-HARNESS`, `-IDENTITY-001`,
+`-INDEX-001`, `-DEF-001`, `-REF-001`, `-EXTERNAL-001`, `-CSP-001`, `-CANCEL-001`) and two controls (`tamper-def-line`,
+`wrong-reference-set`). It never reads the harness's `ok` or `expected` fields. It is separate from `cli.mjs`, like the Alt-click judge.
+
+No content script, card, click or Open happens in that phase, so it covers none of the journey scenarios above for Python.
+`GJ-PY-JOURNEY-001` stays a declared NOT_RUN gap and `pnpm test:e2e:golden:python` still exits 3. Python is EXPERIMENTAL; no accuracy or
+support claim.
+
+```
+node tools/chrome-e2e/golden/pyEngine.mjs --reuse OUT_DIR                     # judge a chrome-e2e-python output (replayed)
+node tools/chrome-e2e/golden/pyEngine.mjs --run --ext-dir DIR --sw-bundle FILE --chrome BIN --build-log FILE   # fresh run
+```
+
+`--run` needs an extension built with `CODEBAX_PY_ENGINE_DIR` (engine INCLUDED, routing ON) and that build's log. Evidence and limits:
+`docs/engineering/evidence/CIB-103/python-golden-2026-12-08/README.md`. CI wiring proposal (protected path, not applied):
+`docs/engineering/proposals/CIB-103-python-engine-lane-ci.md`.
