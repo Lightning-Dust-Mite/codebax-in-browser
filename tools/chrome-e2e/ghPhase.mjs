@@ -55,6 +55,7 @@ import {
   judgeTierARaw,
   unexpectedPartialRequests,
 } from "./partialFixture.mjs";
+import { PY_FLOWS, pyJourneyFixture, pyTarballHolds, runPyJourneyFlow } from "./pyJourney.mjs";
 import { ROW_ASSERTION, runRowClick } from "./rowClick.mjs";
 import { checkManifest, makeShooter } from "./shots.mjs";
 import { tarGz } from "./tarball.mjs";
@@ -81,6 +82,11 @@ const progressFiles = () => ({
   ),
 });
 const BUDGET_WINDOW_MS = 61_000;
+// CIB-103: the Python user journey (pyJourney.mjs) runs only in the PY_VERIFY run, the one harness run whose build routes Python. It adds
+// two more commits of the fixture repository (Python files, no stored snapshot) to the fake API, the tarballs and the pages.
+const PY_JOURNEY = process.env.PY_VERIFY === "1";
+const PY_JOURNEY_FIXTURE = PY_JOURNEY ? pyJourneyFixture(IDENTITY) : null;
+const PY_SHAS = PY_JOURNEY_FIXTURE?.shas ?? [];
 
 /**
  * @returns {Promise<{ allowedCategory(entry): string|null }>} the network allowance run.mjs applies to this phase's requests
@@ -119,7 +125,7 @@ export async function runGithubPhase(ctx) {
               owner: IDENTITY.owner,
               repo: IDENTITY.repo,
               repoId: IDENTITY.repoId,
-              tarballShas: INDEX_SHAS,
+              tarballShas: [...INDEX_SHAS, ...PY_SHAS],
             },
           })
         : null,
@@ -145,7 +151,7 @@ export async function runGithubPhase(ctx) {
     owner: IDENTITY.owner,
     repo: IDENTITY.repo,
     repoId: IDENTITY.repoId,
-    shas: [IDENTITY.sha, OTHER_SHA, PARTIAL_IDENTITY.sha, ...INDEX_SHAS],
+    shas: [IDENTITY.sha, OTHER_SHA, PARTIAL_IDENTITY.sha, ...INDEX_SHAS, ...PY_SHAS],
   };
   const apiLog = [];
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
@@ -168,15 +174,20 @@ export async function runGithubPhase(ctx) {
       tarGz(`${IDENTITY.repo}-${sha}`, sha === INDEX_SHAS[2] ? progressFiles() : PARTIAL_FILES),
     ]),
   );
+  for (const [url, body] of PY_JOURNEY_FIXTURE?.tarballs ?? []) tarballs.set(url, body);
   // CIB-103: flow 3's tarball response is HELD from the moment the request arrives until the progress sampler has recorded a running job card
   // (a visible Cancel button), then released, so the running state is observable without any machine-tuned sleep. The hold is one-shot per
   // URL (a retried download passes through at once), and the 30 s failsafe starts when the held request arrives (not at phase setup) and only
   // prevents a hang: without a recorded running card INDEX-003 fails. `tarballHold` is the evidence: when the request arrived, when the
   // running card was first recorded, when and why the response was released, and how many later requests for the URL passed through.
   const tarballHold = createTarballHold({ now });
+  const pyHolds = PY_JOURNEY_FIXTURE === null ? new Map() : pyTarballHolds(PY_JOURNEY_FIXTURE.tarballs, now);
   const answerTarball = (params) => {
     const { url, method } = params.request;
-    const hold = TIER_A_ON && url.endsWith(INDEX_SHAS[2]) ? tarballHold.hold(url) : Promise.resolve();
+    const hold =
+      TIER_A_ON && url.endsWith(INDEX_SHAS[2])
+        ? tarballHold.hold(url)
+        : (pyHolds.get(url)?.hold(url) ?? Promise.resolve());
     const body = method === "GET" ? tarballs.get(url) : undefined;
     apiLog.push({
       t: now(),
@@ -241,25 +252,30 @@ export async function runGithubPhase(ctx) {
       if (method === "Fetch.requestPaused") {
         const url = params.request.url;
         const indexPage = indexPages.find((p) => p.url === url);
+        const pyPage = PY_JOURNEY_FIXTURE?.pages.get(url);
         const kind =
-          url === pageB.url || url === pageP.url || indexPage !== undefined
-            ? "page-other-commit"
-            : classifyGithubRequest(url, page.url);
+          pyPage !== undefined
+            ? "page-python-journey"
+            : url === pageB.url || url === pageP.url || indexPage !== undefined
+              ? "page-other-commit"
+              : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
-          kind === "page"
-            ? page
-            : kind === "page-other-commit"
-              ? indexPage !== undefined
-                ? indexPage
-                : url === pageP.url
-                  ? pageP
-                  : pageB
-              : url === targetPage.url
-                ? targetPage
-                : url === rootPage.url
-                  ? rootPage
-                  : null;
+          pyPage !== undefined
+            ? pyPage
+            : kind === "page"
+              ? page
+              : kind === "page-other-commit"
+                ? indexPage !== undefined
+                  ? indexPage
+                  : url === pageP.url
+                    ? pageP
+                    : pageB
+                : url === targetPage.url
+                  ? targetPage
+                  : url === rootPage.url
+                    ? rootPage
+                    : null;
         handled.push({
           t: now(),
           url,
@@ -1265,6 +1281,39 @@ export async function runGithubPhase(ctx) {
       await indexFlow(2, "escape", "button");
       // CIB-103: flow 3 only in the Tier A switch-ON child run, the one the golden judge reads (keeps the shipped-build run as short as before).
       if (TIER_A_ON) await indexFlow(3, "button", "escape");
+      // CIB-103: the Python user journey (observation only, no assertion; judged by golden/pyJourney.mjs). Then the budget window is waited
+      // out again so the steps after it start with the budget they had before this journey existed.
+      if (PY_JOURNEY_FIXTURE !== null) {
+        const pyJourney = {};
+        evidence.informational.pyJourney = pyJourney;
+        for (const flow of PY_FLOWS)
+          pyJourney[flow.key] = await runPyJourneyFlow(
+            {
+              cdp,
+              pageSession,
+              evalPage,
+              waitFor,
+              sleep,
+              now,
+              mouse,
+              press,
+              header,
+              defMod,
+              cardsNow,
+              pressCardButton,
+              pressEscape,
+              goldenShot,
+              handled,
+              apiLog,
+              holds: pyHolds,
+              identity: IDENTITY,
+              startUrls: PY_JOURNEY_FIXTURE.startUrls,
+              budgetWindowMs: BUDGET_WINDOW_MS,
+            },
+            flow,
+          );
+        await sleep(BUDGET_WINDOW_MS);
+      }
 
       // Row clicks (CIB-31): back on the fixture commit, through the closed panel with real input events. Last: the positive click navigates.
       await cdp.send("Page.navigate", { url: page.url }, pageSession);
