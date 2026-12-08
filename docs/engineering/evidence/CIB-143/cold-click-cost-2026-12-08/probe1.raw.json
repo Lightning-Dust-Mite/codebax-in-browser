@@ -1,0 +1,1438 @@
+{
+ "startedAt": "2026-12-08T04:40:13.352Z",
+ "chrome": "Chrome/143.0.7499.4",
+ "provenance": {
+  "gitHead": "78ccc9a1eb62a67bbdb4a314ff6ec24fc53fa870",
+  "extensionTreeSha256": "562446bce61b02972c03ccfe0209ca8a40c486dcc632ee9b7d21d462dc4dc4c6",
+  "backgroundSha256": "6dc6960251eda8f8d02134f4463b32808741aefe3ee088b97574eefe9a43a087",
+  "manifestVersion": "0.0.0",
+  "machine": "Darwin 24.6.0 x64, 12 logical CPUs"
+ },
+ "setup": {
+  "cell": "ky-sha",
+  "index": {
+   "phase": "partial"
+  },
+  "quotaBefore": {
+   "limit": 60,
+   "remaining": 60,
+   "used": 0,
+   "resetMs": 1796708413000
+  },
+  "quotaAfter": {
+   "limit": 60,
+   "remaining": 56,
+   "used": 4,
+   "resetMs": 1796708420000
+  },
+  "calls": 4
+ },
+ "runs": [
+  {
+   "cell": "ky-sha",
+   "href": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+   "ms": 533.5,
+   "reply": {
+    "ok": true,
+    "status": "incomplete",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 54,
+    "used": 6,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 51,
+    "used": 9,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:40:32.335Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704833138
+  },
+  {
+   "cell": "ky-sha",
+   "href": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+   "ms": 298.80000001192093,
+   "reply": {
+    "ok": true,
+    "status": "incomplete",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 49,
+    "used": 11,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 46,
+    "used": 14,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:40:44.426Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704844783
+  },
+  {
+   "cell": "ky-sha",
+   "href": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+   "ms": 270.60000002384186,
+   "reply": {
+    "ok": true,
+    "status": "incomplete",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 44,
+    "used": 16,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 41,
+    "used": 19,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:40:56.105Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704856429
+  },
+  {
+   "cell": "ky-branch",
+   "href": "https://github.com/sindresorhus/ky/blob/main/package.json",
+   "ms": 221.7999999821186,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 38,
+    "used": 22,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 35,
+    "used": 25,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:41:08.002Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704868278
+  },
+  {
+   "cell": "ky-branch",
+   "href": "https://github.com/sindresorhus/ky/blob/main/package.json",
+   "ms": 263.40000000596046,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 34,
+    "used": 26,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 31,
+    "used": 29,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:41:19.255Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704879587
+  },
+  {
+   "cell": "ky-sha-tagged",
+   "href": "https://github.com/sindresorhus/ky/blob/60e4f672bef8fe7519855a5e3f3039030ab6efee/package.json",
+   "ms": 301,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 27,
+    "used": 33,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 24,
+    "used": 36,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:41:31.169Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704891521
+  },
+  {
+   "cell": "react-sha",
+   "href": "https://github.com/facebook/react/blob/ec57b8ff4b6e9ae7f2de1f71968648c99b252130/package.json",
+   "ms": 290.5,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 20,
+    "used": 40,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 17,
+    "used": 43,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:41:43.430Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704903782
+  },
+  {
+   "cell": "react-sha",
+   "href": "https://github.com/facebook/react/blob/ec57b8ff4b6e9ae7f2de1f71968648c99b252130/package.json",
+   "ms": 274.5,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 15,
+    "used": 45,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 12,
+    "used": 48,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:41:54.848Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704915180
+  },
+  {
+   "cell": "react-branch",
+   "href": "https://github.com/facebook/react/blob/main/package.json",
+   "ms": 325.7999999821186,
+   "reply": {
+    "ok": false,
+    "reason": "unsupported-language",
+    "bytes": 0
+   },
+   "workerStoppedBefore": true,
+   "cpuThrottle": 4,
+   "quotaBefore": {
+    "limit": 60,
+    "remaining": 9,
+    "used": 51,
+    "resetMs": 1796708420000
+   },
+   "quotaAfter": {
+    "limit": 60,
+    "remaining": 6,
+    "used": 54,
+    "resetMs": 1796708420000
+   },
+   "githubStateAt": "2026-12-08T04:42:07.040Z",
+   "documentRemoteIp": "20.27.177.113",
+   "fixtureSubstitution": false,
+   "cost": 3,
+   "startedAtMs": 1796704927429
+  }
+ ],
+ "stopped": "quota too low to continue (remaining 6)",
+ "netlog": {
+  "file": "cbx-cold-click-probe-Nm8vGr.netlog.json",
+  "total": 81,
+  "onNetwork": 0,
+  "revalidated304": 0,
+  "endpoints": [
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/60e4f672bef8fe7519855a5e3f3039030ab6efee",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/sindresorhus/ky",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/heads/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/matching-refs/tags/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/147375544/git/commits/60e4f672bef8fe7519855a5e3f3039030ab6efee",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/react/react",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/react/react",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "repos/react/react",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": null
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/react/react",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repos/react/react",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/heads/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "repositories/10270250/git/matching-refs/tags/main?per_page=100",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   },
+   {
+    "path": "_private/browser/stats",
+    "network": false,
+    "ifNoneMatch": false,
+    "status": 200
+   }
+  ],
+  "requests": [
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150166985
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150167585
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150167585
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150167884
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150172601
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150177447
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150177448
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150177588
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150179496
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150179740
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150179741
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150179799
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150180163
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150180203
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150189434
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150189434
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150189534
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150191587
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150191648
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150191648
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150191709
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150191804
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150200884
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150200884
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150200984
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150203241
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150203296
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150203296
+   },
+   {
+    "url": "repositories/147375544/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150203384
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150203449
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150211726
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150211730
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150211732
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150212834
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150212934
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150212934
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150215136
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150215191
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150215191
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150215296
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150215323
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150223900
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150226386
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150226440
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150226440
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150226608
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150226640
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150235984
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150236045
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150236046
+   },
+   {
+    "url": "repositories/147375544/git/commits/60e4f672bef8fe7519855a5e3f3039030ab6efee",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150236339
+   },
+   {
+    "url": "repos/sindresorhus/ky",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150238335
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/heads/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150238387
+   },
+   {
+    "url": "repositories/147375544/git/matching-refs/tags/60e4f672bef8fe7519855a5e3f3039030ab6efee?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150238387
+   },
+   {
+    "url": "repositories/147375544/git/commits/60e4f672bef8fe7519855a5e3f3039030ab6efee",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150238484
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150238543
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150238571
+   },
+   {
+    "url": "repos/react/react",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150248234
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150248544
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150248544
+   },
+   {
+    "url": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150248834
+   },
+   {
+    "url": "repos/react/react",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150250586
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150250644
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150250644
+   },
+   {
+    "url": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150250734
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150250800
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150259834
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150259834
+   },
+   {
+    "url": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150259890
+   },
+   {
+    "url": "repos/react/react",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150261986
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150262085
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/ec57b8ff4b6e9ae7f2de1f71968648c99b252130?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150262085
+   },
+   {
+    "url": "repositories/10270250/git/commits/ec57b8ff4b6e9ae7f2de1f71968648c99b252130",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": null,
+    "timeMs": 150262136
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150262203
+   },
+   {
+    "url": "repos/react/react",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150272197
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150272284
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150272284
+   },
+   {
+    "url": "repos/react/react",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150274195
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/heads/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150274285
+   },
+   {
+    "url": "repositories/10270250/git/matching-refs/tags/main?per_page=100",
+    "method": "GET",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150274285
+   },
+   {
+    "url": "_private/browser/stats",
+    "method": "POST",
+    "sentOnNetwork": false,
+    "ifNoneMatch": false,
+    "status": 200,
+    "timeMs": 150274449
+   }
+  ]
+ }
+}
