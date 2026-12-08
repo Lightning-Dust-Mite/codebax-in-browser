@@ -1,0 +1,206 @@
+// CIB-152 follow-up: real-Firefox check of the keep-alive during a long snapshot-like DOWNLOAD (no analyzer Worker involved).
+// Evidence script, not product code. Node >= 22, no dependencies except `typescript` (to transpile the REAL product modules
+// keepAliveHold.ts and workerLifecycle.ts unchanged into ES modules for the throwaway extensions).
+//   node downloadKeepAlive.mjs --repo <worktree> --firefox <bin> --geckodriver <bin> --scratch <empty dir> --out <result.json> [--job-ms 65000]
+// Two throwaway extensions run concurrently in ONE fresh-profile headless Firefox session:
+//   hold    : the event page downloads from the local fixture inside createKeepAliveHold(...).wrap(...) (ping = runtime.getPlatformInfo)
+//   control : the same download with no keep-alive.
+// The fixture sends 1 byte per second for job-ms. The driver sends NO message to either extension during the window. Outcome is
+// observed on the SERVER: did the response run to its end (download completed) or was it closed early (event page unloaded)?
+// The event page also POSTs /done with its boot id at the end, so "same event page" is checked from its own report.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (i % 2 ? a : [...a, [v.slice(2), all[i + 1]]]), []));
+for (const k of ["repo", "firefox", "geckodriver", "scratch", "out"]) if (!args[k]) throw new Error(`--${k} required`);
+const jobMs = Number(args["job-ms"] ?? 65000);
+const require = createRequire(path.join(args.repo, "apps/extension/package.json"));
+const ts = require("typescript");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+const events = [];
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  const who = u.searchParams.get("who");
+  if (u.pathname === "/slow") {
+    const t0 = Date.now();
+    let sent = 0;
+    let finished = false;
+    res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });
+    const timer = setInterval(() => {
+      if (sent >= jobMs / 1000) {
+        finished = true;
+        clearInterval(timer);
+        res.end();
+        events.push({ who, ev: "download-served-to-end", ms: Date.now() - t0 });
+        return;
+      }
+      sent++;
+      res.write("x");
+    }, 1000);
+    res.on("close", () => {
+      clearInterval(timer);
+      if (!finished) events.push({ who, ev: "connection-closed-early", afterMs: Date.now() - t0, bytesSent: sent });
+    });
+    events.push({ who, ev: "download-started" });
+  } else if (u.pathname === "/done") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      events.push({ who, ev: "page-reported-done", ...JSON.parse(body) });
+      res.writeHead(204, { "access-control-allow-origin": "*" });
+      res.end();
+    });
+  } else if (u.pathname === "/start") {
+    events.push({ who, ev: "page-reported-start", boot: u.searchParams.get("boot") });
+    res.writeHead(204, { "access-control-allow-origin": "*" });
+    res.end();
+  } else {
+    res.writeHead(404);
+    res.end();
+  }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+function transpile(rel) {
+  const src = fs.readFileSync(path.join(args.repo, "apps/extension/src/analyzer", rel), "utf8");
+  return ts
+    .transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } })
+    .outputText.replace(/from "\.\/(\w+)"/g, 'from "./$1.js"');
+}
+
+function writeExt(who) {
+  const dir = path.join(args.scratch, `ext-${who}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "keepAliveHold.js"), transpile("keepAliveHold.ts"));
+  fs.writeFileSync(path.join(dir, "workerLifecycle.js"), transpile("workerLifecycle.ts"));
+  // workerLifecycle.ts imports only types from ./offscreenLifecycle, which transpile erases.
+  const body = `${who === "hold" ? 'import { createKeepAliveHold } from "./keepAliveHold.js";\n' : ""}const who = ${JSON.stringify(who)};
+const origin = ${JSON.stringify(origin)};
+const bootId = crypto.randomUUID();
+let pings = 0;
+const keepAlive = { ping: () => { pings++; return browser.runtime.getPlatformInfo(); } };
+async function download() {
+  const r = await fetch(origin + "/slow?who=" + who);
+  const reader = r.body.getReader();
+  let n = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; }
+  return n;
+}
+const run = ${who === "hold" ? "createKeepAliveHold(keepAlive).wrap(download)" : "download"};
+browser.runtime.onInstalled.addListener(async () => {
+  const t0 = Date.now();
+  await fetch(origin + "/start?who=" + who + "&boot=" + bootId);
+  try {
+    const bytes = await run();
+    await fetch(origin + "/done?who=" + who, { method: "POST", body: JSON.stringify({ boot: bootId, bytes, pings, elapsedMs: Date.now() - t0 }) });
+  } catch (e) {
+    await fetch(origin + "/done?who=" + who, { method: "POST", body: JSON.stringify({ boot: bootId, error: String(e), pings }) }).catch(() => undefined);
+  }
+});
+`;
+  fs.writeFileSync(path.join(dir, "background.js"), body);
+  fs.writeFileSync(
+    path.join(dir, "manifest.json"),
+    JSON.stringify(
+      {
+        manifest_version: 3,
+        name: `cib152 download keepalive ${who} (throwaway)`,
+        version: "0.0.1",
+        permissions: [],
+        host_permissions: ["http://127.0.0.1/*"],
+        background: { scripts: ["background.js"], type: "module" },
+        // production extension-pages CSP plus the local fixture origin in connect-src (the production one allows only GitHub hosts)
+        content_security_policy: {
+          extension_pages: `default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com ${origin}`,
+        },
+        browser_specific_settings: { gecko: { id: `cib152-dl-${who}@codebax.invalid`, data_collection_permissions: { required: ["none"] } } },
+      },
+      null,
+      2,
+    ),
+  );
+  return dir;
+}
+
+async function wd(port, method, p, body) {
+  const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`${method} ${p}: ${JSON.stringify(j)}`);
+  return j.value;
+}
+
+fs.mkdirSync(args.scratch, { recursive: true });
+const dirs = { hold: writeExt("hold"), control: writeExt("control") };
+const profileRoot = path.join(args.scratch, "profiles");
+fs.mkdirSync(profileRoot, { recursive: true });
+const gecko = spawn(args.geckodriver, ["--port", "0", "--profile-root", profileRoot], { stdio: ["ignore", "pipe", "pipe"] });
+const port = await new Promise((resolve, reject) => {
+  let buf = "";
+  const t = setTimeout(() => reject(new Error("geckodriver port timeout")), 15000);
+  const on = (c) => {
+    buf += c.toString();
+    const m = /Listening on 127\.0\.0\.1:(\d{1,5})\b/.exec(buf);
+    if (m) {
+      clearTimeout(t);
+      resolve(Number(m[1]));
+    }
+  };
+  gecko.stdout.on("data", on);
+  gecko.stderr.on("data", on);
+});
+const result = { ticket: "CIB-152", kind: "download-keepalive", label: "DESKTOP_REAL", jobMs, startedAt: new Date().toISOString() };
+let sid;
+let ffPid;
+try {
+  const s = await wd(port, "POST", "/session", {
+    capabilities: { alwaysMatch: { browserName: "firefox", "moz:firefoxOptions": { binary: args.firefox, args: ["-headless"], prefs: { "datareporting.policy.dataSubmissionEnabled": false } } } },
+  });
+  sid = s.sessionId;
+  ffPid = s.capabilities["moz:processID"];
+  const c = s.capabilities;
+  result.browser = { browserVersion: c.browserVersion, buildID: c["moz:buildID"], platformName: c.platformName, headless: c["moz:headless"], geckodriverVersion: c["moz:geckodriverVersion"] };
+  log("session", JSON.stringify(result.browser));
+  result.install = {};
+  // Install both back to back; the two downloads then overlap, each in its own extension's event page.
+  for (const who of ["hold", "control"]) result.install[who] = await wd(port, "POST", `/session/${sid}/moz/addon/install`, { path: dirs[who], temporary: true });
+  log("installed", JSON.stringify(result.install), "waiting", jobMs + 20000, "ms with no driver message");
+  await sleep(jobMs + 20000);
+} catch (e) {
+  result.error = String(e);
+  log("ERROR", String(e));
+} finally {
+  try {
+    if (sid) await wd(port, "DELETE", `/session/${sid}`).catch(() => undefined);
+  } finally {
+    await sleep(500);
+    try { if (Number.isInteger(ffPid)) process.kill(ffPid, 0), process.kill(ffPid, "SIGTERM"); } catch {}
+    gecko.kill("SIGTERM");
+    server.close();
+  }
+}
+result.events = events;
+const ev = (who, name) => events.find((e) => e.who === who && e.ev === name);
+const holdDone = ev("hold", "page-reported-done");
+const holdStart = ev("hold", "page-reported-start");
+const ctlClosed = ev("control", "connection-closed-early");
+result.checks = [
+  { name: "hold: download served to its end", result: ev("hold", "download-served-to-end") ? "PASS" : "FAIL" },
+  { name: "hold: the page itself reported completion in the same event page (boot id equal, no error)", result: holdDone && holdStart && holdDone.boot === holdStart.boot && holdDone.error === undefined && holdDone.bytes === jobMs / 1000 ? "PASS" : "FAIL" },
+  { name: "hold: pings were sent (at least 1 + floor(job/10 s) - 1)", result: holdDone && holdDone.pings >= Math.floor(jobMs / 10000) ? "PASS" : "FAIL" },
+  { name: "control (no keep-alive): download cut before the end (event page unloaded)", result: ctlClosed && !ev("control", "download-served-to-end") && !ev("control", "page-reported-done") ? "PASS (as expected)" : "FAIL (control was not cut)" },
+];
+result.pass = !result.error && result.checks.every((x) => x.result.startsWith("PASS"));
+fs.writeFileSync(args.out, `${JSON.stringify(result, null, 2)}\n`);
+for (const x of result.checks) console.log(x.result, x.name);
+console.log("overall:", result.pass ? "PASS" : "FAIL");
+process.exit(result.pass ? 0 : 1);

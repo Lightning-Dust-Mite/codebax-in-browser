@@ -1,0 +1,76 @@
+{
+  "ticket": "CIB-152",
+  "kind": "download-keepalive",
+  "label": "DESKTOP_REAL",
+  "jobMs": 65000,
+  "startedAt": "2026-12-08T15:07:55.195Z",
+  "browser": {
+    "browserVersion": "161.0.1",
+    "buildID": "20261130185826",
+    "platformName": "mac",
+    "headless": true,
+    "geckodriverVersion": "0.37.1"
+  },
+  "install": {
+    "hold": "cib152-dl-hold@codebax.invalid",
+    "control": "cib152-dl-control@codebax.invalid"
+  },
+  "events": [
+    {
+      "who": "hold",
+      "ev": "page-reported-start",
+      "boot": "bc7eb981-648f-4fb6-9e4a-0bd3319ef6c5"
+    },
+    {
+      "who": "hold",
+      "ev": "download-started"
+    },
+    {
+      "who": "control",
+      "ev": "page-reported-start",
+      "boot": "75eceebc-c6da-4822-ae6d-e3b079f2fdcc"
+    },
+    {
+      "who": "control",
+      "ev": "download-started"
+    },
+    {
+      "who": "control",
+      "ev": "connection-closed-early",
+      "afterMs": 59998,
+      "bytesSent": 59
+    },
+    {
+      "who": "hold",
+      "ev": "download-served-to-end",
+      "ms": 66078
+    },
+    {
+      "who": "hold",
+      "ev": "page-reported-done",
+      "boot": "bc7eb981-648f-4fb6-9e4a-0bd3319ef6c5",
+      "bytes": 65,
+      "pings": 7,
+      "elapsedMs": 66107
+    }
+  ],
+  "checks": [
+    {
+      "name": "hold: download served to its end",
+      "result": "PASS"
+    },
+    {
+      "name": "hold: the page itself reported completion in the same event page (boot id equal, no error)",
+      "result": "PASS"
+    },
+    {
+      "name": "hold: pings were sent (at least 1 + floor(job/10 s) - 1)",
+      "result": "PASS"
+    },
+    {
+      "name": "control (no keep-alive): download cut before the end (event page unloaded)",
+      "result": "PASS (as expected)"
+    }
+  ],
+  "pass": true
+}

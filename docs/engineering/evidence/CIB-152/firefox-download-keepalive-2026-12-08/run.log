@@ -1,0 +1,7 @@
+2026-12-08T15:07:59.505Z session {"browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","headless":true,"geckodriverVersion":"0.37.1"}
+2026-12-08T15:07:59.626Z installed {"hold":"cib152-dl-hold@codebax.invalid","control":"cib152-dl-control@codebax.invalid"} waiting 85000 ms with no driver message
+PASS hold: download served to its end
+PASS hold: the page itself reported completion in the same event page (boot id equal, no error)
+PASS hold: pings were sent (at least 1 + floor(job/10 s) - 1)
+PASS (as expected) control (no keep-alive): download cut before the end (event page unloaded)
+overall: PASS

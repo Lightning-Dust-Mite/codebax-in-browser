@@ -1,4 +1,5 @@
 import { selectAnalyzerHost } from "../src/analyzer/hostSelect";
+import { createKeepAliveHold } from "../src/analyzer/keepAliveHold";
 import { isAnalyzerTraffic } from "../src/analyzer/protocol";
 import type { RuntimeLike } from "../src/analyzer/runtimePort";
 import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED, SERVE_PARTIAL_TIER_A } from "../src/analyzer/swWiring";
@@ -30,12 +31,13 @@ export default defineBackground(() => {
   // build-time constant: a Chromium build folds it to `false` and keeps exactly the offscreen path below (the Worker host module is
   // not in its bundle); a Firefox build has no offscreen API and runs the analyzer in a dedicated Worker of this event page, kept
   // alive only while a job holds it (src/analyzer/workerLifecycle.ts, ADR-0008 sections 13 and 14).
+  const keepAlive = { ping: () => browser.runtime.getPlatformInfo() };
   const analyzer = import.meta.env.FIREFOX
     ? createWorkerSwAnalyzer({
         runtime: browser.runtime,
         // The Firefox analyzer host: the one literal Worker construction of this background (entrypoints/analyzerWorker.ts).
         spawn: () => new Worker("/analyzerWorker.js") as HostWorker,
-        keepAlive: { ping: () => browser.runtime.getPlatformInfo() },
+        keepAlive,
         openStore: () => openConfiguredShardStore(),
       })
     : createSwAnalyzer({
@@ -43,6 +45,11 @@ export default defineBackground(() => {
         host: selectAnalyzerHost(browser),
         openStore: () => openConfiguredShardStore(),
       });
+  // Firefox only: the event page is also kept alive while a snapshot downloads and is extracted, before the Worker lease exists, and
+  // across the whole analysis step (src/analyzer/keepAliveHold.ts). Chromium keeps the plain functions.
+  const hold = import.meta.env.FIREFOX ? createKeepAliveHold(keepAlive) : undefined;
+  const load = hold === undefined ? loadSnapshot : hold.wrap(loadSnapshot);
+  const analyze = hold === undefined ? analyzer.analyze : hold.wrap(analyzer.analyze);
   // In-memory, best-effort per worker lifetime (state lost on termination only loosens the bound). `tabs.onRemoved` needs no permission.
   const bound = createRouteBound();
   const refMemo = createRefMemo();
@@ -77,19 +84,18 @@ export default defineBackground(() => {
       else if (isUsagesQuery(message))
         void handleUsagesQuery(deps, message, sender).then(sendResponse, () => undefined);
       else
-        void handleIndexMessage(
-          { ...deps, load: loadSnapshot, analyze: analyzer.analyze, jobs: indexJobs },
-          message,
-          sender,
-        ).then(sendResponse, () => undefined);
+        void handleIndexMessage({ ...deps, load, analyze, jobs: indexJobs }, message, sender).then(
+          sendResponse,
+          () => undefined,
+        );
       return true;
     }
     void handleMessage(
       {
         // Not charged to the budget (see callBudget.ts), but a rate-limit answer here still starts the shared cool-down.
         createApi: () => createGithubApi({ onRateSignal: budget.observe }),
-        load: loadSnapshot,
-        analyze: analyzer.analyze,
+        load,
+        analyze,
         runtimeId: browser.runtime.id,
         pythonEnabled: PYTHON_ANALYSIS_ENABLED,
       },
