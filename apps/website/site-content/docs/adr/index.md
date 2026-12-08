@@ -14,6 +14,8 @@ text on GitHub.
 - **Implementation note** is a separate observation from the code at `main` `063af8a` or from a hosted run. Where a
   header is older than the code, the note says so. Nothing in the note upgrades an ADR's status.
 - ADR-0016 and ADR-0017 exist only on the `mvp-1.0` integration branch for now, so their links point there, not at `main`.
+- ADR-0018 exists only on the `mvp-1.1` integration branch for now, so its link points there. If it must be renumbered
+  because another ADR took `0018` first, this row is updated in the same pull request.
 - ADR-0014 (human authorization workflow) is PROPOSED and operational, so it is not listed until it is accepted
   (ADR-0015, section 4).
 
@@ -39,6 +41,7 @@ text on GitHub.
 | [0015](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/discovery/adr/0015-docusaurus-website.md) | Docusaurus website | ACCEPTED as a decision; nothing implemented at the time of writing | Docusaurus in `apps/website`, static output, an allowlist for published documents, no analytics. | The scaffold is merged on the `mvp-1.0` integration branch (pull request #236). No hosted job builds the site (NOT_RUN). |
 | [0016](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/mvp-1.0/docs/discovery/adr/0016-missing-external-tsconfig-settings.md) | Resolving missing external tsconfig settings | ACCEPTED-WITH-CONDITIONS; experiment reported 2026-12-07; Tier A eligibility and the serving tag are implemented, nothing is served | An experiment on how a partial index may answer when a package `extends` is missing, and the rule for which hits could be served. | Not yet on `main`: the link points at the `mvp-1.0` integration branch. Serving stays off by default and in release builds, and Tier A accuracy is NOT_VERIFIED. |
 | [0017](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/mvp-1.0/docs/discovery/adr/0017-golden-journey-test-strategy.md) | Golden user journey regression protection | PROPOSED | The strategy for permanent end-to-end regression scenarios of the real user journey. | Not yet on `main`: the link points at the `mvp-1.0` integration branch. |
+| [0018](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/mvp-1.1/docs/discovery/adr/0018-language-registry-and-provider-contract.md) | Language registry and language-analyzer contract | PROPOSED | A language registry and a contract between the extension and a per-language analyzer, with a migration plan; docs only. | Not yet on `main`: the link points at the `mvp-1.1` integration branch. Nothing is implemented. |
 
 ## Reading order for a new engineer
 

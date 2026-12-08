@@ -1,6 +1,6 @@
 # PROPOSAL (CIB-44, owner action O-W). NOT ACTIVE: it lives under docs/ because .github/workflows is a protected path for this change.
 # To adopt it a human reviewer copies it to .github/workflows/adapter-canary.yml in a separate reviewed PR.
-# Status: NOT_VERIFIED as a Actions job (never run there). It is MANUAL ONLY (workflow_dispatch): tier 2 never gates a PR and is never
+# Status: NOT_VERIFIED as an Actions job (never run there). It is MANUAL ONLY (workflow_dispatch): tier 2 never gates a PR and is never
 # scheduled by default (QUALITY-GATES.md "Why tier 2 is not hosted CI"). github.com may rate-limit a hosted runner's shared IP; the tool
 # stops at the first 403/429/5xx and exits 3, which is "not drift", so a red run must be read from the JSON report, not assumed to be drift.
 name: adapter-canary
@@ -27,7 +27,7 @@ jobs:
           ADAPTER_CANARY_OUT: adapter-canary-report.json
         run: node tools/chrome-e2e/live-canary/adapterRun.mjs
       - if: always()
-        uses: actions/upload-artifact@v4 # pin to a reviewed SHA when adopting
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: adapter-canary-report
           path: adapter-canary-report.json
