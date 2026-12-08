@@ -1,0 +1,71 @@
+{
+ "schema": "gateb-exclusion-log/v2",
+ "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+ "entries": [
+  {
+   "repo": "lyswhut/lx-music-desktop",
+   "sha": "84b463818107c13933505d937519f3554225f537",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)"
+  },
+  {
+   "repo": "socketio/socket.io",
+   "sha": "6bc7358f591ad08cb3dbf1f7eee2a2b2ef01982c",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused",
+    "reference-missing"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)"
+  },
+  {
+   "repo": "vadimdemedes/ink",
+   "sha": "011b1d1eea07ef16cfd0c2c8e1e8ef45ef03f098",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "other-partial-reason",
+   "detail": [
+    "extends-refused"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)"
+  },
+  {
+   "repo": "yangshun/tech-interview-handbook",
+   "sha": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+   "stage": "reclassification",
+   "bucket_excluded_from": [
+    "complete",
+    "partial-frame"
+   ],
+   "code": "workspace-link-unproven",
+   "detail": [
+    "@tih/tsconfig/nextjs.json"
+   ],
+   "evidence": "docs/engineering/evidence/CIB-23/complete-bucket-config-data/results.json",
+   "indexer_revision": "bc853d875b8fd32a4184632ec9f9569519051377",
+   "rerun_when": "indexer revision changes (for example CIB-143 exact workspace versions)"
+  }
+ ]
+}
