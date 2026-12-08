@@ -97,6 +97,9 @@ export function invalidReason(run) {
   if (run.fixtureSubstitution) return "fixture-substitution";
   if (run.cpuThrottle !== PROTOCOL.cpuThrottle) return `cpu-throttle-${run.cpuThrottle}`;
   if (run.workerStoppedBefore !== true) return "worker-not-cold";
+  // A stray trusted pointer (the real cursor, a layout-triggered synthetic move) can load lazy.js and prime BEFORE the measured lookup: warm sample.
+  if (run.prePrimed) return "pre-primed";
+  if (run.visibility !== undefined && run.visibility !== "visible") return "page-hidden";
   const r = run.reply;
   if (r?.ok !== true) return `reply-${r?.reason ?? "none"}`;
   if (!SERVED_STATUSES.includes(r.status)) return `status-${r.status}`;
