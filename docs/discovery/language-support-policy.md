@@ -139,7 +139,7 @@ ADR-0018 section 9 says the F4 packet is raised "only after CIB-119 ranks it GO"
    - it executes no repository code and downloads no dependencies;
    - a scan of the built artifact shows no `eval` or `new Function` needed at run time;
    - it needs no `SharedArrayBuffer` or cross-origin isolation;
-   - definition and references are produced on pinned fixtures, including the section 2 negative controls;
+   - definition and references are produced on pinned fixtures, and every section 2 negative control passes;
    - names outside the snapshot abstain or are marked external;
    - raw and gzip artifact size, cold start and peak memory are measured;
    - the licence of everything the artifact bundles is inventoried.
