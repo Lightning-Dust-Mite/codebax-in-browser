@@ -462,6 +462,7 @@ async function run() {
     "--remote-allow-origins=*",
     `--load-extension=${EXT_DIR}`,
     "--disable-features=DisableLoadExtensionCommandLineSwitch",
+    "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
     "--no-first-run",
     "--no-default-browser-check",
