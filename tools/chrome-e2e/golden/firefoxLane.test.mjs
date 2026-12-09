@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { evaluateFirefox, overallFirefox, parseGoldenArgs } from "./firefoxLane.mjs";
+import { evaluateFirefox, overallFirefox, parseGoldenArgs, runProduct } from "./firefoxLane.mjs";
 
 const GOOD = { verdict: { pass: true, checks: [{ name: "job reached phase complete", result: "PASS" }] } };
 const BAD = { verdict: { pass: false, checks: [{ name: "job reached phase complete", result: "FAIL" }] } };
@@ -34,4 +37,21 @@ test("argument parsing", () => {
   assert.deepEqual(parseGoldenArgs(["--plan"]), { plan: true });
   assert.throws(() => parseGoldenArgs(["--firefox", "f"]), /required/);
   assert.throws(() => parseGoldenArgs(["--bogus", "x"]), /unknown/);
+});
+
+test("a stale result file in a reused scratch dir is never read when the product run writes nothing", () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "cib109-"));
+  fs.writeFileSync(path.join(scratch, "product-run.json"), JSON.stringify({ verdict: { pass: true, checks: [] } }));
+  const opts = { scratch, firefox: "f", geckodriver: "g", built: "b" };
+  const { product, reason } = runProduct(opts, () => ({ status: 1 }));
+  assert.equal(product, null);
+  assert.match(reason, /no result/);
+  const rs = evaluateFirefox(product, reason);
+  assert.ok(rs.every((r) => r.status === "NOT_RUN"));
+  const fresh = runProduct(opts, () => {
+    fs.writeFileSync(path.join(scratch, "product-run.json"), JSON.stringify(GOOD));
+    return { status: 0 };
+  });
+  assert.equal(fresh.product.verdict.pass, true);
+  fs.rmSync(scratch, { recursive: true, force: true });
 });
