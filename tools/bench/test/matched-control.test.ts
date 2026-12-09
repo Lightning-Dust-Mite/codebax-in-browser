@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareToMatchedControl, extMb, OFFSETS } from "../src/matched-control.js";
+import { compareToMatchedControl, extReading, OFFSETS } from "../src/matched-control.js";
 import type { ProcOutcome, Sample } from "../src/sampler.js";
 import type { MeasurementV1, Mode } from "../src/schema.js";
 
@@ -50,12 +50,14 @@ function run(
   };
 }
 
-describe("extMb", () => {
-  it("is null for exited, absent or failed extension processes, never 0", () => {
-    expect(extMb(sample(1, "x", [gone]))).toBeNull();
-    expect(extMb(sample(1, "x", []))).toBeNull();
-    expect(extMb(sample(1, "x", [{ pid: 1, kind: "renderer+ext", status: "failed", reason: "r" }, ok(5)]))).toBeNull();
-    expect(extMb(sample(1, "x", [ok(5), ok(7)]))).toBe(12);
+const failed: ProcOutcome = { pid: 1, kind: "renderer+ext", status: "failed", reason: "r" };
+
+describe("extReading", () => {
+  it("keeps exited, absent, unmeasured and alive distinct", () => {
+    expect(extReading(sample(1, "x", [gone]))).toEqual({ state: "exited" });
+    expect(extReading(sample(1, "x", []))).toEqual({ state: "exited" });
+    expect(extReading(sample(1, "x", [failed, ok(5)]))).toEqual({ state: "unmeasured" });
+    expect(extReading(sample(1, "x", [ok(5), ok(7)]))).toEqual({ state: "alive", mb: 12 });
   });
 });
 
@@ -137,5 +139,55 @@ describe("compareToMatchedControl", () => {
         control,
       ).invalid.join(),
     ).toContain("outcome");
+  });
+  it("a test process alive but unmeasured is NOT_VERIFIED, never released", () => {
+    const r = compareToMatchedControl(
+      run("keepalive", 10, () => [failed]),
+      control,
+    );
+    expect(r).toMatchObject({ verdict: "NOT_VERIFIED", released: 0, notVerified: 10 });
+    expect(r.cells.get(1)?.get("post_+30s")).toMatchObject({ status: "NOT_VERIFIED" });
+  });
+  it("applies the bound exactly: +10 passes, +11 fails", () => {
+    expect(
+      compareToMatchedControl(
+        run("keepalive", 10, () => [ok(31)]),
+        control,
+      ).verdict,
+    ).toBe("PASS");
+    expect(
+      compareToMatchedControl(
+        run("keepalive", 10, () => [ok(32)]),
+        control,
+      ).verdict,
+    ).toBe("FAIL");
+  });
+  it("rejects a headed mismatch", () => {
+    const r = compareToMatchedControl(
+      run("keepalive", 10, () => [ok(25)], [ok(25)], { headed: true }),
+      control,
+    );
+    expect(r.invalid.join()).toContain("headed differs");
+    expect(r.verdict).toBe("NOT_VERIFIED");
+  });
+  it("rejects a control passed as the test", () => {
+    const r = compareToMatchedControl(control, control);
+    expect(r.invalid.join()).toContain("is a control");
+    expect(r.verdict).toBe("NOT_VERIFIED");
+  });
+  it("rejects runs that did not settle or have unreliable samples", () => {
+    const unsettled = run("keepalive", 10, () => [ok(25)], [ok(25)], {
+      settle: { settled: false, unreliableSamples: 0 },
+    });
+    expect(compareToMatchedControl(unsettled, control).invalid.join()).toContain("not settled");
+    const unreliable = run("control_keepalive", 10, () => [ok(21)], [ok(21)], {
+      settle: { settled: true, unreliableSamples: 1 },
+    });
+    const r = compareToMatchedControl(
+      run("keepalive", 10, () => [ok(25)]),
+      unreliable,
+    );
+    expect(r.invalid.join()).toContain("unreliable");
+    expect(r.verdict).toBe("NOT_VERIFIED");
   });
 });
