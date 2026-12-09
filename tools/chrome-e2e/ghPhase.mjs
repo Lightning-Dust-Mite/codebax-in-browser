@@ -154,6 +154,10 @@ export async function runGithubPhase(ctx) {
     shas: [IDENTITY.sha, OTHER_SHA, PARTIAL_IDENTITY.sha, ...INDEX_SHAS, ...PY_SHAS],
   };
   const apiLog = [];
+  // Extension points for extras-late (CIB-25 wrong-commit cases): documents served at extra github.com URLs, and an API answer override that
+  // is consulted BEFORE the fixture's own answers. Both start empty, so no other phase changes behaviour.
+  const extraPages = new Map();
+  const apiOverride = { fn: null };
   const targetPage = buildBlobPage({ ...IDENTITY, path: "src/util.ts", source: FILES["src/util.ts"] });
   // A github.com page that is NOT a blob view (a repository root): the extension's route is null there and its intent trigger is detached.
   const rootPage = {
@@ -219,7 +223,8 @@ export async function runGithubPhase(ctx) {
   const answerApi = (params) => {
     if (new URL(params.request.url).hostname === "codeload.github.com") return answerTarball(params);
     const { url, method } = params.request;
-    const a = fixtureApiAnswer(method, url, apiSpec);
+    const over = apiOverride.fn === null ? null : apiOverride.fn(method, url);
+    const a = over ?? fixtureApiAnswer(method, url, apiSpec);
     apiLog.push({ t: now(), method, url, answered: a !== null, status: a?.status ?? 404 });
     cdp
       .send(
@@ -230,6 +235,7 @@ export async function runGithubPhase(ctx) {
           responseHeaders: [
             { name: "content-type", value: "application/json; charset=utf-8" },
             { name: "access-control-allow-origin", value: "*" },
+            ...(over?.headers ?? []),
           ],
           body: Buffer.from(JSON.stringify(a?.body ?? { message: "not part of the fixture" }), "utf8").toString(
             "base64",
@@ -253,29 +259,34 @@ export async function runGithubPhase(ctx) {
         const url = params.request.url;
         const indexPage = indexPages.find((p) => p.url === url);
         const pyPage = PY_JOURNEY_FIXTURE?.pages.get(url);
+        const extraPage = extraPages.get(url);
         const kind =
           pyPage !== undefined
             ? "page-python-journey"
-            : url === pageB.url || url === pageP.url || indexPage !== undefined
+            : extraPage !== undefined
               ? "page-other-commit"
-              : classifyGithubRequest(url, page.url);
+              : url === pageB.url || url === pageP.url || indexPage !== undefined
+                ? "page-other-commit"
+                : classifyGithubRequest(url, page.url);
         // The definition click's target is served as the fixture's own util.ts blob page so the screenshot after it shows a real document.
         const doc =
           pyPage !== undefined
             ? pyPage
-            : kind === "page"
-              ? page
-              : kind === "page-other-commit"
-                ? indexPage !== undefined
-                  ? indexPage
-                  : url === pageP.url
-                    ? pageP
-                    : pageB
-                : url === targetPage.url
-                  ? targetPage
-                  : url === rootPage.url
-                    ? rootPage
-                    : null;
+            : extraPage !== undefined
+              ? extraPage
+              : kind === "page"
+                ? page
+                : kind === "page-other-commit"
+                  ? indexPage !== undefined
+                    ? indexPage
+                    : url === pageP.url
+                      ? pageP
+                      : pageB
+                  : url === targetPage.url
+                    ? targetPage
+                    : url === rootPage.url
+                      ? rootPage
+                      : null;
         handled.push({
           t: now(),
           url,
@@ -1401,6 +1412,8 @@ export async function runGithubPhase(ctx) {
         targetUrl: targetPage.url,
         handled,
         apiLog,
+        extraPages,
+        apiOverride,
         rootPageUrl: rootPage.url,
         blobBodyHtml: /<body>([\s\S]*)<\/body>/.exec(page.html)?.[1] ?? "",
         network,
