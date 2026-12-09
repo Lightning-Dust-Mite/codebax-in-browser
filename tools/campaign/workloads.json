@@ -314,7 +314,7 @@
     },
     {
       "id": "v2-reclaim-control",
-      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'control', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'control', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",
       "argv": [
         "node",
@@ -357,7 +357,7 @@
     },
     {
       "id": "v2-reclaim-normal",
-      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'normal', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'normal', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",
       "argv": [
         "node",
@@ -400,7 +400,7 @@
     },
     {
       "id": "v2-reclaim-keepalive",
-      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'keepalive', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'keepalive', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",
       "argv": [
         "node",
@@ -443,7 +443,7 @@
     },
     {
       "id": "v2-reclaim-close-during",
-      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'close_during', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'close_during', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",
       "argv": [
         "node",
@@ -486,7 +486,7 @@
     },
     {
       "id": "v2-reclaim-cancel",
-      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'cancel', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'cancel', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",
       "argv": [
         "node",
