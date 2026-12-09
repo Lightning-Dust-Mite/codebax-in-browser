@@ -14,7 +14,7 @@ Install the developer preview, open one test file, and jump to a definition. All
 :::
 
 :::info The pictures are real
-Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up. The one edit is a masked description line in the chrome://extensions picture (see step 2).
+Every screenshot below was taken from the developer preview build on the live github.com site, on `sindresorhus/ky` at version `3541888`, on 2026-12-07. Nothing is mocked up.
 
 The record of what each picture shows, how it was taken, what was edited and what is still NOT_VERIFIED is `docs/engineering/evidence/CIB-146/quick-start-screenshots/README.md` in the project repository.
 :::
@@ -56,20 +56,7 @@ The screenshots in this guide show source code from `sindresorhus/ky` (MIT, Copy
    open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
    ```
 
-4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear.
-
-![The Chrome Extensions page showing one extension, Codebax in Browser, switched on, with Details and Remove buttons. The extension's description line is blanked out.](/img/quick-start/chrome-extensions-loaded.png)
-
-*Real screenshot of chrome://extensions, 2026-12-07, edited: the extension's description line was masked (see below).*
-
-<details>
-<summary>About this screenshot</summary>
-
-It comes from a preview browser that loaded the extension from the command line, so its Developer mode switch looks off. On your profile you turn Developer mode on to load the folder.
-
-The picture was edited: the description line under the extension name was masked with a solid fill, because the product description wording is pending a decision. Nothing else was changed. On your own screen you will see a description there, and it may mention Python; Python is not supported.
-
-</details>
+4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear, switched on, with **Details** and **Remove** buttons. This step has no screenshot. On your own screen the extension may show a description that mentions Python; Python is not supported.
 
 ## 3. Open the test file
 
