@@ -18,6 +18,7 @@ interface PoolEntry {
   paths: boolean;
   allowJs: boolean;
   excludedBy: string[];
+  rankingExposure: { file: string; rank: number } | null;
   hash: string;
   stratum: string;
   selected: "stratum-pick" | "fill" | null;
@@ -49,6 +50,77 @@ function excludedNames(): Set<string> {
   for (const k of [...Object.keys(pv1.assignments), ...Object.keys(pv2.assignments)]) names.add(lc(k));
   return names;
 }
+
+const RANKING = "corpus/candidates/ranking-TypeScript.json";
+/** Frame files: a pick may appear only under `excluded`. Frame input: only under `records`. */
+const FRAME_FILES = [
+  "corpus/partial/frame-v1.json",
+  "corpus/v2/partial-frame.v2.json",
+  "corpus/v2/freeze2/partial-frame.freeze2.json",
+  "corpus/v2/continuation/partial-frame.continuation.json",
+];
+const FRAME_INPUT = "corpus/partial/frame-input-v1.json";
+
+function jsonFilesIn(rel: string): string[] {
+  return fs
+    .readdirSync(path.join(repoRoot, rel))
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => `${rel}/${f}`);
+}
+
+/** Top-level key under which `name` occurs anywhere (as a string value or an object key); null if absent. */
+function topKeysMentioning(doc: unknown, name: string): string[] {
+  const hits: string[] = [];
+  const mentions = (o: unknown): boolean => {
+    if (typeof o === "string") return lc(o) === name;
+    if (Array.isArray(o)) return o.some(mentions);
+    if (o && typeof o === "object") return Object.entries(o).some(([k, v]) => lc(k) === name || mentions(v));
+    return false;
+  };
+  for (const [k, v] of Object.entries(doc as Record<string, unknown>)) if (mentions(v)) hits.push(k);
+  return hits;
+}
+
+function rankOf(name: string): number | null {
+  const r = readJson(RANKING) as { ranking: { full_name: string }[] };
+  const i = r.ranking.findIndex((x) => lc(x.full_name) === lc(name));
+  return i < 0 ? null : i + 1;
+}
+
+/**
+ * Gate B integrity: a pick must not be a heldout, draw, split, queue or frame member anywhere, in any corpus version
+ * (v1, v2, freeze2, continuation). It may appear in a frame file only as `excluded`, in the frame input as a record,
+ * and in the ranking, where the JSON must declare it in `rankingExposure` with the right rank.
+ */
+function exposureProblems(c: Corpus, files: string[]): string[] {
+  const out: string[] = [];
+  for (const p of c.pool.filter((q) => q.selected !== null)) {
+    const name = lc(p.repo);
+    for (const f of files) {
+      const hits = topKeysMentioning(readJson(f), name);
+      if (hits.length === 0) continue;
+      if (f === RANKING) {
+        const r = rankOf(p.repo);
+        if (p.rankingExposure?.rank !== r || p.rankingExposure?.file !== RANKING)
+          out.push(`rankingExposure missing or wrong for ${p.repo} (rank ${r})`);
+      } else if (FRAME_FILES.includes(f)) {
+        if (hits.some((h) => h !== "excluded")) out.push(`${p.repo} is a member of ${f} (${hits.join(",")})`);
+      } else if (f === FRAME_INPUT) {
+        if (hits.some((h) => h !== "records")) out.push(`${p.repo} unexpected in ${f}`);
+      } else out.push(`${p.repo} appears in ${f} (${hits.join(",")})`);
+    }
+    if (p.rankingExposure !== null && rankOf(p.repo) === null) out.push(`rankingExposure claims absent repo ${p.repo}`);
+  }
+  return out;
+}
+
+const EXPOSURE_FILES = [
+  RANKING,
+  ...FRAME_FILES,
+  FRAME_INPUT,
+  ...jsonFilesIn("corpus/v2/freeze2"),
+  ...jsonFilesIn("corpus/v2/continuation"),
+];
 
 function stratumOf(p: PoolEntry): string {
   if (p.arrayExtends) return "S1-array-extends";
@@ -157,5 +229,44 @@ describe("CIB-41 compat corpus (acceptance 1)", () => {
     picked.selected = null;
     other.selected = "fill";
     expect(problems(c, excluded)).toContain("selection does not follow the written rule");
+  });
+
+  it("no pick is a heldout, draw, split or frame member in any corpus version; ranking picks are declared", () => {
+    expect(exposureProblems(load(), EXPOSURE_FILES)).toEqual([]);
+    const declared = load()
+      .pool.filter((p) => p.selected && p.rankingExposure)
+      .map((p) => p.repo)
+      .sort();
+    expect(declared).toEqual(
+      ["TanStack/query", "TanStack/router", "puppeteer/puppeteer", "umijs/umi", "withastro/astro"].sort(),
+    );
+  });
+
+  it("exposure check covers freeze2 and continuation files (not vacuous)", () => {
+    expect(EXPOSURE_FILES.filter((f) => f.includes("freeze2/")).length).toBeGreaterThan(3);
+    expect(EXPOSURE_FILES.filter((f) => f.includes("continuation/")).length).toBeGreaterThan(3);
+  });
+
+  it("rejects a pick that is a heldout member of a split or draw file", () => {
+    const c = load();
+    const cheerio = { ...(c.pool[0] as PoolEntry), repo: "cheeriojs/cheerio", selected: "fill" as const };
+    expect(
+      exposureProblems({ ...c, pool: [cheerio] }, EXPOSURE_FILES.concat(["corpus/partial/split-v1.json"])).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("rejects a pick that is a member (not excluded) of a frame, via the same detector", () => {
+    const doc = { members: [{ repo: "umijs/umi" }], excluded: [] };
+    expect(topKeysMentioning(doc, "umijs/umi")).toEqual(["members"]);
+  });
+
+  it("rejects a ranking pick whose rankingExposure is removed or wrong", () => {
+    const c = load();
+    const hit = c.pool.find((p) => p.selected && p.rankingExposure) as PoolEntry;
+    const saved = hit.rankingExposure;
+    hit.rankingExposure = null;
+    expect(exposureProblems(c, [RANKING]).length).toBeGreaterThan(0);
+    hit.rankingExposure = { file: RANKING, rank: (saved?.rank ?? 0) + 1 };
+    expect(exposureProblems(c, [RANKING]).length).toBeGreaterThan(0);
   });
 });
