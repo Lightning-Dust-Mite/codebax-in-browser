@@ -98,6 +98,15 @@ Still NOT demonstrated: 30 MiB idle budget; real-repository analysis; 100 naviga
 the baseline (255 MB) was sampled before the browser settled, the `pre` sample raced `createDocument`, and the step it
 interpreted as release also occurs without any offscreen document. Kept for provenance only.
 
+
+## Protocol clarification 2026-12-09 (CIB-16 / CIB-20 founder ruling)
+
+The registered criterion above ("control extension-process MB at the same time after close") is made precise. The control is a **lifecycle-matched, alive-process control**: same build, flags, extension package, settle, cycle count, event timeline and sample offsets (+0, +10, +20, +30, +45 s after the close marker) as the test mode, with the extension service worker kept alive for the same duration by the same measurement-only keep-alive ping as the `keepalive` test mode, and no offscreen document ever created. Its value at each offset is the live `renderer+ext` footprint; an exited process is not a valid control sample (the offset is NOT_VERIFIED, never 0). Incremental memory = test footprint minus matched control footprint at the same offset; the bound stays control + 10 MB. Full definition and the list of unchanged criteria: ADR-0002 amendment of 2026-12-09 (`docs/discovery/adr/0002-runtime-topology.md`).
+
+Not changed: release <= 30 s in >= 9/10 cycles, incremental <= matched control + 10 MB, 30 MiB idle budget, no monotonic growth over 100 navigation cycles, cancellation and second-tab dedupe, analyzer network isolation.
+
+Historical readings retained: literal 10 MB threshold against an exited control (keep-alive **FAIL 0/10**) and alive-level 31 MB against the un-pinged control's 21 MB (keep-alive 10/10); data in `docs/engineering/evidence/CIB-20/v2-reclaim-2026-12-09/`. The un-pinged `control` mode is not a matched control. The matched keep-alive control run is NOT_RUN, so no PASS is claimed by this clarification. Remaining V2 work: `docs/engineering/V2-REMAINING-PLAN.md`.
+
 ## Growth-run parameters, 2026-12-09 (chunked 100-cycle runner, `tools/bench` `run-chunked`)
 
 **Proposed operationalisation, founder to ratify.** CIB-20 states only "no monotonic growth over 100 cycles". The chunked runner judges the live extension-process footprint at +45 s (mode `keepalive`) with these parameters, which the founder has NOT ratified: FAIL if the mean of the last 10 cycles exceeds the mean of the first 10 by more than 10 MB, or if 10 consecutive cycles inside one chunk are strictly increasing (equal readings do not count). Results are reported only as PASS/FAIL under the proposed parameters, never as a ratified V2 verdict; `growth.json` carries `parametersRatified: false` and this label. Missing, exited or unmeasured points, incomplete or unsettled chunks, or chunks whose Chrome version, harness commit or pyright build differ from chunk 1 give NOT_VERIFIED.
