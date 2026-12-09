@@ -215,7 +215,8 @@ export const ANALYZER_PHASES = (phase) =>
   phase === "python-cancel-busy";
 
 const TELEMETRY_HINT = /(telemetry|analytics|beacon|sentry|segment|mixpanel|posthog|gtag|collect)/i;
-const ANALYZER_ALLOWED = new Set(["extension", "extension-blob", "non-network"]);
+// "browser-internal-ui": the headed browser's own omnibox/tab-strip WebUI (chrome:// on a browser_ui target, which classifyUrl allows nowhere else); not the analyzer.
+const ANALYZER_ALLOWED = new Set(["extension", "extension-blob", "non-network", "browser-internal-ui"]);
 
 /**
  * V2 / ADR-0002 "analyzer network isolation": judge only the requests seen during the analyzer phases on every target except the
