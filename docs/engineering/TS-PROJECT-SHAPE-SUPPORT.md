@@ -91,7 +91,7 @@ inferred project (RO:145-153, code `projects.ts:536`, DEFAULT_EXCLUDE). `.json` 
 | Shape | Label | Evidence |
 |---|---|---|
 | Relative `extends`, single or array, options and lists merged, last array entry wins, paths re-anchored to the defining file | SUPPORTED_COMPLETE (root files compared with tsc at RO:74-86; merged options only unit-asserted, T:70-82) | `projects.ts:590-611`; T:70-82, T:355-375; RO:74-86 |
-| Leading `${configDir}` in `include`/`exclude`/`files`, anchored at the extending config | SUPPORTED_COMPLETE | `projects.ts:563-582`; T:462-500; WO:82-104 (compared with tsc) |
+| Leading `${configDir}` in `include`/`exclude`/`files`, anchored at the extending config | SUPPORTED_COMPLETE | `projects.ts:563-582`; T:462-500; RO fixtures "configDir in ..." (own include/exclude/files, base include/exclude, two-level chain, base and own `outDir`, other-case spelling; compared with tsc on a real directory, CIB-41); WO:82-104 (compared with tsc) |
 | Chain within caps: depth 8, list 8, 64 files, each base parsed once per plan, shared bases between configs | SUPPORTED_COMPLETE | `projects.ts:381, 417-418`; T:271-278, T:408-435 |
 | Package `extends` into the same snapshot via a workspace link (section 4.4) | SUPPORTED_COMPLETE under the conditions there | `projects.ts:290-352` |
 | Package `extends` from an external package (e.g. `@tsconfig/node20`, `astro/tsconfigs/strict`, `@docusaurus/tsconfig`) | PARTIAL(`extends-not-relative:<spec>`): the stripped base's options AND its `include`/`exclude`/`files` are dropped (`projects.ts:355-373`), so the root-file set can differ from tsc's, not only the options | T:84-90; WO:214-217; ADR-0016 section 6 addenda (frame of 5 repositories) |

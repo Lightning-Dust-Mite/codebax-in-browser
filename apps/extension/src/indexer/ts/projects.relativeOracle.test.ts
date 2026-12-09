@@ -12,6 +12,7 @@ import { createSnapshotVfs } from "./host";
 import { planProjects } from "./projects";
 
 const E = "export const x = 1;";
+const CD = "$" + "{configDir}";
 const tmpRoots: string[] = [];
 afterAll(() => {
   for (const d of tmpRoots) fs.rmSync(d, { recursive: true, force: true });
@@ -98,6 +99,36 @@ const fixtures: Record<string, Record<string, string>> = {
     "packages/a/tsconfig.json": '{"compilerOptions":{"allowJs":true}}',
     "packages/a/a.ts": E,
     "packages/a/b.js": E,
+  }),
+  "configDir in the config's own include and exclude": tree({
+    "tsconfig.json": JSON.stringify({ include: [`${CD}/src`, `${CD}/lib`], exclude: [`${CD}/src/sub`] }),
+  }),
+  "configDir in own files": tree({
+    "tsconfig.json": JSON.stringify({ files: [`${CD}/lib/l.ts`, `${CD}/src/a.ts`] }),
+  }),
+  "configDir in other case is no template": tree({
+    "tsconfig.json": JSON.stringify({ include: [`${CD.toUpperCase()}/src`, "lib"] }),
+  }),
+  "configDir of a base anchors at the extending config": tree({
+    "base/tsconfig.json": JSON.stringify({ include: [`${CD}/src`], exclude: [`${CD}/src/sub`] }),
+    "app/tsconfig.json": '{"extends":"../base/tsconfig.json"}',
+    "app/src/z.ts": E,
+    "app/src/sub/y.ts": E,
+  }),
+  "configDir through a two-level extends chain": tree({
+    "base/a.json": JSON.stringify({ include: [`${CD}/src`, "./dist"] }),
+    "base/b.json": '{"extends":"./a.json"}',
+    "app/tsconfig.json": '{"extends":"../base/b.json"}',
+    "app/src/z.ts": E,
+  }),
+  "configDir in a base outDir keeps the default include clear of it": tree({
+    "base/tsconfig.json": JSON.stringify({ compilerOptions: { outDir: `${CD}/dist` } }),
+    "app/tsconfig.json": '{"extends":"../base/tsconfig.json"}',
+    "app/dist/y.ts": E,
+    "app/src/z.ts": E,
+  }),
+  "configDir in the config's own outDir": tree({
+    "tsconfig.json": JSON.stringify({ compilerOptions: { outDir: `${CD}/dist` } }),
   }),
   "comments, trailing commas and a byte order mark": tree({
     "tsconfig.json": '﻿{\n // c\n "include":["src",], /* x */\n}',
