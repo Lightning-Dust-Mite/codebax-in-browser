@@ -25,7 +25,9 @@ import { pickIsolatedContext } from "./ghLib.mjs";
 import {
   answerFixtureRequest,
   blobHref,
+  buildChromeArgs,
   ESTIMATE,
+  egressVerdict,
   estimateMinutes,
   FORBIDDEN_PORTS,
   LifecycleTracker,
@@ -167,24 +169,7 @@ if (FORBIDDEN_PORTS.includes(serverPort)) throw new Error(`fixture server got fo
 
 // ---- the browser ----------------------------------------------------------------------------------------------------------------------
 const profile = path.join(tmp, "profile");
-const args = [
-  ...(HEADED ? [] : ["--headless=new"]),
-  `--user-data-dir=${profile}`,
-  "--remote-debugging-port=0",
-  "--remote-allow-origins=*",
-  `--load-extension=${EXT_DIR}`,
-  "--disable-features=DisableLoadExtensionCommandLineSwitch",
-  `--host-resolver-rules=MAP github.com 127.0.0.1:${serverPort}, MAP api.github.com 127.0.0.1:${serverPort}, MAP codeload.github.com 127.0.0.1:${serverPort}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
-  "--ignore-certificate-errors",
-  "--no-first-run",
-  "--no-default-browser-check",
-  "--disable-background-networking",
-  "--disable-component-update",
-  "--disable-sync",
-  "--disable-default-apps",
-  "--window-size=1280,800",
-  "about:blank",
-];
+const args = buildChromeArgs({ headed: HEADED, profile, extDir: EXT_DIR, serverPort });
 const chrome = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "ignore"] });
 let chromeExited = false;
 chrome.on("exit", () => {
@@ -386,6 +371,7 @@ try {
       provenance,
       perturbations: m.perturbations.length === 0 ? perturbations : [...perturbations, ...m.perturbations],
       ledger,
+      egress: egressVerdict(ledger),
       cleanupFailures: [],
       ...m,
     };
@@ -440,13 +426,14 @@ const final = {
   provenance,
   perturbations: [...perturbations, ...(result.perturbations ?? [])],
   ledger,
+  egress: egressVerdict(ledger),
   cleanupFailures,
   ...result,
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, `${JSON.stringify(final, null, 1)}\n`);
 log(`measurement written: ${OUT} (outcome ${final.outcome}${final.error ? `: ${final.error}` : ""})`);
-const growthOut = OUT.replace(/\.json$/, "") + ".growth.json";
+const growthOut = `${OUT.replace(/\.json$/, "")}.growth.json`;
 const an = spawnSync("node", [path.join(BENCH_DIST, "analyze-session.js"), OUT, "--out", growthOut], {
   encoding: "utf8",
 });
