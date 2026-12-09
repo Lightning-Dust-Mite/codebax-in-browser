@@ -1,0 +1,169 @@
+{
+  "label": "live github.com, anonymous, no token",
+  "steps": [
+    {
+      "step": "1-load-permalink-A",
+      "href": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "name": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 0,
+      "marker": "live-no-reload-marker",
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [],
+      "shot": "screens/01-permalink-A-loaded.png"
+    },
+    {
+      "step": "2-D5-soft-nav-A-to-B",
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "c426f19597777ba0c060250ba55f166422e8832b",
+        "name": "c426f19597777ba0c060250ba55f166422e8832b",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 0,
+      "marker": "live-no-reload-marker",
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [],
+      "pageHintFollowedToB": true,
+      "documentRequestsDuringSoftNav": 0,
+      "shot": "screens/02-soft-nav-B.png"
+    },
+    {
+      "step": "3-D5-cmd-click-after-soft-nav",
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "c426f19597777ba0c060250ba55f166422e8832b",
+        "name": "c426f19597777ba0c060250ba55f166422e8832b",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 0,
+      "marker": "live-no-reload-marker",
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [
+        {
+          "text": "Go to definition is unavailable.",
+          "shown": [
+            "Dismiss"
+          ]
+        }
+      ],
+      "swRequests": [],
+      "documentRequestsSinceLoad": [],
+      "shot": "screens/03-cmd-click-after-soft-nav.png"
+    },
+    {
+      "step": "budget-after-part1",
+      "remaining": 43,
+      "usedSinceStart": 0
+    },
+    {
+      "step": "7-D4-url-vs-content-mismatch",
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "name": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 300,
+      "marker": "live-no-reload-marker",
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [],
+      "scrollBefore": 300,
+      "hintIsUrlCommit": false
+    },
+    {
+      "step": "budget-after-intent-mismatch",
+      "remaining": 43,
+      "usedSinceStart": 0
+    },
+    {
+      "step": "8-D4-intent-on-mismatched-page",
+      "chunkBooted": true,
+      "apiCallsUsed": 0,
+      "swRequests": []
+    },
+    {
+      "step": "9-D4-stale-chip",
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "name": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 300,
+      "marker": "live-no-reload-marker",
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [
+        {
+          "text": "This page may be out of date",
+          "shown": [
+            "Refresh"
+          ]
+        }
+      ],
+      "staleChipShown": true,
+      "scrollBefore": 300,
+      "swRequests": [],
+      "documentRequestsSinceLoad": [],
+      "shot": "screens/04-stale-chip.png"
+    },
+    {
+      "step": "budget-after-stale-chip",
+      "remaining": 43,
+      "usedSinceStart": 0
+    },
+    {
+      "step": "10-D4-no-auto-reload",
+      "marker": "live-no-reload-marker",
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "documentRequestsSinceLoad": []
+    },
+    {
+      "step": "11-D4-after-refresh",
+      "pressed": true,
+      "href": "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts",
+      "hint": {
+        "scripts": 1,
+        "oid": "c426f19597777ba0c060250ba55f166422e8832b",
+        "name": "c426f19597777ba0c060250ba55f166422e8832b",
+        "path": "source/errors/HTTPError.ts"
+      },
+      "scrollY": 0,
+      "marker": null,
+      "lineText": "import {KyError} from './KyError.js';",
+      "cards": [],
+      "documentRequestsAfterRefresh": [
+        "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts"
+      ],
+      "shot": "screens/05-after-refresh.png"
+    },
+    {
+      "step": "budget-after-after-refresh",
+      "remaining": 42,
+      "usedSinceStart": 1
+    }
+  ],
+  "notes": [],
+  "rateLimitBefore": 43,
+  "browser": "Chrome/143.0.7499.4",
+  "documentRequests": [
+    "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+    "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/errors/HTTPError.ts",
+    "https://github.com/sindresorhus/ky/blob/c426f19597777ba0c060250ba55f166422e8832b/source/errors/HTTPError.ts"
+  ],
+  "serviceWorkerRequests": [
+    {
+      "url": "https://api.github.com/repos/sindresorhus/ky",
+      "status": null
+    }
+  ],
+  "rateLimitAfter": 42
+}
