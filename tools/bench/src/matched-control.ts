@@ -7,15 +7,19 @@ const RELEASE_OFFSET = "post_+30s";
 /** Incremental bound over the matched control, in MB (ADR-0002 amendment 2026-12-09). */
 export const INCREMENTAL_BOUND_MB = 10;
 
-/**
- * Extension-process (`renderer+ext`) footprint of one sample. `null` means the process is not measured alive: it exited, is
- * absent, or could not be measured. Callers must never read null as 0 for a control.
- */
-export function extMb(s: Sample): number | null {
+export type ExtReading =
+  | { readonly state: "alive"; readonly mb: number }
+  /** No extension process present, or every one had exited: a legitimate absence. */
+  | { readonly state: "exited" }
+  /** An extension process was alive but could not be measured: never read as 0. */
+  | { readonly state: "unmeasured" };
+
+/** Extension-process (`renderer+ext`) footprint of one sample, keeping exited and unmeasured distinct. */
+export function extReading(s: Sample): ExtReading {
   const ext = s.procs.filter((p) => p.kind === "renderer+ext");
-  if (ext.length === 0 || ext.some((p) => p.status === "failed")) return null;
+  if (ext.some((p) => p.status === "failed")) return { state: "unmeasured" };
   const ok = ext.flatMap((p) => (p.status === "ok" ? [p.mb] : []));
-  return ok.length === 0 ? null : ok.reduce((a, b) => a + b, 0);
+  return ok.length === 0 ? { state: "exited" } : { state: "alive", mb: ok.reduce((x, y) => x + y, 0) };
 }
 
 export type Cell =
@@ -69,6 +73,12 @@ export function compareToMatchedControl(
   ] as const)
     if (m.outcome !== "complete") invalid.push(`${label} outcome is ${m.outcome}`);
   if (test.cycles !== control.cycles) invalid.push(`cycle counts differ: ${test.cycles} vs ${control.cycles}`);
+  for (const [label, m] of [
+    ["test", test],
+    ["control", control],
+  ] as const)
+    if (!m.settle.settled || m.settle.unreliableSamples > 0)
+      invalid.push(`${label} run not settled or has unreliable samples`);
   if (test.headed !== control.headed) invalid.push("headed differs");
   if (test.provenance.chromeVersion !== control.provenance.chromeVersion) invalid.push("chrome versions differ");
   const t = byCycle(test);
@@ -81,18 +91,21 @@ export function compareToMatchedControl(
     for (const off of OFFSETS) {
       const ts = t.get(cycle)?.get(off);
       const cs = c.get(cycle)?.get(off);
-      const cm = cs === undefined ? null : extMb(cs);
-      if (ts === undefined) row.set(off, { status: "NOT_VERIFIED", reason: "no test sample" });
-      else if (cm === null)
+      const cr = cs === undefined ? undefined : extReading(cs);
+      const tr = ts === undefined ? undefined : extReading(ts);
+      if (tr === undefined) row.set(off, { status: "NOT_VERIFIED", reason: "no test sample" });
+      else if (tr.state === "unmeasured")
+        row.set(off, { status: "NOT_VERIFIED", reason: "test extension process alive but not measured" });
+      else if (cr?.state !== "alive")
         row.set(off, { status: "NOT_VERIFIED", reason: "control extension process not alive or not measured" });
       else {
-        const tm = extMb(ts);
+        const tm = tr.state === "alive" ? tr.mb : 0;
         row.set(off, {
           status: "measured",
-          testMb: tm ?? 0,
-          controlMb: cm,
-          incrementalMb: (tm ?? 0) - cm,
-          testExited: tm === null,
+          testMb: tm,
+          controlMb: cr.mb,
+          incrementalMb: tm - cr.mb,
+          testExited: tr.state === "exited",
         });
       }
     }
