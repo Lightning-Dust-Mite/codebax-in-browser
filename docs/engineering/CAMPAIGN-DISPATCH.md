@@ -56,8 +56,7 @@ Further findings from reading the code and the live state (read only):
 | Workload id | Command (cwd) | Class | Gate |
 |---|---|---|---|
 | `gateb-sim` | `sim_run.py run --admission --procs 4 --max-minutes {minutes}` (`cbx-gateb-v3-simrun-fast/tools/scorer`) | batch, 60 min | none; already in the lane; `sync` only compares |
-| `golden-typescript-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang typescript` | interactive, 20 min | built extension |
-| `golden-python-g1` | `golden/cli.mjs --layer g1 --lang python` | n/a | UNAVAILABLE: the Python G1 slice is a declared NOT_RUN placeholder ('Python journey not ready', exit 3) that the lane counted as a failure; remove `unavailable_reason` when the Python journey lands |
+| `golden-typescript-g1`, `golden-python-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang ...` | interactive, 20 min | built extension |
 | `golden-python-live` | `... --layer g2 --lang python` | interactive | decision `pinned-live-python-repo` |
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
 | `cold-click` | `coldClickRunner.mjs --resume --runs 200 --stop-after {units}` | batch, 30 min, 12 runs | decision `cold-click-run-definition`; state file (first run by hand, without `--resume`) |

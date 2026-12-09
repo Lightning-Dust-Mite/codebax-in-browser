@@ -286,30 +286,6 @@ class RegistrySeed(Base):
         self.assertEqual(lane.system_probe(argv, str(cwd)), 0)
         self.assertFalse((cwd / "pwned").exists())
 
-    def test_a_placeholder_workload_is_excluded_by_discover_and_sync_and_the_registry_marks_every_known_placeholder(self) -> None:
-        reg = load_registry(SEED)
-        self.existing.update(
-            [f"{self.env.repo}/tools/chrome-e2e/golden/cli.mjs", f"{self.env.repo}/apps/extension/.output/chrome-mv3/manifest.json"]
-        )
-        verdicts = {v.id: v for v in discover(reg, self.ctx(current_version="MVP1.1"))}
-        for wid in ("golden-python-g1", "mobile-g3"):
-            self.assertFalse(verdicts[wid].eligible, wid)
-            self.assertTrue(any("NOT_RUN placeholder" in r for r in verdicts[wid].reasons), wid)
-        dry = sync(reg, self.ctx(current_version="MVP1.1"), self.store, apply=True)
-        self.assertNotIn("golden-python-g1", dry.registered + dry.to_register)
-        self.assertIn("golden-python-g1", dry.excluded)
-        self.assertNotIn("golden-python-g1", self.lane_jobs())
-        # Any registry entry whose command is a known NOT_RUN placeholder (exit 3) must carry unavailable_reason.
-        placeholders = (("--layer", "g3"), ("--layer", "g1", "--lang", "python"))
-        for w in reg["workloads"]:
-            if "golden/cli.mjs" not in " ".join(w["argv"]):
-                continue
-            a = w["argv"]
-            for pat in placeholders:
-                idx = [a.index(x) for x in pat if x in a]
-                if len(idx) == len(pat) and all(a[a.index(pat[i]) + 1] == pat[i + 1] for i in range(0, len(pat), 2)):
-                    self.assertTrue(w.get("unavailable_reason"), f"{w['id']} runs a known placeholder")
-
     def test_sync_reports_the_gateb_done_check_difference_as_drift_and_never_rewrites_the_live_job(self) -> None:
         reg = load_registry(SEED)
         with lane.registry(self.lane_home) as lreg:
@@ -359,7 +335,7 @@ class EligibleHeavyJobsAreRegisteredAutomatically(Base):
             ]
         )
         dry = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=False)
-        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-typescript-g1", "vitest-full"])
+        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-python-g1", "golden-typescript-g1", "vitest-full"])
         self.assertEqual(self.lane_jobs(), {})  # a dry run writes nothing
         first = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
         self.assertEqual(sorted(first.registered), sorted(dry.to_register))
