@@ -18,6 +18,10 @@ export const SESSION_GROWTH = GROWTH;
 export const SESSION_GROWTH_LABEL = GROWTH_LABEL;
 
 export const SESSION_LIMITATIONS = [
+  "minimum detectable net growth is 10 MB over 100 navigations: slow drift under about 0.1 MB per navigation is invisible",
+  "the first 10 points include the startup transient, which biases the net growth downward",
+  "ext@pre is empty (the extension process is torn down before the next baseline): leaks of the live extension process, or confined to processes torn down before the next baseline, are NOT visible; the verdict is whole-browser-tree growth plus ext@post_+0s only",
+  "these are properties of the proposed, unratified parameters",
   "one browser launch, one platform (macOS), Chrome for Testing: branded Chrome results are not covered",
   "navigations are to a local fixture site served as https://github.com (host-resolver map, fixture TLS): the live site is not exercised",
   "the content-script message path is driven over CDP (chrome.runtime.sendMessage kind index); the lazy UI card is not clicked",
