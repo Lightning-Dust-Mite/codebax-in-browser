@@ -87,12 +87,12 @@ async function runTick(): Promise<void> {
     return;
   }
   const i = n + 1;
-  if (mode === "keepalive" && keepaliveTimer === undefined)
+  if ((mode === "keepalive" || mode === "control_keepalive") && keepaliveTimer === undefined)
     keepaliveTimer = setInterval(() => void chrome.runtime.getPlatformInfo(), 20_000); // MEASUREMENT ONLY: never in the product
   await chrome.storage.session.set({ n: i });
   await ev(`name=cycle_start&i=${i}`);
-  if (mode === "control") {
-    await sleep(15_000);
+  if (mode === "control" || mode === "control_keepalive") {
+    await sleep(15_000); // control modes never create an offscreen document
     await ev(`name=closed&i=${i}`);
   } else {
     const done = new Promise<string>((r) => (doneResolve = r));

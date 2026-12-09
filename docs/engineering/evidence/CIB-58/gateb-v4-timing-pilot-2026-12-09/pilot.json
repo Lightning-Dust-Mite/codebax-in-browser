@@ -1,0 +1,173 @@
+{
+ "label": "PILOT (timing only, not a result)",
+ "revision": "b219c271179ad47fe86ad41dc0a1ff5173740bc3",
+ "host": "x86_64 Darwin 24.6.0 python 3.15.2",
+ "pilot_seed": 20261211,
+ "stopped_by_cpu_guard": false,
+ "cpu_seconds_total": 196.2,
+ "six_test_cells": [
+  {
+   "cell": "k5|rs0.1|rr0|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 12.610419499999999,
+   "symbol_bootstrap_s": 3.4867730000000003,
+   "repo_bootstrap_s": 0.5938824999999979,
+   "other_s": 8.529764,
+   "est_without_repo_bootstrap_s": 12.016537000000001
+  },
+  {
+   "cell": "k5|rs0.1|rr0|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 13.9405445,
+   "symbol_bootstrap_s": 5.487697999999998,
+   "repo_bootstrap_s": 0.3469454999999968,
+   "other_s": 8.105901000000005,
+   "est_without_repo_bootstrap_s": 13.593599000000003
+  },
+  {
+   "cell": "k5|rs0.1|rr0.05|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.4443345000000036,
+   "symbol_bootstrap_s": 1.3406219999999927,
+   "repo_bootstrap_s": 0.26574799999999854,
+   "other_s": 0.8379645000000124,
+   "est_without_repo_bootstrap_s": 2.178586500000005
+  },
+  {
+   "cell": "k5|rs0.1|rr0.05|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 5.7960919999999945,
+   "symbol_bootstrap_s": 4.342682999999987,
+   "repo_bootstrap_s": 0.2789899999999861,
+   "other_s": 1.1744190000000216,
+   "est_without_repo_bootstrap_s": 5.517102000000008
+  },
+  {
+   "cell": "k5|rs0.1|rr0.2|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.783104999999999,
+   "symbol_bootstrap_s": 1.467473500000004,
+   "repo_bootstrap_s": 0.2805399999999878,
+   "other_s": 1.0350915000000072,
+   "est_without_repo_bootstrap_s": 2.5025650000000113
+  },
+  {
+   "cell": "k5|rs0.1|rr0.2|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 5.670427499999995,
+   "symbol_bootstrap_s": 4.087101000000004,
+   "repo_bootstrap_s": 0.2906604999999942,
+   "other_s": 1.292665999999997,
+   "est_without_repo_bootstrap_s": 5.379767000000001
+  },
+  {
+   "cell": "k5|rs0.3|rr0|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 4.621772000000007,
+   "symbol_bootstrap_s": 1.525830500000012,
+   "repo_bootstrap_s": 0.2787399999999991,
+   "other_s": 2.817201499999996,
+   "est_without_repo_bootstrap_s": 4.343032000000008
+  },
+  {
+   "cell": "k5|rs0.3|rr0|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 8.772719000000002,
+   "symbol_bootstrap_s": 4.188566499999986,
+   "repo_bootstrap_s": 0.2814745000000016,
+   "other_s": 4.302678000000014,
+   "est_without_repo_bootstrap_s": 8.4912445
+  },
+  {
+   "cell": "k5|rs0.3|rr0.05|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.6563519999999983,
+   "symbol_bootstrap_s": 1.3743345000000033,
+   "repo_bootstrap_s": 0.2501064999999869,
+   "other_s": 1.031911000000008,
+   "est_without_repo_bootstrap_s": 2.4062455000000114
+  },
+  {
+   "cell": "k5|rs0.3|rr0.05|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 4.9043589999999995,
+   "symbol_bootstrap_s": 3.6495885000000143,
+   "repo_bootstrap_s": 0.2522469999999828,
+   "other_s": 1.0025235000000023,
+   "est_without_repo_bootstrap_s": 4.652112000000017
+  },
+  {
+   "cell": "k5|rs0.3|rr0.2|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 3.2410455000000127,
+   "symbol_bootstrap_s": 0.9300854999999757,
+   "repo_bootstrap_s": 0.1905764999999917,
+   "other_s": 2.1203835000000453,
+   "est_without_repo_bootstrap_s": 3.050469000000021
+  },
+  {
+   "cell": "k5|rs0.3|rr0.2|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 4.16901399999999,
+   "symbol_bootstrap_s": 3.2834005000000133,
+   "repo_bootstrap_s": 0.24703850000001637,
+   "other_s": 0.6385749999999604,
+   "est_without_repo_bootstrap_s": 3.9219754999999736
+  },
+  {
+   "cell": "k5|rs1|rr0|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.2307884999999885,
+   "symbol_bootstrap_s": 0.9879260000000016,
+   "repo_bootstrap_s": 0.23497349999996686,
+   "other_s": 1.00788900000002,
+   "est_without_repo_bootstrap_s": 1.9958150000000217
+  },
+  {
+   "cell": "k5|rs1|rr0|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 4.457086000000004,
+   "symbol_bootstrap_s": 2.7610604999999993,
+   "repo_bootstrap_s": 0.2479265000000055,
+   "other_s": 1.4480989999999991,
+   "est_without_repo_bootstrap_s": 4.209159499999998
+  },
+  {
+   "cell": "k5|rs1|rr0.05|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.0469479999999862,
+   "symbol_bootstrap_s": 0.980173499999978,
+   "repo_bootstrap_s": 0.2373774999999938,
+   "other_s": 0.8293970000000144,
+   "est_without_repo_bootstrap_s": 1.8095704999999924
+  },
+  {
+   "cell": "k5|rs1|rr0.05|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 3.790739000000002,
+   "symbol_bootstrap_s": 2.713599500000001,
+   "repo_bootstrap_s": 0.2543939999999765,
+   "other_s": 0.8227455000000248,
+   "est_without_repo_bootstrap_s": 3.5363450000000256
+  },
+  {
+   "cell": "k5|rs1|rr0.2|f0.2",
+   "reps": 2,
+   "cpu_s_per_replicate": 2.303927999999999,
+   "symbol_bootstrap_s": 0.8724605000000025,
+   "repo_bootstrap_s": 0.2212744999999927,
+   "other_s": 1.2101930000000038,
+   "est_without_repo_bootstrap_s": 2.0826535000000064
+  },
+  {
+   "cell": "k5|rs1|rr0.2|f0.9",
+   "reps": 2,
+   "cpu_s_per_replicate": 4.445552500000005,
+   "symbol_bootstrap_s": 2.4624984999999953,
+   "repo_bootstrap_s": 0.22742099999999255,
+   "other_s": 1.7556330000000173,
+   "est_without_repo_bootstrap_s": 4.218131500000013
+  }
+ ],
+ "v2_single_metric_cpu_s_per_replicate": 1.2280464000000024
+}
