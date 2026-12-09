@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// CIB-31 keyboard and ARIA checks on the fixture layer (happy-dom). axe-core is NOT a dependency of this repo, so the axe-style rules that
+// CIB-31 keyboard and ARIA checks on the fixture layer (happy-dom). The touch action menu (S1, CIB-69) cases are not on this branch. axe-core is NOT a dependency of this repo, so the axe-style rules that
 // matter for these surfaces (accessible names, valid roles, live-region semantics, no positive tabindex, no focus trap) are asserted by
 // hand below. NOT_RUN here: a real screen reader, a real-browser axe run, and a native Tab key (happy-dom has no sequential focus
 // navigation, so the Tab order is derived from DOM order plus tabindex, which is what a browser does).
@@ -24,7 +24,7 @@ const usages = (n: number, total = n): UsagesResult => ({
 function setup(extra: Partial<PanelOptions> = {}) {
   const parent = document.createElement("div");
   document.body.append(parent);
-  const calls = { jump: 0, close: 0, actions: [] as string[] };
+  const calls = { jump: 0, close: 0 };
   const panel = mountPanel(parent, {
     shadow: "open",
     onJump: () => {
@@ -34,7 +34,6 @@ function setup(extra: Partial<PanelOptions> = {}) {
       calls.close += 1;
     },
     onMore: () => {},
-    onAction: (id) => calls.actions.push(id),
     ...extra,
   });
   const root = (parent.firstElementChild as HTMLElement).shadowRoot as ShadowRoot;
@@ -189,48 +188,6 @@ describe("usages panel names, roles and live region", () => {
     const { panel, region } = setup({ ariaLabel: "Usages of foo" });
     panel.render(usages(1));
     expect(region.getAttribute("aria-label")).toBe("Usages of foo");
-  });
-});
-
-describe("touch action menu (S1)", () => {
-  const acts = [
-    { id: "def", label: "Go to definition" },
-    { id: "use", label: "Find usages" },
-  ];
-
-  it("names the region, announces the head, and every button has a name incl. Close", () => {
-    const { panel, root, region } = setup();
-    panel.renderMenu("foo", acts);
-    expect(region.getAttribute("aria-label")).toBe("Code navigation: actions");
-    expect((root.querySelector("[role=status]") as HTMLElement).textContent).toBe("foo");
-    expect([...root.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Go to definition",
-      "Find usages",
-      "Close",
-    ]);
-    assertAriaBasics(root);
-  });
-
-  it("all menu buttons are tab stops in order and activate by a keyboard click (detail 0)", () => {
-    const { panel, root, calls } = setup();
-    panel.renderMenu("foo", acts);
-    expect(tabOrder(root).map((b) => b.textContent)).toEqual(["Go to definition", "Find usages", "Close"]);
-    userClick(root.querySelectorAll("button")[1] as Element);
-    userClick(root.querySelectorAll("button")[2] as Element);
-    expect(calls.actions).toEqual(["use"]);
-    expect(calls.close).toBe(1);
-  });
-
-  it("a pending menu (no actions) is busy and parks focus on the region; Escape closes and restores focus", () => {
-    const outside = document.createElement("button");
-    document.body.append(outside);
-    const { panel, root, region, calls } = setup({ restoreFocus: outside });
-    panel.renderMenu("foo", []);
-    expect(region.getAttribute("aria-busy")).toBe("true");
-    expect(root.activeElement).toBe(region);
-    key(region, "Escape");
-    expect(document.activeElement).toBe(outside);
-    expect(calls.close).toBe(1);
   });
 });
 
