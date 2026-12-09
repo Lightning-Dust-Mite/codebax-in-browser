@@ -142,3 +142,14 @@ test("judgeProduct: synthetic count and recovery checks apply only when requeste
   assert.equal(v.afterIdleStatus, "unknown");
   assert.equal(judgeProduct({ ...rec, recoverFinal: { reply: { status: "unknown" } } }).pass, false);
 });
+
+test("judgeProduct: a close after every byte was sent is not an early close, a close before it is", () => {
+  const base = {
+    start: { reply: { ok: true, status: "started" } },
+    final: { reply: { status: "job", phase: "complete" } },
+  };
+  const served = { ev: "tarball-served-to-end" };
+  const complete = { ev: "tarball-closed-early", bytesSent: 100, of: 100 };
+  assert.equal(judgeProduct({ ...base, server: [served, complete] }).pass, true);
+  assert.equal(judgeProduct({ ...base, server: [served, { ...complete, bytesSent: 40 }] }).pass, false);
+});
