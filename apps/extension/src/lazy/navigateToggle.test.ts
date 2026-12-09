@@ -98,6 +98,14 @@ describe("navigate toggle", () => {
       t.destroy();
     });
 
+    it("keeps the default offsets when the visual viewport is larger than the layout viewport", () => {
+      fakeViewport({ w: 1200, h: 1500, left: 0, top: 0 });
+      showNavigateToggle(document.body, () => undefined);
+      const b = button(document.body.lastElementChild as Element);
+      expect(b.style.right).toBe("16px");
+      expect(b.style.bottom).toBe("96px");
+    });
+
     it("never goes closer to the edge than the default CSS offsets", () => {
       fakeViewport({ w: 980, h: 1200, left: 0, top: 0 });
       showNavigateToggle(document.body, () => undefined);
