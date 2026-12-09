@@ -1,8 +1,10 @@
 # CIB-146 Quick Start screenshots: visual-evidence record
 
-Covers the 11 images in `apps/website/static/img/quick-start/`, used by `apps/website/site-content/docs/quick-start.md`. Machine-readable detail, with full sha256 per image, is in `manifest.json` next to this file.
+Covers the 10 images in `apps/website/static/img/quick-start/`, used by `apps/website/site-content/docs/quick-start.md`. Machine-readable detail, with full sha256 per image, is in `manifest.json` next to this file.
 
-Status of the set: **evidence of a developer preview, not a released build. Accuracy is NOT_VERIFIED.** The ten JPEGs are real captures from live github.com, all of them pages of `sindresorhus/ky`; `chrome-extensions-loaded.png` is a different kind of image and its origin is NOT_VERIFIED.
+Status of the set: **evidence of a developer preview, not a released build. Accuracy is NOT_VERIFIED.** The ten JPEGs are real captures from live github.com, all of them pages of `sindresorhus/ky`.
+
+**Removed image (CIB-146, option b):** `chrome-extensions-loaded.png` (sha256 `ea94097e1fed...`) was removed from the website and from this set because its provenance is NOT_VERIFIED and cannot be proven from the repository: git history (commits `0dd75194`, `c02afe36`, `b7430833`, 2026-12-07) records only who committed it, not the capture tool, build or Chrome version, and no report names it. Step 2.4 of the Quick Start is now text only. A real recapture of chrome://extensions needs a browser run and is DEFERRED; until then the set has no screenshot of that step.
 
 ## Provenance (the ten JPEGs)
 
@@ -17,14 +19,12 @@ Status of the set: **evidence of a developer preview, not a released build. Accu
 ## Known gaps (NOT_VERIFIED)
 
 - The original file name of each website image is not recorded, so the link from each JPEG to a specific original capture rests on the author's statement and on matching the state shown. `ky-file-page.jpg` shows GitHub's Files sidebar open, unlike the others, so it may come from another moment.
-- `chrome-extensions-loaded.png`: tested commit, build identity, browser version and OS are NOT_VERIFIED. It is not among the files of the report above.
 - Time of day of capture and the macOS marketing version.
 - Accuracy of the index: NOT_VERIFIED for every image (preview flag).
 
 ## Edits and redactions
 
 - All JPEGs: resized to 1200 px wide and converted to JPEG (commits `0dd7519`, `c02afe3`). No pixels masked. Each image was viewed in the CIB-146 review: signed out of GitHub, public repository content only, no tokens, emails or private names. The only person shown is the public repository owner `sindresorhus` and the public avatar.
-- `chrome-extensions-loaded.png`: **edited.** The extension description line was masked with a solid fill (the card colour) because the product description wording is a pending decision. The unedited original (sha256 `57de166258e57f748156ba2aaa9bbb246d734d030ec599acef11e610b7b86e4a`) is kept outside the repository and is not committed. Metadata chunks were dropped on re-encoding.
 
 ## Third-party content
 
@@ -44,7 +44,6 @@ All ten JPEGs show source code and pages of `sindresorhus/ky` (MIT). Attribution
 | `stale-chip.jpg` | `bb1ecc72cc26` | live github.com | PASS | After a same-page move, Cmd-click shows 'This page may be out of date' with Refresh |
 | `start-indexing.jpg` | `8f1b9c8ce7b2` | live github.com | PASS | After Index this version, the panel offers a Start indexing button |
 | `usages-unknown.jpg` | `12a8e2e50879` | live github.com | PASS | Alt-click KyError on line 4 says 'Usages could not be determined for this symbol.' with no rows |
-| `chrome-extensions-loaded.png` | `ea94097e1fed` | real chrome://extensions page (not github.com) | NOT_VERIFIED | The extension Codebax in Browser is listed and switched on |
 
 Observed result, limitations and reproduction steps per image are in `manifest.json`.
 
