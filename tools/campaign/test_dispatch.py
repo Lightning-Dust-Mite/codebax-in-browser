@@ -1186,5 +1186,22 @@ class FinishedLaneJobIsNotEligible(Base):
         self.assertEqual(derive_campaign_status(ld.tasks, verdicts, reg, ld.lane_jobs, ld.ctx).status, COMPLETE)
 
 
+class EnvDefaults(Base):
+    def test_a_tool_variable_defaults_only_when_unset_and_the_file_exists(self) -> None:
+        chrome = dispatch.ENV_DEFAULTS["CHROME_BIN"].replace("{HOME}", "/h")
+        have = {chrome}.__contains__
+        self.assertEqual(dispatch.with_env_defaults({}, Path("/h"), have)["CHROME_BIN"], chrome)
+        self.assertNotIn("CHROME_BIN", dispatch.with_env_defaults({}, Path("/h"), lambda _p: False))
+        self.assertEqual(dispatch.with_env_defaults({"CHROME_BIN": "/mine"}, Path("/h"), have)["CHROME_BIN"], "/mine")
+        self.assertEqual(dispatch.with_env_defaults({"CHROME_BIN": ""}, Path("/h"), have)["CHROME_BIN"], chrome)
+
+    def test_a_default_satisfies_requires_env(self) -> None:
+        w = workload("chrome", requires_env=["CHROME_BIN"])
+        ctx = self.ctx()
+        self.assertFalse(discover(registry_of(w), ctx)[0].eligible)
+        env = Env(ldm=Path(LDM), repo=self.root, home=self.root, environ={"CHROME_BIN": "/c"}, exists=lambda _p: True)
+        self.assertTrue(discover(registry_of(w), Context(env=env, now=NOW, current_version="MVP1.0"))[0].eligible)
+
+
 if __name__ == "__main__":
     unittest.main()
