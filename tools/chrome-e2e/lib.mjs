@@ -201,9 +201,18 @@ export function summarizeEgress(probes) {
   return "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
 }
 
-/** Phases in which the analyzer runs on the product path: the TS analysis and the Python analyses (not the deliberate egress probes and controls). */
+/**
+ * Phases in which the analyzer runs on the product path: the TS analysis (`offscreen-create`, `analysis`) and every Python phase that starts
+ * or runs an analysis job (`python-analysis-N`, `python-analysis-after-cancel`, `python-cancel`, `python-cancel-busy`; the cancel phases start a
+ * real job). Excluded on purpose: `python-lifecycle` (an assertion on the document lease, no new job), `python-after-negative-control` and
+ * `python-worker-negative-control` (aftermath and the deliberate probe), and the egress and control phases.
+ */
 export const ANALYZER_PHASES = (phase) =>
-  phase === "offscreen-create" || phase === "analysis" || /^python-analysis-\d+$/.test(phase);
+  phase === "offscreen-create" ||
+  phase === "analysis" ||
+  /^python-analysis-(\d+|after-cancel)$/.test(phase) ||
+  phase === "python-cancel" ||
+  phase === "python-cancel-busy";
 
 const TELEMETRY_HINT = /(telemetry|analytics|beacon|sentry|segment|mixpanel|posthog|gtag|collect)/i;
 const ANALYZER_ALLOWED = new Set(["extension", "extension-blob", "non-network"]);
