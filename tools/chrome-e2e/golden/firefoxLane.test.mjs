@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateFirefox, overallFirefox, parseGoldenArgs } from "./goldenRun.mjs";
+import { evaluateFirefox, overallFirefox, parseGoldenArgs } from "./firefoxLane.mjs";
 
-const GOOD = {
-  start: { reply: { ok: true, status: "started", jobId: "j" } },
-  server: [{ ev: "tarball-served-to-end" }],
-  final: { reply: { status: "job", phase: "complete" } },
-};
+const GOOD = { verdict: { pass: true, checks: [{ name: "job reached phase complete", result: "PASS" }] } };
+const BAD = { verdict: { pass: false, checks: [{ name: "job reached phase complete", result: "FAIL" }] } };
 const byId = (rs, id) => rs.find((r) => r.id === id);
 
 test("--plan: every scenario is NOT_RUN with a reason and overall is NOT_RUN", () => {
@@ -25,10 +22,11 @@ test("a good product run is NOT_VERIFIED (never PASS) for the partly observed sc
 });
 
 test("a failed pipeline check or a harness error is FAIL and fails overall", () => {
-  const bad = evaluateFirefox({ ...GOOD, final: { reply: { status: "unknown" } } });
+  const bad = evaluateFirefox(BAD);
   assert.equal(byId(bad, "GJ-TS-INDEX-002").status, "FAIL");
   assert.equal(overallFirefox(bad).exitCode, 1);
   const err = evaluateFirefox({ ...GOOD, error: "Error: geckodriver" });
+  assert.equal(byId(evaluateFirefox({}), "GJ-TS-INDEX-002").status, "FAIL"); // no verdict at all
   assert.equal(byId(err, "GJ-TS-INDEX-002").status, "FAIL");
 });
 

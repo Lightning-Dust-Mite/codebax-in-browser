@@ -1,7 +1,7 @@
 // CIB-109: Firefox lane of the golden journeys. Node >= 22, no dependencies.
 //
-//   node tools/firefox-e2e/goldenRun.mjs --plan                      (no browser: every scenario NOT_RUN with its reason)
-//   node tools/firefox-e2e/goldenRun.mjs --firefox <bin> --geckodriver <bin> --built <dir> --scratch <empty dir> --out <result.json>
+//   node tools/chrome-e2e/golden/firefoxLane.mjs --plan                      (no browser: every scenario NOT_RUN with its reason)
+//   node tools/chrome-e2e/golden/firefoxLane.mjs --firefox <bin> --geckodriver <bin> --built <dir> --scratch <empty dir> --out <result.json>
 //
 // Only what WebDriver can observe against the local fixture layer is run: the real product background indexing the CIB-152 fixture
 // repository (productRun.mjs, own temp profile, loopback, ephemeral ports). Scenarios not expressible that way are NOT_RUN with the reason
@@ -11,19 +11,19 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { plansFor } from "../chrome-e2e/golden/browsers.mjs";
-import { EXIT } from "../chrome-e2e/golden/report.mjs";
-import { judgeProduct } from "./productRun.mjs";
+import { plansFor } from "./browsers.mjs";
+import { EXIT } from "./report.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+const productRun = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../firefox-e2e/productRun.mjs"); // spawned, never imported (tool boundary)
 
 /**
  * @param {object|null} product productRun result (see productRun.mjs) or null when no browser run was made
  * @param {string} [notRunReason] why there is no product result
  */
 export function evaluateFirefox(product, notRunReason = "no Firefox run was made (--plan)") {
-  const verdict = product === null ? null : judgeProduct(product);
-  const pipelineOk = verdict !== null && product.error === undefined && verdict.pass;
+  // productRun.mjs writes its own verdict (judgeProduct) into the result; the lane trusts only an explicit pass and no harness error
+  const verdict = product?.verdict ?? null;
+  const pipelineOk = verdict?.pass === true && product.error === undefined;
   return plansFor("firefox").map(({ scenario, plan }) => {
     const base = { id: scenario.id, title: scenario.title, browser: "firefox", expected: scenario.expect };
     if (!plan.runnable) return { ...base, status: "NOT_RUN", reason: plan.gap };
@@ -33,7 +33,7 @@ export function evaluateFirefox(product, notRunReason = "no Firefox run was made
         ...base,
         status: "FAIL",
         reason: product.error ?? "pipeline checks failed",
-        checks: verdict.checks,
+        checks: verdict?.checks,
       };
     return {
       ...base,
@@ -76,7 +76,7 @@ async function main() {
     const r = spawnSync(
       process.execPath,
       [
-        path.join(here, "productRun.mjs"),
+        productRun,
         "--firefox",
         opts.firefox,
         "--geckodriver",
