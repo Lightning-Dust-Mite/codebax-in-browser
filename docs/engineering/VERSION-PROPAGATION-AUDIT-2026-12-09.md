@@ -8,13 +8,13 @@ Trigger: founder ruling 2026-12-09. Audit MVP 1.0 acceptance evidence and fixes 
 
 | Fact | Value |
 |---|---|
-| `origin/mvp-1.1` head | `ec190fda8823e9ec9499542d294aa897313f6fb5` |
+| `origin/mvp-1.1` head | `5a5bf68321684c347538ff37cbb44369d67fe079` (refreshed after review; first snapshot was `ec190fda8823e9ec9499542d294aa897313f6fb5`). #388 and #390 were not merged at this refresh and are not classified; add them when they merge |
 | `origin/mvp-1.0` head | `297684b08811cc3bf8b0793c84dceb3ddefc2a79` |
 | Merge base | `9ffd8b0139ac4459cde9bdc013822c9a6e95dac0` (the PL-0002 upstream SHA, the last mvp-1.0 commit synced into mvp-1.1) |
-| In mvp-1.1, not in mvp-1.0 | 314 commits; 48 first-parent merged PRs (#332 to #386, no #369), one of which (#341) is the PL-0002 sync merge |
+| In mvp-1.1, not in mvp-1.0 | 314 commits; 49 first-parent merged PRs (#332 to #387, no #369), one of which (#341) is the PL-0002 sync merge |
 | In mvp-1.0, not in mvp-1.1 | 26 commits; 3 PRs: #342 (CIB-153), #343 (CIB-103 Python journey), #345 (CIB-58 sim speedup). mvp-1.0 is ahead of mvp-1.1: a PL-0003 sync is due |
 
-Commands: `git fetch origin`; `git log --first-parent origin/mvp-1.0..origin/mvp-1.1`; `git log --first-parent origin/mvp-1.1..origin/mvp-1.0`; `gh pr list --base mvp-1.1 --state merged --limit 100` (48 rows).
+Commands: `git fetch origin`; `git log --first-parent origin/mvp-1.0..origin/mvp-1.1`; `git log --first-parent origin/mvp-1.1..origin/mvp-1.0`; `gh pr list --base mvp-1.1 --state merged --limit 100` (49 rows).
 
 ## 2. What the docs require
 
@@ -24,25 +24,25 @@ Commands: `git fetch origin`; `git log --first-parent origin/mvp-1.0..origin/mvp
 - 7.5 revalidation after a sync: regression, golden journeys, wrong-commit and wrong-snapshot negatives, exact-head review and CI refresh, ledger update.
 - `mvp-1.2` is CANDIDATE and cannot enter development.
 
-Ambiguity (founder question Q1): the docs describe fixes flowing 1.0 to 1.1. They do not say what to do when a 1.0-owned fix or test was authored and merged on mvp-1.1 first (the 13 + 3 items below). The "downstream-only work" ban concerns unfinished or 1.1-owned work; these items are finished, reviewed and 1.0-owned, so a ledger `cherry-pick` row (a version "receives a fix that originated elsewhere") is the closest fit, followed by the normal 1.0 to 1.1 sync, which should then reconcile cleanly. Recommendation: treat it as the 7.4 exception, re-author on `mvp-1.0` as new reviewed PRs, record `cherry-pick` rows, then sync.
+Ambiguity (founder question Q1): the docs describe fixes flowing 1.0 to 1.1. They do not say what to do when a 1.0-owned fix or test was authored and merged on mvp-1.1 first (the 14 + 3 items below). The "downstream-only work" ban concerns unfinished or 1.1-owned work; these items are finished, reviewed and 1.0-owned, so a ledger `cherry-pick` row (a version "receives a fix that originated elsewhere") is analogous to the 7.4 exception, followed by the normal 1.0 to 1.1 sync, which should then reconcile cleanly. Recommendation: handle it by analogy with the 7.4 exception (not the same case), re-author on `mvp-1.0` as new reviewed PRs, record `cherry-pick` rows, then sync.
 
 ## 3. Classification summary
 
 | Class | Count | PRs |
 |---|---|---|
-| MVP 1.0 fix or evidence, propagate (trial applies clean, tsc clean, focused tests pass) | 13 | 372, 375, 373, 363, 364, 384, 385, 386, 383, 379, 355, 361, 382 |
+| MVP 1.0 fix or evidence, propagate (trial applies clean, tsc clean, focused tests pass) | 14 | 372, 375, 373, 363, 364, 384, 385, 386, 387, 383, 379, 355, 361, 382 |
 | MVP 1.0 owned, propagate after a port (does not apply as is) | 3 | 359, 362, 367 |
 | Ask the founder | 5 | 371, 344, 357, 380, 376 |
 | MVP 1.1 feature or evidence, skip | 22 | 332, 333, 334, 335, 336, 337, 338, 346, 348, 350, 351, 352, 353, 358, 360, 366, 368, 370, 374, 377, 378, 381 |
 | MVP 1.2 candidate, never propagate | 4 | 347, 349, 356, 365 (all CIB-69) |
 | Sync merge, skip | 1 | 341 |
-| Total | 48 | |
+| Total | 49 | |
 
 Version of a ticket comes from live Jira `fixVersions` where set (CIB-153 and CIB-109: 1.0; CIB-152, 126, 121, 120, 119: 1.1; CIB-69: "MVP 1.2 (candidate)"; CIB-105, 59, 63: MVP 0.0) and otherwise from the summary tag (`[MVP1]` = 1.0, `[MVP1.1]` = 1.1). CIB-20, 25, 26, 30, 31, 32, 38, 40, 57 and 58 carry `[MVP1]` with empty fixVersions; CIB-78 and CIB-156 carry no tag.
 
 ## 4. Per-PR table
 
-Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) was applied to a throwaway worktree of `origin/mvp-1.0`; the 13 propagate PRs were applied together in order, then `pnpm install --frozen-lockfile`, `tsc --noEmit` in `apps/extension` and focused tests were run. Applying 362 and 367 produced tsc errors (`onPutPhase`, `onAction`, `renderMenu` do not exist on mvp-1.0); 359 conflicts; 371 and 380 fail their own tests on mvp-1.0. PRs classed skip for version reasons were not all compiled.
+Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) was applied to a throwaway worktree of `origin/mvp-1.0`; the 13 propagate PRs of the first snapshot (all but 387) were applied together in order, then `pnpm install --frozen-lockfile`, `tsc --noEmit` in `apps/extension` and focused tests were run. Applying 362 and 367 produced tsc errors (`onPutPhase`, `onAction`, `renderMenu` do not exist on mvp-1.0); 359 conflicts; 371 and 380 fail their own tests on mvp-1.0. PRs classed skip for version reasons were not all compiled.
 
 | PR / merge commit | Ticket | Version | Depends on 1.1-only code | Action | Reason |
 |---|---|---|---|---|---|
@@ -94,6 +94,7 @@ Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) wa
 | #384 `c97347b4` | CIB-20 | 1.0 | no | propagate | Bench watchdog: abort run-v2 when probe never installs. Trial: clean, passes. |
 | #385 `2531c028` | CIB-20 | 1.0 | no (needs 355 first) | propagate | Require Chrome for Testing for v2-reclaim in workloads.json. |
 | #386 `ec190fda` | CIB-20 | 1.0 | no | propagate | V2 offscreen reclamation measurement evidence (ADR-0002 gate). Evidence was measured on a mvp-1.1 head: re-run on mvp-1.0 head is NOT_RUN. |
+| #387 `5a5bf683` | CIB-20 | 1.0 (`[MVP1]`, empty fixVersions) | no (docs: V2-RESULTS.md, ADR-0002; `git apply --check` on mvp-1.0 passes) | propagate | Protocol clarification of the V2 control (founder ruling 2026-12-09). Apply after 386. |
 
 ## 5. Trial result (throwaway worktree, not pushed)
 
@@ -112,7 +113,7 @@ Base `origin/mvp-1.0` `297684b0`; PRs 372, 375, 373, 363, 364, 384, 355, 361, 38
 
 - No MVP 1.0 version-acceptance ticket exists: the version-acceptance tickets are CIB-45 (1.1), CIB-49, CIB-51 and CIB-54 (Jira read 2026-12-09). The DAG already records 1.0 acceptance as NOT_VERIFIED (founder question Q2).
 - The release-blocking wrong-commit and wrong-snapshot negatives (CIB-25 #372 and #375, CIB-26 #373) and the forged-message security tests (CIB-32 #363) exist only on mvp-1.1. They are the main propagation value.
-- Golden User Journey (CIB-101, To Do): mvp-1.0 `GOLDEN-JOURNEYS.md` has G1 TypeScript and Python lanes (CIB-102 Done; CIB-103 To Do). Declared gaps remain: G2 idle-view scenarios, `GJ-PY-USAGES-001`, `GJ-PY-JOURNEY-001` and G3 `GJ-DEV-JOURNEY-001` are NOT_RUN placeholders. Wiring the runner into CI needs a protected workflow change by the owner. Regression protection is therefore partial (G1 only) and not a CI gate.
+- Golden User Journey (CIB-101, To Do): mvp-1.0 `GOLDEN-JOURNEYS.md` has G1 TypeScript and Python lanes (CIB-102 Done; CIB-103 To Do; the Jira CIB-103 is the broader CI wiring, Python and G3 task, while its Python-journey slice #343 is already on mvp-1.0). Declared gaps remain: G2 idle-view scenarios, `GJ-PY-USAGES-001`, `GJ-PY-JOURNEY-001` and G3 `GJ-DEV-JOURNEY-001` are NOT_RUN placeholders. Wiring the runner into CI needs a protected workflow change by the owner. Regression protection is therefore partial (G1 only) and not a CI gate.
 - CI evidence: `ci.yml` runs only on pull_request and push to main, so there is no push CI on `mvp-1.0` (PL-0001 caveat). Each propagated PR carries its own PR-head CI; the final `mvp-1.0` head has none unless a PR-head run covers it.
 - Open measured failures recorded elsewhere: CIB-19 cold-click 146 ms against 100 ms (DAG section 3) and Gate B v3 V1 and V3b FAIL (title of #383). Propagating the evidence does not fix them.
 - The evidence in #379, #383 and #386 was measured on mvp-1.1 heads. Copying the files makes them findable on mvp-1.0 but is not a mvp-1.0 measurement; re-measurement is NOT_RUN.
@@ -125,13 +126,15 @@ Each step is a separate reviewed PR into `mvp-1.0` from `mvp1/<ticket>/<type>/<s
 2. 363 (CIB-32) and 364 (CIB-38).
 3. Ports: 362 (shardStore fix and a test without `onPutPhase`), 359 (new files plus a hand-applied check-built hook), 367 (panel, chip and keyboard cases only, no `renderMenu`).
 4. 384 (CIB-20), then 355, 361, 382, 385 (CIB-57 tooling, in this order).
-5. Evidence last, as docs-only PRs labelled "measured on mvp-1.1 head": 383, 386, 379; then re-run the affected measurements on the mvp-1.0 head.
+5. Evidence last, as docs-only PRs labelled "measured on mvp-1.1 head": 383, 386, then 387 (CIB-20 protocol clarification, docs-only, applies cleanly on mvp-1.0 by `git apply --check`), 379; then re-run the affected measurements on the mvp-1.0 head.
 6. After steps 1 to 5 merge: PL-0003 sync of the then-current `origin/mvp-1.0` (which also brings #342, #343, #345) into mvp-1.1 via a `mvp1.1/CIB-153/sync/...` working branch. The cherry-picked content is patch-identical and should merge without conflict (to be confirmed by the 7.3 trial merge).
 7. Revalidate on the final mvp-1.0 head (7.5): full regression, golden journeys G1, negatives, exact-head review and CI refresh.
 
 ## 8. Founder questions (with recommendation)
 
-- Q1. May 1.0-owned fixes and tests merged first on mvp-1.1 be back-ported to mvp-1.0 by `cherry-pick -x` (ledger kind `cherry-pick`) and reconciled by the next 1.0 to 1.1 sync? Recommendation: yes, restricted to the items above.
+Status 2026-12-09: founder direction answers Q1 yes; Q2 to Q5 are adopted as the working plan (Jira handled by the coordinator); Q6 stays an owner action (protected CI).
+
+- Q1 (founder direction 2026-12-09: yes, adopted). May 1.0-owned fixes and tests merged first on mvp-1.1 be back-ported to mvp-1.0 by `cherry-pick -x` (ledger kind `cherry-pick`) and reconciled by the next 1.0 to 1.1 sync? Recommendation: yes, restricted to the items above.
 - Q2. Is there an MVP 1.0 version-acceptance ticket and checklist (an equivalent of CIB-45)? Without it "mandatory acceptance" cannot be compared with evidence. Recommendation: create one listing the CIB-25, 26, 32, 30, 31, 40, 20 and 58 gates and the golden journeys.
 - Q3. CIB-109 (Jira fixVersion 1.0) delivered a Firefox lane (#371) that needs 1.1 Firefox code. Recommendation: split it; keep only a browser-neutral seam for 1.0 if wanted and move the Firefox lane to CIB-152 (1.1).
 - Q4. Should MVP0 research docs (#344 CIB-59, #357 CIB-63) and the browser matrix (#380 CIB-105) live on 1.0? Recommendation: no; they are not 1.0 acceptance evidence. Keep them on 1.1.
