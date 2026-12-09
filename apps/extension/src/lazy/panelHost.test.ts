@@ -387,3 +387,64 @@ describe("destroy and containment", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("action menu buttons (ADR-0019 D8)", () => {
+  const actions = [
+    { id: "definition", label: "Go to definition a.py:7" },
+    { id: "usages", label: "Find usages" },
+  ];
+  const buttons = (root: ShadowRoot) => [...root.querySelectorAll("button")];
+  const pointerdown = (el: Element, trusted = true) => {
+    const e = new Event("pointerdown", { bubbles: true, composed: true });
+    if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+    el.dispatchEvent(e);
+  };
+  const click = (el: Element, detail: number, trusted = true) => {
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, detail });
+    if (trusted) Object.defineProperty(e, "isTrusted", { value: true });
+    el.dispatchEvent(e);
+  };
+
+  it("draws the header, the actions and Close; no actions means pending", () => {
+    const t = setup({ onAction: () => undefined });
+    t.panel.renderMenu("Looking up", []);
+    expect(buttons(t.root).map((b) => b.textContent)).toEqual(["Close"]);
+    expect(t.region.getAttribute("aria-busy")).toBe("true");
+    t.panel.renderMenu("foo", actions);
+    expect(buttons(t.root).map((b) => b.textContent)).toEqual(["Go to definition a.py:7", "Find usages", "Close"]);
+    expect(t.region.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("an action or Close runs only for a click that began on that button, or a keyboard activation", () => {
+    const ids: string[] = [];
+    const t = setup({ onAction: (id) => ids.push(id) });
+    t.panel.renderMenu("foo", actions);
+    const [def, usages, close] = buttons(t.root) as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    click(def, 1); // the opening tap's compatibility click: no pointerdown on the button
+    click(close, 1);
+    pointerdown(usages);
+    click(def, 1); // began on another button
+    click(def, 1, false);
+    pointerdown(def, false);
+    click(def, 1);
+    expect(ids).toEqual([]);
+    expect(t.calls.close).toBe(0);
+    pointerdown(def);
+    click(def, 1);
+    click(usages, 0); // Enter
+    pointerdown(close);
+    click(close, 1);
+    expect(ids).toEqual(["definition", "usages"]);
+    expect(t.calls.close).toBe(1);
+  });
+
+  it("a re-render under a pressed button cancels the press", () => {
+    const ids: string[] = [];
+    const t = setup({ onAction: (id) => ids.push(id) });
+    t.panel.renderMenu("Looking up", []);
+    pointerdown(buttons(t.root)[0] as Element);
+    t.panel.renderMenu("foo", actions);
+    click(buttons(t.root)[0] as Element, 1);
+    expect(ids).toEqual([]);
+  });
+});

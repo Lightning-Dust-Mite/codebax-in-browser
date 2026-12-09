@@ -10,6 +10,25 @@ const toggleRect = `(() => {
   return null;
 })()`;
 
+// A button of the action menu (ADR-0019) by its text, found through the CDP DOM tree: the panel's shadow root is CLOSED, so page script
+// (evalPage) cannot see it. Returns the centre of the button in viewport CSS px, or null while it is not drawn.
+const textOf = (n) => (n.nodeValue ?? "") + (n.children ?? []).map(textOf).join("");
+const findButtons = (n, acc = []) => {
+  if (n === null || typeof n !== "object") return acc;
+  if (n.nodeName === "BUTTON") acc.push(n);
+  for (const k of [...(n.children ?? []), ...(n.shadowRoots ?? []), ...(n.contentDocument ? [n.contentDocument] : [])])
+    findButtons(k, acc);
+  return acc;
+};
+async function menuButtonCentre(cdp, pageSession, text) {
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, pageSession, 20_000);
+  const b = findButtons(root).find((n) => textOf(n).trim().startsWith(text));
+  if (b === undefined) return null;
+  const { model } = await cdp.send("DOM.getBoxModel", { nodeId: b.nodeId }, pageSession, 20_000);
+  const q = model.content;
+  return { x: (q[0] + q[2] + q[4] + q[6]) / 4, y: (q[1] + q[3] + q[5] + q[7]) / 4 };
+}
+
 export async function run(env) {
   const need = (id, reason) => {
     // Must-happen: with rows in the fixture an unreached state is a FAILED assertion, never only a NOT_VERIFIED step.
@@ -83,19 +102,34 @@ export async function run(env) {
       return;
     }
     await tap(token);
+    const findUsages = await waitFor(
+      "the action menu",
+      async () => await menuButtonCentre(cdp, pageSession, "Find usages").catch(() => null),
+      10_000,
+    ).catch(() => null);
+    if (findUsages === null) {
+      need("preview-mobile-sheet", "a tap in Navigate mode did not open the action menu");
+      return;
+    }
+    await shoot("navigate-menu", { viewports: ["mobile"], keep: true });
+    if ((await domPanel()).rowIds.length > 0) {
+      need("preview-mobile-sheet", "the usages sheet appeared after the first tap alone: the menu must come first");
+      return;
+    }
+    await tap(findUsages);
     const rows = await waitFor(
       "the usages sheet",
       async () => ((await domPanel()).rowIds.length > 0 ? true : null),
       10_000,
     ).catch(() => null);
     if (rows === null) {
-      need("preview-mobile-sheet", "a tap in Navigate mode did not open the usages sheet");
+      need("preview-mobile-sheet", "a second tap on Find usages did not open the usages sheet");
       return;
     }
     await shoot("usages-sheet", { viewports: ["mobile"], keep: true });
     happened(
       "preview-mobile-sheet",
-      "the usages bottom sheet is present after a tap in Navigate mode and was captured",
+      "the action menu opened on a tap in Navigate mode (no usages yet) and the usages bottom sheet followed a tap on Find usages; both were captured",
     );
   } finally {
     await shooter.clear();

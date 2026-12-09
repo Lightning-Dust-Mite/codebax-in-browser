@@ -45,12 +45,16 @@ export type PanelOptions = {
   onJump: (row: UsageRow, event: Event) => void;
   onClose: () => void;
   onMore: (page: number) => void;
+  /** An action-menu button (renderMenu) was pressed by the user's own click or Enter; never called for a click that did not start on it. */
+  onAction?: (id: string, event: Event) => void;
   restoreFocus?: HTMLElement | null;
 };
 export type Panel = {
   /** The panel's host element in the page: the core tests whether a user event passed through it (`composedPath()`). */
   readonly host: Element;
   render: (result: UsagesResult) => void;
+  /** The touch action menu: a header and the given buttons, then Close. No buttons yet means the lookup is still pending. */
+  renderMenu: (head: string, actions: readonly { id: string; label: string }[]) => void;
   focus: () => void;
   destroy: () => void;
 };
@@ -106,6 +110,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   // The row and the page a button stands for are bound here, never read back from an attribute the page could have changed.
   const rowOf = new WeakMap<Element, UsageRow>();
   const pageOf = new WeakMap<Element, number>();
+  const actOf = new WeakMap<Element, string>(); // menu buttons (Close included): gated on `own` like rows, never a listener of their own
   let pressed: Element | null = null; // the row button a trusted pointerdown started on
 
   const setRoving = (i: number) => {
@@ -129,6 +134,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     }
     if (v.state !== "loading") carry = v.carry;
     region.setAttribute("data-state", v.state);
+    region.setAttribute("aria-label", opts.ariaLabel ?? "Code navigation: usages");
     region.setAttribute("aria-busy", String(v.busy));
     const announced = `${v.id}\0${v.announce}`;
     if (announced !== lastAnnounce) {
@@ -171,6 +177,25 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     if (hadFocus) (rowButtons[keep] ?? region).focus();
   }
 
+  function renderMenu(head: string, actions: readonly { id: string; label: string }[]) {
+    if (destroyed) return;
+    region.setAttribute("data-state", "menu");
+    region.setAttribute("aria-label", "Code navigation: actions");
+    region.setAttribute("aria-busy", String(actions.length === 0));
+    live.replaceChildren(doc.createTextNode(head));
+    region.replaceChildren(el(doc, "div", head, "h"));
+    pressed = null; // a press that began on a button this render just removed is not a press on the new ones
+    rowButtons = [];
+    rowData = [];
+    for (const a of [...actions, { id: "close", label: "Close" }]) {
+      const b = el(doc, "button", a.label);
+      b.type = "button";
+      actOf.set(b, a.id);
+      region.append(b);
+    }
+    if (actions.length === 0) region.focus();
+  }
+
   const onKey = (e: Event) => {
     const ev = e as KeyboardEvent;
     if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
@@ -211,6 +236,8 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
     if (row !== undefined) {
       setRoving(rowButtons.indexOf(b as HTMLButtonElement));
       if (own) safely(() => opts.onJump(copy(row), e));
+    } else if (actOf.has(b)) {
+      if (own) safely(() => (actOf.get(b) === "close" ? opts.onClose() : opts.onAction?.(actOf.get(b) as string, e)));
     } else if (pageOf.has(b)) {
       region.focus();
       if (own) safely(() => opts.onMore(pageOf.get(b) as number));
@@ -226,6 +253,7 @@ export function mountPanel(parent: Node, opts: PanelOptions): Panel {
   return {
     host,
     render,
+    renderMenu,
     focus: () => (rowButtons[0] ?? region).focus(),
     destroy: () => {
       if (destroyed) return;
