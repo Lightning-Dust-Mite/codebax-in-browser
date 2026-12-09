@@ -173,6 +173,221 @@
       "requires_files": ["{REPO}/node_modules/.modules.yaml"],
       "requires_env": [],
       "on_done": []
+    },
+    {
+      "id": "v2-reclaim-control",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'control', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "control",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-control.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-control.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-normal",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'normal', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "normal",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-normal.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-normal.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-keepalive",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'keepalive', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "keepalive",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-keepalive.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-keepalive.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-close-during",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'close_during', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "close_during",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-close-during.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-close-during.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-cancel",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'cancel', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "cancel",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-cancel.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-cancel.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
     }
   ]
 }

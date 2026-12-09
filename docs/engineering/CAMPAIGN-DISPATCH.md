@@ -61,6 +61,7 @@ Further findings from reading the code and the live state (read only):
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
 | `cold-click` | `coldClickRunner.mjs --resume --runs 200 --stop-after {units}` | batch, 30 min, 12 runs | decision `cold-click-run-definition`; state file (first run by hand, without `--resume`) |
 | `vitest-full` | `pnpm test` | batch, 30 min | installed `node_modules` |
+| `v2-reclaim-control`, `-normal`, `-keepalive`, `-close-during`, `-cancel` | `node tools/bench/dist/run-v2.js --mode <mode> --cycles 10` (CIB-16/CIB-20 V2 offscreen reclamation; typed harness, headless) | batch, 30 min each | `CHROME_BIN`, `CODEBAX_PYRIGHT_DIR` (a directory with `worker.js`), built bench (`pnpm --filter @codebax/bench build`). `done_check` is `test -s` on the mode's result file in `tools/bench/dist/`. Not registered: CIB-20's 100-navigation run, which does not fit one window and is not resumable |
 
 ## 2. Data flow
 
@@ -197,6 +198,9 @@ Global flags: `--campaign DIR` (default `$CODEBAX_CAMPAIGN_DIR` or `~/lightning-
 * NOT_VERIFIED: that the launchd launcher picks up the plan. The live copy under `.claude/hooks/` must be redeployed (F10).
 * NOT_VERIFIED: the real `lane.py run` loop with the registered jobs. Fairness is tested with the lane's own `run_loop`, a fake clock,
   fake launcher and fake processes, not with real children.
+* NOT_RUN: the `v2-reclaim-*` entries were validated and gated by tests only; none of them was started, and no `sync --apply` was run.
+* NOT_VERIFIED: that the bench `--cycles 10` and the 20-30 minute windows are right for these harnesses on the measurement host (taken from
+  the harness defaults and `V2-RESULTS.md`), and that `CODEBAX_PYRIGHT_DIR` is the directory the bench expects (taken from `run-v2.ts`).
 * NOT_VERIFIED: that the workload commands themselves still run on the current revisions (the registry names them; no workload was
   started). `chrome-e2e-python` needs a locally built overlay extension and SW bundle that no automated step produces.
 * NOT_VERIFIED: task ids named in `deps`/`blocked_by` match the ids the founder and Jira use; the queue file is hand-maintained until
