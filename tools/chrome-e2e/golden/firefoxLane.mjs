@@ -66,35 +66,38 @@ export function parseGoldenArgs(argv) {
   return out;
 }
 
+/** Run productRun.mjs and read its result. A result file left by an earlier run is removed first, so it can never be mistaken for this run's. */
+export function runProduct(opts, spawn = spawnSync) {
+  fs.mkdirSync(opts.scratch, { recursive: true });
+  const raw = path.join(opts.scratch, "product-run.json");
+  const r = spawn(
+    process.execPath,
+    [
+      productRun,
+      "--firefox",
+      opts.firefox,
+      "--geckodriver",
+      opts.geckodriver,
+      "--built",
+      opts.built,
+      "--scratch",
+      opts.scratch,
+      "--out",
+      raw,
+      "--drip-ms",
+      "3000",
+    ],
+    { stdio: "inherit" },
+  );
+  if (fs.existsSync(raw)) return { product: JSON.parse(fs.readFileSync(raw, "utf8")), reason: undefined };
+  return { product: null, reason: `the Firefox product run produced no result (exit ${r.status})` };
+}
+
 async function main() {
   const opts = parseGoldenArgs(process.argv.slice(2));
   let product = null;
   let reason;
-  if (!opts.plan) {
-    fs.mkdirSync(opts.scratch, { recursive: true });
-    const raw = path.join(opts.scratch, "product-run.json");
-    const r = spawnSync(
-      process.execPath,
-      [
-        productRun,
-        "--firefox",
-        opts.firefox,
-        "--geckodriver",
-        opts.geckodriver,
-        "--built",
-        opts.built,
-        "--scratch",
-        opts.scratch,
-        "--out",
-        raw,
-        "--drip-ms",
-        "3000",
-      ],
-      { stdio: "inherit" },
-    );
-    if (fs.existsSync(raw)) product = JSON.parse(fs.readFileSync(raw, "utf8"));
-    else reason = `the Firefox product run produced no result (exit ${r.status})`;
-  }
+  if (!opts.plan) ({ product, reason } = runProduct(opts));
   const results = evaluateFirefox(product, reason);
   const verdict = overallFirefox(results);
   for (const r of results) console.log(`${r.status} ${r.id} ${r.reason ?? ""}`);
