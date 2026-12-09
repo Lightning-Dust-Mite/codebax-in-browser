@@ -9,7 +9,7 @@ Trigger: founder ruling 2026-12-09. Audit MVP 1.0 acceptance evidence and fixes 
 | Fact | Value |
 |---|---|
 | `origin/mvp-1.1` head | `7112e0b2c7013fc9c732a519742cf8d99e6fb8a1` (fourth refresh; first snapshot `ec190fda8823e9ec9499542d294aa897313f6fb5`) |
-| `origin/mvp-1.0` head | `1011047c37ef79be389f839d3036adcaf4b77e96` (first snapshot `297684b08811cc3bf8b0793c84dceb3ddefc2a79`; the move is #392 to #426, see section 10; #427 is open) |
+| `origin/mvp-1.0` head | `1011047c37ef79be389f839d3036adcaf4b77e96` (first snapshot `297684b08811cc3bf8b0793c84dceb3ddefc2a79`; the move is #392 to #426, see section 10; later `bc749843` after #427) |
 | Merge base | `9ffd8b0139ac4459cde9bdc013822c9a6e95dac0` (the PL-0002 upstream SHA, the last mvp-1.0 commit synced into mvp-1.1; unchanged by #392) |
 | In mvp-1.1, not in mvp-1.0 | 426 commits against mvp-1.0 `1011047c` (314 at the first snapshot; counts include merge commits and the 1.0-side cherry-picks, which have different SHAs, so they are not a fixed fact); 65 first-parent merged PRs (#332 to #420, no #369), one of which (#341) is the PL-0002 sync merge and one (#389) is this document |
 | In mvp-1.0, not in mvp-1.1 | 199 commits at `1011047c` (26 at the first snapshot): #342, #343, #345 and the 24 propagation PRs #392 to #426 with their cherry-picks and ledger commits |
@@ -138,7 +138,7 @@ Base `origin/mvp-1.0` `297684b0`; PRs 372, 375, 373, 363, 364, 384, 355, 361, 38
 
 ## 7. Ordered propagation plan
 
-Status (fourth refresh): steps 1 to 5 are DONE except the open #427 (#419); #379 is skipped by decision. Details in section 10.
+Status (fourth refresh): steps 1 to 5 are DONE (#427 merged as `bc749843`); #379 is skipped by decision. Details in section 10.
 
 Each step is a separate reviewed PR into `mvp-1.0` from `mvp1/<ticket>/<type>/<summary>`, built with `git cherry-pick -x` of the source PR's own commits (not the merge commit), one `cherry-pick` ledger row each, exact-head review and CI per PR.
 
@@ -194,7 +194,7 @@ This audit PR opens nothing against `mvp-1.0`; the propagation PRs (starting wit
 | PL-0023 | #424 | `02f68a2b` | #412, #420 | CIB-20 |
 | PL-0024 | #425 | `653e22f0` | #415 | CIB-20 |
 | PL-0025 | #426 | `1011047c` | #403 | CIB-20 |
-| PL-0026 | #427 (open) | pending | #419 | CIB-20 |
+| PL-0026 | #427 | `bc749843` | #419 | CIB-20 |
 
 Each row records the adaptation, if any, in its provenance field.
 
@@ -218,25 +218,39 @@ mvp-1.0 now holds every piece the coordinator needs to re-measure V2 on a 1.0 bu
 - No push CI on `mvp-1.0`; each propagated PR has PR-head CI only. The new `analyzer-network-isolation` assertion (#418) and the no-proxy launch hardening (#424) are exercised by the hosted real-chrome job on their own PR heads.
 - Measured failures still open: CIB-19 cold-click 146 ms against 100 ms; Gate B v3 V1 and V3(b) FAIL; V2 keepalive FAIL under the literal reading.
 
-### 10.5 Plan only: the downward sync (mvp-1.0 into mvp-1.1), PL next id
+### 10.5 Plan only: the downward sync (mvp-1.0 into mvp-1.1); next ledger id PL-0027
 
-Not started and not authorized: it needs a reviewed merge commit, a ledger row and the founder's go.
+Not started and not authorized: it needs a reviewed merge commit, a ledger row (**PL-0027**) and the founder's go.
 
-1. Wait for #427 to merge, then take the exact upstream SHA `U` = the mvp-1.0 head at that moment (record `mvp-1.0@<sha>`; today `1011047c`).
+1. Take the exact upstream SHA `U` = the mvp-1.0 head at that moment (record `mvp-1.0@<sha>`; at this refresh `bc749843`, after #427).
 2. Working branch `mvp1.1/CIB-153/sync/mvp10_into_mvp11_<date>` from the then mvp-1.1 head; `git merge --no-ff U`; PR into mvp-1.1; the divergence report of section 7.3 in the PR body.
-3. A throwaway trial merge of `origin/mvp-1.0` (`1011047c`) into mvp-1.1 `7112e0b2` reports 12 conflicting files. Resolution is to take the mvp-1.1 side for each (the propagated content is patch-identical, the conflicts are the recorded adaptations), except the ledger, which is a union:
+3. A throwaway trial merge of `origin/mvp-1.0` (`bc749843`) into mvp-1.1 (`7112e0b2`) reports **11** conflicting files (`session-growth.test.ts` no longer conflicts after #427). The conflicts are the recorded adaptations of the propagation PRs. Most resolve to the mvp-1.1 side because 1.1 is the superset; **one does not** (below). The ledger is a union.
 
 | File | Why it conflicts | Resolution |
 |---|---|---|
-| `tools/campaign/workloads.json` | 1.0 dropped the 1.1-only entries | mvp-1.1 side |
-| `tools/campaign/test_dispatch.py` | same | mvp-1.1 side |
-| `docs/engineering/CAMPAIGN-DISPATCH.md` | same | mvp-1.1 side |
+| `tools/campaign/workloads.json` | 1.0 dropped the 1.1-only entries; 1.0 keeps `golden-python-g1` runnable | mvp-1.1 side **except** the `golden-python-g1` entry (see exception) |
+| `tools/campaign/test_dispatch.py` | same | mvp-1.1 side **except** the `golden-python-g1` spots (see exception) |
+| `docs/engineering/CAMPAIGN-DISPATCH.md` | same | mvp-1.1 side **except** the `golden-python-g1` row (see exception) |
 | `tools/chrome-e2e/harness.test.mjs` | 1.0 lacks the CIB-44 `adapterCanary` import | mvp-1.1 side |
 | `apps/extension/scripts/check-built.ts` | 1.0 lacks the analyzer-host and target-profile lines | mvp-1.1 side |
 | `apps/extension/scripts/bundleIsolation.ts` | `firefox-e2e` dropped from `TOOLING_NAMES` on 1.0 | mvp-1.1 side |
 | `apps/extension/src/lazy/a11yKeyboard.test.ts` | 1.0 lacks the touch menu cases | mvp-1.1 side |
-| `tools/bench/test/session-growth.test.ts` | 1.0 has the pre-#419 version until #427 merges | none after #427 |
 | three evidence READMEs (`CIB-20/v2-reclaim-2026-12-09`, `CIB-20/v2-matched-control-2026-12-09`, `CIB-58/gateb-v3-validation-2026-12-09`) | the "mvp-1.0 copy" label paragraph | mvp-1.1 side (drop the label) |
-| `docs/engineering/PROPAGATION-LEDGER.md` | PL-0002 only on mvp-1.1, PL-0003 onwards only on mvp-1.0 | union of rows, then the sync row |
+| `docs/engineering/PROPAGATION-LEDGER.md` | PL-0002 only on mvp-1.1, PL-0003 onwards only on mvp-1.0 | union of rows, then the PL-0027 sync row |
 
-4. After the merge: revalidation list 7.5 on the merged head (full suite, golden journeys, wrong-commit negatives, exact-head review and CI), then the ledger row with the exact upstream SHA and merge commit.
+**Exception (`golden-python-g1`).** On mvp-1.1 the registry marks `golden-python-g1` with `unavailable_reason` ("Python journey not ready ... NOT_RUN placeholder"), has a placeholder test and a doc row saying UNAVAILABLE, because mvp-1.1 lacks the Python G1 journey (#343, commit `1f183c69`). This sync brings #343 into mvp-1.1, so after the sync the journey exists and the 1.1 side would leave it marked unavailable although runnable. For the three campaign files take the **1.0 adaptation** at those spots: the `golden-python-g1` entry without `unavailable_reason` (the 1.0 block), the doc row kept as on 1.0, `golden-python-g1` in the expected registered list of `test_eligible_workloads_are_registered_and_a_second_sync_is_a_no_op`, and the placeholder test narrowed to the lanes that are still placeholders on 1.1 (`mobile-g3`, `--layer g3`). The ledger row PL-0010 on mvp-1.0 says "take the mvp-1.1 side" for these spots; that sentence needs this exception at sync time. The `CHROME_BIN is unset` assertion that 1.0 added to `test_dispatch.py` (PL-0009) is not needed on the 1.1 side, which keeps its own Firefox and G3 assertions.
+
+**Verified by a trial (throwaway worktree, not pushed).** `origin/mvp-1.0` (`bc749843`) merged into `origin/mvp-1.1` (`7112e0b2`), the 11 conflicts resolved by the rule above and the ledger by union:
+
+| Check on the merged result | Result |
+|---|---|
+| `python3 -m unittest discover -s tools/campaign` | PASS, 196 tests, rc 0 (with the exception applied; **without** it 2 tests failed: the registered-list test and the placeholder test) |
+| registry `validate_registry(workloads.json)` | no errors, no warnings |
+| `pnpm lint` | PASS |
+| `apps/extension` `tsc --noEmit` | PASS |
+| a11y, bundle isolation and store vitest files | PASS (15 files, 265 tests, 1 skipped) |
+| `tools/bench` typecheck and vitest | PASS (19 files, 192 tests) |
+| `node --test tools/chrome-e2e/harness.test.mjs` | PASS (192 tests) |
+| full `apps/extension` vitest, golden journeys, hosted CI | NOT_RUN on the trial |
+
+4. After the real merge: revalidation list 7.5 on the merged head (full suite, golden journeys, wrong-commit negatives, exact-head review and CI), then the ledger row with the exact upstream SHA and merge commit.
