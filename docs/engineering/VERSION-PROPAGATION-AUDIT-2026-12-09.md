@@ -110,7 +110,7 @@ Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) wa
 | #409 `a1d53145` | CIB-20 | 1.0 | no (docs) | propagate | Second-tab dedupe inventory. Ported as #423. |
 | #412 `9defd396` | CIB-20 | 1.0 | no (test wiring only) | propagate | `--no-proxy-server` for resolver-mapped harnesses. Ported with #420 as #424. |
 | #415 `7d102612` | CIB-20 | 1.0 | no | propagate | Second-tab same-snapshot scenario. Ported as #425. |
-| #419 `7112e0b2` | CIB-20 | 1.0 | yes: needs `session-growth.ts` from #403 | propagate | Growth disclosure pin test. Port is #427 (open). |
+| #419 `7112e0b2` | CIB-20 | 1.0 | yes: needs `session-growth.ts` from #403 | propagate | Growth disclosure pin test. Ported as #427 (merged, `bc749843`). |
 | #420 `657339ca` | CIB-20 | 1.0 | yes: needs #412 | propagate | Array-aware no-proxy pin. Ported with #412 as #424. |
 | #389 `f6ec1297` | CIB-156 | docs | n/a | skip | This audit document (mvp-1.1 only). |
 
@@ -165,7 +165,7 @@ Status 2026-12-09: founder direction answers Q1 yes; Q2 to Q5 are adopted as the
 
 This audit PR opens nothing against `mvp-1.0`; the propagation PRs (starting with #392) are separate. No Jira write. The trial worktree was removed. Hosted CI of this document PR is reported in the PR.
 
-## 10. Outcome at the fourth refresh (mvp-1.0 `1011047c`, mvp-1.1 `7112e0b2`)
+## 10. Outcome at the fourth refresh (mvp-1.0 `bc749843`, mvp-1.1 `7112e0b2`)
 
 ### 10.1 Propagated, one PR each into mvp-1.0 (ledger rows in `PROPAGATION-LEDGER.md` on mvp-1.0)
 
