@@ -99,14 +99,12 @@
       "plannedSlot": "MVP1.1 (epic text only)",
       "claim": "Supported (full CIB-104 gates)",
       "status": "NOT_VERIFIED",
-      "evidenceLevel": "DESKTOP_REAL",
-      "artifact": [
-        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/README.md"
-      ],
+      "evidenceLevel": "NONE",
+      "artifact": [],
       "source": [
         "docs/discovery/browser-support-tiers.md"
       ],
-      "note": "Only the keep-alive slice has evidence; no SUPPORTED claim."
+      "note": "No evidence for the full support claim. The only Firefox artifact (see firefox-desktop-product-background) covers the keep-alive slice, so it is not cited here; no SUPPORTED claim."
     },
     {
       "id": "safari-macos",
