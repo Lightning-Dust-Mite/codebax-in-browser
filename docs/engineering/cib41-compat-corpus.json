@@ -26,7 +26,11 @@
       "excludedBy": [],
       "hash": "8ae8bb4841b9e1c215d69d807defa9fd30a6ee51767ed024ab624abf2af27ba7",
       "stratum": "S7-pnpm-large",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 94
+      }
     },
     {
       "repo": "TanStack/router",
@@ -41,7 +45,11 @@
       "excludedBy": [],
       "hash": "a1f49aa59b31bb3334888dd467260c9f876ef20ca23c8fd4a412128996e1cf4a",
       "stratum": "S7-pnpm-large",
-      "selected": "fill"
+      "selected": "fill",
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 537
+      }
     },
     {
       "repo": "chalk/chalk",
@@ -56,7 +64,8 @@
       "excludedBy": [],
       "hash": "3691a459e951d1677b9b7b05b703c01421933534d3180b158aeaa98f5b93db06",
       "stratum": "S3-root-only",
-      "selected": null
+      "selected": null,
+      "rankingExposure": null
     },
     {
       "repo": "cheeriojs/cheerio",
@@ -75,7 +84,11 @@
       ],
       "hash": "7f3424a01e40b1704d116eba10940771aff340f2ee04ed50fedb2990e4dc0f77",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 225
+      }
     },
     {
       "repo": "colinhacks/zod",
@@ -93,7 +106,11 @@
       ],
       "hash": "cbdd908104ba9fe9c3502356c66f12c1624e342799e3bbfa72c86da0d45fe2d8",
       "stratum": "S8-pnpm-paths",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 117
+      }
     },
     {
       "repo": "date-fns/date-fns",
@@ -108,7 +125,11 @@
       "excludedBy": [],
       "hash": "dd80ba3f96512284a0ded32054cc3d48395dddfff2287323e6ad1efcc9a22fb8",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 170
+      }
     },
     {
       "repo": "drizzle-team/drizzle-orm",
@@ -123,7 +144,11 @@
       "excludedBy": [],
       "hash": "da9303934cd24285e362f0157076e4bf0bdbef90d771d3e2711d0d89b0f2871d",
       "stratum": "S6-pnpm-baseUrl",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 172
+      }
     },
     {
       "repo": "facebook/docusaurus",
@@ -138,7 +163,8 @@
       "excludedBy": [],
       "hash": "f6fd0c5d3bc1b3e4c66e4f135c407242db245f3a2636e50b105be82ca36a6c20",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": null
     },
     {
       "repo": "fastify/fastify-cli",
@@ -156,7 +182,8 @@
       ],
       "hash": "56539c03e6e908589b1141315b1ecc62c82cd963918ce3a387e8ccd6e4125ebb",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": null
     },
     {
       "repo": "honojs/hono",
@@ -173,7 +200,11 @@
       ],
       "hash": "b8efcffdd0137a246583cfe66e3ceb5eb88b2a96603e35a545cb66e684e06c22",
       "stratum": "S9-pnpm-plain",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 194
+      }
     },
     {
       "repo": "immerjs/immer",
@@ -188,7 +219,8 @@
       "excludedBy": [],
       "hash": "894e37f9cc9157164cd3a6fc024ac0f73a5e307d1541b5e746edd7a164f64518",
       "stratum": "S3-root-only",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": null
     },
     {
       "repo": "jestjs/jest",
@@ -206,7 +238,11 @@
       ],
       "hash": "7a2c0c07012d085fd58d9ac3fe84685a525b27f8ac2c4b4dfb04ad0c33354cbf",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 111
+      }
     },
     {
       "repo": "microsoft/playwright",
@@ -221,7 +257,11 @@
       "excludedBy": [],
       "hash": "fba9c53d699468954dba9f271170cccdc2671e5f55f340bd0e80e332496ff053",
       "stratum": "S5-npm-root-lock",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 28
+      }
     },
     {
       "repo": "mobxjs/mobx",
@@ -238,7 +278,11 @@
       ],
       "hash": "4bc557b37a12135b7cfbd57d7a7fe9f2920802639ba12b75a6bbe2f84a46061a",
       "stratum": "S5-npm-root-lock",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 257
+      }
     },
     {
       "repo": "nestjs/nest",
@@ -253,7 +297,11 @@
       "excludedBy": [],
       "hash": "fb111018921c24889221c915d04f911d7e68b6c343acc59b6fec0fdde5aeb70c",
       "stratum": "S5-npm-root-lock",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 52
+      }
     },
     {
       "repo": "oclif/core",
@@ -268,7 +316,8 @@
       "excludedBy": [],
       "hash": "6cb1c8b0cea47b1379afa720cd1d84d37c1a4dfa7e32c2cfc540d384b7bccfa7",
       "stratum": "S4-yarn-root-lock",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": null
     },
     {
       "repo": "pmndrs/zustand",
@@ -286,7 +335,11 @@
       ],
       "hash": "4ef5190826276d8b78109b36c728e29468e3a3fb2aa31108c922a848cd60a533",
       "stratum": "S3-root-only",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 74
+      }
     },
     {
       "repo": "prisma/prisma",
@@ -301,7 +354,8 @@
       "excludedBy": [],
       "hash": "81e1534c004f67e8a5f6e028d050e4894642f2a916fc763e909fa26a8ac1f077",
       "stratum": "S1-array-extends",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": null
     },
     {
       "repo": "puppeteer/puppeteer",
@@ -316,7 +370,11 @@
       "excludedBy": [],
       "hash": "117e7a3e69137ca45edde5396197d7a23e6ef783852bc53ce54e84b8f2be3164",
       "stratum": "S5-npm-root-lock",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 33
+      }
     },
     {
       "repo": "reduxjs/redux-toolkit",
@@ -334,7 +392,11 @@
       ],
       "hash": "d80f2fa8f2e6e989d19dec79003c07d57c79af5c67da6766541721f05a18b1a1",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 785
+      }
     },
     {
       "repo": "remix-run/react-router",
@@ -349,7 +411,11 @@
       "excludedBy": [],
       "hash": "cb9525c7e51be5829676d8ae483f8f1769867a0b09bd0d0a28b680d7ee3fbef0",
       "stratum": "S9-pnpm-plain",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 78
+      }
     },
     {
       "repo": "shadcn-ui/ui",
@@ -367,7 +433,11 @@
       ],
       "hash": "e75156fdefb112cfbc1f84f0db1909cdafe32e6a213a637dbe9e8f8228a00468",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 18
+      }
     },
     {
       "repo": "sindresorhus/execa",
@@ -382,7 +452,8 @@
       "excludedBy": [],
       "hash": "e19d76757585a676d46bbf0f97e2fc624416df2634a5f809150007f1ccaa6352",
       "stratum": "S3-root-only",
-      "selected": null
+      "selected": null,
+      "rankingExposure": null
     },
     {
       "repo": "sindresorhus/got",
@@ -400,7 +471,11 @@
       ],
       "hash": "b9a24e4b587bde41122b851a58744ea982e925ca63cc6d3558b8726a31ee9336",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 561
+      }
     },
     {
       "repo": "sindresorhus/ky",
@@ -418,7 +493,11 @@
       ],
       "hash": "7c83c3d27bdd84d609adcbbc1a56cd2fc33154126a8ab7576bfc3b37f69ce232",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 470
+      }
     },
     {
       "repo": "sindresorhus/type-fest",
@@ -436,7 +515,11 @@
       ],
       "hash": "08d5a7ab6c9eb911f84939e8d4b568467ee6fd7f905a71d9badf0323af4c350a",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 467
+      }
     },
     {
       "repo": "supabase/supabase-js",
@@ -451,7 +534,8 @@
       "excludedBy": [],
       "hash": "1bce1469f2227c539436b1cd8b8a45726e10ad24b98a891a4318dbb36e492d9d",
       "stratum": "S9-pnpm-plain",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": null
     },
     {
       "repo": "sveltejs/kit",
@@ -466,7 +550,8 @@
       "excludedBy": [],
       "hash": "572958d1e0c14ffc507abd01ce1ae604aa156569420eff69833d96d8b56f1005",
       "stratum": "S8-pnpm-paths",
-      "selected": "fill"
+      "selected": "fill",
+      "rankingExposure": null
     },
     {
       "repo": "sveltejs/svelte",
@@ -481,7 +566,8 @@
       "excludedBy": [],
       "hash": "31a582ae7de80202f0f12b6ccaa27c409e7a6e992893f8173b2b6c5dedc27a29",
       "stratum": "S8-pnpm-paths",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": null
     },
     {
       "repo": "tj/commander.js",
@@ -496,7 +582,8 @@
       "excludedBy": [],
       "hash": "bbb7a8330100583479efd6de7a833b4a183e88ddd7408ed39d787960575694e7",
       "stratum": "S3-root-only",
-      "selected": null
+      "selected": null,
+      "rankingExposure": null
     },
     {
       "repo": "trpc/trpc",
@@ -511,7 +598,11 @@
       "excludedBy": [],
       "hash": "aba611a417ecac1b5de9788bebbc19ac2b8fcd8e2f0a67b6e34ba1c09d628f9e",
       "stratum": "S8-pnpm-paths",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 135
+      }
     },
     {
       "repo": "typeorm/typeorm",
@@ -529,7 +620,11 @@
       ],
       "hash": "0d92ed35f7de847e25d3df388771df98f5b707eebf2c51aff67df8f94de64a2c",
       "stratum": "S2-package-extends",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 169
+      }
     },
     {
       "repo": "typescript-eslint/typescript-eslint",
@@ -544,7 +639,11 @@
       "excludedBy": [],
       "hash": "defd7844f36a6f95efd891172eaf4df14a3d2ceb542687108610a183d1947ffc",
       "stratum": "S7-pnpm-large",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 493
+      }
     },
     {
       "repo": "umijs/umi",
@@ -559,7 +658,11 @@
       "excludedBy": [],
       "hash": "6314285b5b5f445d1d7282f9ded9e9e3c7b7087164e4ae47d282bb703f5f97c0",
       "stratum": "S6-pnpm-baseUrl",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 513
+      }
     },
     {
       "repo": "unjs/ofetch",
@@ -574,7 +677,8 @@
       "excludedBy": [],
       "hash": "a2199e3b5dc0a5a660585cc549f24a54378d101a3fa3c765b8ef5d54c683e769",
       "stratum": "S3-root-only",
-      "selected": "fill"
+      "selected": "fill",
+      "rankingExposure": null
     },
     {
       "repo": "vercel/swr",
@@ -591,7 +695,11 @@
       ],
       "hash": "45af0490e8a8409dff08188b498467f8a600b1bd64676e86906220f9682397f7",
       "stratum": "S6-pnpm-baseUrl",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 199
+      }
     },
     {
       "repo": "vitejs/vite",
@@ -609,7 +717,11 @@
       ],
       "hash": "307ba7df9671881194ccfdfa82baa41b1542857cb8ee34cbb7ab493a04b0b9f9",
       "stratum": "S8-pnpm-paths",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 46
+      }
     },
     {
       "repo": "vitest-dev/vitest",
@@ -624,7 +736,11 @@
       "excludedBy": [],
       "hash": "d35f9b5f7ecec51e92b96eb53ddf0e65f21f5ff4daa13e9ff7aeaaf058a4b881",
       "stratum": "S8-pnpm-paths",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 465
+      }
     },
     {
       "repo": "vuejs/core",
@@ -642,7 +758,11 @@
       ],
       "hash": "e48aad12e03e99dc64a3a5400f49b3343629180ceaa3008bb25a8200dfd1fe48",
       "stratum": "S8-pnpm-paths",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 82
+      }
     },
     {
       "repo": "vuejs/pinia",
@@ -657,7 +777,11 @@
       "excludedBy": [],
       "hash": "ec6cd473cacdba8db1467bbf69b92686515f80e3ed7a3e8dd72a981eefa87d6f",
       "stratum": "S6-pnpm-baseUrl",
-      "selected": null
+      "selected": null,
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 569
+      }
     },
     {
       "repo": "withastro/astro",
@@ -672,7 +796,20 @@
       "excludedBy": [],
       "hash": "9e69dbcdc875e854bbd4452f900b07d7077f78b7f32b3e97c2e3007c57163156",
       "stratum": "S2-package-extends",
-      "selected": "stratum-pick"
+      "selected": "stratum-pick",
+      "rankingExposure": {
+        "file": "corpus/candidates/ranking-TypeScript.json",
+        "rank": 65
+      }
     }
+  ],
+  "gateBExposure": "Every selected repository is development-exposed for Gate B once used for compat work (GATE-B-CORPUS-V2-PLAN.md section 2.3). It must never be drawn as heldout or partial-heldout in any corpus version, including continuation of the ranking. rankingExposure records the picks that sit in corpus/candidates/ranking-TypeScript.json.",
+  "exposureCheckedFiles": [
+    "corpus/candidates/ranking-TypeScript.json",
+    "corpus/partial/frame-v1.json",
+    "corpus/partial/frame-input-v1.json",
+    "corpus/v2/partial-frame.v2.json",
+    "corpus/v2/freeze2/*.json",
+    "corpus/v2/continuation/*.json"
   ]
 }
