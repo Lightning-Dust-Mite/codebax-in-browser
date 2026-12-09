@@ -64,8 +64,8 @@ Gates are unchanged from MVP1 and are not restated numerically beyond the ticket
    changes, and its results are never evidence for a Gate B claim.
 2. No Gate B heldout or partial-heldout repository, label, draw, packet or score may be used to tune, select, threshold or debug compat work. This change
    read repository **names** from committed Gate B files only to prove disjointness (section 4); no label, draw content or accuracy figure was read.
-3. Compat repositories must never be drawn as Gate B heldout in any corpus version. Five are in the 1000-repository ranking
-   (puppeteer 33, astro 65, TanStack/query 94, umi 513, TanStack/router 537) and must be skipped by any continuation walk; the recommendation to record all
+3. Compat repositories must never be drawn as Gate B heldout in any corpus version. Six are in the 1000-repository ranking
+   (puppeteer 33, astro 65, TanStack/query 94, prisma 100 listed as `prisma/orm`, umi 513, TanStack/router 537) and must be skipped by any continuation walk; the recommendation to record all
    12 as dev-exposed with the Gate B owners stands (`CIB-41-COMPAT-CORPUS.md` 4a, not edited here).
 4. Tuning on a compat repository is allowed only after its label set is frozen into a development partition; a held-back compat partition, if one is
    wanted for acceptance 2, must be drawn by the written rule before any analyzer change that looked at the repository. That draw is NOT_RUN.
@@ -77,14 +77,14 @@ Gates are unchanged from MVP1 and are not restated numerically beyond the ticket
 The 12 pins and the selection rule were merged in PR #381. This change adds a read-only metadata verification at `gh api` (2026-12-09;
 details in `cib41-compat-metadata.json`; nothing cloned, downloaded as an archive or executed):
 
-- All 12 pinned SHAs resolve to commits (`GET /repos/{r}/commits/{sha}` returns the same SHA): SHA freshness is closed as PASS for existence. "Fresh" is not
+- All 12 pinned SHAs resolve to commits (re-compared for all 12 against the merged `cib41-compat-corpus.json`: 12/12 identical) (`GET /repos/{r}/commits/{sha}` returns the same SHA): SHA freshness is closed as PASS for existence. "Fresh" is not
   the aim: pins are frozen on purpose; commit dates range 2026-07-08 (ofetch) to 2026-12-06.
 - Licence at the pinned SHA (`GET /repos/{r}/license?ref={sha}`): 9 MIT, 2 Apache-2.0 (prisma, puppeteer), 1 reported `NOASSERTION` (astro). Astro's
   `LICENSE` is MIT plus two quoted MIT notices for code from sveltejs/kit and vitejs/vite (read from the file at the pin through the contents API), so it is
   permissive; recorded with this note. No licence removes a repository.
 - `prisma/prisma` is now served as `prisma/orm` (GitHub rename redirect); the pin is by SHA and unaffected. Name kept as in the committed list.
 - No repository is archived, a fork or private.
-- Size (default-branch head at retrieval, not at the pin) spans 1.5 MB (ofetch) to 1.65 GB (puppeteer). GitHub language bytes: 8 of 12 are >= 93% TypeScript;
+- Size (default-branch head at retrieval, not at the pin) spans 1.5 MB (ofetch) to 1.65 GB (puppeteer). GitHub language bytes: 9 of 12 are >= 93% TypeScript (oclif, prisma, puppeteer, supabase-js, query, router, umi, ofetch, astro);
   `immer` (55% JavaScript), `svelte` (69% JavaScript, 23% Svelte) and `kit` (99% JavaScript, JSDoc-typed) are JavaScript-led and exercise `allowJs`/JSDoc paths, not TypeScript-only paths.
 - **Python is not covered.** The ticket outcome names Python src layouts, namespace packages and `.pyi` stubs; the frozen pool is TypeScript only
   (tsconfig is a selection requirement). Extending the pool for Python needs a separate frozen research sample and the same hash rule. DEFERRED, not done here.
@@ -92,7 +92,7 @@ details in `cib41-compat-metadata.json`; nothing cloned, downloaded as an archiv
 ## 4. Disjointness check from Gate B (names only)
 
 Method: for each pinned `owner/repo`, case-sensitive substring search of every `corpus/**/*.json` file (list of file names matched only; no content read or printed),
-run on `origin/mvp-1.1` at `5f8a2190`; plus `prisma/orm` for the renamed repository.
+run on `origin/mvp-1.1` at `5f8a2190`; the search covered `corpus/**/*.json` and, in a follow-up, `prisma/orm` for the renamed repository. Non-JSON files naming pinned repos: `corpus/eligibility/TypeScript-batch1.log` (puppeteer) and `TypeScript-batch2.log` (TanStack/query, astro, prisma/orm), both eligibility logs, not heldout. `corpus/heldout-reuse-log.md` was checked by name only: none of the 12 names (nor `prisma/orm`) appear in it.
 
 | Gate B artefact class | Files checked | Pinned repos found |
 |---|---|---|
@@ -101,8 +101,8 @@ run on `origin/mvp-1.1` at `5f8a2190`; plus `prisma/orm` for the renamed reposit
 | v2 freeze2, continuation and queue (`corpus/v2/**`) | all except `partial-frame.v2.json` | none |
 | v3 draft (`corpus/v3/**`) | all | none |
 | `corpus/partial/frame-v1.json`, `frame-input-v1.json`, `corpus/v2/partial-frame.v2.json` | 3 | all 12, as **excluded** (not members) per the committed record |
-| `corpus/candidates/ranking-TypeScript.json` | 1 | 5 (ranks above) |
-| `corpus/eligibility/TypeScript-batch1/2.json` | 2 | puppeteer (batch1); TanStack/query, astro (batch2): eligibility candidates, not heldout members |
+| `corpus/candidates/ranking-TypeScript.json` | 1 | 6 (ranks in section 2.3; prisma as `prisma/orm`, rank 100) |
+| `corpus/eligibility/TypeScript-batch1/2.json` | 2 | puppeteer (batch1); TanStack/query, astro, prisma as `prisma/orm` (batch2): eligibility candidates, not heldout members |
 
 Result: **PASS (no pinned repository is a Gate B heldout, dev split, draw or queue member)** by this name check. The frame files and ranking are
 the only places they appear, and the frame lists them as excluded. This is a name check, not a proof about the whole of Gate B: it holds for the
@@ -112,7 +112,7 @@ committed files at the revision above, and the executable guard `apps/extension/
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| 1 | Pinned list of >= 10 real repos beyond MVP1 corpus, written rule before measurement | **PASS for the TypeScript pool** (12 repos); Python **DEFERRED** | List and rule: PR #381 (merged). Metadata, SHA existence and licence at pin: section 3 (`gh api`, 2026-12-09). Disjointness: section 4 (name grep, `5f8a2190`). Guard test not rerun here (NOT_RUN). |
+| 1 | Pinned list of >= 10 real repos beyond MVP1 corpus, written rule before measurement | **PASS (metadata only) for the TypeScript pool** (12 repos); Python **DEFERRED** | List and rule: PR #381 (merged). Metadata, SHA existence and licence at pin: section 3 (`gh api`, 2026-12-09). Disjointness: section 4 (name grep, `5f8a2190`). Guard test not rerun here (NOT_RUN). |
 | 2 | Accuracy gates re-measured on new strata | **NOT_RUN** | Needs labels and an engine run. Outcome definitions now fixed in section 1. |
 | 3 | Per-repo support envelope, unsupported shapes surfaced | **NOT_VERIFIED** | `TS-PROJECT-SHAPE-SUPPORT.md` gaps G1-G11 unchanged; `references`/`composite`/`workspaces` and stub coverage per repo still unread. |
 | 4 | Performance gates unchanged | **NOT_RUN** | Not measured. |
