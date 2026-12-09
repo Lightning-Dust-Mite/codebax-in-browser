@@ -105,6 +105,14 @@ describe("analyzeSessionGrowth", () => {
     expect(r.verdict).toBe("PASS");
     expect(r.thresholds).toEqual(SESSION_GROWTH);
   });
+  it("carries the disclosure strings in every report: 10 MB floor, ext@pre empty, unratified", () => {
+    const r = analyzeSessionGrowth(sessionOf(100, flat));
+    const text = r.limitations.join("\n");
+    expect(text).toContain("minimum detectable net growth is 10 MB over 100 navigations");
+    expect(text).toContain("ext@pre is empty");
+    expect(text).toContain("unratified");
+    expect(r.parametersRatified).toBe(false);
+  });
   it("FAILs a growing extension footprint on the primary series", () => {
     const r = analyzeSessionGrowth(sessionOf(100, (n) => 40 + n * 0.5));
     expect(r.verdict).toBe("FAIL");
