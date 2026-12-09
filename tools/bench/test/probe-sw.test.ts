@@ -109,6 +109,16 @@ describe("probe service worker modes", () => {
     expect(h.events).toEqual(["ready", "cycle_start", "closed"]);
   });
 
+  it("control_keepalive: never creates an offscreen document and pings like keepalive", async () => {
+    const h = await load("control_keepalive");
+    const tick = h.fire();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await tick;
+    expect(h.closed).toBe(0);
+    expect(h.events).toEqual(["ready", "cycle_start", "closed"]);
+    expect(vi.getTimerCount()).toBeGreaterThan(0); // the keep-alive interval is armed
+  });
+
   it("waits (re-arms) instead of starting a cycle until the collector reports ready", async () => {
     const h = await load("normal", false);
     await h.fire();
