@@ -304,6 +304,49 @@
       "on_done": []
     },
     {
+      "id": "v2-reclaim-control-keepalive",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'control_keepalive' (lifecycle-matched alive control for keepalive per ADR-0002 amendment 2026-12-09: no offscreen document, service worker pinged), 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "control_keepalive",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-control-keepalive.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-control-keepalive.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
       "id": "v2-reclaim-close-during",
       "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'close_during', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a pyright build directory containing worker.js and CHROME_BIN pointing at Chrome for Testing or Chromium: branded Google Chrome 137+ ignores --load-extension, so the probe never loads and the run ends with no events (run-v2 now aborts after 60 s with an explicit error). Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
       "version": "MVP1.0",

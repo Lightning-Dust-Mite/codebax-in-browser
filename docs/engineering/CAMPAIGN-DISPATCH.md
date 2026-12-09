@@ -61,7 +61,7 @@ Further findings from reading the code and the live state (read only):
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
 | `cold-click` | `coldClickRunner.mjs --resume --runs 200 --stop-after {units}` | batch, 30 min, 12 runs | decision `cold-click-run-definition`; state file (first run by hand, without `--resume`) |
 | `vitest-full` | `pnpm test` | batch, 30 min | installed `node_modules` |
-| `v2-reclaim-control`, `-normal`, `-keepalive`, `-close-during`, `-cancel` | `node tools/bench/dist/run-v2.js --mode <mode> --cycles 10` (CIB-16/CIB-20 V2 offscreen reclamation; typed harness, headless) | batch, 30 min each | `CHROME_BIN`, `CODEBAX_PYRIGHT_DIR` (a directory with `worker.js`), built bench (`pnpm --filter @codebax/bench build`). `done_check` is `test -s` on the mode's result file in `tools/bench/dist/`. Not registered: CIB-20's 100-navigation run, which does not fit one window and is not resumable |
+| `v2-reclaim-control`, `-control-keepalive` (lifecycle-matched alive control for `-keepalive`), `-normal`, `-keepalive`, `-close-during`, `-cancel` | `node tools/bench/dist/run-v2.js --mode <mode> --cycles 10` (CIB-16/CIB-20 V2 offscreen reclamation; typed harness, headless) | batch, 30 min each | `CHROME_BIN`, `CODEBAX_PYRIGHT_DIR` (a directory with `worker.js`), built bench (`pnpm --filter @codebax/bench build`). `done_check` is `test -s` on the mode's result file in `tools/bench/dist/`. Not registered: CIB-20's 100-navigation run, which does not fit one window and is not resumable |
 
 ## 2. Data flow
 
