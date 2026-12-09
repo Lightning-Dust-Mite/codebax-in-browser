@@ -75,6 +75,28 @@ describe("judgeSeries", () => {
   });
 });
 
+describe("judgeSeries boundaries", () => {
+  const pts = (vals: Array<number | null>) => vals.map((mb, i) => ({ nav: i + 1, mb }));
+  const step = (net: number) => Array.from({ length: 100 }, (_, i) => 50 + (i >= 50 ? net : 0) + (i % 2));
+  it("net growth of exactly the bound is not a failure; just above is", () => {
+    expect(judgeSeries(pts(step(SESSION_GROWTH.netBoundMb)), 100).verdict).toBe("PASS");
+    expect(judgeSeries(pts(step(SESSION_GROWTH.netBoundMb + 1)), 100).verdict).toBe("FAIL");
+  });
+});
+
+describe("tree series reliability", () => {
+  it("an unreliable tree sample is not a measured point", () => {
+    const s = sessionOf(100, (n) => 50 + (n % 2));
+    const failed = { pid: 99, kind: "gpu", status: "failed" as const, reason: "x" };
+    const samples = s.samples.map((x) =>
+      x.name === "pre" && x.cycle === 5 ? { ...x, procs: [...x.procs, failed], failedCount: 1 } : x,
+    );
+    const r = analyzeSessionGrowth({ ...s, samples });
+    expect(r.judgements["tree@pre"].series[4]?.mb).toBeNull();
+    expect(r.verdict).toBe("NOT_VERIFIED");
+  });
+});
+
 describe("analyzeSessionGrowth", () => {
   it("labels every report as proposed parameters, never ratified", () => {
     const r = analyzeSessionGrowth(sessionOf(100, flat));
