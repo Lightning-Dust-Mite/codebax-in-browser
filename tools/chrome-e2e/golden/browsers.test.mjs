@@ -26,6 +26,28 @@ test("a Firefox scenario is runnable only with a pipeline claim and an explicit 
   }
 });
 
+test("every Python G1 scenario stays a declared Firefox gap until a Firefox Python lane exists", () => {
+  // The twelve GJ-PY-* ids arrived from mvp-1.0 (CIB-103). No Firefox Python lane exists, so none may be declared runnable: flipping one needs
+  // a lane first and then an edit of this test, never a silent change of the declaration table.
+  const py = SCENARIOS.map((s) => s.id).filter((id) => id.startsWith("GJ-PY-"));
+  assert.equal(py.length, 12, `GJ-PY scenario count changed: ${py.join(", ")}`);
+  for (const id of py) {
+    const decl = FIREFOX[id];
+    assert.ok(decl !== undefined, `${id}: no Firefox declaration`);
+    assert.equal(decl.pipeline, undefined, `${id}: declared runnable on Firefox without a Python lane`);
+    assert.match(
+      decl.gap ?? "",
+      /no Firefox Python lane exists|not ready \(placeholder\)/,
+      `${id}: gap reason changed`,
+    );
+    const p = browserPlan(
+      SCENARIOS.find((s) => s.id === id),
+      "firefox",
+    );
+    assert.equal(p.runnable, false, id);
+  }
+});
+
 test("unknown browsers and undeclared scenarios are not silently runnable", () => {
   assert.throws(() => browserPlan(SCENARIOS[0], "safari"));
   assert.equal(browserPlan({ id: "GJ-NEW-001", layers: {} }, "firefox").runnable, false);
