@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,17 +45,33 @@ const OUT_DIR = /^apps\/[^/]+\/\.output\/[^/].*$/;
  * The directory that main() deletes recursively. It must resolve, symlinks included, strictly inside `<root>/apps/<name>/.output/`:
  * `.`, `..`, the root, an absolute path elsewhere, `.output` itself and a symlink pointing out are all refused.
  */
+const lexists = (p) => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export function safeOutDir(root, dir) {
   if (typeof dir !== "string" || dir === "") throw new Error("--dir needs a value");
+  if (dir.includes("\0")) throw new Error("--dir must not contain a NUL byte");
   const resolved = path.resolve(root, dir);
   const inside = (base, p) => {
     const rel = path.relative(base, p).split(path.sep).join("/");
-    return OUT_DIR.test(rel) && !rel.split("/").includes("..");
+    return OUT_DIR.test(rel);
   };
   if (!inside(root, resolved)) throw new Error(`--dir must be inside apps/<name>/.output/: ${dir}`);
   let existing = resolved;
-  while (!existsSync(existing)) existing = path.dirname(existing);
-  const real = path.join(realpathSync(existing), path.relative(existing, resolved));
+  while (!lexists(existing)) existing = path.dirname(existing);
+  let realExisting;
+  try {
+    realExisting = realpathSync(existing);
+  } catch {
+    throw new Error(`--dir passes through a dangling symlink: ${dir}`);
+  }
+  const real = path.join(realExisting, path.relative(existing, resolved));
   if (!inside(realpathSync(root), real))
     throw new Error(`--dir resolves outside apps/<name>/.output/ (symlink?): ${dir}`);
   return resolved;
