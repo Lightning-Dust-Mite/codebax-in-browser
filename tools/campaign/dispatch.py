@@ -96,12 +96,32 @@ class Env:
     exists: Callable[[str], bool] = os.path.exists
 
 
+# Documented defaults for tool locations a fresh shell does not export: used ONLY when the variable is unset or empty and the file exists
+# ({HOME} is substituted). Paths of tools, never secrets. The Chrome for Testing build is the one the e2e harnesses are pinned to; the
+# Firefox and geckodriver paths are the ones the registered firefox lane jobs already run with.
+ENV_DEFAULTS: dict[str, str] = {
+    "CHROME_BIN": "{HOME}/.cache/codebax-toolchain/browsers/chromium-1200/chrome-mac-x64/"
+    "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "CODEBAX_FIREFOX_BIN": "{HOME}/Applications/Firefox-161.0.1.app/Contents/MacOS/firefox",
+    "CODEBAX_GECKODRIVER_BIN": "{HOME}/.cache/codebax-toolchain/bin/geckodriver",
+}
+
+
+def with_env_defaults(environ: Mapping[str, str], home: Path, exists: Callable[[str], bool] = os.path.exists) -> dict[str, str]:
+    out = dict(environ)
+    for name, template in ENV_DEFAULTS.items():
+        path = template.replace("{HOME}", str(home))
+        if not out.get(name) and exists(path):
+            out[name] = path
+    return out
+
+
 def default_env(repo: Path | None = None, environ: Mapping[str, str] | None = None) -> Env:
     e = os.environ if environ is None else environ
     home = Path(e.get("HOME") or Path.home())
     ldm = Path(e.get("CODEBAX_LDM") or home / "lightning-dust-mite")
     where = repo or (Path(e["CODEBAX_REPO"]) if e.get("CODEBAX_REPO") else HERE.parent.parent)  # a redeployed copy is not inside the repo
-    return Env(ldm=ldm, repo=where.expanduser().resolve(), home=home, environ=dict(e))
+    return Env(ldm=ldm, repo=where.expanduser().resolve(), home=home, environ=with_env_defaults(e, home))
 
 
 def expand(text: str, env: Env) -> tuple[str, list[str]]:
