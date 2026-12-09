@@ -18,11 +18,14 @@ const load = () =>
   JSON.parse(fs.readFileSync(fileURLToPath(new URL("./fixtures/g1-observed-report.json", import.meta.url)), "utf8"));
 const byId = (results, id) => results.find((r) => r.id === id);
 
-test("the real observed harness run passes every judged G1 scenario", () => {
+test("the real observed harness run passes every judged G1 scenario; the stale and partial scenarios it did not record are NOT_RUN", () => {
   const results = evaluate("g1", flowsFromReport(load()));
-  for (const r of results.filter((x) => x.mandatory)) assert.equal(r.status, "PASS", `${r.id}: ${r.reasons}`);
-  assert.equal(results.filter((r) => r.mandatory).length, 11);
-  assert.equal(overall(results).exitCode, EXIT.PASS);
+  const notRecorded = ["GJ-TS-STALE-001", "GJ-TS-PARTIAL-001"];
+  for (const r of results.filter((x) => x.mandatory && !notRecorded.includes(x.id)))
+    assert.equal(r.status, "PASS", `${r.id}: ${r.reasons}`);
+  for (const id of notRecorded) assert.equal(byId(results, id).status, "NOT_RUN", id);
+  assert.equal(results.filter((r) => r.mandatory).length, 13);
+  assert.equal(overall(results).exitCode, EXIT.NOT_RUN);
 });
 
 test("the literal G1 label is the fixture's definition, line 1", () => {

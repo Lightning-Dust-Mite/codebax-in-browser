@@ -181,6 +181,29 @@ export function judgeOpen(flow, expected) {
   return verdict(reasons, { url: flow.openUrl });
 }
 
+/** Stale: a page whose embedded commit disagrees with the URL gets the stale chip, sends nothing and navigates nowhere. */
+export function judgeStale(flow) {
+  const reasons = [];
+  if (flow.neverNavigates !== "PASS")
+    reasons.push(`the wrong-commit hint navigated or was not observed: ${flow.neverNavigates}`);
+  if (flow.staleChip !== "PASS") reasons.push(`the stale chip was not shown: ${flow.staleChip}`);
+  if (flow.workerRequests !== 0)
+    reasons.push(`worker API requests after the wrong-commit hint: ${flow.workerRequests}, expected 0`);
+  return verdict(reasons, flow);
+}
+
+/** Partial: on a stored partial index a member access says the partial-index text, the worker reply is partial and nothing navigates. */
+export function judgePartial(flow) {
+  const reasons = [];
+  for (const [k, what] of [
+    ["memberText", "a member access did not say the partial-index text"],
+    ["workerReply", "the worker reply was not a partial answer without external data"],
+    ["click", "the partial click did not show the label or navigated"],
+  ])
+    if (flow[k] !== "PASS") reasons.push(`${what}: ${flow[k]}`);
+  return verdict(reasons, flow);
+}
+
 /** scenario id -> (flow, expectedForLayer, flowKey) -> verdict */
 export const JUDGES = Object.freeze({
   "GJ-TS-INDEX-001": (f) => judgeOffer(f),
@@ -194,6 +217,8 @@ export const JUDGES = Object.freeze({
   "GJ-TS-NEXT-003": (f) => judgeNext(f, "escape"),
   "GJ-TS-RESULT-001": (f, e) => judgeResult(f, e),
   "GJ-TS-OPEN-001": (f, e) => judgeOpen(f, e),
+  "GJ-TS-STALE-001": (f) => judgeStale(f),
+  "GJ-TS-PARTIAL-001": (f) => judgePartial(f),
   // Python (CIB-103; pyJourney.mjs). `e` is PY_EXPECT[layer]; the offer, the idle dismissal and the Open URL reuse the judges above.
   "GJ-PY-INDEX-001": (f) => judgeOffer(f),
   "GJ-PY-INDEX-002": (f) => judgePyIndexing(f),
