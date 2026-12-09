@@ -131,37 +131,6 @@
       "on_done": []
     },
     {
-      "id": "firefox-e2e",
-      "description": "Real-Firefox run of the Worker analyzer host (CIB-152, tools/firefox-e2e/run.mjs). Firefox and geckodriver binaries are host-local; a missing binary is an unmet precondition, not a failure.",
-      "version": "MVP1.1",
-      "argv": [
-        "node",
-        "tools/firefox-e2e/run.mjs",
-        "--firefox",
-        "{ENV:CODEBAX_FIREFOX_BIN}",
-        "--geckodriver",
-        "{ENV:CODEBAX_GECKODRIVER_BIN}",
-        "--built",
-        "apps/extension/.output/firefox-mv3",
-        "--scratch",
-        "{HOME}/.cache/codebax-dispatch/firefox-e2e/scratch",
-        "--out",
-        "{HOME}/.cache/codebax-dispatch/firefox-e2e/result.json"
-      ],
-      "cwd": "{REPO}",
-      "weight": "heavy",
-      "priority": "interactive",
-      "window_min": 20,
-      "grace_min": 10,
-      "refused_rcs": [],
-      "max_failures": 3,
-      "done_check": ["true"],
-      "requires_decisions": [],
-      "requires_files": ["{REPO}/apps/extension/.output/firefox-mv3/manifest.json", "{ENV:CODEBAX_FIREFOX_BIN}", "{ENV:CODEBAX_GECKODRIVER_BIN}"],
-      "requires_env": ["CODEBAX_FIREFOX_BIN", "CODEBAX_GECKODRIVER_BIN"],
-      "on_done": []
-    },
-    {
       "id": "cold-click",
       "description": "Cold-click live protocol (coldClickRunner.mjs), 12 runs per window under the anonymous API quota. Gated on the run definition, and on its state file: the FIRST invocation must omit --resume and is made by hand once.",
       "version": "MVP1.0",
@@ -212,25 +181,6 @@
       "requires_files": ["{REPO}/node_modules/.modules.yaml"],
       "requires_env": [],
       "on_done": []
-    },
-    {
-      "id": "mobile-g3",
-      "description": "Mobile emulator / device journeys (G3, X4). No runnable command exists at this revision: `pnpm test:e2e:golden:mobile` is a NOT_RUN placeholder that exits 3, which the lane would count as a crash.",
-      "version": "MVP1.1",
-      "argv": ["node", "tools/chrome-e2e/golden/cli.mjs", "--layer", "g3", "--port", "9364"],
-      "cwd": "{REPO}",
-      "weight": "heavy",
-      "priority": "interactive",
-      "window_min": 20,
-      "grace_min": 10,
-      "refused_rcs": [],
-      "max_failures": 3,
-      "done_check": ["true"],
-      "requires_decisions": [],
-      "requires_files": [],
-      "requires_env": [],
-      "on_done": [],
-      "unavailable_reason": "G3 is a NOT_RUN placeholder (exit 3); remove this field when a runnable mobile lane lands"
     }
   ]
 }

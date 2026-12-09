@@ -172,10 +172,8 @@ class RegistrySeed(Base):
             "golden-python-g1",
             "golden-python-live",
             "chrome-e2e-python",
-            "firefox-e2e",
             "cold-click",
             "vitest-full",
-            "mobile-g3",
         ):
             self.assertIn(needed, ids)
 
@@ -242,8 +240,7 @@ class EligibleHeavyJobsAreRegisteredAutomatically(Base):
         verdicts = {v.id: v for v in discover(load_registry(SEED), self.ctx(current_version="MVP1.0"))}
         self.assertFalse(verdicts["vitest-full"].eligible)
         self.assertIn("missing precondition file", verdicts["vitest-full"].reasons[0])
-        self.assertTrue(any("CODEBAX_FIREFOX_BIN is unset" in r for r in verdicts["firefox-e2e"].reasons))
-        self.assertTrue(any("NOT_RUN placeholder" in r for r in verdicts["mobile-g3"].reasons))
+        self.assertTrue(any("CHROME_BIN is unset" in r for r in verdicts["chrome-e2e-python"].reasons))
 
 
 class DecisionGatedJobWaitsForTheDecision(Base):

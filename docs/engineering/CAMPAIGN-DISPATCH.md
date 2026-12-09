@@ -59,10 +59,8 @@ Further findings from reading the code and the live state (read only):
 | `golden-typescript-g1`, `golden-python-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang ...` | interactive, 20 min | built extension |
 | `golden-python-live` | `... --layer g2 --lang python` | interactive | decision `pinned-live-python-repo` |
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
-| `firefox-e2e` | `tools/firefox-e2e/run.mjs` | interactive | Firefox and geckodriver binaries, `firefox-mv3` build, version MVP1.1 synced |
 | `cold-click` | `coldClickRunner.mjs --resume --runs 200 --stop-after {units}` | batch, 30 min, 12 runs | decision `cold-click-run-definition`; state file (first run by hand, without `--resume`) |
 | `vitest-full` | `pnpm test` | batch, 30 min | installed `node_modules` |
-| `mobile-g3` | `golden/cli.mjs --layer g3` | n/a | UNAVAILABLE: the G3 command is a NOT_RUN placeholder that exits 3, which the lane would count as a crash |
 
 ## 2. Data flow
 
@@ -173,7 +171,7 @@ Global flags: `--campaign DIR` (default `$CODEBAX_CAMPAIGN_DIR` or `~/lightning-
 `--repo`, `--decisions`, `--queue`, `--version-sync`.
 
 * Run `sync` from a worktree that will stay: `cwd` of every registered job is resolved at registration time and the jobs write their
-  output there. Jobs with `done_check: ["true"]` (every golden, `chrome-e2e-python`, `firefox-e2e`, `vitest-full`) run once per
+  output there. Jobs with `done_check: ["true"]` (every golden, `chrome-e2e-python`, `vitest-full`) run once per
   registration: the lane has no remove command and `consume` marks them done for good, so running them again on a new revision is a
   manual step (a new lane home, or a person editing the lane registry), not something `sync` does.
 * When the founder answers a decision, record it in `DISPATCH-DECISIONS.json` (with the source), then run `sync --apply` again.
