@@ -98,6 +98,8 @@ describe("service worker: every route refuses a forged sender before any network
       const send = vi.fn();
       expect(listener(message, sender, send)).toBe(true);
       await vi.waitFor(() => expect(send).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0)); // a second, late reply would land here
+      expect(send).toHaveBeenCalledTimes(1);
       const reply = send.mock.calls[0]?.[0] as { ok?: unknown; reason?: unknown; data?: unknown };
       expect(reply.ok).toBe(false);
       expect(reply.reason).toBe("forbidden");
@@ -112,6 +114,23 @@ describe("service worker: every route refuses a forged sender before any network
     listener({ kind: "indexStatus", jobId: JOB }, GOOD, send);
     await vi.waitFor(() => expect(send).toHaveBeenCalled());
     expect(((send.mock.calls[0]?.[0] ?? {}) as { reason?: unknown }).reason).not.toBe("forbidden");
+  });
+
+  it("status and cancel from another tab than the job's: unknown / not-running, one reply, no data, no network", async () => {
+    // The cross-tab case against a RUNNING job is in sw/indexJobs.test.ts ("index: tab scope"); here the real listener is asked by a
+    // tab that owns no job, which is what a forged tab id looks like to the registry.
+    const listener = await installed();
+    const other: Sender = { ...GOOD, tab: { id: 2 } };
+    const status = vi.fn();
+    listener({ kind: "indexStatus", jobId: JOB }, other, status);
+    const cancel = vi.fn();
+    listener({ kind: "indexCancel", jobId: JOB }, other, cancel);
+    await vi.waitFor(() => expect(status).toHaveBeenCalled());
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(status.mock.calls).toEqual([[{ ok: true, status: "unknown", jobId: JOB }]]);
+    expect(cancel.mock.calls).toEqual([[{ ok: true, status: "cancel", jobId: JOB, outcome: "not-running" }]]);
+    expect(fetched).toBe(0);
   });
 
   it.each([
