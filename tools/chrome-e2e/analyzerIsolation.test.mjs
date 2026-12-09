@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ANALYZER_PHASES, analyzerIsolation } from "./lib.mjs";
+
+const row = (over) => ({
+  phase: "analysis",
+  targetType: "worker",
+  url: "chrome-extension://x/w.js",
+  category: "extension",
+  ...over,
+});
+
+test("analyzer phases are the TS and Python analyses, not the egress probes or controls", () => {
+  for (const p of ["offscreen-create", "analysis", "python-analysis-0", "python-analysis-12"])
+    assert.equal(ANALYZER_PHASES(p), true, p);
+  for (const p of [
+    "controls",
+    "egress-fetch",
+    "egress-worker-spawn",
+    "net-control-a",
+    "post-net-control",
+    "python-worker-negative-control",
+    "analysis2",
+  ])
+    assert.equal(ANALYZER_PHASES(p), false, p);
+});
+
+test("PASS when the analyzer targets only touch the extension", () => {
+  const r = analyzerIsolation([
+    row({}),
+    row({ category: "extension-blob" }),
+    row({ phase: "python-analysis-1", category: "non-network", url: "data:," }),
+  ]);
+  assert.deepEqual({ v: r.verdict, o: r.observed, t: r.telemetry }, { v: "PASS", o: 3, t: 0 });
+});
+
+test("FAIL on any external request, even to the local fixture server, in an analyzer phase", () => {
+  for (const category of ["prohibited-host", "fixture-server", "other-extension", "foreign-blob", "unparseable"]) {
+    const r = analyzerIsolation([row({}), row({ category, url: "http://127.0.0.1:9/x" })]);
+    assert.equal(r.verdict, "FAIL", category);
+    assert.equal(r.violations.length, 1);
+  }
+});
+
+test("telemetry-like external requests are counted", () => {
+  const r = analyzerIsolation([row({ category: "prohibited-host", url: "https://sentry.example/collect" })]);
+  assert.deepEqual({ v: r.verdict, t: r.telemetry }, { v: "FAIL", t: 1 });
+});
+
+test("the service worker is out of scope; probes in other phases are out of scope", () => {
+  const r = analyzerIsolation([
+    row({}),
+    row({ targetType: "service_worker", category: "fixture-server", url: "http://127.0.0.1:9/snapshot" }),
+    row({ phase: "egress-fetch", category: "fixture-server", url: "http://127.0.0.1:9/egress/fetch" }),
+    row({ phase: "controls", category: "prohibited-host", url: "https://example.com/" }),
+  ]);
+  assert.deepEqual({ v: r.verdict, o: r.observed }, { v: "PASS", o: 1 });
+});
+
+test("NOT_VERIFIED when nothing was observed in the analyzer phases (never PASS)", () => {
+  assert.equal(analyzerIsolation([]).verdict, "NOT_VERIFIED");
+  assert.equal(
+    analyzerIsolation([row({ phase: "controls" }), row({ targetType: "service_worker" })]).verdict,
+    "NOT_VERIFIED",
+  );
+});
