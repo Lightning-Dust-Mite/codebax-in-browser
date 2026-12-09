@@ -202,6 +202,8 @@ export const isBudgetRefusal = (reason) => BUDGET_REFUSALS.has(String(reason));
  *             pollTerminal(jobId, timeoutMs) -> {phase}|null, takeApiCalls() -> number, alive() -> boolean }
  *   sample(name, cycle) -> Sample (the bench sampler), clock: { now(), sleep(ms) }, tracker: LifecycleTracker,
  *   persist(partialMeasurement) (optional), shouldStop() (optional)
+ *   control: true is the no-extension control: navigate and sample on the same schedule, but send no index request and poll no status
+ *   (the driver's requestIndex/pollTerminal are never called; the post samples are timed from the end of the navigation).
  * Returns { outcome, error?, navs, samples, perturbations }. Never throws: a failure ends the session as "error" with the data so far.
  */
 export async function runSession({
@@ -214,6 +216,7 @@ export async function runSession({
   persist,
   shouldStop,
   log = () => {},
+  control = false,
 }) {
   const origin = clock.now();
   const rel = () => clock.now() - origin;
@@ -256,7 +259,9 @@ export async function runSession({
       tracker.beginNav(id.nav);
       await take("pre", id.nav);
       await driver.navigate(id);
-      let reply = await driver.requestIndex(id);
+      let reply = control
+        ? { status: "skipped", reason: "control: no extension loaded, no index request sent" }
+        : await driver.requestIndex(id);
       if (reply.status === "refused" && isBudgetRefusal(reply.reason)) {
         await driver.recycleWorker();
         perturbations.push(
@@ -290,11 +295,13 @@ export async function runSession({
         offscreen: tracker.offscreenOf(id.nav, origin),
         apiCalls: calls,
         workerBefore,
-        ...(reply.status !== "started"
-          ? { error: `index request ${reply.status}: ${reply.reason ?? "unknown"}` }
-          : terminal === null
-            ? { error: "no terminal status within the timeout" }
-            : {}),
+        ...(control
+          ? {}
+          : reply.status !== "started"
+            ? { error: `index request ${reply.status}: ${reply.reason ?? "unknown"}` }
+            : terminal === null
+              ? { error: "no terminal status within the timeout" }
+              : {}),
       });
       log(
         `navigation ${id.nav}/${plan.navigations} done (${reply.status}, ${terminal?.phase ?? "no terminal"}, ${calls} API calls)`,
@@ -376,13 +383,14 @@ export const FORBIDDEN_PORTS = [9333, 9339, 9340, 3333, 9350];
  * certificate. With no proxy the resolver map is the whole story and every unmapped name fails to resolve.
  */
 export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
+  // extDir === null is the no-extension control: every other flag is identical, only --load-extension is absent.
   const map = ["github.com", "api.github.com", "codeload.github.com"].map((h) => `MAP ${h} 127.0.0.1:${serverPort}`);
   return [
     ...(headed ? [] : ["--headless=new"]),
     `--user-data-dir=${profile}`,
     "--remote-debugging-port=0",
     "--remote-allow-origins=*",
-    `--load-extension=${extDir}`,
+    ...(extDir === null ? [] : [`--load-extension=${extDir}`]),
     "--disable-features=DisableLoadExtensionCommandLineSwitch",
     "--no-proxy-server",
     `--host-resolver-rules=${[...map, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1"].join(", ")}`,
@@ -396,6 +404,27 @@ export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
     "--window-size=1280,800",
     "about:blank",
   ];
+}
+
+/**
+ * Command line of productPathRun.mjs. Pure. `--no-extension` selects the control mode. Throws on a malformed value.
+ * Returns { plan, control, headed, out, navigations, maxMinutes } (out is null when --plan, which needs no output file).
+ */
+export function parseRunArgs(argv) {
+  const opt = (k) => {
+    const i = argv.indexOf(`--${k}`);
+    return i < 0 ? null : (argv[i + 1] ?? null);
+  };
+  const has = (k) => argv.includes(`--${k}`);
+  const navigations = Number(opt("navigations") ?? PARAMS.navigations);
+  if (!Number.isInteger(navigations) || navigations < 1) throw new Error("--navigations must be a positive integer");
+  const rawMax = opt("max-minutes");
+  const maxMinutes =
+    rawMax === null ? Math.ceil(estimateMinutes({ ...PARAMS, navigations }) * 1.5 + 5) : Number(rawMax);
+  if (!Number.isFinite(maxMinutes) || maxMinutes <= 0) throw new Error("--max-minutes must be a positive number");
+  const out = opt("out");
+  if (!has("plan") && (out === null || out === "")) throw new Error("missing --out");
+  return { plan: has("plan"), control: has("no-extension"), headed: has("headed"), out, navigations, maxMinutes };
 }
 
 /** End-of-run egress statement from the fixture ledger: every request the server saw was a known kind. */

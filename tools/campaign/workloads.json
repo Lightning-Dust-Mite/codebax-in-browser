@@ -610,6 +610,46 @@
       "on_done": []
     },
     {
+      "id": "v2-product-path-session-control",
+      "description": "CIB-20 V2 no-extension CONTROL for the single-session product-path run: the identical ONE Chrome for Testing launch, flags, local TLS fixture that answers as github.com, 100 navigations and per-navigation baseline and +0/+10/+20/+30 s footprint samples, but WITHOUT --load-extension and with no index or indexStatus messaging (productPathRun.mjs --no-extension). Writes v2-product-path-session-control.json and a growth analysis judged on tree@pre only (tools/bench dist/analyze-session.js; PROPOSED parameters, parametersRatified false). It only informs attribution of the whole-browser growth seen in v2-product-path-session (compare with tools/chrome-e2e/productPathCompare.mjs); it is not a pass criterion. Same uninterrupted single slice as the extension session: about 60 minutes by extrapolation (NOT_VERIFIED at 100), hence the window and grace. Needs the built bench (pnpm --filter @codebax/bench build) and CHROME_BIN pointing at Chrome for Testing; the built extension is NOT needed. Done only when the result file says outcome complete; an interrupted slice leaves an aborted file and is rerun from the start (no resume, by design).",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/productPathRun.mjs",
+        "--no-extension",
+        "--navigations",
+        "100",
+        "--max-minutes",
+        "85",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-product-path-session-control.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 85,
+      "grace_min": 15,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "node",
+        "-e",
+        "process.exit(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).outcome==='complete'?0:1)",
+        "{REPO}/tools/bench/dist/v2-product-path-session-control.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/productPathRun.mjs",
+        "{REPO}/tools/bench/dist/sample-once.js",
+        "{REPO}/tools/bench/dist/analyze-session.js",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
       "id": "golden-firefox-lane",
       "description": "CIB-109 Firefox lane of the golden journeys (golden/firefoxLane.mjs). Every scenario is NOT_RUN or NOT_VERIFIED by design until a WebDriver driver for the journey cards exists, so the lane exits 3 (NOT_RUN), which the lane would count as a failure. `--plan` exits 3 as well.",
       "version": "MVP1.0",

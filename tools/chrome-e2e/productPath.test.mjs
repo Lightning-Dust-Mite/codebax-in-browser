@@ -15,6 +15,7 @@ import {
   OFFSCREEN_RE,
   PARAMS,
   parsePidRows,
+  parseRunArgs,
   runSession,
   sessionIdentities,
   treeHash,
@@ -509,4 +510,82 @@ test("buildChromeArgs pins the egress controls: no proxy, resolver map with NOTF
 test("egressVerdict reports unknown requests at the fixture", () => {
   assert.equal(egressVerdict({ unknown: [] }).allFixtureRequestsKnown, true);
   assert.equal(egressVerdict({ unknown: [{}] }).allFixtureRequestsKnown, false);
+});
+
+test("buildChromeArgs control: extDir null drops only --load-extension", () => {
+  const withExt = buildChromeArgs({ headed: false, profile: "/p", extDir: "/e", serverPort: 4443 });
+  const control = buildChromeArgs({ headed: false, profile: "/p", extDir: null, serverPort: 4443 });
+  assert.ok(!control.some((a) => a.startsWith("--load-extension")));
+  assert.deepEqual(
+    withExt.filter((a) => !a.startsWith("--load-extension")),
+    control,
+  );
+  assert.ok(control.includes("--no-proxy-server") && control.includes("--ignore-certificate-errors"));
+});
+
+test("parseRunArgs: defaults, control flag, validation", () => {
+  const d = parseRunArgs(["--out", "/o.json"]);
+  assert.deepEqual(
+    { control: d.control, headed: d.headed, plan: d.plan, navigations: d.navigations, out: d.out },
+    { control: false, headed: false, plan: false, navigations: PARAMS.navigations, out: "/o.json" },
+  );
+  assert.equal(d.maxMinutes, Math.ceil(estimateMinutes(PARAMS) * 1.5 + 5));
+  const c = parseRunArgs([
+    "--no-extension",
+    "--navigations",
+    "100",
+    "--max-minutes",
+    "85",
+    "--out",
+    "/c.json",
+    "--headed",
+  ]);
+  assert.deepEqual(
+    { control: c.control, navigations: c.navigations, maxMinutes: c.maxMinutes, headed: c.headed },
+    { control: true, navigations: 100, maxMinutes: 85, headed: true },
+  );
+  assert.equal(parseRunArgs(["--plan", "--no-extension"]).out, null);
+  assert.throws(() => parseRunArgs([]), /missing --out/);
+  assert.throws(() => parseRunArgs(["--out", "/o", "--navigations", "0"]), /positive integer/);
+  assert.throws(() => parseRunArgs(["--out", "/o", "--navigations", "x"]), /positive integer/);
+  assert.throws(() => parseRunArgs(["--out", "/o", "--max-minutes", "-1"]), /positive number/);
+});
+
+test("runSession control: same schedule and samples, no index request and no polling", async () => {
+  const plan = { ...PARAMS, navigations: 2, offsetsS: [0, 10] };
+  let t = 0;
+  const clock = {
+    now: () => t,
+    sleep: async (ms) => {
+      t += ms;
+    },
+  };
+  const calls = [];
+  const driver = {
+    alive: () => true,
+    workerState: () => "unknown",
+    recycleWorker: async () => calls.push("recycle"),
+    navigate: async (id) => calls.push(`nav${id.nav}`),
+    requestIndex: async () => calls.push("requestIndex"),
+    pollTerminal: async () => calls.push("pollTerminal"),
+    takeApiCalls: () => 0,
+  };
+  const names = [];
+  const r = await runSession({
+    plan,
+    identities: sessionIdentities(2),
+    driver,
+    sample: async (name, cycle) => {
+      names.push(`${name}:${cycle}`);
+      return { name, cycle, mb: 1, okCount: 0, procs: [] };
+    },
+    clock,
+    tracker: new LifecycleTracker(),
+    control: true,
+  });
+  assert.equal(r.outcome, "complete");
+  assert.deepEqual(calls, ["nav1", "nav2"]);
+  assert.deepEqual(names, ["pre:1", "post_+0s:1", "post_+10s:1", "pre:2", "post_+0s:2", "post_+10s:2"]);
+  assert.equal(r.navs[0].indexReply.status, "skipped");
+  assert.equal(r.navs[0].error, undefined);
 });
