@@ -98,6 +98,56 @@ describe("runChunked", () => {
     runChunked(argv(), {}, fake(calls));
     expect(fs.readdirSync(dir).some((f) => f.startsWith("chunk-001.json.rejected-"))).toBe(true);
   });
+  it("refuses a chunk whose Chrome/commit/pyright differs from chunk 1 and records nothing for it", () => {
+    runChunked(argv(), {}, fake([]));
+    const foreign: ChunkRunner = (a) => {
+      fs.writeFileSync(
+        arg(a, "--out"),
+        JSON.stringify(
+          measurement(10, () => 25, { provenance: { ...measurement(1, () => 1).provenance, chromeVersion: "144" } }),
+        ),
+      );
+      return 0;
+    };
+    expect(runChunked(argv(), {}, foreign)).toBe(1);
+    expect(state().chunks.map((c) => c.index)).toEqual([1]);
+  });
+  it("does not adopt a stale foreign chunk file; it is moved aside and the chunk re-run", () => {
+    runChunked(argv(), {}, fake([]));
+    const m = measurement(10, () => 25);
+    fs.writeFileSync(
+      path.join(dir, "chunk-002.json"),
+      JSON.stringify({ ...m, provenance: { ...m.provenance, gitCommit: "old" } }),
+    );
+    const calls: string[][] = [];
+    runChunked(argv(), {}, fake(calls));
+    expect(calls).toHaveLength(1);
+    expect(fs.readdirSync(dir).some((f) => f.startsWith("chunk-002.json.rejected-"))).toBe(true);
+  });
+  it("records the identity of each chunk in state.json and growth.json carries the unratified label", () => {
+    runChunked(argv(["--max-chunks", "3"]), {}, fake([]));
+    const st = JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")) as {
+      chunks: { pyrightBuild: string }[];
+    };
+    expect(st.chunks[0]?.pyrightBuild).toBe("p");
+    const g = JSON.parse(fs.readFileSync(path.join(dir, "growth.json"), "utf8")) as Record<string, unknown>;
+    expect(g["parametersRatified"]).toBe(false);
+    expect(g["identity"]).toBeTruthy();
+  });
+  it("refuses a concurrent invocation (lock file) and releases the lock afterwards, also after a failure", () => {
+    fs.writeFileSync(path.join(dir, "run.lock"), "1");
+    expect(() => runChunked(argv(), {}, fake([]))).toThrow(/run\.lock/);
+    fs.rmSync(path.join(dir, "run.lock"));
+    runChunked(argv(), {}, fake([]));
+    expect(fs.existsSync(path.join(dir, "run.lock"))).toBe(false);
+    expect(runChunked(argv(), {}, fake([], 1, false))).toBe(1);
+    expect(fs.existsSync(path.join(dir, "run.lock"))).toBe(false);
+  });
+  it("refuses a malformed state.json", () => {
+    const plan = { total: 30, chunkSize: 10, mode: "keepalive", headed: false };
+    fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ version: 1, plan, chunks: [{ index: 5 }] }));
+    expect(() => runChunked(argv(), {}, fake([]))).toThrow(/chunk 1/);
+  });
   it("refuses to resume with a different plan", () => {
     runChunked(argv(), {}, fake([]));
     const other = ["--dir", dir, "--chrome", "c", "--pyright", "p", "--total", "30", "--chunk-size", "5"];
