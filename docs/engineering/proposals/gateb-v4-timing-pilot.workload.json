@@ -1,0 +1,19 @@
+{
+  "_comment": "PROPOSAL (CIB-58), not applied to tools/campaign/workloads.json. One bounded timing pilot of the frozen v3 rule on the fast engine at v4-shaped cells (about 200 CPU s, not resumable). Re-run on the v4 rule module when it exists.",
+  "id": "gateb-v4-timing-pilot",
+  "description": "Gate B v4 timing pilot: CPU seconds per six-test replicate (TIMING ONLY, not a result).",
+  "version": "MVP1.1",
+  "argv": ["env", "PYTHONDONTWRITEBYTECODE=1", "PYTHONPATH=.", "python3", "gateb_v4_timing_pilot.py", "--reps", "2", "--v2-reps", "10", "--max-cpu-seconds", "240"],
+  "cwd": "{REPO}/tools/scorer",
+  "weight": "heavy",
+  "priority": "batch",
+  "window_min": 10,
+  "grace_min": 5,
+  "refused_rcs": [],
+  "max_failures": 1,
+  "done_check": [],
+  "requires_decisions": [],
+  "requires_files": ["{REPO}/tools/scorer/gateb_v4_timing_pilot.py"],
+  "requires_env": [],
+  "on_done": []
+}
