@@ -1,6 +1,6 @@
-# CIB-20 V2 re-measure, measured on a mvp-1.0 head (bba7c8b4), 2026-12-09
+# CIB-20 V2 re-measure, measured on the code of mvp-1.0 commit bba7c8b4, 2026-12-09
 
-First V2 evidence taken on the mvp-1.0 line. **Probe result under the ADR-0002 matched-control definition: PASS for the keep-alive mode; NOT_VERIFIED as a product result.** The probe is the throwaway offscreen reclaim harness, not the product analyzer.
+First V2 evidence taken on the mvp-1.0 line. **PASS (keep-alive against the lifecycle-matched control, per the ADR-0002 amendment); keep-alive FAIL (0/10) under the literal 10 MB reading (history, retained); NOT_VERIFIED as a product result.** The probe is the throwaway offscreen reclaim harness, not the product analyzer.
 
 ## What was run
 
@@ -11,7 +11,7 @@ node tools/bench/dist/run-v2.js --chrome <Chrome for Testing binary> --pyright <
   --mode <control|control_keepalive|normal|keepalive|close_during|cancel> --cycles 10 --out v2-mvp10-<mode>.json
 ```
 
-- Harness revision recorded in every file: **`bba7c8b4`** (`provenance.gitCommit`, mvp-1.0 head at the time of the runs). The mvp-1.0 branch has moved since (later commits touch `tools/bench`, including a refactor that extracts the ps and footprint runner from `run-v2`); the measurement code that produced these files is `bba7c8b4`, the analysis CLI used below is built from the head of this PR's base.
+- Harness revision recorded in every file: **`bba7c8b4`** (`provenance.gitCommit`): measured on the code of mvp-1.0 commit `bba7c8b4`, which was the branch head when the detached measurement worktree was created (the #418 merge); the branch advanced during the run sequence (#421 to #427) and later commits touch `tools/bench` (including a refactor that extracts the ps and footprint runner from `run-v2`). The measurement code that produced these files is `bba7c8b4`; the `compare-matched` CLI and `compare-matched.txt` below were built from mvp-1.0 commit `1011047c` (the head I branched from before merging later commits).
 - Browser: Google Chrome for Testing 143.0.7499.4, headless, x64 (branded Chrome 137 and later ignores `--load-extension`, so the probe cannot be loaded there). Host: Intel i7-8850H, 6 cores / 12 threads, 16 GB, macOS 15.7.9, Node v24.20.0, pyright build `sha256:f1227e0146c44a87`.
 - Metric: macOS `footprint` per process; "ext" = the `renderer+ext` process (extension service worker plus offscreen document).
 - All six files: `outcome: complete`, `settle.settled: true`, `unreliableSamples: 0`, no cleanup failures, 10 cycles, headed false. The raw JSON was searched for `/Users/`, `/private/`, `/var/folders` and the host username: no matches.
