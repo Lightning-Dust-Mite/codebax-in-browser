@@ -10,7 +10,7 @@ Add beside the existing `node --test tools/quality-gates/*.test.mjs` step:
         run: node --test tools/tooling-checks/*.test.mjs
 ```
 
-It must run after `pnpm install --frozen-lockfile --ignore-scripts` (the seeded tests call the local `biome` and `tsc`; they skip, and say so, when those binaries are missing). Cost today: about 5 s. Until this step exists, nothing in hosted CI executes `tools/tooling-checks`, and the ticket's "CI fails on a seeded lint/type error in tools" is only shown locally.
+It must run after `pnpm install --frozen-lockfile --ignore-scripts` (the seeded tests call the local `biome` and `tsc`; they skip, and say so, when those binaries are missing). Cost today: about 10 s (the seeded tests run biome and tsc). Until this step exists, nothing in hosted CI executes `tools/tooling-checks`, and the ticket's "CI fails on a seeded lint/type error in tools" is only shown locally.
 
 ## 2. Run the tests that no per-PR gate runs (needs `ci.yml`)
 Today `tools/chrome-e2e/extras/`, `extras-late/`, `live-canary/` and `tools/ticket-id/` tests run in no workflow (`kind: none` in `tools/tooling-checks/exclusions.json`), and most `tools/chrome-e2e/*.test.mjs` run only in the path-filtered `pyright-overlay-build.yml`. Proposed: `node --test tools/chrome-e2e/*.test.mjs tools/chrome-e2e/extras/*.test.mjs tools/ticket-id/*.test.mjs` in the fast tier, then delete the matching exclusion entries (the test fails until you do, so the manifest cannot rot). `extras-late` and `live-canary` first need a check that they are offline.
