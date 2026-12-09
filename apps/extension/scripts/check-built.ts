@@ -18,7 +18,7 @@ import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { analyzerHostProblems } from "./analyzerHostLint.ts";
 import { listBuildEntries } from "./buildEntries.ts";
-import { bundleIsolationProblems } from "./bundleIsolation.ts";
+import { builtIsolationProblems } from "./bundleIsolation.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
@@ -200,11 +200,14 @@ const notices = noticesProblems(
 for (const l of notices.lines) console.log(l);
 offscreenErrors.push(...notices.problems);
 // CIB-40 (ADR-0020): no emitted file may carry tooling code, a Node module import, an unbundled dependency or a source map.
-const isolation = bundleIsolationProblems(
+const isolation = builtIsolationProblems(
   allFiles.map((rel) => ({
     path: rel,
     text: /\.(js|mjs|cjs|html|css|json)$/.test(rel) ? fs.readFileSync(path.join(outDir, rel), "utf8") : "",
   })),
+  JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8")) as Parameters<
+    typeof builtIsolationProblems
+  >[1],
 );
 console.log(`bundle isolation: ${allFiles.length} files scanned, ${isolation.length} problem(s)`);
 offscreenErrors.push(...isolation);

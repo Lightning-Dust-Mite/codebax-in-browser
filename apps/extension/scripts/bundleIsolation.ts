@@ -17,6 +17,38 @@ export const TOOLING_NAMES: readonly string[] = [
   "ticket-id",
 ];
 
+/** Website-only packages (CIB-84, ADR-0015): the Docusaurus site's React and MDX toolchain must never reach the extension. A name matches as a package, not as a word. */
+export const WEBSITE_ONLY_PACKAGES: readonly string[] = ["react", "react-dom", "@docusaurus", "@mdx-js", "mdx"];
+
+/** True when a module specifier or package name is a website-only package or a subpath of one (`react`, `react/jsx-runtime`, `@docusaurus/core`). */
+export function isWebsiteOnlySpecifier(spec: string): boolean {
+  return WEBSITE_ONLY_PACKAGES.some((p) => spec === p || spec.startsWith(`${p}/`));
+}
+
+const WEBSITE_PKG_ALT = WEBSITE_ONLY_PACKAGES.map((p) => p.replace(/[/@-]/g, (c) => `\\${c}`)).join("|");
+// A website package under node_modules, or the scoped website namespaces / workspace paths anywhere in emitted bytes.
+const WEBSITE_NODE_MODULES = new RegExp(`node_modules[\\\\/](?:${WEBSITE_PKG_ALT})(?![\\w-])`);
+// pnpm store directories name a package as `react@19`, `@docusaurus+core@3`, `@mdx-js+react@3` (the `/` of a scope becomes `+`).
+const WEBSITE_PNPM_STORE = /\.pnpm[\\/](?:(?:react|react-dom|mdx)|(?:@docusaurus|@mdx-js)\+[\w.-]+)@/;
+const WEBSITE_SCOPE = /@docusaurus[\\/]|@mdx-js[\\/]|@codebax[\\/]website(?![\w-])|apps[\\/]website(?![\w-])/;
+
+/** Dependency names of the extension's package.json that are website-only. The extension's own import graph must start from its declared dependencies. */
+export function websiteDependencyProblems(pkg: {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}): string[] {
+  const problems: string[] = [];
+  for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const) {
+    for (const name of Object.keys(pkg[field] ?? {})) {
+      if (isWebsiteOnlySpecifier(name) || name === "@codebax/website")
+        problems.push(`${field}: website-only package "${name}"`);
+    }
+  }
+  return problems;
+}
+
 const TOOL_ALT = TOOLING_NAMES.join("|");
 const TOOLING_PATH = new RegExp(`tools[\\\\/](?:${TOOL_ALT})(?![\\w-])`);
 const TOOLING_PACKAGE = new RegExp(`@codebax/(?:${TOOL_ALT})(?![\\w-])`);
@@ -56,16 +88,27 @@ export function bundleIsolationProblems(files: readonly BuiltFile[]): string[] {
     if (!TEXT_EXTENSIONS.has(ext)) continue;
     if (TOOLING_PATH.test(f.text)) problems.push(`${f.path}: references a tools/ directory (${TOOL_ALT})`);
     if (TOOLING_PACKAGE.test(f.text)) problems.push(`${f.path}: references a tooling workspace package`);
+    if (WEBSITE_NODE_MODULES.test(f.text) || WEBSITE_PNPM_STORE.test(f.text) || WEBSITE_SCOPE.test(f.text))
+      problems.push(`${f.path}: references website-only tooling (react, @docusaurus, mdx or apps/website)`);
     if (BENCHMARKS_PATH.test(f.text)) problems.push(`${f.path}: references the benchmarks/ directory`);
     if (ext === ".html" || ext === ".json" || ext === ".css") continue;
     for (const re of [STATIC_IMPORT, CALL_IMPORT]) {
       re.lastIndex = 0;
       for (const m of f.text.matchAll(re)) {
         const spec = m[1] as string;
-        if (spec.startsWith("node:")) problems.push(`${f.path}: imports Node module "${spec}"`);
+        if (isWebsiteOnlySpecifier(spec)) problems.push(`${f.path}: imports website-only package "${spec}"`);
+        else if (spec.startsWith("node:")) problems.push(`${f.path}: imports Node module "${spec}"`);
         else if (!isAllowedSpecifier(spec)) problems.push(`${f.path}: unbundled import of "${spec}"`);
       }
     }
   }
   return problems;
+}
+
+/** Every isolation problem for one built extension: the emitted files and the package.json the build came from. `check-built.ts` calls this so `pnpm build` fails on either. */
+export function builtIsolationProblems(
+  files: readonly BuiltFile[],
+  pkg: Parameters<typeof websiteDependencyProblems>[0],
+): string[] {
+  return [...bundleIsolationProblems(files), ...websiteDependencyProblems(pkg).map((p) => `package.json: ${p}`)];
 }
