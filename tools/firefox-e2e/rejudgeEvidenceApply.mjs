@@ -1,8 +1,9 @@
-// CIB-152: the one-time rewrite applied on 2026-12-10 (usage: rejudge-apply.mjs <dir> <harness-rev> <file-prefix>...). It stored the original
+// CIB-152: the one-time rewrite applied on 2026-12-10 (usage: rejudgeEvidenceApply.mjs <dir> <harness-rev> <file-prefix>...). It stored the original
 // verdict as `verdictAtRun` and the recomputed one as `verdict` for files whose name starts with a prefix (default, idle5s), after the
-// early-close judge fix. Do NOT run it again: it would overwrite `verdictAtRun`. Use rejudge.mjs to check.
+// early-close judge fix. Do NOT run it again: it would overwrite `verdictAtRun`. Use rejudgeEvidence.mjs to check.
 import fs from "node:fs";
-import { judgeProduct } from "../../../../../tools/firefox-e2e/productRun.mjs";
+import { judgeProduct } from "./productRun.mjs";
+
 const [dir, rev, ...names] = process.argv.slice(2);
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
   const p = `${dir}/${f}`;
