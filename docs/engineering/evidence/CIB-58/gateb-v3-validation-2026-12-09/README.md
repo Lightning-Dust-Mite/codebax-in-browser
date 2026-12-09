@@ -1,5 +1,7 @@
 # Gate B v3 validation results (CIB-58), evaluated 2026-12-09
 
+**Label (mvp-1.0 copy):** copied unchanged from mvp-1.1. This is simulation output (AI-assisted, human-unverified); the v3 FAIL (V1, V3(b)) stays recorded as written. It is not tied to a repository head: it is identified by the results-directory manifest sha256 given below, so it needs no re-measure on a mvp-1.0 head, but it is not Gate B acceptance evidence.
+
 **Overall: the pre-registered validation is NOT passed. V1 FAILS (8 of 16 cells) and V3(b) FAILS (36 of 60 per-test cells). V2 PASSES (24 of 24). V8(a)-(d) PASS. V3(a), V4, V5, V6, V7, V8(e) and V9 are NOT_RUN in this result set.** The protocol stays DRAFT_PENDING_VALIDATION and labelling stays disabled.
 
 ## What this is, and is not
