@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { listBuildEntries } from "../scripts/buildEntries.ts";
 import {
   type BuiltFile,
+  builtIsolationProblems,
   bundleIsolationProblems,
   isWebsiteOnlySpecifier,
   TOOLING_NAMES,
@@ -198,5 +199,62 @@ describe("website tooling isolation (CIB-84)", () => {
     walk(path.join(pkgRoot, "src"));
     walk(path.join(pkgRoot, "scripts"));
     expect(bad).toEqual([]);
+  });
+});
+
+describe("pnpm store paths and look-alike words (CIB-84)", () => {
+  it("fails a pnpm store directory of each website package", () => {
+    for (const dir of [
+      "react@19.3.1",
+      "react-dom@19.3.1_react@19.3.1",
+      "@docusaurus+core@3.10.2",
+      "@mdx-js+react@3.1.1",
+      "@mdx-js+mdx@3.1.0",
+      "mdx@1.0.0",
+    ]) {
+      expect(
+        withSeed({
+          path: "chunks/v.js",
+          text: `//# sourceURL=/r/node_modules/.pnpm/${dir}/node_modules/x/i.js`,
+        }).join(),
+        dir,
+      ).toContain("website-only tooling");
+      expect(withSeed({ path: "chunks/w.js", text: `x(".pnpm\\${dir}\\y")` }).join(), dir).toContain(
+        "website-only tooling",
+      );
+    }
+  });
+  it("does not trip on look-alike words or other pnpm packages", () => {
+    for (const text of [
+      'x("node_modules/.pnpm/reactive@1.0.0/node_modules/reactive")',
+      'x("node_modules/.pnpm/preact@10.0.0/node_modules/preact")',
+      'x("node_modules/.pnpm/react-native@0.7/node_modules/react-native")',
+      'x("node_modules/.pnpm/typescript@5.9.3/node_modules/typescript")',
+      'x("node_modules/.pnpm/@docusaurus-like@1/x")',
+      'x("node_modules/react-native/index.js node_modules/preact/x node_modules/reactive/y")',
+    ]) {
+      expect(withSeed({ path: "a.js", text }), text).toEqual([]);
+    }
+  });
+});
+
+describe("builtIsolationProblems aggregation and wiring (CIB-84)", () => {
+  const cleanPkg = { dependencies: { typescript: "5.9.3" }, devDependencies: { wxt: "0.21.5" } };
+  it("is empty for a clean build and package.json", () => {
+    expect(builtIsolationProblems(CLEAN, cleanPkg)).toEqual([]);
+  });
+  it("reports a file problem and a package.json problem together", () => {
+    const p = builtIsolationProblems([...CLEAN, { path: "a.js", text: 'import"react";' }], {
+      dependencies: { "@docusaurus/core": "3" },
+    });
+    expect(p).toHaveLength(2);
+    expect(p.join("\n")).toContain("a.js: imports website-only package");
+    expect(p.join("\n")).toContain('package.json: dependencies: website-only package "@docusaurus/core"');
+  });
+  it("is the function check-built.ts calls, with the real package.json passed in", () => {
+    const src = fs.readFileSync(path.join(pkgRoot, "scripts", "check-built.ts"), "utf8");
+    expect(src).toMatch(/builtIsolationProblems\(\s*allFiles\.map/);
+    expect(src).toMatch(/path\.join\(pkgRoot, "package\.json"\)/);
+    expect(src).toMatch(/isolation\.length\} problem\(s\)/);
   });
 });
