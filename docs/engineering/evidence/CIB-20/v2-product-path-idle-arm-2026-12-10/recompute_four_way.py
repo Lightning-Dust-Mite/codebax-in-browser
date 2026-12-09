@@ -89,9 +89,10 @@ for label, d, stem in ARMS:
             for p in x["procs"]:
                 if p["kind"] == "renderer+ext":
                     navs_by_status[p["status"]].add(c)
+        ok_navs = sorted(navs_by_status.get("ok", ()))
+        shown = ok_navs if len(ok_navs) <= 4 else f"{len(ok_navs)} navs"
         print(f"renderer+ext at {nm}: navigations with an entry by status:",
-              {k: len(v) for k, v in sorted(navs_by_status.items())},
-              "| navs with an ok entry:", sorted(navs_by_status.get("ok", ()))[:4] if nm != "post_+0s" else f"{len(navs_by_status.get('ok', ()))} navs")
+              {k: len(v) for k, v in sorted(navs_by_status.items())}, "| navs with an ok entry:", shown)
     print("growth.json extensionProcessAbsent (navigations with no ok extension process):", g["extensionProcessAbsent"])
     window = min(10, (len(cycles) - 1) // 2)
     head, tail = cycles[1:1 + window], cycles[-window:]
