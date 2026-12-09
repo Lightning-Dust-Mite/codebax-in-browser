@@ -10,6 +10,9 @@ export const BROWSERS = Object.freeze(["chromium", "firefox"]);
 const NO_CARD_DRIVER =
   "the Firefox lane drives the product background through WebDriver only (CIB-152 productRun); driving the in-page card (buttons, Escape, Open) on a fixture page is not implemented";
 
+const NO_PY_ON_FIREFOX =
+  "the Python G1 scenarios (mvp-1.0, CIB-103) are judged on the Chromium fixture layer only; no Firefox Python lane exists";
+
 /**
  * Firefox declaration for every scenario id (every id must appear: browsers.test.mjs).
  * `pipeline`: the scenario's real-indexing-job half is observable (background job reaches phase complete against the local fixture
@@ -31,6 +34,17 @@ export const FIREFOX = Object.freeze({
   "GJ-TS-NEXT-003": { gap: NO_CARD_DRIVER },
   "GJ-TS-RESULT-001": { gap: NO_CARD_DRIVER },
   "GJ-TS-OPEN-001": { gap: NO_CARD_DRIVER },
+  "GJ-PY-INDEX-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-INDEX-002": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-INDEX-003": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-INDEX-004": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-IDLE-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-IDLE-002": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-NEXT-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-RESULT-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-OPEN-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-TEXT-001": { gap: NO_PY_ON_FIREFOX },
+  "GJ-PY-USAGES-001": { gap: NO_PY_ON_FIREFOX },
   "GJ-PY-JOURNEY-001": { gap: "the Python engine journey is not ready (placeholder)" },
   "GJ-DEV-JOURNEY-001": { gap: "no device lane exists (G3 placeholder)" },
 });

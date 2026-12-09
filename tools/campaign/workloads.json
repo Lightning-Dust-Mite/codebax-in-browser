@@ -59,7 +59,7 @@
     },
     {
       "id": "golden-python-g1",
-      "description": "Golden journeys G1, Python fixture layer (offline fixture, no live repository). No runnable command exists at this revision: the Python G1 slice is a declared NOT_RUN placeholder ('Python journey not ready') that exits 3, which the lane counts as a failure.",
+      "description": "Golden journeys G1, Python fixture layer (offline fixture, no live repository). Needs the Python-engine build of the extension.",
       "version": "MVP1.0",
       "argv": ["node", "tools/chrome-e2e/golden/cli.mjs", "--layer", "g1", "--lang", "python", "--port", "9362"],
       "cwd": "{REPO}",
@@ -73,8 +73,7 @@
       "requires_decisions": [],
       "requires_files": ["{REPO}/tools/chrome-e2e/golden/cli.mjs", "{REPO}/apps/extension/.output/chrome-mv3/manifest.json"],
       "requires_env": [],
-      "on_done": [],
-      "unavailable_reason": "Python journey not ready: the Python G1 slice is a NOT_RUN placeholder (exit 3); remove this field when the Python journey lands"
+      "on_done": []
     },
     {
       "id": "golden-python-live",

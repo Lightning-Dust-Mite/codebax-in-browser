@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import hermetic
 from campaign_resume import (
     ADMISSION_MAX_WINDOW_S,
     EXIT_DUPLICATE,
@@ -33,6 +34,7 @@ from campaign_resume import (
     await_marker,
     consume,
     decide,
+    default_admission_command,
     dispatch_pending,
     enqueue_job,
     job_status,
@@ -50,6 +52,7 @@ from campaign_resume import (
     write_marker,
 )
 
+_REAL_HOME = Path.home()
 NOW = 1_000_000.0
 LSOF_HEAD = "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\n"
 
@@ -581,6 +584,37 @@ class FailClosed(unittest.TestCase):
 
     def test_mark_done_rejects_an_unsafe_id_cleanly(self) -> None:
         self.assertEqual(main(["x", "mark-done", str(self.root), "../x", "0"]), 2)
+
+
+_ISOLATION: hermetic.Isolation | None = None
+
+
+def setUpModule() -> None:
+    global _ISOLATION
+    _ISOLATION = hermetic.install()
+
+
+def tearDownModule() -> None:
+    if _ISOLATION is not None:
+        _ISOLATION.restore()
+
+
+class Hermetic(unittest.TestCase):
+    """CIB-153: no test may reach the real memory-admission checker or its machine-wide state."""
+
+    def test_home_is_not_the_real_home(self) -> None:
+        self.assertEqual(Path.home(), Path(os.environ["HOME"]))
+        self.assertFalse(default_admission_command("heavy")[1].startswith(str(_REAL_HOME)))
+
+    def test_running_the_real_checker_is_refused_loudly(self) -> None:
+        with self.assertRaises(AssertionError):
+            _run_check(default_admission_command("heavy"))
+        with self.assertRaises(AssertionError):
+            subprocess.run(["python3", "/anywhere/memory-admission.py", "check", "--weight", "light"], check=False)
+
+    def test_other_commands_still_run(self) -> None:
+        self.assertEqual(subprocess.run(["true"], check=False).returncode, 0)
+        self.assertEqual(_run_check(["sh", "-c", f"echo '{ADMIT_LINE}'"])[0], "ADMIT")
 
 
 if __name__ == "__main__":

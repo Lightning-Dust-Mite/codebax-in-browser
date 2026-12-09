@@ -4,7 +4,8 @@
 // real offscreen document, the real pyWorker.js and the lock-pinned Pyright overlay engine in a real Chrome for Testing, driven through the
 // service worker's analysis step (swHarness.ts). What it is NOT: a user journey. No content script, no card, no click, no Open happens in
 // that phase, so none of the journey steps of docs/engineering/GOLDEN-JOURNEYS.md (INDEX-001..004, IDLE, NEXT, RESULT, OPEN) is covered
-// for Python here. GJ-PY-JOURNEY-001 stays a declared NOT_RUN gap (scenarios.mjs, unchanged).
+// for Python here. The Python journey on the fixture is judged by cli.mjs --layer g1 --lang python (GJ-PY-INDEX-001 to GJ-PY-OPEN-001, CIB-103);
+// GJ-PY-JOURNEY-001 (live github.com) stays a declared NOT_RUN gap.
 //
 //   node tools/chrome-e2e/golden/pyEngine.mjs --reuse DIR [--out DIR] [--negative-control NAME]
 //   node tools/chrome-e2e/golden/pyEngine.mjs --run --ext-dir DIR --sw-bundle FILE --chrome BIN [--build-log FILE] [--out DIR]
@@ -263,7 +264,7 @@ export const PY_JOURNEY_GAP = Object.freeze({
   status: "NOT_RUN",
   mandatory: false,
   reasons: [
-    "declared gap: this lane drives the analysis step directly; no Python journey (unindexed offer, index, progress, completion, next lookup, result label, Open) exists in the harness",
+    "declared gap: this lane drives the analysis step directly, not the user journey; the fixture journey is judged by cli.mjs --layer g1 --lang python (GJ-PY-*), and the live Python journey (GJ-PY-JOURNEY-001) is NOT_RUN",
   ],
 });
 

@@ -39,6 +39,12 @@ with "Indexing N of M files" sampled every 25 ms during a real job over a larger
 key states; `open` (CIB-103) = the Tier A Open press on the partial fixture commit, tab URL read with its fragment. G2 flows (what the founder ran for CIB-99): `direct`, `dismiss`, `escape` on the
 finished view.
 
+Python G1 flows (CIB-103, `tools/chrome-e2e/pyJourney.mjs`, run by `ghPhase.mjs` only when `PY_VERIFY=1`, the one harness run whose
+build routes Python): `py1` = Dismiss by button on the idle view and on the finished view; `py2` = Escape on both. Each runs on `app.py`
+of the Python fixture (`pyFixture.mjs`) at its own commit of the fixture repository with no stored snapshot (`8888...` and `9999...`):
+offer, idle view, a real job over the served Python tarball (held until a running card is recorded), finished view, then the next
+definition gesture on `helper` (line 7). Observation only: the harness gains no assertion.
+
 ## Scenario table (slice 1)
 
 G1 expected label (fixture): `Partial index: definition at src/util.ts, line 1.`
@@ -59,8 +65,23 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 | GJ-TS-NEXT-003 | Escape: finished view removed, then as NEXT-001 | f3 | escape |
 | GJ-TS-RESULT-001 | Definition result: the literal label above, visible buttons exactly Open and Dismiss | f1, f2, f3 | all |
 | GJ-TS-OPEN-001 | Open lands on the exact same-commit URL above | open | all |
-| GJ-PY-JOURNEY-001 | Python journey | placeholder, NOT_RUN | placeholder |
+| GJ-PY-INDEX-001 | Python: the same unindexed offer as INDEX-001 | py1, py2 | n/a |
+| GJ-PY-INDEX-002 | Python: idle view Start indexing and Dismiss (no Cancel); the worker downloads this commit's Python tarball; the job ends in a card whose visible buttons are exactly Dismiss | py1, py2 | n/a |
+| GJ-PY-INDEX-003 | Python: a running card with a visible Cancel was recorded and released the held tarball (not the failsafe), then the finished card; at least 2 distinct texts, first not the finished one, last the finished one | py1, py2 | n/a |
+| GJ-PY-INDEX-004 | Python: exactly one finished card, visible buttons exactly Dismiss, no skipped-files claim (text not judged: TEXT-001) | py1, py2 | n/a |
+| GJ-PY-IDLE-001 / -002 | Python: Dismiss / Escape on the idle view removes it | py1 / py2 | n/a |
+| GJ-PY-NEXT-001 | Python: no card after Dismiss / Escape on the finished view; next gesture on the same document (marker); no reload of the start page, no not-indexed card, no finished view | py1, py2 | n/a |
+| GJ-PY-RESULT-001 | Python: a cross-file definition of a complete index is a direct navigation (ADR-0004; no Tier A for Python): no message card, exactly one Document request, at the start page's commit | py1, py2 | n/a |
+| GJ-PY-OPEN-001 | Python: the tab URL is exactly `https://github.com/fixture-owner/fixture-repo/blob/<8888...8888 / 9999...9999>/pkg/core.py#L9` | py1, py2 | n/a |
+| GJ-PY-TEXT-001 | Python running and finished card texts | declared gap: NOT_VERIFIED, no product text specified | n/a |
+| GJ-PY-USAGES-001 | Python Alt-click usages | declared gap: no harness step, row contract not written | n/a |
+| GJ-PY-JOURNEY-001 | Python journey on live github.com | n/a | placeholder, NOT_RUN (no pinned Python subject) |
 | GJ-DEV-JOURNEY-001 | Device journey (G3) | n/a | n/a (G3 placeholder, NOT_RUN) |
+
+The GJ-PY-* G1 scenarios are judged only with `--lang python` (a run of a Python-routing developer build, `needs: "python-build"` in
+`scenarios.mjs`). In every other G1 run (`pnpm test:e2e:golden`, the `chrome-e2e` CI step) they are reported `NOT_RUN`, not mandatory,
+so the TypeScript exit codes are unchanged. Python is EXPERIMENTAL: no accuracy or support claim; fixture evidence never substitutes for
+live github.com evidence.
 
 Declared gaps are reported `NOT_RUN` in the summary and the JSON report, are not mandatory, and are never counted as PASS. CIB-103 closed
 the G1 gaps INDEX-003, NEXT-003 and OPEN-001; the remaining declared gaps are the placeholders and the G2 idle-view scenarios. In addition the G1 run carries a mandatory gate `GJ-GATE-G1-HARNESS`: the existing harness's own verdict
@@ -71,7 +92,8 @@ the G1 gaps INDEX-003, NEXT-003 and OPEN-001; the remaining declared gaps are th
 ```
 pnpm test:e2e:golden              # G1 + G3 placeholders (a browser run of the existing harness, about 10 minutes locally)
 pnpm test:e2e:golden:typescript   # G1, TypeScript scenarios
-pnpm test:e2e:golden:python       # NOT_RUN placeholder (exit 3: nothing was judged)
+pnpm test:e2e:golden:python --ext-dir DIR   # G1 Python journey: PY_VERIFY harness run of a Python-routing build (about 9 minutes);
+                                            # BLOCKED (exit 2) when DIR has no pyright/codebaxEngine.js
 pnpm test:e2e:golden:live         # G2 live github.com (network; 3 flows, each one real index job on GitHub)
 pnpm test:e2e:golden:mobile       # NOT_RUN placeholder (exit 3)
 pnpm test:e2e:golden:unit         # judges, exit codes, negative controls, G2 policy (no browser, seconds)
@@ -83,7 +105,8 @@ CIB-99 head but still writes `.output/chrome-mv3`) and a Chrome for Testing bina
 `~/.cache/codebax-toolchain/browsers`). Flags: `--layer g1,g2,g3`, `--lang typescript|python`, `--scenario ID` (repeatable), `--out DIR`,
 `--ext-dir DIR`, `--chrome BIN`, `--port N` (G2 DevTools port, default 9350; 9333, 9339 and 9340 are refused), `--retries N`,
 `--reuse DIR` (judge an earlier harness output instead of running a browser; the report says `evidenceSource: replayed`),
-`--negative-control tamper-line|wrong-commit|reask-off`.
+`--negative-control tamper-line|wrong-commit|reask-off` (TypeScript) or `py-reask-off|py-wrong-commit|py-tamper-line` (only with
+`--lang python`).
 
 JSON report (`golden-report.json` in the out dir): scenario id, status, mandatory, expected, observed per flow, reasons, screenshot refs,
 duration, build identity (`treeSha256` over every built file, `background.js` and `lazy.js` hashes), browser product and version, OS,
@@ -108,6 +131,9 @@ The suite must FAIL on broken behaviour, and a control counts as DETECTED only w
 | `reask-off` | the CIB-99 re-ask is removed from a copy of `lazy.js` (`onIndexed: client.drop`) | GJ-TS-NEXT-001, GJ-TS-NEXT-002, GJ-TS-RESULT-001 |
 | `tamper-line` | the expected definition line is changed by one | GJ-TS-RESULT-001 |
 | `wrong-commit` | the expected Open URL names another commit | GJ-TS-OPEN-001 |
+| `py-reask-off` | as `reask-off`, on the Python-routing build (`--lang python`) | GJ-PY-NEXT-001, GJ-PY-RESULT-001, GJ-PY-OPEN-001 |
+| `py-wrong-commit` | the expected Python definition URL names another commit | GJ-PY-OPEN-001 |
+| `py-tamper-line` | the expected Python definition line is changed by one | GJ-PY-OPEN-001 |
 
 A scenario that is missing, NOT_RUN, BLOCKED or PASS makes the control NOT DETECTED (exit 1); other FAILs are listed as
 `unrelatedFailures` in the report and do not count. Unit tests (`controls.test.mjs`) include an unrelated failure, a partial match and a
@@ -247,9 +273,10 @@ journey still behaves as reviewed on that one commit; it says nothing about the 
 - The G1 `reask-off` control was not re-run in a real browser for CIB-103 (one more 11 minute run); its expected failing ids are the ones
   measured at CIB-102 (NEXT-001, NEXT-002, RESULT-001), now unit-tested as the detection rule. `tamper-line` and `wrong-commit` were
   replayed on the CIB-103 G1 output (DETECTED, their own scenario only).
-- Python (`GJ-PY-JOURNEY-001`) and device (`GJ-DEV-JOURNEY-001`, G3) remain placeholders and report NOT_RUN: no Python journey engine
-  fixture and no device lane exist, and none was invented. Triggers: the Python engine reaching a fixture-complete state; a real device
-  with a build installable on it.
+- Device (`GJ-DEV-JOURNEY-001`, G3) remains a placeholder and reports NOT_RUN: no device lane exists. Trigger: a real device with a
+  build installable on it. Python on G1 is judged since CIB-103 (GJ-PY-*, `--lang python`); live Python (`GJ-PY-JOURNEY-001`, G2) stays
+  a NOT_RUN placeholder until a pinned public Python subject is chosen (a product decision). Python card texts (GJ-PY-TEXT-001) and
+  Python usages (GJ-PY-USAGES-001) are declared gaps. Evidence: `docs/engineering/evidence/CIB-103/python-journey-2026-12-08/README.md`.
 - CI wiring is pushed but unverified on hosted CI (protected workflow); see above.
 - Expected literals for G2 are tied to ky@3541888; a change in GitHub's code view DOM is reported as FAIL (drift), not BLOCKED. G2 live
   work was not run for CIB-103 (0 of the 60 unauthenticated API calls per hour spent).
@@ -314,9 +341,9 @@ worker's analysis step). It adds eight mandatory engine scenarios with hand-writ
 `-INDEX-001`, `-DEF-001`, `-REF-001`, `-EXTERNAL-001`, `-CSP-001`, `-CANCEL-001`) and two controls (`tamper-def-line`,
 `wrong-reference-set`). It never reads the harness's `ok` or `expected` fields. It is separate from `cli.mjs`, like the Alt-click judge.
 
-No content script, card, click or Open happens in that phase, so it covers none of the journey scenarios above for Python.
-`GJ-PY-JOURNEY-001` stays a declared NOT_RUN gap and `pnpm test:e2e:golden:python` still exits 3. Python is EXPERIMENTAL; no accuracy or
-support claim.
+No content script, card, click or Open happens in that phase, so it covers none of the journey scenarios above for Python. The Python
+user journey on the fixture is judged by `cli.mjs --layer g1 --lang python` (GJ-PY-*, below); live Python (`GJ-PY-JOURNEY-001`) is a
+declared NOT_RUN gap. Python is EXPERIMENTAL; no accuracy or support claim.
 
 ```
 node tools/chrome-e2e/golden/pyEngine.mjs --reuse OUT_DIR                     # judge a chrome-e2e-python output (replayed)
@@ -326,3 +353,34 @@ node tools/chrome-e2e/golden/pyEngine.mjs --run --ext-dir DIR --sw-bundle FILE -
 `--run` needs an extension built with `CODEBAX_PY_ENGINE_DIR` (engine INCLUDED, routing ON) and that build's log. Evidence and limits:
 `docs/engineering/evidence/CIB-103/python-golden-2026-12-08/README.md`. CI wiring proposal (protected path, not applied):
 `docs/engineering/proposals/CIB-103-python-engine-lane-ci.md`.
+
+## Python G1 journey (CIB-103)
+
+`cli.mjs --layer g1 --lang python --ext-dir DIR` runs the harness with `PY_VERIFY=1` against a Python-routing developer build (built with
+`CODEBAX_PY_ENGINE_DIR`; engine INCLUDED, routing ON) and judges the parent `report.json` (that run has no Tier A child). It is BLOCKED
+(exit 2) when DIR has no `pyright/codebaxEngine.js`, and NOT_RUN (exit 3) when the judged output has no Python flow (for example, a
+TypeScript harness output under `--reuse`). The harness verdict stays the gate (`GJ-GATE-G1-HARNESS`, all of the PY_VERIFY run's
+assertions).
+
+Literals (`scenarios.mjs` `PY_EXPECT`) were written by hand from the fixture text and ADR-0004 and committed before the first Python
+journey run. No product text exists for a Python job card, so the judges read buttons, not texts:
+- a running card is one with a visible Cancel;
+- a finished card is one whose visible buttons are exactly [Dismiss];
+- the observed texts are recorded and never blessed (GJ-PY-TEXT-001).
+
+Judges: `golden/pyJourney.mjs`. Tests: `pyJourney.test.mjs` (hand-built flows, a negative control per rule) and
+`pyJourneyObserved.test.mjs` (the trimmed observed run with provenance, and broken variants). Harness: `tools/chrome-e2e/pyJourney.mjs`
+and its test. CI wiring is a proposal only (protected path): `docs/engineering/proposals/CIB-103-python-journey-ci.md`.
+
+### Change-control record: GJ-PY-JOURNEY-001 (CIB-103)
+
+- Old: one Python placeholder, a declared NOT_RUN gap on G1 and G2 ("not defined yet").
+- New: on G1 the gap is closed by nine judged scenarios (GJ-PY-INDEX-001 to GJ-PY-OPEN-001) and two narrower declared gaps (TEXT-001,
+  USAGES-001). On G2 the placeholder stays, renamed "Python journey on live github.com".
+- What the old expectation caught that the new one does not: nothing. A gap judged nothing.
+- Change control: closing a gap with a stricter check needs only review (rule above). No TypeScript literal, judge, gap or exit rule
+  changed. The replay of a TypeScript G1 output gives identical TypeScript rows and the same exit code before and after.
+- Exit behaviour of an existing command: `pnpm test:e2e:golden:python` used to judge only the placeholder (NOT_RUN, exit 3). It now
+  runs the PY_VERIFY harness and, on a build without the Python engine (the default `.output/chrome-mv3`), is BLOCKED (exit 2).
+- Test edits: `judge.test.mjs` now asserts the G1 declared-gap rule on GJ-PY-USAGES-001 (GJ-PY-JOURNEY-001 left G1), and the list of
+  known controls includes the three Python controls.

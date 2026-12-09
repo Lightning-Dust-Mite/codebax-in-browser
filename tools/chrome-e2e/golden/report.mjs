@@ -7,17 +7,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { JUDGES } from "./judge.mjs";
-import { EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
+import { EXPECT, PY_EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
 
 export const EXIT = Object.freeze({ PASS: 0, FAIL: 1, BLOCKED: 2, NOT_RUN: 3 });
 
 /**
  * @param {"g1"|"g2"|"g3"} layer
  * @param {Record<string, object|{blocked:string}|undefined>} flows observed flows by key; `{ blocked }` marks an infrastructure failure
- * @param {{ ids?: string[], language?: string, expect?: object, screenshots?: Record<string,string[]> }} opts
+ * @param {{ ids?: string[], language?: string, expect?: object, pyExpect?: object, pythonBuild?: boolean, screenshots?: Record<string,string[]> }} opts
+ *   `pyExpect` replaces PY_EXPECT[layer] for the Python scenarios (a negative control); `pythonBuild` is true only for a run of a
+ *   Python-routing build (cli.mjs --lang python): without it a plan that `needs: "python-build"` is a non-mandatory NOT_RUN.
  */
 export function evaluate(layer, flows, opts = {}) {
   const expect = opts.expect ?? EXPECT[layer];
+  const pyExpect = opts.pyExpect ?? PY_EXPECT[layer];
   const out = [];
   for (const s of SCENARIOS) {
     const plan = planFor(s, layer);
@@ -31,6 +34,19 @@ export function evaluate(layer, flows, opts = {}) {
         status: "NOT_RUN",
         mandatory: false,
         reasons: [`declared gap: ${plan.gap}`],
+        observed: null,
+        screenshots: [],
+      });
+      continue;
+    }
+    if (plan.needs === "python-build" && opts.pythonBuild !== true) {
+      out.push({
+        ...base,
+        status: "NOT_RUN",
+        mandatory: false,
+        reasons: [
+          "declared gap: judged only in a run of a Python-routing developer build (--lang python); this run did not use one",
+        ],
         observed: null,
         screenshots: [],
       });
@@ -50,7 +66,7 @@ export function evaluate(layer, flows, opts = {}) {
         reasons.push(`${key}: BLOCKED (${flow.blocked})`);
         perFlow.push({ flow: key, status: "BLOCKED", observed: null });
       } else {
-        const v = JUDGES[s.id](flow, expect, key);
+        const v = JUDGES[s.id](flow, s.language === "python" ? pyExpect : expect, key);
         status = worst(status, v.ok ? "PASS" : "FAIL");
         for (const r of v.reasons) reasons.push(`${key}: ${r}`);
         perFlow.push({ flow: key, status: v.ok ? "PASS" : "FAIL", observed: v.observed });

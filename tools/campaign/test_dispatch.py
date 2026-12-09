@@ -294,15 +294,15 @@ class RegistrySeed(Base):
             [f"{self.env.repo}/tools/chrome-e2e/golden/cli.mjs", f"{self.env.repo}/apps/extension/.output/chrome-mv3/manifest.json"]
         )
         verdicts = {v.id: v for v in discover(reg, self.ctx(current_version="MVP1.1"))}
-        for wid in ("golden-python-g1", "mobile-g3"):
+        for wid in ("mobile-g3",):
             self.assertFalse(verdicts[wid].eligible, wid)
             self.assertTrue(any("NOT_RUN placeholder" in r for r in verdicts[wid].reasons), wid)
         dry = sync(reg, self.ctx(current_version="MVP1.1"), self.store, apply=True)
-        self.assertNotIn("golden-python-g1", dry.registered + dry.to_register)
-        self.assertIn("golden-python-g1", dry.excluded)
-        self.assertNotIn("golden-python-g1", self.lane_jobs())
+        self.assertNotIn("mobile-g3", dry.registered + dry.to_register)
+        self.assertIn("mobile-g3", dry.excluded)
+        self.assertNotIn("mobile-g3", self.lane_jobs())
         # Any registry entry whose command is a known NOT_RUN placeholder (exit 3) must carry unavailable_reason.
-        placeholders = (("--layer", "g3"), ("--layer", "g1", "--lang", "python"))
+        placeholders = (("--layer", "g3"),)
         for w in reg["workloads"]:
             if "golden/cli.mjs" not in " ".join(w["argv"]):
                 continue
@@ -361,7 +361,7 @@ class EligibleHeavyJobsAreRegisteredAutomatically(Base):
             ]
         )
         dry = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=False)
-        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-typescript-g1", "vitest-full"])
+        self.assertEqual(sorted(dry.to_register), ["gateb-sim", "golden-python-g1", "golden-typescript-g1", "vitest-full"])
         self.assertEqual(self.lane_jobs(), {})  # a dry run writes nothing
         first = sync(reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
         self.assertEqual(sorted(first.registered), sorted(dry.to_register))
