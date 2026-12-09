@@ -33,7 +33,7 @@ Run: `pnpm --filter @codebax/bench build`, `pnpm --filter @codebax/extension bui
 
 ## Growth analysis (proposed parameters)
 
-`analyzeSessionGrowth` uses the values of PR #397's `GROWTH` (net bound 10 MB between the mean of the last and first 10 navigations; a strictly increasing run of 10 navigations is monotonic growth) and the same report field names. #397 was still open when this was written, so its `analyzeGrowth` is not imported: it requires mode `keepalive`, reads the probe's `post_+45s`, and counts runs per restart chunk. Once it merges, the two reports can be reconciled by a rename; the field names and `parametersRatified: false` already match.
+`analyzeSessionGrowth` imports `GROWTH` and `GROWTH_LABEL` from `chunked.ts` (PR #397, merged), so the proposed thresholds live in one place (net bound 10 MB between the mean of the last and first 10 navigations; a strictly increasing run of 10 navigations is monotonic growth), and mirrors the field names of its `GrowthReport`. #397's `analyzeGrowth` itself is not reused: it requires mode `keepalive`, reads the probe's `post_+45s` and counts runs per restart chunk, whereas this session has no chunks, a product extension and a per-navigation baseline.
 
 Series: `tree@pre` (whole browser tree at the per-navigation baseline), `ext@pre`, `ext@post_+0s`, `ext@post_+30s`. A missing point (extension process absent, or a live process that could not be measured) is a null, never zero; any null makes that series NOT_VERIFIED. The combined verdict is judged on `tree@pre` and `ext@post_+0s`: FAIL if either fails, PASS only if both pass, otherwise NOT_VERIFIED. A session that did not complete is NOT_VERIFIED. Release is summarised (observed, within 30 s, late, not released), never turned into a verdict here.
 
