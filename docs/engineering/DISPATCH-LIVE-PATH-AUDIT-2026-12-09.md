@@ -53,7 +53,7 @@ Before: `dispatch.py next-tasks --slots 3` selected `[]` (all 53 state tasks ski
 `['CIB-STOPGATE', 'CIB-20', 'CIB-24']`, `status` reports 27 executable tasks.
 
 Blocker matrix on the live state (open tickets and workloads): worker 26 (23 not started only for lack of a free slot), dependency 35,
-deferred 37, container 16, founder 11, external 9, coordinator 5 (4 `DONE_BUT_OPEN` to close, paused `golden-python-g1`), in_pr 5,
+deferred 37, container 16, founder 11, external 9, coordinator 5 (3 `DONE_BUT_OPEN` to close, 1 `DECIDED`, paused `golden-python-g1`), in_pr 5,
 operator 4, verification 2, ci 2, resource 1. The campaign is therefore not blocked on the founder: executable work exists.
 
 ## 4. Acceptance
