@@ -104,3 +104,11 @@ export function bundleIsolationProblems(files: readonly BuiltFile[]): string[] {
   }
   return problems;
 }
+
+/** Every isolation problem for one built extension: the emitted files and the package.json the build came from. `check-built.ts` calls this so `pnpm build` fails on either. */
+export function builtIsolationProblems(
+  files: readonly BuiltFile[],
+  pkg: Parameters<typeof websiteDependencyProblems>[0],
+): string[] {
+  return [...bundleIsolationProblems(files), ...websiteDependencyProblems(pkg).map((p) => `package.json: ${p}`)];
+}
