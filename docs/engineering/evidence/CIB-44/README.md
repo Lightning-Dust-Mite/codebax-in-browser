@@ -50,7 +50,7 @@ The provenance `gitCommit` in `first-run.json` is the base commit 08f7bf89, not 
   captured `blob-live-hydrated.html`. NOT_RUN by the canary.
 - Real soft navigation (Navigation API) in a browser on github.com: NOT_RUN. CIB-79 owns that evidence.
 - raw URLs are not requested (they redirect off github.com; the adapter treats them as no route, pinned offline).
-- Visible disabled state on an unknown DOM: NOT_VERIFIED. The regression tests assert only that `hitTestCaret` returns unsupported-dom / no-code-view, that the main region is null and that `isCodeRegionTarget` is false; no test or run observes the user-visible disabled state.
+- Visible disabled state on an unknown DOM: PASS offline (mock/unit, no browser) via `apps/extension/src/lazy/definitionControllerDrift.test.ts`: the saved drift fixtures through the real `hitTestCaret` and the real controller yield the UNREADABLE notice and no navigation. A real-browser observation on live github.com remains NOT_RUN.
 - Server HTML is a logged-out view; a logged-in React DOM may differ. NOT_VERIFIED.
 - Wiring into a workflow: not done (protected path). Owner action O-W: review and copy `adapter-canary.workflow.yml`; keep it manual.
 - Acceptance 1 "saved real pages labelled with capture date and GitHub build": the two captured fixtures carry a date; the GitHub build is
