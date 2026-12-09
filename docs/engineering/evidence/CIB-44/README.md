@@ -50,7 +50,7 @@ The provenance `gitCommit` in `first-run.json` is the base commit 08f7bf89, not 
   captured `blob-live-hydrated.html`. NOT_RUN by the canary.
 - Real soft navigation (Navigation API) in a browser on github.com: NOT_RUN. CIB-79 owns that evidence.
 - raw URLs are not requested (they redirect off github.com; the adapter treats them as no route, pinned offline).
-- Visible disabled state on an unknown DOM: PASS offline (mock/unit, no browser) via `apps/extension/src/lazy/definitionControllerDrift.test.ts`: the saved drift fixtures through the real `hitTestCaret` and the real controller yield the UNREADABLE notice and no navigation. A real-browser observation on live github.com remains NOT_RUN.
+- Visible disabled state on an unknown DOM: PASS at unit level only. `apps/extension/src/lazy/definitionControllerDrift.test.ts` feeds the real `hitTestCaret` result for three fixtures into the real controller (hit-to-controller wiring tested; the click goes through a faked preventDefault, not the real content-script wiring). Only `blob-live-ssr.html` is a genuine github.com capture; `drift-renamed-classes.html` and `drift-missing-cursor-area.html` are hand-written approximations (tests/fixtures/github/README.md). Real browser on live github.com: NOT_RUN. End-to-end content-script wiring: NOT_VERIFIED.
 - Server HTML is a logged-out view; a logged-in React DOM may differ. NOT_VERIFIED.
 - Wiring into a workflow: not done (protected path). Owner action O-W: review and copy `adapter-canary.workflow.yml`; keep it manual.
 - Acceptance 1 "saved real pages labelled with capture date and GitHub build": the two captured fixtures carry a date; the GitHub build is
