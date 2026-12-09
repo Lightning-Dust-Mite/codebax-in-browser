@@ -18,7 +18,7 @@ export type RouteView = { readonly owner: string; readonly repo: string; readonl
 
 export interface MintInput {
   readonly event: GestureEvent;
-  /** `row`: the user activated a usages row (a plain trusted click or Enter). Absent: a Cmd/Ctrl definition click. */
+  /** `row`: the user activated a row or button in the extension's own panel host (a plain trusted click or Enter). Absent: a Cmd/Ctrl definition click. */
   readonly via?: "row";
   /** The {sha, path} the index/reply was computed for. */
   readonly binding: { readonly sha: string; readonly path: string };
