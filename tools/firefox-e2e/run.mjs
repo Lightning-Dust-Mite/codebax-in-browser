@@ -54,7 +54,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /** Start geckodriver on an ephemeral port; resolves with the child and the port it reports, or rejects (killing the child). */
-function startGecko(bin, profileRoot) {
+export function startGecko(bin, profileRoot) {
   const child = spawn(bin, ["--port", "0", "--profile-root", profileRoot], { stdio: ["ignore", "pipe", "pipe"] });
   return new Promise((resolve, reject) => {
     let buffered = "";
@@ -96,7 +96,7 @@ function alive(pid) {
   }
 }
 
-async function wdAt(port, method, p, body) {
+export async function wdAt(port, method, p, body) {
   const r = await fetch(`http://127.0.0.1:${port}${p}`, {
     method,
     headers: { "content-type": "application/json" },
