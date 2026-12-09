@@ -1,0 +1,371 @@
+// Pure core of the single-session product-path runner (CIB-20 V2). No browser, no clock of its own, no process spawning here: the real
+// driver and sampler are injected by productPathRun.mjs, fakes by productPath.test.mjs.
+//
+// What one session is: ONE browser launch, the BUILT product extension loaded unpacked, a local fixture site that answers as
+// https://github.com, https://api.github.com and https://codeload.github.com (host-resolver map, nothing leaves the machine), and N
+// navigations. Each navigation loads a blob page of a NEW commit, asks the extension's service worker for an index through the
+// content-script message path ({kind:"index"}), follows the job to its terminal status, and samples the browser tree at the V2 offsets.
+// The offscreen document's creation and destruction are observed from outside (CDP target discovery: no debugger is attached to it
+// or to the service worker), so no product hook is needed.
+
+import crypto from "node:crypto";
+import { FILES, IDENTITY } from "./fixture.mjs";
+import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
+import { tarGz } from "./tarball.mjs";
+
+/** Proposed parameters of the run (the growth parameters live in tools/bench session-growth.ts). Not ratified. */
+export const PARAMS = {
+  navigations: 100,
+  /** V2 reclamation offsets, seconds after the job's terminal status. */
+  offsetsS: [0, 10, 20, 30],
+  /** V2: the offscreen document must be released within this long of the end of the analysis. */
+  releaseLimitMs: 30_000,
+  /** The product's per-worker hourly call cap is 55 (callBudget.ts); the worker is stopped before the estimate reaches this. */
+  recycleAfterCalls: 36,
+  /** The job must reach a terminal status within this long. */
+  terminalTimeoutMs: 120_000,
+};
+
+/**
+ * Seconds, from a 3-navigation smoke on one host (headless Chrome for Testing 143, macOS x64): about 35.0 s per navigation with the 30 s
+ * offset, 106 s for three. Extrapolated, not measured at 100; a different host or a slower index changes them.
+ */
+export const ESTIMATE = { startupS: 5, perNavOverheadS: 2.5, perSampleS: 1.5 };
+
+export const OFFSCREEN_RE = /^chrome-extension:\/\/([a-p]{32})\/offscreen\.html(?:[?#].*)?$/;
+
+// ---- the fixture site -------------------------------------------------------------------------------------------------------------
+
+/** Navigation `i` (1-based): a commit sha that exists nowhere else and a file set that differs from every other navigation. */
+export function navIdentity(i) {
+  const sha = crypto.createHash("sha256").update(`cbx-product-path-nav-${i}`).digest("hex").slice(0, 40);
+  const files = { ...FILES, "src/util.ts": `${FILES["src/util.ts"]}// navigation ${i}\n` };
+  return {
+    nav: i,
+    sha,
+    files,
+    owner: IDENTITY.owner,
+    repo: IDENTITY.repo,
+    repoId: IDENTITY.repoId,
+    path: "src/main.ts",
+  };
+}
+
+export const sessionIdentities = (n) => Array.from({ length: n }, (_, i) => navIdentity(i + 1));
+
+/**
+ * The answer of the fixture server to one request of the browser. `host` is the Host header (the resolver maps the three GitHub names to
+ * the server), `url` the request target. Returns `{ status, headers: [{name,value}], body: Buffer, kind }`; `kind` is what the request
+ * was, for the egress ledger. Anything the fixture does not know is a 404 with kind "unknown".
+ */
+export function answerFixtureRequest({ method, host, url }, identities) {
+  const h = String(host ?? "").replace(/:\d+$/, "");
+  const bySha = new Map(identities.map((x) => [x.sha, x]));
+  const notFound = {
+    status: 404,
+    headers: [{ name: "content-type", value: "text/plain" }],
+    body: Buffer.from("not part of the fixture\n"),
+    kind: "unknown",
+  };
+  if (method === "GET" && url.split("?")[0] === "/favicon.ico") return { ...notFound, kind: "favicon" }; // the browser asks for it on every page; the fixture has none
+  if (h === "api.github.com") {
+    const spec = {
+      owner: IDENTITY.owner,
+      repo: IDENTITY.repo,
+      repoId: IDENTITY.repoId,
+      shas: identities.map((x) => x.sha),
+    };
+    const a = fixtureApiAnswer(method, `https://api.github.com${url}`, spec);
+    if (a === null) return notFound;
+    return {
+      status: a.status,
+      headers: [
+        { name: "content-type", value: "application/json; charset=utf-8" },
+        { name: "access-control-allow-origin", value: "*" },
+      ],
+      body: Buffer.from(JSON.stringify(a.body)),
+      kind: "api",
+    };
+  }
+  if (h === "codeload.github.com" && method === "GET") {
+    const m = new RegExp(`^/${IDENTITY.owner}/${IDENTITY.repo}/tar\\.gz/([0-9a-f]{40})$`).exec(url.split("?")[0] ?? "");
+    const id = m === null ? undefined : bySha.get(m[1] ?? "");
+    if (id === undefined) return notFound;
+    return {
+      status: 200,
+      headers: [
+        { name: "content-type", value: "application/x-gzip" },
+        { name: "access-control-allow-origin", value: "*" },
+      ],
+      body: tarGz(`${IDENTITY.repo}-${id.sha}`, id.files),
+      kind: "tarball",
+    };
+  }
+  if (h === "github.com" && method === "GET") {
+    const m = new RegExp(`^/${IDENTITY.owner}/${IDENTITY.repo}/blob/([0-9a-f]{40})/(.+)$`).exec(
+      url.split("?")[0] ?? "",
+    );
+    const id = m === null ? undefined : bySha.get(m[1] ?? "");
+    if (id === undefined || m?.[2] !== id.path) return notFound;
+    const page = buildBlobPage({
+      owner: id.owner,
+      repo: id.repo,
+      sha: id.sha,
+      path: id.path,
+      source: id.files[id.path],
+    });
+    return { status: 200, headers: page.headers, body: Buffer.from(page.html), kind: "page" };
+  }
+  return notFound;
+}
+
+export const blobHref = (id) => `https://github.com/${id.owner}/${id.repo}/blob/${id.sha}/${id.path}`;
+
+// ---- lifecycle of the offscreen document ---------------------------------------------------------------------------------------------
+
+/**
+ * Attributes offscreen-document targets (seen through CDP target discovery) to navigations. Times are ms on the one clock the session uses (absolute here; offscreenOf shifts them by the session origin).
+ * A document is attributed to the navigation that was current when it was FIRST seen with an offscreen URL; its destruction is recorded
+ * on that navigation even if it arrives after the next one began. A navigation with no document seen has createdMs null: not observed,
+ * never "released".
+ */
+export class LifecycleTracker {
+  #current = null;
+  #docs = new Map(); // targetId -> { nav, createdMs, destroyedMs }
+  #terminal = new Map(); // nav -> tMs
+  #overlaps = [];
+
+  beginNav(nav) {
+    this.#current = nav;
+  }
+
+  /** `info` is a CDP TargetInfo. Safe to call for targetCreated and targetInfoChanged alike. */
+  onTargetInfo(info, tMs) {
+    if (!OFFSCREEN_RE.test(String(info.url ?? "")) || this.#docs.has(info.targetId)) return;
+    const alive = [...this.#docs.values()].filter((d) => d.destroyedMs === null);
+    if (alive.length > 0) this.#overlaps.push({ nav: this.#current, tMs, alive: alive.map((d) => d.nav) });
+    this.#docs.set(info.targetId, { nav: this.#current, createdMs: tMs, destroyedMs: null, type: info.type ?? null });
+  }
+
+  onTargetDestroyed(targetId, tMs) {
+    const d = this.#docs.get(targetId);
+    if (d !== undefined && d.destroyedMs === null) d.destroyedMs = tMs;
+  }
+
+  markTerminal(nav, tMs) {
+    this.#terminal.set(nav, tMs);
+  }
+
+  /**
+   * The offscreen part of a navigation record, times shifted by `origin`. releaseMs is destroyed minus terminal, only when both are
+   * known, NOT clamped: it is negative when the document was destroyed before the terminal status was observed (the status is polled, so
+   * it is seen up to one poll interval late). lifetimeMs is destroyed minus created.
+   */
+  offscreenOf(nav, origin = 0) {
+    const docs = [...this.#docs.values()].filter((d) => d.nav === nav);
+    const created = docs.length === 0 ? null : Math.min(...docs.map((d) => d.createdMs));
+    const allDestroyed = docs.length > 0 && docs.every((d) => d.destroyedMs !== null);
+    const destroyed = allDestroyed ? Math.max(...docs.map((d) => d.destroyedMs)) : null;
+    const terminal = this.#terminal.get(nav) ?? null;
+    const releaseMs = destroyed !== null && terminal !== null ? destroyed - terminal : null;
+    return {
+      createdMs: created === null ? null : created - origin,
+      destroyedMs: destroyed === null ? null : destroyed - origin,
+      releaseMs,
+      lifetimeMs: destroyed === null || created === null ? null : destroyed - created,
+      released: allDestroyed && releaseMs !== null,
+    };
+  }
+
+  get overlaps() {
+    return this.#overlaps;
+  }
+
+  get documentCount() {
+    return this.#docs.size;
+  }
+
+  /** Documents still alive now (for the end-of-session report). */
+  get alive() {
+    return [...this.#docs.values()].filter((d) => d.destroyedMs === null).length;
+  }
+}
+
+// ---- the session -------------------------------------------------------------------------------------------------------------
+
+const BUDGET_REFUSALS = new Set(["too-many-requests", "rate-limited"]);
+export const isBudgetRefusal = (reason) => BUDGET_REFUSALS.has(String(reason));
+
+/**
+ * Runs the navigations. Everything with side effects is in `deps`:
+ *   driver: { workerState(), recycleWorker(), navigate(identity), requestIndex(identity) -> {status, jobId?, reason?},
+ *             pollTerminal(jobId, timeoutMs) -> {phase}|null, takeApiCalls() -> number, alive() -> boolean }
+ *   sample(name, cycle) -> Sample (the bench sampler), clock: { now(), sleep(ms) }, tracker: LifecycleTracker,
+ *   persist(partialMeasurement) (optional), shouldStop() (optional)
+ * Returns { outcome, error?, navs, samples, perturbations }. Never throws: a failure ends the session as "error" with the data so far.
+ */
+export async function runSession({
+  plan = PARAMS,
+  identities,
+  driver,
+  sample,
+  clock,
+  tracker,
+  persist,
+  shouldStop,
+  log = () => {},
+}) {
+  const origin = clock.now();
+  const rel = () => clock.now() - origin;
+  const navs = [];
+  const samples = [];
+  const perturbations = [];
+  let callsSinceRecycle = 0;
+  let outcome = "complete";
+  let error;
+
+  const take = async (name, cycle) => {
+    const t = rel();
+    const s = await sample(name, cycle);
+    samples.push({ ...s, tStartMs: t });
+  };
+  const snapshot = (state, why) => ({
+    outcome: state,
+    ...(why === undefined ? {} : { error: why }),
+    navs: [...navs],
+    samples: [...samples],
+    perturbations: [...perturbations],
+  });
+
+  try {
+    for (const id of identities.slice(0, plan.navigations)) {
+      if (shouldStop?.()) {
+        outcome = "aborted";
+        error = `stopped before navigation ${id.nav}`;
+        break;
+      }
+      if (!driver.alive()) throw new Error(`browser is gone before navigation ${id.nav}`);
+      const workerBefore = driver.workerState();
+      if (callsSinceRecycle >= plan.recycleAfterCalls) {
+        await driver.recycleWorker();
+        perturbations.push(
+          `service worker stopped before navigation ${id.nav} (estimated ${callsSinceRecycle} API calls since the last stop; product cap is 55 per worker per hour)`,
+        );
+        callsSinceRecycle = 0;
+      }
+      tracker.beginNav(id.nav);
+      await take("pre", id.nav);
+      await driver.navigate(id);
+      let reply = await driver.requestIndex(id);
+      if (reply.status === "refused" && isBudgetRefusal(reply.reason)) {
+        await driver.recycleWorker();
+        perturbations.push(
+          `navigation ${id.nav}: index refused (${reply.reason}); service worker stopped and the request repeated once`,
+        );
+        callsSinceRecycle = 0;
+        reply = await driver.requestIndex(id);
+      }
+      let terminal = null;
+      let tTerminal = rel();
+      if (reply.status === "started") {
+        terminal = await driver.pollTerminal(reply.jobId, plan.terminalTimeoutMs);
+        tTerminal = rel();
+        if (terminal !== null) tracker.markTerminal(id.nav, origin + tTerminal);
+      }
+      for (const o of plan.offsetsS) {
+        const wait = tTerminal + o * 1000 - rel();
+        if (wait > 0) await clock.sleep(wait);
+        await take(`post_+${o}s`, id.nav);
+      }
+      const calls = driver.takeApiCalls();
+      callsSinceRecycle += calls;
+      navs.push({
+        nav: id.nav,
+        sha: id.sha,
+        indexReply:
+          reply.status === "started"
+            ? { status: "started" }
+            : { status: reply.status, reason: String(reply.reason ?? "unknown") },
+        terminal: terminal === null ? null : { phase: String(terminal.phase), tMs: tTerminal },
+        offscreen: tracker.offscreenOf(id.nav, origin),
+        apiCalls: calls,
+        workerBefore,
+        ...(reply.status !== "started"
+          ? { error: `index request ${reply.status}: ${reply.reason ?? "unknown"}` }
+          : terminal === null
+            ? { error: "no terminal status within the timeout" }
+            : {}),
+      });
+      log(
+        `navigation ${id.nav}/${plan.navigations} done (${reply.status}, ${terminal?.phase ?? "no terminal"}, ${calls} API calls)`,
+      );
+      persist?.(snapshot("aborted", "session in progress or interrupted"));
+    }
+  } catch (e) {
+    outcome = "error";
+    error = e instanceof Error ? e.message : String(e);
+  }
+  // Re-derive the offscreen part of every record at the end: a destruction can arrive after its navigation was recorded.
+  const final = navs.map((n) => ({ ...n, offscreen: tracker.offscreenOf(n.nav, origin) }));
+  return { outcome, ...(error === undefined ? {} : { error }), navs: final, samples, perturbations };
+}
+
+// ---- runtime estimate and window plan -------------------------------------------------------------------------------------------
+
+/** Estimated session length in minutes. An estimate from the constants above until a smoke run measures them. */
+export function estimateMinutes(plan = PARAMS, est = ESTIMATE) {
+  const maxOffset = Math.max(...plan.offsetsS);
+  // Two samples are serial with the rest (the baseline and the last offset); the others overlap the wait.
+  const perNav = est.perNavOverheadS + maxOffset + est.perSampleS * 2;
+  return Math.round(((est.startupS + plan.navigations * perNav) / 60) * 10) / 10;
+}
+
+/** What the lane needs for one uninterrupted session: window and grace, honest about not fitting the 30 minute default. */
+export function windowAdvice(estimate, defaultWindowMin = 30) {
+  const windowMin = Math.ceil(estimate * 1.25 + 5);
+  const graceMin = Math.ceil(Math.max(10, estimate * 0.15));
+  return {
+    estimateMin: estimate,
+    fitsDefaultWindow: estimate + 10 <= defaultWindowMin,
+    proposedWindowMin: windowMin,
+    proposedGraceMin: graceMin,
+    note:
+      estimate + 10 <= defaultWindowMin
+        ? "fits the default 30 minute window"
+        : `does not fit the default ${defaultWindowMin} minute window: one uninterrupted session needs about ${windowMin} minutes plus ${graceMin} grace; chunking is not equivalent and is not offered`,
+  };
+}
+
+// ---- small pure helpers -----------------------------------------------------------------------------------------------------------
+
+/** sha256 over sorted "<path> <sha256>" lines: the build hash of the extension tree under test. */
+export function treeHash(entries) {
+  const lines = [...entries].sort((a, b) => (a.path < b.path ? -1 : 1)).map((e) => `${e.sha256}  ${e.path}`);
+  return { treeSha256: crypto.createHash("sha256").update(lines.join("\n")).digest("hex"), fileCount: lines.length };
+}
+
+/** Parses `ps -axo pid=,ppid=` output into { pid, ppid } rows. */
+export function parsePidRows(output) {
+  return String(output)
+    .split("\n")
+    .flatMap((line) => {
+      const m = /^\s*(\d+)\s+(\d+)/.exec(line);
+      return m === null ? [] : [{ pid: Number(m[1]), ppid: Number(m[2]) }];
+    });
+}
+
+/** `root` and every transitive child. Used to terminate only the processes of our own browser. */
+export function treeOf(rootPid, rows) {
+  const out = [rootPid];
+  const seen = new Set(out);
+  for (let i = 0; i < out.length; i++)
+    for (const r of rows) {
+      if (r.ppid !== out[i] || seen.has(r.pid)) continue;
+      seen.add(r.pid);
+      out.push(r.pid);
+    }
+  return out;
+}
+
+/** Ports the harness must never touch (the campaign's own services and test browsers). */
+export const FORBIDDEN_PORTS = [9333, 9339, 9340, 3333, 9350];
