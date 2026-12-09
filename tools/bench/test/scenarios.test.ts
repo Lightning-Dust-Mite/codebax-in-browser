@@ -27,6 +27,12 @@ interface FakeOptions {
   secondTab?: "coalesce" | "busy" | "duplicate";
   /** Bug simulation: closing any tab cancels every running analysis. */
   closeCancelsAll?: boolean;
+  /** Bug simulation: the first request claims it coalesced although nothing was running. */
+  firstCoalesced?: boolean;
+  /** The first tab's analysis finishes normally before tab 2 closes (a completion, not a cancellation). */
+  finishEarly?: boolean;
+  /** Idle MiB of tab 2 only. */
+  idleMiBTab2?: number | null;
   /** Bug simulation: every request is refused, even the first. */
   refuseAll?: boolean;
   /** Bug simulation: the second tab is told it coalesced, but onto a different analysis. */
@@ -42,6 +48,7 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
   const keys = new Map<string, string>();
   const owner = new Map<string, TabId>(); // analysisId -> owning tab
   const active = new Set<string>();
+  let cancelled = 0;
   let runs = 0;
   let seq = 0;
   const count = (n: string): void => {
@@ -50,7 +57,7 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
   const release = (tab: TabId): void => {
     if (o.leakDocs) return;
     docs.delete(tab);
-    for (const [id, t] of owner) if (t === tab || o.closeCancelsAll) active.delete(id);
+    for (const [id, t] of owner) if ((t === tab || o.closeCancelsAll) && active.delete(id)) cancelled += 1;
   };
   const start = (tab: TabId, key: string): { analysisId: string; coalesced: boolean } => {
     const id = `a${++seq}`;
@@ -68,6 +75,7 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
       return Promise.resolve(this.nextTab++);
     },
     closeTab(tab) {
+      if (o.finishEarly && tab !== 1) active.clear(); // tab 1's analysis completes normally: not counted as cancelled
       release(tab);
       if (o.strayDocAfterClose) docs.set(-tab, "stray");
       return Promise.resolve();
@@ -79,6 +87,7 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
     },
     startAnalysis(tab, key) {
       count("startAnalysis");
+      if (o.firstCoalesced && runs === 0) return Promise.resolve({ analysisId: "a-claimed", coalesced: true });
       if (o.refuseAll) return Promise.resolve({ analysisId: "", coalesced: false, refused: "busy" as const });
       const existing = keys.get(key);
       if (existing !== undefined && active.has(existing)) {
@@ -99,10 +108,13 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
       return Promise.resolve({ ackMs: o.ackMs ?? 40 });
     },
     awaitReleased: () => Promise.resolve(o.releaseMs === undefined ? 120 : o.releaseMs),
-    idleMiB: () => Promise.resolve(o.idleMiB === undefined ? 22 : o.idleMiB),
+    idleMiB: (tab) =>
+      Promise.resolve(
+        tab === 2 && o.idleMiBTab2 !== undefined ? o.idleMiBTab2 : o.idleMiB === undefined ? 22 : o.idleMiB,
+      ),
     offscreenCount: () => docs.size,
     analysisRuns: () => runs,
-    activeAnalyses: () => active.size,
+    cancelledAnalyses: () => cancelled,
     idlePollCount: () => o.polls ?? 0,
     networkRequests: () => o.requests ?? [{ url: "chrome-extension://abc/offscreen.html" }],
   };
@@ -198,6 +210,21 @@ describe("secondTabSameSnapshotScenario", () => {
     const r = await secondTabSameSnapshotScenario(fakeHost({ strayDocAfterClose: true }));
     expect(r.violations).toContain("expected at most 1 offscreen document after closing tab 2, saw 2");
     expect(r.violations).not.toContain("expected at most 1 offscreen document, saw 2");
+  });
+  it("fails when the first request claims it coalesced although nothing was running", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ firstCoalesced: true }));
+    expect(r.violations).toContain("first request must start the analysis");
+  });
+  it("judges tab 2's own idle budget (30 MiB per tab), an unreliable sample included", async () => {
+    const over = await secondTabSameSnapshotScenario(fakeHost({ idleMiBTab2: 31 }));
+    expect(over.violations).toContain("tab 2: idle 31 MiB exceeds 30 MiB");
+    expect((await secondTabSameSnapshotScenario(fakeHost({ idleMiBTab2: 30 }))).verdict).toBe("PASS");
+    expect((await secondTabSameSnapshotScenario(fakeHost({ idleMiBTab2: null }))).violations).toContain(
+      "tab 2: idle footprint unreliable",
+    );
+  });
+  it("a normal completion of tab 1's analysis before tab 2 closes is not a cancellation", async () => {
+    expect((await secondTabSameSnapshotScenario(fakeHost({ finishEarly: true }))).verdict).toBe("PASS");
   });
   it("fails when even the first request is refused", async () => {
     const r = await secondTabSameSnapshotScenario(fakeHost({ refuseAll: true }));
