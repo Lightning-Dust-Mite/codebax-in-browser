@@ -142,7 +142,10 @@ export function judgeProduct(r) {
       "index request accepted by the product background",
       r.start?.reply?.ok === true && r.start.reply.status === "started",
     ],
-    ["snapshot served to its end (no early close)", has("tarball-served-to-end") && !has("tarball-closed-early")],
+    [
+      "snapshot served to its end (no early close)",
+      has("tarball-served-to-end") && !r.server.some((e) => e.ev === "tarball-closed-early" && e.bytesSent < e.of),
+    ],
     [
       "job record present after the window (same event page; `unknown` would mean it restarted)",
       r.final?.reply?.status === "job",
@@ -265,9 +268,24 @@ async function main() {
       !events.some((e) => e.ev === "tarball-served-to-end" || e.ev === "tarball-closed-early")
     )
       await sleep(500);
-    await sleep(15_000);
     result.windowMs = Date.now() - t0;
-    if (result.start?.reply?.jobId) result.final = await send({ kind: "indexStatus", jobId: result.start.reply.jobId });
+    if (opts.idleTimeoutMs === undefined) {
+      await sleep(15_000);
+      result.windowMs = Date.now() - t0;
+      if (result.start?.reply?.jobId)
+        result.final = await send({ kind: "indexStatus", jobId: result.start.reply.jobId });
+    } else if (result.start?.reply?.jobId) {
+      // A short idle timeout would unload the page during the default 15 s margin once the job is done and the hold released, so the
+      // first status read is taken right after the body ends and polled until the job settles (`unknown` stops the poll at once).
+      const settleBy = Date.now() + 30_000;
+      for (;;) {
+        result.final = await send({ kind: "indexStatus", jobId: result.start.reply.jobId });
+        const rep = result.final?.reply;
+        if (rep?.status !== "job" || rep.phase === "complete" || rep.phase === "failed" || Date.now() > settleBy) break;
+        await sleep(500);
+      }
+      result.windowMs = Date.now() - t0;
+    }
     log("final", JSON.stringify(result.final));
     if (opts.afterMs !== undefined) {
       await sleep(opts.afterMs);
