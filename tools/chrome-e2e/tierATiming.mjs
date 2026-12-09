@@ -72,6 +72,7 @@ async function launch({ offline }) {
     "--disable-features=DisableLoadExtensionCommandLineSwitch",
     ...(offline
       ? [
+          "--no-proxy-server",
           `--host-resolver-rules=MAP api.github.com 127.0.0.1:${process.env.TLS_PORT}, MAP github.com 127.0.0.1:${process.env.TLS_PORT}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
           "--ignore-certificate-errors",
         ]

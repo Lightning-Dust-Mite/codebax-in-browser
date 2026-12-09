@@ -89,6 +89,7 @@ async function launch() {
     "--remote-allow-origins=*",
     `--load-extension=${EXT_DIR}`,
     "--disable-features=DisableLoadExtensionCommandLineSwitch",
+    "--no-proxy-server",
     `--host-resolver-rules=MAP api.github.com 127.0.0.1:${TLS_PORT}, MAP github.com 127.0.0.1:${TLS_PORT}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
     "--ignore-certificate-errors",
     "--no-first-run",
