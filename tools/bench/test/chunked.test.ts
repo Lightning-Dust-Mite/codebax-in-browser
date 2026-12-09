@@ -9,6 +9,7 @@ import {
   isComplete,
   newState,
   nextChunk,
+  parseState,
   samePlan,
 } from "../src/chunked.js";
 import { measurement } from "./helpers-chunked.js";
@@ -29,6 +30,7 @@ describe("plan and resume", () => {
         file: chunkFile(i + 1),
         chromeVersion: "c",
         gitCommit: "g",
+        pyrightBuild: "p",
       })),
     };
     expect(nextChunk(s2)).toEqual({ index: 3, cycles: 5 });
@@ -36,7 +38,10 @@ describe("plan and resume", () => {
     expect(isComplete(s2)).toBe(false);
     const s3 = {
       ...s2,
-      chunks: [...s2.chunks, { index: 3, cycles: 5, file: chunkFile(3), chromeVersion: "c", gitCommit: "g" }],
+      chunks: [
+        ...s2.chunks,
+        { index: 3, cycles: 5, file: chunkFile(3), chromeVersion: "c", gitCommit: "g", pyrightBuild: "p" },
+      ],
     };
     expect(nextChunk(s3)).toBeNull();
     expect(isComplete(s3)).toBe(true);
@@ -46,6 +51,7 @@ describe("plan and resume", () => {
     expect(() => newState({ ...plan, chunkSize: 1.5 })).toThrow();
     expect(samePlan(plan, { ...plan })).toBe(true);
     expect(samePlan(plan, { ...plan, chunkSize: 5 })).toBe(false);
+    expect(samePlan(plan, { ...plan, total: 40 })).toBe(false);
     expect(samePlan(plan, { ...plan, headed: true })).toBe(false);
     expect(samePlan(plan, { ...plan, mode: "normal" })).toBe(false);
     expect(chunkFile(7)).toBe("chunk-007.json");
@@ -68,6 +74,38 @@ describe("plan and resume", () => {
   });
 });
 
+describe("parseState", () => {
+  const rec = (i: number, cycles = 10) => ({
+    index: i,
+    cycles,
+    file: chunkFile(i),
+    chromeVersion: "c",
+    gitCommit: "g",
+    pyrightBuild: "p",
+  });
+  const good = { version: 1, plan, chunks: [rec(1), rec(2)] };
+  it("accepts a well-formed state and an empty one", () => {
+    expect(parseState(good).chunks).toHaveLength(2);
+    expect(parseState({ version: 1, plan, chunks: [] }).chunks).toHaveLength(0);
+  });
+  it.each([
+    ["not an object", null],
+    ["wrong version", { ...good, version: 2 }],
+    ["missing plan", { version: 1, chunks: [] }],
+    ["bad total", { ...good, plan: { ...plan, total: 0 } }],
+    ["bad headed", { ...good, plan: { ...plan, headed: "no" } }],
+    ["chunks not an array", { ...good, chunks: {} }],
+    ["wrong index", { ...good, chunks: [rec(2)] }],
+    ["wrong index with right file", { ...good, chunks: [{ ...rec(1), index: 2 }] }],
+    ["wrong cycle count", { ...good, chunks: [rec(1, 9)] }],
+    ["wrong file", { ...good, chunks: [{ ...rec(1), file: "x.json" }] }],
+    ["missing identity", { ...good, chunks: [{ ...rec(1), pyrightBuild: undefined }] }],
+    ["chunk not an object", { ...good, chunks: [7] }],
+  ])("rejects %s", (_n, raw) => {
+    expect(() => parseState(raw)).toThrow();
+  });
+});
+
 describe("analyzeGrowth", () => {
   it("PASS on a flat live series across chunks, with global cycle numbers", () => {
     const r = analyzeGrowth(plan, chunks(flat));
@@ -87,6 +125,41 @@ describe("analyzeGrowth", () => {
     expect(r.verdict).toBe("FAIL");
     expect(r.longestIncreasingRun).toBeGreaterThanOrEqual(GROWTH.maxIncreasingRun);
     expect(analyzeGrowth(plan, chunks(ramp(9))).longestIncreasingRun).toBeLessThan(GROWTH.maxIncreasingRun);
+  });
+  it("a flat run of equal readings is not growth (strictly greater is required)", () => {
+    const r = analyzeGrowth(
+      plan,
+      chunks(() => 25),
+    );
+    expect(r.verdict).toBe("PASS");
+    expect(r.longestIncreasingRun).toBe(1);
+  });
+  it("every chunk must match the first chunk's Chrome, harness commit and pyright build", () => {
+    const mk = (over: Record<string, string>) => {
+      const cs = chunks(flat);
+      const m = cs[1];
+      if (m === undefined) throw new Error("setup");
+      cs[1] = { ...m, provenance: { ...m.provenance, ...over } };
+      return analyzeGrowth(plan, cs);
+    };
+    for (const k of ["chromeVersion", "gitCommit", "pyrightBuild"]) {
+      const r = mk({ [k]: "other" });
+      expect(r.verdict).toBe("NOT_VERIFIED");
+      expect(r.reasons.join()).toContain(`chunk 2: ${k}`);
+    }
+    expect(
+      chunkProblems(measurement(10, flat), plan, 10, { chromeVersion: "143", gitCommit: "abc", pyrightBuild: "p" }),
+    ).toEqual([]);
+  });
+  it("carries identity, unratified-parameter label and limitations in the report", () => {
+    const r = analyzeGrowth(plan, chunks(flat));
+    expect(r.parametersRatified).toBe(false);
+    expect(r.label).toContain("founder to ratify");
+    expect(r.identity).toEqual({ chromeVersion: "143", gitCommit: "abc", pyrightBuild: "p" });
+    expect(r.chunkIdentities).toHaveLength(3);
+    expect(r.limitations.join()).toMatch(/restarts at every chunk boundary/);
+    expect(r.limitations.join()).toMatch(/within one chunk|inside one chunk/);
+    expect(r.limitations.join()).toMatch(/warm-up/);
   });
   it("does not count an increase across a chunk boundary as one run", () => {
     // 5 rising cycles at the end of chunk 1 and 5 rising cycles at the start of chunk 2: runs of 5 each, not 10
