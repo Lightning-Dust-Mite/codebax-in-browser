@@ -116,3 +116,7 @@ Limitations carried in every `growth.json`: the browser restarts at every chunk 
 ## Uninterrupted 100-navigation product-path session, 2026-12-09
 
 One browser launch, 100 navigations, build `9a13e9b2`, Chrome for Testing 143. Growth verdict **FAIL under the proposed, unratified parameters** (tree@pre net +18.7 MB against the 10 MB bound; ext@post_+0s PASS, -1.3 MB; ext@pre and ext@post_+30s NOT_VERIFIED). Growth is concentrated in the browser and GPU processes; extension-specific growth is not attributable from this run, so this is not an extension-leak finding and not a PASS. Data, recompute script and limitations: `docs/engineering/evidence/CIB-20/v2-product-path-session-2026-12-09/README.md`.
+
+### Control and replicate, 2026-12-10
+
+Two further uninterrupted 100-navigation sessions: a no-extension control and a second extension session (rep2). Growth verdicts under the proposed, unratified parameters: rep2 **FAIL** (tree@pre +15.6 MB), control as printed `PASS` (+2.5 MB, no extension loaded, no indexing). Per-kind growth (navs 2-11 vs last 10): extension run 1 +24.6 MB, rep2 +20.9 MB, control +4.6 MB, mostly browser and GPU processes. Extension attribution at process level remains NOT_VERIFIED; n=2 extension, n=1 control; unquantified concurrent host load during rep2; no third arm (extension loaded, no indexing) yet. Not a leak finding and not a PASS. Details, hashes, recompute script: `docs/engineering/evidence/CIB-20/v2-product-path-control-replicate-2026-12-10/README.md`.
