@@ -1,6 +1,6 @@
 # Version dependency DAG
 
-Status: recorded 2026-12-08. Documentation only. It authorizes nothing: no branch creation, no policy-file edit, no tag, no release, no deployment. READY_FOR_RELEASE is **false** for every version and for the portfolio.
+Status: recorded 2026-12-08, amended 2026-12-10. The founder standing authorization of 2026-12-10 lets the coding agent create and manage the registered integration branches mvp-1.0, mvp-1.1, mvp-2.0, mvp-2.1 and mvp-3.0 (see section 4). This document itself authorizes no policy-file edit, tag, release, publication, deployment or post-release promotion. READY_FOR_RELEASE is **false** for every version and for the portfolio.
 
 Jira ticket: CIB-156. The key named in the original work request (CIB-86) is live "[Website] Information architecture and navigation", a website ticket, so it was not used (see `TICKET-ID-VERIFICATION.md`); CIB-156 was created for this record.
 
@@ -23,7 +23,7 @@ schema: 1
 as_of: "2026-12-08"
 ready_for_release: false          # portfolio: never a single state
 policy_file_branches: [mvp-1.0, mvp-1.1, mvp-2.0, mvp-2.1, mvp-3.0]   # installed policy, five branches; untouched here
-remote_branches_present: [main, mvp-1.0, mvp-1.1]   # git ls-remote 2026-12-08; mvp-1.1 created from the mvp-1.0 checkpoint (PL-0001); others not created
+remote_branches_present: [main, mvp-1.0, mvp-1.1, mvp-2.0, mvp-2.1, mvp-3.0]   # git ls-remote 2026-12-10; mvp-1.1 from the mvp-1.0 checkpoint (PL-0001); mvp-2.0, mvp-2.1, mvp-3.0 from mvp-1.1@2cbeaf29 (PL-0029-BR, founder standing authorization 2026-12-10)
 baseline_main: 5ff3d2b33175e8b7cf47d7da15bca154e7a60b29               # DOC VERSIONING-AND-RELEASE.md; origin/main unchanged 2026-12-08
 mvp-1.0_head_at_authoring: bc853d875b8fd32a4184632ec9f9569519051377    # moves; record the SHA actually used at each sync
 
@@ -70,10 +70,10 @@ nodes:
   mvp-2.0:
     version: "2.0"
     kind: release_version
-    state: NOT_STARTED
-    branch_exists: false
-    source_branch: mvp-1.1          # PROPOSED; see section 4 note; NOT_VERIFIED that 1.1 code is required
-    source_checkpoint: NOT_SET
+    state: DEV_ACTIVE               # development entry only; READY_FOR_RELEASE false
+    branch_exists: true
+    source_branch: mvp-1.1          # created 2026-12-10, see PROPAGATION-LEDGER PL-0029-BR; superseded earlier PROPOSED value
+    source_checkpoint: "mvp-1.1@2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e"
     upstream_edges:
       - {from: mvp-1.0, kind: acceptance,    evidence: "CIB-46 entry criterion: the MVP1 gates and the CIB-20 results show where the browser path falls short (JIRA CIB-46)"}
       - {from: mvp-1.1, kind: acceptance,    evidence: "CIB-46 item 5 and CIB-49: idle browser footprint must not grow versus MVP1.1 (JIRA)"}
@@ -82,10 +82,10 @@ nodes:
   mvp-2.1:
     version: "2.1"
     kind: release_version
-    state: NOT_STARTED
-    branch_exists: false
-    source_branch: mvp-1.0          # PROPOSED from RECON ("after MVP1.0 gates"); founder confirms at branch creation
-    source_checkpoint: NOT_SET
+    state: DEV_ACTIVE               # development entry only; READY_FOR_RELEASE false
+    branch_exists: true
+    source_branch: mvp-1.1          # created 2026-12-10, see PROPAGATION-LEDGER PL-0029-BR; superseded earlier PROPOSED value
+    source_checkpoint: "mvp-1.1@2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e"
     upstream_edges:
       - {from: mvp-1.0, kind: acceptance, evidence: "RECON: CIB-50 PR diff design 'after MVP1.0 gates'; CIB-50 wrong-snapshot = 0 same as MVP1"}
       - {from: mvp-1.0, kind: functional, evidence: "CIB-51: base and head fetched only via approved read paths; accuracy gates re-measured (JIRA)"}
@@ -95,10 +95,10 @@ nodes:
   mvp-3.0:
     version: "3.0"
     kind: release_version
-    state: NOT_STARTED
-    branch_exists: false
-    source_branch: mvp-1.0          # PROPOSED minimum: CIB-52 adapter contract is 'shared with the GitHub adapter' (JIRA); NOT_VERIFIED beyond that
-    source_checkpoint: NOT_SET
+    state: DEV_ACTIVE               # development entry only; READY_FOR_RELEASE false
+    branch_exists: true
+    source_branch: mvp-1.1          # created 2026-12-10, see PROPAGATION-LEDGER PL-0029-BR; superseded earlier PROPOSED value
+    source_checkpoint: "mvp-1.1@2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e"
     upstream_edges:
       - {from: mvp-1.0, kind: architectural, evidence: "CIB-52: fail-closed adapter contract shared with the GitHub adapter (JIRA)"}
       - {from: mvp-1.1, kind: architectural, evidence: "CIB-113/114 secondary browsers extend the cross-browser lanes (JIRA summaries) -- NOT_VERIFIED"}
@@ -168,6 +168,8 @@ Independent of extension release gates (CIB-87 summary; RECON "non-blocking"). W
 Deferred. No tasks, no branch, no policy entry, no spend. Not a node with any edges.
 
 ## 4. Source branch and upstream checkpoint rule
+
+**Standing authorization (founder, 2026-12-10).** The coding agent may create and manage exactly the registered integration branches `mvp-1.0`, `mvp-1.1`, `mvp-2.0`, `mvp-2.1`, `mvp-3.0`. It selects the reviewed upstream checkpoint from the actual architectural and functional dependencies, and records upstream branch, exact SHA, review and CI evidence, Jira identity and creation date in `PROPAGATION-LEDGER.md`. Development-entry conditions stay separate from release-entry conditions. MVP 1.2 and other unapproved candidates stay conditional (not creatable), managed SaaS stays deferred, and the authorization covers no tag, publication, deployment or post-release promotion.
 
 Each version records, once, **exactly one source branch** and the **exact upstream commit** it was cut from, and re-records every later sync.
 
