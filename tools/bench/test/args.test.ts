@@ -9,6 +9,9 @@ describe("parseArgs", () => {
     expect(a).toMatchObject({ mode: "normal", cycles: 3, pyright: "/p", out: "/o.json", chrome: "/c", headed: false });
     expect(a.timeoutMs).toBe(200_000 + 5 * 90_000);
   });
+  it("accepts the matched-control mode", () => {
+    expect(parseArgs(["--mode", "control_keepalive", ...base.slice(2)], {}).mode).toBe("control_keepalive");
+  });
   it("takes chrome from CHROME_PATH and honours --headed and --timeout-ms", () => {
     const argv = base.filter((_, i) => i < 8).concat(["--headed", "--timeout-ms", "5000"]);
     const a = parseArgs(argv, { CHROME_PATH: "/env/chrome" });
