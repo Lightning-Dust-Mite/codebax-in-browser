@@ -228,6 +228,14 @@ export function analyzerIsolation(entries) {
   const scope = entries.filter((e) => ANALYZER_PHASES(e.phase) && e.targetType !== "service_worker");
   const violations = scope.filter((e) => !ANALYZER_ALLOWED.has(e.category));
   const telemetry = scope.filter((e) => TELEMETRY_HINT.test(e.url) && !ANALYZER_ALLOWED.has(e.category));
-  const verdict = violations.length > 0 ? "FAIL" : scope.length === 0 ? "NOT_VERIFIED" : "PASS";
-  return { verdict, observed: scope.length, violations: violations.slice(0, 10), telemetry: telemetry.length };
+  // The browser's own UI is tolerated but is not evidence about the analyzer: it never counts as an observation.
+  const observed = scope.filter((e) => e.category !== "browser-internal-ui").length;
+  const verdict = violations.length > 0 ? "FAIL" : observed === 0 ? "NOT_VERIFIED" : "PASS";
+  return {
+    verdict,
+    observed,
+    browserUiIgnored: scope.length - observed,
+    violations: violations.slice(0, 10),
+    telemetry: telemetry.length,
+  };
 }
