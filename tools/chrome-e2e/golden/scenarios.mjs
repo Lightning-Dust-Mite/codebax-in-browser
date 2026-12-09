@@ -148,6 +148,36 @@ export const SCENARIOS = Object.freeze([
     layers: { g1: { flows: ["open"] }, g2: { flows: G2_ALL } },
   },
   {
+    id: "GJ-TS-STALE-001",
+    language: "typescript",
+    title: "Stale page: a wrong-commit hint is refused",
+    expect:
+      "when the page's embedded commit disagrees with the URL, a definition gesture shows the stale chip (This page may be out of date), sends zero worker API requests and navigates nowhere",
+    layers: {
+      g1: { flows: ["stale"] },
+      g2: { gap: "the live page cannot be made stale without altering github.com data" },
+    },
+  },
+  {
+    id: "GJ-TS-PARTIAL-001",
+    language: "typescript",
+    title: "Stored partial index: member access says partial, never a label",
+    expect:
+      "on the stored partial fixture commit a member access shows the partial-index text (no label, no not-indexed offer), the worker reply is partial with no external data, and nothing navigates",
+    layers: { g1: { flows: ["partial"] }, g2: { gap: "no pinned live stored-partial subject" } },
+  },
+  {
+    id: "GJ-TS-HOVER-001",
+    language: "typescript",
+    title: "Definition hover journey",
+    expect: "not defined yet",
+    layers: {
+      g1: {
+        gap: "the harness only captures a definition-hover screenshot (dropped when identical to the idle page) and asserts nothing about hover; the expected hover behaviour is not specified, so no literal is blessed",
+      },
+    },
+  },
+  {
     id: "GJ-PY-INDEX-001",
     language: "python",
     title: "Python: clean unindexed state offers indexing",
