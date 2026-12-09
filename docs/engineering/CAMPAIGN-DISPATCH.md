@@ -48,6 +48,11 @@ Further findings from reading the code and the live state (read only):
   redeploys that copy. Until then the plan file is not written for resumed sessions. A redeploy must copy `campaign_resume.py`,
   `dispatch.py`, `lane.py` and `workloads.json` together (they import each other) and set `CODEBAX_REPO` to the checkout that `{REPO}`
   means, because a copy under `.claude/hooks/` is not inside the repository.
+* **Port ledger (explicit ports in the registry):** 9361 `golden-typescript-g1`, 9362 `golden-python-g1`, 9363 `golden-python-live`,
+  9364 `mobile-g3`, 9591 `live-soft-nav`. `liveSoftNav.mjs` itself accepts only 9500-9599 (and refuses 9361, 9362, 9461, 9471, 9481), so
+  it cannot use the 9361-9399 block; 9591 is free in the registry and in that script's refusal list. The Firefox harnesses (geckodriver
+  `--port 0`, a loopback HTTPS server on port 0) and the bench (collector port 0, Chrome without a remote-debugging port) take
+  ephemeral ports. A test pins that no registry port is forbidden or used twice.
 * **F11 (ports):** `golden/cli.mjs` defaults to `--port 9350`, a forbidden port. Every golden entry in the registry names an allowed one
   (9361-9364) and the validator rejects a forbidden port or a golden command without `--port`.
 
@@ -56,14 +61,17 @@ Further findings from reading the code and the live state (read only):
 | Workload id | Command (cwd) | Class | Gate |
 |---|---|---|---|
 | `gateb-sim` | `sim_run.py run --admission --procs 4 --max-minutes {minutes}` (`cbx-gateb-v3-simrun-fast/tools/scorer`) | batch, 60 min | none; already in the lane; `sync` only compares |
-| `golden-typescript-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang typescript` | interactive, 20 min | built extension |
-| `golden-python-g1` | `golden/cli.mjs --layer g1 --lang python` | n/a | UNAVAILABLE: the Python G1 slice is a declared NOT_RUN placeholder ('Python journey not ready', exit 3) that the lane counted as a failure; remove `unavailable_reason` when the Python journey lands |
+| `golden-typescript-g1`, `golden-python-g1` | `tools/chrome-e2e/golden/cli.mjs --layer g1 --lang ...` | interactive, 20 min | built extension |
 | `golden-python-live` | `... --layer g2 --lang python` | interactive | decision `pinned-live-python-repo` |
 | `chrome-e2e-python` | `tools/chrome-e2e/run.mjs` with `PY_VERIFY=1` (the hosted `chrome-e2e-python` job, run locally) | interactive, 45 min | built extension, SW bundle, `CHROME_BIN` |
 | `firefox-e2e` | `tools/firefox-e2e/run.mjs` | interactive | Firefox and geckodriver binaries, `firefox-mv3` build, version MVP1.1 synced |
 | `cold-click` | `coldClickRunner.mjs --resume --runs 200 --stop-after {units}` | batch, 30 min, 12 runs | decision `cold-click-run-definition`; state file (first run by hand, without `--resume`) |
 | `vitest-full` | `pnpm test` | batch, 30 min | installed `node_modules` |
 | `mobile-g3` | `golden/cli.mjs --layer g3` | n/a | UNAVAILABLE: the G3 command is a NOT_RUN placeholder that exits 3, which the lane would count as a crash |
+| `firefox-product-run` | `tools/firefox-e2e/productRun.mjs` (CIB-152: the built product background in real Firefox, loopback, slow 65 s snapshot) | interactive, 20 min, `max_failures` 1 | Firefox and geckodriver binaries, `firefox-mv3` build, version MVP1.1 synced; the harness refuses an existing scratch directory, so a failed run needs `~/.cache/codebax-dispatch/firefox-product-run/scratch` removed by hand |
+| `live-soft-nav` | `tools/chrome-e2e/liveSoftNav.mjs` (CIB-78/79 live run on github.com, anonymous API) | interactive, 20 min, `max_failures` 1, exit 3 refused | decision `live-github-run-approved` (never auto-registered), `CHROME_BIN`, built `chrome-mv3`. `--max-calls 18` is the per-run API budget cap; the script also stops on a larger rate-limit drop. One-shot `done_check`: `report.json` exists, has steps and no `error` (delete it to allow a new approved run) |
+| `v2-reclaim-control`, `-control-keepalive` (lifecycle-matched alive control for `-keepalive`), `-normal`, `-keepalive`, `-close-during`, `-cancel` | `node tools/bench/dist/run-v2.js --mode <mode> --cycles 10` (CIB-16/CIB-20 V2 offscreen reclamation; typed harness, headless) | batch, 30 min each | `CHROME_BIN`, `CODEBAX_PYRIGHT_DIR` (a directory with `worker.js`), built bench (`pnpm --filter @codebax/bench build`). `done_check` is `test -s` on the mode's result file in `tools/bench/dist/`. Not registered: CIB-20's 100-navigation run, which does not fit one window and is not resumable |
+| `golden-firefox-lane` | `golden/firefoxLane.mjs` (CIB-109) | n/a | UNAVAILABLE: every scenario is NOT_RUN or NOT_VERIFIED until a WebDriver card driver exists, so it exits 3 (`--plan` too); remove `unavailable_reason` then |
 
 ## 2. Data flow
 
@@ -200,6 +208,10 @@ Global flags: `--campaign DIR` (default `$CODEBAX_CAMPAIGN_DIR` or `~/lightning-
 * NOT_VERIFIED: that the launchd launcher picks up the plan. The live copy under `.claude/hooks/` must be redeployed (F10).
 * NOT_VERIFIED: the real `lane.py run` loop with the registered jobs. Fairness is tested with the lane's own `run_loop`, a fake clock,
   fake launcher and fake processes, not with real children.
+* NOT_RUN: the verification-lane entries (`firefox-product-run`, `live-soft-nav`, `v2-reclaim-*`) were validated and gated by tests only;
+  none of them was started, and no `sync --apply` was run. The `done_check` of `live-soft-nav` is tested against sample reports, not a real one.
+* NOT_VERIFIED: that the bench `--cycles 10` and the 20-30 minute windows are right for these harnesses on the measurement host (taken from
+  the harness defaults and `V2-RESULTS.md`), and that `CODEBAX_PYRIGHT_DIR` is the directory the bench expects (taken from `run-v2.ts`).
 * NOT_VERIFIED: that the workload commands themselves still run on the current revisions (the registry names them; no workload was
   started). `chrome-e2e-python` needs a locally built overlay extension and SW bundle that no automated step produces.
 * NOT_VERIFIED: task ids named in `deps`/`blocked_by` match the ids the founder and Jira use; the queue file is hand-maintained until

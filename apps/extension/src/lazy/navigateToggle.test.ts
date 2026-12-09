@@ -55,4 +55,90 @@ describe("navigate toggle", () => {
     for (const s of spies) expect(s).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
+
+  describe("visual viewport anchoring (ADR-0019 D5, U7)", () => {
+    function fakeViewport(init: { w: number; h: number; left: number; top: number }) {
+      const vv = Object.assign(new EventTarget(), {
+        width: init.w,
+        height: init.h,
+        offsetLeft: init.left,
+        offsetTop: init.top,
+      });
+      const add = vi.spyOn(vv, "addEventListener");
+      const remove = vi.spyOn(vv, "removeEventListener");
+      vi.stubGlobal("visualViewport", vv);
+      Object.defineProperty(document.documentElement, "clientWidth", { value: 980, configurable: true });
+      Object.defineProperty(document.documentElement, "clientHeight", { value: 1200, configurable: true });
+      return { vv, add, remove };
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+      Reflect.deleteProperty(document.documentElement, "clientHeight");
+    });
+
+    it("places the toggle inside a visual viewport smaller than an overflowing layout viewport, and follows resize and scroll", () => {
+      const { vv } = fakeViewport({ w: 390, h: 844, left: 0, top: 0 });
+      const t = showNavigateToggle(document.body, () => undefined);
+      const b = button(document.body.lastElementChild as Element);
+      // right edge = layout width - right = 980 - 606 = 374 = 390 - 16; bottom edge = 1200 - 452 = 748 = 844 - 96
+      expect(b.style.right).toBe("606px");
+      expect(b.style.bottom).toBe("452px");
+      vv.offsetLeft = 100;
+      vv.offsetTop = 300;
+      vv.dispatchEvent(new Event("scroll"));
+      expect(b.style.right).toBe("506px");
+      expect(b.style.bottom).toBe("152px");
+      vv.width = 300;
+      vv.height = 500;
+      vv.dispatchEvent(new Event("resize"));
+      expect(b.style.right).toBe("596px");
+      expect(b.style.bottom).toBe("496px");
+      t.destroy();
+    });
+
+    it("keeps the default offsets when the visual viewport is larger than the layout viewport", () => {
+      fakeViewport({ w: 1200, h: 1500, left: 0, top: 0 });
+      showNavigateToggle(document.body, () => undefined);
+      const b = button(document.body.lastElementChild as Element);
+      expect(b.style.right).toBe("16px");
+      expect(b.style.bottom).toBe("96px");
+    });
+
+    it("never goes closer to the edge than the default CSS offsets", () => {
+      fakeViewport({ w: 980, h: 1200, left: 0, top: 0 });
+      showNavigateToggle(document.body, () => undefined);
+      const b = button(document.body.lastElementChild as Element);
+      expect(b.style.right).toBe("16px");
+      expect(b.style.bottom).toBe("96px");
+    });
+
+    it("registers passive listeners only while mounted and removes every one on destroy (listener spies balance, no timer)", () => {
+      const timers = [
+        vi.spyOn(globalThis, "setTimeout"),
+        vi.spyOn(globalThis, "setInterval"),
+        vi.spyOn(globalThis, "requestAnimationFrame"),
+      ];
+      const { vv, add, remove } = fakeViewport({ w: 390, h: 844, left: 0, top: 0 });
+      const t = showNavigateToggle(document.body, () => undefined);
+      expect(add.mock.calls.map((c) => c[0]).sort()).toEqual(["resize", "scroll"]);
+      for (const c of add.mock.calls) expect((c[2] as AddEventListenerOptions).passive).toBe(true);
+      t.destroy();
+      t.destroy();
+      expect(remove.mock.calls.map((c) => [c[0], c[1]]).sort()).toEqual(add.mock.calls.map((c) => [c[0], c[1]]).sort());
+      vv.offsetTop = 50;
+      expect(() => vv.dispatchEvent(new Event("scroll"))).not.toThrow();
+      expect(document.body.children).toHaveLength(0);
+      for (const s of timers) expect(s).not.toHaveBeenCalled();
+    });
+
+    it("keeps the CSS position when visualViewport is absent", () => {
+      vi.stubGlobal("visualViewport", undefined);
+      showNavigateToggle(document.body, () => undefined);
+      const b = button(document.body.lastElementChild as Element);
+      expect(b.style.right).toBe("");
+      expect(b.style.bottom).toBe("");
+    });
+  });
 });

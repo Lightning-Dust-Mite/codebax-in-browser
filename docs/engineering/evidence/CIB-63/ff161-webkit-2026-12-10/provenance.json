@@ -1,0 +1,29 @@
+{
+  "ticket": "CIB-63",
+  "runDateLocal": "2026-12-10",
+  "reportDateUtcInFilenames": "2026-12-09",
+  "probeBaseRevision": "a117953fc9eac79e1a2c88b62e94ec5096065140",
+  "probePath": "benchmarks/mobile-probe/",
+  "os": "macOS 15.7.9 (Darwin 24.6.0), arm64 host",
+  "heavyAdmission": "ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=7% load/core=0.5 (memory-admission.py check --weight heavy, run before the runs)",
+  "runs": [
+    {
+      "file": "firefox-161.0.1-2026-12-09.json",
+      "engine": "firefox",
+      "browserVersion": "161.0.1",
+      "build": "stock Mozilla release build at ~/Applications/Firefox-161.0.1.app",
+      "driver": "geckodriver 0.37.1 (WebDriver classic), scratch profile in a temp dir removed after the run",
+      "command": "node benchmarks/mobile-probe/run-webdriver.mjs --firefox <app>/Contents/MacOS/firefox --geckodriver ~/.cache/codebax-toolchain/bin/geckodriver --out-dir <this dir>",
+      "environment": "desktop-proxy"
+    },
+    {
+      "file": "webkit-2026-12-09.json",
+      "engine": "webkit",
+      "browserVersion": "26.0",
+      "build": "Playwright WebKit build (webkit-2227) already installed locally; nothing installed or downloaded",
+      "driver": "Playwright 1.57.0 from ~/.cache/codebax-toolchain/bench",
+      "command": "node benchmarks/mobile-probe/run.mjs --engines webkit --out-dir <this dir>",
+      "environment": "desktop-proxy"
+    }
+  ]
+}

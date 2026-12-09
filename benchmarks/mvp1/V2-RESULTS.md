@@ -97,3 +97,26 @@ Still NOT demonstrated: 30 MiB idle budget; real-repository analysis; 100 naviga
 `v2-offscreen-headless-run1.json`: 10 cycles, floor ~202 MB, offscreen "released" by +30 s. Invalid as acceptance evidence:
 the baseline (255 MB) was sampled before the browser settled, the `pre` sample raced `createDocument`, and the step it
 interpreted as release also occurs without any offscreen document. Kept for provenance only.
+
+
+## Protocol clarification 2026-12-09 (CIB-16 / CIB-20 founder ruling)
+
+The registered criterion above ("control extension-process MB at the same time after close") is made precise. The control is a **lifecycle-matched, alive-process control**: same build, flags, extension package, settle, cycle count, event timeline and sample offsets (+0, +10, +20, +30, +45 s after the close marker) as the test mode, with the extension service worker kept alive for the same duration by the same measurement-only keep-alive ping as the `keepalive` test mode, and no offscreen document ever created. Its value at each offset is the live `renderer+ext` footprint; an exited process is not a valid control sample (the offset is NOT_VERIFIED, never 0). Incremental memory = test footprint minus matched control footprint at the same offset; the bound stays control + 10 MB. Full definition and the list of unchanged criteria: ADR-0002 amendment of 2026-12-09 (`docs/discovery/adr/0002-runtime-topology.md`).
+
+Not changed: release <= 30 s in >= 9/10 cycles, incremental <= matched control + 10 MB, 30 MiB idle budget, no monotonic growth over 100 navigation cycles, cancellation and second-tab dedupe, analyzer network isolation.
+
+Historical readings retained: literal 10 MB threshold against an exited control (keep-alive **FAIL 0/10**) and alive-level 31 MB against the un-pinged control's 21 MB (keep-alive 10/10); data in `docs/engineering/evidence/CIB-20/v2-reclaim-2026-12-09/`. The un-pinged `control` mode is not a matched control. The matched keep-alive control run is NOT_RUN, so no PASS is claimed by this clarification. Remaining V2 work: `docs/engineering/V2-REMAINING-PLAN.md`.
+
+## Growth-run parameters, 2026-12-09 (chunked 100-cycle runner, `tools/bench` `run-chunked`)
+
+**Proposed operationalisation, founder to ratify.** CIB-20 states only "no monotonic growth over 100 cycles". The chunked runner judges the live extension-process footprint at +45 s (mode `keepalive`) with these parameters, which the founder has NOT ratified: FAIL if the mean of the last 10 cycles exceeds the mean of the first 10 by more than 10 MB, or if 10 consecutive cycles inside one chunk are strictly increasing (equal readings do not count). Results are reported only as PASS/FAIL under the proposed parameters, never as a ratified V2 verdict; `growth.json` carries `parametersRatified: false` and this label. Missing, exited or unmeasured points, incomplete or unsettled chunks, or chunks whose Chrome version, harness commit or pyright build differ from chunk 1 give NOT_VERIFIED.
+
+Limitations carried in every `growth.json`: the browser restarts at every chunk boundary (baselines differ across chunks); the longest-run rule counts inside one chunk only; chunk 1 warm-up falls in the head block. The runner exits 0 when an invocation did what it could, which does not mean the run is done: the lane `done_check` must read `state.json` (all cycles recorded). One invocation per state directory at a time, enforced by `run.lock`; a crash can leave a stale lock to remove by hand after checking that no run is active. No fsync is used: state is written by atomic rename, and an interrupted write loses at most the last chunk record, which is re-adopted from its valid chunk file.
+
+## Uninterrupted 100-navigation product-path session, 2026-12-09
+
+One browser launch, 100 navigations, build `9a13e9b2`, Chrome for Testing 143. Growth verdict **FAIL under the proposed, unratified parameters** (tree@pre net +18.7 MB against the 10 MB bound; ext@post_+0s PASS, -1.3 MB; ext@pre and ext@post_+30s NOT_VERIFIED). Growth is concentrated in the browser and GPU processes; extension-specific growth is not attributable from this run, so this is not an extension-leak finding and not a PASS. Data, recompute script and limitations: `docs/engineering/evidence/CIB-20/v2-product-path-session-2026-12-09/README.md`.
+
+### Control and replicate, 2026-12-10
+
+Two further uninterrupted 100-navigation sessions: a no-extension control and a second extension session (rep2). Growth verdicts under the proposed, unratified parameters: rep2 **FAIL** (tree@pre +15.6 MB), control as printed `PASS` (+2.5 MB, no extension loaded, no indexing). Per-kind growth (navs 2-11 vs last 10): extension run 1 +24.6 MB, rep2 +20.9 MB, control +4.6 MB, mostly browser and GPU processes. Extension attribution at process level remains NOT_VERIFIED; n=2 extension, n=1 control; unquantified concurrent host load during rep2; no third arm (extension loaded, no indexing) yet. Not a leak finding and not a PASS. Details, hashes, recompute script: `docs/engineering/evidence/CIB-20/v2-product-path-control-replicate-2026-12-10/README.md`.

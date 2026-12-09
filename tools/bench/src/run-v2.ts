@@ -12,28 +12,11 @@ import { type CollectedEvent, startCollector } from "./collector.js";
 import { Disposer } from "./disposer.js";
 import { computeOutcome } from "./outcome.js";
 import type { ProbeConfig } from "./probe-config.js";
-import { isReliable, type Runner, type Sample, takeSample } from "./sampler.js";
+import { realRunner } from "./real-runner.js";
+import { isReliable, type Sample, takeSample } from "./sampler.js";
 import { type MeasurementV1, SCHEMA_VERSION, validateMeasurement } from "./schema.js";
 import { DEFAULT_SETTLE, waitSettled } from "./settle.js";
-
-const realRunner: Runner = {
-  ps: () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }),
-  footprint: (pid) =>
-    execFileSync("footprint", ["-p", String(pid)], {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }),
-  alive: (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "EPERM"; // exists but not ours
-    }
-  },
-  now: () => performance.now(),
-};
+import { createStartupGate, type StartupGate } from "./startup-watchdog.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -102,6 +85,7 @@ async function main(args: Args): Promise<number> {
   let collectorEvents: readonly CollectedEvent[] = [];
   let handlerErrors: readonly { name: string; error: unknown }[] = [];
   let finishedSeen = false;
+  let startupGate: StartupGate | undefined;
   let pyrightBuild = "unknown";
   let failureText: string | undefined;
 
@@ -128,6 +112,7 @@ async function main(args: Args): Promise<number> {
       onError: (name) => abort(`collector handler failed for ${name}`),
       handlers: {
         installed: () => {
+          startupGate?.onInstalled();
           void waitSettled(
             {
               sample: () => {
@@ -199,6 +184,8 @@ async function main(args: Args): Promise<number> {
     disposer.add("remove signal handlers", () => {
       for (const [sig, h] of handlers) process.removeListener(sig, h);
     });
+    startupGate = createStartupGate(abort);
+    disposer.add("disarm startup watchdog", () => startupGate?.disarm());
     const overall = setTimeout(halt, args.timeoutMs);
     disposer.add("clear timeout", () => clearTimeout(overall));
 

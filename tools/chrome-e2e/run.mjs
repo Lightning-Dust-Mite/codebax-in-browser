@@ -42,6 +42,7 @@ import {
 } from "./fixture.mjs";
 import { GITHUB_PHASE, runGithubPhase } from "./ghPhase.mjs";
 import {
+  analyzerIsolation,
   classifyAllowlisted,
   classifyProbe,
   classifyUrl,
@@ -461,6 +462,7 @@ async function run() {
     "--remote-allow-origins=*",
     `--load-extension=${EXT_DIR}`,
     "--disable-features=DisableLoadExtensionCommandLineSwitch",
+    "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
     "--no-first-run",
     "--no-default-browser-check",
@@ -1226,6 +1228,11 @@ async function run() {
   fs.writeFileSync(path.join(OUT_DIR, "network-log.json"), `${JSON.stringify(verdict, null, 2)}\n`);
   assertion("no-prohibited-network-request-on-any-target", prohibited.length === 0, prohibited.slice(0, 10));
   assertion("network-observed-at-all", network.length > 0, { total: network.length });
+  // V2 / ADR-0002 analyzer network isolation: stricter scope (analyzer phases, every target except the service worker; not even the fixture).
+  const analyzerNet = analyzerIsolation(verdict);
+  report.analyzerNetworkIsolation = analyzerNet;
+  fs.writeFileSync(path.join(OUT_DIR, "analyzer-network-isolation.json"), `${JSON.stringify(analyzerNet, null, 2)}\n`);
+  assertion("analyzer-network-isolation", analyzerNet.verdict === "PASS", analyzerNet);
   report.informational.targets = (await cdp.send("Target.getTargets")).targetInfos.map((x) => ({
     type: x.type,
     url: x.url,

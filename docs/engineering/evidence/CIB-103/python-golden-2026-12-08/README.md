@@ -109,7 +109,8 @@ Run-4 observations (one run, one machine, report only, no threshold):
 
 1. Review and apply, or decline, the protected workflow diff in `docs/engineering/proposals/CIB-103-python-engine-lane-ci.md`. It adds
    golden unit tests and the engine-lane judge to `chrome-e2e-python`.
-2. Python journey (B1, engineering, no new permission): add a Python flow to the G1 harness. This needs a fake `.py` blob page, a Python
+2. Python journey (B1, engineering, no new permission). Update: done on G1 in `../python-journey-2026-12-08/README.md` (GJ-PY-INDEX-001
+   to GJ-PY-OPEN-001, `--lang python`). The original action read: add a Python flow to the G1 harness. This needs a fake `.py` blob page, a Python
    fixture tarball and API answers, and hand-written expected card texts. Then replace the GJ-PY-JOURNEY-001 placeholder with literal
    scenarios. Trigger: this lane being green in CI. Owner: the golden-journey owner (CIB-101).
 3. Live Python (B2): choose a pinned public Python repository, commit and token. Then write the expected label and Open URL by hand, and

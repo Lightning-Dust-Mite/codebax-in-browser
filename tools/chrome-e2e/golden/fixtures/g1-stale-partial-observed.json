@@ -1,0 +1,48 @@
+{
+  "_note": "A real observation: the stale-chip step and the stored-partial assertions of the Tier A switch-ON child report of an earlier local harness run (cib31-g1-run, headed Chrome for Testing, 2026-12-08), trimmed. Used only by stalePartial.test.mjs.",
+  "assertions": [
+    {
+      "id": "wrong-sha-hint-never-navigates",
+      "result": "PASS",
+      "detail": {
+        "n1Nav": {
+          "exact": [],
+          "wrong": []
+        },
+        "newWorkerApiRequests": 0
+      }
+    },
+    {
+      "id": "tier-a-member-access-says-partial-index-text",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "pageText": " |  |  | :host{all:initial;position:fixed;right:16px;bottom:"
+      }
+    },
+    {
+      "id": "tier-a-worker-reply-is-partial-without-external",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "isolatedWorldFound": true
+      }
+    },
+    {
+      "id": "tier-a-click-shows-the-partial-label-and-navigates-nowhere",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    }
+  ],
+  "github": {
+    "steps": [
+      {
+        "id": "wrong-sha-hint-refuses-with-the-stale-chip",
+        "status": "PASS",
+        "detail": "stale chip shown: true; new worker API requests: 0"
+      }
+    ]
+  }
+}
