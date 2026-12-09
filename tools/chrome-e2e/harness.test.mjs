@@ -13,6 +13,7 @@ import "./extras-late/altClickLatency.test.mjs";
 import "./extras-late/idleCost.test.mjs";
 import "./extras-late/softNavFailClosed.test.mjs";
 import "./extras-late/softNavigation.test.mjs";
+import "./extras-late/wrongCommitFailClosed.test.mjs";
 import "./partialFixture.test.mjs";
 import "./ghLib.test.mjs"; // chrome-e2e.yml runs this file only: the fixture-phase helper tests ride along
 import { ALLOWLIST_PROBES, BODY, isRejectedOutcome, PROBES, parseProbeResult, probeSource } from "./egress.mjs";
