@@ -26,7 +26,9 @@ Context: the 2026-12-09 probe run (`docs/engineering/evidence/CIB-20/v2-reclaim-
 | Second-tab same-snapshot dedupe | `concurrentTabsScenario` and `duplicateAnalysisScenario` (fake host only); `HOSTED-CHROME-E2E` shows how to drive real tabs | product dedupe by snapshot key across tabs (product code, CIB-27/30 area) and a real host; the existing concurrent-tabs scenario asserts one offscreen document per tab, which conflicts with ADR-0002 decision 4 (deduped by snapshot key). The scenario expectation must be reconciled before it is run | about 5 min | Yes once product code exists |
 | Cancellation 250 ms acknowledgement on the product path | `closeDuringInit` in the scenario host contract; probe cancel mode measures the call, not worker death | real host implementation; close during initialization and indexing (the probe cancels at query 25 of 50) | about 5 min | Yes |
 | Analyzer network isolation capture | `checkNetworkIsolation` (fake host); `tools/chrome-e2e/egress.mjs` with CSP probes, run in hosted CI headed under Xvfb | a CDP network capture across a full real analysis (not only CSP probes), asserting no non-extension request and zero telemetry | about 5 min | Yes (this is what hosted e2e already does on Linux) |
-| 30 MiB idle budget per tab, 2 MiB per extra same-snapshot tab | `checkIdleBudget` in scenarios (fake host); whole-browser footprint in probe runs | per-tab attribution of worker, offscreen and renderer memory on the product path | about 10 min | Yes |
+| 30 MiB idle budget per tab, 2 MiB per extra same-snapshot tab | `checkIdleBudget` in scenarios (fake host); whole-browser footprint in probe runs | per-tab attribution of worker, offscreen and renderer memory on the product path. `checkIdleBudget` covers only the 30 MiB per-tab budget; the 2 MiB per additional same-snapshot tab is NOT covered anywhere in `scenarios.ts` and needs a new check | about 10 min | Yes |
+
+Runtime figures in this plan are arithmetic from the 45 s post-close tail and the +30 s release wait per cycle (plus analysis time), not measured on a run of the proposed harness (NOT_VERIFIED).
 
 ## Task list (each a separate PR / lane workload)
 
