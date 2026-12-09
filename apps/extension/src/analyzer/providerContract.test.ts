@@ -44,6 +44,8 @@ type Provider = {
   /** A snapshot where `main` calls a symbol declared in `lib`, and one where it calls a symbol whose module is missing. */
   resolvable: { files: Record<string, string>; at: { path: string; line: number; col: number }; target: string };
   unresolved: { files: Record<string, string>; at: { path: string; line: number; col: number } };
+  /** A call that follows an astral (non-BMP) character on the same line: `at` is the UTF-16 column of the call. */
+  astral: { files: Record<string, string>; at: { path: string; line: number }; callee: string; target: string };
   /** `util` + `app` that also exist (same stem) in the other language: for the leakage test. */
   mixed: Record<string, string>;
   run(files: Snapshot): Run;
@@ -77,6 +79,15 @@ const PROVIDERS: Provider[] = [
       files: { "other.ts": "export function ghost() {}\n", "app.ts": 'import { ghost } from "./missing";\nghost();\n' },
       at: { path: "app.ts", line: 2, col: 0 },
     },
+    astral: {
+      files: {
+        "util.ts": "export function helper() {}\n",
+        "app.ts": 'import { helper } from "./util";\nconst s = "\u{1F600}"; helper();\n',
+      },
+      at: { path: "app.ts", line: 2 },
+      callee: "helper",
+      target: "util.ts",
+    },
     mixed: {
       "util.ts": "export function helper() {}\n",
       "app.ts": 'import { helper } from "./util";\nhelper();\n',
@@ -99,6 +110,15 @@ const PROVIDERS: Provider[] = [
     unresolved: {
       files: { "other.py": "def ghost():\n    pass\n", "app.py": "from missing import ghost\nghost()\n" },
       at: { path: "app.py", line: 1, col: 20 },
+    },
+    astral: {
+      files: {
+        "util.py": "def helper():\n    pass\n",
+        "app.py": 'from util import helper\ns = "\u{1F600}"; helper()\n',
+      },
+      at: { path: "app.py", line: 2 },
+      callee: "helper",
+      target: "util.py",
     },
     mixed: {
       "util.ts": "export function helper() {}\n",
@@ -175,6 +195,19 @@ describe.each(PROVIDERS)("language provider contract: $name", (p) => {
     it("resolves a symbol declared in the snapshot to that declaration", () => {
       const r = p.run(snapshotOf(p.resolvable.files));
       expect(hitAt(r, p.resolvable.at)).toMatchObject({ kind: "definition", path: p.resolvable.target });
+    });
+    it("counts columns in UTF-16 code units after an astral character on the same line", () => {
+      const { files, at, callee, target } = p.astral;
+      const text = files[at.path] ?? "";
+      const units = (text.split("\n")[at.line - 1] ?? "").indexOf(callee);
+      const codePoints = [...(text.split("\n")[at.line - 1] ?? "").slice(0, units)].length;
+      expect(units).toBeGreaterThan(codePoints);
+      const r = p.run(snapshotOf(files));
+      expect(hitAt(r, { path: at.path, line: at.line, col: units })).toMatchObject({
+        kind: "definition",
+        path: target,
+      });
+      expect(hitAt(r, { path: at.path, line: at.line, col: codePoints })).toBeNull();
     });
   });
 
@@ -326,6 +359,34 @@ describe("language provider contract: unknown language", () => {
       for (const fn of queue.splice(0)) fn();
       expectUnsupported(port.sent);
     }
+  });
+  it("routes headers, generated and derived artefacts by their own suffix only", () => {
+    const table: [string, AnalyzerLanguage | null][] = [
+      ["include/a.h", null],
+      ["include/a.hpp", null],
+      ["src/a.c", null],
+      ["a.pyc", null],
+      ["a.pyw", null],
+      ["a.js.map", null],
+      ["a.ts.snap", null],
+      ["api/schema.generated.ts", "typescript"],
+      ["dist/app.min.js", "javascript"],
+      ["proto/a_pb2.py", "python"],
+      ["proto/a_pb2.pyi", "python"],
+      ["types/a.d.cts", "typescript"],
+      ["types/a.d.mts", "typescript"],
+    ];
+    for (const [path, lang] of table) expect([path, languageOfPath(path)]).toEqual([path, lang]);
+  });
+  it("keeps one project's TypeScript and JavaScript files on one analyzer and others on none", () => {
+    const paths = ["src/a.ts", "src/b.js", "src/c.tsx", "src/d.mjs", "src/e.h", "src/f.generated.d.ts"];
+    const analyzers = new Set(
+      paths.flatMap((p) => {
+        const lang = languageOfPath(p);
+        return lang === null ? [] : [snapshotKeyFor(identity, "f", lang).analyzer.id];
+      }),
+    );
+    expect([...analyzers]).toEqual([TS_ANALYZER.id]);
   });
   it("routes no path of an unknown suffix, case variant or dotted directory to a provider", () => {
     for (const path of ["a.rb", "FOO.PY", "A.TS", "a.json", "README.md", "", "dir.py/file", "x.py.txt", "a.d.ts.map"])
