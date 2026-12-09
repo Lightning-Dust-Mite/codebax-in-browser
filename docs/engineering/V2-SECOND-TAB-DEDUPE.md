@@ -21,7 +21,7 @@ Jira (read-only): CIB-30 (index storage, transport, quota/LRU, user delete) is I
 
 Partly, by refusal rather than by sharing:
 - Same snapshot, same question, two tabs, at the analyzer client: shared job, one analyzer run. Implemented and unit-tested in isolation (fake port), PASS at unit level.
-- Same snapshot started from two tabs through the index handler: the second tab gets `busy` and no second analysis starts, so "no duplicate analyzer" holds, but tab 2 is not attached to tab 1's job and cannot see its progress. Whether the product intends tab 2 to attach, or to read the finished snapshot from the store after completion, is a product decision that is not recorded in the code; this document does not decide it.
+- Same snapshot started from two tabs through the index handler: the second tab gets `busy` and no second analysis starts, so "no duplicate analyzer" holds, but tab 2 is not attached to tab 1's job and cannot see its progress. Whether tab 2 should attach, be served after completion, or stay refused is founder decision item 18 (options A refuse-as-busy plus ADR wording fix, B attach, C serve-after-completion), open; this document does not decide it.
 - A measurement of the 2 MiB per additional tab budget: NOT_RUN, no host exists for it (see below).
 
 ## `concurrentTabsScenario` conflicts with the product and ADR-0002
@@ -39,14 +39,14 @@ Only fake-host unit tests exist for the scenario, so nothing currently fails; th
 
 Replace `concurrentTabsScenario` with `secondTabSameSnapshotScenario` that encodes the ADR:
 - Tab 1 starts analysis for key K. Tab 2 (same key K) requests the same. Expect: exactly one offscreen document, exactly one analysis performed (the host reports how many analyzer runs started; coalesced or a refusal such as `busy` both count as "no second analysis", and the scenario records which one happened rather than requiring one).
-- Closing tab 2 while tab 1 runs must not cancel tab 1's job; closing tab 1 (owner) cancels or releases per registry rules; after both are closed the offscreen document is released within `releaseMs`.
-- Idle budget: tab 1 within 30 MiB, the incremental footprint of tab 2 within 2 MiB (needs a real host; the fake host just returns numbers).
+- Closing tab 2 while tab 1 runs must not cancel tab 1's job (a regression guard: trivially true today, because the registry already scopes cancel to the owning tab and the second tab never owns a job); closing tab 1 (owner) cancels or releases per registry rules; after both are closed the offscreen document is released within `releaseMs`.
+- Idle budget: tab 1 within 30 MiB. The 2 MiB per additional same-snapshot tab check is meaningful only if tab 2 is attached to, or served by, the analysis (options B and C below). Under today's refuse-as-busy behaviour (option A) it would only measure an idle tab with a content script, so it must be skipped or reported as NOT_APPLICABLE there, never as a PASS for dedupe. It also needs a real host; the fake host just returns numbers.
 - Keep an `offscreenCount() <= 1` invariant in every scenario, not `=== tabs`.
 Tests: update `test/scenarios.test.ts` fake-host cases (a host that starts two analyses for one key must FAIL; a host that coalesces must PASS; a host that refuses the second tab with `busy` must PASS and be reported as such) with mutation checks. Size S, one PR, tools/bench only. It is documentation and tests only until T4.
 
 ## Blocked on
 
-1. A product decision: attach, serve-after-completion, or refuse (`busy`) for the second tab. The scenario above is written to accept the current behaviour without ratifying it.
+1. The open product decision, founder decision item 18 (second-tab behaviour): A refuse-as-busy plus an ADR wording fix, B attach, or C serve-after-completion. Not decided here; the scenario is written to accept A, B and C. The scenario above is written to accept the current behaviour without ratifying it.
 2. T4: a real `ScenarioHost` over CDP on Chrome for Testing to run any of this against the product.
 3. CIB-30 and CIB-27 closure for the acceptance evidence they own.
 
