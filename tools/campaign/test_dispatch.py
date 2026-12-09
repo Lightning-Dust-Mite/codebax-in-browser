@@ -692,7 +692,7 @@ class VerificationLanesAreRegistered(Base):
 
 
 class LightWorkersKeepFlowingWhileHeavyRuns(Base):
-    def test_light_and_medium_tasks_are_selected_while_a_heavy_lane_job_is_running(self) -> None:
+    def test_workers_keep_flowing_while_a_heavy_lane_job_runs_and_a_heavy_task_takes_the_one_heavy_slot(self) -> None:
         sync(registry_of(workload("sim")), self.ctx(), self.store, apply=True)
         with lane.registry(self.lane_home) as reg:
             reg["running"] = {"job": "sim", "pid": 77, "start": "Wed Dec  9 06:34:39 2026", "started_at": NOW}
@@ -708,7 +708,9 @@ class LightWorkersKeepFlowingWhileHeavyRuns(Base):
         self.assertIsNotNone(self.store.snapshot()["running"])
         sel = select_tasks(tasks, self.ctx(), slots=2)
         self.assertEqual(sel.selected, ["L1", "M1"])
-        self.assertIn("heavy", sel.skipped["H1"][0])
+        self.assertEqual(sel.skipped["H1"], ["no free slot"])
+        sel = select_tasks(tasks, self.ctx(), slots=3)
+        self.assertEqual((sel.selected, sel.heavy), (["L1", "M1", "H1"], ["H1"]))
         self.assertEqual(sel.skipped["M2"], ["no free slot"])
 
 
@@ -1119,6 +1121,87 @@ class CliSurface(Base):
             dispatch.main([*base, "--slots", "1"], env=self.env, now=NOW, store=self.store)
             dispatch.main([*base, "--slots", "1"], env=self.env, now=NOW + 5, store=self.store)
         self.assertEqual([json.loads(x)["selected"] for x in out.getvalue().replace("}\n{", "}\x00{").split("\x00")], [["T1"], ["T2"]])
+
+
+LIVE_QUEUE = [  # the shape of the real DISPATCH-QUEUE.json (bare list; version "1.0"; weight "n/a" for epics; blocked_by "C4")
+    {"id": "E1", "status": "EPIC_CONTAINER", "version": "epic", "weight": "n/a", "deps": [], "blocked_by": []},
+    {"id": "T1", "status": "EXECUTABLE_NOW", "version": "1.0", "weight": "light", "deps": [], "blocked_by": []},
+    {"id": "T2", "status": "BLOCKED_BY_DECISION", "version": "1.0", "weight": "light", "deps": [], "blocked_by": ["C4"]},
+    {"id": "T3", "status": "WAITING_DEPENDENCY", "version": "1.0", "weight": "medium", "deps": ["T1"], "blocked_by": []},
+    {"id": "T4", "status": "EXECUTABLE_NOW", "version": "1.2", "weight": "light", "deps": [], "blocked_by": []},
+]
+
+
+class LiveShapedQueue(Base):
+    def loaded(self, state_tasks: list[dict[str, Any]] | None = None) -> dispatch.Loaded:
+        self.write("DISPATCH-QUEUE.json", LIVE_QUEUE)
+        self.write("CAMPAIGN_STATE.json", {"versions": {"MVP1.0": "in-progress", "MVP1.1": "not-started"}, "tasks": state_tasks or []})
+        return load_all(self.paths(registry_of(workload("w"))), self.env, NOW, self.store)
+
+    def test_a_bare_list_queue_is_read_and_something_is_selected(self) -> None:
+        ld = self.loaded()
+        self.assertEqual({t.id for t in ld.tasks}, {"E1", "T1", "T2", "T3", "T4"})
+        sel = select_tasks(ld.tasks, ld.ctx, slots=3)
+        self.assertEqual(sel.selected, ["T1"])  # "1.0" matches MVP1.0; the epic, the decision-blocked and the dev-ahead 1.2 do not
+        self.assertIn("dependency T1 not done", sel.skipped["T3"])
+        self.assertTrue(any("decision 'C4'" in p for p in sel.skipped["T2"]))
+        self.assertTrue(any("version MVP1.2" in p for p in sel.skipped["T4"]))
+        self.assertIn("(container)", sel.skipped["E1"][0])
+
+    def test_a_residual_slices_task_is_a_new_slice_and_an_unknown_status_names_itself(self) -> None:
+        ld = self.loaded([{"id": "T1", "status": "RESIDUAL_SLICES"}, {"id": "T9", "status": "SOMETHING_NEW", "version": "1.0"}])
+        sel = select_tasks(ld.tasks, ld.ctx, slots=5)
+        self.assertEqual(sel.selected, ["T1"])
+        self.assertIn("unknown", sel.skipped["T9"][0])
+
+    def test_the_newer_file_supplies_the_status_and_the_queue_supplies_the_structure(self) -> None:
+        state = [{"id": "T3", "status": "WAITING_RESOURCE"}]
+        queue = [{"id": "T3", "status": "EXECUTABLE_NOW", "deps": ["T1"], "weight": "heavy"}]
+        by = lambda ts: {t.id: t for t in ts}  # noqa: E731
+        newer_queue = by(merge_tasks(state, queue, queue_is_newer=True))["T3"]
+        newer_state = by(merge_tasks(state, queue, queue_is_newer=False))["T3"]
+        self.assertEqual((newer_queue.status, newer_state.status), ("EXECUTABLE_NOW", "WAITING_RESOURCE"))
+        self.assertEqual((newer_state.deps, newer_state.weight), (["T1"], "heavy"))
+        self.assertEqual((newer_queue.status_source, newer_state.status_source), ("queue", "state"))
+
+    def test_done_in_either_source_is_final_and_versions_normalise(self) -> None:
+        merged = merge_tasks([{"id": "T1", "status": "DONE"}], [{"id": "T1", "status": "READY", "version": "1.1"}], queue_is_newer=True)
+        self.assertEqual((merged[0].status, merged[0].version), ("DONE", "MVP1.1"))
+        self.assertEqual(
+            [dispatch.normalise_version(v) for v in ("1.0", "MVP2.1", "epic", "", None)], ["MVP1.0", "MVP2.1", "epic", None, None]
+        )
+
+
+class FinishedLaneJobIsNotEligible(Base):
+    def test_a_finished_lane_job_is_not_eligible_and_does_not_keep_the_campaign_active(self) -> None:
+        reg = registry_of(workload("sim"))
+        sync(reg, self.ctx(), self.store, apply=True)
+        ld = load_all(self.paths(reg), self.env, NOW, self.store)
+        self.assertEqual(derive_campaign_status(ld.tasks, discover(reg, ld.ctx), reg, ld.lane_jobs, ld.ctx).status, ACTIVE)  # still running
+        with lane.registry(self.lane_home) as lr:
+            lr["jobs"]["sim"].update(done=True, status="done")
+        ld = load_all(self.paths(reg), self.env, NOW, self.store)
+        verdicts = discover(reg, ld.ctx)
+        self.assertFalse(verdicts[0].eligible)
+        self.assertIn("lane job finished", verdicts[0].reasons[0])
+        self.assertEqual(derive_campaign_status(ld.tasks, verdicts, reg, ld.lane_jobs, ld.ctx).status, COMPLETE)
+
+
+class EnvDefaults(Base):
+    def test_a_tool_variable_defaults_only_when_unset_and_the_file_exists(self) -> None:
+        chrome = dispatch.ENV_DEFAULTS["CHROME_BIN"].replace("{HOME}", "/h")
+        have = {chrome}.__contains__
+        self.assertEqual(dispatch.with_env_defaults({}, Path("/h"), have)["CHROME_BIN"], chrome)
+        self.assertNotIn("CHROME_BIN", dispatch.with_env_defaults({}, Path("/h"), lambda _p: False))
+        self.assertEqual(dispatch.with_env_defaults({"CHROME_BIN": "/mine"}, Path("/h"), have)["CHROME_BIN"], "/mine")
+        self.assertEqual(dispatch.with_env_defaults({"CHROME_BIN": ""}, Path("/h"), have)["CHROME_BIN"], chrome)
+
+    def test_a_default_satisfies_requires_env(self) -> None:
+        w = workload("chrome", requires_env=["CHROME_BIN"])
+        ctx = self.ctx()
+        self.assertFalse(discover(registry_of(w), ctx)[0].eligible)
+        env = Env(ldm=Path(LDM), repo=self.root, home=self.root, environ={"CHROME_BIN": "/c"}, exists=lambda _p: True)
+        self.assertTrue(discover(registry_of(w), Context(env=env, now=NOW, current_version="MVP1.0"))[0].eligible)
 
 
 if __name__ == "__main__":
