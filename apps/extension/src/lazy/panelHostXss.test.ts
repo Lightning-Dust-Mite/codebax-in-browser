@@ -74,11 +74,17 @@ describe.each(PAYLOADS)("hostile repository text %j", (payload) => {
     expect(root.querySelectorAll(".decl")).toHaveLength(1);
   });
 
-  it("a click on the row hands over the row's own data and nothing is evaluated", () => {
+  it("a trusted click hands over exactly the row's data (payload verbatim, no evaluation); a script click hands over nothing", () => {
     const { root, clicks } = render(payload);
     const b = root.querySelector("button") as HTMLButtonElement;
-    b.click();
-    expect(clicks).toEqual([]); // an untrusted (script) click never jumps
+    const before = root.innerHTML;
+    b.click(); // a script's click: isTrusted false
+    expect(clicks).toEqual([]);
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+    Object.defineProperty(e, "isTrusted", { value: true });
+    b.dispatchEvent(e);
+    expect(clicks).toEqual([{ path: payload, line: 3, start: 0, end: 2 }]);
+    expect(root.innerHTML).toBe(before); // the jump callback is the only effect: the panel is not rewritten from the path
     expect((globalThis as { pwned?: unknown }).pwned).toBeUndefined();
   });
 });
