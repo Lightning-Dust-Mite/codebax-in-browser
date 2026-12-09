@@ -385,7 +385,8 @@ Owner actions (not decisions): O1 (a real Android phone) and X4 (an Android emul
 
 ## 10. Implementation boundaries
 
-In scope, as two separate PRs after this ADR is accepted, each with measured `lazy.js` gzip:
+In scope, as separate PRs after this ADR is accepted (slices S1 and S2 below; S3, the ADR-0008 seam extraction, is DEFERRED within
+CIB-69 and specified in section 8.5, not here), each with measured `lazy.js` gzip:
 
 | Slice | Files | Tests |
 |---|---|---|

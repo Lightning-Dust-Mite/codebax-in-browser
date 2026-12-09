@@ -49,6 +49,8 @@ export type UsagesWiringDeps = {
 
 /** A tap that moved further than this (CSS px) is a scroll or a drag, not a tap. */
 export const TAP_SLOP_PX = 10;
+/** A press held longer than this (ms, from the pointer events' own timestamps) is a long press, left to the OS: never a tap (CANDIDATE, ux-spec 1.4). */
+export const TAP_MAX_MS = 350;
 
 export interface UsagesWiring {
   /** Same-file position the user jumped FROM (Go to Definition or a usages row). */
@@ -96,7 +98,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     }
   };
   let toggle: NavigateToggle | null = null;
-  let down: { id: number; x: number; y: number } | null = null;
+  let down: { id: number; x: number; y: number; t: number } | null = null;
   let pointers = 0; // pointers currently down: a second finger makes the gesture a pinch or a scroll, never a tap
 
   // ---- the core's own capture of the user's activation ---------------------------------------------------------------------
@@ -190,12 +192,15 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     },
   };
 
-  // ---- Navigate mode (touch): an opt-in toggle, then a qualifying tap opens the same usages lookup as the Alt-click ----------------
+  // ---- Navigate mode (touch): an opt-in toggle, then a qualifying tap opens the action menu (Go to definition, Find usages) ----------------
   const touchLike = (e: PointerEvent): boolean => e.pointerType === "touch" || e.pointerType === "pen";
   function onPointerDown(e: PointerEvent): void {
     if (e.isTrusted !== true) return;
     pointers += 1;
-    down = pointers === 1 && e.isPrimary && touchLike(e) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    down =
+      pointers === 1 && e.isPrimary && touchLike(e)
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }
+        : null;
   }
   function onPointerUp(e: PointerEvent): void {
     if (e.isTrusted !== true) return;
@@ -203,11 +208,11 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     down = null;
     pointers = Math.max(0, pointers - 1);
     if (d === null || d.id !== e.pointerId || !touchLike(e)) return;
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP_PX) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP_PX || e.timeStamp - d.t > TAP_MAX_MS) return;
     if (!isCodeRegionTarget(e.target) || inLink(e.target)) return;
     const selection = document.getSelection();
     if (selection !== null && !selection.isCollapsed) return; // a long press that selected a word is the user's selection, not a tap
-    advanced?.openUsagesAt(e.clientX, e.clientY); // no preventDefault: the page keeps its own touch behaviour
+    advanced?.openMenuAt(e.clientX, e.clientY); // no preventDefault: the page keeps its own touch behaviour
   }
   function onPointerCancel(): void {
     down = null;
