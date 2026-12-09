@@ -1,0 +1,21 @@
+# CIB-14 reconcile: MV3 lifecycle, offscreen/worker, OPFS/IndexedDB feasibility (Jira: In Progress)
+
+Read-only reconcile audit. Base `origin/mvp-1.1` at `5f8a2190`. Jira read live 2026-12-09 (description and all comments); nothing transitioned or commented. Docs only: no build, test or browser was run, so PASS here means a committed document, harness result or code path at this revision covers the criterion as written; measurements were executed by their original authors on the dates cited and were NOT re-run. No hosted-CI evidence is relied on. Labels: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED. Citations were opened and checked at this revision.
+
+Acceptance (verbatim): "measured results, recommended execution topology, store-policy notes. **Security:** least-privilege permissions list." Objective: "verify service-worker idle termination, offscreen document, dedicated worker, SharedWorker/WASM threads availability, OPFS vs IndexedDB throughput/quota on pinned Chromium."
+
+Merged work: PR #4 (CIB-16, harnesses and evidence, base main, 2026-12-02), PR #1 (results log), ADR-0002 addendum permissions work (CIB-32 phase 1).
+
+| # | Criterion | Status | Evidence | Gap |
+|---|---|---|---|---|
+| 1 | SW idle termination measured | PASS (n small, headless) | `docs/discovery/RESULTS.md` L98-102 (Chrome for Testing 143, no debugger, start counter 1 to 2 over 45 s idle); harness `benchmarks/mvp0/run_sw_lifetime.mjs`; `benchmarks/mvp0/evidence/sw-lifetime/README.md` | Termination instant not measured; Jira says n=2, RESULTS describes a single valid run |
+| 2 | Cold SW cost on the click path | PASS | RESULTS L126-140 (cold 147.3 / 146.9 ms vs warm 3.7-24.8 ms, n=2); `benchmarks/mvp0/evidence/coldclick/README.md`; later `docs/engineering/evidence/CIB-143/cold-lookup/README.md` (146 ms cold, FAIL vs 100 ms) | Founder protocol cold-click run is NOT_RUN (CIB-143) |
+| 3 | Offscreen document and dedicated worker | PASS (coarse) | RESULTS L164-179 (worker RSS; offscreen +43/+71 MB, reclaim staged over ~30 s, n=2, process-tree RSS "COARSE"); `benchmarks/mvp0/evidence/offscreen-memory/off.json`, `off2.json`; V2 later measurements `docs/engineering/evidence/CIB-20/v2-reclaim-2026-12-09/` | Attribution imprecise by the author's own admission; reclamation is CIB-20 (NOT_VERIFIED per Jira) |
+| 4 | SharedWorker / WASM threads availability | PASS (recorded) | RESULTS L91-97: "SharedWorker present; SharedArrayBuffer typeof 'function' but crossOriginIsolated=false". Corrects the Jira audit comment 31719 which says this is not recorded | Single environment |
+| 5 | OPFS vs IndexedDB throughput and quota | PASS (recorded, small-file only) | RESULTS L91-97 (OPFS 400 small files write 710 ms/read 246 ms; IDB 4000x4 KiB 315 ms, point get p50 0.1 ms; quota ~300 GB on an unconstrained machine) | Not representative of a low-end device; no large-shard OPFS comparison, no persisted quota test |
+| 6 | Recommended execution topology | PASS | `docs/discovery/adr/0002-runtime-topology.md` (status ACCEPTED as direction; decisions and V-conditions), amendment L23 | Several items remain HYPOTHESIS until V-conditions run |
+| 7 | Store-policy notes | NOT_VERIFIED | Only permission and CSP/AST-lint material in `docs/discovery/adr/0002-addendum-offscreen-permissions.md` (L6, L10-36); no Chrome Web Store policy note (remote code, offscreen justification, host permission review) located | Missing: a store-policy note |
+| 8 | Least-privilege permissions list | PASS | ADR-0002 addendum L6: exactly `permissions: ["offscreen"]`, `host_permissions: ["https://codeload.github.com/*"]`, enforced by `lintManifest` exact-list comparison; ADR-0007 L32 (no `storage`/`unlimitedStorage`) | none |
+| 9 | "Pinned Chromium" | PASS | Chrome for Testing 143 stated in RESULTS L98 | none |
+
+Transition recommendation: **KEEP_OPEN**. Exact missing item: a store-policy note (acceptance item 3, nothing located); secondary: replace small-n headless measurements or have the owner accept them as sufficient for a spike. If the owner confirms a store-policy note exists elsewhere (for example a website or release doc), that alone would flip this to DONE_OK, because the measured, topology and permissions criteria are otherwise evidenced.
