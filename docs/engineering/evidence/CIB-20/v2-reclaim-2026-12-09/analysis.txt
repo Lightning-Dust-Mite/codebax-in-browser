@@ -1,5 +1,5 @@
 control ext @+20s: [21, 21, 21, 21, 21, 21, 21, 21, 21, 21]; @+30s: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-thresholds: alive-level 31.0 MB (primary, as in V2-RESULTS); literal 10.0 MB (control exited -> 0)
+thresholds: alive-level 31.0 MB (V2-RESULTS typed-rerun reading); literal 10.0 MB (control exited -> 0)
 
 == control: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
 cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s

@@ -1,7 +1,9 @@
 # CIB-20 V2 offscreen reclamation: typed-harness run, 2026-12-09
 
 Raw results of one run per mode of `tools/bench run-v2` (schema v1), plus the analysis script and its output.
-Status of the CIB-20 acceptance criterion on this probe: **PASS on the probe, NOT_VERIFIED as a product result** (see Caveats).
+Status of the CIB-20 acceptance criterion on this probe: **PASS (alive-level 31 MB reading); keepalive FAIL (0/10) under the literal 10 MB reading; NOT_VERIFIED as product result** (see Caveats).
+
+Note: the Jira text says evidence goes in `benchmarks/`; this evidence lives under `docs/engineering/evidence/` instead.
 
 ## Provenance
 
@@ -26,11 +28,11 @@ Sources: Jira CIB-20 acceptance, and the registered definition in `benchmarks/mv
 2. Released (V2-RESULTS): ext-process footprint <= control ext footprint + 10 MB, or the process is gone (counted 0).
 3. The 30 s limit equals `BUDGETS.releaseMs` in `tools/bench/src/budgets.ts`.
 
-Ambiguity, reported both ways: the control's extension process exits by +30 s (most plausibly the idle service-worker timeout, a confound that is not offscreen reclamation), so "control at the same time" is 0 at +30 s. The V2-RESULTS typed rerun used the control's alive level (21 MB) giving 31 MB; that is the primary reading here, and the literal reading (10 MB) is shown too.
+Ambiguity, reported both ways: the control's extension process exits by +30 s (most plausibly the idle service-worker timeout, a confound that is not offscreen reclamation), so "control at the same time" is 0 at +30 s. The V2-RESULTS typed-rerun reading uses the control's alive level (21 MB), giving 31 MB. The literal reading gives 10 MB. Both are shown side by side; neither is ranked above the other.
 
 ## Results (ext-process MB; cycles 1-10; sampled at +0, +10, +20, +30, +45 s after close)
 
-| Mode | pre (ext) | peak (ext) | +0 s | +10 s | +20 s | +30 s | +45 s | Released <=30 s, 31 MB threshold | Released <=30 s, literal 10 MB threshold |
+| Mode | pre (ext) | peak (ext) | +0 s | +10 s | +20 s | +30 s | +45 s | Released <=30 s, 31 MB (V2-RESULTS typed-rerun reading) | Released <=30 s, literal 10 MB threshold |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | control | 22 | n/a | 21 | 21 | 21 | 0 (exited, 10/10) | 0 | n/a | n/a |
 | normal | 22 | 86-98 | 70-82 | 28-29 | 28-29 | 0 (exited, 10/10) | 0 | 10/10 (cycles 2-10: 9/9) | 10/10 |
@@ -52,12 +54,12 @@ Release was already complete at the first post-close sample after +0 s (+10 s): 
 
 | Criterion | Status | Evidence |
 | --- | --- | --- |
-| Release <= 30 s in >= 9/10 cycles, per mode (31 MB reading) | PASS (probe) | normal 10/10, close-during 10/10, cancel 10/10, keep-alive 10/10 (`analysis.txt`, line "released (alive-level thr)") |
+| Release <= 30 s in >= 9/10 cycles, per mode (31 MB, V2-RESULTS typed-rerun reading) | PASS (probe) | normal 10/10, close-during 10/10, cancel 10/10, keep-alive 10/10 (`analysis.txt`, line "released (alive-level thr)") |
 | Same, literal reading (10 MB) | PASS for normal/close-during/cancel (process exited); FAIL for keep-alive 0/10 | in keep-alive the live process sits at 25-28 MB, 4-7 MB above the control's alive level of 21 MB. This residual is real; it is not offscreen footprint above ~7 MB |
 | No monotonic growth across cycles, live process | PASS (probe, 10 cycles) | keep-alive: ext at +45 s 28, 25, 25, 25, 25, 25, 25, 25, 26, 25; whole at +45 s flat 229-230; step sequence from cycle 2 is not monotonic (net -1 MB). One process restart between cycles 1 and 2 (ext pre 22 to 29, then 25) |
 | No growth in the respawning modes | NOT_VERIFIED | the extension process exits each cycle, so those modes cannot show cross-cycle leakage; whole at +45 s is 201-208 (normal), 201-202 (close-during), 203 (cancel), no upward trend |
 | Cancel mid-run reclaimed | PASS (probe) | cancel 10/10 (31 MB reading) |
-| Close during analysis reclaimed | PASS (probe) | close-during 10/10 (31 MB reading); the close fired at the analysis midpoint, not during initialization or indexing |
+| Close during analysis reclaimed | PASS (probe) | close-during 10/10 (31 MB reading); per the raw events, close (or cancel) fired about 1.4 s after the `analysis_mid` event and before `analyzer_done`; which analyzer phase (initialization, indexing, queries) was running is not recorded |
 | Measurement validity | PASS | all five files `outcome: complete`, `settled: true`, `unreliableSamples: 0`, `cleanupFailures: 0` |
 | 100 navigation cycles on a supported page | NOT_RUN | `NAV_CYCLES` scenario of the product path not run; only 10 offscreen create/close cycles were measured |
 | Headed Chrome with other extension frames open | NOT_RUN | this run is headless with no other extension frames |
@@ -68,7 +70,7 @@ Release was already complete at the first post-close sample after +0 s (+10 s): 
 ## Caveats
 
 - One run per mode, 10 cycles each, one machine (x64 Intel, 16 GB), headless Chrome for Testing 143, not the shipping Chrome. No variance estimate is possible from n=1 runs.
-- The "released" outcome for normal, close-during and cancel is largely the extension process exiting by +30 s, which the control also does without any offscreen document. The +10 s drop to 27-29 MB is the evidence that is attributable to closing the offscreen document, and it is visible in all four offscreen modes.
+- The "released" outcome for normal, close-during and cancel is largely the extension process exiting by +30 s, which the control also does without any offscreen document. The +10 s drop to 27-29 MB is consistent with reclamation on close, and it is visible in all four offscreen modes. Keepalive mode shows the drop occurs without a service-worker exit (about 69 to about 25 MB by +10 s). No mode leaves the document open, so cleanup after analysis is not separated from close.
 - The keep-alive ping is a measurement device only; the product must not keep its service worker alive.
 - This probe is a throwaway analyzer, not the product analyzer path. No claim is made about a Python engine or any product behaviour.
 - The 100-navigation growth run from CIB-20 was not run; the growth result above covers 10 cycles only.

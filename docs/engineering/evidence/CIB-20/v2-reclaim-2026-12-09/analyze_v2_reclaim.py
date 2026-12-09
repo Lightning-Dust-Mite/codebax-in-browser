@@ -52,7 +52,7 @@ def main(d: str) -> None:
     thr_literal = st.median(ctrl30) + 10
     thr = st.median(ctrl20) + 10
     print(f"control ext @+20s: {ctrl20}; @+30s: {ctrl30}")
-    print(f"thresholds: alive-level {thr} MB (primary, as in V2-RESULTS); literal {thr_literal} MB (control exited -> 0)")
+    print(f"thresholds: alive-level {thr} MB (V2-RESULTS typed-rerun reading); literal {thr_literal} MB (control exited -> 0)")
     for mode, (m, by) in data.items():
         prov = m["provenance"]
         print(
