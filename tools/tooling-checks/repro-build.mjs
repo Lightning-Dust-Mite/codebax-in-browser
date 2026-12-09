@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,10 +39,43 @@ export function diffTrees(a, b) {
   return problems;
 }
 
+const OUT_DIR = /^apps\/[^/]+\/\.output\/[^/].*$/;
+
+/**
+ * The directory that main() deletes recursively. It must resolve, symlinks included, strictly inside `<root>/apps/<name>/.output/`:
+ * `.`, `..`, the root, an absolute path elsewhere, `.output` itself and a symlink pointing out are all refused.
+ */
+export function safeOutDir(root, dir) {
+  if (typeof dir !== "string" || dir === "") throw new Error("--dir needs a value");
+  const resolved = path.resolve(root, dir);
+  const inside = (base, p) => {
+    const rel = path.relative(base, p).split(path.sep).join("/");
+    return OUT_DIR.test(rel) && !rel.split("/").includes("..");
+  };
+  if (!inside(root, resolved)) throw new Error(`--dir must be inside apps/<name>/.output/: ${dir}`);
+  let existing = resolved;
+  while (!existsSync(existing)) existing = path.dirname(existing);
+  const real = path.join(realpathSync(existing), path.relative(existing, resolved));
+  if (!inside(realpathSync(root), real))
+    throw new Error(`--dir resolves outside apps/<name>/.output/ (symlink?): ${dir}`);
+  return resolved;
+}
+
 function main(argv) {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   const dirArg = argv.indexOf("--dir");
-  const out = path.join(root, dirArg >= 0 ? argv[dirArg + 1] : "apps/extension/.output/chrome-mv3");
+  let out;
+  try {
+    out = safeOutDir(root, dirArg >= 0 ? argv[dirArg + 1] : "apps/extension/.output/chrome-mv3");
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 2;
+    return;
+  }
+  if (argv.includes("--dry-run")) {
+    console.log(`would build twice and compare ${out}`);
+    return;
+  }
   const build = () =>
     execFileSync("pnpm", ["--filter", "@codebax/extension", "build"], { cwd: root, stdio: "inherit" });
   const keep = mkdtempSync(path.join(tmpdir(), "cib-repro-"));
