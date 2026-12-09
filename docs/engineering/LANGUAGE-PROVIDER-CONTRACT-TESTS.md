@@ -1,6 +1,6 @@
 # Language provider contract tests and minimal migration path (CIB-120)
 
-Status: engineering note, not a decision record. It adds no policy. ADR-0018 (PROPOSED/merged as a proposal) owns the design, and its F1 to F5 and N1 to N6 positions are working positions that are still founder-owned. Nothing here changes product behaviour.
+Status: engineering note, not a decision record. It adds no policy. ADR-0018 (PROPOSED/merged as a proposal) owns the design, and its decisions F1 to F5 are founder-pending working positions. (Its audit rows N1 to N3 in Appendix A only describe what is already language-neutral. Any separate product-policy list lives outside this repository and is not cited or assumed here.) Nothing here changes product behaviour.
 
 ## What exists
 
