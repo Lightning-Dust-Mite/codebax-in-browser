@@ -45,7 +45,18 @@ export function branchPage({ owner, repo, sha, path, source }) {
   return { ...base, html, url: `https://github.com/${owner}/${repo}/blob/${BRANCH}/${path}` };
 }
 
+/** Registers the extra page and the API override for the cases, and ALWAYS removes them again (early return, throw or timeout). */
 export async function run(env) {
+  const pagesBefore = new Set(env.extraPages.keys());
+  try {
+    await runCases(env);
+  } finally {
+    env.apiOverride.fn = null;
+    for (const url of [...env.extraPages.keys()]) if (!pagesBefore.has(url)) env.extraPages.delete(url);
+  }
+}
+
+async function runCases(env) {
   const { cdp, pageSession, sleep, waitFor, now, evalPage, press, uiState, domPanel, assertion, step, evidence } = env;
   const { handled, extraPages, apiOverride, identity, line, fixtureFile } = env;
   const page = branchPage({ ...identity, path: fixtureFile, source: FILES[fixtureFile] });
@@ -162,6 +173,4 @@ export async function run(env) {
         : verdict.problems.join("; "),
     );
   }
-  apiOverride.fn = null;
-  extraPages.delete(page.url);
 }

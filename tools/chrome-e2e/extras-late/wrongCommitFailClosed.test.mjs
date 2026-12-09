@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { branchPage, judgeControlGate, judgeWrongCommitCase } from "./wrongCommitFailClosed.mjs";
+import { branchPage, judgeControlGate, judgeWrongCommitCase, run } from "./wrongCommitFailClosed.mjs";
 
 const refused = { rows: 0, navigations: 0, tokenFound: true, staleChip: true };
 
@@ -48,4 +48,25 @@ test("branchPage names the ref `main` in the embedded data and the URL", () => {
   assert.equal(p.url, "https://github.com/o/r/blob/main/src/a.ts");
   assert.match(p.html, /"name":"main"/);
   assert.match(p.html, new RegExp(`"currentOid":"${sha}"`));
+});
+
+test("run removes its API override and extra page even when a case throws", async () => {
+  const extraPages = new Map([["https://github.com/keep", { url: "https://github.com/keep" }]]);
+  const apiOverride = { fn: null };
+  const boom = () => Promise.reject(new Error("boom"));
+  const env = {
+    cdp: { send: boom },
+    evalPage: boom,
+    waitFor: boom,
+    sleep: () => Promise.resolve(),
+    handled: [],
+    extraPages,
+    apiOverride,
+    identity: { owner: "o", repo: "r", repoId: 1, sha: "1234567890abcdef1234567890abcdef12345678" },
+    line: 4,
+    fixtureFile: "src/main.ts",
+  };
+  await assert.rejects(run(env), /boom/);
+  assert.equal(apiOverride.fn, null);
+  assert.deepEqual([...extraPages.keys()], ["https://github.com/keep"]);
 });
