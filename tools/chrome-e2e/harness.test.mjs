@@ -1,6 +1,7 @@
 // Unit tests of the pure helpers. Run with: node --test tools/chrome-e2e/harness.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "./analyzerIsolation.test.mjs";
 import "./closedPanel.test.mjs";
 import "./extras.test.mjs";
 import "./extras/chunkExecuted.test.mjs";
