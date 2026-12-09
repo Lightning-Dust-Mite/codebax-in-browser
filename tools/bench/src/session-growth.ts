@@ -2,27 +2,20 @@
 // Pure: reads a session measurement file written by tools/chrome-e2e/productPathRun.mjs and judges growth. It asserts nothing about
 // release, only reports it. Every verdict is "PASS/FAIL under the PROPOSED growth parameters"; the founder has not ratified them.
 //
-// Interface note: GrowthReport below mirrors the field names of `analyzeGrowth` in PR #397 (chunked runner, OPEN when this was written)
-// and uses the same GROWTH values, so the two can be reconciled by a rename once #397 merges. #397's function is NOT reused because it
-// requires mode `keepalive`, reads the `post_+45s` series of the probe and counts runs per browser-restart chunk; this session has no
-// chunks, a product (not probe) extension and its own per-navigation baseline.
+// Reuse note: the thresholds (GROWTH) and the label come from chunked.ts (PR #397, merged), so the proposed values live in one place.
+// #397's `analyzeGrowth` itself is NOT reused: it requires mode `keepalive`, reads the probe's `post_+45s` series and counts increasing
+// runs per browser-restart chunk; this session has no chunks, a product (not probe) extension and its own per-navigation baseline.
+// GrowthReport's field names are mirrored below.
+import { GROWTH, GROWTH_LABEL } from "./chunked.js";
 import { isReliable, type Sample } from "./sampler.js";
 import { sampleProblems } from "./schema.js";
 
 export const SESSION_SCHEMA = 1;
 
-/** Growth thresholds, the same proposed values as #397's GROWTH. */
-export const SESSION_GROWTH = {
-  /** Mean of the last block minus the mean of the first block, in MB, must not exceed this (the V2 incremental bound). */
-  netBoundMb: 10,
-  /** A strictly increasing run of this many navigations is monotonic growth. */
-  maxIncreasingRun: 10,
-  /** Navigations per head/tail block. */
-  block: 10,
-} as const;
+/** Growth thresholds: the proposed values of #397's GROWTH (net bound in MB, increasing-run length and head/tail block in navigations). */
+export const SESSION_GROWTH = GROWTH;
 
-export const SESSION_GROWTH_LABEL =
-  "proposed operationalisation, founder to ratify; results are PASS/FAIL under the proposed parameters only";
+export const SESSION_GROWTH_LABEL = GROWTH_LABEL;
 
 export const SESSION_LIMITATIONS = [
   "one browser launch, one platform (macOS), Chrome for Testing: branded Chrome results are not covered",
