@@ -34,6 +34,11 @@ export const FIREFOX = Object.freeze({
   "GJ-TS-NEXT-003": { gap: NO_CARD_DRIVER },
   "GJ-TS-RESULT-001": { gap: NO_CARD_DRIVER },
   "GJ-TS-OPEN-001": { gap: NO_CARD_DRIVER },
+  "GJ-TS-STALE-001": { gap: "the stale chip is in-page card UI; " + NO_CARD_DRIVER },
+  "GJ-TS-PARTIAL-001": { gap: "the partial-index wording is card text; " + NO_CARD_DRIVER },
+  "GJ-TS-HOVER-001": {
+    gap: "the hover journey is a declared gap on mvp-1.0 (not defined yet) and in-page UI; " + NO_CARD_DRIVER,
+  },
   "GJ-PY-INDEX-001": { gap: NO_PY_ON_FIREFOX },
   "GJ-PY-INDEX-002": { gap: NO_PY_ON_FIREFOX },
   "GJ-PY-INDEX-003": { gap: NO_PY_ON_FIREFOX },
