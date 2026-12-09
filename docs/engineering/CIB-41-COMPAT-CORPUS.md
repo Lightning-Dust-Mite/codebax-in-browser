@@ -77,15 +77,35 @@ Result: 41 sampled; 16 excluded by step 1 (13 in the MVP1/partial Gate B pools, 
 - **Licence**: the "Expected licence" column comes from upstream knowledge, not from a check against the pinned trees; it is NOT_VERIFIED.
   Query to verify at the pinned SHA: `GET /repos/<repo>/license?ref=<sha>` or the `LICENSE` file at that SHA. A non-permissive result removes
   the repository and the next hash in its stratum replaces it.
-- **Popularity bias**: the 41-repo pool came from a popularity sample (see `REPORT.md`, "popularity bias"). The rule does not remove that
-  bias; it only avoids re-ranking by popularity or by results.
+- **Popularity bias**: the pool is popularity-biased: the 41 repositories are a popularity sample (see `REPORT.md`, "popularity bias", lower bounds
+  on tsconfigs per repo), and the ranking they relate to is star-ordered. The rule does not remove that bias; it only avoids re-ranking by
+  popularity or by results. Findings on this corpus must not be read as representative of all TypeScript repositories.
 - **Two fills share strata** (S3, S7, S8) because the number of strata (9) is below the target of 12.
 - Gate B pool membership is by repository name only; no heldout label, draw or score was read to build this list.
+
+## 4a. Gate B exposure (integrity)
+
+Selecting repositories for compat work follows the existing corpus rule, not a new one: `GATE-B-CORPUS-V2-PLAN.md` section 2.3 says a
+repository whose snapshot or classification informed a decision is **development-exposed**: always `dev`, never in an independent
+heldout set, in either bucket, in any corpus version (TanStack/query and ofetch are already named development-exposed, Tier A, in that
+plan). Under that rule, all 12 repositories of this list become development-exposed once they are used for compat work. Consequences:
+
+- None of the 12 may be drawn as heldout or partial-heldout in any corpus version, including a continuation of
+  `corpus/candidates/ranking-TypeScript.json` "in batches of 20 ranks" (plan, continuation batches).
+- Five picks sit in that 1000-repository ranking and so are future draw candidates: puppeteer/puppeteer (rank 33), withastro/astro (65),
+  TanStack/query (94), umijs/umi (513), TanStack/router (537). They are recorded per repository in the JSON as `rankingExposure`.
+  All 12 are already listed as `excluded` (not members) in `corpus/partial/frame-v1.json` and `corpus/v2/partial-frame.v2.json`.
+- **Recommendation to the Gate B corpus owners (not an edit made here; no corpus or gate file was changed):** add these 12 to the
+  dev_exposed record before the next draw or continuation batch, so that umi and TanStack/router in particular cannot be reached by the
+  ranking walk as heldout candidates.
+- The guard test reads `ranking-TypeScript.json`, `corpus/v2/freeze2/*`, `corpus/v2/continuation/*`, the partial frame files and the frame
+  input, and fails if any pick is a heldout, draw, split, queue or frame member, or if a ranking pick lacks a correct `rankingExposure`.
+  It checks names only; no label, draw content or accuracy figure is read.
 
 ## 5. Verification (acceptance 1 only)
 
 - Guard test (`apps/extension/tests/cib41CompatCorpus.test.ts`): at least 10 selected; every `sha` is 40-hex or `NOT_PINNED`; no
-  duplicate repository; none in the excluded lists (read from the committed files above); every hash and stratum re-derived; the selection
+  duplicate repository; none in the excluded lists (read from the committed files above), none a member of any frame/split/draw file in freeze2 or continuation, ranking picks declared; every hash and stratum re-derived; the selection
   re-derived from the pool equals the committed selection; all eligible strata covered. Mutation-checked: a bad SHA, a selected repository added to an excluded list, a removed excluded flag and a duplicate each fail the test (recorded in the PR).
 
 ## 6. Not done
