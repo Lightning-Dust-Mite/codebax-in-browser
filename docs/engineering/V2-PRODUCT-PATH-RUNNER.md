@@ -51,6 +51,9 @@ Extrapolated, not measured at 100 (NOT_VERIFIED): 5 s + 100 x 35.5 s, about 60 m
 
 ## Limits and open items
 
+- Detection limits (properties of the proposed, unratified parameters): minimum detectable net growth is 10 MB over 100 navigations; slow drift under about 0.1 MB per navigation is invisible; the first 10 points include the startup transient, which biases net growth downward; `ext@pre` is empty, so leaks of the live extension process or confined to processes torn down before the next baseline are NOT visible. The verdict is whole-browser-tree growth plus `ext@post_+0s` only.
+- Egress: `--no-proxy-server` is required because `--host-resolver-rules` applies only to direct connections (a system or PAC proxy would otherwise receive CONNECT github.com:443 and, with `--ignore-certificate-errors`, any certificate is accepted). The launch args are pinned by a unit test. Requests that never reach the fixture cannot be observed at the server; the measurement records `egress.unknownRequestsAtFixture`. `tools/chrome-e2e/run.mjs` has the same gap (resolver map, no proxy flag); not changed here, see the PR.
+
 - The lazy UI card (hover, gesture, "Index this version" and "Start indexing" buttons) is not clicked; the message path under it is. The card flow stays covered by the golden and ghPhase e2e.
 - Fixture TLS and the host-resolver map are perturbations of the browser, recorded in every measurement. The live github.com site, branded Chrome and other platforms are not covered.
 - Headed mode exists (`--headed`) but was not run.
