@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { diffTrees, hashTree } from "./repro-build.mjs";
+import { diffTrees, hashTree, safeOutDir } from "./repro-build.mjs";
 
 function tree(files) {
   const d = mkdtempSync(path.join(tmpdir(), "cib-hash-"));
@@ -36,4 +37,57 @@ test("identical trees compare equal; any content, extra or missing file is repor
 
 test("two empty builds are not a pass", () => {
   assert.deepEqual(diffTrees({}, {}), ["both builds produced no files"]);
+});
+
+test("safeOutDir accepts only a path strictly inside apps/<name>/.output/", () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "cib-root-")));
+  const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "cib-outside-")));
+  try {
+    mkdirSync(path.join(root, "apps/extension/.output"), { recursive: true });
+    const ok = path.join(root, "apps/extension/.output/chrome-mv3");
+    assert.equal(safeOutDir(root, "apps/extension/.output/chrome-mv3"), ok);
+    assert.equal(safeOutDir(root, ok), ok);
+    for (const bad of [
+      ".",
+      "..",
+      "",
+      "/",
+      root,
+      outside,
+      "apps",
+      "apps/extension",
+      "apps/extension/.output",
+      "apps/extension/.output/",
+      "apps/extension/.output/..",
+      "apps/extension/.output/../..",
+      "apps/extension/src",
+      "apps/.output/x",
+      "apps/extension/.output/../src/x",
+      undefined,
+    ])
+      assert.throws(() => safeOutDir(root, bad), undefined, `must refuse ${String(bad)}`);
+    // Symlink escapes: the leaf, and an intermediate directory, point outside the repository.
+    symlinkSync(outside, path.join(root, "apps/extension/.output/leak"));
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/leak/x"), /outside/);
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/leak"), /outside/);
+    rmSync(path.join(root, "apps/extension/.output"), { recursive: true });
+    symlinkSync(outside, path.join(root, "apps/extension/.output"));
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/chrome-mv3"), /outside/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("the CLI validates --dir before anything else; --dry-run never builds or deletes", () => {
+  const script = path.join(import.meta.dirname, "repro-build.mjs");
+  const run = (...args) => spawnSync(process.execPath, [script, "--dry-run", ...args], { encoding: "utf8" });
+  for (const dir of [".", "..", "/"]) {
+    const r = run("--dir", dir);
+    assert.equal(r.status, 2, `--dir ${dir}`);
+    assert.match(r.stderr, /--dir/);
+  }
+  assert.equal(run("--dir").status, 2, "--dir without a value");
+  assert.equal(run().status, 0, "the default directory is accepted");
+  assert.equal(run("--dir", "apps/extension/.output/other").status, 0);
 });
