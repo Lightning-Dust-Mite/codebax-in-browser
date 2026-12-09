@@ -1,5 +1,7 @@
 # CIB-20 V2 matched-control comparison, 2026-12-09
 
+**Label (mvp-1.0 copy):** measured on an mvp-1.1 head (harness `2d22c6bf`, Chrome for Testing 143.0.7499.4). It counts for MVP 1.0 only after a re-measure on a mvp-1.0 head; until then it is traceability evidence, not 1.0 acceptance evidence. It references `../v2-reclaim-2026-12-09/` (#386) and the ADR-0002 amendment (#387), which arrive in their own propagation PRs; those links are dangling until then.
+
 Applies the lifecycle-matched alive-process control of the ADR-0002 amendment (PR #387) to the keep-alive probe run. Status: **PASS under the matched definition for this probe, one run, n=10; NOT_VERIFIED as a product result.** No product claim is made.
 
 ## What was run
