@@ -360,6 +360,34 @@ describe("language provider contract: unknown language", () => {
       expectUnsupported(port.sent);
     }
   });
+  it("routes headers, generated and derived artefacts by their own suffix only", () => {
+    const table: [string, AnalyzerLanguage | null][] = [
+      ["include/a.h", null],
+      ["include/a.hpp", null],
+      ["src/a.c", null],
+      ["a.pyc", null],
+      ["a.pyw", null],
+      ["a.js.map", null],
+      ["a.ts.snap", null],
+      ["api/schema.generated.ts", "typescript"],
+      ["dist/app.min.js", "javascript"],
+      ["proto/a_pb2.py", "python"],
+      ["proto/a_pb2.pyi", "python"],
+      ["types/a.d.cts", "typescript"],
+      ["types/a.d.mts", "typescript"],
+    ];
+    for (const [path, lang] of table) expect([path, languageOfPath(path)]).toEqual([path, lang]);
+  });
+  it("keeps one project's TypeScript and JavaScript files on one analyzer and others on none", () => {
+    const paths = ["src/a.ts", "src/b.js", "src/c.tsx", "src/d.mjs", "src/e.h", "src/f.generated.d.ts"];
+    const analyzers = new Set(
+      paths.flatMap((p) => {
+        const lang = languageOfPath(p);
+        return lang === null ? [] : [snapshotKeyFor(identity, "f", lang).analyzer.id];
+      }),
+    );
+    expect([...analyzers]).toEqual([TS_ANALYZER.id]);
+  });
   it("routes no path of an unknown suffix, case variant or dotted directory to a provider", () => {
     for (const path of ["a.rb", "FOO.PY", "A.TS", "a.json", "README.md", "", "dir.py/file", "x.py.txt", "a.d.ts.map"])
       expect(languageOfPath(path)).toBeNull();
