@@ -6,9 +6,11 @@ import {
   type ChunkedState,
   chunkFile,
   chunkProblems,
+  type Identity,
   isComplete,
   newState,
   nextChunk,
+  parseState,
   samePlan,
 } from "./chunked.js";
 import { type MeasurementV1, MODES, type Mode, validateMeasurement } from "./schema.js";
@@ -55,14 +57,18 @@ function writeAtomic(file: string, text: string): void {
 function load(dir: string, plan: ChunkedPlan): ChunkedState {
   const f = path.join(dir, "state.json");
   if (!fs.existsSync(f)) return newState(plan);
-  const s = readJson(f) as ChunkedState;
-  if (s.version !== 1 || !samePlan(s.plan, plan))
-    throw new Error("state.json plan differs from the arguments; use a new --dir");
+  const s = parseState(readJson(f));
+  if (!samePlan(s.plan, plan)) throw new Error("state.json plan differs from the arguments; use a new --dir");
   return s;
 }
 
 /** Reads and validates a chunk file; returns the measurement or the reasons it cannot be used. */
-function readChunk(file: string, plan: ChunkedPlan, cycles: number): { m: MeasurementV1 } | { problems: string[] } {
+function readChunk(
+  file: string,
+  plan: ChunkedPlan,
+  cycles: number,
+  expected?: Identity,
+): { m: MeasurementV1 } | { problems: string[] } {
   if (!fs.existsSync(file)) return { problems: ["missing"] };
   let raw: unknown;
   try {
@@ -73,7 +79,7 @@ function readChunk(file: string, plan: ChunkedPlan, cycles: number): { m: Measur
   const bad = validateMeasurement(raw);
   if (bad.length > 0) return { problems: bad };
   const m = raw as MeasurementV1;
-  const problems = chunkProblems(m, plan, cycles);
+  const problems = chunkProblems(m, plan, cycles, expected);
   return problems.length > 0 ? { problems } : { m };
 }
 
@@ -97,12 +103,28 @@ export function runChunked(
 ): number {
   const a = parse(argv, env);
   fs.mkdirSync(a.dir, { recursive: true });
+  // One invocation at a time per state directory. A crash can leave a stale run.lock; delete it by hand after checking no run is active.
+  const lock = path.join(a.dir, "run.lock");
+  try {
+    fs.writeFileSync(lock, String(process.pid), { flag: "wx" });
+  } catch {
+    throw new Error(`${lock} exists: another run-chunked is active or crashed; remove it only when none is running`);
+  }
+  try {
+    return runLocked(a, run);
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+function runLocked(a: ReturnType<typeof parse>, run: ChunkRunner): number {
   let state = load(a.dir, a.plan);
   let ran = 0;
   for (let next = nextChunk(state); next !== null && ran < a.maxChunks; next = nextChunk(state)) {
     const file = chunkFile(next.index);
     const out = path.join(a.dir, file);
-    let accepted = readChunk(out, a.plan, next.cycles);
+    const first = state.chunks[0];
+    let accepted = readChunk(out, a.plan, next.cycles, first);
     if (!("m" in accepted)) {
       if (fs.existsSync(out)) fs.renameSync(out, `${out}.rejected-${Date.now()}`); // keep the evidence, never overwrite it
       const args = [
@@ -120,7 +142,7 @@ export function runChunked(
       if (a.plan.headed) args.push("--headed");
       console.error(`chunk ${next.index}: running ${next.cycles} cycles`);
       const status = run(args);
-      accepted = readChunk(out, a.plan, next.cycles);
+      accepted = readChunk(out, a.plan, next.cycles, first);
       if (status !== 0 || !("m" in accepted)) {
         console.error(
           `chunk ${next.index} failed: exit ${String(status)}; ${"problems" in accepted ? accepted.problems.join("; ") : ""}`,
@@ -139,6 +161,7 @@ export function runChunked(
           file,
           chromeVersion: accepted.m.provenance.chromeVersion,
           gitCommit: accepted.m.provenance.gitCommit,
+          pyrightBuild: accepted.m.provenance.pyrightBuild,
         },
       ],
     };
