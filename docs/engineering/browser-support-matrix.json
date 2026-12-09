@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "ticket": "CIB-105",
+  "base": "origin/mvp-1.1 7ccb1ff7",
+  "date": "2026-12-09",
+  "claims": "Planned slot and verified status are separate. No row is a support claim. A row may carry support claim SUPPORTED only with a REAL_DEVICE or DESKTOP_REAL artifact.",
+  "statuses": [
+    "PASS",
+    "NOT_RUN",
+    "NOT_VERIFIED",
+    "DEFERRED"
+  ],
+  "evidenceLevels": [
+    "REAL_DEVICE",
+    "DESKTOP_REAL",
+    "DOCS_ONLY",
+    "NONE"
+  ],
+  "rows": [
+    {
+      "id": "chromium-chrome-desktop",
+      "browser": "Chrome desktop",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.0",
+      "claim": "Product extension installs and runs (supported claim)",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "DOCS_ONLY",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Doc: Chrome has prior product evidence (ADR-0002, RESULTS.md) but this matrix cites no committed real-install artifact for the support claim; no SUPPORTED claim made."
+    },
+    {
+      "id": "chromium-edge-desktop",
+      "browser": "Edge desktop",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.0",
+      "claim": "Extension passes in Edge",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "DOCS_ONLY",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Microsoft documents code compatibility (S10); no run."
+    },
+    {
+      "id": "chromium-brave-desktop",
+      "browser": "Brave desktop",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.0",
+      "claim": "Extension passes in Brave",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "No source read (Brave page returned 403); no run."
+    },
+    {
+      "id": "chromium-arc-desktop",
+      "browser": "Arc desktop",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.0",
+      "claim": "Extension passes in Arc",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "No source read; no run."
+    },
+    {
+      "id": "firefox-desktop-product-background",
+      "browser": "Firefox desktop 161.0.1 (macOS, headless)",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.1 (epic text only)",
+      "claim": "Product background keeps a 65 s fixture snapshot download alive and completes indexing (n=3)",
+      "status": "PASS",
+      "evidenceLevel": "DESKTOP_REAL",
+      "artifact": [
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/README.md",
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run1.json",
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run2.json",
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run3.json"
+      ],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Scoped PASS: fixture-repo run only. Not a Firefox supported claim; real github.com, ESR, non-headless, user-gesture path are NOT_RUN."
+    },
+    {
+      "id": "firefox-desktop-supported",
+      "browser": "Firefox desktop",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.1 (epic text only)",
+      "claim": "Supported (full CIB-104 gates)",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "DESKTOP_REAL",
+      "artifact": [
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/README.md"
+      ],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Only the keep-alive slice has evidence; no SUPPORTED claim."
+    },
+    {
+      "id": "safari-macos",
+      "browser": "Safari macOS",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.1",
+      "claim": "Extension runs in Safari",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "DOCS_ONLY",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "CIB-61 documentation only; Xcode not installed, nothing executed."
+    },
+    {
+      "id": "safari-ios-ipados",
+      "browser": "Safari iOS/iPadOS",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.2 candidate",
+      "claim": "Extension runs on device",
+      "status": "NOT_RUN",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "No device run; docs-only (CIB-61)."
+    },
+    {
+      "id": "firefox-android",
+      "browser": "Firefox Android",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.2 candidate",
+      "claim": "Extension runs on device",
+      "status": "NOT_RUN",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "CIB-62 Firefox build NOT_RUN; BCD WAR object form false for Android is a potential blocker needing a real-device check."
+    },
+    {
+      "id": "mobile-chromium",
+      "browser": "Chrome mobile; Edge Mobile; Vivaldi Android",
+      "tier": "Unsupported / Tier 2",
+      "plannedSlot": "none / MVP1.2 candidate",
+      "claim": "Extension capability established",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Chrome mobile and native GitHub app unsupported by epic policy; Edge Mobile/Vivaldi Android feasibility is CIB-112, not run."
+    },
+    {
+      "id": "tier2-3-other",
+      "browser": "Opera/GX, Vivaldi, Zen, Samsung Internet, Orion",
+      "tier": "Tier 2/3",
+      "plannedSlot": "MVP3.0",
+      "claim": "Extension runs",
+      "status": "DEFERRED",
+      "evidenceLevel": "NONE",
+      "artifact": [],
+      "source": [
+        "docs/discovery/browser-support-tiers.md"
+      ],
+      "note": "Planned MVP3.0 (CIB-113/114); not researched; no release promise."
+    }
+  ]
+}
