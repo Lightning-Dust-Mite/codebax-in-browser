@@ -1,0 +1,95 @@
+control ext @+20s: [21, 21, 21, 21, 21, 21, 21, 21, 21, 21]; @+30s: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+thresholds: alive-level 31.0 MB (primary, as in V2-RESULTS); literal 10.0 MB (control exited -> 0)
+
+== control: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
+cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s
+  1 | 22/225 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  2 | 22/224 | - | 21/227 | 21/223 | 21/223 | 0/202 | 0/202
+  3 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  4 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  5 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  6 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  7 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  8 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+  9 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+ 10 | 22/224 | - | 21/223 | 21/223 | 21/223 | 0/202 | 0/202
+
+== normal: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
+cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s
+  1 | 22/230 | 86/296 | 71/280 | 29/238 | 29/238 | 0/208 | 0/208
+  2 | 22/230 | 98/308 | 82/292 | 28/236 | 28/236 | 0/208 | 0/208
+  3 | 22/248 | 87/300 | 71/284 | 28/236 | 28/236 | 0/208 | 0/208
+  4 | 22/230 | 87/297 | 71/280 | 29/237 | 29/237 | 0/208 | 0/208
+  5 | 22/230 | 86/295 | 72/281 | 29/237 | 29/237 | 0/208 | 0/208
+  6 | 22/231 | 86/295 | 70/279 | 28/236 | 28/236 | 0/208 | 0/208
+  7 | 22/231 | 86/296 | 72/282 | 28/237 | 28/237 | 0/208 | 0/208
+  8 | 22/231 | 86/296 | 71/281 | 28/237 | 28/237 | 0/209 | 0/201
+  9 | 22/223 | 86/288 | 72/274 | 29/230 | 29/230 | 0/201 | 0/201
+ 10 | 22/223 | 87/290 | 72/274 | 29/230 | 29/230 | 0/201 | 0/201
+released (alive-level thr) @30s: 10/10 (cycles 2..: 9/9); @20s: 10/10; @10s: 10/10
+released (literal thr) @30s: 10/10; ext exited (0 MB) at +30s: 10/10
+whole-browser +45s per cycle: [208, 208, 208, 208, 208, 208, 208, 201, 201, 201]
+ext +45s per cycle: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+whole pre per cycle: [230, 230, 248, 230, 230, 231, 231, 231, 223, 223]
+whole +45s cycles 2..: first=208 last=201 net=-7 monotonic_increase=False steps=[0, 0, 0, 0, 0, -7, 0, 0]
+ext pre per cycle: [22, 22, 22, 22, 22, 22, 22, 22, 22, 22]
+
+== keepalive: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
+cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s
+  1 | 22/224 | 87/291 | 69/272 | 29/231 | 29/231 | 28/230 | 28/230
+  2 | 29/235 | 84/291 | 69/275 | 25/231 | 25/230 | 25/230 | 25/230
+  3 | 25/230 | 83/289 | 68/273 | 25/230 | 25/230 | 25/230 | 25/230
+  4 | 25/228 | 85/291 | 70/276 | 25/229 | 25/229 | 25/229 | 25/229
+  5 | 25/230 | 85/289 | 69/273 | 25/229 | 25/229 | 25/229 | 25/229
+  6 | 25/229 | 85/289 | 69/273 | 26/230 | 26/230 | 25/229 | 25/229
+  7 | 25/229 | 84/289 | 70/275 | 26/230 | 26/230 | 25/229 | 25/229
+  8 | 25/230 | 86/293 | 71/277 | 26/231 | 26/231 | 25/230 | 25/230
+  9 | 25/230 | 84/290 | 69/273 | 26/230 | 26/230 | 26/230 | 26/230
+ 10 | 26/230 | 86/291 | 71/275 | 26/230 | 26/230 | 25/229 | 25/229
+released (alive-level thr) @30s: 10/10 (cycles 2..: 9/9); @20s: 10/10; @10s: 10/10
+released (literal thr) @30s: 0/10; ext exited (0 MB) at +30s: 0/10
+whole-browser +45s per cycle: [230, 230, 230, 229, 229, 229, 229, 230, 230, 229]
+ext +45s per cycle: [28, 25, 25, 25, 25, 25, 25, 25, 26, 25]
+whole pre per cycle: [224, 235, 230, 228, 230, 229, 229, 230, 230, 230]
+whole +45s cycles 2..: first=230 last=229 net=-1 monotonic_increase=False steps=[0, -1, 0, 0, 0, 1, 0, -1]
+ext pre per cycle: [22, 29, 25, 25, 25, 25, 25, 25, 25, 26]
+
+== close_during: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
+cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s
+  1 | 22/225 | 87/291 | 72/275 | 29/232 | 29/231 | 0/202 | 0/202
+  2 | 22/232 | 86/290 | 70/274 | 27/230 | 27/228 | 0/201 | 0/201
+  3 | 22/224 | 88/292 | 72/275 | 29/231 | 29/231 | 0/202 | 0/202
+  4 | 22/225 | 87/291 | 72/276 | 29/232 | 29/231 | 0/201 | 0/201
+  5 | 22/225 | 87/291 | 72/276 | 28/231 | 28/230 | 0/201 | 0/201
+  6 | 22/224 | 86/289 | 71/274 | 28/230 | 28/230 | 0/201 | 0/201
+  7 | 22/224 | 87/291 | 72/274 | 29/231 | 29/231 | 0/201 | 0/201
+  8 | 22/224 | 85/290 | 70/274 | 27/229 | 27/229 | 0/201 | 0/201
+  9 | 22/224 | 86/289 | 70/273 | 28/230 | 28/230 | 0/202 | 0/202
+ 10 | 22/224 | 87/291 | 72/276 | 29/231 | 29/231 | 0/202 | 0/202
+released (alive-level thr) @30s: 10/10 (cycles 2..: 9/9); @20s: 10/10; @10s: 10/10
+released (literal thr) @30s: 10/10; ext exited (0 MB) at +30s: 10/10
+whole-browser +45s per cycle: [202, 201, 202, 201, 201, 201, 201, 201, 202, 202]
+ext +45s per cycle: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+whole pre per cycle: [225, 232, 224, 225, 225, 224, 224, 224, 224, 224]
+whole +45s cycles 2..: first=201 last=202 net=+1 monotonic_increase=False steps=[1, -1, 0, 0, 0, 0, 1, 0]
+ext pre per cycle: [22, 22, 22, 22, 22, 22, 22, 22, 22, 22]
+
+== cancel: outcome=complete settled=True unreliable=0 cleanupFailures=0 chrome=Google Chrome for Testing 143.0.7499.4 commit=bed16034 headed=False
+cycle | ext/whole pre | ext/whole peak | ext/whole post_+0s | ext/whole post_+10s | ext/whole post_+20s | ext/whole post_+30s | ext/whole post_+45s
+  1 | 21/224 | 87/291 | 72/276 | 29/232 | 29/232 | 0/203 | 0/203
+  2 | 22/237 | 87/293 | 72/278 | 29/232 | 29/232 | 0/203 | 0/203
+  3 | 22/225 | 86/291 | 71/276 | 29/232 | 29/232 | 0/203 | 0/203
+  4 | 22/225 | 86/291 | 72/277 | 29/232 | 29/232 | 0/203 | 0/203
+  5 | 22/225 | 86/291 | 70/274 | 29/232 | 29/232 | 0/203 | 0/203
+  6 | 22/225 | 86/291 | 72/276 | 29/232 | 29/232 | 0/203 | 0/203
+  7 | 22/225 | 86/291 | 71/276 | 29/232 | 29/232 | 0/203 | 0/203
+  8 | 22/225 | 85/290 | 70/274 | 29/232 | 29/232 | 0/203 | 0/203
+  9 | 22/225 | 86/290 | 71/275 | 29/232 | 29/232 | 0/203 | 0/203
+ 10 | 22/225 | 86/291 | 71/276 | 29/232 | 29/232 | 0/203 | 0/203
+released (alive-level thr) @30s: 10/10 (cycles 2..: 9/9); @20s: 10/10; @10s: 10/10
+released (literal thr) @30s: 10/10; ext exited (0 MB) at +30s: 10/10
+whole-browser +45s per cycle: [203, 203, 203, 203, 203, 203, 203, 203, 203, 203]
+ext +45s per cycle: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+whole pre per cycle: [224, 237, 225, 225, 225, 225, 225, 225, 225, 225]
+whole +45s cycles 2..: first=203 last=203 net=+0 monotonic_increase=False steps=[0, 0, 0, 0, 0, 0, 0, 0]
+ext pre per cycle: [21, 22, 22, 22, 22, 22, 22, 22, 22, 22]
