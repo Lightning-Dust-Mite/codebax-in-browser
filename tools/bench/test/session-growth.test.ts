@@ -208,3 +208,21 @@ describe("validateSession", () => {
     expect(validateSession({ ...sessionOf(3, flat), samples: [{}] })).toContain("samples[0] malformed");
   });
 });
+
+describe("storage fields from the product-path runner", () => {
+  it("an extra `storage` on samples and navs neither invalidates the session nor changes the analysis", () => {
+    const plain = sessionOf(12, flat);
+    const withStorage = {
+      ...plain,
+      navs: plain.navs.map((n) => ({ ...n, storage: { source: "page-origin", usageBytes: 1048576, quotaBytes: 5e9 } })),
+      samples: plain.samples.map((s, i) => ({
+        ...s,
+        ...(s.name === "post_+0s"
+          ? { storage: i % 2 === 0 ? null : { source: "x", usageBytes: 1, quotaBytes: 2 } }
+          : {}),
+      })),
+    };
+    expect(validateSession(withStorage)).toEqual([]);
+    expect(analyzeSessionGrowth(withStorage as never)).toEqual(analyzeSessionGrowth(plain));
+  });
+});
