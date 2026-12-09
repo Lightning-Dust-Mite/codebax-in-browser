@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadLibFiles, snapshotOf } from "../../../tests/support/tsLibs";
 import { createSnapshotVfs } from "./host";
 import {
@@ -9,6 +9,11 @@ import {
   MAX_PACKAGE_JSONS,
   planProjects,
 } from "./projects";
+
+// CIB-38: these cases are deterministic CPU work (full TS builds, config-parse budgets): ~0.3-1.7 s idle, but a 5 s default is
+// tripped when the whole extension suite runs in parallel under CPU load. A larger budget fixes the flake without changing any
+// assertion (same 60 s convention as offscreenMain.test.ts / extract.test.ts; tierAOracle.test.ts already sets its own).
+vi.setConfig({ testTimeout: 60_000 });
 
 const plan = (files: Record<string, string>) => planProjects(createSnapshotVfs(snapshotOf(files), loadLibFiles()));
 

@@ -41,7 +41,7 @@ import { mountPanel, type Panel } from "./panelHost";
 import { createSession, type PanelPort, type Session, type SessionClient } from "./session";
 import { clearError, type Slot as Place, present } from "./surface";
 import { type UsagesResult as ClientResult, requestUsages } from "./usagesClient";
-import type { UsageRow, UsagesResult as ViewResult } from "./usagesView";
+import { displayPath, type UsageRow, type ViewContext, type UsagesResult as ViewResult } from "./usagesView";
 
 export const POLL_MS = 500;
 export const BOUND_MS = 8000;
@@ -80,6 +80,12 @@ export interface AdvancedController {
    * (a trusted touch or pen tap in Navigate mode): this controller does not classify a gesture for it and never prevents a default.
    */
   openUsagesAt(x: number, y: number): void;
+  /**
+   * The touch action menu (ADR-0019 O3) for the token at a viewport point: the same qualifying-tap contract as `openUsagesAt`. The
+   * menu is mounted in its loading state synchronously, before the lookup is awaited; "Go to definition" is a row-style jump and
+   * "Find usages" the usages lookup for the declaration the tap resolved. Nothing here navigates on the tap itself.
+   */
+  openMenuAt(x: number, y: number): void;
   /** Close the usages panel (and forget what it was asked for). The indexing view is a separate surface and stays. */
   closePanel(): void;
   /**
@@ -478,6 +484,62 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
     if (panel !== null && ask !== null) await lookupPage(ask.target, 0);
   }
 
+  async function runMenu(x: number, y: number): Promise<void> {
+    busy = true;
+    try {
+      const hint = h.readHint();
+      const startRoute = routeKey();
+      if (hint === null || startRoute === null) return h.showStale();
+      closePanel();
+      const context: ViewContext = { currentPath: hint.path };
+      panelHeld = present(2, () => {
+        panel = mountPanel(parent(), {
+          context,
+          onJump: jump,
+          onClose: closePanel,
+          onMore: (page) => {
+            if (!busy && ask !== null) void lookupPage(ask.target, page);
+          },
+          onAction: (id, event) => {
+            const t = ask?.target;
+            if (t === undefined) return;
+            if (id === "definition") jump({ ...t, end: t.start }, event);
+            else if (!busy) void lookupPage(t, 0);
+          },
+        });
+        return { destroy: closePanel };
+      });
+      const mine = panel as Panel | null;
+      if (mine === null) return;
+      deps.onPanelHost?.(mine.host);
+      mine.renderMenu("Looking up\u2026", []);
+      const outcome = await bounded<ChunkOutcome>(usageSlot, deps.locate(x, y), { kind: "unavailable" });
+      if (destroyed || panel !== mine || routeKey() !== startRoute) return;
+      const stale = outcome.kind === "stale" || (outcome.kind === "answer" && !samePage(outcome.identity, hint));
+      if (stale || (outcome.kind === "answer" && !samePage(h.readHint(), hint))) {
+        closePanel();
+        return h.showStale();
+      }
+      if (outcome.kind === "unindexed") {
+        closePanel();
+        return offerIndex();
+      }
+      if (outcome.kind !== "answer" || outcome.target === null) return closePanel();
+      const t = outcome.target;
+      ask = { sha: hint.sha, path: hint.path, target: { path: t.path, line: t.line, start: t.start } };
+      context.declaration = { path: t.path, line: t.line };
+      mine.renderMenu(outcome.token.text, [
+        {
+          id: "definition",
+          label: `${outcome.partial ? "Partial index: " : ""}Go to definition ${displayPath(t.path)}:${t.line}`,
+        },
+        { id: "usages", label: "Find usages" },
+      ]);
+    } finally {
+      busy = false;
+    }
+  }
+
   function onClick(e: MouseEvent): void {
     if (destroyed) return;
     try {
@@ -519,6 +581,13 @@ export function createAdvancedController(deps: AdvancedDeps): AdvancedController
       if (destroyed || busy || !Number.isFinite(x) || !Number.isFinite(y)) return;
       clearError();
       void run({ clientX: x, clientY: y }).catch(() => {
+        busy = false;
+      });
+    },
+    openMenuAt(x, y) {
+      if (destroyed || busy || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      clearError();
+      void runMenu(x, y).catch(() => {
         busy = false;
       });
     },
