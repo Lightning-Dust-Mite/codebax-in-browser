@@ -6,6 +6,8 @@ import { gunzipSync } from "node:zlib";
 import {
   answerFixtureRequest,
   blobHref,
+  buildChromeArgs,
+  egressVerdict,
   estimateMinutes,
   isBudgetRefusal,
   LifecycleTracker,
@@ -484,4 +486,27 @@ test("treeHash is order independent and content sensitive; parsePidRows and tree
   const rows = parsePidRows("  10   1\n  11  10\n  12  11\n  20   1\n  21  20\nnot a row\n");
   assert.deepEqual(treeOf(10, rows), [10, 11, 12]);
   assert.deepEqual(treeOf(99, rows), [99]);
+});
+
+test("buildChromeArgs pins the egress controls: no proxy, resolver map with NOTFOUND for everything else", () => {
+  const a = buildChromeArgs({ headed: false, profile: "/p", extDir: "/e", serverPort: 4443 });
+  assert.ok(a.includes("--no-proxy-server"));
+  const rules = a
+    .find((x) => x.startsWith("--host-resolver-rules="))
+    .split("=")
+    .slice(1)
+    .join("=");
+  assert.ok(rules.includes("MAP github.com 127.0.0.1:4443"));
+  assert.ok(rules.includes("MAP * ~NOTFOUND") && rules.includes("EXCLUDE 127.0.0.1"));
+  assert.ok(rules.indexOf("MAP github.com") < rules.indexOf("MAP * ~NOTFOUND"));
+  assert.ok(
+    a.includes("--headless=new") &&
+      !buildChromeArgs({ headed: true, profile: "/p", extDir: "/e", serverPort: 1 }).includes("--headless=new"),
+  );
+  assert.ok(a.includes("--load-extension=/e") && a.includes("--remote-debugging-port=0"));
+});
+
+test("egressVerdict reports unknown requests at the fixture", () => {
+  assert.equal(egressVerdict({ unknown: [] }).allFixtureRequestsKnown, true);
+  assert.equal(egressVerdict({ unknown: [{}] }).allFixtureRequestsKnown, false);
 });
