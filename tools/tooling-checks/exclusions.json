@@ -130,6 +130,11 @@
       "reason": "Test of the live github.com canary; not run by any workflow. Canary runs are manual tier 2; its offline unit test could be wired (CIB-38 proposal)."
     },
     {
+      "path": "tools/tooling-checks/",
+      "kind": "none",
+      "reason": "These checks are new and not yet wired into any workflow; wiring needs a ci.yml edit (CIB-38 proposal, section 1). Remove this entry when the step lands."
+    },
+    {
       "path": "tools/ticket-id/",
       "kind": "none",
       "reason": "Unit test of the ticket-id verifier; no workflow runs it. Wiring needs a workflow edit: see the CIB-38 proposal."

@@ -190,10 +190,13 @@ export const packageName = (spec) =>
 const BUILTINS = new Set(builtinModules);
 
 /** Problems for bare imports in the scanned tool files; `allow` holds reviewed `{from, spec, reason}` exceptions. */
+/** This module's own test holds seeded imports as strings; scanning it would report them as real. */
+export const SELF_TEST = "tools/tooling-checks/gates.test.mjs";
+
 export function barePackageProblems(files, read, allow) {
   const problems = [];
   const used = new Set();
-  for (const f of files.filter(inScope)) {
+  for (const f of files.filter((x) => inScope(x) && x !== SELF_TEST)) {
     const pkgPath = nearestPackageJson(f, files);
     const dir = pkgPath ? path.posix.dirname(pkgPath) : null;
     const declared = new Set([...declaredDeps(read, "package.json"), ...(pkgPath ? declaredDeps(read, pkgPath) : [])]);
