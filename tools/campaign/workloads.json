@@ -224,6 +224,350 @@
       "requires_env": [],
       "on_done": [],
       "unavailable_reason": "G3 is a NOT_RUN placeholder (exit 3); remove this field when a runnable mobile lane lands"
+    },
+    {
+      "id": "firefox-product-run",
+      "description": "CIB-152 real Firefox run of the PRODUCT background (tools/firefox-e2e/productRun.mjs): the built firefox-mv3 background.js and analyzerWorker.js index a local fixture repository over loopback with a deliberately slow (65 s) snapshot download, and the result is read once after the window. Ephemeral ports only, no live github.com. One bounded run; max_failures is 1 because the harness refuses to reuse its scratch directory, so a failed attempt needs the scratch removed by hand before another try. Label DESKTOP_REAL: evidence, not an acceptance.",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/firefox-e2e/productRun.mjs",
+        "--firefox",
+        "{ENV:CODEBAX_FIREFOX_BIN}",
+        "--geckodriver",
+        "{ENV:CODEBAX_GECKODRIVER_BIN}",
+        "--built",
+        "apps/extension/.output/firefox-mv3",
+        "--scratch",
+        "{HOME}/.cache/codebax-dispatch/firefox-product-run/scratch",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/firefox-product-run/result.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "interactive",
+      "window_min": 20,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 1,
+      "done_check": [
+        "true"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/firefox-e2e/productRun.mjs",
+        "{REPO}/apps/extension/.output/firefox-mv3/manifest.json",
+        "{ENV:CODEBAX_FIREFOX_BIN}",
+        "{ENV:CODEBAX_GECKODRIVER_BIN}"
+      ],
+      "requires_env": [
+        "CODEBAX_FIREFOX_BIN",
+        "CODEBAX_GECKODRIVER_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "live-soft-nav",
+      "description": "CIB-78/CIB-79 live run (tools/chrome-e2e/liveSoftNav.mjs): real Chrome for Testing, the built extension and the anonymous github.com API (60 calls per hour, shared with every other session). Never registered automatically: it needs the founder-resolved decision 'live-github-run-approved'. --max-calls 18 is the per-run budget cap (the script reads api.github.com/rate_limit between steps, stops on a larger drop and exits 3 BLOCKED when too few calls remain, which is a refusal, not a failure). One-shot: done once report.json exists without an error; max_failures is 1 so a failed attempt never silently spends another budget. The explicit port is in the script's required 9500-9599 range.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/liveSoftNav.mjs",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--ext",
+        "apps/extension/.output/chrome-mv3",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/live-soft-nav/out",
+        "--port",
+        "9591",
+        "--max-calls",
+        "18"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "interactive",
+      "window_min": 20,
+      "grace_min": 10,
+      "refused_rcs": [
+        3
+      ],
+      "max_failures": 1,
+      "done_check": [
+        "node",
+        "-e",
+        "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));process.exit(r.error===undefined&&Array.isArray(r.steps)&&r.steps.length>0?0:1)",
+        "{HOME}/.cache/codebax-dispatch/live-soft-nav/out/report.json"
+      ],
+      "requires_decisions": [
+        "live-github-run-approved"
+      ],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/liveSoftNav.mjs",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-control",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'control', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "control",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-control.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-control.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-normal",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'normal', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "normal",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-normal.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-normal.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-keepalive",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'keepalive', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "keepalive",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-keepalive.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-keepalive.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-close-during",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'close_during', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "close_during",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-close-during.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-close-during.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-reclaim-cancel",
+      "description": "CIB-16/CIB-20 V2 offscreen reclamation measurement, mode 'cancel', 10 cycles, headless (tools/bench dist/run-v2.js; typed successor of benchmarks/mvp1/run_v2.mjs). Footprint sampling uses macOS ps and footprint. Needs the built bench (pnpm --filter @codebax/bench build), a Chrome binary and a pyright build directory containing worker.js. Chrome has no remote-debugging port and the collector binds an ephemeral one. One bounded run per mode; done once the result file exists. The 100-navigation growth run of CIB-20 is NOT registered: it does not fit one window and the harness is not resumable.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/bench/dist/run-v2.js",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--pyright",
+        "{ENV:CODEBAX_PYRIGHT_DIR}",
+        "--mode",
+        "cancel",
+        "--cycles",
+        "10",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-reclaim-cancel.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{REPO}/tools/bench/dist/v2-reclaim-cancel.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/bench/dist/run-v2.js",
+        "{REPO}/tools/bench/dist/probe/probe/sw.js",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_PYRIGHT_DIR}/worker.js"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_PYRIGHT_DIR"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "golden-firefox-lane",
+      "description": "CIB-109 Firefox lane of the golden journeys (golden/firefoxLane.mjs). Every scenario is NOT_RUN or NOT_VERIFIED by design until a WebDriver driver for the journey cards exists, so the lane exits 3 (NOT_RUN), which the lane would count as a failure. `--plan` exits 3 as well.",
+      "version": "MVP1.0",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/golden/firefoxLane.mjs",
+        "--firefox",
+        "{ENV:CODEBAX_FIREFOX_BIN}",
+        "--geckodriver",
+        "{ENV:CODEBAX_GECKODRIVER_BIN}",
+        "--built",
+        "apps/extension/.output/firefox-mv3",
+        "--scratch",
+        "{HOME}/.cache/codebax-dispatch/golden-firefox/scratch",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/golden-firefox/result.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "interactive",
+      "window_min": 20,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "true"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/golden/firefoxLane.mjs",
+        "{REPO}/apps/extension/.output/firefox-mv3/manifest.json",
+        "{ENV:CODEBAX_FIREFOX_BIN}",
+        "{ENV:CODEBAX_GECKODRIVER_BIN}"
+      ],
+      "requires_env": [
+        "CODEBAX_FIREFOX_BIN",
+        "CODEBAX_GECKODRIVER_BIN"
+      ],
+      "on_done": [],
+      "unavailable_reason": "Firefox golden lane is a NOT_RUN placeholder (exit 3) until a WebDriver card driver exists; remove this field when scenarios become runnable"
     }
   ]
 }

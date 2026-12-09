@@ -462,6 +462,235 @@ class LongJobCannotMonopolizeTheLane(Base):
         self.assertNotIn(("sim", "sim"), list(zip(order, order[1:], strict=False)))
 
 
+VERIFICATION_LANES = (
+    "firefox-product-run",
+    "live-soft-nav",
+    "v2-reclaim-control",
+    "v2-reclaim-normal",
+    "v2-reclaim-keepalive",
+    "v2-reclaim-close-during",
+    "v2-reclaim-cancel",
+    "golden-firefox-lane",
+)
+BENCH_MODES = {
+    "v2-reclaim-control": "control",
+    "v2-reclaim-normal": "normal",
+    "v2-reclaim-keepalive": "keepalive",
+    "v2-reclaim-close-during": "close_during",
+    "v2-reclaim-cancel": "cancel",
+}
+EXPLICIT_PORT_FLAGS = ("--port", "--remote-debugging-port")
+
+
+def explicit_ports(argv: list[str]) -> list[int]:
+    out: list[int] = []
+    for i, a in enumerate(argv):
+        for flag in EXPLICIT_PORT_FLAGS:
+            v = argv[i + 1] if a == flag and i + 1 < len(argv) else a[len(flag) + 1 :] if a.startswith(flag + "=") else None
+            if v is not None and v.isdigit():
+                out.append(int(v))
+    return out
+
+
+class VerificationLanesAreRegistered(Base):
+    """CIB-57 follow-up: every heavy verification harness that exists runs in the fair lane, with preconditions that discover explains."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = load_registry(SEED)
+        self.by_id = {w["id"]: w for w in self.reg["workloads"]}
+
+    def verdicts(self, **kw: Any) -> dict[str, dispatch.Verdict]:
+        return {v.id: v for v in discover(self.reg, self.ctx(**kw))}
+
+    def provide(self, wid: str) -> None:
+        """Make every precondition file and variable of a workload exist (never touches the real filesystem)."""
+        w = self.by_id[wid]
+        for name in w["requires_env"]:
+            self.environ[name] = f"/opt/{name.lower()}"
+        for f in w["requires_files"]:
+            text, _ = dispatch.expand(f, self.env)
+            self.existing.add(text)
+
+    def test_every_new_entry_validates_with_no_warning_and_has_a_shell_free_argv_and_done_check(self) -> None:
+        raw = json.loads(SEED.read_text(encoding="utf-8"))
+        v = validate_registry(raw)
+        self.assertEqual((v.errors, v.warnings), ([], []))
+        for wid in VERIFICATION_LANES:
+            w = self.by_id[wid]
+            self.assertEqual((w["weight"], w["cwd"]), ("heavy", "{REPO}"), wid)
+            self.assertTrue(all(isinstance(a, str) for a in w["argv"]), wid)
+            self.assertNotIn(w["argv"][0], ("sh", "bash", "zsh"), wid)  # the work itself never runs through a shell
+            dc = w["done_check"]
+            self.assertTrue(dc and (dc[:2] != ["sh", "-c"] or dc[3:]), wid)  # a `sh -c` done_check must take positional args
+
+    def test_versions_follow_the_dispatch_queue(self) -> None:
+        self.assertEqual(self.by_id["firefox-product-run"]["version"], "MVP1.1")  # CIB-152
+        for wid in ("live-soft-nav", "golden-firefox-lane", *BENCH_MODES):  # CIB-78/79, CIB-109, CIB-16/20
+            self.assertEqual(self.by_id[wid]["version"], "MVP1.0", wid)
+
+    def test_each_bench_entry_runs_its_own_mode_into_its_own_result_file(self) -> None:
+        outs = set()
+        for wid, mode in BENCH_MODES.items():
+            a = self.by_id[wid]["argv"]
+            self.assertEqual(a[a.index("--mode") + 1], mode)
+            out = a[a.index("--out") + 1]
+            outs.add(out)
+            self.assertEqual(self.by_id[wid]["done_check"], ["test", "-s", out])
+            self.assertIn("{ENV:CHROME_BIN}", a)
+            self.assertTrue(set(self.by_id[wid]["requires_env"]) >= {"CHROME_BIN", "CODEBAX_PYRIGHT_DIR"})
+        self.assertEqual(len(outs), len(BENCH_MODES))
+
+    def test_preconditions_gate_discover_and_each_reason_names_what_is_missing(self) -> None:
+        v = self.verdicts(current_version="MVP1.0")
+        for wid in ("firefox-product-run", *BENCH_MODES):
+            self.assertFalse(v[wid].eligible, wid)
+        self.assertTrue(any("CODEBAX_FIREFOX_BIN is unset" in r for r in v["firefox-product-run"].reasons))
+        self.assertTrue(any("CODEBAX_PYRIGHT_DIR is unset" in r for r in v["v2-reclaim-normal"].reasons))
+        self.assertTrue(any("CHROME_BIN is unset" in r for r in v["v2-reclaim-normal"].reasons))
+        self.assertTrue(any("missing precondition file" in r and "run-v2.js" in r for r in v["v2-reclaim-normal"].reasons))
+        self.assertTrue(any("missing precondition file" in r and "productRun.mjs" in r for r in v["firefox-product-run"].reasons))
+        self.provide("v2-reclaim-normal")
+        v = self.verdicts(current_version="MVP1.0")
+        self.assertTrue(v["v2-reclaim-normal"].eligible, v["v2-reclaim-normal"].reasons)
+        self.assertTrue(v["v2-reclaim-cancel"].eligible)  # the five modes share one harness, so one set of preconditions
+        # a missing built binary on its own excludes just that entry
+        del self.environ["CODEBAX_PYRIGHT_DIR"]
+        self.assertFalse(self.verdicts(current_version="MVP1.0")["v2-reclaim-normal"].eligible)
+
+    def test_firefox_product_run_needs_the_version_synced_in_addition_to_its_files(self) -> None:
+        self.provide("firefox-product-run")
+        v = self.verdicts(current_version="MVP1.0")["firefox-product-run"]
+        self.assertFalse(v.eligible)
+        self.assertTrue(any("MVP1.1" in r for r in v.reasons), v.reasons)
+        self.assertTrue(self.verdicts(current_version="MVP1.1")["firefox-product-run"].eligible)
+
+    def test_the_live_github_run_is_excluded_until_the_founder_resolves_its_decision_and_is_never_auto_registered_before(self) -> None:
+        self.provide("live-soft-nav")
+        self.assertEqual(self.by_id["live-soft-nav"]["requires_decisions"], ["live-github-run-approved"])
+        v = self.verdicts(current_version="MVP1.0")["live-soft-nav"]
+        self.assertFalse(v.eligible)
+        self.assertEqual(v.blocked_by_decisions, ["live-github-run-approved"])
+        sy = lambda: sync(self.reg, load_all(self.paths(self.reg), self.env, NOW, self.store).ctx, self.store, apply=True)  # noqa: E731
+        for rec in (
+            {"status": "open"},
+            {"status": "resolved", "resolved_by": "agent", "source": "x"},
+            {"status": "resolved", "resolved_by": "founder"},
+        ):
+            self.write("DISPATCH-DECISIONS.json", {"decisions": {"live-github-run-approved": rec}})
+            self.assertNotIn("live-soft-nav", sy().registered, rec)
+        self.assertNotIn("live-soft-nav", self.lane_jobs())
+        self.resolve_decision("live-github-run-approved")
+        self.assertIn("live-soft-nav", sy().registered)
+        job = self.lane_jobs()["live-soft-nav"]
+        self.assertEqual((job["max_failures"], job["refused_rcs"]), (1, [3]))
+        self.assertIn("--max-calls", job["argv"])
+        self.assertEqual(job["argv"][job["argv"].index("--max-calls") + 1], "18")
+
+    def test_the_live_run_done_check_is_one_shot_and_reads_its_own_report(self) -> None:
+        import subprocess
+
+        dc = [a for a in self.by_id["live-soft-nav"]["done_check"]]
+        report = Path(self._tmp.name) / "report.json"
+        argv = [*dc[:-1], str(report)]
+        run = lambda: subprocess.run(argv, capture_output=True, check=False).returncode  # noqa: E731
+        self.assertNotEqual(run(), 0)  # no report yet
+        for body, want_done in (
+            ({"steps": []}, False),
+            ({"error": "budget cap 18 exceeded", "steps": [{}]}, False),
+            ({"steps": [{"step": "a"}]}, True),
+        ):
+            report.write_text(json.dumps(body), encoding="utf-8")
+            self.assertEqual(run() == 0, want_done, body)
+        self.assertNotIn("sh", dc[:1])
+
+    def test_the_firefox_golden_lane_is_a_declared_placeholder_so_it_is_never_registered(self) -> None:
+        self.provide("golden-firefox-lane")
+        v = self.verdicts(current_version="MVP1.0")["golden-firefox-lane"]
+        self.assertFalse(v.eligible)
+        self.assertTrue(any("NOT_RUN placeholder" in r or "WebDriver" in r for r in v.reasons), v.reasons)
+        report = sync(self.reg, self.ctx(current_version="MVP1.0"), self.store, apply=True)
+        self.assertIn("golden-firefox-lane", report.excluded)
+        self.assertNotIn("golden-firefox-lane", self.lane_jobs())
+        for w in self.reg["workloads"]:
+            if any(a.endswith("golden/firefoxLane.mjs") for a in w["argv"]):
+                self.assertTrue(w.get("unavailable_reason"), w["id"])
+
+    def test_explicit_ports_are_allowed_and_unique_across_the_whole_registry(self) -> None:
+        seen: dict[int, str] = {}
+        for w in self.reg["workloads"]:
+            for port in explicit_ports(w["argv"]):
+                self.assertNotIn(port, dispatch.FORBIDDEN_PORTS, w["id"])
+                self.assertNotIn(port, seen, f"{w['id']} reuses port {port} of {seen.get(port)}")
+                seen[port] = w["id"]
+        self.assertEqual(seen[9591], "live-soft-nav")  # inside the script's own mandatory 9500-9599 range
+        for wid in ("firefox-product-run", *BENCH_MODES):
+            self.assertEqual(explicit_ports(self.by_id[wid]["argv"]), [], f"{wid} uses only ephemeral ports")
+
+    def test_eligible_entries_are_registered_with_their_registry_fields_and_a_second_sync_is_a_no_op(self) -> None:
+        for wid in ("firefox-product-run", "v2-reclaim-normal", "v2-reclaim-cancel"):
+            self.provide(wid)
+        synced = {"version_sync": {"MVP1.1": dispatch.VersionSync("MVP1.0", True)}}
+        first = sync(self.reg, self.ctx(current_version="MVP1.0", **synced), self.store, apply=True)
+        for wid in ("firefox-product-run", "v2-reclaim-normal", "v2-reclaim-cancel"):
+            self.assertIn(wid, first.registered)
+        job = self.lane_jobs()["firefox-product-run"]
+        self.assertEqual((job["priority"], job["weight"], job["max_failures"]), ("interactive", "heavy", 1))
+        again = sync(self.reg, self.ctx(current_version="MVP1.0", **synced), self.store, apply=True)
+        self.assertEqual((again.registered, again.drift), ([], {}))
+
+    def test_starvation_bound_still_holds_with_the_full_registry_registered(self) -> None:
+        for w in self.reg["workloads"]:
+            self.provide(w["id"])
+        # The fake launcher reads the window from the last argv word; only the argv is replaced, every scheduling field is the real one.
+        self.reg = {**self.reg, "workloads": [{**w, "argv": ["fake", w["id"], "{minutes}"]} for w in self.reg["workloads"]]}
+        self.write(
+            "DISPATCH-DECISIONS.json",
+            {
+                "decisions": {
+                    d: {"status": "resolved", "resolved_by": "founder", "source": "test"}
+                    for d in ("live-github-run-approved", "cold-click-run-definition", "pinned-live-python-repo")
+                }
+            },
+        )
+        ld = load_all(self.paths(self.reg), self.env, NOW, self.store)
+        ctx = dispatch.Context(
+            env=self.env,
+            decisions=ld.ctx.decisions,
+            version_sync={"MVP1.1": dispatch.VersionSync("MVP1.0", True)},
+            current_version="MVP1.0",
+            now=NOW,
+        )
+        report = sync(self.reg, ctx, self.store, apply=True)
+        names = sorted(report.registered)
+        self.assertGreaterEqual(len(names), 12)
+        clock, procs = FakeClock(), FakeProcs()
+        launcher = FakeLauncher(clock, procs)
+        windows = 10 * len(names)
+        lane.run_loop(
+            self.lane_home,
+            clock=clock,
+            launcher=launcher,
+            admit=lambda w: ("ADMIT", "ok"),
+            identity=procs,
+            probe=lambda a, c: 1,
+            stop=lane.StopFlag(),
+            pid=4242,
+            starvation_windows=lane.DEFAULT_STARVATION_WINDOWS,
+            max_slices=windows,
+        )
+        order = launcher.started
+        self.assertEqual(len(order), windows)
+        k, n = lane.DEFAULT_STARVATION_WINDOWS, len(names)
+        for name in names:
+            at = [i for i, x in enumerate(order) if x == name]
+            self.assertTrue(at, f"{name} never ran in {windows} windows")
+            # passed over at most K windows plus one per other simultaneously starving job (HEAVY-LANE-SCHEDULING.md, rule 3)
+            self.assertLessEqual(at[0], k + n - 1 + n, (name, order))
+            self.assertTrue(all(b - a - 1 <= k + n - 1 + n for a, b in zip(at, at[1:], strict=False)), (name, order))
+        self.assertTrue(all(a != b for a, b in zip(order, order[1:], strict=False)), order)
+
+
 class LightWorkersKeepFlowingWhileHeavyRuns(Base):
     def test_light_and_medium_tasks_are_selected_while_a_heavy_lane_job_is_running(self) -> None:
         sync(registry_of(workload("sim")), self.ctx(), self.store, apply=True)
