@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // CIB-44 acceptance 2: on an unknown GitHub DOM the real hit test refuses and the controller then SAYS so (visible state), never navigates.
-// Composes the saved drift fixtures with the real hitTestCaret and the real controller (fake sinks, no browser, no GitHub).
+// Feeds the REAL hitTestCaret result for each fixture into the real controller (fake sinks, faked preventDefault via FakeClick, not the
+// content-script wiring; no browser, no GitHub). Fixture provenance (tests/fixtures/github/README.md): blob-live-ssr.html is a genuine
+// capture from github.com; drift-renamed-classes.html and drift-missing-cursor-area.html are hand-written approximations, not captures.
 import { describe, expect, it } from "vitest";
 import { FakeClick, setup } from "../../tests/definition-controller-fixture";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
@@ -17,9 +19,9 @@ describe("unknown GitHub DOM: refusal is visible and inert", () => {
     const word = file === "blob-live-ssr.html" ? "supportsRequestStreams" : "total";
     const hit = hitTestCaret(d, { node: textNodeWith(d.body, word), offset: 2 });
     expect(hit).toEqual({ kind: "unsupported-dom", reason: "no-code-view" });
-    const { w, controller } = setup(() =>
-      Promise.resolve({ kind: "unsupported-dom" as const, reason: "no-code-view" as const }),
-    );
+    if (hit.kind !== "unsupported-dom") throw new Error("expected the hit test to refuse");
+    // the controller is fed the ACTUAL hit result: a change in the hit-test classification changes this outcome
+    const { w, controller } = setup(() => Promise.resolve(hit));
     expect(await controller.onClick(new FakeClick())).toBe("unreadable");
     expect(w.notices).toEqual([{ kind: "unavailable", text: UNREADABLE_TEXT }]);
     expect(w.navigated).toEqual([]);
