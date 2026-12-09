@@ -4,13 +4,13 @@ import {
   checkIdleBudget,
   checkNetworkIsolation,
   closeDuringInitScenario,
-  concurrentTabsScenario,
   duplicateAnalysisScenario,
   idleBudgetScenario,
   type NetworkRequest,
   navCyclesScenario,
   networkIsolationScenario,
   type ScenarioHost,
+  secondTabSameSnapshotScenario,
   type TabId,
   V2_SCENARIOS,
 } from "../src/scenarios.js";
@@ -23,21 +23,43 @@ interface FakeOptions {
   coalesce?: boolean;
   polls?: number;
   requests?: NetworkRequest[];
-  shareAnalysis?: boolean;
-  noDoc?: boolean;
+  /** What a second tab asking for a running key gets: coalesce (default), a busy refusal, or a (wrong) second analysis. */
+  secondTab?: "coalesce" | "busy" | "duplicate";
+  /** Bug simulation: closing any tab cancels every running analysis. */
+  closeCancelsAll?: boolean;
+  /** Bug simulation: every request is refused, even the first. */
+  refuseAll?: boolean;
+  /** Bug simulation: the second tab is told it coalesced, but onto a different analysis. */
+  badCoalesce?: boolean;
+  /** Bug simulation: a stray offscreen document appears when a tab closes. */
+  strayDocAfterClose?: boolean;
   calls?: Record<string, number>;
 }
 
-/** In-memory host: one offscreen document per tab with a running analysis; released when its tab navigates or closes. */
+/** In-memory host: one offscreen document with a running analysis; released when its tab navigates or closes. */
 function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
   const docs = new Map<TabId, string>();
   const keys = new Map<string, string>();
+  const owner = new Map<string, TabId>(); // analysisId -> owning tab
+  const active = new Set<string>();
+  let runs = 0;
   let seq = 0;
   const count = (n: string): void => {
     if (o.calls) o.calls[n] = (o.calls[n] ?? 0) + 1;
   };
   const release = (tab: TabId): void => {
-    if (!o.leakDocs) docs.delete(tab);
+    if (o.leakDocs) return;
+    docs.delete(tab);
+    for (const [id, t] of owner) if (t === tab || o.closeCancelsAll) active.delete(id);
+  };
+  const start = (tab: TabId, key: string): { analysisId: string; coalesced: boolean } => {
+    const id = `a${++seq}`;
+    runs += 1;
+    keys.set(key, id);
+    owner.set(id, tab);
+    active.add(id);
+    docs.set(tab, id);
+    return { analysisId: id, coalesced: false };
   };
   return {
     nextTab: 1,
@@ -47,6 +69,7 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
     },
     closeTab(tab) {
       release(tab);
+      if (o.strayDocAfterClose) docs.set(-tab, "stray");
       return Promise.resolve();
     },
     navigate(tab) {
@@ -56,19 +79,20 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
     },
     startAnalysis(tab, key) {
       count("startAnalysis");
-      if (o.shareAnalysis) {
-        docs.set(tab, "shared");
-        return Promise.resolve({ analysisId: "shared", coalesced: false });
+      if (o.refuseAll) return Promise.resolve({ analysisId: "", coalesced: false, refused: "busy" as const });
+      const existing = keys.get(key);
+      if (existing !== undefined && active.has(existing)) {
+        if (o.badCoalesce && owner.get(existing) !== tab)
+          return Promise.resolve({ analysisId: "other", coalesced: true });
+        if (owner.get(existing) === tab) {
+          if (o.coalesce !== false) return Promise.resolve({ analysisId: existing, coalesced: true });
+        } else if (o.secondTab === "busy")
+          return Promise.resolve({ analysisId: "", coalesced: false, refused: "busy" as const });
+        else if (o.secondTab === "duplicate") {
+          return Promise.resolve(start(tab, key));
+        } else return Promise.resolve({ analysisId: existing, coalesced: true });
       }
-      if (o.noDoc) return Promise.resolve({ analysisId: `a${++seq}`, coalesced: false });
-      const k = `${tab}:${key}`;
-      const existing = keys.get(k);
-      if (existing !== undefined && o.coalesce !== false && docs.has(tab))
-        return Promise.resolve({ analysisId: existing, coalesced: true });
-      const id = `a${++seq}`;
-      keys.set(k, id);
-      docs.set(tab, id);
-      return Promise.resolve({ analysisId: id, coalesced: false });
+      return Promise.resolve(start(tab, key));
     },
     closeDuringInit(tab) {
       release(tab);
@@ -77,6 +101,8 @@ function fakeHost(o: FakeOptions = {}): ScenarioHost & { nextTab: number } {
     awaitReleased: () => Promise.resolve(o.releaseMs === undefined ? 120 : o.releaseMs),
     idleMiB: () => Promise.resolve(o.idleMiB === undefined ? 22 : o.idleMiB),
     offscreenCount: () => docs.size,
+    analysisRuns: () => runs,
+    activeAnalyses: () => active.size,
     idlePollCount: () => o.polls ?? 0,
     networkRequests: () => o.requests ?? [{ url: "chrome-extension://abc/offscreen.html" }],
   };
@@ -143,27 +169,59 @@ describe("navCyclesScenario", () => {
   });
 });
 
-describe("concurrentTabsScenario", () => {
-  it("passes with isolated documents per tab", async () => {
-    expect((await concurrentTabsScenario(fakeHost(), 4)).verdict).toBe("PASS");
+describe("secondTabSameSnapshotScenario", () => {
+  it("passes when the second tab is coalesced, and records it", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost());
+    expect(r).toMatchObject({ verdict: "PASS", violations: [] });
+    expect(r.notes).toContain("second tab outcome: coalesced");
   });
-  it("fails when documents outlive their tabs", async () => {
-    const r = await concurrentTabsScenario(fakeHost({ leakDocs: true }), 2);
+  it("passes when the second tab is refused as busy, and records it", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ secondTab: "busy" }));
+    expect(r).toMatchObject({ verdict: "PASS", violations: [] });
+    expect(r.notes).toContain("second tab outcome: refused as busy");
+  });
+  it("says the 2 MiB per additional tab budget is not judged", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost());
+    expect(r.notes?.join()).toContain("2 MiB per additional same-snapshot tab: not judged");
+  });
+  it("fails when two analyses start for one key", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ secondTab: "duplicate" }));
     expect(r.verdict).toBe("FAIL");
+    expect(r.violations).toContain("second tab started a second analysis");
+    expect(r.violations).toContain("expected 1 analyzer run for the snapshot, saw 2");
   });
-});
-
-describe("concurrentTabsScenario violations", () => {
-  it("fails when tabs share one analysis", async () => {
-    const r = await concurrentTabsScenario(fakeHost({ shareAnalysis: true }), 3);
-    expect(r.violations).toContain("tabs shared analyses: 1 distinct for 3 tabs");
+  it("fails on a second offscreen document while both tabs are open", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ secondTab: "duplicate" }));
+    expect(r.violations).toContain("expected at most 1 offscreen document, saw 2");
   });
-  it("fails when the offscreen count does not match the tabs", async () => {
-    const r = await concurrentTabsScenario(fakeHost({ noDoc: true }), 3);
-    expect(r.violations).toContain("expected 3 offscreen documents, saw 0");
+  it("fails on a stray offscreen document that appears when tab 2 closes", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ strayDocAfterClose: true }));
+    expect(r.violations).toContain("expected at most 1 offscreen document after closing tab 2, saw 2");
+    expect(r.violations).not.toContain("expected at most 1 offscreen document, saw 2");
   });
-  it("fails when a tab is over its idle budget", async () => {
-    expect((await concurrentTabsScenario(fakeHost({ idleMiB: 31 }), 2)).violations).toHaveLength(2);
+  it("fails when even the first request is refused", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ refuseAll: true }));
+    expect(r.violations).toContain("first request must start the analysis");
+  });
+  it("fails when the second tab claims to coalesce onto a different analysis", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ badCoalesce: true }));
+    expect(r.violations).toContain("second tab started a second analysis");
+  });
+  it("fails when closing tab 2 cancels tab 1's analysis", async () => {
+    const r = await secondTabSameSnapshotScenario(fakeHost({ closeCancelsAll: true }));
+    expect(r.violations).toContain("closing the second tab cancelled the first tab's analysis");
+  });
+  it("fails when documents outlive their tabs or release is late", async () => {
+    expect((await secondTabSameSnapshotScenario(fakeHost({ leakDocs: true }))).verdict).toBe("FAIL");
+    expect((await secondTabSameSnapshotScenario(fakeHost({ releaseMs: 30_001 }))).verdict).toBe("FAIL");
+    expect((await secondTabSameSnapshotScenario(fakeHost({ releaseMs: null }))).verdict).toBe("FAIL");
+  });
+  it("fails when tab 1 is over its idle budget, reads an unreliable sample as a failure, and on idle polling", async () => {
+    expect((await secondTabSameSnapshotScenario(fakeHost({ idleMiB: 31 }))).violations.join()).toContain(
+      "tab 1: idle 31 MiB",
+    );
+    expect((await secondTabSameSnapshotScenario(fakeHost({ idleMiB: null }))).verdict).toBe("FAIL");
+    expect((await secondTabSameSnapshotScenario(fakeHost({ polls: 1 }))).violations.join()).toContain("idle polling");
   });
 });
 
@@ -222,6 +280,7 @@ describe("idleBudgetScenario (30 MiB)", () => {
 describe("V2_SCENARIOS", () => {
   it("lists every scenario once and all pass on a healthy host", async () => {
     expect(new Set(V2_SCENARIOS.map(([n]) => n)).size).toBe(6);
+    expect(V2_SCENARIOS.map(([n]) => n)).not.toContain("concurrent-tabs");
     for (const [name, run] of V2_SCENARIOS) {
       const r = await run(fakeHost());
       expect(r.scenario).toBe(name);
