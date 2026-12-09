@@ -200,3 +200,34 @@ export function summarizeEgress(probes) {
   if (probes.every((p) => BLOCKED_OK.has(p.verdict))) return "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
   return "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
 }
+
+/**
+ * Phases in which the analyzer runs on the product path: the TS analysis (`offscreen-create`, `analysis`) and every Python phase that starts
+ * or runs an analysis job (`python-analysis-N`, `python-analysis-after-cancel`, `python-cancel`, `python-cancel-busy`; the cancel phases start a
+ * real job). Excluded on purpose: `python-lifecycle` (an assertion on the document lease, no new job), `python-after-negative-control` and
+ * `python-worker-negative-control` (aftermath and the deliberate probe), and the egress and control phases.
+ */
+export const ANALYZER_PHASES = (phase) =>
+  phase === "offscreen-create" ||
+  phase === "analysis" ||
+  /^python-analysis-(\d+|after-cancel)$/.test(phase) ||
+  phase === "python-cancel" ||
+  phase === "python-cancel-busy";
+
+const TELEMETRY_HINT = /(telemetry|analytics|beacon|sentry|segment|mixpanel|posthog|gtag|collect)/i;
+// "browser-internal-ui": the headed browser's own omnibox/tab-strip WebUI (chrome:// on a browser_ui target, which classifyUrl allows nowhere else); not the analyzer.
+const ANALYZER_ALLOWED = new Set(["extension", "extension-blob", "non-network", "browser-internal-ui"]);
+
+/**
+ * V2 / ADR-0002 "analyzer network isolation": judge only the requests seen during the analyzer phases on every target except the
+ * service worker (which legitimately downloads the snapshot from the fixture). `entries` are the classified network-log rows
+ * ({phase, targetType, url, category}). Stricter than the whole-run verdict: here even the local fixture server is a violation, because
+ * the analyzer context must not reach any server. An observer that saw nothing is NOT_VERIFIED, never PASS.
+ */
+export function analyzerIsolation(entries) {
+  const scope = entries.filter((e) => ANALYZER_PHASES(e.phase) && e.targetType !== "service_worker");
+  const violations = scope.filter((e) => !ANALYZER_ALLOWED.has(e.category));
+  const telemetry = scope.filter((e) => TELEMETRY_HINT.test(e.url) && !ANALYZER_ALLOWED.has(e.category));
+  const verdict = violations.length > 0 ? "FAIL" : scope.length === 0 ? "NOT_VERIFIED" : "PASS";
+  return { verdict, observed: scope.length, violations: violations.slice(0, 10), telemetry: telemetry.length };
+}
