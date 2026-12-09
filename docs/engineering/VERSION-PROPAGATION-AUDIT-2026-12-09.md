@@ -138,7 +138,7 @@ Base `origin/mvp-1.0` `297684b0`; PRs 372, 375, 373, 363, 364, 384, 355, 361, 38
 
 ## 7. Ordered propagation plan
 
-Status (fourth refresh): steps 1 to 5 are DONE (#427 merged as `bc749843`); #379 is skipped by decision. Details in section 10.
+Status (fifth refresh): steps 1 to 5 are DONE and the downward sync is DONE: PL-0027 (#430) merged as the true merge commit `778d354d3977b71affe26e7a833a149cdf6a757f` (parents `fce6998b`, `42017cae`). mvp-1.1 now contains all mvp-1.0 content; mvp-1.0 differs from mvp-1.1 only by mvp-1.1-only work, so there is nothing to sync from mvp-1.0 until the next mvp-1.0 change. #379 is skipped by decision. Details in section 10.
 
 Each step is a separate reviewed PR into `mvp-1.0` from `mvp1/<ticket>/<type>/<summary>`, built with `git cherry-pick -x` of the source PR's own commits (not the merge commit), one `cherry-pick` ledger row each, exact-head review and CI per PR.
 
@@ -218,9 +218,9 @@ mvp-1.0 now holds every piece the coordinator needs to re-measure V2 on a 1.0 bu
 - No push CI on `mvp-1.0`; each propagated PR has PR-head CI only. The new `analyzer-network-isolation` assertion (#418) and the no-proxy launch hardening (#424) are exercised by the hosted real-chrome job on their own PR heads.
 - Measured failures still open: CIB-19 cold-click 146 ms against 100 ms; Gate B v3 V1 and V3(b) FAIL; V2 keepalive FAIL under the literal reading.
 
-### 10.5 Plan only: the downward sync (mvp-1.0 into mvp-1.1); next ledger id PL-0027
+### 10.5 The downward sync (mvp-1.0 into mvp-1.1): done as PL-0027 (#430, `778d354d`)
 
-Not started and not authorized: it needs a reviewed merge commit, a ledger row (**PL-0027**) and the founder's go.
+Executed on the founder's standing order as PL-0027 (#430). The plan below is kept as the record of the rule; the result is in the ledger row and in 10.6.
 
 1. Take the exact upstream SHA `U` = the mvp-1.0 head at that moment (record `mvp-1.0@<sha>`; at this refresh `bc749843`, after #427).
 2. Working branch `mvp1.1/CIB-153/sync/mvp10_into_mvp11_<date>` from the then mvp-1.1 head; `git merge --no-ff U`; PR into mvp-1.1; the divergence report of section 7.3 in the PR body.
@@ -254,3 +254,9 @@ Not started and not authorized: it needs a reviewed merge commit, a ledger row (
 | full `apps/extension` vitest, golden journeys, hosted CI | NOT_RUN on the trial |
 
 4. After the real merge: revalidation list 7.5 on the merged head (full suite, golden journeys, wrong-commit negatives, exact-head review and CI), then the ledger row with the exact upstream SHA and merge commit.
+
+### 10.6 Result of the sync
+
+- #430 merged as a true merge commit `778d354d3977b71affe26e7a833a149cdf6a757f` (parents `fce6998b` mvp-1.1 and `42017cae`, the sync branch head containing the merge of mvp-1.0 `5b8670f8`). 11 textual conflicts were resolved by the rule above.
+- One semantic fix was needed that the textual merge did not show: the hosted golden unit test `browsers.test.mjs` failed on the bare merge commit because the Python G1 scenarios arriving with #343 had no Firefox declaration. Twelve `GJ-PY-*` ids exist; `GJ-PY-JOURNEY-001` already had a declaration, so eleven new Firefox gap declarations were added in `tools/chrome-e2e/golden/browsers.mjs`. (An earlier wording said "eleven GJ-PY scenarios"; the count of ids is twelve.)
+- Lesson for the next sync: run `node --test tools/chrome-e2e/golden/*.test.mjs` on the merged tree before pushing, not only `harness.test.mjs`.
