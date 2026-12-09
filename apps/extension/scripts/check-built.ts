@@ -15,6 +15,7 @@ import { optionsBuildProblems } from "../src/gates/options-gate.ts";
 import { evaluateOffscreenSize } from "../src/gates/size-gate.ts";
 import { LIB_BLOB_MAGIC } from "../src/indexer/ts/libCodec.ts";
 import { listBuildEntries } from "./buildEntries.ts";
+import { bundleIsolationProblems } from "./bundleIsolation.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
@@ -176,6 +177,15 @@ const notices = noticesProblems(
 );
 for (const l of notices.lines) console.log(l);
 offscreenErrors.push(...notices.problems);
+// CIB-40 (ADR-0020): no emitted file may carry tooling code, a Node module import, an unbundled dependency or a source map.
+const isolation = bundleIsolationProblems(
+  allFiles.map((rel) => ({
+    path: rel,
+    text: /\.(js|mjs|cjs|html|css|json)$/.test(rel) ? fs.readFileSync(path.join(outDir, rel), "utf8") : "",
+  })),
+);
+console.log(`bundle isolation: ${allFiles.length} files scanned, ${isolation.length} problem(s)`);
+offscreenErrors.push(...isolation);
 for (const e of offscreenErrors) console.error(`manifest lint: ${e}`);
 if (offscreenErrors.length === 0) console.log("offscreen lint: ok");
 
