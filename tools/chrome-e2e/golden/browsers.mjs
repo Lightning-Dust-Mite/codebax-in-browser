@@ -18,7 +18,8 @@ const NO_CARD_DRIVER =
 export const FIREFOX = Object.freeze({
   "GJ-TS-INDEX-001": { gap: NO_CARD_DRIVER },
   "GJ-TS-INDEX-002": {
-    pipeline: "a real job runs through the worker pipeline to phase complete (product background, local fixture repository)",
+    pipeline:
+      "a real job runs through the worker pipeline to phase complete (product background, local fixture repository)",
     uncovered: "the idle view offers Start indexing and Dismiss (no Cancel); the finished card appears",
   },
   "GJ-TS-INDEX-003": { gap: "progress states are card text; " + NO_CARD_DRIVER },

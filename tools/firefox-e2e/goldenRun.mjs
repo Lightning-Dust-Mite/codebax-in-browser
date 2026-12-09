@@ -56,11 +56,13 @@ export function parseGoldenArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!["--firefox", "--geckodriver", "--built", "--scratch", "--out"].includes(k)) throw new Error(`unknown argument ${k}`);
+    if (!["--firefox", "--geckodriver", "--built", "--scratch", "--out"].includes(k))
+      throw new Error(`unknown argument ${k}`);
     if (argv[i + 1] === undefined) throw new Error(`${k} needs a value`);
     out[k.slice(2)] = argv[i + 1];
   }
-  for (const k of ["firefox", "geckodriver", "built", "scratch", "out"]) if (out[k] === undefined) throw new Error(`--${k} is required`);
+  for (const k of ["firefox", "geckodriver", "built", "scratch", "out"])
+    if (out[k] === undefined) throw new Error(`--${k} is required`);
   return out;
 }
 
@@ -73,7 +75,21 @@ async function main() {
     const raw = path.join(opts.scratch, "product-run.json");
     const r = spawnSync(
       process.execPath,
-      [path.join(here, "productRun.mjs"), "--firefox", opts.firefox, "--geckodriver", opts.geckodriver, "--built", opts.built, "--scratch", opts.scratch, "--out", raw, "--drip-ms", "3000"],
+      [
+        path.join(here, "productRun.mjs"),
+        "--firefox",
+        opts.firefox,
+        "--geckodriver",
+        opts.geckodriver,
+        "--built",
+        opts.built,
+        "--scratch",
+        opts.scratch,
+        "--out",
+        raw,
+        "--drip-ms",
+        "3000",
+      ],
       { stdio: "inherit" },
     );
     if (fs.existsSync(raw)) product = JSON.parse(fs.readFileSync(raw, "utf8"));
@@ -83,7 +99,11 @@ async function main() {
   const verdict = overallFirefox(results);
   for (const r of results) console.log(`${r.status} ${r.id} ${r.reason ?? ""}`);
   console.log(`overall: ${verdict.status}`);
-  if (opts.out) fs.writeFileSync(opts.out, `${JSON.stringify({ ticket: "CIB-109", browser: "firefox", verdict, results }, null, 2)}\n`);
+  if (opts.out)
+    fs.writeFileSync(
+      opts.out,
+      `${JSON.stringify({ ticket: "CIB-109", browser: "firefox", verdict, results }, null, 2)}\n`,
+    );
   process.exitCode = verdict.exitCode;
 }
 
