@@ -3,16 +3,17 @@
 // lifecycle (index request -> download -> analysis -> release). Writes a measurement JSON and, through tools/bench, a growth analysis.
 // It asserts nothing about pass/fail beyond writing them. Growth parameters are PROPOSED, not ratified (parametersRatified: false).
 //
-// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle]
+// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle] [--sample-storage]
 //        --no-extension is the CONTROL: same Chrome for Testing, flags, TLS fixture, navigation schedule and sampling, but no
 //        --load-extension and no index/indexStatus messaging. It records the same per-process samples and growth analysis (judged on
 //        tree@pre only) and only informs attribution of the whole-browser growth; it is not a pass criterion.
 //        --extension-idle is the IDLE ARM: the built extension is loaded exactly as in the normal mode (same --load-extension, its content
 //        script runs on every page), same schedule, fixture and sampling, but NO index/indexStatus message is ever sent. Judged on
 //        tree@pre like the control; it separates "extension present" from "extension indexing".
-//        Every mode records, after each navigation, navigator.storage.estimate() (usage, quota) as `storage` on the post_+0s sample and the
-//        navigation record: from the extension's service worker when the extension is loaded and that worker is running (it is never woken
-//        for this), else from the page origin; a failed reading is null and never aborts the run.
+//        --sample-storage (OPT-IN, default off in every mode) records, after each navigation, navigator.storage.estimate() (usage, quota) as
+//        `storage` on the post_+0s sample and the navigation record: from the extension's service worker when the extension is loaded and that
+//        worker is running (never woken for this), else from the page origin; a failed reading is null and never aborts the run. In
+//        extension modes it ATTACHES a CDP session to the service worker, a perturbation: such a run is not comparable with unsampled runs.
 //        node productPathRun.mjs --plan            (prints the runtime estimate and lane window advice; no browser)
 // env:   CHROME_BIN (Chrome for Testing; branded Chrome 137+ ignores --load-extension)
 //        EXT_DIR (default: the built apps/extension/.output/chrome-mv3 of this checkout)
@@ -40,6 +41,7 @@ import {
   estimateMinutes,
   FORBIDDEN_PORTS,
   LifecycleTracker,
+  modeProvenance,
   PARAMS,
   parsePidRows,
   parseRunArgs,
@@ -55,7 +57,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const cli = parseRunArgs(process.argv.slice(2));
-const { control, extensionIdle, navigations } = cli;
+const { control, extensionIdle, sampleStorage, navigations } = cli;
 const plan = { ...PARAMS, navigations };
 
 if (cli.plan) {
@@ -237,7 +239,11 @@ const perturbations = [
       : [
           "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
         ]),
-  "after each navigation navigator.storage.estimate() is read: from a short-lived CDP session on the extension's RUNNING service worker when the extension is loaded (a stopped worker gives null and is not woken), from the page origin otherwise; the attach may briefly perturb the worker",
+  ...(sampleStorage
+    ? [
+        "--sample-storage: after each navigation navigator.storage.estimate() is read, from a short-lived CDP session attached to the extension's RUNNING service worker when the extension is loaded (a stopped worker gives null and is not woken), from the page origin otherwise; the attach perturbs the worker lifecycle, so this run is not comparable with unsampled runs",
+      ]
+    : []),
   HEADED ? "headed browser" : "headless=new browser",
 ];
 try {
@@ -263,8 +269,7 @@ try {
     gitCommit: tryExec("git", ["-C", repoRoot, "rev-parse", "HEAD"]),
     chromeProduct: version.product,
     chromeVersion: tryExec(CHROME_BIN, ["--version"]),
-    control,
-    extensionIdle,
+    ...modeProvenance(cli),
     extension: control ? null : { name: manifest.name, version: manifest.version, ...hash },
     nodeVersion: process.version,
     host: {
@@ -438,6 +443,7 @@ try {
     persist: writeJson,
     control,
     extensionIdle,
+    sampleStorage,
     shouldStop: () => {
       if (stopRequested === null && Date.now() > deadline) stopRequested = `exceeded --max-minutes ${maxMinutes}`;
       return stopRequested;

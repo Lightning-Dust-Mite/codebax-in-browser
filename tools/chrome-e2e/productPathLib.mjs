@@ -202,6 +202,8 @@ export const isBudgetRefusal = (reason) => BUDGET_REFUSALS.has(String(reason));
  *             pollTerminal(jobId, timeoutMs) -> {phase}|null, takeApiCalls() -> number, alive() -> boolean }
  *   sample(name, cycle) -> Sample (the bench sampler), clock: { now(), sleep(ms) }, tracker: LifecycleTracker,
  *   persist(partialMeasurement) (optional), shouldStop() (optional)
+ *   sampleStorage: true reads driver.sampleStorage() once per navigation (default false: nothing extra happens, so runs stay comparable
+ *   with sessions made before the option existed)
  *   control: true is the no-extension control: navigate and sample on the same schedule, but send no index request and poll no status
  *   (the driver's requestIndex/pollTerminal are never called; the post samples are timed from the end of the navigation).
  * Returns { outcome, error?, navs, samples, perturbations }. Never throws: a failure ends the session as "error" with the data so far.
@@ -218,6 +220,7 @@ export async function runSession({
   log = () => {},
   control = false,
   extensionIdle = false,
+  sampleStorage = false,
 }) {
   // control and extensionIdle both send no index request and poll no status; they differ only in whether the extension is loaded.
   const skipIndex = control || extensionIdle;
@@ -285,7 +288,7 @@ export async function runSession({
         tTerminal = rel();
         if (terminal !== null) tracker.markTerminal(id.nav, origin + tTerminal);
       }
-      const storage = await softStorage(driver);
+      const storage = sampleStorage ? await softStorage(driver) : undefined;
       for (const o of plan.offsetsS) {
         const wait = tTerminal + o * 1000 - rel();
         if (wait > 0) await clock.sleep(wait);
@@ -438,7 +441,7 @@ export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
 
 /**
  * Command line of productPathRun.mjs. Pure. `--no-extension` selects the control mode, `--extension-idle` the idle arm (extension loaded,
- * never asked to index); the two are exclusive. Throws on a malformed value.
+ * never asked to index); the two are exclusive. `--sample-storage` (default OFF in every mode) turns on the per-navigation storage reading. Throws on a malformed value.
  * Returns { plan, control, headed, out, navigations, maxMinutes } (out is null when --plan, which needs no output file).
  */
 export function parseRunArgs(argv) {
@@ -461,12 +464,20 @@ export function parseRunArgs(argv) {
     plan: has("plan"),
     control: has("no-extension"),
     extensionIdle: has("extension-idle"),
+    sampleStorage: has("sample-storage"),
     headed: has("headed"),
     out,
     navigations,
     maxMinutes,
   };
 }
+
+/** The mode flags as the measurement's provenance records them (always all three, so a reader never infers a default). */
+export const modeProvenance = ({ control, extensionIdle, sampleStorage }) => ({
+  control: control === true,
+  extensionIdle: extensionIdle === true,
+  sampleStorage: sampleStorage === true,
+});
 
 /** End-of-run egress statement from the fixture ledger: every request the server saw was a known kind. */
 export function egressVerdict(ledger) {
