@@ -933,3 +933,171 @@ describe("advanced controller: after the index is done (CIB-99)", () => {
     expect(indexRoot()).toBeUndefined();
   });
 });
+
+describe("advanced controller: touch action menu (ADR-0019 S1)", () => {
+  const menuRoot = () => shadows().find((r) => r.querySelector('[aria-label="Code navigation: actions"]'));
+  const menuButtons = () => [...(menuRoot()?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+  const labelled = (t: string) => menuButtons().find((b) => b.textContent?.startsWith(t));
+  /** The user's own press on a button: a trusted pointerdown on it, then the trusted click it makes. */
+  function press(el: Element | undefined): MouseEvent {
+    const down = new Event("pointerdown", { bubbles: true, composed: true });
+    Object.defineProperty(down, "isTrusted", { value: true });
+    el?.dispatchEvent(down);
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, detail: 1 });
+    Object.defineProperty(e, "isTrusted", { value: true });
+    el?.dispatchEvent(e);
+    return e;
+  }
+
+  it("mounts the loading menu before the lookup answers, then offers both actions; nothing is sent yet", async () => {
+    const t = setup();
+    const late = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => late.promise);
+    t.controller?.openMenuAt(3, 4);
+    expect(menuButtons().map((b) => b.textContent)).toEqual(["Close"]);
+    late.resolve(ANSWER);
+    await flush();
+    expect(menuButtons().map((b) => b.textContent)).toEqual([`Go to definition ${DECL}:7`, "Find usages", "Close"]);
+    expect(t.sent).toEqual([]);
+    expect(t.scheduler.armed()).toHaveLength(0);
+  });
+
+  it("a partial-index answer is labelled", async () => {
+    const t = setup();
+    t.locate.mockResolvedValueOnce({ ...ANSWER, partial: true } as ChunkOutcome);
+    t.controller?.openMenuAt(3, 4);
+    await flush();
+    expect(labelled("Partial index:")).toBeDefined();
+  });
+
+  it("Go to definition names the very press event, the displayed commit and the target; the press is the only trigger", async () => {
+    const t = setup();
+    t.controller?.openMenuAt(3, 4);
+    await flush();
+    expect(t.handle.navigate).not.toHaveBeenCalled();
+    const e = press(labelled("Go to definition"));
+    expect(t.handle.navigate).toHaveBeenCalledTimes(1);
+    expect(t.handle.navigate).toHaveBeenCalledWith({
+      binding: { sha: SHA, path: PATH },
+      target: { path: DECL, line: 7 },
+      event: e,
+    });
+  });
+
+  it("wrong commit: the page changing after the tap refuses the press with the stale chip", async () => {
+    const t = setup();
+    t.controller?.openMenuAt(3, 4);
+    await flush();
+    t.state.hint = { sha: OTHER, path: PATH };
+    press(labelled("Go to definition"));
+    expect(t.handle.navigate).not.toHaveBeenCalled();
+    expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("wrong commit: a reply whose identity is another commit or file shows no menu and no actions", async () => {
+    for (const identity of [
+      { sha: OTHER, path: PATH },
+      { sha: SHA, path: "src/else.ts" },
+    ]) {
+      const t = setup();
+      t.locate.mockResolvedValueOnce({ ...ANSWER, identity } as ChunkOutcome);
+      t.controller?.openMenuAt(3, 4);
+      await flush();
+      expect(menuRoot()).toBeUndefined();
+      expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+      expect(t.handle.navigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the page changing between the tap and the answer shows the stale chip, never the actions", async () => {
+    const t = setup();
+    const late = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => late.promise);
+    t.controller?.openMenuAt(3, 4);
+    t.state.hint = { sha: OTHER, path: PATH };
+    late.resolve(ANSWER);
+    await flush();
+    expect(menuRoot()).toBeUndefined();
+    expect(t.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("a route change closes the menu, and one during loading leaves nothing mounted when the lookup settles", async () => {
+    const t = setup();
+    t.controller?.openMenuAt(3, 4);
+    await flush();
+    t.subscribers[0]?.("other/route");
+    expect(menuRoot()).toBeUndefined();
+    const late = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => late.promise);
+    t.controller?.openMenuAt(3, 4);
+    expect(menuRoot()).toBeDefined();
+    t.subscribers[0]?.("third/route");
+    late.resolve(ANSWER);
+    await flush();
+    expect(menuRoot()).toBeUndefined();
+  });
+
+  it("closing the loading menu leaves it closed when the answer arrives", async () => {
+    const t = setup();
+    const late = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => late.promise);
+    t.controller?.openMenuAt(3, 4);
+    press(labelled("Close"));
+    expect(menuRoot()).toBeUndefined();
+    late.resolve(ANSWER);
+    await flush();
+    expect(menuRoot()).toBeUndefined();
+  });
+
+  it("outcomes with no action remove the loading menu quietly; unindexed offers indexing; stale shows the chip", async () => {
+    for (const outcome of [
+      { kind: "no-token" },
+      { kind: "no-symbol" },
+      { kind: "external" },
+      { kind: "unavailable" },
+      { ...ANSWER, target: null },
+    ] as ChunkOutcome[]) {
+      const t = setup();
+      t.locate.mockResolvedValueOnce(outcome);
+      t.controller?.openMenuAt(3, 4);
+      expect(menuRoot()).toBeDefined();
+      await flush();
+      expect(menuRoot()).toBeUndefined();
+      expect(t.handle.showStale).not.toHaveBeenCalled();
+      expect(t.sent).toEqual([]);
+    }
+    const u = setup();
+    u.locate.mockResolvedValueOnce({ kind: "unindexed" });
+    u.controller?.openMenuAt(3, 4);
+    await flush();
+    expect(menuRoot()).toBeUndefined();
+    expect(indexRoot()).toBeDefined();
+    const s = setup();
+    s.locate.mockResolvedValueOnce({ kind: "stale" });
+    s.controller?.openMenuAt(3, 4);
+    await flush();
+    expect(menuRoot()).toBeUndefined();
+    expect(s.handle.showStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("Find usages sends one usages request for the resolved declaration and shows the rows in the same panel", async () => {
+    const t = setup();
+    t.controller?.openMenuAt(3, 4);
+    await flush();
+    press(labelled("Find usages"));
+    await flush();
+    expect(t.sent).toEqual([{ kind: "usages", href: HREF, observed: SHA, path: DECL, line: 7, start: 9, page: 0 }]);
+    expect(rowButtons()).toHaveLength(3);
+  });
+
+  it("a second tap while a lookup is pending starts nothing", async () => {
+    const t = setup();
+    const late = defer<ChunkOutcome>();
+    t.locate.mockImplementationOnce(() => late.promise);
+    t.controller?.openMenuAt(3, 4);
+    t.controller?.openMenuAt(5, 6);
+    expect(t.locate).toHaveBeenCalledTimes(1);
+    late.resolve(ANSWER);
+    await flush();
+  });
+});
