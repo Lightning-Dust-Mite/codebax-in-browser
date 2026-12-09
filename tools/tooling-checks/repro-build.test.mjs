@@ -70,6 +70,10 @@ test("safeOutDir accepts only a path strictly inside apps/<name>/.output/", () =
     symlinkSync(outside, path.join(root, "apps/extension/.output/leak"));
     assert.throws(() => safeOutDir(root, "apps/extension/.output/leak/x"), /outside/);
     assert.throws(() => safeOutDir(root, "apps/extension/.output/leak"), /outside/);
+    symlinkSync(path.join(outside, "missing"), path.join(root, "apps/extension/.output/dangling"));
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/dangling"), /dangling/);
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/dangling/x"), /dangling/);
+    assert.throws(() => safeOutDir(root, "apps/extension/.output/a\0b"), /NUL/);
     rmSync(path.join(root, "apps/extension/.output"), { recursive: true });
     symlinkSync(outside, path.join(root, "apps/extension/.output"));
     assert.throws(() => safeOutDir(root, "apps/extension/.output/chrome-mv3"), /outside/);
