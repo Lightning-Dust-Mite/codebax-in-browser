@@ -1,6 +1,8 @@
 // Navigate-mode toggle for touch devices (CIB-27, ux-spec 1.2 Route A). A phone has no modifier key, so tap-to-find-usages is OFF until the
 // user turns this on. Mounted only on a coarse-pointer device (usagesWiring.ts decides), `position: fixed`, at least 48 x 48 CSS px, text
 // only, `aria-pressed` reflects the state. Only a TRUSTED click toggles it; it takes no focus, installs no timer and no observer.
+// ADR-0019 D5: the toggle is kept inside the VISUAL viewport (passive visualViewport listeners while mounted, removed on destroy; the CSS
+// position is kept as is when visualViewport is absent).
 
 import type { Handle } from "./definitionController";
 
@@ -26,8 +28,19 @@ export function showNavigateToggle(parent: Element, onChange: (on: boolean) => v
   button.textContent = TOGGLE_LABEL;
   button.setAttribute("aria-pressed", "false");
   button.addEventListener("click", press);
+  const vv = doc.defaultView?.visualViewport ?? null;
+  const opts = { passive: true } as const;
+  function anchor(): void {
+    if (vv === null) return;
+    const el = doc.documentElement;
+    button.style.right = `${Math.max(16, el.clientWidth - vv.offsetLeft - vv.width + 16)}px`;
+    button.style.bottom = `${Math.max(96, el.clientHeight - vv.offsetTop - vv.height + 96)}px`;
+  }
+  vv?.addEventListener("resize", anchor, opts);
+  vv?.addEventListener("scroll", anchor, opts);
   root.append(style, button);
   parent.appendChild(host);
+  anchor();
   let on = false;
   let destroyed = false;
 
@@ -51,6 +64,8 @@ export function showNavigateToggle(parent: Element, onChange: (on: boolean) => v
       destroyed = true;
       on = false;
       button.removeEventListener("click", press);
+      vv?.removeEventListener("resize", anchor);
+      vv?.removeEventListener("scroll", anchor);
       host.remove();
     },
   };
