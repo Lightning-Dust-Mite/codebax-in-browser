@@ -8,13 +8,13 @@ Trigger: founder ruling 2026-12-09. Audit MVP 1.0 acceptance evidence and fixes 
 
 | Fact | Value |
 |---|---|
-| `origin/mvp-1.1` head | `8b108b2f` (third refresh; first snapshot `ec190fda8823e9ec9499542d294aa897313f6fb5`); #390 and #393 are now merged and classified |
-| `origin/mvp-1.0` head | `d9ef5931` (first snapshot `297684b08811cc3bf8b0793c84dceb3ddefc2a79`; the move is #392 and #394, plan steps 1 and 2 done) |
+| `origin/mvp-1.1` head | `7112e0b2c7013fc9c732a519742cf8d99e6fb8a1` (fourth refresh; first snapshot `ec190fda8823e9ec9499542d294aa897313f6fb5`) |
+| `origin/mvp-1.0` head | `1011047c37ef79be389f839d3036adcaf4b77e96` (first snapshot `297684b08811cc3bf8b0793c84dceb3ddefc2a79`; the move is #392 to #426, see section 10; later `bc749843` after #427) |
 | Merge base | `9ffd8b0139ac4459cde9bdc013822c9a6e95dac0` (the PL-0002 upstream SHA, the last mvp-1.0 commit synced into mvp-1.1; unchanged by #392) |
-| In mvp-1.1, not in mvp-1.0 | 341 commits against mvp-1.0 `d9ef5931` (314 at the first snapshot; counts include merge commits and move with each merge, they are not a fixed fact); 53 first-parent merged PRs (#332 to #391, no #369), one of which (#341) is the PL-0002 sync merge |
-| In mvp-1.0, not in mvp-1.1 | 45 commits at `d9ef5931` (26 at the first snapshot; the growth is #392 and #394 with their cherry-picks and ledger commits); 3 PRs of unsynced content plus #392: #342 (CIB-153), #343 (CIB-103 Python journey), #345 (CIB-58 sim speedup). mvp-1.0 is ahead of mvp-1.1: a PL-0003 sync is due |
+| In mvp-1.1, not in mvp-1.0 | 426 commits against mvp-1.0 `1011047c` (314 at the first snapshot; counts include merge commits and the 1.0-side cherry-picks, which have different SHAs, so they are not a fixed fact); 65 first-parent merged PRs (#332 to #420, no #369), one of which (#341) is the PL-0002 sync merge and one (#389) is this document |
+| In mvp-1.0, not in mvp-1.1 | 199 commits at `1011047c` (26 at the first snapshot): #342, #343, #345 and the 24 propagation PRs #392 to #426 with their cherry-picks and ledger commits |
 
-Commands: `git fetch origin`; `git log --first-parent origin/mvp-1.0..origin/mvp-1.1`; `git log --first-parent origin/mvp-1.1..origin/mvp-1.0`; `gh pr list --base mvp-1.1 --state merged --limit 100` (53 rows at the third refresh).
+Commands: `git fetch origin`; `git log --first-parent origin/mvp-1.0..origin/mvp-1.1`; `git log --first-parent origin/mvp-1.1..origin/mvp-1.0`; `gh pr list --base mvp-1.1 --state merged --limit 100` (65 rows at the fourth refresh).
 
 ## 2. What the docs require
 
@@ -30,13 +30,15 @@ Ambiguity (founder question Q1): the docs describe fixes flowing 1.0 to 1.1. The
 
 | Class | Count | PRs |
 |---|---|---|
-| MVP 1.0 fix or evidence, propagate (trial applies clean, tsc clean, focused tests pass) | 16 | 372, 375, 373, 363, 364, 384, 385, 386, 387, 388, 391, 383, 379, 355, 361, 382 |
+| MVP 1.0 fix or evidence, propagate (all done or open, see section 10) | 26 | 372, 375, 373, 363, 364, 384, 385, 386, 387, 388, 391, 383, 355, 361, 382, 396, 397, 399, 401, 403, 408, 409, 412, 415, 419, 420 |
 | MVP 1.0 owned, propagate after a port (does not apply as is) | 3 | 359, 362, 367 |
 | Ask the founder | 7 | 371, 344, 357, 380, 376, 390, 393 |
 | MVP 1.1 feature or evidence, skip | 22 | 332, 333, 334, 335, 336, 337, 338, 346, 348, 350, 351, 352, 353, 358, 360, 366, 368, 370, 374, 377, 378, 381 |
 | MVP 1.2 candidate, never propagate | 4 | 347, 349, 356, 365 (all CIB-69) |
 | Sync merge, skip | 1 | 341 |
-| Total | 53 | |
+| This document, skip | 1 | 389 |
+| Not 1.0-owned, skip (revisit if the founder assigns it to 1.0) | 1 | 379 (CIB-78) |
+| Total | 65 | |
 
 Version of a ticket comes from live Jira `fixVersions` where set (CIB-153 and CIB-109: 1.0; CIB-152, 126, 121, 120, 119: 1.1; CIB-69: "MVP 1.2 (candidate)"; CIB-105, 59, 63: MVP 0.0) and otherwise from the summary tag (`[MVP1]` = 1.0, `[MVP1.1]` = 1.1). CIB-20, 25, 26, 30, 31, 32, 38, 40, 57 and 58 carry `[MVP1]` with empty fixVersions; CIB-78 and CIB-156 carry no tag.
 
@@ -86,7 +88,7 @@ Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) wa
 | #376 `e7f5fcf2` | CIB-156 | docs | audit is a snapshot of mvp-1.1 at 73f6a9cd | ask | Close-out audit of CIB-75/156/74/76 judged against mvp-1.1 code; not valid evidence for mvp-1.0 head. |
 | #377 `0edcb1db` | CIB-43 | 1.1 | no (docs) | skip | [MVP1.1] private repo access ADR. |
 | #378 `b99cc3a6` | CIB-121 | 1.1 | yes (language registry/1.1 code) | skip | MVP1.1 language workstream (Jira summary [MVP1.1][language]). |
-| #379 `7ccb1ff7` | CIB-78 | 1.0 (no fixVersion; D4 stale chip, MVP1 scope) | no | propagate | Live stale-chip/soft-nav evidence plus tools/chrome-e2e/liveSoftNav.mjs. Evidence from a mvp-1.1 head; refresh on mvp-1.0 head. |
+| #379 `7ccb1ff7` | CIB-78 | no `[MVP1]` tag, empty fixVersion | yes: `tools/chrome-e2e/liveSoftNav.mjs` and its `live-soft-nav` lane are 1.1-only | skip | Coordinator decision 2026-12-09: not 1.0-owned; revisit if the founder assigns CIB-78 to 1.0. |
 | #380 `d1646032` | CIB-105 | MVP 0.0 | yes: browserSupportMatrix.test.ts fails on mvp-1.0 (verified); matrix rows describe Firefox/Safari lanes | ask | Machine-readable browser support matrix; describes 1.1 lanes. Keep on 1.1. |
 | #381 `39e01d5d` | CIB-41 | 1.1 | no | skip | [MVP1.1] real-world compatibility. |
 | #382 `bed16034` | CIB-57 | shared tooling | no (needs 355, 361) | propagate | Registers verification lanes in dispatch. |
@@ -99,6 +101,18 @@ Method for "depends on 1.1-only code": each PR's diff (`git cherry-pick -m1`) wa
 | #393 `9ca606f5` | CIB-58 | 1.0 (`[MVP1]`, empty fixVersions) | no (evidence, proposals workload, scorer script; not trial-run) | ask | Timing pilot and evidence for the same v4 draft; follows #390. |
 | #388 `b219c271` | CIB-20 | 1.0 (`[MVP1]`, empty fixVersions) | no (new doc V2-REMAINING-PLAN.md; `git apply --check` on mvp-1.0 passes) | propagate | V2 remaining-work plan for the 1.0 gate. Docs only. |
 | #391 `2d22c6bf` | CIB-20 | 1.0 (`[MVP1]`, empty fixVersions) | yes, on propagate PRs: edits tools/campaign/workloads.json and CAMPAIGN-DISPATCH.md (from 355) and tools/bench (from 384); `git apply --check` on mvp-1.0 fails until the 355 chain is in | propagate (after 355, 361, 382, 385, 384) | control_keepalive mode and matched-control analysis for the V2 gate. Not trial-run on a mvp-1.0 head. |
+| #396 `c47abbab` | CIB-20 | 1.0 (`[MVP1][validate]`) | no (needs #391 comparison module, present) | propagate | Matched-control comparison CLI and evidence. Ported as #413; evidence labelled "measured on an mvp-1.1 head". |
+| #397 `8b5268cc` | CIB-20 | 1.0 | no | propagate | Resumable chunked V2 runner. Ported as #411. |
+| #399 `e2124bb9` | CIB-20 | 1.0 | no (docs) | propagate | Headed-run design note. Ported as #421. |
+| #401 `48aefa35` | CIB-20 | 1.0 | no (phases exist in run.mjs/pyPhase.mjs on 1.0) | propagate | Analyzer network isolation verdict. Ported with #408 as #418. |
+| #403 `9a13e9b2` | CIB-20 | 1.0 | no (SW messages `index`, `indexStatus` and the extension build exist on 1.0; applies on #402, #410) | propagate | Single-session product-path 100-navigation runner. Ported as #426; the runner itself NOT run. |
+| #408 `40dceabc` | CIB-20 | 1.0 | no | propagate | Analyzer isolation nits (browser UI rows). Ported with #401 as #418. |
+| #409 `a1d53145` | CIB-20 | 1.0 | no (docs) | propagate | Second-tab dedupe inventory. Ported as #423. |
+| #412 `9defd396` | CIB-20 | 1.0 | no (test wiring only) | propagate | `--no-proxy-server` for resolver-mapped harnesses. Ported with #420 as #424. |
+| #415 `7d102612` | CIB-20 | 1.0 | no | propagate | Second-tab same-snapshot scenario. Ported as #425. |
+| #419 `7112e0b2` | CIB-20 | 1.0 | yes: needs `session-growth.ts` from #403 | propagate | Growth disclosure pin test. Ported as #427 (merged, `bc749843`). |
+| #420 `657339ca` | CIB-20 | 1.0 | yes: needs #412 | propagate | Array-aware no-proxy pin. Ported with #412 as #424. |
+| #389 `f6ec1297` | CIB-156 | docs | n/a | skip | This audit document (mvp-1.1 only). |
 
 ## 5. Trial result (throwaway worktree, not pushed)
 
@@ -120,11 +134,11 @@ Base `origin/mvp-1.0` `297684b0`; PRs 372, 375, 373, 363, 364, 384, 355, 361, 38
 - Golden User Journey (CIB-101, To Do): mvp-1.0 `GOLDEN-JOURNEYS.md` has G1 TypeScript and Python lanes (CIB-102 Done; CIB-103 To Do; the Jira CIB-103 is the broader CI wiring, Python and G3 task, while its Python-journey slice #343 is already on mvp-1.0). Declared gaps remain: G2 idle-view scenarios, `GJ-PY-USAGES-001`, `GJ-PY-JOURNEY-001` and G3 `GJ-DEV-JOURNEY-001` are NOT_RUN placeholders. Wiring the runner into CI needs a protected workflow change by the owner. Regression protection is therefore partial (G1 only) and not a CI gate.
 - CI evidence: `ci.yml` runs only on pull_request and push to main, so there is no push CI on `mvp-1.0` (PL-0001 caveat). Each propagated PR carries its own PR-head CI; the final `mvp-1.0` head has none unless a PR-head run covers it.
 - Open measured failures recorded elsewhere: CIB-19 cold-click 146 ms against 100 ms (DAG section 3) and Gate B v3 V1 and V3b FAIL (title of #383). Propagating the evidence does not fix them.
-- The evidence in #379, #383 and #386 was measured on mvp-1.1 heads. Copying the files makes them findable on mvp-1.0 but is not a mvp-1.0 measurement; re-measurement is NOT_RUN.
+- The evidence copied by #386 (#414), #396 (#413), #383 (#422) was measured on mvp-1.1 heads or is head-independent simulation output, and is labelled as such in each README. It counts for MVP 1.0 only after a re-measure on a mvp-1.0 head (founder Q5, adopted); the Gate B v3 results are a recorded FAIL, not acceptance evidence.
 
 ## 7. Ordered propagation plan
 
-Status: step 1 DONE (#392, mvp-1.0 `fef4d082`, ledger PL-0003). Step 2 DONE (#363 and #364 as #394, mvp-1.0 `d9ef5931`, ledger PL-0004, dest_commit to be filled in the step 3 PR). Step 3 (ports of #362, #359, #367) is in progress.
+Status (fourth refresh): steps 1 to 5 are DONE (#427 merged as `bc749843`); #379 is skipped by decision. Details in section 10.
 
 Each step is a separate reviewed PR into `mvp-1.0` from `mvp1/<ticket>/<type>/<summary>`, built with `git cherry-pick -x` of the source PR's own commits (not the merge commit), one `cherry-pick` ledger row each, exact-head review and CI per PR.
 
@@ -150,3 +164,93 @@ Status 2026-12-09: founder direction answers Q1 yes; Q2 to Q5 are adopted as the
 ## 9. Not done
 
 This audit PR opens nothing against `mvp-1.0`; the propagation PRs (starting with #392) are separate. No Jira write. The trial worktree was removed. Hosted CI of this document PR is reported in the PR.
+
+## 10. Outcome at the fourth refresh (mvp-1.0 `bc749843`, mvp-1.1 `7112e0b2`)
+
+### 10.1 Propagated, one PR each into mvp-1.0 (ledger rows in `PROPAGATION-LEDGER.md` on mvp-1.0)
+
+| Ledger | PR (mvp-1.0) | Destination commit | Sources (mvp-1.1 PRs) | Ticket |
+|---|---|---|---|---|
+| PL-0003 | #392 | `fef4d082` | #372, #375, #373 | CIB-25, CIB-26 |
+| PL-0004 | #394 | `d9ef5931` | #363, #364 | CIB-32, CIB-38 |
+| PL-0005 | #395 | `de420e63` | #362 plus the `onPutPhase` seam commit of #353 | CIB-30 |
+| PL-0006 | #398 | `1fba9c76` | #359 (adapted) | CIB-40 |
+| PL-0007 | #400 | `2ee690b4` | #367 (a11y cases without the CIB-69 touch menu) | CIB-31 |
+| PL-0008 | #402 | `27012abf` | #384 | CIB-20 |
+| PL-0009 | #404 | `72d96ace` | #355 (1.1-only registry entries dropped) | CIB-57 |
+| PL-0010 | #405 | `6a892484` | #361 (Python G1 kept runnable) | CIB-57 |
+| PL-0011 | #406 | `926741c3` | #382 (only the `v2-reclaim-*` lanes) | CIB-57 |
+| PL-0012 | #407 | `95146e8e` | #385 | CIB-20 |
+| PL-0013 | #410 | `74c84241` | #391 | CIB-20 |
+| PL-0014 | #411 | `96721de1` | #397 | CIB-20 |
+| PL-0015 | #413 | `ae9eddc9` | #396 | CIB-20 |
+| PL-0016 | #414 | `32afec2f` | #386 | CIB-20 |
+| PL-0017 | #416 | `fda1e2a5` | #388 | CIB-20 |
+| PL-0018 | #417 | `58a56526` | #387 | CIB-20, CIB-16 |
+| PL-0019 | #418 | `bba7c8b4` | #401, #408 | CIB-20 |
+| PL-0020 | #421 | `e596e134` | #399 | CIB-20 |
+| PL-0021 | #422 | `55aad5c3` | #383 | CIB-58 |
+| PL-0022 | #423 | `2877fcc7` | #409 | CIB-20 |
+| PL-0023 | #424 | `02f68a2b` | #412, #420 | CIB-20 |
+| PL-0024 | #425 | `653e22f0` | #415 | CIB-20 |
+| PL-0025 | #426 | `1011047c` | #403 | CIB-20 |
+| PL-0026 | #427 | `bc749843` | #419 | CIB-20 |
+
+Each row records the adaptation, if any, in its provenance field.
+
+### 10.2 Not propagated, with reasons
+
+- #379 (CIB-78): not 1.0-owned (no `[MVP1]` tag, empty fixVersion, `liveSoftNav.mjs` and its lane are 1.1-only). Revisit if the founder assigns CIB-78 to 1.0.
+- #390, #393 (CIB-58 Gate B v4 design draft and timing pilot): unfinished, unaccepted design; hold (ask).
+- #371, #380 (CIB-109, CIB-105): Firefox lane and browser matrix depend on 1.1 Firefox code (ask).
+- #344, #357, #376 (MVP0 research and a 1.1 snapshot audit): not 1.0 acceptance evidence (ask).
+- CIB-69 (#347, #349, #356, #365): MVP 1.2 candidate, never propagated. The #367 port carries only the cases that do not use `renderMenu` or `onAction`.
+- All CIB-41/42/43/44/119/120/121/126/152/153/157 PRs: MVP 1.1 scope.
+
+### 10.3 What mvp-1.0 now has for a V2 re-measure
+
+mvp-1.0 now holds every piece the coordinator needs to re-measure V2 on a 1.0 build: the six modes of `run-v2` (including `control_keepalive` and the 60 s startup watchdog), the matched-control comparison and its CLI, the resumable chunked 100-cycle runner, the single-session product-path 100-navigation runner (the product SW messages `index` and `indexStatus` exist on 1.0), the analyzer network isolation verdict in the hosted run, the second-tab same-snapshot scenario, and the protocol clarification (ADR-0002 amendment). The re-measure lanes `v2-mvp10-*` run on a mvp-1.0 build at `bba7c8b4` and the 100-navigation product-path run is queued (coordinator report). **No V2 criterion is PASS on mvp-1.0 yet**: every V2 result copied from mvp-1.1 is labelled as measured on a mvp-1.1 head, none of the runners has been executed on 1.0 by this work (NOT_RUN), and the keepalive reading under the literal 10 MB rule remains FAIL 0/10.
+
+### 10.4 Open MVP 1.0 acceptance gaps (unchanged by propagation)
+
+- No MVP 1.0 version-acceptance Jira ticket exists (Q2 adopted; the coordinator creates it). Until it exists, "mandatory acceptance" cannot be compared with evidence.
+- Golden journeys: G1 TypeScript and Python only, no CI gate; wiring the runner into CI is an owner-run protected workflow change (CIB-103, Q6).
+- No push CI on `mvp-1.0`; each propagated PR has PR-head CI only. The new `analyzer-network-isolation` assertion (#418) and the no-proxy launch hardening (#424) are exercised by the hosted real-chrome job on their own PR heads.
+- Measured failures still open: CIB-19 cold-click 146 ms against 100 ms; Gate B v3 V1 and V3(b) FAIL; V2 keepalive FAIL under the literal reading.
+
+### 10.5 Plan only: the downward sync (mvp-1.0 into mvp-1.1); next ledger id PL-0027
+
+Not started and not authorized: it needs a reviewed merge commit, a ledger row (**PL-0027**) and the founder's go.
+
+1. Take the exact upstream SHA `U` = the mvp-1.0 head at that moment (record `mvp-1.0@<sha>`; at this refresh `bc749843`, after #427).
+2. Working branch `mvp1.1/CIB-153/sync/mvp10_into_mvp11_<date>` from the then mvp-1.1 head; `git merge --no-ff U`; PR into mvp-1.1; the divergence report of section 7.3 in the PR body.
+3. A throwaway trial merge of `origin/mvp-1.0` (`bc749843`) into mvp-1.1 (`7112e0b2`) reports **11** conflicting files (`session-growth.test.ts` no longer conflicts after #427). The conflicts are the recorded adaptations of the propagation PRs. Most resolve to the mvp-1.1 side because 1.1 is the superset; **one does not** (below). The ledger is a union.
+
+| File | Why it conflicts | Resolution |
+|---|---|---|
+| `tools/campaign/workloads.json` | 1.0 dropped the 1.1-only entries; 1.0 keeps `golden-python-g1` runnable | mvp-1.1 side **except** the `golden-python-g1` entry (see exception) |
+| `tools/campaign/test_dispatch.py` | same | mvp-1.1 side **except** the `golden-python-g1` spots (see exception) |
+| `docs/engineering/CAMPAIGN-DISPATCH.md` | same | mvp-1.1 side **except** the `golden-python-g1` row (see exception) |
+| `tools/chrome-e2e/harness.test.mjs` | 1.0 lacks the CIB-44 `adapterCanary` import | mvp-1.1 side |
+| `apps/extension/scripts/check-built.ts` | 1.0 lacks the analyzer-host and target-profile lines | mvp-1.1 side |
+| `apps/extension/scripts/bundleIsolation.ts` | `firefox-e2e` dropped from `TOOLING_NAMES` on 1.0 | mvp-1.1 side |
+| `apps/extension/src/lazy/a11yKeyboard.test.ts` | 1.0 lacks the touch menu cases | mvp-1.1 side |
+| three evidence READMEs (`CIB-20/v2-reclaim-2026-12-09`, `CIB-20/v2-matched-control-2026-12-09`, `CIB-58/gateb-v3-validation-2026-12-09`) | the "mvp-1.0 copy" label paragraph | mvp-1.1 side (drop the label) |
+| `docs/engineering/PROPAGATION-LEDGER.md` | PL-0002 only on mvp-1.1, PL-0003 onwards only on mvp-1.0 | union of rows, then the PL-0027 sync row |
+
+**Exception (`golden-python-g1`).** On mvp-1.1 the registry marks `golden-python-g1` with `unavailable_reason` ("Python journey not ready ... NOT_RUN placeholder"), has a placeholder test and a doc row saying UNAVAILABLE, because mvp-1.1 lacks the Python G1 journey (#343, commit `1f183c69`). This sync brings #343 into mvp-1.1, so after the sync the journey exists and the 1.1 side would leave it marked unavailable although runnable. For the three campaign files take the **1.0 adaptation** at those spots: the `golden-python-g1` entry without `unavailable_reason` (the 1.0 block), the doc row kept as on 1.0, `golden-python-g1` in the expected registered list of `test_eligible_workloads_are_registered_and_a_second_sync_is_a_no_op`, and the placeholder test narrowed to the lanes that are still placeholders on 1.1 (`mobile-g3`, `--layer g3`). The ledger row PL-0010 on mvp-1.0 says "take the mvp-1.1 side" for these spots; that sentence needs this exception at sync time. The `CHROME_BIN is unset` assertion that 1.0 added to `test_dispatch.py` (PL-0009) is not needed on the 1.1 side, which keeps its own Firefox and G3 assertions.
+
+**Verified by a trial (throwaway worktree, not pushed).** `origin/mvp-1.0` (`bc749843`) merged into `origin/mvp-1.1` (`7112e0b2`), the 11 conflicts resolved by the rule above and the ledger by union:
+
+| Check on the merged result | Result |
+|---|---|
+| `python3 -m unittest discover -s tools/campaign` | PASS, 196 tests, rc 0 (with the exception applied; **without** it 2 tests failed: the registered-list test and the placeholder test) |
+| registry `validate_registry(workloads.json)` | no errors, no warnings |
+| `pnpm lint` | PASS |
+| `apps/extension` `tsc --noEmit` | PASS |
+| a11y, bundle isolation and store vitest files | PASS (15 files, 265 tests, 1 skipped) |
+| `tools/bench` typecheck and vitest | PASS (19 files, 192 tests) |
+| `node --test tools/chrome-e2e/harness.test.mjs` | PASS (192 tests) |
+| full `apps/extension` vitest, golden journeys, hosted CI | NOT_RUN on the trial |
+
+4. After the real merge: revalidation list 7.5 on the merged head (full suite, golden journeys, wrong-commit negatives, exact-head review and CI), then the ledger row with the exact upstream SHA and merge commit.
