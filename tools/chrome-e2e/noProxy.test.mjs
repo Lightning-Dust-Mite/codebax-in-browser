@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const HARNESSES = ["run.mjs", "phaseTiming.mjs", "tierATiming.mjs"];
+const HARNESSES = ["run.mjs", "phaseTiming.mjs", "tierATiming.mjs", "productPathLib.mjs"];
 
 /** Source without block and line comments (string contents containing // such as URLs are kept: a // preceded by ":" is not a comment). */
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
