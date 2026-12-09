@@ -12,3 +12,8 @@ Apply `docs/engineering/proposals/CIB-32-licence-snapshot.patch` (`git apply`) o
 The patch is the output of `node tools/quality-gates/licence-refresh.mjs` minus one unrelated hunk: a full regeneration also flips
 `require-like@0.1.2` from MIT to null (npm registry metadata drift, not caused by this change); that hunk is deliberately excluded
 and should be handled separately.
+
+## Update 2026-12-10: applied
+
+The founder authorized agent edits to `tools/quality-gates/`, so the patch is now applied directly to `licence-snapshot.json` on this branch.
+The `require-like@0.1.2` MIT-to-null registry drift hunk is deliberately NOT applied; it is unrelated to CIB-32 and needs separate handling.
