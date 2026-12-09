@@ -11,8 +11,19 @@ export interface ScenarioHost {
   openTab(): Promise<TabId>;
   closeTab(tab: TabId): Promise<void>;
   navigate(tab: TabId): Promise<void>;
-  /** Starts an analysis for `key`; a repeated key in the same tab must coalesce onto the running one. */
-  startAnalysis(tab: TabId, key: string): Promise<{ readonly analysisId: string; readonly coalesced: boolean }>;
+  /**
+   * Starts an analysis for `key`. A repeated key in the same tab must coalesce onto the running one. A second tab asking for a key
+   * that is already running may coalesce onto it (`coalesced`) or be refused (`refused: "busy"`, no analysis started, `analysisId` empty);
+   * both are accepted by the second-tab scenario (ADR-0002 decision 4; the product choice is founder decision item 18).
+   */
+  startAnalysis(
+    tab: TabId,
+    key: string,
+  ): Promise<{ readonly analysisId: string; readonly coalesced: boolean; readonly refused?: "busy" }>;
+  /** Analyzer runs actually started since the scenario began (a coalesced or refused request starts none). */
+  analysisRuns(): number;
+  /** Analyses cancelled (not finished normally) since the scenario began; a normal completion does not count. */
+  cancelledAnalyses(): number;
   /** Closes the tab while its offscreen document is still initialising; returns the worker's cancel-ack latency. */
   closeDuringInit(tab: TabId): Promise<{ readonly ackMs: number }>;
   /** Waits for the offscreen document of `tab` to be released; ms taken, or null if it never was within `limitMs`. */
@@ -32,12 +43,15 @@ export interface ScenarioResult {
   readonly scenario: string;
   readonly verdict: Verdict;
   readonly violations: readonly string[];
+  /** Observations that are not violations (for example which accepted behaviour the second tab got). */
+  readonly notes?: readonly string[];
 }
 
-const result = (scenario: string, violations: string[]): ScenarioResult => ({
+const result = (scenario: string, violations: string[], notes?: string[]): ScenarioResult => ({
   scenario,
   verdict: violations.length === 0 ? "PASS" : "FAIL",
   violations,
+  ...(notes === undefined ? {} : { notes }),
 });
 
 /** Pure budget check: an unreliable (null) reading is a violation, never zero. */
@@ -94,23 +108,39 @@ export async function navCyclesScenario(host: ScenarioHost, cycles = NAV_CYCLES)
   return result("nav-cycles", v);
 }
 
-/** N tabs analysing at once: one isolated offscreen document each, all released, each within its own idle budget. */
-export async function concurrentTabsScenario(host: ScenarioHost, tabs = 3): Promise<ScenarioResult> {
+/**
+ * Second tab, same snapshot (ADR-0002 decision 4: one job per machine, deduped by key). The second request must not start a second analysis:
+ * it is either coalesced onto the first or refused as busy, and the scenario records which (it does not decide founder decision item 18).
+ * There is never more than one offscreen document. Closing the second tab must not cancel the first tab's analysis (a regression guard:
+ * trivially true while the second tab owns nothing; a normal completion of tab 1's analysis is not a cancellation, so the host fixture need not keep it running). The per-tab 30 MiB idle budget is judged for both tabs; the 2 MiB per additional tab
+ * budget is NOT judged here: it is meaningful only if tab 2 is attached to or served by the analysis.
+ */
+export async function secondTabSameSnapshotScenario(host: ScenarioHost): Promise<ScenarioResult> {
   const v: string[] = [];
-  const ids: TabId[] = [];
-  for (let i = 0; i < tabs; i++) ids.push(await host.openTab());
-  const analyses = new Set<string>();
-  for (const t of ids) analyses.add((await host.startAnalysis(t, "shared-key")).analysisId);
-  if (analyses.size !== tabs) v.push(`tabs shared analyses: ${analyses.size} distinct for ${tabs} tabs`);
-  if (host.offscreenCount() !== tabs) v.push(`expected ${tabs} offscreen documents, saw ${host.offscreenCount()}`);
-  for (const t of ids) v.push(...checkIdleBudget(`tab ${t}`, await host.idleMiB(t)));
-  for (const t of ids) {
-    await host.closeTab(t);
-    v.push(...(await checkReleased(host, t, `tab ${t}`)));
-  }
+  const notes: string[] = [
+    "2 MiB per additional same-snapshot tab: not judged (needs attach or serve-after-completion behaviour)",
+  ];
+  const tab1 = await host.openTab();
+  const first = await host.startAnalysis(tab1, "snapshot-K");
+  if (first.coalesced || first.refused !== undefined) v.push("first request must start the analysis");
+  const tab2 = await host.openTab();
+  const second = await host.startAnalysis(tab2, "snapshot-K");
+  if (second.refused === "busy") notes.push("second tab outcome: refused as busy");
+  else if (second.coalesced && second.analysisId === first.analysisId) notes.push("second tab outcome: coalesced");
+  else v.push("second tab started a second analysis");
+  if (host.analysisRuns() !== 1) v.push(`expected 1 analyzer run for the snapshot, saw ${host.analysisRuns()}`);
+  if (host.offscreenCount() > 1) v.push(`expected at most 1 offscreen document, saw ${host.offscreenCount()}`);
+  v.push(...checkIdleBudget("tab 1", await host.idleMiB(tab1)));
+  v.push(...checkIdleBudget("tab 2", await host.idleMiB(tab2)));
+  await host.closeTab(tab2);
+  if (host.cancelledAnalyses() !== 0) v.push("closing the second tab cancelled the first tab's analysis");
+  if (host.offscreenCount() > 1)
+    v.push(`expected at most 1 offscreen document after closing tab 2, saw ${host.offscreenCount()}`);
+  await host.closeTab(tab1);
+  v.push(...(await checkReleased(host, tab1, "tab 1")));
   if (host.offscreenCount() !== 0) v.push(`${host.offscreenCount()} offscreen document(s) left after closing all tabs`);
   v.push(...checkNoPolling(host));
-  return result("concurrent-tabs", v);
+  return result("second-tab-same-snapshot", v, notes);
 }
 
 /** The same key requested twice in one tab must coalesce: one analysis, one offscreen document. */
@@ -165,7 +195,7 @@ export async function idleBudgetScenario(host: ScenarioHost): Promise<ScenarioRe
 
 export const V2_SCENARIOS: ReadonlyArray<readonly [string, (h: ScenarioHost) => Promise<ScenarioResult>]> = [
   ["nav-cycles", (h) => navCyclesScenario(h)],
-  ["concurrent-tabs", (h) => concurrentTabsScenario(h)],
+  ["second-tab-same-snapshot", secondTabSameSnapshotScenario],
   ["duplicate-analysis", duplicateAnalysisScenario],
   ["network-isolation", networkIsolationScenario],
   ["close-during-init", closeDuringInitScenario],
