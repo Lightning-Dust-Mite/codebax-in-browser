@@ -82,6 +82,8 @@ Consequences carry over with the repository branch removed: **C1 is a hard conse
 
 *Reuse.* `sim_population` (existing functions unchanged), `sim_validate` runners and `sim_run.py` driver (resumable, seeded, bit-identical fast engine of PR #345). New code, additive only: a `calibrate_repo_rates` function (rescale to the conditional truth), a v4 decision module wrapping `corpus_stats` arithmetic with the repository terms optional, and v4 grids/critical values. Existing v3 paths must stay bit-identical (V10).
 
+**Measured pilot (PR #393, `docs/engineering/evidence/CIB-58/gateb-v4-timing-pilot-2026-12-09/`):** six-test replicate mean 5.05 s over 18 cells (2 to 14 s), single-metric 1.23 s; full v4 validation about 140 CPU h central, range about 90 (lean) to 200; the lower figures below (about 35 and 70 CPU h) are not supported. The table below is the pre-pilot estimate, superseded by this line.
+
 *Budget (corrected after review).* The pilot measured 7.7 to 8.3 s per full six-test replicate (about 8 s). The 1.87 s per replicate average of #383 (63.4 CPU h for 122,000 replicates, coordinator-reported) mixes in cheaper single-metric V2 replicates, so it is NOT a basis for V1c, which needs six-test replicates. At about 8 s, V1c alone (48,000 six-test replicates for the original 24 cells, 60,000 with the added gating and concentration cells) is about 107 to 133 CPU h. Dropping the repository bootstrap and caching CP may cut this by an unknown amount, so a range is stated, not a point.
 
 | job | replicates | CPU h, low (1.9 s each) | CPU h, high (about 8 s, six-test) |
