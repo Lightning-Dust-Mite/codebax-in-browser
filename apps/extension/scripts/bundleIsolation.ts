@@ -8,7 +8,6 @@ export const TOOLING_NAMES: readonly string[] = [
   "bench",
   "campaign",
   "chrome-e2e",
-  "firefox-e2e",
   "fixture-preview",
   "merge-policy",
   "panel-driver",
