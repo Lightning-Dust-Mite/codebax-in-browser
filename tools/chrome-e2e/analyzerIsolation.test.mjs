@@ -10,19 +10,40 @@ const row = (over) => ({
   ...over,
 });
 
-test("analyzer phases are the TS and Python analyses, not the egress probes or controls", () => {
-  for (const p of ["offscreen-create", "analysis", "python-analysis-0", "python-analysis-12"])
-    assert.equal(ANALYZER_PHASES(p), true, p);
-  for (const p of [
+test("analyzer phases are the TS and Python analysis phases, not the egress probes, controls or aftermath", () => {
+  const yes = [
+    "offscreen-create",
+    "analysis",
+    "python-analysis-0",
+    "python-analysis-12",
+    "python-analysis-after-cancel",
+    "python-cancel",
+    "python-cancel-busy",
+  ];
+  for (const p of yes) assert.equal(ANALYZER_PHASES(p), true, p);
+  const no = [
     "controls",
     "egress-fetch",
     "egress-worker-spawn",
     "net-control-a",
     "post-net-control",
     "python-worker-negative-control",
+    "python-after-negative-control",
+    "python-lifecycle",
+    "post-python",
     "analysis2",
-  ])
-    assert.equal(ANALYZER_PHASES(p), false, p);
+    "xanalysis",
+    "python-analysis-",
+    "python-analysis-x",
+    "python-analysis-1-extra",
+    "xpython-analysis-1",
+    "python-analysis-after-cancelx",
+    "python-analysis-after-cancel-2",
+    "python-cancel-busy2",
+    "python-cancelled",
+    "",
+  ];
+  for (const p of no) assert.equal(ANALYZER_PHASES(p), false, p);
 });
 
 test("PASS when the analyzer targets only touch the extension", () => {
