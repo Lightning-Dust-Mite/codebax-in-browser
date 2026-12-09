@@ -65,8 +65,13 @@ export function writeProductWithProbe({ builtDir, outDir }) {
   };
 }
 
-/** A tiny TypeScript repository as a codeload-shaped tar.gz (one top-level directory), built with the system `tar` in `workDir`. */
-export function buildFixtureTarball(workDir) {
+/**
+ * A TypeScript repository as a codeload-shaped tar.gz (one top-level directory), built with the system `tar` in `workDir`.
+ * `fileCount` (default 2: src/a.ts and src/b.ts) adds synthetic modules src/gen/m<i>.ts, each importing the previous one, so
+ * extraction and indexing take real work. Synthetic data only: nothing from an analysed repository.
+ */
+export function buildFixtureTarball(workDir, fileCount = 2) {
+  if (!Number.isInteger(fileCount) || fileCount < 2) throw new Error("fileCount must be an integer >= 2");
   const top = `${FIXTURE_REPO}-${FIXTURE_SHA}`;
   const root = path.join(workDir, "tree");
   fs.mkdirSync(path.join(root, top, "src"), { recursive: true });
@@ -78,6 +83,15 @@ export function buildFixtureTarball(workDir) {
     path.join(root, top, "src", "b.ts"),
     'export function greet(name: string): string {\n  return "hi " + name;\n}\n',
   );
+  if (fileCount > 2) fs.mkdirSync(path.join(root, top, "src", "gen"), { recursive: true });
+  for (let i = 0; i < fileCount - 2; i++) {
+    const prev = i === 0 ? '"../b"' : `"./m${i - 1}"`;
+    const imp = i === 0 ? "greet" : `f${i - 1}`;
+    fs.writeFileSync(
+      path.join(root, top, "src", "gen", `m${i}.ts`),
+      `import { ${imp} } from ${prev};\nexport function f${i}(x: string): string {\n  return ${imp}(x) + ":${i}";\n}\nexport class C${i} {\n  run(): string {\n    return f${i}("${i}");\n  }\n}\n`,
+    );
+  }
   const file = path.join(workDir, "fixture.tar.gz");
   execFileSync("tar", ["-czf", file, "-C", root, top]);
   return fs.readFileSync(file);
