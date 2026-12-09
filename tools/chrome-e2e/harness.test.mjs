@@ -6,6 +6,7 @@ import "./extras.test.mjs";
 import "./extras/chunkExecuted.test.mjs";
 import "./live-canary/canary.test.mjs"; // the live canary's pure checks ride along (no workflow edit needed)
 import "./live-canary/adapterCanary.test.mjs"; // CIB-44 adapter canary: offline checks only, no network
+import "./productPath.test.mjs"; // CIB-20 product-path runner core rides along (no workflow edit needed)
 import "./shots.test.mjs";
 import "./extras-late/altClickLatency.test.mjs";
 import "./extras-late/idleCost.test.mjs";
