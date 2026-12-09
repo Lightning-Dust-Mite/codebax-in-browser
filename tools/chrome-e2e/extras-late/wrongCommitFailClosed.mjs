@@ -9,7 +9,7 @@
 //                still accepts it; a redirect to another repository id is NOT_RUN here (it would be classified as unexpected egress).
 // Nothing leaves the machine: the page and the API answers are the harness's own (Fetch interception).
 
-import { locate, PARTIAL_IDENTITY, FILES } from "../fixture.mjs";
+import { FILES, locate, PARTIAL_IDENTITY } from "../fixture.mjs";
 import { buildBlobPage, judgeClickNavigation, MOD, OTHER_SHA, tokenPointExpression } from "../ghLib.mjs";
 
 /**
