@@ -44,6 +44,8 @@ Runtime figures in this plan are arithmetic from the 45 s post-close tail and th
 | T8 | Network-isolation capture over one full real analysis and cancel and close-during-init timing | S | T4 | Reuses `egress.mjs` probes plus CDP network log |
 | T9 | Design note for the branded-Chrome verification path (signed Web Store or enterprise-managed install on an owner-approved machine) and a spot-check procedure | S docs; execution needs owner action | none | Decision: which of the three legitimate paths the owner accepts |
 
+T4 contract note: `ScenarioHost.cancelledAnalyses()` counts analyses cancelled, not finished normally, so the second-tab guard ("closing tab 2 must not cancel tab 1") accepts a normal completion of tab 1's analysis. The real host must therefore tell a cancellation from a normal finish; the fixture does not have to keep the analysis running for the whole scenario. `startAnalysis` must report `coalesced` only when an analysis was already running, and a refused second tab as `refused: "busy"`.
+
 Suggested order: T1, T2 (decides the keep-alive reading), T4, T5 (long pole, runs in background lanes), T8, T6, T7, T3, T9.
 
 ## Lane fit
