@@ -22,8 +22,8 @@ export interface ScenarioHost {
   ): Promise<{ readonly analysisId: string; readonly coalesced: boolean; readonly refused?: "busy" }>;
   /** Analyzer runs actually started since the scenario began (a coalesced or refused request starts none). */
   analysisRuns(): number;
-  /** Analyses running now (started and neither finished nor cancelled). */
-  activeAnalyses(): number;
+  /** Analyses cancelled (not finished normally) since the scenario began; a normal completion does not count. */
+  cancelledAnalyses(): number;
   /** Closes the tab while its offscreen document is still initialising; returns the worker's cancel-ack latency. */
   closeDuringInit(tab: TabId): Promise<{ readonly ackMs: number }>;
   /** Waits for the offscreen document of `tab` to be released; ms taken, or null if it never was within `limitMs`. */
@@ -112,7 +112,7 @@ export async function navCyclesScenario(host: ScenarioHost, cycles = NAV_CYCLES)
  * Second tab, same snapshot (ADR-0002 decision 4: one job per machine, deduped by key). The second request must not start a second analysis:
  * it is either coalesced onto the first or refused as busy, and the scenario records which (it does not decide founder decision item 18).
  * There is never more than one offscreen document. Closing the second tab must not cancel the first tab's analysis (a regression guard:
- * trivially true while the second tab owns nothing). The per-tab 30 MiB idle budget is judged for tab 1; the 2 MiB per additional tab
+ * trivially true while the second tab owns nothing; a normal completion of tab 1's analysis is not a cancellation, so the host fixture need not keep it running). The per-tab 30 MiB idle budget is judged for both tabs; the 2 MiB per additional tab
  * budget is NOT judged here: it is meaningful only if tab 2 is attached to or served by the analysis.
  */
 export async function secondTabSameSnapshotScenario(host: ScenarioHost): Promise<ScenarioResult> {
@@ -131,8 +131,9 @@ export async function secondTabSameSnapshotScenario(host: ScenarioHost): Promise
   if (host.analysisRuns() !== 1) v.push(`expected 1 analyzer run for the snapshot, saw ${host.analysisRuns()}`);
   if (host.offscreenCount() > 1) v.push(`expected at most 1 offscreen document, saw ${host.offscreenCount()}`);
   v.push(...checkIdleBudget("tab 1", await host.idleMiB(tab1)));
+  v.push(...checkIdleBudget("tab 2", await host.idleMiB(tab2)));
   await host.closeTab(tab2);
-  if (host.activeAnalyses() !== 1) v.push("closing the second tab cancelled the first tab's analysis");
+  if (host.cancelledAnalyses() !== 0) v.push("closing the second tab cancelled the first tab's analysis");
   if (host.offscreenCount() > 1)
     v.push(`expected at most 1 offscreen document after closing tab 2, saw ${host.offscreenCount()}`);
   await host.closeTab(tab1);
