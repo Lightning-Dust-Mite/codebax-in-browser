@@ -41,7 +41,30 @@ SCHEMA_VERSION = 1
 FORBIDDEN_PORTS = frozenset({9333, 9339, 9340, 3333, 9350})
 TASK_WEIGHTS = ("light", "medium", "heavy")
 DEFAULT_TASK_WEIGHT = "medium"
-SELECTABLE = ("READY", "WAITING_DEPENDENCY")  # WAITING_DEPENDENCY only when every dependency is done
+# READY / EXECUTABLE_NOW (the queue file's word) / RESIDUAL_SLICES (merged work left a next slice: the slice IS the new task) start a
+# worker; WAITING_DEPENDENCY only when every dependency is done.
+SELECTABLE = ("READY", "EXECUTABLE_NOW", "RESIDUAL_SLICES", "WAITING_DEPENDENCY")
+# Every status the campaign writes, with who must act. A status missing here is reported as `unknown`, never silently skipped.
+STATUS_ROUTE: dict[str, tuple[str, str]] = {
+    "READY": ("worker", "start a worker"),
+    "EXECUTABLE_NOW": ("worker", "start a worker"),
+    "RESIDUAL_SLICES": ("worker", "start a worker on the next slice"),
+    "RUNNING": ("in_flight", "a worker is running; wait for its completion marker or PR"),
+    "WAITING_DEPENDENCY": ("dependency", "every listed dependency must be done"),
+    "WAITING_RESOURCE": ("resource", "a resource the task waits for (admission, a lane job, a build) must be available"),
+    "VERIFICATION_PENDING": ("verification", "an independent exact-head verification of the merged work"),
+    "DECIDED": ("coordinator", "record the decision and merge the decision PR"),
+    "DONE_BUT_OPEN": ("coordinator", "verify acceptance and close the ticket"),
+    "DEFERRED": ("deferred", "the deferral trigger named on the ticket"),
+    "BLOCKED_BY_DECISION": ("founder", "an explicit founder decision record"),
+    "BLOCKED_EXTERNAL": ("external", "an external prerequisite the system cannot supply"),
+    "WAITING_OPERATOR": ("operator", "an operator action"),
+    "EPIC_CONTAINER": ("container", "tracks its children; nothing to run"),
+}
+
+
+def route_of(status: str) -> tuple[str, str]:
+    return STATUS_ROUTE.get(status, ("unknown", f"status {status or '(none)'} is not in STATUS_ROUTE: the coordinator must classify it"))
 CLAIM_TTL_S = 6 * 3600  # a claimed task whose worker never reported is handed out again after this
 MAX_TASK_FAILURES = 3
 ACTIVE, WAITING, COMPLETE, BLOCKED_EXTERNAL = "active", "waiting", "complete", "blocked_external"
@@ -482,6 +505,18 @@ class Task:
     order: int
 
 
+VERSION_NUMBER = re.compile(r"(?:MVP)?(\d+\.\d+)", re.IGNORECASE)
+
+
+def normalise_version(v: object) -> str | None:
+    """The queue writes `1.0`, CAMPAIGN_STATE `versions` writes `MVP1.0`; both name one version. `epic` and `candidate` name no release, so
+    they stay as written and never match a version record."""
+    if not isinstance(v, str) or not v:
+        return None
+    m = VERSION_NUMBER.fullmatch(v.strip())
+    return f"MVP{m.group(1)}" if m else v
+
+
 def _normalise_task(raw: Mapping[str, Any], order: int) -> Task | None:
     tid = raw.get("id")
     if not isinstance(tid, str) or not tid:
@@ -493,11 +528,11 @@ def _normalise_task(raw: Mapping[str, Any], order: int) -> Task | None:
 
     weight = raw.get("weight")
     prio = raw.get("priority", 100)
-    version = raw.get("version")
+    version = normalise_version(raw.get("version"))
     return Task(
         id=tid,
         status=str(raw.get("status", "")).upper(),
-        version=version if isinstance(version, str) else None,
+        version=version,
         weight=weight if weight in TASK_WEIGHTS else DEFAULT_TASK_WEIGHT,
         deps=strs("deps"),
         blocked_by=strs("blocked_by"),
@@ -508,16 +543,22 @@ def _normalise_task(raw: Mapping[str, Any], order: int) -> Task | None:
     )
 
 
-def merge_tasks(state_tasks: object, queue_tasks: object) -> list[Task]:
-    """CAMPAIGN_STATE `tasks` (id, status, note) overlaid by the optional queue file (adds deps, version, weight, blocked_by, ...).
-    A DONE status in either source is final."""
+def merge_tasks(state_tasks: object, queue_tasks: object, queue_is_newer: bool = True) -> list[Task]:
+    """CAMPAIGN_STATE `tasks` (id, status, note) combined with the queue file (deps, version, weight, blocked_by, ...).
+    The queue supplies STRUCTURE; STATUS comes from whichever file was written last (`queue_is_newer`), because both are hand-maintained
+    and the older one is stale (the live queue was written hours before the state file and disagreed on several tasks). A DONE status
+    in either source is final."""
     merged: dict[str, dict[str, Any]] = {}
-    for src in (state_tasks, queue_tasks):
+    for is_queue, src in ((False, state_tasks), (True, queue_tasks)):
         for raw in src if isinstance(src, list) else []:
-            if isinstance(raw, dict) and isinstance(raw.get("id"), str):
-                prev = merged.get(raw["id"], {})
-                done = str(prev.get("status", "")).upper() == "DONE" or str(raw.get("status", "")).upper() == "DONE"
-                merged[raw["id"]] = {**prev, **raw, **({"status": "DONE"} if done else {})}
+            if not (isinstance(raw, dict) and isinstance(raw.get("id"), str)):
+                continue
+            prev = merged.get(raw["id"], {})
+            done = str(prev.get("status", "")).upper() == "DONE" or str(raw.get("status", "")).upper() == "DONE"
+            combined = {**prev, **raw}
+            if is_queue and not queue_is_newer and "status" in prev:
+                combined["status"] = prev["status"]
+            merged[raw["id"]] = {**combined, **({"status": "DONE"} if done else {})}
     return [t for i, raw in enumerate(merged.values()) if (t := _normalise_task(raw, i))]
 
 
@@ -526,8 +567,6 @@ def task_problems(t: Task, tasks: Mapping[str, Task], ctx: Context) -> list[str]
     out: list[str] = []
     if t.id in ctx.done or t.status == "DONE":
         return ["done"]
-    if t.weight == "heavy":
-        out.append("heavy: runs through the lane (workloads.json), not a worker slot")
     if t.status == "RUNNING":
         out.append("in flight (status RUNNING)")
     claimed = ctx.claims.get(t.id)
@@ -536,7 +575,8 @@ def task_problems(t: Task, tasks: Mapping[str, Task], ctx: Context) -> list[str]
     if ctx.failures.get(t.id, 0) >= MAX_TASK_FAILURES:
         out.append(f"quarantined after {ctx.failures[t.id]} failed worker runs")
     if t.status not in (*SELECTABLE, "RUNNING"):
-        out.append(f"status {t.status or '(none)'} is not dispatchable")
+        kind, need = route_of(t.status)
+        out.append(f"status {t.status or '(none)'} is not dispatchable ({kind}): needs {need}")
     elif t.status == "WAITING_DEPENDENCY" and not t.deps:
         out.append("status WAITING_DEPENDENCY with no recorded deps: cannot prove the dependency is met")
     for d in t.deps:
@@ -556,6 +596,7 @@ def task_problems(t: Task, tasks: Mapping[str, Task], ctx: Context) -> list[str]
 class Selection:
     selected: list[str] = field(default_factory=list)
     skipped: dict[str, list[str]] = field(default_factory=dict)
+    heavy: list[str] = field(default_factory=list)  # selected tasks whose worker must pass heavy admission before heavy steps
 
 
 def version_rank(version: str | None, order: Sequence[str]) -> int:
@@ -563,7 +604,7 @@ def version_rank(version: str | None, order: Sequence[str]) -> int:
 
 
 def select_tasks(tasks: Sequence[Task], ctx: Context, slots: int) -> Selection:
-    """The next executable light/medium tasks, earliest version first, then declared priority, then file order. Every task is judged
+    """The next executable tasks, earliest version first, then declared priority, then file order. Every task is judged
     on its own: a blocked, in-flight or quarantined task is skipped and never holds back an unrelated one."""
     by_id = {t.id: t for t in tasks}
     sel = Selection()
@@ -572,10 +613,14 @@ def select_tasks(tasks: Sequence[Task], ctx: Context, slots: int) -> Selection:
         problems = task_problems(t, by_id, ctx)
         if problems == ["done"]:
             continue
+        if not problems and t.weight == "heavy" and sel.heavy:
+            problems = [f"heavy: {sel.heavy[0]} already holds the one heavy worker slot of this selection"]
         if problems or len(sel.selected) >= slots:
             sel.skipped[t.id] = problems or ["no free slot"]
             continue
         sel.selected.append(t.id)
+        if t.weight == "heavy":
+            sel.heavy.append(t.id)
     return sel
 
 
@@ -981,12 +1026,24 @@ class Loaded:
     campaign_state: dict[str, Any]
 
 
+def _newer(a: Path, b: Path) -> bool:
+    """True when `a` was written after `b` (an absent file is older than anything)."""
+    def mtime(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    return mtime(a) >= mtime(b)
+
+
 def load_all(paths: Paths, env: Env, now: float, store: LaneStore | None = None) -> Loaded:
     registry = load_registry(paths.registry)
     raw_state = _read_json(paths.campaign / "CAMPAIGN_STATE.json")
     cstate: dict[str, Any] = raw_state if isinstance(raw_state, dict) else {}
     queue = _read_json(paths.queue_file())
-    tasks = merge_tasks(cstate.get("tasks"), queue.get("tasks") if isinstance(queue, dict) else None)
+    queue_tasks = queue.get("tasks") if isinstance(queue, dict) else queue  # the live file is a bare list of tasks
+    tasks = merge_tasks(cstate.get("tasks"), queue_tasks, _newer(paths.queue_file(), paths.campaign / "CAMPAIGN_STATE.json"))
     raw_versions = cstate.get("versions")
     versions: dict[str, str] = {str(k): str(v) for k, v in raw_versions.items()} if isinstance(raw_versions, dict) else {}
     ds = read_state(state_path(paths.campaign))

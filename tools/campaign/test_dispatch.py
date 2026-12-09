@@ -692,7 +692,7 @@ class VerificationLanesAreRegistered(Base):
 
 
 class LightWorkersKeepFlowingWhileHeavyRuns(Base):
-    def test_light_and_medium_tasks_are_selected_while_a_heavy_lane_job_is_running(self) -> None:
+    def test_workers_keep_flowing_while_a_heavy_lane_job_runs_and_a_heavy_task_takes_the_one_heavy_slot(self) -> None:
         sync(registry_of(workload("sim")), self.ctx(), self.store, apply=True)
         with lane.registry(self.lane_home) as reg:
             reg["running"] = {"job": "sim", "pid": 77, "start": "Wed Dec  9 06:34:39 2026", "started_at": NOW}
@@ -708,7 +708,9 @@ class LightWorkersKeepFlowingWhileHeavyRuns(Base):
         self.assertIsNotNone(self.store.snapshot()["running"])
         sel = select_tasks(tasks, self.ctx(), slots=2)
         self.assertEqual(sel.selected, ["L1", "M1"])
-        self.assertIn("heavy", sel.skipped["H1"][0])
+        self.assertEqual(sel.skipped["H1"], ["no free slot"])
+        sel = select_tasks(tasks, self.ctx(), slots=3)
+        self.assertEqual((sel.selected, sel.heavy), (["L1", "M1", "H1"], ["H1"]))
         self.assertEqual(sel.skipped["M2"], ["no free slot"])
 
 
