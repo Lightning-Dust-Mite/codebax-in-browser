@@ -1162,6 +1162,7 @@ class LiveShapedQueue(Base):
         newer_state = by(merge_tasks(state, queue, queue_is_newer=False))["T3"]
         self.assertEqual((newer_queue.status, newer_state.status), ("EXECUTABLE_NOW", "WAITING_RESOURCE"))
         self.assertEqual((newer_state.deps, newer_state.weight), (["T1"], "heavy"))
+        self.assertEqual((newer_queue.status_source, newer_state.status_source), ("queue", "state"))
 
     def test_done_in_either_source_is_final_and_versions_normalise(self) -> None:
         merged = merge_tasks([{"id": "T1", "status": "DONE"}], [{"id": "T1", "status": "READY", "version": "1.1"}], queue_is_newer=True)

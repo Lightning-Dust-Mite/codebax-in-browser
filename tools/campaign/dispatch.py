@@ -525,6 +525,9 @@ class Task:
     priority: int
     external_blocker: str
     order: int
+    title: str = ""
+    next_slice: str = ""
+    status_source: str = ""  # "state", "queue" or "either" (DONE): which hand-written file the status came from
 
 
 VERSION_NUMBER = re.compile(r"(?:MVP)?(\d+\.\d+)", re.IGNORECASE)
@@ -562,6 +565,9 @@ def _normalise_task(raw: Mapping[str, Any], order: int) -> Task | None:
         priority=prio if isinstance(prio, int) and not isinstance(prio, bool) else 100,
         external_blocker=str(raw.get("external_blocker", "")),
         order=order,
+        title=str(raw.get("title", "")),
+        next_slice=str(raw.get("next_slice", "")),
+        status_source=str(raw.get("_status_source", "")),
     )
 
 
@@ -578,9 +584,12 @@ def merge_tasks(state_tasks: object, queue_tasks: object, queue_is_newer: bool =
             prev = merged.get(raw["id"], {})
             done = str(prev.get("status", "")).upper() == "DONE" or str(raw.get("status", "")).upper() == "DONE"
             combined = {**prev, **raw}
-            if is_queue and not queue_is_newer and "status" in prev:
+            keep_previous = is_queue and not queue_is_newer and "status" in prev
+            if keep_previous:
                 combined["status"] = prev["status"]
-            merged[raw["id"]] = {**combined, **({"status": "DONE"} if done else {})}
+            elif "status" in raw:
+                combined["_status_source"] = "queue" if is_queue else "state"
+            merged[raw["id"]] = {**combined, **({"status": "DONE", "_status_source": "either"} if done else {})}
     return [t for i, raw in enumerate(merged.values()) if (t := _normalise_task(raw, i))]
 
 
