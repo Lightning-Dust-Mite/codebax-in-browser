@@ -2,8 +2,8 @@ import { isReliable, type ProcOutcome, type Sample } from "./sampler.js";
 
 export const SCHEMA_VERSION = 1;
 
-export type Mode = "control" | "normal" | "keepalive" | "close_during" | "cancel";
-export const MODES: readonly Mode[] = ["control", "normal", "keepalive", "close_during", "cancel"];
+export type Mode = "control" | "control_keepalive" | "normal" | "keepalive" | "close_during" | "cancel";
+export const MODES: readonly Mode[] = ["control", "control_keepalive", "normal", "keepalive", "close_during", "cancel"];
 
 export interface Provenance {
   readonly harness: string;
