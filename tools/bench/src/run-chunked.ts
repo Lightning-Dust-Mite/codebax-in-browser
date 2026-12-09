@@ -3,6 +3,8 @@
 //        [--mode keepalive] [--headed]
 // Each invocation runs at most --max-chunks missing chunks (run-v2 once per chunk), records each accepted chunk in state.json
 // and rewrites growth.json. Re-running continues where it stopped; a chunk file that already validates is adopted, not re-run.
+// Exit 0 means "this invocation did what it could", NOT "the run is done": a lane done_check must read state.json (all cycles
+// recorded) and growth.json (verdict), see benchmarks/mvp1/V2-RESULTS.md. One invocation per --dir at a time (run.lock).
 // Exit codes: 0 chunk(s) done or everything already complete, 1 a chunk failed, 2 bad arguments or state.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
