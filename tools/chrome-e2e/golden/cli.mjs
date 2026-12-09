@@ -16,8 +16,9 @@ import { fileURLToPath } from "node:url";
 import { controlOutcome } from "./controls.mjs";
 import { flowsFromReport, G1_FLOW_KEYS, readHarnessOutput, runHarness, screenshotsOf } from "./g1.mjs";
 import { runG2 } from "./g2.mjs";
+import { PY_FLOW_KEYS, pyFlowsFromReport, tamperedPyExpect } from "./pyJourney.mjs";
 import { buildIdentity, counts, evaluate, osInfo, overall, summary } from "./report.mjs";
-import { EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
+import { EXPECT, PY_EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME_E2E = path.resolve(HERE, "..");
@@ -69,6 +70,10 @@ export const CONTROLS = Object.freeze({
     "the expected Open URL names another commit: GJ-TS-OPEN-001 must FAIL (a wrong-commit URL is detected)",
   "reask-off":
     "the build has the CIB-99 re-ask removed (the finished job no longer drops the held not-indexed answer): GJ-TS-NEXT-001, GJ-TS-NEXT-002 and GJ-TS-RESULT-001 must FAIL",
+  "py-reask-off":
+    "--lang python: the Python build has the CIB-99 re-ask removed: GJ-PY-NEXT-001, GJ-PY-RESULT-001 and GJ-PY-OPEN-001 must FAIL",
+  "py-wrong-commit": "--lang python: the expected Python definition URL names another commit: GJ-PY-OPEN-001 must FAIL",
+  "py-tamper-line": "--lang python: the expected Python definition line is changed by one: GJ-PY-OPEN-001 must FAIL",
 });
 
 /** Expectations for a control that mutates the EXPECTATION, not the build. */
@@ -151,11 +156,26 @@ const needsRun = (layer, args) =>
       (!args.lang || s.language === args.lang),
   );
 
+/** The Python engine file a Python-routing developer build carries (copyPyEngine); without it the Python journey cannot run. */
+export const PY_ENGINE_FILE = path.join("pyright", "codebaxEngine.js");
+
 async function g1(args, outDir, control) {
   const t0 = Date.now();
+  // --lang python: the PY_VERIFY harness run (the only one whose build routes Python) and its own report (it has no Tier A child)
+  const py = args.lang === "python";
+  const flowKeys = py ? PY_FLOW_KEYS : G1_FLOW_KEYS;
+  const pyExpect = py ? tamperedPyExpect(control, PY_EXPECT.g1) : undefined;
   if (!needsRun("g1", args))
     return {
-      results: evaluate("g1", {}, { ids: args.ids.length ? args.ids : undefined, language: args.lang ?? undefined }),
+      results: evaluate(
+        "g1",
+        {},
+        {
+          ids: args.ids.length ? args.ids : undefined,
+          language: args.lang ?? undefined,
+          pythonBuild: py,
+        },
+      ),
       gate: [],
       build: null,
       browser: null,
@@ -174,15 +194,19 @@ async function g1(args, outDir, control) {
   const notes = [];
   if (args.reuse === null) {
     const chromeBin = findChrome(args.chrome);
-    if (chromeBin === null || !fs.existsSync(extSrc)) {
+    const noEngine = py && fs.existsSync(extSrc) && !fs.existsSync(path.join(extSrc, PY_ENGINE_FILE));
+    if (chromeBin === null || !fs.existsSync(extSrc) || noEngine) {
       const why =
         chromeBin === null
           ? "no Chrome for Testing binary (set CHROME_BIN or --chrome)"
-          : `no built extension at ${extSrc} (run the extension build first)`;
+          : noEngine
+            ? `the build at ${extSrc} has no ${PY_ENGINE_FILE}: build it with CODEBAX_PY_ENGINE_DIR (a Python-routing developer build)`
+            : `no built extension at ${extSrc} (run the extension build first)`;
       return {
-        results: evaluate("g1", Object.fromEntries(G1_FLOW_KEYS.map((k) => [k, { blocked: why }])), {
+        results: evaluate("g1", Object.fromEntries(flowKeys.map((k) => [k, { blocked: why }])), {
           ids: args.ids.length ? args.ids : undefined,
           language: args.lang ?? undefined,
+          pythonBuild: py,
         }),
         gate: [{ id: "GJ-GATE-G1-HARNESS", status: "BLOCKED", mandatory: true, reasons: [why] }],
         build: null,
@@ -193,12 +217,18 @@ async function g1(args, outDir, control) {
         screenshots: [],
       };
     }
-    if (control === "reask-off")
+    if (control === "reask-off" || control === "py-reask-off")
       ext = patchedCopy(extSrc, "lazy.js", REASK_OFF[0], REASK_OFF[1], path.join(outDir, "ext-reask-off"));
     const swBundle = path.join(outDir, "sw-harness.js");
     execFileSync(process.execPath, [path.join(CHROME_E2E, "bundle.mjs"), swBundle], { stdio: "ignore" });
     for (let attempt = 0; attempt <= args.retries; attempt++) {
-      const run = runHarness({ chromeBin, extDir: ext, swBundle, outDir: dir });
+      const run = runHarness({
+        chromeBin,
+        extDir: ext,
+        swBundle,
+        outDir: dir,
+        env: py ? { ...process.env, PY_VERIFY: "1" } : process.env,
+      });
       notes.push(
         `harness run ${attempt + 1}: exit ${run.code}${run.signal ? ` signal ${run.signal}` : ""}, ${(run.durationMs / 1000).toFixed(0)} s`,
       );
@@ -208,20 +238,28 @@ async function g1(args, outDir, control) {
   } else source = "replayed";
   const out = readHarnessOutput(dir);
   browser = out.parent?.chrome ?? null;
-  const flowSource = out.child ?? null;
+  const flowSource = (py ? out.parent : out.child) ?? null;
   const expect = control === "tamper-line" || control === "wrong-commit" ? tamperedExpect(control, "g1") : EXPECT.g1;
-  const flows = flowSource === null ? {} : flowsFromReport(flowSource);
+  const flows = flowSource === null ? {} : py ? pyFlowsFromReport(flowSource) : flowsFromReport(flowSource);
   if (out.crashed)
-    for (const k of G1_FLOW_KEYS) flows[k] = { blocked: "the harness wrote no report (browser or harness crash)" };
+    for (const k of flowKeys) flows[k] = { blocked: "the harness wrote no report (browser or harness crash)" };
+  if (py)
+    notes.push(
+      "Python is EXPERIMENTAL (developer-preview build, accuracy NOT_VERIFIED, no support claim); fixture evidence never substitutes for live github.com evidence",
+    );
   const results = evaluate("g1", flows, {
     ids: args.ids.length ? args.ids : undefined,
     language: args.lang ?? undefined,
     expect,
+    pyExpect,
+    pythonBuild: py,
   });
   const gate = [
     {
       id: "GJ-GATE-G1-HARNESS",
-      title: "The existing hosted harness verdict (all of its assertions, both runs)",
+      title: py
+        ? "The existing hosted harness verdict (all of its assertions, the PY_VERIFY run)"
+        : "The existing hosted harness verdict (all of its assertions, both runs)",
       layer: "g1",
       mandatory: true,
       status: out.crashed ? "BLOCKED" : out.parent.verdict === "PASS" ? "PASS" : "FAIL",
@@ -330,6 +368,10 @@ export async function main(argv) {
   const args = parseArgs(argv);
   if (args.control !== null && !(args.control in CONTROLS))
     throw new Error(`unknown negative control ${args.control}; known: ${Object.keys(CONTROLS).join(", ")}`);
+  if (args.control !== null && args.control.startsWith("py-") !== (args.lang === "python"))
+    throw new Error(
+      `negative control ${args.control} ${args.lang === "python" ? "is not a Python control" : "needs --lang python"}`,
+    );
   const outDir = path.resolve(
     args.out ?? process.env.GOLDEN_OUT_DIR ?? path.join(os.tmpdir(), `golden-journey-${Date.now()}`),
   );

@@ -1,0 +1,457 @@
+{
+  "schema": 1,
+  "kind": "golden-journey",
+  "layer": "g1",
+  "status": "PASS",
+  "exitCode": 0,
+  "evidenceSource": "fresh-run",
+  "startedAt": "2026-12-08T10:09:45.996Z",
+  "durationMs": 525390,
+  "gitSha": "7dc679b106d5a6ecb0a9881042a44f29f0a8f364",
+  "build": {
+    "dir": "<out>/ext-py",
+    "files": 12,
+    "treeSha256": "63636a7fd4e7fb5847d52c28f091b305cb3646eea41969a5f9f839815d792a0f",
+    "backgroundJsSha256": "46ade9bc5531916530840a2309b95801f3141a2a4d0e14479b26cecf3543eae2",
+    "lazyJsSha256": "fd4c5247a1dd1f253d609e6a3f996731d2a690cb084f1b98c75393eba773623a"
+  },
+  "browser": {
+    "binary": "Google Chrome for Testing",
+    "args": [
+      "--user-data-dir=<profile>",
+      "--remote-debugging-port=0",
+      "--remote-allow-origins=*",
+      "--load-extension=<ext>",
+      "--disable-features=DisableLoadExtensionCommandLineSwitch",
+      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-sync",
+      "--disable-default-apps",
+      "--disable-component-extensions-with-background-pages",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--window-size=1280,800",
+      "about:blank"
+    ],
+    "noSandbox": false,
+    "display": null,
+    "headed": true,
+    "product": "Chrome/143.0.7499.4",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+  },
+  "os": {
+    "platform": "darwin",
+    "release": "24.6.0",
+    "arch": "x64",
+    "node": "v24.20.0"
+  },
+  "notes": [
+    "harness run 1: exit 0, 524 s",
+    "Python is EXPERIMENTAL (developer-preview build, accuracy NOT_VERIFIED, no support claim); fixture evidence never substitutes for live github.com evidence"
+  ],
+  "screenshots": [
+    "screenshots/golden-py-definition-destination.png",
+    "screenshots/golden-py-index-finished.png",
+    "screenshots/golden-py-unindexed-offer.png"
+  ],
+  "counts": {
+    "PASS": 10,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_RUN": 2
+  },
+  "scenarios": [
+    {
+      "id": "GJ-GATE-G1-HARNESS",
+      "title": "The existing hosted harness verdict (all of its assertions, the PY_VERIFY run)",
+      "layer": "g1",
+      "mandatory": true,
+      "status": "PASS",
+      "reasons": [],
+      "expected": "harness VERDICT PASS",
+      "observed": {
+        "verdict": "PASS",
+        "assertions": 109,
+        "finishedMs": 523315
+      },
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-INDEX-001",
+      "title": "Python: clean unindexed state offers indexing",
+      "layer": "g1",
+      "language": "python",
+      "expected": "a card saying \"This version is not indexed yet.\" whose visible buttons are exactly [Dismiss, Index this version] (the offer is the same for every language)",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": [
+            {
+              "text": "This version is not indexed yet.",
+              "shown": [
+                "Index this version",
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": [
+            {
+              "text": "This version is not indexed yet.",
+              "shown": [
+                "Index this version",
+                "Dismiss"
+              ]
+            }
+          ]
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-INDEX-002",
+      "title": "Python: a real indexing job runs through the real pipeline to the end",
+      "layer": "g1",
+      "language": "python",
+      "expected": "the idle indexing view offers Start indexing and Dismiss (no Cancel); after Start the worker downloads this commit's Python tarball and the job ends in a card whose visible buttons are exactly [Dismiss] (judged by buttons: no Python card text is specified)",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": {
+            "idle": [
+              {
+                "text": "This version is not indexed yet. | This version is not indexed yet.",
+                "shown": [
+                  "Start indexing",
+                  "Dismiss"
+                ]
+              }
+            ],
+            "jobEnded": [
+              {
+                "text": "Indexing complete | Indexing complete",
+                "shown": [
+                  "Dismiss"
+                ]
+              }
+            ],
+            "pipeline": {
+              "jobRequests": 1,
+              "source": "the worker downloaded this commit's Python fixture tarball (harness API log)"
+            }
+          }
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": {
+            "idle": [
+              {
+                "text": "This version is not indexed yet. | This version is not indexed yet.",
+                "shown": [
+                  "Start indexing",
+                  "Dismiss"
+                ]
+              }
+            ],
+            "jobEnded": [
+              {
+                "text": "Indexing complete | Indexing complete",
+                "shown": [
+                  "Dismiss"
+                ]
+              }
+            ],
+            "pipeline": {
+              "jobRequests": 1,
+              "source": "the worker downloaded this commit's Python fixture tarball (harness API log)"
+            }
+          }
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-INDEX-003",
+      "title": "Python: progress is shown while indexing",
+      "layer": "g1",
+      "language": "python",
+      "expected": "a running job card with a visible Cancel was recorded and released the held tarball (not the 30 s failsafe); then the finished card; at least 2 distinct card texts, the first not the finished one and the last the finished one; any N of M text has N <= M, never decreasing",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": {
+            "samples": 3,
+            "distinct": 3,
+            "texts": [
+              "Starting indexing | Starting indexing",
+              "Indexing | Indexing",
+              "Indexing complete | Indexing complete"
+            ],
+            "hold": {
+              "requestedAt": 283684,
+              "runningCardAt": 283656,
+              "releasedAt": 283684,
+              "releasedBy": "running-card-already-recorded",
+              "laterRequests": 0
+            }
+          }
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": {
+            "samples": 3,
+            "distinct": 3,
+            "texts": [
+              "Starting indexing | Starting indexing",
+              "Indexing | Indexing",
+              "Indexing complete | Indexing complete"
+            ],
+            "hold": {
+              "requestedAt": 353985,
+              "runningCardAt": 353980,
+              "releasedAt": 353985,
+              "releasedBy": "running-card-already-recorded",
+              "laterRequests": 0
+            }
+          }
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-INDEX-004",
+      "title": "Python: the finished view offers Dismiss only",
+      "layer": "g1",
+      "language": "python",
+      "expected": "exactly one card, visible buttons exactly [Dismiss] (no Cancel, no Start indexing, no Try again), no claim of skipped files; its text is not specified for Python (GJ-PY-TEXT-001)",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": [
+            {
+              "text": "Indexing complete | Indexing complete",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": [
+            {
+              "text": "Indexing complete | Indexing complete",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-IDLE-001",
+      "title": "Python: Dismiss on the idle indexing view removes it",
+      "layer": "g1",
+      "language": "python",
+      "expected": "no message card is left after pressing Dismiss on the idle view",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": []
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-IDLE-002",
+      "title": "Python: Escape on the idle indexing view removes it",
+      "layer": "g1",
+      "language": "python",
+      "expected": "no message card is left after Escape on the idle view",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": []
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-NEXT-001",
+      "title": "Python: after Dismiss or Escape on the finished view, the next lookup is answered without a reload",
+      "layer": "g1",
+      "language": "python",
+      "expected": "no card after Dismiss (py1) or Escape (py2) on the finished view; the next gesture is made on the same document (marker intact); after it no Document request for the start page, no not-indexed card and no finished view",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": {
+            "afterFinishedDismiss": [],
+            "marker": "py1",
+            "cardsAfterGesture": [],
+            "documentRequests": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 379
+              }
+            ]
+          }
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": {
+            "afterFinishedDismiss": [],
+            "marker": "py2",
+            "cardsAfterGesture": [],
+            "documentRequests": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 313
+              }
+            ]
+          }
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-RESULT-001",
+      "title": "Python: a definition in another file is a direct navigation (no label card)",
+      "layer": "g1",
+      "language": "python",
+      "expected": "ADR-0004: a cross-file target of a complete index navigates; Python has no Tier A partial label. No message card between the gesture and the navigation, and exactly one Document request after the gesture, for a blob URL of the start page's commit",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": {
+            "cardsAfterGesture": [],
+            "documentRequests": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 379
+              }
+            ]
+          }
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": {
+            "cardsAfterGesture": [],
+            "documentRequests": [
+              {
+                "url": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py",
+                "kind": "page-python-journey",
+                "afterGestureMs": 313
+              }
+            ]
+          }
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-OPEN-001",
+      "title": "Python: the definition lands on the exact same-commit URL",
+      "layer": "g1",
+      "language": "python",
+      "expected": "the tab URL equals PY_EXPECT.g1.openUrl[flow] exactly; py1 https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py#L9; py2 https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py#L9",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "py1",
+          "status": "PASS",
+          "observed": {
+            "url": "https://github.com/fixture-owner/fixture-repo/blob/8888888888888888888888888888888888888888/pkg/core.py#L9"
+          }
+        },
+        {
+          "flow": "py2",
+          "status": "PASS",
+          "observed": {
+            "url": "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py#L9"
+          }
+        }
+      ],
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-TEXT-001",
+      "title": "Python: running and finished card texts",
+      "layer": "g1",
+      "language": "python",
+      "expected": "not specified: no product text exists for a Python job's running or finished card",
+      "status": "NOT_RUN",
+      "mandatory": false,
+      "reasons": [
+        "declared gap: NOT_VERIFIED: no product text is specified for a Python running or finished card; the observed texts are recorded as findings, never blessed as expectations"
+      ],
+      "observed": null,
+      "screenshots": []
+    },
+    {
+      "id": "GJ-PY-USAGES-001",
+      "title": "Python: Alt-click usages panel",
+      "layer": "g1",
+      "language": "python",
+      "expected": "not defined yet",
+      "status": "NOT_RUN",
+      "mandatory": false,
+      "reasons": [
+        "declared gap: the harness has no Python Alt-click step, and the Python usages row contract is not written (ADR-0004 lets find-usages list an __all__ string entry; the engine has no occurrence for it, python-all-string-entry-gap)"
+      ],
+      "observed": null,
+      "screenshots": []
+    }
+  ],
+  "experimental": "Tier A partial behaviour is experimental; no accuracy claim is made."
+}

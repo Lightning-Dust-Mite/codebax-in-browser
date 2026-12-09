@@ -1,0 +1,88 @@
+== control: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 21 | 21 | 21 | exited | exited
+    2 | 21 | 21 | 21 | exited | exited
+    3 | 21 | 21 | 21 | exited | exited
+    4 | 21 | 21 | 21 | exited | exited
+    5 | 21 | 21 | 21 | exited | exited
+    6 | 21 | 21 | 21 | exited | exited
+    7 | 21 | 21 | 21 | exited | exited
+    8 | 21 | 21 | 21 | exited | exited
+    9 | 21 | 21 | 21 | exited | exited
+   10 | 21 | 21 | 21 | exited | exited
+== control_keepalive: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 21 | 21 | 21 | 21 | 21
+    2 | 21 | 21 | 21 | 21 | 21
+    3 | 21 | 21 | 21 | 21 | 21
+    4 | 21 | 21 | 21 | 21 | 21
+    5 | 21 | 21 | 21 | 21 | 21
+    6 | 21 | 21 | 21 | 21 | 21
+    7 | 21 | 21 | 21 | 21 | 21
+    8 | 21 | 21 | 21 | 21 | 21
+    9 | 21 | 21 | 21 | 21 | 21
+   10 | 21 | 21 | 21 | 21 | 21
+== normal: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 72 | 29 | 29 | exited | exited
+    2 | 72 | 29 | 29 | exited | exited
+    3 | 72 | 28 | 28 | exited | exited
+    4 | 71 | 28 | 28 | exited | exited
+    5 | 71 | 28 | 28 | exited | exited
+    6 | 72 | 28 | 28 | exited | exited
+    7 | 72 | 28 | 28 | exited | exited
+    8 | 72 | 28 | 28 | exited | exited
+    9 | 71 | 29 | 29 | exited | exited
+   10 | 71 | 29 | 29 | exited | exited
+== keepalive: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 70 | 28 | 28 | 27 | 27
+    2 | 68 | 25 | 25 | 24 | 24
+    3 | 68 | 25 | 25 | 24 | 24
+    4 | 69 | 25 | 25 | 24 | 24
+    5 | 69 | 25 | 25 | 24 | 24
+    6 | 69 | 25 | 25 | 25 | 25
+    7 | 69 | 25 | 25 | 25 | 25
+    8 | 68 | 25 | 25 | 25 | 25
+    9 | 69 | 26 | 26 | 26 | 26
+   10 | 70 | 26 | 26 | 25 | 25
+== close_during: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 71 | 28 | 28 | exited | exited
+    2 | 71 | 29 | 29 | exited | exited
+    3 | 70 | 28 | 28 | exited | exited
+    4 | 72 | 28 | 28 | exited | exited
+    5 | 71 | 28 | 28 | exited | exited
+    6 | 71 | 28 | 28 | exited | exited
+    7 | 71 | 27 | 27 | exited | exited
+    8 | 71 | 28 | 28 | exited | exited
+    9 | 71 | 28 | 28 | exited | exited
+   10 | 71 | 28 | 28 | exited | exited
+== cancel: outcome=complete settled=True unreliable=0 cleanupFailures=0 headed=False cycles=10 chrome=Google Chrome for Testing 143.0.7499.4 commit=bba7c8b4 pyright=sha256:f1227e0146c44a87
+cycle | ext MB at post_+0s | post_+10s | post_+20s | post_+30s | post_+45s
+    1 | 71 | 29 | 29 | exited | exited
+    2 | 70 | 29 | 29 | exited | exited
+    3 | 69 | 30 | 30 | exited | exited
+    4 | 71 | 29 | 29 | exited | exited
+    5 | 73 | 29 | 29 | exited | exited
+    6 | 72 | 29 | 29 | exited | exited
+    7 | 71 | 29 | 29 | exited | exited
+    8 | 71 | 29 | 29 | exited | exited
+    9 | 71 | 28 | 28 | exited | exited
+   10 | 70 | 29 | 29 | exited | exited
+
+thresholds: alive-level 31 MB (control alive median at +20 s 21 + 10); literal 10 MB (control exited at +30 s in 10/10 cycles)
+matched control: control_keepalive, required 9/10
+
+mode | literal@30s | alive-level@30s | matched@30s (released/NOT_VERIFIED) | ext at +45s exited
+normal | 10/10 | 10/10 | 10/10 PASS (NOT_VERIFIED cells 0) | 10/10
+   incremental over matched control at +30 s: [-21, -21, -21, -21, -21, -21, -21, -21, -21, -21]
+keepalive | 0/10 | 10/10 | 10/10 PASS (NOT_VERIFIED cells 0) | 0/10
+   incremental over matched control at +30 s: [6, 3, 3, 3, 3, 4, 4, 4, 5, 4]
+close_during | 10/10 | 10/10 | 10/10 PASS (NOT_VERIFIED cells 0) | 10/10
+   incremental over matched control at +30 s: [-21, -21, -21, -21, -21, -21, -21, -21, -21, -21]
+cancel | 10/10 | 10/10 | 10/10 PASS (NOT_VERIFIED cells 0) | 10/10
+   incremental over matched control at +30 s: [-21, -21, -21, -21, -21, -21, -21, -21, -21, -21]
+
+keepalive growth over 10 cycles: ext +45 s [27, 24, 24, 24, 24, 25, 25, 25, 26, 25]; whole-browser +45 s [229, 226, 227, 226, 227, 228, 228, 229, 230, 228]
+ext cycles 2..: first=24 last=25 net=+1 MB; monotonic increase (all steps > 0): False; steps [0, 0, 0, 1, 0, 0, 1, -1]
