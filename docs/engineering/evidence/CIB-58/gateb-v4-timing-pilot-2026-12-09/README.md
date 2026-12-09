@@ -35,6 +35,8 @@ The doc's table (about 70 to 235 CPU h) and the review's lean range (about 35 to
 | small checks | - | < 2 |
 | **Total** | about 160,000 | **about 140 (central)** |
 
+Weighting used in this reconciliation: V1s is priced at the mean of the rho_repo > 0 cells (about 3.7 s per replicate) and V1c at about 5.5 s per replicate (its cell mix, including the slow rho_repo 0 cells), against the 5.05 s overall mean of the 18 cells, a difference within the noise of 2 replicates per cell.
+
 Lean variant (drop f = 0.9 cells first, criteria recomputed): about 90 to 100 CPU h. So the honest planning range is **about 90 (lean) to about 140 (full), upper risk about 200** if the unmeasured k = 1 and V8 costs are higher, which sits inside the doc's 70 to 235 and at the top of the review's 35 to 150; 35 and 70 are not supported. At 4 processes, 140 CPU h is about 35 wall hours, about 35 sixty-minute lane windows. Caveats: 2 replicates per cell (noise of tens of percent), k = 1 and V3(b)/V8 timings extrapolated, and the v4 rule module does not exist yet, so the real cost must be re-measured on it before registration (this pilot's script is reusable for that).
 
 ## Lane use
