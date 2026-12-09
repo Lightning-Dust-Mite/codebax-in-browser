@@ -14,6 +14,7 @@ export const TOOLING_NAMES: readonly string[] = [
   "quality-gates",
   "scorer",
   "ticket-id",
+  "tooling-checks",
 ];
 
 const TOOL_ALT = TOOLING_NAMES.join("|");
