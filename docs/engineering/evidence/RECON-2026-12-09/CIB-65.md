@@ -1,0 +1,24 @@
+# CIB-65 reconcile: Mobile performance, battery and thermal measurement methodology and device-validation plan (Jira: In Progress)
+
+Read-only reconcile audit. Base `origin/mvp-1.1` at `b80ad0b8`. Jira read live 2026-12-10 (description and both comments); nothing transitioned or commented. Docs only; nothing was run. Labels: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED. Citations were opened and checked at this revision.
+
+Scope (verbatim): "Define what can and cannot be measured per platform: incremental aggregate extension memory (incl. workers and WASM), idle CPU, network, storage footprint, memory pressure, energy (Xcode Instruments Energy/Power Profiler, Android battery stats/Perfetto), thermal state, long tasks, worker lifecycle, resource reclamation, multi-tab behaviour. Candidate budgets: idle incremental memory <=15 MiB, initial content JS <=30 KiB gz, idle CPU=baseline, idle polling 0, warm def P95 <=100 ms, warm refs first page P95 <=150 ms, interaction ack <=100 ms, indexing long tasks >=50 ms = 0, duplicate same-snapshot jobs = 0."
+
+Acceptance (verbatim): "per budget: measurement method, tool, resolution/noise floor, environment labels (real device / simulator / emulation), what is NOT observable (stated plainly, no fabricated numbers); device inventory available locally (ask for nothing to be purchased); harness skeleton reusing benchmarks/mvp1 conventions; calibration plan. Desktop emulation is never evidence of real mobile performance." Evidence (verbatim): "docs/discovery/mobile/measurement-plan.md."
+
+Merged work: PR #88 (merge `7e8bf71a`, base `main`, 2026-12-03). Jira comment 31723 (status audit 2026-12-04) keeps the ticket In Progress: the device-validation plan was not reviewed against real devices; all budgets NOT_RUN.
+
+| # | Criterion | Status | Evidence | Gap |
+|---|---|---|---|---|
+| 1 | Per budget: measurement method | PASS | `docs/discovery/mobile/data/budgets.json` (10 budgets B1-B10, each with `method`, `tools`, `pass_rule`, `not_observable`); `docs/discovery/mobile/measurement-plan.md` section 4 (L40) | none |
+| 2 | Per budget: tool | PASS | budgets.json `tools` per budget; plan section 5 (L57-83) per platform | Tool availability on a phone browser is DOC_UNVERIFIED (plan L189) |
+| 3 | Resolution / noise floor | PARTIAL | plan section 6 (L84-94): A/A null-workload procedure, n >= 200 per device and session, 3 sessions, "50% noise rule" | No per-budget numeric noise floor: none can exist before a device run (stated; "no fabricated numbers"). Procedure only, so the estimation is NOT_RUN |
+| 4 | Environment labels | PASS | plan section 2 (L14-25: `REAL_DEVICE`, `DESKTOP_PROXY`, simulator/emulator labels, mandatory per result) | none |
+| 5 | What is NOT observable, stated plainly | PASS | plan section 10 (L129-138); budgets.json `not_observable` per budget | none |
+| 6 | Device inventory available locally, nothing purchased | NOT_VERIFIED | plan section 11 (L139-165): an inventory PROTOCOL and open questions OQ-1..9; resolved in principle by founder packet B6 (`docs/discovery/FOUNDER-DECISIONS-2026-12-03b.md` L43-48, OQ-2 "Inventory the authorized devices. No invented specifications") | No inventory table of actual devices is committed; the protocol asks the owner to record it (L141). C0 of the calibration plan is therefore open |
+| 7 | Harness skeleton reusing benchmarks/mvp1 conventions | FAIL (not delivered) | Plan section 12 C1 (L169) schedules a "harness self-test on DESKTOP_PROXY" and reuses `stats.mjs` conventions by reference (L97). No measurement harness skeleton for this ticket is committed: `benchmarks/mobile-probe/` is the CIB-63 capability probe (schemas `cib63-probe/1`), not a performance, battery or thermal harness | The skeleton itself |
+| 8 | Calibration plan | PASS | plan section 12 (L167-176, C0-C6, each gated on the previous) | none |
+| 9 | Desktop emulation is never evidence of real mobile performance | PASS | plan L14-25 (labels), L20 (`DESKTOP_PROXY` limits), section 1 scope statement L7-13 | none |
+| 10 | Candidate budgets recorded, no budget weakened | PASS | budgets.json (`measured_values_recorded: 0`, 10 budgets); plan L40-56; Jira 31493 | All ten budgets NOT_RUN; only the content-script gz size gate (B2) is checkable in CI today (plan L177-188) |
+
+Transition recommendation: **KEEP_OPEN**. Exact missing items: (1) the harness skeleton reusing `benchmarks/mvp1` conventions (criterion 7; nothing committed), or the owner records a WAIVE/DEFER of that clause with owner and trigger; (2) a committed local device inventory (criterion 6), or the owner states that no suitable device is available; (3) acceptance review of the plan against real devices, per Jira 31723. The methodology, budgets, labels, not-observable list and calibration plan are PASS as documents; no budget has been measured.
