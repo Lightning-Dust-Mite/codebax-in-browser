@@ -1,0 +1,330 @@
+{
+  "schema": 1,
+  "ticket": "CIB-126",
+  "base": "origin/mvp-1.1 fb2347b0",
+  "date": "2026-12-09",
+  "claims": "No row is a support or accuracy claim. Gate B is NOT_VERIFIED for every language. A PASS row says only that the named scenarios passed in the named run.",
+  "statuses": [
+    "PASS",
+    "FAIL",
+    "BLOCKED",
+    "NOT_RUN",
+    "NOT_VERIFIED"
+  ],
+  "languages": [
+    {
+      "id": "typescript",
+      "extensions": [
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts"
+      ],
+      "analyzer": "codebax-ts@5.9.3",
+      "state": "ROUTED",
+      "source": "docs/discovery/language-support-policy.md section 8.2"
+    },
+    {
+      "id": "javascript",
+      "extensions": [
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs"
+      ],
+      "analyzer": "codebax-ts@5.9.3 (allowJs, checkJs false)",
+      "state": "ROUTED",
+      "source": "docs/discovery/language-support-policy.md section 8.2"
+    },
+    {
+      "id": "python",
+      "extensions": [
+        ".py",
+        ".pyi"
+      ],
+      "analyzer": "pyright-codebax (Pyright 1.1.415 browser build, hash-pinned)",
+      "state": "EXPERIMENTAL",
+      "source": "docs/discovery/language-support-policy.md section 8.2"
+    },
+    {
+      "id": "other",
+      "extensions": [],
+      "analyzer": null,
+      "state": "UNSUPPORTED",
+      "source": "docs/discovery/language-support-policy.md section 8.2"
+    }
+  ],
+  "rows": [
+    {
+      "id": "TS-JOURNEY-CHROME-G2",
+      "feature": "index offer, real index job, progress, completion, next lookup without reload (Dismiss, Escape, direct)",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G2 live github.com",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-27/live-g2-2026-12-08/golden-report.json"
+      ],
+      "note": "One run on pinned sindresorhus/ky@3541888; Tier A partial behaviour is experimental; no accuracy claim.",
+      "scenarios": [
+        "GJ-TS-INDEX-001",
+        "GJ-TS-INDEX-002",
+        "GJ-TS-INDEX-003",
+        "GJ-TS-INDEX-004",
+        "GJ-TS-NEXT-001",
+        "GJ-TS-NEXT-002",
+        "GJ-TS-NEXT-003"
+      ]
+    },
+    {
+      "id": "TS-DEFINITION-CHROME-G2",
+      "feature": "definition (Tier A partial result card, experimental)",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G2 live github.com",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-27/live-g2-2026-12-08/golden-report.json"
+      ],
+      "note": "Checks the literal result label and buttons for one pinned symbol; this is not an accuracy claim (Gate B NOT_VERIFIED).",
+      "scenarios": [
+        "GJ-TS-RESULT-001"
+      ]
+    },
+    {
+      "id": "TS-OPEN-CHROME-G2",
+      "feature": "open on the same-commit URL",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G2 live github.com",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-27/live-g2-2026-12-08/golden-report.json"
+      ],
+      "note": "Expected URL pinned to commit 3541888.",
+      "scenarios": [
+        "GJ-TS-OPEN-001"
+      ]
+    },
+    {
+      "id": "TS-IDLE-CHROME-G2",
+      "feature": "Dismiss and Escape on the idle index view",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G2 live github.com",
+      "status": "NOT_RUN",
+      "artifact": [
+        "docs/engineering/evidence/CIB-27/live-g2-2026-12-08/golden-report.json"
+      ],
+      "note": "Declared non-mandatory gap in the live journey; covered only by the G1 fixture layer.",
+      "scenarios": [
+        "GJ-TS-IDLE-001",
+        "GJ-TS-IDLE-002"
+      ]
+    },
+    {
+      "id": "TS-JOURNEY-CHROME-G1",
+      "feature": "the same journey on the deterministic fixture",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G1 fixture",
+      "status": "NOT_VERIFIED",
+      "artifact": [
+        "docs/engineering/GOLDEN-JOURNEYS.md"
+      ],
+      "note": "Implemented per GOLDEN-JOURNEYS.md; no committed G1 report on this base and the hosted workflow step is not verified as a required check."
+    },
+    {
+      "id": "TS-REFERENCES-CHROME-G1",
+      "feature": "references (Alt-click Find Usages)",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G1 fixture",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-31/alt-click-usages-2026-12-08.md"
+      ],
+      "note": "Fixture layer only; reference accuracy NOT_VERIFIED."
+    },
+    {
+      "id": "TS-REFERENCES-CHROME-G2",
+      "feature": "references (Alt-click Find Usages) on live github.com",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G2 live github.com",
+      "status": "NOT_RUN",
+      "artifact": [
+        "docs/engineering/GOLDEN-JOURNEYS.md"
+      ],
+      "note": "Not part of the live journey flows."
+    },
+    {
+      "id": "TS-HOVER-CHROME",
+      "feature": "hover",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "No journey scenario or evidence report for hover on this base."
+    },
+    {
+      "id": "TS-AMBIGUITY-STALE-UNRESOLVED-CANCEL-CHROME",
+      "feature": "ambiguity, stale, unresolved, cancellation at journey level",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "The journey registry has no scenario for these; unit and harness checks are not journey evidence."
+    },
+    {
+      "id": "TS-ANALYZER-FIREFOX-HOST",
+      "feature": "analysis in the Firefox event-page Worker under the production CSP, 65 s job with keep-alive",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "event-page Worker (local on-demand index)",
+      "browser": "Firefox 161.0.1 (macOS, headless, geckodriver 0.37.1)",
+      "layer": "engine-host harness (DESKTOP_REAL)",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/run-65s-both-csp.json"
+      ],
+      "note": "Harness extension runs the real built analyzerWorker.js; the product background driving it was NOT_RUN. Not a product journey and not a support claim."
+    },
+    {
+      "id": "TS-JOURNEY-FIREFOX",
+      "feature": "product journey (index, definition, references, open)",
+      "language": "typescript",
+      "analyzer": "codebax-ts@5.9.3",
+      "provider": "event-page Worker (local on-demand index)",
+      "browser": "Firefox",
+      "layer": "G1/G2",
+      "status": "NOT_RUN",
+      "artifact": [
+        "docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/README.md"
+      ],
+      "note": "Only the install of the product build was checked."
+    },
+    {
+      "id": "PY-ENGINE-CHROME-FIXTURE",
+      "feature": "engine lane: identity, index, definition, references, external names, CSP probes, cancel and respawn",
+      "language": "python",
+      "analyzer": "pyright-codebax (Pyright 1.1.415 browser build, hash-pinned)",
+      "provider": "offscreen document (local on-demand index) (development and E2E builds only)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "engine lane, fixture",
+      "status": "PASS",
+      "artifact": [
+        "docs/engineering/evidence/CIB-103/python-golden-2026-12-08/golden-py-engine-report.json"
+      ],
+      "note": "EXPERIMENTAL; a fixture lane, not a user journey; CSP probes are finite, not a containment claim; accuracy NOT_VERIFIED.",
+      "scenarios": [
+        "GJ-PY-ENGINE-IDENTITY-001",
+        "GJ-PY-ENGINE-INDEX-001",
+        "GJ-PY-ENGINE-DEF-001",
+        "GJ-PY-ENGINE-REF-001",
+        "GJ-PY-ENGINE-EXTERNAL-001",
+        "GJ-PY-ENGINE-CSP-001",
+        "GJ-PY-ENGINE-CANCEL-001"
+      ]
+    },
+    {
+      "id": "PY-JOURNEY-CHROME",
+      "feature": "user journey (G1, G2, G3)",
+      "language": "python",
+      "analyzer": "pyright-codebax (Pyright 1.1.415 browser build, hash-pinned)",
+      "provider": "offscreen document (local on-demand index)",
+      "browser": "Chrome for Testing 143.0.7499.4 (macOS)",
+      "layer": "G1/G2/G3",
+      "status": "NOT_RUN",
+      "artifact": [
+        "docs/engineering/evidence/CIB-103/python-golden-2026-12-08/golden-py-engine-report.json"
+      ],
+      "note": "GJ-PY-JOURNEY-001: no Python fixture flow, no pinned live subject, no device lane.",
+      "scenarios": [
+        "GJ-PY-JOURNEY-001"
+      ]
+    },
+    {
+      "id": "PY-FIREFOX",
+      "feature": "Python analysis in the Firefox Worker host",
+      "language": "python",
+      "analyzer": "pyright-codebax (Pyright 1.1.415 browser build, hash-pinned)",
+      "provider": "event-page Worker (local on-demand index)",
+      "browser": "Firefox 161.0.1",
+      "layer": "engine-host harness",
+      "status": "NOT_VERIFIED",
+      "artifact": [
+        "docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/README.md"
+      ],
+      "note": "The locked engine was not run on Firefox; one ad hoc probe used a non-locked engine and is not a result."
+    },
+    {
+      "id": "JS-ALL",
+      "feature": "definition, references, hover, journey",
+      "language": "javascript",
+      "analyzer": "codebax-ts@5.9.3 (allowJs, checkJs false)",
+      "provider": "local on-demand index",
+      "browser": "any",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "Routed through the TypeScript engine but there is no corpus and no journey scenario (ADR-0018 gap G1, decision F2)."
+    },
+    {
+      "id": "ANY-EDGE",
+      "feature": "any feature",
+      "language": "typescript, python",
+      "analyzer": "as above",
+      "provider": "as above",
+      "browser": "Microsoft Edge",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "Documentation only (browser-support-tiers.md); no extension installation or run."
+    },
+    {
+      "id": "ANY-SAFARI",
+      "feature": "any feature",
+      "language": "typescript, python",
+      "analyzer": "as above",
+      "provider": "analyzer host UNKNOWN",
+      "browser": "Safari (macOS, iOS)",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "No run; the analyzer host for Safari is unprobed (ADR-0008)."
+    },
+    {
+      "id": "ANY-PERF-PRIVACY-MATRIX",
+      "feature": "performance and privacy evidence per language and browser",
+      "language": "typescript, python",
+      "analyzer": "as above",
+      "provider": "as above",
+      "browser": "any",
+      "layer": "any",
+      "status": "NOT_VERIFIED",
+      "artifact": [],
+      "note": "Only the finite no-network probes of the Python lane (row PY-ENGINE-CHROME-FIXTURE) and the Firefox CSP-violation count exist; no per-language performance record is tied to this matrix."
+    }
+  ]
+}
