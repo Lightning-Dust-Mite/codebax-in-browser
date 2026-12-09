@@ -61,7 +61,13 @@ async function waitUntil(cond: () => boolean, ms = 30_000): Promise<void> {
   }
 }
 
-describe("indexSnapshotYielding is byte-identical to indexSnapshot", () => {
+// CIB-38: each case runs a full TypeScript analysis of a fixture twice (sync + yielding). That is ~0.6-1 s on an idle host but
+// measured 5-8 s when the whole extension suite runs in parallel under CPU load, which tripped the 5 s default (TestTimeoutError).
+// The work is deterministic CPU time, not a race, so the budget is raised (same 60 s convention as offscreenMain.test.ts and
+// extract.test.ts); every byte-identity assertion is unchanged.
+const BYTE_IDENTITY_TIMEOUT_MS = 60_000;
+
+describe("indexSnapshotYielding is byte-identical to indexSnapshot", { timeout: BYTE_IDENTITY_TIMEOUT_MS }, () => {
   for (const [name, files, extra] of FAMILIES) {
     it(`${name}: same status, shards, hover shards and coverage when it yields at every checkpoint`, async () => {
       const snapshot = snapshotOf(files);

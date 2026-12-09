@@ -1,7 +1,7 @@
 // CIB-94 (S2b1): the Tier A eligibility pass of the TypeScript indexer (ADR-0016 section 6.1, S2 plan decisions 1-3 and 7).
 // In a build with a partial config (package `extends`) an occurrence is served only if Tier A can establish it; every other
 // occurrence is written FLAG_ABSTAIN with target 0. These tests are written first: red until the pass exists.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   cellAt,
   cellsOf,
@@ -16,6 +16,11 @@ import {
 import { COMPLETE, exportEq, forms, ky, PKG, qc, traps, tsx } from "../../../tests/support/tierAFixtures";
 import { snapshotOf } from "../../../tests/support/tsLibs";
 import { analyze } from "./analyzerHost";
+
+// CIB-38: these cases are deterministic CPU work (full TS builds, config-parse budgets): ~0.3-1.7 s idle, but a 5 s default is
+// tripped when the whole extension suite runs in parallel under CPU load. A larger budget fixes the flake without changing any
+// assertion (same 60 s convention as offscreenMain.test.ts / extract.test.ts; tierAOracle.test.ts already sets its own).
+vi.setConfig({ testTimeout: 60_000 });
 
 // ---- ky-like: `./x.js` imports, an `export *` barrel, member accesses, a missing package base --------------------------------
 const D = (path: string, line: number, col: number): string => `D:${path}:${line}:${col}`;
