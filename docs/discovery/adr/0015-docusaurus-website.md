@@ -140,3 +140,50 @@ No local heavy command (install, build, test run) was executed for this ADR. Hos
 | Non-permissive licences from the Docusaurus tree | Restrict to `devDependencies`; extend exceptions only with sign-off. |
 | Analytics, search, versioning, i18n | None, local search, none, English. |
 | Embedding the Level 3 mobile prototype | Later review. |
+
+## Addendum 2026-12-10: version verification record (CIB-83 reconcile)
+
+Status of this addendum: a record only. It does not change the ADR status, the decision, or any text above. The text above (including section 2, "predictions pending verification", and V1 at section 10) is left as written on 2026-12-05.
+
+Why: the batch-3 reconcile audit (`docs/engineering/evidence/RECON-2026-12-09/CIB-83.md`) kept CIB-83 open because the criterion "verify current Docusaurus, Node and React compatibility (and the repo's Node/pnpm versions) BEFORE selecting versions; record evidence and date" is supported only by section 2, which says the facts are predictions. This addendum records what was later verified, by what, and when. Nothing here was re-run for this addendum: no install, build or test was executed; every measurement below is cited from the 2026-12-08 record or read from git objects at the cited commit.
+
+### Timing (stated plainly)
+
+Verification happened after selection. The versions were selected in this ADR on 2026-12-05 (commits `0038538c`, `71c82a1e`; PR #228 merged as `30c86b93`, 2026-12-05T14:36+08:00). The scaffold that first installed Docusaurus is `5de4e0f4` (2026-12-05T20:05+08:00, CIB-84), and the build record is dated 2026-12-08. The criterion's word "BEFORE" is therefore NOT met literally. Git history shows nothing earlier, and this addendum does not retrofit it.
+
+### Evidence used
+
+- Build record: `docs/engineering/evidence/CIB-84/website-build-2026-12-08/README.md`. Tested commit `6a7e3bad32fa3c65b9533f351624d9c1cf0a8139` (merge of PR #321, 2026-12-08T10:21+08:00; an ancestor of `mvp-1.1`). Local run, macOS 15.7.9 x86_64, Node v24.20.0, pnpm 12.25.1. Not a hosted CI run.
+- Commands and outcomes as recorded there (each exit 0): `pnpm install --frozen-lockfile --ignore-scripts --offline` (1268 packages); `pnpm --filter @codebax/website typecheck`; `pnpm --filter @codebax/website build` (38 HTML files); `pnpm --filter @codebax/website check:output` ("check:output ok (102 files)").
+- Versions at `6a7e3bad`, read with `git show` (this addendum's own check): root `package.json` `packageManager` `pnpm@12.25.1`, `engines.node` `>=22.18`, root devDependency `typescript` 7.0.2; `apps/website/package.json` devDependencies `@docusaurus/core` 3.10.2 (preset-classic, types, tsconfig, module-type-aliases also 3.10.2), `react` and `react-dom` 19.3.1, `@mdx-js/react` 3.1.1, `@types/react` 19.3.3, `typescript` 7.0.2; `pnpm-lock.yaml` resolves `@docusaurus/core@3.10.2` (lockfile `engines: node >=20.0`), `react@19.3.1`, `react-dom@19.3.1`, `typescript@7.0.2`; `ci.yml` `node-version: "24"`. The extension still carries `typescript` 5.9.3 as its own dependency.
+
+### Per-item result
+
+"Selected" means named by this ADR. Items marked "scaffold" were chosen later, in the CIB-84 scaffold, not by this ADR.
+
+| Item | Selected or claimed | Observed at `6a7e3bad` | Status |
+|---|---|---|---|
+| Docusaurus 3.10.2 | ADR section 2 | `apps/website/package.json` and lockfile 3.10.2; typecheck, build and `check:output` exit 0 | PASS (local, post-selection) |
+| Docusaurus 3.10.2 with root `typescript` 7.0.2 (V1) | ADR V1 | website `typecheck` exit 0 and `build` exit 0 (build loads `docusaurus.config.ts`), `typescript@7.0.2` in lockfile | PASS (local, post-selection). V1's stated venue was hosted CI; no hosted CI job builds the website (build record, "Proposal (CI)"), so hosted verification is NOT_VERIFIED |
+| pnpm 12.25.1 | ADR section 2 | `packageManager` pnpm@12.25.1; record shows pnpm 12.25.1; frozen install exit 0 | PASS (local, post-selection) |
+| Node, CI version 24 | ADR section 2 | record ran Node v24.20.0; `ci.yml` pins 24 | PASS for Node 24 (local only; the CI workflow itself did not run the website build) |
+| Node 22.18 (repo minimum) | ADR section 2 | no run on Node 22.x | NOT_VERIFIED |
+| Docusaurus Node floor "20 or newer" | ADR section 2 | lockfile metadata `engines node >=20.0` agrees; no run on Node 20 | NOT_VERIFIED by execution (metadata only) |
+| React "18 or 19" | ADR section 2 | only React 19.3.1 was built; React 18 was never run | PASS for 19.3.1 (scaffold choice, post-selection); React 18 NOT_VERIFIED |
+| `@mdx-js/react` 3.1.1, `@types/react` 19.3.3 | scaffold, not this ADR | present and built successfully | PASS as part of the scaffold build; not an ADR selection |
+| Docusaurus 3.10.2 was the current release when selected | implied by "current" in the criterion | not checked against a registry at selection time, and not re-checked here | NOT_VERIFIED |
+
+The extension-isolation checks (V3, V4) and V2, V5, V6, V7, V8 are outside this addendum and keep the statuses recorded in section 10 unless another record says otherwise.
+
+### Correction
+
+Jira comment 32042 on CIB-83 names PR #236 as the ADR's pull request. That is a mix-up: the ADR is PR #228 (merge `30c86b93`, base `main`); PR #236 is the CIB-84 scaffold. Jira was not edited.
+
+### Owner decision (not made here)
+
+OWNER DECISION REQUIRED on criterion A1 (BEFORE selecting versions). Options:
+
+1. Accept the post-selection verification above as sufficient (local build on Node 24.20.0, pnpm 12.25.1, Docusaurus 3.10.2, React 19.3.1, TypeScript 7.0.2, 2026-12-08), with the NOT_VERIFIED rows (Node 22.18, React 18, hosted CI, "current release" check) accepted as out of scope or deferred; or
+2. Require re-verification before accepting, for example a hosted CI website build (needs an owner adoption of `docs/engineering/proposals/website-ci.workflow.yml`, since `.github/workflows/**` is protected), a run on Node 22.18, and a dated registry check that 3.10.2 is the intended release.
+
+No acceptance has been recorded. Until the owner chooses, A1 stays literally unmet, and CIB-83 remains open.
