@@ -89,6 +89,11 @@ export function createGithubApi(options: GithubApiOptions = {}): GithubApi {
       drop();
       return fail("error");
     }
+    // A call pinned to `/repositories/<id>` must be answered from exactly that path: a redirect to another repository id would mix two.
+    if (path.startsWith("/repositories/") && new URL(res.url).pathname !== path.split("?")[0]) {
+      drop();
+      return fail("error");
+    }
     const limited403 =
       res.status === 403 &&
       (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null);
