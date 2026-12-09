@@ -1,0 +1,63 @@
+diff --git a/tools/quality-gates/licence-snapshot.json b/tools/quality-gates/licence-snapshot.json
+index 9fceb591..f1b98303 100644
+--- a/tools/quality-gates/licence-snapshot.json
++++ b/tools/quality-gates/licence-snapshot.json
+@@ -4417,10 +4417,6 @@
+       "licence": "MIT",
+       "integrity": "sha512-WuyALRjWPDGtt/wzJiadO5AXY+8hZ80hVpe6MyivgraREW751X3SbhRvG3eLKOYN+8VEvqLcf3wdnt44Z4S4SA=="
+     },
+-    "randombytes@2.1.0": {
+-      "licence": "MIT",
+-      "integrity": "sha512-vYl3iOX+4CKUWuxGi9Ukhie6fsqXqS9FE2Zaic4tNFD2N2QQaXOMFbuKK4QmDHC0JO6B1Zp41J0LpT0oR68amQ=="
+-    },
+     "range-parser@1.2.0": {
+       "licence": "MIT",
+       "integrity": "sha512-kA5WQoNVo4t9lNx2kQNFCxKeBl5IbbSNBl1M/tLkw9WCn+hxNBAW5Qh8gdhs63CJnhjJ2zQWFoqPJP2sK1AV5A=="
+@@ -4721,9 +4717,9 @@
+       "licence": "MIT",
+       "integrity": "sha512-VMbMxbDeehAxpOtWJXlcUS5E8iXh6QmN+BkRX1GARS3wRaXEEgzCcB10gTQazO42tpNIya8xIyNx8fll1OFPrg=="
+     },
+-    "serialize-javascript@6.0.2": {
++    "serialize-javascript@7.1.5": {
+       "licence": "BSD-3-Clause",
+-      "integrity": "sha512-Saa1xPByTTq2gdeFZYLLo+RFE35NHZkAbqZeWNd3BpzppeVisAqpDjcp8dyf6uIvEqJRd46jemmyA4iFIeVk8g=="
++      "integrity": "sha512-8YxzXvpSvNitephSjF3hUd6xaNJJx8IPXFldxorGn38OqGkRzzSjtzoa2R5BD54jZrZ7kIb3df+oeOzWXEQ+bw=="
+     },
+     "serve-handler@6.1.8": {
+       "licence": "MIT",
+@@ -5009,9 +5005,9 @@
+       "licence": "MIT",
+       "integrity": "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="
+     },
+-    "tinypool@1.1.1": {
++    "tinypool@2.2.0": {
+       "licence": "MIT",
+-      "integrity": "sha512-Zba82s87IFq9A9XmjiX5uZA/ARWDrB03OHlq+Vw1fSdt0I+4/Kutwy8BP4Y/y/aORMo61FQ0vIb5j44vSo5Pkg=="
++      "integrity": "sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ=="
+     },
+     "to-regex-range@5.0.1": {
+       "licence": "MIT",
+@@ -5189,9 +5185,9 @@
+       "licence": "MIT",
+       "integrity": "sha512-pMZTvIkT1d+TFGvDOqodOclx0QWkkgi6Tdoa8gC8ffGAAqz9pzPTZWAybbsHHoED/ztMtkv/VoYTYyShUn81hA=="
+     },
+-    "uuid@8.3.2": {
++    "uuid@11.1.1": {
+       "licence": "MIT",
+-      "integrity": "sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg=="
++      "integrity": "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ=="
+     },
+     "value-equal@1.0.1": {
+       "licence": "MIT",
+@@ -5269,9 +5265,9 @@
+       "licence": "MIT",
+       "integrity": "sha512-aS9soqSO2iCHgqHoCrj4LbfGQUboDCYJPSFOAchEK+9psIjNrfSWW4Y0YEz67MKURNvMmfo0ycOg9d/+OOf9/Q=="
+     },
+-    "websocket-driver@0.7.5": {
++    "websocket-driver@0.8.3": {
+       "licence": "Apache-2.0",
+-      "integrity": "sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA=="
++      "integrity": "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA=="
+     },
+     "websocket-extensions@0.3.0": {
+       "licence": "Apache-2.0",
