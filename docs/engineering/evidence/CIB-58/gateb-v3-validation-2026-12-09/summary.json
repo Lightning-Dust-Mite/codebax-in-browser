@@ -1,0 +1,1489 @@
+{
+ "checks": {
+  "V1": {
+   "cells": 16,
+   "failed_cells": 8,
+   "rows": [
+    {
+     "cell": "k5|rs0.1|rr0|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": false,
+     "fwer_count": 0,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 0,
+      "Python:reference_precision": 0,
+      "Python:reference_recall": 0,
+      "TypeScript:definition_precision": 0,
+      "TypeScript:reference_precision": 0
+     },
+     "observed_rate": 0.0,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "upper99": 0.002299936177446683
+    },
+    {
+     "cell": "k5|rs0.1|rr0|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": false,
+     "fwer_count": 0,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 0,
+      "Python:reference_precision": 0,
+      "Python:reference_recall": 0,
+      "TypeScript:definition_precision": 0,
+      "TypeScript:reference_precision": 0
+     },
+     "observed_rate": 0.0,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "upper99": 0.002299936177446683
+    },
+    {
+     "cell": "k5|rs0.1|rr0.05|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": true,
+     "fwer_count": 656,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 178,
+      "Python:reference_precision": 159,
+      "Python:reference_recall": 100,
+      "TypeScript:definition_precision": 167,
+      "TypeScript:reference_precision": 167
+     },
+     "observed_rate": 0.328,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "upper99": 0.35299663490016986
+    },
+    {
+     "cell": "k5|rs0.1|rr0.05|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": true,
+     "fwer_count": 670,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 195,
+      "Python:reference_precision": 184,
+      "Python:reference_recall": 76,
+      "TypeScript:definition_precision": 179,
+      "TypeScript:reference_precision": 183
+     },
+     "observed_rate": 0.335,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "upper99": 0.3601127598483573
+    },
+    {
+     "cell": "k5|rs0.3|rr0|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": false,
+     "fwer_count": 16,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 0,
+      "Python:reference_precision": 1,
+      "Python:reference_recall": 14,
+      "TypeScript:definition_precision": 1,
+      "TypeScript:reference_precision": 1
+     },
+     "observed_rate": 0.008,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "upper99": 0.013973079548588696
+    },
+    {
+     "cell": "k5|rs0.3|rr0|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": false,
+     "fwer_count": 16,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 2,
+      "Python:reference_precision": 2,
+      "Python:reference_recall": 9,
+      "TypeScript:definition_precision": 3,
+      "TypeScript:reference_precision": 0
+     },
+     "observed_rate": 0.008,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "upper99": 0.013973079548588696
+    },
+    {
+     "cell": "k5|rs0.3|rr0.05|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": true,
+     "fwer_count": 657,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 173,
+      "Python:reference_precision": 156,
+      "Python:reference_recall": 85,
+      "TypeScript:definition_precision": 177,
+      "TypeScript:reference_precision": 179
+     },
+     "observed_rate": 0.3285,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "upper99": 0.3535051321038199
+    },
+    {
+     "cell": "k5|rs0.3|rr0.05|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": true,
+     "fwer_count": 696,
+     "k": 5,
+     "marginal_diag": {
+      "Python:definition_precision": 179,
+      "Python:reference_precision": 204,
+      "Python:reference_recall": 64,
+      "TypeScript:definition_precision": 200,
+      "TypeScript:reference_precision": 177
+     },
+     "observed_rate": 0.348,
+     "power_non_null": {
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "upper99": 0.3733124467587853
+    },
+    {
+     "cell": "k1|rs0.1|rr0|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": false,
+     "fwer_count": 0,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 0
+     },
+     "observed_rate": 0.0,
+     "power_non_null": {
+      "Python:definition_precision": 0.973,
+      "Python:reference_precision": 0.9645,
+      "Python:reference_recall": 1.0,
+      "TypeScript:reference_precision": 0.9395,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "upper99": 0.002299936177446683
+    },
+    {
+     "cell": "k1|rs0.1|rr0|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": false,
+     "fwer_count": 0,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 0
+     },
+     "observed_rate": 0.0,
+     "power_non_null": {
+      "Python:definition_precision": 0.995,
+      "Python:reference_precision": 0.997,
+      "Python:reference_recall": 1.0,
+      "TypeScript:reference_precision": 0.9925,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "upper99": 0.002299936177446683
+    },
+    {
+     "cell": "k1|rs0.1|rr0.05|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": true,
+     "fwer_count": 202,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 202
+     },
+     "observed_rate": 0.101,
+     "power_non_null": {
+      "Python:definition_precision": 0.521,
+      "Python:reference_precision": 0.5365,
+      "Python:reference_recall": 0.7105,
+      "TypeScript:reference_precision": 0.5355,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "upper99": 0.11772542996124297
+    },
+    {
+     "cell": "k1|rs0.1|rr0.05|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": true,
+     "fwer_count": 217,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 217
+     },
+     "observed_rate": 0.1085,
+     "power_non_null": {
+      "Python:definition_precision": 0.5405,
+      "Python:reference_precision": 0.5325,
+      "Python:reference_recall": 0.721,
+      "TypeScript:reference_precision": 0.5255,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "upper99": 0.12571232994329748
+    },
+    {
+     "cell": "k1|rs0.3|rr0|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": false,
+     "fwer_count": 4,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 4
+     },
+     "observed_rate": 0.002,
+     "power_non_null": {
+      "Python:definition_precision": 0.8275,
+      "Python:reference_precision": 0.83,
+      "Python:reference_recall": 1.0,
+      "TypeScript:reference_precision": 0.777,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "upper99": 0.005791290628705263
+    },
+    {
+     "cell": "k1|rs0.3|rr0|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": false,
+     "fwer_count": 5,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 5
+     },
+     "observed_rate": 0.0025,
+     "power_non_null": {
+      "Python:definition_precision": 0.8935,
+      "Python:reference_precision": 0.8895,
+      "Python:reference_recall": 1.0,
+      "TypeScript:reference_precision": 0.8505,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "upper99": 0.006540965911704324
+    },
+    {
+     "cell": "k1|rs0.3|rr0.05|f0.2",
+     "critical": 134,
+     "f": 0.2,
+     "fails": true,
+     "fwer_count": 215,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 215
+     },
+     "observed_rate": 0.1075,
+     "power_non_null": {
+      "Python:definition_precision": 0.528,
+      "Python:reference_precision": 0.5045,
+      "Python:reference_recall": 0.711,
+      "TypeScript:reference_precision": 0.5185,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "upper99": 0.12464885575976596
+    },
+    {
+     "cell": "k1|rs0.3|rr0.05|f0.9",
+     "critical": 134,
+     "f": 0.9,
+     "fails": true,
+     "fwer_count": 208,
+     "k": 1,
+     "marginal_diag": {
+      "TypeScript:definition_precision": 208
+     },
+     "observed_rate": 0.104,
+     "power_non_null": {
+      "Python:definition_precision": 0.5115,
+      "Python:reference_precision": 0.513,
+      "Python:reference_recall": 0.714,
+      "TypeScript:reference_precision": 0.5305,
+      "TypeScript:reference_recall": 0.0
+     },
+     "replications": 2000,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "upper99": 0.12092323688579867
+    }
+   ],
+   "status": "FAIL"
+  },
+  "V2": {
+   "cells": 24,
+   "failed_cells": 0,
+   "rows": [
+    {
+     "alpha": 0.05,
+     "cell": "rs0.1|f0.2|err0.01|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 6,
+     "observed_rate": 0.0015,
+     "replications": 4000,
+     "upper99": 0.0036387536788914337
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.1|f0.2|err0.01|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 1,
+     "observed_rate": 0.00025,
+     "replications": 4000,
+     "upper99": 0.0016584188342859748
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.1|f0.2|err0.01|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 1,
+     "observed_rate": 0.0001,
+     "replications": 10000,
+     "upper99": 0.0006636480910120019
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.1|f0.2|err0.005|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 4,
+     "observed_rate": 0.001,
+     "replications": 4000,
+     "upper99": 0.002898399737118917
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.1|f0.2|err0.005|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 4000,
+     "upper99": 0.0011506300634948506
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.1|f0.2|err0.005|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 10000,
+     "upper99": 0.00046041099691215446
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.1|f0.9|err0.01|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 3,
+     "observed_rate": 0.00075,
+     "replications": 4000,
+     "upper99": 0.002509068769073103
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.1|f0.9|err0.01|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 4000,
+     "upper99": 0.0011506300634948506
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.1|f0.9|err0.01|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 10000,
+     "upper99": 0.00046041099691215446
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.1|f0.9|err0.005|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 4000,
+     "upper99": 0.0011506300634948506
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.1|f0.9|err0.005|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 4000,
+     "upper99": 0.0011506300634948506
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.1|f0.9|err0.005|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 10000,
+     "upper99": 0.00046041099691215446
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.3|f0.2|err0.01|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 83,
+     "observed_rate": 0.02075,
+     "replications": 4000,
+     "upper99": 0.02661521660682344
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.3|f0.2|err0.01|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 31,
+     "observed_rate": 0.00775,
+     "replications": 4000,
+     "upper99": 0.011629360888869067
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.3|f0.2|err0.01|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 16,
+     "observed_rate": 0.0016,
+     "replications": 10000,
+     "upper99": 0.0028013593807443477
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.3|f0.2|err0.005|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 44,
+     "observed_rate": 0.011,
+     "replications": 4000,
+     "upper99": 0.015479478983351336
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.3|f0.2|err0.005|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 9,
+     "observed_rate": 0.00225,
+     "replications": 4000,
+     "upper99": 0.004690038598297431
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.3|f0.2|err0.005|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 0,
+     "observed_rate": 0.0,
+     "replications": 10000,
+     "upper99": 0.00046041099691215446
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.3|f0.9|err0.01|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 82,
+     "observed_rate": 0.0205,
+     "replications": 4000,
+     "upper99": 0.02633463841935023
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.3|f0.9|err0.01|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 28,
+     "observed_rate": 0.007,
+     "replications": 4000,
+     "upper99": 0.010723652324043972
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.3|f0.9|err0.01|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 11,
+     "observed_rate": 0.0011,
+     "replications": 10000,
+     "upper99": 0.002147863974633001
+    },
+    {
+     "alpha": 0.05,
+     "cell": "rs0.3|f0.9|err0.005|rr0|alpha0.05",
+     "critical": 249,
+     "fails": false,
+     "miscoverages": 37,
+     "observed_rate": 0.00925,
+     "replications": 4000,
+     "upper99": 0.013419569004982139
+    },
+    {
+     "alpha": 0.025,
+     "cell": "rs0.3|f0.9|err0.005|rr0|alpha0.025",
+     "critical": 136,
+     "fails": false,
+     "miscoverages": 8,
+     "observed_rate": 0.002,
+     "replications": 4000,
+     "upper99": 0.004345551374917728
+    },
+    {
+     "alpha": 0.00833333,
+     "cell": "rs0.3|f0.9|err0.005|rr0|alpha0.00833333",
+     "critical": 116,
+     "fails": false,
+     "miscoverages": 1,
+     "observed_rate": 0.0001,
+     "replications": 10000,
+     "upper99": 0.0006636480910120019
+    }
+   ],
+   "status": "PASS"
+  },
+  "V3b": {
+   "cells": 60,
+   "failed_cells": 36,
+   "rows": [
+    {
+     "cell": "rs0.1|rr0|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.9574702142668121,
+     "passes": 489,
+     "power": 0.978,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.9682872801719568,
+     "passes": 493,
+     "power": 0.986,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.9471418601659426,
+     "passes": 485,
+     "power": 0.97,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.9471418601659426,
+     "passes": 485,
+     "power": 0.97,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.9867979068070434,
+     "passes": 499,
+     "power": 0.998,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.9867979068070434,
+     "passes": 499,
+     "power": 0.998,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5983259689807956,
+     "passes": 325,
+     "power": 0.65,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.6168044001336536,
+     "passes": 334,
+     "power": 0.668,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.9601185155696458,
+     "passes": 490,
+     "power": 0.98,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5901382121375568,
+     "passes": 321,
+     "power": 0.642,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.6291675861966226,
+     "passes": 340,
+     "power": 0.68,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6581591793909832,
+     "passes": 354,
+     "power": 0.708,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6602380237461739,
+     "passes": 355,
+     "power": 0.71,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.9682872801719568,
+     "passes": 493,
+     "power": 0.986,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6831795929587494,
+     "passes": 366,
+     "power": 0.732,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.01|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.7083707961563122,
+     "passes": 378,
+     "power": 0.756,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4610629688424661,
+     "passes": 257,
+     "power": 0.514,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4869988697614294,
+     "passes": 270,
+     "power": 0.54,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.6957529163943623,
+     "passes": 372,
+     "power": 0.744,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4730159478060404,
+     "passes": 263,
+     "power": 0.526,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5050370506007262,
+     "passes": 279,
+     "power": 0.558,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.4849988116697106,
+     "passes": 269,
+     "power": 0.538,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.5110649183230416,
+     "passes": 282,
+     "power": 0.564,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.71680852947209,
+     "passes": 382,
+     "power": 0.764,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "Python:reference_recall",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.45509765863342344,
+     "passes": 254,
+     "power": 0.508,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.1|rr0.05|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.47102171215523914,
+     "passes": 262,
+     "power": 0.524,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.1,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.85
+    },
+    {
+     "cell": "rs0.3|rr0|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.8047057905299735,
+     "passes": 423,
+     "power": 0.846,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.8266316936078125,
+     "passes": 433,
+     "power": 0.866,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.7422537873443688,
+     "passes": 394,
+     "power": 0.788,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.7743690181617029,
+     "passes": 409,
+     "power": 0.818,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.8850127341465797,
+     "passes": 459,
+     "power": 0.918,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.894236459278949,
+     "passes": 463,
+     "power": 0.926,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.990831944892735,
+     "passes": 500,
+     "power": 1.0,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.8112590571622599,
+     "passes": 426,
+     "power": 0.852,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.8200288534001325,
+     "passes": 430,
+     "power": 0.86,
+     "replications": 500,
+     "rho_repo": 0.0,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5555049057712588,
+     "passes": 304,
+     "power": 0.608,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5514475015124144,
+     "passes": 302,
+     "power": 0.604,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": false,
+     "lower99": 0.952258851892292,
+     "passes": 487,
+     "power": 0.974,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5110649183230416,
+     "passes": 282,
+     "power": 0.564,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.5738074210423242,
+     "passes": 313,
+     "power": 0.626,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6332967181047737,
+     "passes": 342,
+     "power": 0.684,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6188624371559808,
+     "passes": 335,
+     "power": 0.67,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": false,
+     "lower99": 0.9711077873363813,
+     "passes": 494,
+     "power": 0.988,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.5656639818117148,
+     "passes": 309,
+     "power": 0.618,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.01|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.5251596518138666,
+     "passes": 289,
+     "power": 0.578,
+     "replications": 500,
+     "rho_repo": 0.01,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.2|Python:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4990167725078713,
+     "passes": 276,
+     "power": 0.552,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.2|Python:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4531108764285499,
+     "passes": 253,
+     "power": 0.506,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.2|Python:reference_recall",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.6168044001336536,
+     "passes": 334,
+     "power": 0.668,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.2|TypeScript:definition_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4313108583798682,
+     "passes": 242,
+     "power": 0.484,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.2|TypeScript:reference_precision",
+     "f": 0.2,
+     "fails": true,
+     "lower99": 0.4930040543164011,
+     "passes": 273,
+     "power": 0.546,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.9|Python:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.5171004089327401,
+     "passes": 285,
+     "power": 0.57,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.9|Python:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.43328854108420445,
+     "passes": 243,
+     "power": 0.486,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.9|Python:reference_recall",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.6852721368062834,
+     "passes": 367,
+     "power": 0.734,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "Python:reference_recall",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.9|TypeScript:definition_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.4810011959829536,
+     "passes": 267,
+     "power": 0.534,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:definition_precision",
+     "threshold": 0.7
+    },
+    {
+     "cell": "rs0.3|rr0.05|f0.9|TypeScript:reference_precision",
+     "f": 0.9,
+     "fails": true,
+     "lower99": 0.46305306077310127,
+     "passes": 258,
+     "power": 0.516,
+     "replications": 500,
+     "rho_repo": 0.05,
+     "rho_symbol": 0.3,
+     "test": "TypeScript:reference_precision",
+     "threshold": 0.7
+    }
+   ],
+   "status": "FAIL"
+  },
+  "V8_a_to_d": {
+   "rows": [
+    {
+     "control": "a_precision_0.98",
+     "fails": false,
+     "runs": 1000,
+     "upper99": 0.004594582648473038,
+     "violations": 0
+    },
+    {
+     "control": "b_shuffled_labels",
+     "fails": false,
+     "runs": 1000,
+     "upper99": 0.004594582648473038,
+     "violations": 0
+    },
+    {
+     "control": "c_always_abstains",
+     "fails": false,
+     "runs": 1000,
+     "upper99": 0.004594582648473038,
+     "violations": 0
+    },
+    {
+     "control": "d_constant_wrong",
+     "fails": false,
+     "runs": 1000,
+     "upper99": 0.004594582648473038,
+     "violations": 0
+    }
+   ],
+   "status": "PASS"
+  }
+ },
+ "evaluated_on": "2026-12-09",
+ "overall": "NOT_PASSED: V1 FAIL, V3(b) FAIL; V3(a), V4-V7, V8(e), V9 NOT_RUN; protocol remains DRAFT, labelling disabled",
+ "protocol": "gateb-sampling/v3 (DRAFT_PENDING_VALIDATION)",
+ "provenance": {
+  "all_labels_FULL": true,
+  "base_seed": 20261208,
+  "code_revision_recorded_in_results": "297684b08811cc3bf8b0793c84dceb3ddefc2a79 (PR #345 merge, on origin/mvp-1.0)",
+  "engine": "fast, bit-identical to reference per PR #345 (coordinator-reported; not recorded in results.json)",
+  "evaluator_revision": "origin/mvp-1.1 39e01d5d8cd4958a9a8c880e5295f403a72f5c2b (criteria code identical in the criterion paths; PR #345 only adds the fast engine)",
+  "manifest": [
+   {
+    "bytes": 56309,
+    "path": "results.json",
+    "sha256": "7c82490400a1ccd542334e6c9c5423af6c51ebaa6f2cc8dad781782ea54faeab"
+   }
+  ],
+  "manifest_sha256": "502e4db8f412f2a6f0a648f5d9f0ed48bb7129613e4f527cdd4e52d2a7a8e3a7",
+  "procs_and_cpu_hours": "coordinator-reported: about 63.4 CPU hours, about 122,000 replicates; the driver state file was deliberately not read",
+  "replicates_in_results_file": {
+   "V1": 32000,
+   "V2": 80000,
+   "V3b": 6000,
+   "V8": 4000
+  },
+  "resamples_B": 4000,
+  "results_file": "corpus/v3/sim-results/results.json (outside git, read-only)",
+  "seed_derivation": "sim_population.derive_seed(base seed, cell, replicate); base seed is the committed driver constant BASE_SEED = 20261208 (protocol date), fixed before the run"
+ },
+ "scope": "SYNTHETIC validation of the statistical procedure only; no accuracy claim about any analyzer; no real label, draw, agreement file, analyzer output or heldout tree read",
+ "status": {
+  "V1": "FAIL",
+  "V2": "PASS",
+  "V3a": "NOT_RUN",
+  "V3b": "FAIL",
+  "V4": "NOT_RUN",
+  "V5": "NOT_RUN",
+  "V6": "NOT_RUN",
+  "V7": "NOT_RUN",
+  "V8_a_to_d": "PASS",
+  "V8_e": "NOT_RUN",
+  "V9": "NOT_RUN"
+ },
+ "ticket": "CIB-58"
+}
