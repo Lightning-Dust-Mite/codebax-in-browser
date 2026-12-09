@@ -15,7 +15,7 @@ import type { ProbeConfig } from "./probe-config.js";
 import { isReliable, type Runner, type Sample, takeSample } from "./sampler.js";
 import { type MeasurementV1, SCHEMA_VERSION, validateMeasurement } from "./schema.js";
 import { DEFAULT_SETTLE, waitSettled } from "./settle.js";
-import { armStartupWatchdog, STARTUP_TIMEOUT_MS } from "./startup-watchdog.js";
+import { createStartupGate, type StartupGate } from "./startup-watchdog.js";
 
 const realRunner: Runner = {
   ps: () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }),
@@ -103,7 +103,7 @@ async function main(args: Args): Promise<number> {
   let collectorEvents: readonly CollectedEvent[] = [];
   let handlerErrors: readonly { name: string; error: unknown }[] = [];
   let finishedSeen = false;
-  let installedSeen = false;
+  let startupGate: StartupGate | undefined;
   let pyrightBuild = "unknown";
   let failureText: string | undefined;
 
@@ -130,7 +130,7 @@ async function main(args: Args): Promise<number> {
       onError: (name) => abort(`collector handler failed for ${name}`),
       handlers: {
         installed: () => {
-          installedSeen = true;
+          startupGate?.onInstalled();
           void waitSettled(
             {
               sample: () => {
@@ -202,10 +202,8 @@ async function main(args: Args): Promise<number> {
     disposer.add("remove signal handlers", () => {
       for (const [sig, h] of handlers) process.removeListener(sig, h);
     });
-    disposer.add(
-      "disarm startup watchdog",
-      armStartupWatchdog(STARTUP_TIMEOUT_MS, () => installedSeen, abort),
-    );
+    startupGate = createStartupGate(abort);
+    disposer.add("disarm startup watchdog", () => startupGate?.disarm());
     const overall = setTimeout(halt, args.timeoutMs);
     disposer.add("clear timeout", () => clearTimeout(overall));
 
