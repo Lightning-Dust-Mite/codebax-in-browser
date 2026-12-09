@@ -200,3 +200,24 @@ export function summarizeEgress(probes) {
   if (probes.every((p) => BLOCKED_OK.has(p.verdict))) return "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
   return "NO_LEAK_OBSERVED_NOT_A_CONTAINMENT_CLAIM";
 }
+
+/** Phases in which the analyzer runs on the product path: the TS analysis and the Python analyses (not the deliberate egress probes and controls). */
+export const ANALYZER_PHASES = (phase) =>
+  phase === "offscreen-create" || phase === "analysis" || /^python-analysis-\d+$/.test(phase);
+
+const TELEMETRY_HINT = /(telemetry|analytics|beacon|sentry|segment|mixpanel|posthog|gtag|collect)/i;
+const ANALYZER_ALLOWED = new Set(["extension", "extension-blob", "non-network"]);
+
+/**
+ * V2 / ADR-0002 "analyzer network isolation": judge only the requests seen during the analyzer phases on every target except the
+ * service worker (which legitimately downloads the snapshot from the fixture). `entries` are the classified network-log rows
+ * ({phase, targetType, url, category}). Stricter than the whole-run verdict: here even the local fixture server is a violation, because
+ * the analyzer context must not reach any server. An observer that saw nothing is NOT_VERIFIED, never PASS.
+ */
+export function analyzerIsolation(entries) {
+  const scope = entries.filter((e) => ANALYZER_PHASES(e.phase) && e.targetType !== "service_worker");
+  const violations = scope.filter((e) => !ANALYZER_ALLOWED.has(e.category));
+  const telemetry = scope.filter((e) => TELEMETRY_HINT.test(e.url) && !ANALYZER_ALLOWED.has(e.category));
+  const verdict = violations.length > 0 ? "FAIL" : scope.length === 0 ? "NOT_VERIFIED" : "PASS";
+  return { verdict, observed: scope.length, violations: violations.slice(0, 10), telemetry: telemetry.length };
+}
