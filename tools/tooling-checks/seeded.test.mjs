@@ -8,6 +8,19 @@ import { ROOT } from "./lib.mjs";
 // Seeded-error checks (CIB-38 acceptance: "CI fails on a seeded lint/type error in tools"). They prove the tool configuration
 // rejects a seeded error in each maintained tools/ directory locally; they do not prove that the hosted CI step runs it.
 
+// Probe files are written into the real tree (the configs only apply there). They are removed in `finally`, and also on exit and
+// on SIGINT/SIGTERM. Residual risk: SIGKILL or a power loss can leave an untracked seeded*Probe.* file behind.
+const probes = new Set();
+const cleanup = () => {
+  for (const p of probes) rmSync(p, { force: true });
+};
+process.on("exit", cleanup);
+for (const sig of ["SIGINT", "SIGTERM"])
+  process.on(sig, () => {
+    cleanup();
+    process.exit(130);
+  });
+
 const biome = path.join(ROOT, "node_modules/.bin/biome");
 const tsc = path.join(ROOT, "node_modules/.bin/tsc");
 const needsTools = !existsSync(biome) || !existsSync(tsc);
@@ -35,6 +48,7 @@ const lint = (file) => spawnSync(biome, ["check", "--error-on-warnings", file], 
 for (const dir of biomeDirs) {
   test(`biome rejects a seeded lint error and accepts a clean control in ${dir}`, { skip: needsTools }, () => {
     const probe = path.join(ROOT, dir, "seededLintProbe.mjs");
+    probes.add(probe);
     try {
       writeFileSync(probe, "export const a = 1;\n");
       assert.equal(lint(probe).status, 0, "clean control must pass");
@@ -52,6 +66,7 @@ const typedPackages = ["tools/bench/src", "tools/pyright-browser/src", "tools/sc
 for (const dir of typedPackages) {
   test(`tsc rejects a seeded type error in ${dir}`, { skip: needsTools }, () => {
     const probe = path.join(ROOT, dir, "seededTypeProbe.ts");
+    probes.add(probe);
     const pkg = path.join(ROOT, dir.replace(/\/src$/, ""));
     const check = () => spawnSync(tsc, ["--noEmit"], { cwd: pkg, encoding: "utf8" });
     try {
@@ -69,5 +84,5 @@ for (const dir of typedPackages) {
 
 test("the seeded probes leave no file behind", () => {
   const out = execFileSync("git", ["status", "--porcelain", "--", "tools"], { cwd: ROOT, encoding: "utf8" });
-  assert.doesNotMatch(out, /seeded/);
+  assert.doesNotMatch(out, /seeded(?:Lint|Type)Probe/);
 });
