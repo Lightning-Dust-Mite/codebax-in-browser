@@ -651,7 +651,7 @@
     },
     {
       "id": "v2-product-path-session-idle",
-      "description": "CIB-20 V2 extension-IDLE arm for the single-session product-path run: the identical ONE Chrome for Testing launch, flags (including --load-extension of the built extension, so its content script runs on every page), local TLS fixture that answers as github.com, 100 navigations and per-navigation baseline and +0/+10/+20/+30 s footprint samples, but with NO index or indexStatus messaging (productPathRun.mjs --extension-idle). Writes v2-product-path-session-idle.json and a growth analysis judged on tree@pre only (tools/bench dist/analyze-session.js; PROPOSED parameters, parametersRatified false). Every mode also records navigator.storage.estimate() per navigation as `storage` on the post_+0s sample. It separates 'extension present' from 'extension indexing' when attributing the whole-browser growth seen in v2-product-path-session versus v2-product-path-session-control (compare with tools/chrome-e2e/productPathCompare.mjs); it is not a pass criterion. Same uninterrupted single slice as the other arms: about 60 minutes by extrapolation (NOT_VERIFIED at 100), hence the window and grace. Needs the built bench (pnpm --filter @codebax/bench build), the built extension (pnpm --filter @codebax/extension build) and CHROME_BIN pointing at Chrome for Testing. Done only when the result file says outcome complete; an interrupted slice leaves an aborted file and is rerun from the start (no resume, by design).",
+      "description": "CIB-20 V2 extension-IDLE arm for the single-session product-path run: the identical ONE Chrome for Testing launch, flags (including --load-extension of the built extension, so its content script runs on every page), local TLS fixture that answers as github.com, 100 navigations and per-navigation baseline and +0/+10/+20/+30 s footprint samples, but with NO index or indexStatus messaging (productPathRun.mjs --extension-idle). Writes v2-product-path-session-idle.json and a growth analysis judged on tree@pre only (tools/bench dist/analyze-session.js; PROPOSED parameters, parametersRatified false). Storage sampling is NOT enabled here (no --sample-storage): the idle arm must stay unperturbed. It separates 'extension present' from 'extension indexing' when attributing the whole-browser growth seen in v2-product-path-session versus v2-product-path-session-control (compare with tools/chrome-e2e/productPathCompare.mjs); it is not a pass criterion. Same uninterrupted single slice as the other arms: about 60 minutes by extrapolation (NOT_VERIFIED at 100), hence the window and grace. Needs the built bench (pnpm --filter @codebax/bench build), the built extension (pnpm --filter @codebax/extension build) and CHROME_BIN pointing at Chrome for Testing. Done only when the result file says outcome complete; an interrupted slice leaves an aborted file and is rerun from the start (no resume, by design).",
       "version": "MVP1.1",
       "argv": [
         "node",
@@ -676,6 +676,48 @@
         "-e",
         "process.exit(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).outcome==='complete'?0:1)",
         "{REPO}/tools/bench/dist/v2-product-path-session-idle.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/productPathRun.mjs",
+        "{REPO}/tools/bench/dist/sample-once.js",
+        "{REPO}/tools/bench/dist/analyze-session.js",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "v2-product-path-session-idle-storage",
+      "description": "CIB-20 V2 extension-idle arm WITH storage sampling (productPathRun.mjs --extension-idle --sample-storage): identical to v2-product-path-session-idle, plus navigator.storage.estimate() read after each navigation through a short-lived CDP session ATTACHED to the extension's running service worker. This is a PERTURBED PROBE: the attach can affect the worker lifecycle, so its footprint results are NOT comparable with the unsampled arms (v2-product-path-session, -control, -idle); use it only to read the storage series. Writes v2-product-path-session-idle-storage.json (provenance.sampleStorage true) and a growth analysis judged on tree@pre only. Not a pass criterion; PROPOSED parameters, parametersRatified false. Same uninterrupted single slice, about 60 minutes by extrapolation (NOT_VERIFIED at 100). Needs the built bench, the built extension and CHROME_BIN pointing at Chrome for Testing. Done only when the result file says outcome complete; an interrupted slice is rerun from the start (no resume, by design).",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/productPathRun.mjs",
+        "--extension-idle",
+        "--sample-storage",
+        "--navigations",
+        "100",
+        "--max-minutes",
+        "85",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-product-path-session-idle-storage.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 85,
+      "grace_min": 15,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "node",
+        "-e",
+        "process.exit(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).outcome==='complete'?0:1)",
+        "{REPO}/tools/bench/dist/v2-product-path-session-idle-storage.json"
       ],
       "requires_decisions": [],
       "requires_files": [
