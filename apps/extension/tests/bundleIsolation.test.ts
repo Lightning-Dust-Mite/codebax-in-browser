@@ -3,7 +3,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { listBuildEntries } from "../scripts/buildEntries.ts";
-import { type BuiltFile, bundleIsolationProblems, TOOLING_NAMES } from "../scripts/bundleIsolation.ts";
+import {
+  type BuiltFile,
+  bundleIsolationProblems,
+  isWebsiteOnlySpecifier,
+  TOOLING_NAMES,
+  WEBSITE_ONLY_PACKAGES,
+  websiteDependencyProblems,
+} from "../scripts/bundleIsolation.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "..", "..");
@@ -90,5 +97,106 @@ describe("the real built extension (CIB-40)", () => {
       .map((e) => ({ path: e.path, text: fs.readFileSync(path.join(out, e.path), "utf8") }));
     expect(files.length).toBeGreaterThan(0);
     expect(bundleIsolationProblems(files)).toEqual([]);
+  });
+});
+
+describe("website tooling isolation (CIB-84)", () => {
+  it("keeps clean words such as react-like prose from matching", () => {
+    expect(
+      withSeed({ path: "a.js", text: 'x("we react to input; preact; reactive; node_modules/reactive/x")' }),
+    ).toEqual([]);
+  });
+  it("fails each website-only package imported bare, as a subpath, and via call forms", () => {
+    for (const name of WEBSITE_ONLY_PACKAGES) {
+      for (const code of [
+        `import x from"${name}";`,
+        `import"${name}/sub";`,
+        `const m=await import("${name}");`,
+        `require("${name}")`,
+      ]) {
+        expect(withSeed({ path: "a.js", text: `var z=1;${code}` }).join(), `${name}: ${code}`).toContain(
+          "website-only package",
+        );
+      }
+    }
+  });
+  it("fails a bundled copy named by node_modules path, for each package", () => {
+    for (const name of WEBSITE_ONLY_PACKAGES) {
+      expect(withSeed({ path: "chunks/v.js", text: `//# ${"node_modules"}/${name}/index.js` }).join(), name).toContain(
+        "website-only tooling",
+      );
+    }
+    expect(withSeed({ path: "a.js", text: 'x("node_modules\\react-dom\\y")' }).join()).toContain(
+      "website-only tooling",
+    );
+  });
+  it("fails the website namespaces and workspace paths anywhere, in any text type", () => {
+    for (const [file, text] of [
+      ["a.js", 'x("@docusaurus/core")'],
+      ["b.json", '{"d":"@mdx-js/react"}'],
+      ["c.html", "<!-- apps/website/src -->"],
+      ["d.css", "/* @codebax/website */"],
+    ] as const) {
+      expect(withSeed({ path: file, text }).join(), file).toContain(`${file}: references website-only tooling`);
+    }
+  });
+  it("covers the named website packages literally, independent of the exported list", () => {
+    for (const name of [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+      "@docusaurus/core",
+      "@docusaurus/preset-classic",
+      "@mdx-js/react",
+      "mdx",
+    ]) {
+      expect(withSeed({ path: "a.js", text: `import x from"${name}";` }).join(), name).toContain(
+        "website-only package",
+      );
+      expect(withSeed({ path: "chunks/v.js", text: `x("node_modules/${name}/i.js")` }).join(), name).toContain(
+        "website-only tooling",
+      );
+    }
+  });
+  it("recognises package names and subpaths but not look-alikes", () => {
+    expect(isWebsiteOnlySpecifier("react/jsx-runtime")).toBe(true);
+    expect(isWebsiteOnlySpecifier("@docusaurus/core")).toBe(true);
+    expect(isWebsiteOnlySpecifier("react-dom")).toBe(true);
+    expect(isWebsiteOnlySpecifier("reactive")).toBe(false);
+    expect(isWebsiteOnlySpecifier("typescript")).toBe(false);
+  });
+  it("fails a website-only package in the extension's declared dependencies", () => {
+    expect(
+      websiteDependencyProblems({ dependencies: { typescript: "5.9.3" }, devDependencies: { wxt: "0.21.5" } }),
+    ).toEqual([]);
+    expect(websiteDependencyProblems({ dependencies: { react: "19" } }).join()).toContain('"react"');
+    expect(websiteDependencyProblems({ devDependencies: { "@docusaurus/core": "3" } })).toHaveLength(1);
+    expect(websiteDependencyProblems({ peerDependencies: { "@mdx-js/react": "3" } })).toHaveLength(1);
+    expect(websiteDependencyProblems({ optionalDependencies: { "@codebax/website": "workspace:*" } })).toHaveLength(1);
+  });
+  it("holds for the real extension package.json", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8")) as Parameters<
+      typeof websiteDependencyProblems
+    >[0];
+    expect(websiteDependencyProblems(pkg)).toEqual([]);
+  });
+  it("holds for the extension source import graph: no module specifier names a website-only package", () => {
+    const bad: string[] = [];
+    const walk = (dir: string): void => {
+      for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, d.name);
+        if (d.isDirectory()) walk(full);
+        else if (/\.(ts|tsx|js|mjs)$/.test(d.name)) {
+          const text = fs.readFileSync(full, "utf8");
+          for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"'\n]+)["']/g)) {
+            if (isWebsiteOnlySpecifier(m[1] as string) || /(?:^|\/)apps\/website\//.test(m[1] as string))
+              bad.push(`${path.relative(pkgRoot, full)}: ${m[1]}`);
+          }
+        }
+      }
+    };
+    walk(path.join(pkgRoot, "src"));
+    walk(path.join(pkgRoot, "scripts"));
+    expect(bad).toEqual([]);
   });
 });
