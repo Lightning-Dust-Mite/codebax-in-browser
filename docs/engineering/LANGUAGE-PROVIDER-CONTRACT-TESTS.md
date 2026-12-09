@@ -43,7 +43,7 @@ M3 (honest unsupported UX) and M5 (per-language Gate B claim records) are indepe
 
 ## Acceptance audit against CIB-120 (2026-12-10)
 
-Base `origin/mvp-1.1` at `eab11453`. Statuses never collapse. Test command: `pnpm vitest run src/analyzer/providerContract.test.ts` in `apps/extension`.
+Base `origin/mvp-1.1` at `59d67eaf`. Statuses never collapse. Test command: `pnpm vitest run src/analyzer/providerContract.test.ts` in `apps/extension`.
 
 | Criterion (Jira CIB-120) | Status | Evidence |
 |---|---|---|
