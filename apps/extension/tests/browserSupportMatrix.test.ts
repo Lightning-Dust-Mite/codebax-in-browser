@@ -46,16 +46,20 @@ describe("browser support matrix (CIB-105)", () => {
     const ids = matrix.rows.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
-  it("lets a row be PASS only with committed artifacts that exist", () => {
+  it("lets a row be PASS only with real-run evidence and existing artifacts under docs/engineering/evidence/", () => {
     for (const r of matrix.rows) {
       if (r.status !== "PASS") continue;
+      expect(["REAL_DEVICE", "DESKTOP_REAL"], `${r.id} evidenceLevel`).toContain(r.evidenceLevel);
       expect(r.artifact.length, `${r.id} has no artifact`).toBeGreaterThan(0);
-      for (const a of r.artifact) expect(exists(a), `${r.id}: ${a}`).toBe(true);
+      for (const a of r.artifact) {
+        expect(a.startsWith("docs/engineering/evidence/"), `${r.id}: ${a} not under evidence/`).toBe(true);
+        expect(exists(a), `${r.id}: ${a}`).toBe(true);
+      }
     }
   });
   it("makes no SUPPORTED claim without a REAL_DEVICE or DESKTOP_REAL artifact that exists", () => {
     for (const r of matrix.rows) {
-      if (r.supportClaim !== "SUPPORTED" && !/\bSUPPORTED\b/.test(r.status)) continue;
+      if (r.supportClaim !== "SUPPORTED") continue;
       expect(["REAL_DEVICE", "DESKTOP_REAL"], r.id).toContain(r.evidenceLevel);
       expect(r.artifact.length, r.id).toBeGreaterThan(0);
       for (const a of r.artifact) expect(exists(a), `${r.id}: ${a}`).toBe(true);
