@@ -83,6 +83,39 @@ LIVE_GATEB = {
     ],
 }
 
+FIXED_GATEB_DONE_CHECK = [
+    "sh",
+    "-c",
+    'PYTHONPATH=. python3 sim_run.py status --results-dir "$1" | awk '
+    "'/^replicates done/{c++; l=$0} END{if(c!=1 || l !~ "
+    "/^replicates done (0|[1-9][0-9]*)\\/[1-9][0-9]*(; cpu hours so far [0-9]+(\\.[0-9]+)?)?$/) exit 1; "
+    'split(l,f," "); split(f[3],a,"/"); exit (a[1]+0==a[2]+0) ? 0 : 1}\'',
+    "sh",
+    f"{LDM}/cbx-gateb-v3-simrun/corpus/v3/sim-results",
+]
+
+# The shape of a real `sim_run.py status` (read-only capture, 2026-12-09, home paths not present in it): header lines, one line per
+# cell, one line per check, the run log, then `replicates done D/T; cpu hours so far N` and a trailing `remaining ...` line.
+REAL_STATUS_HEAD = (
+    "state revision 297684b08811cc3bf8b0793c84dceb3ddefc2a79; this code 297684b08811cc3bf8b0793c84dceb3ddefc2a79\n"
+    "revision change 9934acf148728f846317e11c73061fa10bcb63ee -> 297684b08811cc3bf8b0793c84dceb3ddefc2a79\n"
+    "V1|k5|rs0.1|rr0|f0.2: 2000/2000 (100.0%) fast 2.49 s/rep, reference 9.37 s/rep\n"
+    "V1|k5|rs0.1|rr0|f0.9: 2000/2000 (100.0%) fast 5.82 s/rep\n"
+    "V2|rs0.1|f0.9|err0.01|rr0: 7500/10000 (75.0%) fast 1.22 s/rep\n"
+    "V2|rs0.3|f0.9|err0.005|rr0: 1000/10000 (10.0%) fast 1.24 s/rep\n"
+    "V1: 32000/32000 replicates; reference 9.37 s/rep, fast 3.49 s/rep; speedup 2.68x\n"
+    "V2: 56750/80000 replicates; reference n/a s/rep, fast 0.69 s/rep; speedup n/a (needs both engines on this check)\n"
+    "V3b: 0/6000 replicates; reference n/a s/rep, fast n/a s/rep; speedup n/a (needs both engines on this check)\n"
+    "V8: 0/4000 replicates; reference n/a s/rep, fast n/a s/rep; speedup n/a (needs both engines on this check)\n"
+    "run 2026-12-08T13:15:48Z fast procs 4 rev 297684b0: 176 chunks, 4400 replicates, 4332 replicates per wall hour\n"
+    "run 2026-12-08T22:34:50Z fast procs 4 rev 297684b0: 57 chunks, 14250 replicates, 13277 replicates per wall hour\n"
+)
+REAL_STATUS_TAIL = "remaining at the measured rates (checks without a rate excluded): 4.5 CPU hours\n"
+
+
+def real_status(done: int, total: int) -> str:
+    return f"{REAL_STATUS_HEAD}replicates done {done}/{total}; cpu hours so far 44.92\n{REAL_STATUS_TAIL}"
+
 
 def workload(wid: str, **kw: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
@@ -177,18 +210,95 @@ class RegistrySeed(Base):
         ):
             self.assertIn(needed, ids)
 
-    def test_gateb_entry_reproduces_the_live_lane_registration_exactly(self) -> None:
+    def test_gateb_entry_matches_the_live_registration_except_for_the_corrected_done_check(self) -> None:
         reg = load_registry(SEED)
         w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
         got = asdict(dispatch.build_job(w, self.env))
-        self.assertEqual({k: got[k] for k in dispatch.DRIFT_FIELDS}, LIVE_GATEB)
+        fields = {k: got[k] for k in dispatch.DRIFT_FIELDS}
+        self.assertEqual({k: v for k, v in fields.items() if k != "done_check"}, {k: v for k, v in LIVE_GATEB.items() if k != "done_check"})
+        self.assertEqual(fields["done_check"], FIXED_GATEB_DONE_CHECK)
         self.assertEqual((got["name"], got["blocked_by"], got["paused"]), ("gateb-sim", [], False))
 
-    def test_gateb_done_check_is_not_a_shell_command_and_is_flagged_and_can_never_pass(self) -> None:
+    def test_gateb_done_check_runs_without_a_shell_in_the_caller_and_has_no_validate_warning(self) -> None:
         warnings = validate_registry(json.loads(SEED.read_text(encoding="utf-8"))).warnings
-        self.assertTrue(any("gateb-sim" in w and "WITHOUT a shell" in w for w in warnings))
-        # The lane's own probe runs argv without a shell: the leading `PYTHONPATH=.` is looked up as a program and does not exist.
+        self.assertEqual([w for w in warnings if "gateb-sim" in w], [])
+        self.assertEqual(FIXED_GATEB_DONE_CHECK[:2], ["sh", "-c"])
+        # The live (old) form is still flagged and still can never pass: the lane runs argv without a shell.
+        old = validate_registry({"schema_version": 1, "workloads": [workload("gateb-sim", done_check=LIVE_GATEB["done_check"])]}).warnings
+        self.assertTrue(any("WITHOUT a shell" in w for w in old))
         self.assertEqual(lane.system_probe(LIVE_GATEB["done_check"], str(self.root)), 1)  # type: ignore[arg-type]
+
+    def test_gateb_done_check_exits_0_iff_replicates_done_equals_total(self) -> None:
+        reg = load_registry(SEED)
+        w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
+        env = Env(ldm=self.root, repo=self.root, home=self.root, environ={})
+        argv = dispatch.build_job(w, env).done_check
+        assert argv is not None
+        cwd = self.root / "scorer"
+        cwd.mkdir()
+        cases = (
+            (real_status(88750, 122000), 1),  # the real full output, incomplete (measured on the live run)
+            (real_status(122000, 122000), 0),  # the same real output with done == total
+            (real_status(0, 122000), 1),
+            (real_status(122000, 122001), 1),
+            (real_status(0, 0), 1),
+            (real_status(122000, 122000) + "replicates done 1/2\n", 1),  # a second such line
+            (REAL_STATUS_HEAD + REAL_STATUS_TAIL, 1),  # no done line at all
+            ("replicates done 3/3; cpu hours so far 1.50\n", 0),  # the real `status` line
+            ("replicates done 3/3\n", 0),
+            ("replicates done 0/3; cpu hours so far 0.00\n", 1),
+            ("replicates done 2/3; cpu hours so far 1.50\n", 1),
+            ("something else\n", 1),
+            ("", 1),
+            ("replicates done\n", 1),  # no $3
+            ("replicates done 0/0; cpu hours so far 0.00\n", 1),  # total 0
+            ("replicates done 03/3; cpu hours so far 0.00\n", 1),  # leading zero
+            ("replicates done 3/3 extra\n", 1),  # trailing field
+            ("replicates done 3/3; cpu hours so far 1.5 extra\n", 1),
+            ("replicates done 3/3;\n", 1),
+            ("replicates done 2/3\nreplicates done 3/3\n", 1),  # two lines: not done (last does not win)
+            ("replicates done 3/3\nreplicates done 3/3\n", 1),
+            ("replicates done 3/3\nother\n", 0),  # one such line, other output ignored
+            ("replicates done x/3\n", 1),
+            ("replicates done 3/x\n", 1),
+        )
+        for text, want in cases:
+            (cwd / "sim_run.py").write_text(f"import sys\nsys.stdout.write({text!r})\n", encoding="utf-8")
+            self.assertEqual(lane.system_probe(argv, str(cwd)), want, text)
+
+    def test_gateb_done_check_takes_the_results_dir_as_a_positional_argument_not_script_text(self) -> None:
+        self.assertNotIn("{LDM}", FIXED_GATEB_DONE_CHECK[2])
+        self.assertNotIn("sim-results", FIXED_GATEB_DONE_CHECK[2])
+        self.assertIn('"$1"', FIXED_GATEB_DONE_CHECK[2])
+        reg = load_registry(SEED)
+        w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
+        env = Env(ldm=self.root / "a b;$(touch pwned)", repo=self.root, home=self.root, environ={})
+        argv = dispatch.build_job(w, env).done_check
+        assert argv is not None
+        cwd = self.root / "scorer2"
+        cwd.mkdir()
+        (cwd / "sim_run.py").write_text(
+            "import sys\n"
+            "d = sys.argv[sys.argv.index('--results-dir') + 1]\n"
+            "print('replicates done 1/1' if d.endswith('sim-results') and 'a b;$(touch pwned)' in d else 'no')\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(lane.system_probe(argv, str(cwd)), 0)
+        self.assertFalse((cwd / "pwned").exists())
+
+    def test_sync_reports_the_gateb_done_check_difference_as_drift_and_never_rewrites_the_live_job(self) -> None:
+        reg = load_registry(SEED)
+        with lane.registry(self.lane_home) as lreg:
+            lreg["jobs"]["gateb-sim"] = lane.asdict(lane.Job(name="gateb-sim", **LIVE_GATEB))  # type: ignore[arg-type]
+        before = self.lane_jobs()["gateb-sim"]
+        for apply in (False, True):
+            report = sync(reg, self.ctx(), self.store, apply=apply)
+            self.assertIn("gateb-sim", report.present)
+            self.assertNotIn("gateb-sim", report.to_register + report.registered)
+            self.assertEqual(list(report.drift["gateb-sim"]), ["done_check"])
+            self.assertEqual(report.drift["gateb-sim"]["done_check"]["lane"], LIVE_GATEB["done_check"])
+            self.assertEqual(report.drift["gateb-sim"]["done_check"]["registry"], FIXED_GATEB_DONE_CHECK)
+            self.assertEqual(self.lane_jobs()["gateb-sim"], before)
 
     def test_schema_rejects_forbidden_ports_missing_ports_secrets_and_cycles(self) -> None:
         def errors(**kw: Any) -> list[str]:
