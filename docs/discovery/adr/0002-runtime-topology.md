@@ -18,3 +18,31 @@
 
 ## Validation conditions (become first MVP1 tasks)
 V1 cold-click prototype on real github.com under the definition above. V2 offscreen reclamation: analyzer processes reclaimed <=30 s after closeDocument (HVDL-39 resource-release objective), measured with private-dirty footprint, n>=10 cycles, headed, other extension frames open; no growth over 100 navigation cycles. V3 shard transport (a)/(b)/(c) comparison. V4 DOM-drift/SPA contract tests against live GitHub. V5 founder budget (HVDL-39 section 10): <=30 MiB aggregate incremental memory for one supported tab (stretch <=15 MiB) and <=2 MiB per additional same-snapshot tab, attributing worker/offscreen/renderer memory, not just JS heap.
+
+
+## Amendment 2026-12-09: V2 incremental-memory control baseline (CIB-16 / CIB-20, founder ruling)
+
+Status: clarification of how V2 is measured. No budget, limit or condition above is relaxed. This amendment records a measurement definition only and claims no PASS.
+
+**Ruling.** The analyzer's incremental memory is measured against a lifecycle-matched, alive-process control baseline.
+
+**Lifecycle-matched alive-process control, defined.** A control run is lifecycle-matched to a test mode when all of the following hold:
+1. Same browser build, flags, host and extension package as the test run, and the same settle procedure before cycle 1.
+2. Same cycle schedule: the same number of cycles, the same event timeline (the same synthetic "close" marker time, the same sample offsets of +0, +10, +20, +30 and +45 s after it), and the same total duration.
+3. Same extension-process lifecycle: the extension service worker is kept alive for the whole duration by the same measurement-only keep-alive ping the test mode uses (for the `keepalive` test mode), so the control process is alive at every sample point and is never an exited process.
+4. No offscreen document and no analyzer worker is ever created in the control.
+5. Per sample offset, the control value is the extension-process (`renderer+ext`) footprint at that offset, taken the same way (macOS `footprint`, per process). A process that exited is not a valid control sample: if the control process is not alive at an offset, that offset has no control value and the run is invalid for comparison (it is reported NOT_VERIFIED, never read as 0).
+
+**What is compared.** Incremental memory at an offset = test extension-process footprint minus the matched control's footprint at the same offset. A mode where the extension process exits (`normal`, `close_during`, `cancel`) keeps the existing rule: an exited process counts as 0 released, with the caveat already recorded in V2-RESULTS that the exit is partly the idle service-worker timeout. The matched alive control is mandatory for the `keepalive` mode and for any other reading that depends on a live process.
+
+**Preserved unchanged.**
+- Release within 30 s (`BUDGETS.releaseMs`), counted in at least 9 of 10 cycles.
+- Incremental memory at or below matched control plus 10 MB.
+- 30 MiB idle budget per supported tab (and 2 MiB per additional same-snapshot tab).
+- No monotonic growth over 100 navigation cycles.
+- Cancellation (250 ms acknowledgement) and second-tab dedupe by snapshot key.
+- Analyzer network isolation.
+
+**History retained, not rewritten.** The CIB-20 run of 2026-12-09 (PR #386, `docs/engineering/evidence/CIB-20/v2-reclaim-2026-12-09/`) is reported under both readings: the literal 10 MB threshold (control counted as exited, 0 MB) and the alive-level reading of 31 MB (control alive level 21 MB plus 10 MB). The observed keep-alive result under the literal reading is **FAIL 0/10** (the live process sat at 25-28 MB, above 10 MB). That FAIL stays in the record. The pre-existing `control` mode in that run was not kept alive by the ping, so it exited at +30 s; it is therefore not the lifecycle-matched control defined above.
+
+**Status after this amendment.** The matched-control keep-alive run is NOT_RUN. Until it runs, the keep-alive criterion is NOT_VERIFIED under the new definition and FAIL (0/10) under the literal historical reading. Product-level V2 is NOT_VERIFIED (see `docs/engineering/V2-REMAINING-PLAN.md`).
