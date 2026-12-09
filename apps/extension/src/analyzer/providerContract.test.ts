@@ -226,8 +226,7 @@ describe.each(PROVIDERS)("language provider contract: $name", (p) => {
       const b = p.run(reversed(files));
       expect(entries(b.shards)).toEqual(entries(a.shards));
       expect(b.wire).toEqual(a.wire);
-    }, // Three real TypeScript compiler builds (mixed snapshot, repeated, then reversed); the default 5 s is tight on a loaded CI runner.
-    60_000);
+    }, 60_000); // Three real TypeScript compiler builds (mixed snapshot, repeated, then reversed); the default 5 s is tight on a loaded CI runner.
   });
 
   describe("protocol parse strictness", () => {
