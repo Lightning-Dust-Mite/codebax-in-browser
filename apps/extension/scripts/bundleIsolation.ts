@@ -28,6 +28,8 @@ export function isWebsiteOnlySpecifier(spec: string): boolean {
 const WEBSITE_PKG_ALT = WEBSITE_ONLY_PACKAGES.map((p) => p.replace(/[/@-]/g, (c) => `\\${c}`)).join("|");
 // A website package under node_modules, or the scoped website namespaces / workspace paths anywhere in emitted bytes.
 const WEBSITE_NODE_MODULES = new RegExp(`node_modules[\\\\/](?:${WEBSITE_PKG_ALT})(?![\\w-])`);
+// pnpm store directories name a package as `react@19`, `@docusaurus+core@3`, `@mdx-js+react@3` (the `/` of a scope becomes `+`).
+const WEBSITE_PNPM_STORE = /\.pnpm[\\/](?:(?:react|react-dom|mdx)|(?:@docusaurus|@mdx-js)\+[\w.-]+)@/;
 const WEBSITE_SCOPE = /@docusaurus[\\/]|@mdx-js[\\/]|@codebax[\\/]website(?![\w-])|apps[\\/]website(?![\w-])/;
 
 /** Dependency names of the extension's package.json that are website-only. The extension's own import graph must start from its declared dependencies. */
@@ -86,7 +88,7 @@ export function bundleIsolationProblems(files: readonly BuiltFile[]): string[] {
     if (!TEXT_EXTENSIONS.has(ext)) continue;
     if (TOOLING_PATH.test(f.text)) problems.push(`${f.path}: references a tools/ directory (${TOOL_ALT})`);
     if (TOOLING_PACKAGE.test(f.text)) problems.push(`${f.path}: references a tooling workspace package`);
-    if (WEBSITE_NODE_MODULES.test(f.text) || WEBSITE_SCOPE.test(f.text))
+    if (WEBSITE_NODE_MODULES.test(f.text) || WEBSITE_PNPM_STORE.test(f.text) || WEBSITE_SCOPE.test(f.text))
       problems.push(`${f.path}: references website-only tooling (react, @docusaurus, mdx or apps/website)`);
     if (BENCHMARKS_PATH.test(f.text)) problems.push(`${f.path}: references the benchmarks/ directory`);
     if (ext === ".html" || ext === ".json" || ext === ".css") continue;
