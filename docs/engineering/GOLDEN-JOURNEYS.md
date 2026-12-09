@@ -65,6 +65,9 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 | GJ-TS-NEXT-003 | Escape: finished view removed, then as NEXT-001 | f3 | escape |
 | GJ-TS-RESULT-001 | Definition result: the literal label above, visible buttons exactly Open and Dismiss | f1, f2, f3 | all |
 | GJ-TS-OPEN-001 | Open lands on the exact same-commit URL above | open | all |
+| GJ-TS-STALE-001 | Stale page (CIB-103): the page's embedded commit disagrees with the URL; the definition gesture shows the stale chip, sends zero worker API requests and navigates nowhere | stale (ghPhase negative control N1) | gap: the live page cannot be made stale |
+| GJ-TS-PARTIAL-001 | Stored partial index (CIB-103): on the partial fixture commit a member access shows "Not found in this version's partial index.", the worker reply is partial with no external data, nothing navigates | partial | gap: no pinned live subject |
+| GJ-TS-HOVER-001 | Definition hover | declared gap: the harness only screenshots hover and asserts nothing; the expected hover behaviour is not specified, so no literal is blessed | n/a |
 | GJ-PY-INDEX-001 | Python: the same unindexed offer as INDEX-001 | py1, py2 | n/a |
 | GJ-PY-INDEX-002 | Python: idle view Start indexing and Dismiss (no Cancel); the worker downloads this commit's Python tarball; the job ends in a card whose visible buttons are exactly Dismiss | py1, py2 | n/a |
 | GJ-PY-INDEX-003 | Python: a running card with a visible Cancel was recorded and released the held tarball (not the failsafe), then the finished card; at least 2 distinct texts, first not the finished one, last the finished one | py1, py2 | n/a |

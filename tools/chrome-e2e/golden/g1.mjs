@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME_E2E = path.resolve(HERE, "..");
 export const FLOW_KEYS = ["f1", "f2", "f3"]; // ghPhase indexFlow(1..3, ...)
-export const G1_FLOW_KEYS = [...FLOW_KEYS, "open"]; // "open": the Tier A Open press (informational.openTrace)
+// "open": the Tier A Open press (informational.openTrace); "stale": the wrong-commit hint negative control (stale chip); "partial": the
+// stored partial index click (member access says the partial-index text, worker reply is partial, nothing navigates).
+export const G1_FLOW_KEYS = [...FLOW_KEYS, "open", "stale", "partial"];
 
 const readJson = (file) => {
   try {
@@ -82,6 +84,23 @@ export function flowsFromReport(report) {
   // the Tier A Open press (CIB-103): the tab URL after Open, fragment included
   const open = report?.github?.informational?.openTrace;
   if (open !== undefined && open !== null) flows.open = { openUrl: open.url ?? null };
+  const steps = new Map((report?.github?.steps ?? []).map((st) => [st.id, st]));
+  const result = (id) => assertions.get(id)?.result ?? null;
+  const staleIds = ["wrong-sha-hint-never-navigates"];
+  if (staleIds.some((id) => assertions.has(id)) || steps.has("wrong-sha-hint-refuses-with-the-stale-chip")) {
+    flows.stale = {
+      neverNavigates: result("wrong-sha-hint-never-navigates"),
+      staleChip: steps.get("wrong-sha-hint-refuses-with-the-stale-chip")?.status ?? null,
+      workerRequests: assertions.get("wrong-sha-hint-never-navigates")?.detail?.newWorkerApiRequests ?? null,
+    };
+  }
+  const partialIds = {
+    memberText: "tier-a-member-access-says-partial-index-text",
+    workerReply: "tier-a-worker-reply-is-partial-without-external",
+    click: "tier-a-click-shows-the-partial-label-and-navigates-nowhere",
+  };
+  if (Object.values(partialIds).some((id) => assertions.has(id)))
+    flows.partial = Object.fromEntries(Object.entries(partialIds).map(([k, id]) => [k, result(id)]));
   return flows;
 }
 
