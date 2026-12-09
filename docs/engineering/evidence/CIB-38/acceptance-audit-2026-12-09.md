@@ -1,6 +1,6 @@
 # CIB-38 acceptance audit (slice: tools gates, exclusion manifest, boundaries, reproducible build)
 
-Branch created from `origin/mvp-1.0` at `0a4c8ecf` (the audit of what already gated tools was read there). `origin/mvp-1.0` was merged into the branch twice (`04b7f71f`, then `2e09815a`); commands below were last run after the merge of `2e09815a` (the PR shows the exact head; a later mvp-1.0 tip may exist). Ticket text: extend Biome and strict tsc to maintained tools/bench code; documented exclusions (fixtures, generated, archived experiments); CI tiers (fast PR vs heavy benchmark tier); acceptance: CI fails on a seeded lint/type error in tools, exclusion list reviewed, no weakening of existing gates. Licence and vulnerability scanning overlap CIB-32 and are not redone (see `docs/engineering/evidence/CIB-32/`).
+Branch created from `origin/mvp-1.0` at `0a4c8ecf` (the audit of what already gated tools was read there). `origin/mvp-1.0` was merged into the branch three times (`04b7f71f`, `2e09815a`, then `32ad7a9d`, the tip after #443 landed); commands below were last run after the merge of `32ad7a9d` (the PR shows the exact head; a later mvp-1.0 tip may exist). Ticket text: extend Biome and strict tsc to maintained tools/bench code; documented exclusions (fixtures, generated, archived experiments); CI tiers (fast PR vs heavy benchmark tier); acceptance: CI fails on a seeded lint/type error in tools, exclusion list reviewed, no weakening of existing gates. Licence and vulnerability scanning overlap CIB-32 and are not redone (see `docs/engineering/evidence/CIB-32/`).
 
 Labels: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED. A local run is never reported as hosted CI.
 
@@ -14,8 +14,8 @@ Labels: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED. A local run is never report
 ## Criteria
 | # | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Biome covers maintained tools code | PASS | `pnpm lint` exit 0, 587 files, after the merge of `2e09815a`. Python tools (`campaign`, `merge-policy`, `scorer/*.py`) are covered by ruff/pyright, not Biome (unchanged). |
-| 2 | Strict tsc covers maintained tools/bench | PASS | `pnpm typecheck` exit 0 after the merge of `2e09815a` (bench main and probe configs, pyright-browser, scorer, extension). |
+| 1 | Biome covers maintained tools code | PASS | `pnpm lint` exit 0, 587 files, after the merge of `32ad7a9d`. Python tools (`campaign`, `merge-policy`, `scorer/*.py`) are covered by ruff/pyright, not Biome (unchanged). |
+| 2 | Strict tsc covers maintained tools/bench | PASS | `pnpm typecheck` exit 0 after the merge of `32ad7a9d` (bench main and probe configs, pyright-browser, scorer, extension). |
 | 3 | Strict tsc covers every maintained tools TypeScript file | FAIL (gap recorded, not closed) | New check `tools/tooling-checks/gates.test.mjs` finds 4 uncovered groups: `tools/chrome-e2e/swHarness.ts`, `tools/fixture-preview/*.ts`, `tools/pyright-browser/overlay/*.ts` (compiled in pyright's tree), `tools/pyright-browser/vitest.config.ts`. Each is now a reviewed entry with a reason in `tools/tooling-checks/exclusions.json`. Closing needs a new package or root tsconfig plus CI wiring: proposal section 3. Plain `.mjs` files are not type-checked at all (NOT_VERIFIED how many findings `checkJs` would raise). |
 | 4 | Explicit documented exclusions for lint (fixtures, generated, archived) | PASS (pre-existing) | `tools/quality-gates/exclusions.json` plus the "Explicit exclusions" section; `node --test tools/quality-gates/*.test.mjs` passes (101 tests; 118 together with `tools/panel-driver/*.test.mjs`, the two commands `ci.yml` runs). |
 | 5 | Explicit exclusions for typecheck and for test wiring | PASS (this slice) | `tools/tooling-checks/exclusions.json` (`typecheck`, `tests`, `bare`), every entry with a reason, stale entries and wrong kinds fail. `node --test tools/tooling-checks/*.test.mjs`: 26 pass, 0 fail (includes the `--dir` confinement tests). |
@@ -30,10 +30,10 @@ Labels: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED. A local run is never report
 | 14 | Hosted CI on the PR head | see PR | Recorded in the PR description and the final report, not here. |
 
 ## Commands (all at the stated revision, exit status 0 unless noted)
-- `pnpm lint` after the merge of `2e09815a`: exit 0.
-- `pnpm typecheck` after the merge of `2e09815a`: exit 0.
-- `pnpm test` after the merge of `2e09815a`: exit 0 (extension 5851 pass, 4 skipped, 6 todo; bench 192; pyright-browser 430; scorer 9 pass, 23 skipped).
-- `node --test tools/tooling-checks/*.test.mjs tools/quality-gates/*.test.mjs tools/panel-driver/*.test.mjs` after the merge of `2e09815a`: 144 pass, 0 fail = 26 (tooling-checks) + 101 (quality-gates) + 17 (panel-driver).
+- `pnpm lint` after the merge of `32ad7a9d`: exit 0.
+- `pnpm typecheck` after the merge of `32ad7a9d`: exit 0.
+- `pnpm test` after the merge of `32ad7a9d`: exit 0 (extension 5851 pass, 4 skipped, 6 todo; bench 192; pyright-browser 430; scorer 9 pass, 23 skipped).
+- `node --test tools/tooling-checks/*.test.mjs tools/quality-gates/*.test.mjs tools/panel-driver/*.test.mjs` after the merge of `32ad7a9d`: 144 pass, 0 fail = 26 (tooling-checks) + 101 (quality-gates) + 17 (panel-driver).
 - `repro-build.mjs --dir` is resolved (symlinks included) strictly inside `apps/<name>/.output/`, otherwise exit 2 (also for a NUL byte, a dangling symlink in the path, `.output` itself and `..`); `--dry-run` validates without building or deleting. Mutation-checked, each failing at least one test: dropping the realpath check, `.output`-itself rule, exit code, NUL check, dangling-symlink check, or `lstat` (replaced by `stat`). Equivalent mutants (no test can fail): dropping only the lexical `inside(root, resolved)` check, because the realpath check repeats it; the former `..` segment rule, because `path.relative` normalises and a leading `..` already fails the regex (the rule was removed as dead code).
 - Mutation checks of `lib.mjs` (seven mutations: skip declared-dependency check, skip stale bare entry, ignore tsconfig exclude, ignore double match, ignore stale manifest entry, treat every test as per-PR, break `**` globs): each failed at least one test; one no-op mutation (a redundant replace) correctly did not.
 - Not run: the full browser e2e, the Python suites (not touched), `pre-commit run --all-files` (no pre-commit config in this repository).
