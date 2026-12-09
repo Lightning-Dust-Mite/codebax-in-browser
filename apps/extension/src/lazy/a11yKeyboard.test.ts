@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-// CIB-31 keyboard and ARIA checks on the fixture layer (happy-dom). axe-core is NOT a dependency of this repo, so the axe-style rules that
-// matter for these surfaces (accessible names, valid roles, live-region semantics, no positive tabindex, no focus trap) are asserted by
-// hand below. NOT_RUN here: a real screen reader, a real-browser axe run, and a native Tab key (happy-dom has no sequential focus
+// CIB-31 keyboard and ARIA checks on the fixture layer (happy-dom). The axe-core run lives in a11yAxe.test.ts; the keyboard and ARIA behaviour
+// (accessible names, valid roles, live-region semantics, no positive tabindex, no focus trap) is asserted by hand below. NOT_RUN here: a real screen reader, a real-browser axe run, and a native Tab key (happy-dom has no sequential focus
 // navigation, so the Tab order is derived from DOM order plus tabindex, which is what a browser does).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { showBackChip } from "./backChip";
