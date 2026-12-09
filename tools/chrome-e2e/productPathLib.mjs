@@ -369,3 +369,41 @@ export function treeOf(rootPid, rows) {
 
 /** Ports the harness must never touch (the campaign's own services and test browsers). */
 export const FORBIDDEN_PORTS = [9333, 9339, 9340, 3333, 9350];
+
+/**
+ * Browser launch arguments. `--no-proxy-server` is load-bearing: --host-resolver-rules applies only to direct connections, so with a
+ * system or PAC proxy the browser would send CONNECT github.com:443 to the proxy and, with --ignore-certificate-errors, accept any
+ * certificate. With no proxy the resolver map is the whole story and every unmapped name fails to resolve.
+ */
+export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
+  const map = ["github.com", "api.github.com", "codeload.github.com"].map((h) => `MAP ${h} 127.0.0.1:${serverPort}`);
+  return [
+    ...(headed ? [] : ["--headless=new"]),
+    `--user-data-dir=${profile}`,
+    "--remote-debugging-port=0",
+    "--remote-allow-origins=*",
+    `--load-extension=${extDir}`,
+    "--disable-features=DisableLoadExtensionCommandLineSwitch",
+    "--no-proxy-server",
+    `--host-resolver-rules=${[...map, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1"].join(", ")}`,
+    "--ignore-certificate-errors",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-sync",
+    "--disable-default-apps",
+    "--window-size=1280,800",
+    "about:blank",
+  ];
+}
+
+/** End-of-run egress statement from the fixture ledger: every request the server saw was a known kind. */
+export function egressVerdict(ledger) {
+  const unknown = ledger.unknown.length;
+  return {
+    unknownRequestsAtFixture: unknown,
+    allFixtureRequestsKnown: unknown === 0,
+    note: "requests that never reach the fixture (a name that failed to resolve) cannot be seen here; --no-proxy-server and the resolver map make them fail",
+  };
+}
