@@ -3,10 +3,16 @@
 // lifecycle (index request -> download -> analysis -> release). Writes a measurement JSON and, through tools/bench, a growth analysis.
 // It asserts nothing about pass/fail beyond writing them. Growth parameters are PROPOSED, not ratified (parametersRatified: false).
 //
-// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension]
+// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle]
 //        --no-extension is the CONTROL: same Chrome for Testing, flags, TLS fixture, navigation schedule and sampling, but no
 //        --load-extension and no index/indexStatus messaging. It records the same per-process samples and growth analysis (judged on
 //        tree@pre only) and only informs attribution of the whole-browser growth; it is not a pass criterion.
+//        --extension-idle is the IDLE ARM: the built extension is loaded exactly as in the normal mode (same --load-extension, its content
+//        script runs on every page), same schedule, fixture and sampling, but NO index/indexStatus message is ever sent. Judged on
+//        tree@pre like the control; it separates "extension present" from "extension indexing".
+//        Every mode records, after each navigation, navigator.storage.estimate() (usage, quota) as `storage` on the post_+0s sample and the
+//        navigation record: from the extension's service worker when the extension is loaded and that worker is running (it is never woken
+//        for this), else from the page origin; a failed reading is null and never aborts the run.
 //        node productPathRun.mjs --plan            (prints the runtime estimate and lane window advice; no browser)
 // env:   CHROME_BIN (Chrome for Testing; branded Chrome 137+ ignores --load-extension)
 //        EXT_DIR (default: the built apps/extension/.output/chrome-mv3 of this checkout)
@@ -49,7 +55,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const cli = parseRunArgs(process.argv.slice(2));
-const { control, navigations } = cli;
+const { control, extensionIdle, navigations } = cli;
 const plan = { ...PARAMS, navigations };
 
 if (cli.plan) {
@@ -224,9 +230,14 @@ const perturbations = [
     ? [
         "CONTROL: the extension is not loaded (no --load-extension) and no index or indexStatus message is sent; the measurement is the harness and fixture baseline only",
       ]
-    : [
-        "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
-      ]),
+    : extensionIdle
+      ? [
+          "EXTENSION-IDLE: the extension is loaded (--load-extension) and its content script runs on each page, but no index or indexStatus message is sent",
+        ]
+      : [
+          "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
+        ]),
+  "after each navigation navigator.storage.estimate() is read: from a short-lived CDP session on the extension's RUNNING service worker when the extension is loaded (a stopped worker gives null and is not woken), from the page origin otherwise; the attach may briefly perturb the worker",
   HEADED ? "headed browser" : "headless=new browser",
 ];
 try {
@@ -253,6 +264,7 @@ try {
     chromeProduct: version.product,
     chromeVersion: tryExec(CHROME_BIN, ["--version"]),
     control,
+    extensionIdle,
     extension: control ? null : { name: manifest.name, version: manifest.version, ...hash },
     nodeVersion: process.version,
     host: {
@@ -357,6 +369,31 @@ try {
       }
       return null;
     },
+    async sampleStorage() {
+      const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";
+      const read = async (sessionId) => {
+        const r = await cdp.send(
+          "Runtime.evaluate",
+          { expression: expr, returnByValue: true, awaitPromise: true },
+          sessionId,
+          10_000,
+        );
+        if (r.exceptionDetails) throw new Error(`storage estimate failed: ${r.exceptionDetails.text}`);
+        return r.result.value;
+      };
+      if (control) return { source: "page-origin", ...(await read(page.sessionId)) };
+      const { targetInfos } = await cdp.send("Target.getTargets");
+      const sw = targetInfos.find(
+        (t) => t.type === "service_worker" && String(t.url).startsWith("chrome-extension://"),
+      );
+      if (sw === undefined) return null; // worker stopped: reading would wake it, which the measurement must not do
+      const { sessionId } = await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true });
+      try {
+        return { source: "extension-service-worker", ...(await read(sessionId)) };
+      } finally {
+        await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+      }
+    },
     takeApiCalls: () => {
       const n = apiSinceTake;
       apiSinceTake = 0;
@@ -400,6 +437,7 @@ try {
     tracker,
     persist: writeJson,
     control,
+    extensionIdle,
     shouldStop: () => {
       if (stopRequested === null && Date.now() > deadline) stopRequested = `exceeded --max-minutes ${maxMinutes}`;
       return stopRequested;
@@ -446,7 +484,7 @@ fs.writeFileSync(OUT, `${JSON.stringify(final, null, 1)}\n`);
 log(`measurement written: ${OUT} (outcome ${final.outcome}${final.error ? `: ${final.error}` : ""})`);
 const growthOut = `${OUT.replace(/\.json$/, "")}.growth.json`;
 const analyzeArgs = [path.join(BENCH_DIST, "analyze-session.js"), OUT, "--out", growthOut];
-if (control) analyzeArgs.push("--series", "tree@pre"); // no extension process exists in the control: judge the whole tree only
+if (control || extensionIdle) analyzeArgs.push("--series", "tree@pre"); // no extension indexing happens in the control or the idle arm: judge the whole tree only
 const an = spawnSync("node", analyzeArgs, { encoding: "utf8" });
 console.log(an.stderr.trim() || an.stdout.trim());
 process.exitCode = final.outcome === "complete" && an.status === 0 ? 0 : 1;
