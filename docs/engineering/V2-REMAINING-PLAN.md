@@ -50,6 +50,7 @@ Suggested order: T1, T2 (decides the keep-alive reading), T4, T5 (long pole, run
 
 ## Lane fit
 
+- Update 2026-12-09 (founder ruling: one uninterrupted session, restarted chunks are not equivalent): the 100-navigation run is `tools/chrome-e2e/productPathRun.mjs`, registered as `v2-product-path-session` with one long slice; see `V2-PRODUCT-PATH-RUNNER.md`. The chunked-runner rows above remain for the probe.
 - One 30-minute window holds at most two 10-cycle runs. The 100-navigation run needs T5's resumable design; without it, it stays unregistered, as the registry note says.
 - Heavy admission applies: `scripts/memory-admission.py check --weight heavy` before each window, one heavy lane at a time.
 - Each run records the Chrome build, so Chrome for Testing and branded results cannot be mixed.

@@ -12,29 +12,11 @@ import { type CollectedEvent, startCollector } from "./collector.js";
 import { Disposer } from "./disposer.js";
 import { computeOutcome } from "./outcome.js";
 import type { ProbeConfig } from "./probe-config.js";
-import { isReliable, type Runner, type Sample, takeSample } from "./sampler.js";
+import { realRunner } from "./real-runner.js";
+import { isReliable, type Sample, takeSample } from "./sampler.js";
 import { type MeasurementV1, SCHEMA_VERSION, validateMeasurement } from "./schema.js";
 import { DEFAULT_SETTLE, waitSettled } from "./settle.js";
 import { createStartupGate, type StartupGate } from "./startup-watchdog.js";
-
-const realRunner: Runner = {
-  ps: () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }),
-  footprint: (pid) =>
-    execFileSync("footprint", ["-p", String(pid)], {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }),
-  alive: (pid) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "EPERM"; // exists but not ours
-    }
-  },
-  now: () => performance.now(),
-};
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");

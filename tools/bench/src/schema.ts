@@ -58,6 +58,34 @@ function validProc(p: unknown): p is ProcOutcome {
   }
 }
 
+/** Problems of one sample of a measurement file (`maxCycle`: the largest cycle number the file allows, when known). */
+export function sampleProblems(s: unknown, i: number, maxCycle: number | undefined): string[] {
+  const errors: string[] = [];
+  if (
+    !isObj(s) ||
+    typeof s["name"] !== "string" ||
+    !isNum(s["cycle"]) ||
+    !isNum(s["tStartMs"]) ||
+    !isNum(s["durMs"]) ||
+    !isNum(s["mb"])
+  )
+    return [`samples[${i}] malformed`];
+  if (maxCycle !== undefined && (s["cycle"] < 0 || s["cycle"] > maxCycle))
+    errors.push(`samples[${i}].cycle out of range`);
+  const procs = s["procs"];
+  if (!Array.isArray(procs) || !procs.every(validProc)) return [...errors, `samples[${i}].procs malformed`];
+  const count = (st: string) => procs.filter((p: ProcOutcome) => p.status === st).length;
+  if (s["failedCount"] !== count("failed")) errors.push(`samples[${i}].failedCount does not match procs`);
+  if (s["exitedCount"] !== count("exited")) errors.push(`samples[${i}].exitedCount does not match procs`);
+  if (s["okCount"] !== count("ok")) errors.push(`samples[${i}].okCount does not match procs`);
+  const sum = Math.round(procs.reduce((a: number, p: ProcOutcome) => a + (p.status === "ok" ? p.mb : 0), 0) * 10) / 10;
+  if (Math.abs(sum - (s["mb"] as number)) > 0.11)
+    errors.push(`samples[${i}].mb does not equal the sum of ok processes`);
+  if (new Set(procs.map((p: ProcOutcome) => p.pid)).size !== procs.length)
+    errors.push(`samples[${i}] has duplicate pids`);
+  return errors;
+}
+
 /** Runtime validation of an untrusted measurement file. Returns the problems found (empty = valid). */
 export function validateMeasurement(input: unknown): string[] {
   const errors: string[] = [];
@@ -94,34 +122,7 @@ export function validateMeasurement(input: unknown): string[] {
   if (!Array.isArray(samples)) errors.push("samples must be an array");
   else
     samples.forEach((s: unknown, i) => {
-      if (
-        !isObj(s) ||
-        typeof s["name"] !== "string" ||
-        !isNum(s["cycle"]) ||
-        !isNum(s["tStartMs"]) ||
-        !isNum(s["durMs"]) ||
-        !isNum(s["mb"])
-      ) {
-        errors.push(`samples[${i}] malformed`);
-        return;
-      }
-      if (typeof cycles === "number" && (s["cycle"] < 0 || s["cycle"] > cycles))
-        errors.push(`samples[${i}].cycle out of range`);
-      const procs = s["procs"];
-      if (!Array.isArray(procs) || !procs.every(validProc)) {
-        errors.push(`samples[${i}].procs malformed`);
-        return;
-      }
-      const count = (st: string) => procs.filter((p: ProcOutcome) => p.status === st).length;
-      if (s["failedCount"] !== count("failed")) errors.push(`samples[${i}].failedCount does not match procs`);
-      if (s["exitedCount"] !== count("exited")) errors.push(`samples[${i}].exitedCount does not match procs`);
-      if (s["okCount"] !== count("ok")) errors.push(`samples[${i}].okCount does not match procs`);
-      const sum =
-        Math.round(procs.reduce((a: number, p: ProcOutcome) => a + (p.status === "ok" ? p.mb : 0), 0) * 10) / 10;
-      if (Math.abs(sum - (s["mb"] as number)) > 0.11)
-        errors.push(`samples[${i}].mb does not equal the sum of ok processes`);
-      if (new Set(procs.map((p: ProcOutcome) => p.pid)).size !== procs.length)
-        errors.push(`samples[${i}] has duplicate pids`);
+      errors.push(...sampleProblems(s, i, typeof cycles === "number" ? cycles : undefined));
     });
   return errors;
 }
