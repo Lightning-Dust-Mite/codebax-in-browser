@@ -202,6 +202,8 @@ export const isBudgetRefusal = (reason) => BUDGET_REFUSALS.has(String(reason));
  *             pollTerminal(jobId, timeoutMs) -> {phase}|null, takeApiCalls() -> number, alive() -> boolean }
  *   sample(name, cycle) -> Sample (the bench sampler), clock: { now(), sleep(ms) }, tracker: LifecycleTracker,
  *   persist(partialMeasurement) (optional), shouldStop() (optional)
+ *   sampleStorage: true reads driver.sampleStorage() once per navigation (default false: nothing extra happens, so runs stay comparable
+ *   with sessions made before the option existed)
  *   control: true is the no-extension control: navigate and sample on the same schedule, but send no index request and poll no status
  *   (the driver's requestIndex/pollTerminal are never called; the post samples are timed from the end of the navigation).
  * Returns { outcome, error?, navs, samples, perturbations }. Never throws: a failure ends the session as "error" with the data so far.
@@ -217,7 +219,11 @@ export async function runSession({
   shouldStop,
   log = () => {},
   control = false,
+  extensionIdle = false,
+  sampleStorage = false,
 }) {
+  // control and extensionIdle both send no index request and poll no status; they differ only in whether the extension is loaded.
+  const skipIndex = control || extensionIdle;
   const origin = clock.now();
   const rel = () => clock.now() - origin;
   const navs = [];
@@ -227,10 +233,10 @@ export async function runSession({
   let outcome = "complete";
   let error;
 
-  const take = async (name, cycle) => {
+  const take = async (name, cycle, storage) => {
     const t = rel();
     const s = await sample(name, cycle);
-    samples.push({ ...s, tStartMs: t });
+    samples.push({ ...s, tStartMs: t, ...(storage === undefined ? {} : { storage }) });
   };
   const snapshot = (state, why) => ({
     outcome: state,
@@ -259,8 +265,13 @@ export async function runSession({
       tracker.beginNav(id.nav);
       await take("pre", id.nav);
       await driver.navigate(id);
-      let reply = control
-        ? { status: "skipped", reason: "control: no extension loaded, no index request sent" }
+      let reply = skipIndex
+        ? {
+            status: "skipped",
+            reason: control
+              ? "control: no extension loaded, no index request sent"
+              : "extension-idle: extension loaded, no index request sent",
+          }
         : await driver.requestIndex(id);
       if (reply.status === "refused" && isBudgetRefusal(reply.reason)) {
         await driver.recycleWorker();
@@ -277,10 +288,11 @@ export async function runSession({
         tTerminal = rel();
         if (terminal !== null) tracker.markTerminal(id.nav, origin + tTerminal);
       }
+      const storage = sampleStorage ? await softStorage(driver) : undefined;
       for (const o of plan.offsetsS) {
         const wait = tTerminal + o * 1000 - rel();
         if (wait > 0) await clock.sleep(wait);
-        await take(`post_+${o}s`, id.nav);
+        await take(`post_+${o}s`, id.nav, o === plan.offsetsS[0] ? storage : undefined);
       }
       const calls = driver.takeApiCalls();
       callsSinceRecycle += calls;
@@ -295,7 +307,8 @@ export async function runSession({
         offscreen: tracker.offscreenOf(id.nav, origin),
         apiCalls: calls,
         workerBefore,
-        ...(control
+        ...(storage === undefined ? {} : { storage }),
+        ...(skipIndex
           ? {}
           : reply.status !== "started"
             ? { error: `index request ${reply.status}: ${reply.reason ?? "unknown"}` }
@@ -315,6 +328,26 @@ export async function runSession({
   // Re-derive the offscreen part of every record at the end: a destruction can arrive after its navigation was recorded.
   const final = navs.map((n) => ({ ...n, offscreen: tracker.offscreenOf(n.nav, origin) }));
   return { outcome, ...(error === undefined ? {} : { error }), navs: final, samples, perturbations };
+}
+
+/**
+ * One storage reading after a navigation, never throwing: { source, usageBytes, quotaBytes } or null when the driver could not read it
+ * (a stopped worker, a rejected evaluate). undefined when the driver has no storage sampler at all (old drivers; the field is then absent).
+ */
+export async function softStorage(driver) {
+  if (typeof driver.sampleStorage !== "function") return undefined;
+  try {
+    const r = await driver.sampleStorage();
+    const ok =
+      r !== null &&
+      typeof r === "object" &&
+      Number.isFinite(r.usageBytes) &&
+      Number.isFinite(r.quotaBytes) &&
+      typeof r.source === "string";
+    return ok ? { source: r.source, usageBytes: r.usageBytes, quotaBytes: r.quotaBytes } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- runtime estimate and window plan -------------------------------------------------------------------------------------------
@@ -407,7 +440,8 @@ export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
 }
 
 /**
- * Command line of productPathRun.mjs. Pure. `--no-extension` selects the control mode. Throws on a malformed value.
+ * Command line of productPathRun.mjs. Pure. `--no-extension` selects the control mode, `--extension-idle` the idle arm (extension loaded,
+ * never asked to index); the two are exclusive. `--sample-storage` (default OFF in every mode) turns on the per-navigation storage reading. Throws on a malformed value.
  * Returns { plan, control, headed, out, navigations, maxMinutes } (out is null when --plan, which needs no output file).
  */
 export function parseRunArgs(argv) {
@@ -424,8 +458,26 @@ export function parseRunArgs(argv) {
   if (!Number.isFinite(maxMinutes) || maxMinutes <= 0) throw new Error("--max-minutes must be a positive number");
   const out = opt("out");
   if (!has("plan") && (out === null || out === "")) throw new Error("missing --out");
-  return { plan: has("plan"), control: has("no-extension"), headed: has("headed"), out, navigations, maxMinutes };
+  if (has("no-extension") && has("extension-idle"))
+    throw new Error("--no-extension and --extension-idle are mutually exclusive");
+  return {
+    plan: has("plan"),
+    control: has("no-extension"),
+    extensionIdle: has("extension-idle"),
+    sampleStorage: has("sample-storage"),
+    headed: has("headed"),
+    out,
+    navigations,
+    maxMinutes,
+  };
 }
+
+/** The mode flags as the measurement's provenance records them (always all three, so a reader never infers a default). */
+export const modeProvenance = ({ control, extensionIdle, sampleStorage }) => ({
+  control: control === true,
+  extensionIdle: extensionIdle === true,
+  sampleStorage: sampleStorage === true,
+});
 
 /** End-of-run egress statement from the fixture ledger: every request the server saw was a known kind. */
 export function egressVerdict(ledger) {

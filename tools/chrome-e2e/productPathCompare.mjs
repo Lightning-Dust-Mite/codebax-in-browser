@@ -46,6 +46,22 @@ export function perKindGrowth(session, maxWindow = 10) {
   };
 }
 
+/**
+ * Growth of the `storage` estimate (usage, MB) of one session, same early/last window rule as perKindGrowth over the samples that carry a
+ * numeric reading (readings that failed soft are null and are skipped). null when no sample has one, so older measurement files and
+ * sessions whose storage could not be read print nothing.
+ */
+export function storageGrowth(session, maxWindow = 10) {
+  const rs = session.samples.filter((s) => typeof s.storage?.usageBytes === "number").sort((a, b) => a.cycle - b.cycle);
+  if (rs.length === 0) return null;
+  const window = Math.min(maxWindow, Math.floor((rs.length - 1) / 2));
+  if (window < 1) return { readings: rs.length, window: 0, source: rs[0].storage.source ?? null, deltaMb: null };
+  const mb = (ss) => mean(ss.map((s) => s.storage.usageBytes / 2 ** 20));
+  const early = mb(rs.slice(1, 1 + window));
+  const late = mb(rs.slice(-window));
+  return { readings: rs.length, window, source: rs[0].storage.source ?? null, deltaMb: round1(late - early) };
+}
+
 const isSession = (s) => s?.kind === "product-path-session" && Array.isArray(s.samples);
 
 function check(session, label, wantControl) {
@@ -65,7 +81,7 @@ export function compareSessions(extension, control) {
   const e = isSession(extension) ? perKindGrowth(extension) : null;
   const c = isSession(control) ? perKindGrowth(control) : null;
   if (e === null || c === null)
-    return { label: COMPARE_LABEL, problems, extension: e, control: c, rows: [], total: null };
+    return { label: COMPARE_LABEL, problems, extension: e, control: c, rows: [], total: null, storage: null };
   const names = [...new Set([...Object.keys(e.kinds), ...Object.keys(c.kinds)])].sort();
   const rows = names.map((kind) => {
     const x = e.kinds[kind] ?? null;
@@ -85,7 +101,18 @@ export function compareSessions(extension, control) {
           controlDelta: c.totalMb.delta,
           difference: round1(e.totalMb.delta - c.totalMb.delta),
         };
-  return { label: COMPARE_LABEL, problems, extension: e, control: c, rows, total };
+  const xs = storageGrowth(extension);
+  const cs = storageGrowth(control);
+  const storage =
+    xs === null && cs === null
+      ? null
+      : {
+          extensionDeltaMb: xs?.deltaMb ?? null,
+          controlDeltaMb: cs?.deltaMb ?? null,
+          difference: xs?.deltaMb == null || cs?.deltaMb == null ? null : round1(xs.deltaMb - cs.deltaMb),
+          sources: { extension: xs?.source ?? null, control: cs?.source ?? null },
+        };
+  return { label: COMPARE_LABEL, problems, extension: e, control: c, rows, total, storage };
 }
 
 const fmt = (v) => (v === null ? "n/a" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`);
@@ -109,6 +136,11 @@ export function formatComparison(cmp) {
   if (cmp.total !== null)
     lines.push(
       `${"total".padEnd(16)}${fmt(cmp.total.extensionDelta).padStart(12)}${fmt(cmp.total.controlDelta).padStart(12)}${fmt(cmp.total.difference).padStart(12)}`,
+    );
+  if (cmp.storage != null)
+    lines.push(
+      `${"storage (est.)".padEnd(16)}${fmt(cmp.storage.extensionDeltaMb).padStart(12)}${fmt(cmp.storage.controlDeltaMb).padStart(12)}${fmt(cmp.storage.difference).padStart(12)}`,
+      `  storage = navigator.storage.estimate() usage in MB, same windows; sources: extension ${cmp.storage.sources.extension ?? "n/a"}, control ${cmp.storage.sources.control ?? "n/a"}`,
     );
   lines.push(
     "",
