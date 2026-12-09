@@ -34,8 +34,17 @@ are preserved verbatim.
 The control and idle `PASS` lines are only whole-browser-tree growth under the initial parameters
 on arms that never indexed. They are **not extension results and not a V2 pass**. Extension-process
 series (`ext@pre`, `ext@post_+0s`, `ext@post_+30s`) are NOT_VERIFIED in the idle arm (1, 1 and 0
-of 100 measured); the extension process is absent at the baseline in 99/100 and at +30 s in
-100/100 navigations, in every arm.
+of 100 measured). Navigations with **no ok extension process** (`extensionProcessAbsent` in each
+growth.json, reproduced by the script):
+
+| Arm | At baseline (`pre`) | At +30 s | Detail from the raw samples |
+|---|---|---|---|
+| Ext run 1 | 99/100 absent | 100/100 absent | ok `renderer+ext` at `pre` in nav 1 only; at +30 s no ok entry, 22 navigations list an `exited` entry |
+| Ext rep2 | 98/100 absent | 99/100 absent | ok at `pre` in navs 1 and 43; at +30 s one ok entry (nav 42, the late-released offscreen document) and 28 `exited` entries |
+| Control | 99/100 absent | 100/100 absent | ok at `pre` in nav 1 only; no entry at +30 s |
+| Idle | 99/100 absent | 100/100 absent | ok at `pre` in nav 1 only; no entry at +30 s |
+
+"Absent" here means no `ok` `renderer+ext` process; an `exited` entry is not counted as present.
 
 ## Per-kind growth (reproduced by `recompute_four_way.py`)
 

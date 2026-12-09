@@ -16,7 +16,7 @@ Method (PROPOSED, unratified; same as tools/chrome-e2e/productPathCompare.mjs pe
 """
 import hashlib
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -81,6 +81,18 @@ for label, d, stem in ARMS:
     counts = [len(pre[c]["procs"]) for c in cycles[1:]]
     print("pre-sample process count navs 2-100 min/max:", min(counts), max(counts),
           "| navs with renderer+ext at pre:", [c for c in cycles if "renderer+ext" in kind_totals(pre[c])])
+    print("pre-sample process-count distribution navs 2-100:", dict(sorted(Counter(counts).items())),
+          "| navs with 9:", [c for c in cycles[1:] if len(pre[c]["procs"]) == 9])
+    for nm in ("pre", "post_+0s", "post_+30s"):
+        navs_by_status = defaultdict(set)
+        for c, x in by[nm].items():
+            for p in x["procs"]:
+                if p["kind"] == "renderer+ext":
+                    navs_by_status[p["status"]].add(c)
+        print(f"renderer+ext at {nm}: navigations with an entry by status:",
+              {k: len(v) for k, v in sorted(navs_by_status.items())},
+              "| navs with an ok entry:", sorted(navs_by_status.get("ok", ()))[:4] if nm != "post_+0s" else f"{len(navs_by_status.get('ok', ()))} navs")
+    print("growth.json extensionProcessAbsent (navigations with no ok extension process):", g["extensionProcessAbsent"])
     window = min(10, (len(cycles) - 1) // 2)
     head, tail = cycles[1:1 + window], cycles[-window:]
     d_by = {}
