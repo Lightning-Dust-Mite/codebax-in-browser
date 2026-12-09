@@ -55,6 +55,13 @@ test("PASS when the analyzer targets only touch the extension", () => {
   assert.deepEqual({ v: r.verdict, o: r.observed, t: r.telemetry }, { v: "PASS", o: 3, t: 0 });
 });
 
+test("the headed browser's own UI resources are not analyzer traffic (seen in CI: chrome://theme on the omnibox popup)", () => {
+  const ui = row({ targetType: "browser_ui", url: "chrome://theme/colors.css", category: "browser-internal-ui" });
+  const r = analyzerIsolation([row({}), ui]);
+  assert.deepEqual({ v: r.verdict, o: r.observed }, { v: "PASS", o: 2 });
+  assert.equal(analyzerIsolation([row({}), { ...ui, category: "prohibited-host" }]).verdict, "FAIL");
+});
+
 test("FAIL on any external request, even to the local fixture server, in an analyzer phase", () => {
   for (const category of ["prohibited-host", "fixture-server", "other-extension", "foreign-blob", "unparseable"]) {
     const r = analyzerIsolation([row({}), row({ category, url: "http://127.0.0.1:9/x" })]);
