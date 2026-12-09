@@ -1,0 +1,9 @@
+2026-12-09T17:40:28.378Z session {"browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","headless":true,"geckodriverVersion":"0.37.1"}
+2026-12-09T17:40:28.800Z start {"reply":{"ok":true,"status":"started","jobId":"311bc25f-e775-458f-abbc-8658b27b0f45","sha":"0123456789abcdef0123456789abcdef01234567","path":"src/a.ts"},"at":1796838028557}
+2026-12-09T17:41:08.900Z final {"reply":{"ok":true,"status":"job","jobId":"311bc25f-e775-458f-abbc-8658b27b0f45","phase":"complete","unit":"none","indexed":300,"skipped":0},"at":1796838068895}
+PASS index request accepted by the product background
+PASS snapshot served to its end (no early close)
+PASS job record present after the window (same event page; `unknown` would mean it restarted)
+PASS job reached phase complete
+PASS all synthetic modules indexed (indexed === files)
+overall: PASS (docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/idle15s-run3.json)

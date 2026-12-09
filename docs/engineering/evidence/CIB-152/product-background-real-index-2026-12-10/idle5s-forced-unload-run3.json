@@ -1,0 +1,216 @@
+{
+  "ticket": "CIB-152",
+  "kind": "product-background-run",
+  "label": "DESKTOP_REAL",
+  "dripMs": 20000,
+  "files": 40,
+  "idleTimeoutMs": 5000,
+  "afterMs": 5000,
+  "startedAt": "2026-12-09T17:37:03.831Z",
+  "tarballBytes": 1763,
+  "server": [
+    {
+      "tMs": 2935,
+      "ev": "unmatched",
+      "host": "github.com",
+      "path": "/favicon.ico"
+    },
+    {
+      "tMs": 2965,
+      "ev": "api",
+      "path": "/repos/fixture-owner/fixture-repo"
+    },
+    {
+      "tMs": 2969,
+      "ev": "api",
+      "path": "/repositories/4242/git/matching-refs/heads/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 2969,
+      "ev": "api",
+      "path": "/repositories/4242/git/matching-refs/tags/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 2973,
+      "ev": "api",
+      "path": "/repositories/4242/git/commits/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 2980,
+      "ev": "tarball-request",
+      "path": "/fixture-owner/fixture-repo/tar.gz/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 7979,
+      "ev": "tarball-closed-early",
+      "afterMs": 4999,
+      "bytesSent": 445,
+      "of": 1763
+    },
+    {
+      "tMs": 28783,
+      "ev": "api",
+      "path": "/repos/fixture-owner/fixture-repo"
+    },
+    {
+      "tMs": 28786,
+      "ev": "api",
+      "path": "/repositories/4242/git/matching-refs/heads/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 28787,
+      "ev": "api",
+      "path": "/repositories/4242/git/matching-refs/tags/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 28789,
+      "ev": "api",
+      "path": "/repositories/4242/git/commits/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 28795,
+      "ev": "tarball-request",
+      "path": "/fixture-owner/fixture-repo/tar.gz/0123456789abcdef0123456789abcdef01234567"
+    },
+    {
+      "tMs": 30585,
+      "ev": "tarball-closed-early",
+      "afterMs": 1790,
+      "bytesSent": 1763,
+      "of": 1763
+    }
+  ],
+  "productCopy": {
+    "backgroundSha256": "a5f14001f57d90b9976fd45f74218614efe3e8c44c33ae7fe022fe3b3040bcfe",
+    "analyzerWorkerSha256": "c18f3fc42012baa1fda35afb069261d4ca727e4a6d8ae0dedfb3aa845c29623a",
+    "files": 8
+  },
+  "browser": {
+    "browserVersion": "161.0.1",
+    "buildID": "20261130185826",
+    "platformName": "mac",
+    "headless": true,
+    "geckodriverVersion": "0.37.1"
+  },
+  "addonId": "codebax-in-browser@codebax.invalid",
+  "start": {
+    "reply": {
+      "ok": true,
+      "status": "started",
+      "jobId": "36c3dfee-c09a-42a8-bec6-cb72402b9559",
+      "sha": "0123456789abcdef0123456789abcdef01234567",
+      "path": "src/a.ts"
+    },
+    "at": 1796837826798
+  },
+  "windowMs": 20283,
+  "final": {
+    "reply": {
+      "ok": true,
+      "status": "unknown",
+      "jobId": "36c3dfee-c09a-42a8-bec6-cb72402b9559"
+    },
+    "at": 1796837847088
+  },
+  "afterIdle": {
+    "reply": {
+      "ok": true,
+      "status": "unknown",
+      "jobId": "36c3dfee-c09a-42a8-bec6-cb72402b9559"
+    },
+    "at": 1796837852356
+  },
+  "recoverStart": {
+    "reply": {
+      "ok": true,
+      "status": "started",
+      "jobId": "e38461d2-9de9-46be-91a2-4b0c40916dee",
+      "sha": "0123456789abcdef0123456789abcdef01234567",
+      "path": "src/a.ts"
+    },
+    "at": 1796837852614
+  },
+  "recoverFinal": {
+    "reply": {
+      "ok": true,
+      "status": "job",
+      "jobId": "e38461d2-9de9-46be-91a2-4b0c40916dee",
+      "phase": "complete",
+      "unit": "none",
+      "indexed": 40,
+      "skipped": 0
+    },
+    "at": 1796837854395
+  },
+  "verdict": {
+    "checks": [
+      {
+        "name": "index request accepted by the product background",
+        "result": "PASS"
+      },
+      {
+        "name": "snapshot served to its end (no early close)",
+        "result": "FAIL"
+      },
+      {
+        "name": "job record present after the window (same event page; `unknown` would mean it restarted)",
+        "result": "FAIL"
+      },
+      {
+        "name": "job reached phase complete",
+        "result": "FAIL"
+      },
+      {
+        "name": "all synthetic modules indexed (indexed === files)",
+        "result": "FAIL"
+      },
+      {
+        "name": "recovery: a second `index` is accepted",
+        "result": "PASS"
+      },
+      {
+        "name": "recovery: the second job reached phase complete",
+        "result": "PASS"
+      }
+    ],
+    "pass": false,
+    "afterIdleStatus": "unknown"
+  },
+  "pass": false,
+  "harnessRevisionAtRun": "f47fb7f4",
+  "verdictAtRun": {
+    "checks": [
+      {
+        "name": "index request accepted by the product background",
+        "result": "PASS"
+      },
+      {
+        "name": "snapshot served to its end (no early close)",
+        "result": "FAIL"
+      },
+      {
+        "name": "job record present after the window (same event page; `unknown` would mean it restarted)",
+        "result": "FAIL"
+      },
+      {
+        "name": "job reached phase complete",
+        "result": "FAIL"
+      },
+      {
+        "name": "all synthetic modules indexed (indexed === files)",
+        "result": "FAIL"
+      },
+      {
+        "name": "recovery: a second `index` is accepted",
+        "result": "PASS"
+      },
+      {
+        "name": "recovery: the second job reached phase complete",
+        "result": "PASS"
+      }
+    ],
+    "pass": false,
+    "afterIdleStatus": "unknown"
+  },
+  "rejudgedWith": "792dc02f"
+}

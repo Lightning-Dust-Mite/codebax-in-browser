@@ -1,0 +1,14 @@
+2026-12-09T17:36:23.815Z session {"browserVersion":"161.0.1","buildID":"20261130185826","platformName":"mac","headless":true,"geckodriverVersion":"0.37.1"}
+2026-12-09T17:36:24.229Z start {"reply":{"ok":true,"status":"started","jobId":"301217fa-379d-4571-be19-9b746c0fd89c","sha":"0123456789abcdef0123456789abcdef01234567","path":"src/a.ts"},"at":1796837783983}
+2026-12-09T17:36:44.510Z final {"reply":{"ok":true,"status":"unknown","jobId":"301217fa-379d-4571-be19-9b746c0fd89c"},"at":1796837804267}
+2026-12-09T17:36:49.779Z after idle {"reply":{"ok":true,"status":"unknown","jobId":"301217fa-379d-4571-be19-9b746c0fd89c"},"at":1796837809535}
+2026-12-09T17:36:50.046Z recover start {"reply":{"ok":true,"status":"started","jobId":"ddd1adc9-052d-4ba4-bea5-85611f4a318e","sha":"0123456789abcdef0123456789abcdef01234567","path":"src/a.ts"},"at":1796837809796}
+2026-12-09T17:36:51.587Z recover final {"reply":{"ok":true,"status":"job","jobId":"ddd1adc9-052d-4ba4-bea5-85611f4a318e","phase":"complete","unit":"none","indexed":40,"skipped":0},"at":1796837811583}
+PASS index request accepted by the product background
+FAIL snapshot served to its end (no early close)
+FAIL job record present after the window (same event page; `unknown` would mean it restarted)
+FAIL job reached phase complete
+FAIL all synthetic modules indexed (indexed === files)
+PASS recovery: a second `index` is accepted
+PASS recovery: the second job reached phase complete
+overall: FAIL (docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/idle5s-forced-unload-run2.json)
