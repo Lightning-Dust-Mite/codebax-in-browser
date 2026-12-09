@@ -182,11 +182,13 @@ describe("the extension's shipped sources", () => {
   });
 
   it("contain no API that turns a string into markup, a script handler or a URL", () => {
-    const problems = files.flatMap((f) =>
-      findRenderSinks(readFileSync(f, "utf8"), f)
-        .map((p) => `${relative(ROOT, f)}: ${p}`)
-        .filter((p) => !p.startsWith("src/lazy/sink.ts: location.assign")),
+    const SINK = "src/lazy/sink.ts";
+    const all = files.flatMap((f) =>
+      findRenderSinks(readFileSync(f, "utf8"), f).map((p) => `${relative(ROOT, f)}: ${p}`),
     );
-    expect(problems).toEqual([]);
+    // The navigation sink is the one sanctioned `location.assign`: exactly one, in sink.ts. Zero or two is noticed.
+    const sanctioned = all.filter((p) => p.startsWith(`${SINK}: location.assign `));
+    expect(sanctioned).toHaveLength(1);
+    expect(all.filter((p) => !sanctioned.includes(p))).toEqual([]);
   });
 });
