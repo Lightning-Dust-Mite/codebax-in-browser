@@ -18,10 +18,12 @@ The two files come from **different harness commits**: keepalive from `bed16034`
 From the repository root, after `pnpm install` and `pnpm --filter @codebax/bench build`:
 
 ```
-node docs/engineering/evidence/CIB-20/v2-matched-control-2026-12-09/compare.mjs
+node tools/bench/dist/compare-matched.js \
+  docs/engineering/evidence/CIB-20/v2-reclaim-2026-12-09/v2-reclaim-keepalive.json \
+  docs/engineering/evidence/CIB-20/v2-matched-control-2026-12-09/v2-reclaim-control-keepalive.json
 ```
 
-`compare.mjs` calls `compareToMatchedControl` from `tools/bench/src/matched-control.ts` (built to `dist`). The table below is its output, recomputed from the raw JSON by repository code at the head of this PR.
+`tools/bench/src/compare-matched.ts` validates both files and calls `compareToMatchedControl` from `tools/bench/src/matched-control.ts` (exit 0 only on PASS). The table below is its output, recomputed from the raw JSON by repository code at the head of this PR.
 
 ## Result (extension-process MB: test / control / incremental)
 
