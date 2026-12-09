@@ -65,6 +65,8 @@ STATUS_ROUTE: dict[str, tuple[str, str]] = {
 
 def route_of(status: str) -> tuple[str, str]:
     return STATUS_ROUTE.get(status, ("unknown", f"status {status or '(none)'} is not in STATUS_ROUTE: the coordinator must classify it"))
+
+
 CLAIM_TTL_S = 6 * 3600  # a claimed task whose worker never reported is handed out again after this
 MAX_TASK_FAILURES = 3
 ACTIVE, WAITING, COMPLETE, BLOCKED_EXTERNAL = "active", "waiting", "complete", "blocked_external"
@@ -1028,6 +1030,7 @@ class Loaded:
 
 def _newer(a: Path, b: Path) -> bool:
     """True when `a` was written after `b` (an absent file is older than anything)."""
+
     def mtime(p: Path) -> float:
         try:
             return p.stat().st_mtime
