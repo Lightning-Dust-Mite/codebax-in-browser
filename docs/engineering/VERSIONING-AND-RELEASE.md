@@ -21,11 +21,12 @@ Rules that follow:
 - Release artifacts, version metadata, changelog and the Docusaurus docs must all correspond to the exact released commit.
 
 ## Who decides what
-Convention (not enforced by the gate): the founder creates a version branch. It is cut from the upstream branch the version actually depends on (`VERSION-DAG.md`), at a recorded, reviewed checkpoint (`branch@sha`). The checkpoint may be a reviewed commit of an upstream that is not yet released; the previous version's acceptance and release are release-entry conditions, not development-entry conditions.
+Convention (not enforced by the gate): a version branch is created by the founder or, under the founder standing authorization of 2026-12-10, by the coding agent for the exact registered branches `mvp-1.0`, `mvp-1.1`, `mvp-2.0`, `mvp-2.1`, `mvp-3.0` only (candidates such as `mvp-1.2` excluded; tag, publication, deployment and post-release promotion not covered). It is cut from the upstream branch the version actually depends on (`VERSION-DAG.md`), at a recorded, reviewed checkpoint (`branch@sha`). The checkpoint may be a reviewed commit of an upstream that is not yet released; the previous version's acceptance and release are release-entry conditions, not development-entry conditions.
 
 | Decision | Owner |
 |---|---|
-| Creating a version branch and adding it to the version-branch policy file | Founder (recorded outside the PR it unblocks) |
+| Creating a registered version branch (`mvp-1.0` to `mvp-3.0`, five names) | Coding agent under the founder standing authorization of 2026-12-10, recorded in `PROPAGATION-LEDGER.md` |
+| Adding a branch to the version-branch policy file, or creating any unregistered version branch (for example `mvp-1.2`) | Founder (recorded outside the PR it unblocks) |
 | Merging an eligible feature PR into a listed version branch | Main coordinator, after the usual exact-head independent review and gate |
 | Release GO, tag name, GitHub Release | Founder |
 | Merging the version branch into `main` | Release step with its own founder GO |
