@@ -51,6 +51,37 @@ describe("githubApi: a redirect that lands on another repository", () => {
   });
 });
 
+describe("githubApi: redirect rows around the pinned-path check", () => {
+  it("an UNPINNED repoId call still follows a rename redirect and returns the new repository identity", async () => {
+    const calls: string[] = [];
+    const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
+      calls.push(String(input));
+      const res = new Response(JSON.stringify({ id: 77 }));
+      Object.defineProperty(res, "url", { value: "https://api.github.com/repositories/77" });
+      return res;
+    }) as typeof fetch;
+    expect(await createGithubApi({ fetchFn }).repoId("o", "old-name")).toEqual({ ok: true, value: 77 });
+    expect(calls).toEqual(["https://api.github.com/repos/o/old-name"]);
+  });
+
+  it.each([
+    ["an empty", ""],
+    ["a missing", undefined],
+  ])("a pinned call whose response has %s final URL fails closed", async (_n, url) => {
+    let first = true;
+    const fetchFn = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = new Response(JSON.stringify(first ? { id: 42 } : { sha: SHA }));
+      if (!first) Object.defineProperty(res, "url", { value: url });
+      else Object.defineProperty(res, "url", { value: String(input) });
+      first = false;
+      return res;
+    }) as typeof fetch;
+    const api = createGithubApi({ fetchFn });
+    expect(await api.repoId("o", "r")).toEqual({ ok: true, value: 42 });
+    expect(await api.isCommit("o", "r", SHA)).toEqual({ ok: false, reason: "error" });
+  });
+});
+
 describe("loadSnapshot: a redirect to a different commit", () => {
   const id = makeSnapshotIdentity({ repoId: 9, owner: "o", repo: "r", sha: SHA }) as SnapshotIdentity;
   const load = (finalUrl: string, root: string) =>
