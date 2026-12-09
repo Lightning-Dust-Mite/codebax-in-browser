@@ -3,10 +3,23 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALIASES, inScope, stripComments } from "../quality-gates/tool-boundaries.mjs";
 
 // Tooling gate checks that do not live in tools/quality-gates (CIB-38). Pure functions over (files, read) so that tests can
 // seed violations in memory; the real tree is read through git only in the test files.
+
+// Deliberately self-contained: tools/quality-gates/tool-boundaries.mjs forbids one tool importing another tool's internals, and
+// its allow-list is protected. The few helpers below mirror it; tool-boundaries.mjs remains the owner of the import rules.
+
+/** Build-time import aliases (mirrors ALIASES in tool-boundaries.mjs; `@lazy/` is mapped by tools/fixture-preview/build.mjs). */
+const ALIASES = { "@lazy/": "apps/extension/src/lazy/" };
+
+const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+
+/** JS/TS files scanned for bare imports: tools/<name>/ and extension build scripts, minus the copied-in pyright overlay. */
+const inScope = (file) =>
+  /\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/.test(file) &&
+  (/^tools\/[^/]+\//.test(file) || file.startsWith("apps/extension/scripts/")) &&
+  !file.startsWith("tools/pyright-browser/overlay/");
 
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
