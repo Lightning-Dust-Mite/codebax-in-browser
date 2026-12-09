@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const HARNESSES = ["run.mjs", "phaseTiming.mjs", "tierATiming.mjs"];
-const count = (s, needle) => s.split("\n").filter((l) => !l.trim().startsWith("//") && l.includes(needle)).length;
+const HARNESSES = ["run.mjs", "phaseTiming.mjs", "tierATiming.mjs", "productPathLib.mjs"];
+const count = (s, needle) => s.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && l.includes(needle)).length;
 
 for (const f of HARNESSES)
   test(`${f}: every resolver-rule launch also passes --no-proxy-server`, () => {
