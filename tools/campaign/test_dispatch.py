@@ -1171,5 +1171,20 @@ class LiveShapedQueue(Base):
         )
 
 
+class FinishedLaneJobIsNotEligible(Base):
+    def test_a_finished_lane_job_is_not_eligible_and_does_not_keep_the_campaign_active(self) -> None:
+        reg = registry_of(workload("sim"))
+        sync(reg, self.ctx(), self.store, apply=True)
+        ld = load_all(self.paths(reg), self.env, NOW, self.store)
+        self.assertEqual(derive_campaign_status(ld.tasks, discover(reg, ld.ctx), reg, ld.lane_jobs, ld.ctx).status, ACTIVE)  # still running
+        with lane.registry(self.lane_home) as lr:
+            lr["jobs"]["sim"].update(done=True, status="done")
+        ld = load_all(self.paths(reg), self.env, NOW, self.store)
+        verdicts = discover(reg, ld.ctx)
+        self.assertFalse(verdicts[0].eligible)
+        self.assertIn("lane job finished", verdicts[0].reasons[0])
+        self.assertEqual(derive_campaign_status(ld.tasks, verdicts, reg, ld.lane_jobs, ld.ctx).status, COMPLETE)
+
+
 if __name__ == "__main__":
     unittest.main()
