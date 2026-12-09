@@ -96,13 +96,19 @@ describe("extractSnapshot: links used as a stepping stone", () => {
 });
 
 describe("extractSnapshot: names that differ only in case, below the wrapper", () => {
-  it("keeps the first of two paths whose DIRECTORY differs only by case and reports the second", async () => {
-    const out = await extractSnapshot(archive(dir(), file("Src/a.py", "1\n"), file("src/a.py", "2\n")), id);
-    expect(out.status).toBe("partial");
-    const r = kept(out);
-    expect([...r.files.keys()]).toEqual(["Src/a.py"]);
-    expect(r.coverage.droppedByReason).toMatchObject({ "case-collision": 1 });
-  });
+  it.each([
+    ["mixed case first", "Src/a.py", "src/a.py"],
+    ["lower case first", "src/a.py", "Src/a.py"],
+  ])(
+    "keeps the first of two paths whose DIRECTORY differs only by case (%s) and reports the second",
+    async (_n, first, second) => {
+      const out = await extractSnapshot(archive(dir(), file(first, "1\n"), file(second, "2\n")), id);
+      expect(out.status).toBe("partial");
+      const r = kept(out);
+      expect([...r.files.keys()]).toEqual([first]);
+      expect(r.coverage.droppedByReason).toMatchObject({ "case-collision": 1 });
+    },
+  );
 });
 
 describe("extractSnapshot: PAX and GNU metadata", () => {
@@ -141,18 +147,43 @@ describe("extractSnapshot: PAX and GNU metadata", () => {
 });
 
 describe("extractSnapshot: header size fields", () => {
-  it.each([
-    ["a non-octal size", "99999999999\0"],
-    ["a size with letters", "zzzzzzzzzzz\0"],
-    ["a base-256 (binary) size", "\u0080\0\0\0\0\0\0\0\0\0\0\u0001"],
-  ])("refuses %s as corrupt, never as a huge or negative read", async (_n, field) => {
-    const bad = entry({ name: `${ROOT}/a.py`, body: "1" });
-    const h = new Uint8Array(bad);
+  /** An entry whose size field holds raw bytes and whose checksum is recomputed VALID, so only the size can reject it. */
+  function withSizeField(field: number[]): Uint8Array {
+    const h = new Uint8Array(entry({ name: `${ROOT}/a.py`, body: "1" }).subarray(0, 512));
     h.fill(0, 124, 136);
-    for (let i = 0; i < field.length; i++) h[124 + i] = field.charCodeAt(i) & 0xff;
-    // The checksum is now wrong too: either rejection is the correct, closed outcome.
-    const out = await extractSnapshot(gzip(concat([dir(), h, new Uint8Array(1024)])), id);
-    expect(out).toMatchObject({ status: "refused" });
+    h.set(field, 124);
+    h.fill(0x20, 148, 156);
+    let sum = 0;
+    for (const b of h) sum += b;
+    h.set(new TextEncoder().encode(`${sum.toString(8).padStart(6, "0")}\0 `), 148);
+    return h;
+  }
+  const text = (t: string): number[] => [...new TextEncoder().encode(t)];
+
+  it("control: a valid checksum with an ordinary size field is read", async () => {
+    const out = await extractSnapshot(
+      gzip(
+        concat([
+          dir(),
+          withSizeField(text("00000000001\0")),
+          new Uint8Array([0x31, ...new Uint8Array(511)]),
+          file("ok.py"),
+          new Uint8Array(1024),
+        ]),
+      ),
+      id,
+    );
+    expect(kept(out).files.has("a.py")).toBe(true);
+  });
+
+  it.each([
+    ["a non-octal digit run", text("99999999999\0")],
+    ["letters", text("zzzzzzzzzzz\0")],
+    ["a negative base-256 size", [0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]],
+    ["a base-256 size beyond a safe integer", [0x80, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]],
+  ])("refuses %s as corrupt-archive although the checksum is valid", async (_n, field) => {
+    const out = await extractSnapshot(gzip(concat([dir(), withSizeField(field), new Uint8Array(1024)])), id);
+    expect(out).toMatchObject({ status: "refused", reason: "corrupt-archive" });
   });
 });
 
