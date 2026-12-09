@@ -102,6 +102,23 @@ test("classifyUrl accepts chrome:// resources only on the browser's own UI targe
   assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx, "browser_ui").allowed, true);
   assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx, "page").allowed, false);
   assert.equal(classifyUrl("chrome://resources/js/load_time_data.js", ctx).allowed, false);
+  for (const t of ["other", "worker", "service_worker", "background_page", "browser", "browser_ui2", ""])
+    assert.deepEqual(
+      classifyUrl("chrome://resources/x.js", ctx, t),
+      { allowed: false, category: "prohibited-host" },
+      t,
+    );
+  assert.deepEqual(classifyUrl("chrome://theme/colors.css", ctx, "browser_ui"), {
+    allowed: true,
+    category: "browser-internal-ui",
+  });
+});
+
+test("classifyUrl accepts chrome-untrusted:// only on the browser's own UI targets", () => {
+  const u = "chrome-untrusted://foo/x.js";
+  assert.deepEqual(classifyUrl(u, ctx, "browser_ui"), { allowed: true, category: "browser-internal-ui" });
+  for (const t of ["page", "other", "worker", "browser_ui2", ""])
+    assert.deepEqual(classifyUrl(u, ctx, t), { allowed: false, category: "prohibited-host" }, t);
 });
 
 test("isCspText recognises Chrome's CSP console wording", () => {
