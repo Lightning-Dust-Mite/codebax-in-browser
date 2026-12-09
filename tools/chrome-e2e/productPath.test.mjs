@@ -11,6 +11,7 @@ import {
   estimateMinutes,
   isBudgetRefusal,
   LifecycleTracker,
+  modeProvenance,
   navIdentity,
   OFFSCREEN_RE,
   PARAMS,
@@ -18,6 +19,7 @@ import {
   parseRunArgs,
   runSession,
   sessionIdentities,
+  softStorage,
   treeHash,
   treeOf,
   windowAdvice,
@@ -588,4 +590,144 @@ test("runSession control: same schedule and samples, no index request and no pol
   assert.deepEqual(names, ["pre:1", "post_+0s:1", "post_+10s:1", "pre:2", "post_+0s:2", "post_+10s:2"]);
   assert.equal(r.navs[0].indexReply.status, "skipped");
   assert.equal(r.navs[0].error, undefined);
+});
+
+test("parseRunArgs: --extension-idle is its own mode and excludes --no-extension", () => {
+  const i = parseRunArgs(["--extension-idle", "--out", "/i.json"]);
+  assert.deepEqual({ control: i.control, extensionIdle: i.extensionIdle }, { control: false, extensionIdle: true });
+  const d = parseRunArgs(["--out", "/o.json"]);
+  assert.equal(d.extensionIdle, false);
+  assert.equal(parseRunArgs(["--no-extension", "--out", "/c.json"]).extensionIdle, false);
+  assert.throws(() => parseRunArgs(["--extension-idle", "--no-extension", "--out", "/o"]), /mutually exclusive/);
+});
+
+test("buildChromeArgs idle arm: --load-extension is present, identical to the normal mode", () => {
+  const args = buildChromeArgs({ headed: false, profile: "/p", extDir: "/e", serverPort: 4443 });
+  assert.ok(args.includes("--load-extension=/e"));
+});
+
+function fakeSession(extra = {}) {
+  let t = 0;
+  const calls = [];
+  const driver = {
+    alive: () => true,
+    workerState: () => "unknown",
+    recycleWorker: async () => calls.push("recycle"),
+    navigate: async (id) => calls.push(`nav${id.nav}`),
+    requestIndex: async () => {
+      calls.push("requestIndex");
+      return { status: "started", jobId: "j" };
+    },
+    pollTerminal: async () => {
+      calls.push("pollTerminal");
+      return { phase: "complete" };
+    },
+    takeApiCalls: () => 0,
+    ...extra,
+  };
+  const run = (opts = {}) =>
+    runSession({
+      plan: { ...PARAMS, navigations: 2, offsetsS: [0, 10] },
+      identities: sessionIdentities(2),
+      driver,
+      sample: async (name, cycle) => ({ name, cycle, mb: 1, okCount: 0, procs: [] }),
+      clock: {
+        now: () => t,
+        sleep: async (ms) => {
+          t += ms;
+        },
+      },
+      tracker: new LifecycleTracker(),
+      ...opts,
+    });
+  return { calls, run };
+}
+
+test("runSession extensionIdle: no requestIndex and no pollTerminal, reply skipped, no error", async () => {
+  const { calls, run } = fakeSession();
+  const r = await run({ extensionIdle: true });
+  assert.equal(r.outcome, "complete");
+  assert.deepEqual(calls, ["nav1", "nav2"]);
+  assert.equal(r.navs[0].indexReply.status, "skipped");
+  assert.match(r.navs[0].indexReply.reason, /extension-idle/);
+  assert.equal(r.navs[0].error, undefined);
+  assert.equal(r.navs[0].terminal, null);
+});
+
+test("runSession normal mode still indexes (mutation check for the idle test)", async () => {
+  const { calls, run } = fakeSession();
+  await run();
+  assert.ok(calls.includes("requestIndex") && calls.includes("pollTerminal"));
+});
+
+test("runSession records storage on the first post sample and the nav record, in every mode when sampleStorage is on", async () => {
+  const { run } = fakeSession({
+    sampleStorage: async () => ({ source: "page-origin", usageBytes: 1048576, quotaBytes: 5e9, extra: "dropped" }),
+  });
+  for (const opts of [{}, { control: true }, { extensionIdle: true }]) {
+    const r = await run({ ...opts, sampleStorage: true });
+    const want = { source: "page-origin", usageBytes: 1048576, quotaBytes: 5e9 };
+    assert.deepEqual(r.navs[0].storage, want);
+    assert.deepEqual(r.samples.find((s) => s.name === "post_+0s" && s.cycle === 1).storage, want);
+    assert.equal(r.samples.find((s) => s.name === "post_+10s").storage, undefined);
+    assert.equal(r.samples.find((s) => s.name === "pre").storage, undefined);
+  }
+});
+
+test("storage sampling fails soft: a throwing or malformed sampler gives null and the run completes", async () => {
+  for (const sampleStorage of [
+    async () => {
+      throw new Error("boom");
+    },
+    async () => null,
+    async () => ({ source: "x", usageBytes: "12", quotaBytes: 1 }),
+  ]) {
+    const r = await fakeSession({ sampleStorage }).run({ sampleStorage: true });
+    assert.equal(r.outcome, "complete");
+    assert.equal(r.navs.length, 2);
+    assert.equal(r.navs[0].storage, null);
+    assert.equal(r.samples.find((s) => s.name === "post_+0s").storage, null);
+  }
+  assert.equal(await softStorage({}), undefined);
+});
+
+test("storage sampling is OFF by default: the sampler is never called and no storage field appears", async () => {
+  let called = 0;
+  const { run } = fakeSession({
+    sampleStorage: async () => {
+      called += 1;
+      return { source: "page-origin", usageBytes: 1, quotaBytes: 2 };
+    },
+  });
+  for (const opts of [{}, { control: true }, { extensionIdle: true }]) {
+    const r = await run(opts);
+    assert.ok(r.navs.every((n) => !("storage" in n)));
+    assert.ok(r.samples.every((s) => !("storage" in s)));
+  }
+  assert.equal(called, 0);
+});
+
+test("parseRunArgs: --sample-storage is opt-in and independent of the mode", () => {
+  assert.equal(parseRunArgs(["--out", "/o"]).sampleStorage, false);
+  for (const m of [[], ["--no-extension"], ["--extension-idle"]])
+    assert.equal(parseRunArgs([...m, "--sample-storage", "--out", "/o"]).sampleStorage, true);
+});
+
+test("modeProvenance records all three flags explicitly", () => {
+  assert.deepEqual(modeProvenance(parseRunArgs(["--out", "/o"])), {
+    control: false,
+    extensionIdle: false,
+    sampleStorage: false,
+  });
+  assert.deepEqual(modeProvenance(parseRunArgs(["--extension-idle", "--sample-storage", "--out", "/o"])), {
+    control: false,
+    extensionIdle: true,
+    sampleStorage: true,
+  });
+});
+
+test("a driver with no storage sampler leaves the schema unchanged even when sampling is requested", async () => {
+  const r = await fakeSession().run({ control: true, sampleStorage: true });
+  assert.ok(!("storage" in r.navs[0]));
+  assert.ok(r.samples.every((s) => !("storage" in s)));
 });
