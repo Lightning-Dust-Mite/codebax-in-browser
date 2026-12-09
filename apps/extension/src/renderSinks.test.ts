@@ -6,7 +6,17 @@ import { describe, expect, it } from "vitest";
 
 // CIB-32: text taken from a repository (paths, symbol names, source) must only reach the page as text. This scans the extension's own
 // shipped sources (comments and string contents are not code, so the AST is used, not a text search) for every DOM API that would turn a
-// string into markup, a script handler or a navigation target, so a later change cannot add one unnoticed.
+// string into markup, a script handler, code or a navigation target, so a later change cannot add one unnoticed.
+//
+// Detected: markup properties and calls (also as a string-literal or no-substitution-template key, as an object-literal key such as
+// `Object.assign(el, {innerHTML})` or a destructuring pattern), DOMParser, eval, `new Function`/`Function(...)`, setTimeout/setInterval
+// whose first argument is not a function expression, dangerous setAttribute names, `.href/.src = `, location.assign/replace and
+// window.open (the one sanctioned `location.assign` is the sink in src/lazy/sink.ts).
+//
+// KNOWN LIMITS (a syntactic scan, not data-flow): an aliased or computed non-literal key (`const k = "inner" + "HTML"; el[k] = s`), an
+// alias of the global object or of eval (`const e = eval`, `globalThis["ev"+"al"]`), a function value passed to setTimeout that itself
+// evals, and a setTimeout whose first argument is an identifier holding a string are NOT detected. Those are reviewed by the lint gate and
+// by review, not by this test.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCANNED = ["src", "entrypoints"];
@@ -71,6 +81,31 @@ export function findRenderSinks(text: string, name = "x.ts"): string[] {
       if (a === undefined || literalKey(a) === null || DANGEROUS_ATTRS.test(literalKey(a) ?? ""))
         at(n, "setAttribute with a dangerous or non-literal name");
     }
+    if (ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n) || ts.isBindingElement(n)) {
+      const key = ts.isBindingElement(n) ? (n.propertyName ?? n.name) : n.name;
+      const k = ts.isComputedPropertyName(key)
+        ? literalKey(key.expression)
+        : ts.isIdentifier(key) || ts.isStringLiteralLike(key)
+          ? key.text
+          : null;
+      if (k !== null && MARKUP_PROPS.has(k)) at(n, `object key ${k}`);
+    }
+    if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+      const callee = n.expression.getText(sf);
+      const first = n.arguments?.[0];
+      if (callee === "eval") at(n, "eval");
+      if (callee === "Function") at(n, "Function constructor");
+      if (
+        /^(window\.|globalThis\.|self\.)?(setTimeout|setInterval)$/.test(callee) &&
+        first !== undefined &&
+        !ts.isArrowFunction(first) &&
+        !ts.isFunctionExpression(first) &&
+        !ts.isIdentifier(first)
+      )
+        at(n, `${callee} with a non-function first argument`);
+      if (/^(window\.|globalThis\.|self\.)?open$/.test(callee)) at(n, "window.open");
+      if (/^(window\.|globalThis\.|self\.)?location\.(assign|replace)$/.test(callee)) at(n, callee);
+    }
     ts.forEachChild(n, visit);
   };
   visit(sf);
@@ -91,6 +126,23 @@ describe("render sinks (finder self-test)", () => {
     ["setAttribute computed name", "a.setAttribute(name, s);"],
     ["assign .href", "a.href = s;"],
     ["assign .src", "img.src = s;"],
+    ["eval", "eval(s);"],
+    ["new Function", "new Function('return ' + s)();"],
+    ["Function call", "Function(s)();"],
+    ["setTimeout string", 'setTimeout("x()", 0);'],
+    ["setInterval template", "window.setInterval(`x()`, 5);"],
+    ["setTimeout concatenation", "setTimeout('x(' + s + ')', 0);"],
+    ["Object.assign innerHTML", "Object.assign(el, { innerHTML: s });"],
+    ["Object.assign outerHTML string key", 'Object.assign(el, { "outerHTML": s });'],
+    ["computed literal key", 'Object.assign(el, { ["innerHTML"]: s });'],
+    ["shorthand key", "const innerHTML = s; Object.assign(el, { innerHTML });"],
+    ["destructuring", "const { innerHTML } = el;"],
+    ["renamed destructuring", "const { innerHTML: h } = el;"],
+    ["no-substitution template key", "el[`innerHTML`] = s;"],
+    ["location.assign", "location.assign(u);"],
+    ["location.replace", "window.location.replace(u);"],
+    ["window.open", "window.open(u);"],
+    ["assign location.href", "location.href = u;"],
   ])("flags %s", (_n, code) => {
     expect(findRenderSinks(code)).not.toEqual([]);
   });
@@ -104,6 +156,10 @@ describe("render sinks (finder self-test)", () => {
       el.setAttribute("role", "status");
       el.dataset.row = "1";
       stream.write(chunk);
+      setTimeout(() => done(), 0);
+      setTimeout(fn, 0);
+      Object.assign(el, { className: "x", hidden: true });
+      const { textContent } = el;
     `;
     expect(findRenderSinks(ok)).toEqual([]);
   });
@@ -127,7 +183,9 @@ describe("the extension's shipped sources", () => {
 
   it("contain no API that turns a string into markup, a script handler or a URL", () => {
     const problems = files.flatMap((f) =>
-      findRenderSinks(readFileSync(f, "utf8"), f).map((p) => `${relative(ROOT, f)}: ${p}`),
+      findRenderSinks(readFileSync(f, "utf8"), f)
+        .map((p) => `${relative(ROOT, f)}: ${p}`)
+        .filter((p) => !p.startsWith("src/lazy/sink.ts: location.assign")),
     );
     expect(problems).toEqual([]);
   });
