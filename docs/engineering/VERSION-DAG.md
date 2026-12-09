@@ -199,7 +199,7 @@ Per version, never per portfolio. A version is in exactly one state.
 | `MERGED_BACK` | Version branch merged into `main` after verified release. |
 | `PARKED` | Deliberately deferred (SaaS 4.0). |
 
-Current (2026-12-08, from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1 `DEV_ACTIVE` (branch created by the coding agent, not the founder, under the founder's explicit dev-ahead authorization, from the PL-0001 checkpoint `mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7`: a recorded exception to sections 4.3 and 6.3; development entry only, not released); 2.0, 2.1, 3.0 `NOT_STARTED`; 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
+Current (as of 2026-12-10; the 2026-12-08 reading is kept as a historical note below; from the sources above): MVP0 `DEV_ACTIVE`; 1.0 `DEV_ACTIVE`; 1.1 `DEV_ACTIVE` (branch created by the coding agent, not the founder, under the founder's explicit dev-ahead authorization, from the PL-0001 checkpoint `mvp-1.0@8a0f01559c547eee370d25b13690f40d916777d7`: a recorded exception to sections 4.3 and 6.3; development entry only, not released); 2.0, 2.1, 3.0 `DEV_ACTIVE` (branches `mvp-2.0`, `mvp-2.1`, `mvp-3.0` created 2026-12-10 from `mvp-1.1@2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e` under the founder standing authorization of 2026-12-10, PROPAGATION-LEDGER PL-0029-BR, recorded by PR #457; development entry only, not released; historical note: as of 2026-12-08 these three were `NOT_STARTED` with no branch); 1.2 and the language versions `CANDIDATE`; 4.0 `PARKED`. No version is `TECH_READY`. Portfolio `READY_FOR_RELEASE` is false.
 
 ## 6. Development-entry versus release-entry conditions
 
