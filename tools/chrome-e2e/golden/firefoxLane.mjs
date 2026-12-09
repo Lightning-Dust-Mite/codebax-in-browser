@@ -70,6 +70,7 @@ export function parseGoldenArgs(argv) {
 export function runProduct(opts, spawn = spawnSync) {
   fs.mkdirSync(opts.scratch, { recursive: true });
   const raw = path.join(opts.scratch, "product-run.json");
+  fs.rmSync(raw, { force: true });
   const r = spawn(
     process.execPath,
     [
