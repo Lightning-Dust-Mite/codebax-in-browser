@@ -27,6 +27,21 @@ export const DB_VERSION = 1;
 /** PROVISIONAL: a "writing" record older than this is an abandoned put and is swept at open. */
 export const STALE_WRITE_MS = 10 * 60 * 1000;
 
+/**
+ * The ordered boundaries of one put, for the kill-at-every-phase tests (CIB-42). Every name here is reported to `onPutPhase` exactly once
+ * per attempt, in this order; shardStore.killPhases.test.ts derives its fault points from this list and fails if the source and the list
+ * disagree. A kill at any boundary must leave the database in a state that readers treat as absent or fully complete.
+ */
+export const PUT_PHASES = [
+  "planned",
+  "evicted",
+  "tx1-writing",
+  "tx1-committed",
+  "tx2-publishing",
+  "published",
+] as const;
+export type PutPhase = (typeof PUT_PHASES)[number];
+
 const MANIFESTS = "manifests";
 const SHARDS = "shards";
 
@@ -86,6 +101,11 @@ export type ShardStoreOptions = {
   factory?: IDBFactory;
   /** Injected for tests; defaults to `Date.now`. */
   now?: () => number;
+  /**
+   * Test seam: called at each `PUT_PHASES` boundary of a put. Throwing or never resolving simulates a fault or a killed worker at that
+   * point; the `tx1-writing` and `tx2-publishing` boundaries are inside a transaction, so only a throw is meaningful there.
+   */
+  onPutPhase?: (phase: PutPhase) => void | Promise<void>;
 };
 
 export type ShardStore = {
@@ -209,6 +229,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
   const now = options.now ?? Date.now;
   const factory = options.factory ?? indexedDB;
   const db = await openDatabase(factory, options.dbName ?? DEFAULT_DB_NAME, options.dbVersion ?? DB_VERSION, upgrade);
+  const phase = async (p: PutPhase): Promise<void> => {
+    if (options.onPutPhase !== undefined) await options.onPutPhase(p);
+  };
   const inUse = new Map<string, number>();
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -273,7 +296,9 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     const plan = evictionPlan(others, target, pinned(id));
     if (forceFree && plan.evict.length === 0) return { ok: false, reason: "quota" }; // nothing left to give back
     if (!forceFree && !plan.fits) return { ok: false, reason: "over-budget" };
+    await phase("planned");
     await deleteIds(plan.evict);
+    await phase("evicted");
     const created = now();
     const completeness: Completeness = rank === 2 ? "complete" : "partial";
     const writing: ManifestRecord = {
@@ -307,9 +332,11 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
         puts.push(observed(request(store.put(record))));
       }
       puts.push(observed(request(tx.objectStore(MANIFESTS).put(writing))));
+      await phase("tx1-writing");
       await Promise.all(puts);
     });
     if (satisfied) return { ok: true, evicted: plan.evict.length, deduped: true };
+    await phase("tx1-committed");
     try {
       // A partial record is published under its own state value, which a build that predates partial entries rejects (A9).
       const complete: ManifestRecord = {
@@ -323,12 +350,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
         const current: unknown = await request(tx.objectStore(MANIFESTS).get(id));
         if (!isManifest(current) || current.state !== "writing" || current.createdAt !== created)
           throw new WriteSupersededError();
+        await phase("tx2-publishing");
         await request(tx.objectStore(MANIFESTS).put(complete)); // the completion marker, written last
       });
     } catch (e) {
       if (!(e instanceof WriteSupersededError)) await deleteIds([id]).catch(() => undefined); // best effort; swept later anyway
       throw e;
     }
+    await phase("published");
     return { ok: true, evicted: plan.evict.length };
   }
 
@@ -375,7 +404,14 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
           }
         }
         return { ok: false, reason: "quota" };
-      } catch {
+      } catch (e) {
+        // Another handle (a second tab) replaced our writing record, and so owns this snapshot. If it has published an entry that satisfies
+        // this put by now, the snapshot IS stored: report that instead of a failure the caller would retry or re-index for.
+        if (e instanceof WriteSupersededError) {
+          const found = (await allManifests().catch(() => [])).find((m) => m.id === id && published(m));
+          if (found !== undefined && rankOf(found) >= rank && (await shardsIntact(found).catch(() => false)))
+            return { ok: true, deduped: true, evicted: 0 };
+        }
         return { ok: false, reason: "error" };
       }
     });
