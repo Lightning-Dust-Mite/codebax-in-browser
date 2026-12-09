@@ -86,3 +86,10 @@ Run order: A (3), B v1 (3), C (3) at `f47fb7f4`; B v2 (3) at `792dc02f`. Two har
 2. The fixed 15 s status-read margin versus a 15 s idle timeout (B v1, above).
 
 Probe runs before the three-run batches (idle 5 s, 8 s and 20 s downloads, 40 files, a first harness iteration whose recovery wait polled too late) are not part of this evidence.
+
+## Reproduce and re-check
+
+- Build: `pnpm install --frozen-lockfile` (exits 1 on pnpm's ignored `core-js` build script, node_modules is still populated), then `cd apps/extension && pnpm build:firefox`.
+- Runs (heavy lane, needs ADMIT; launches a headless Firefox; run from the repository root): `docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/run-scenarios.sh default idle15s idle5s` (three runs per scenario, a fresh `mktemp -d` scratch each, results written next to the script as `<scenario>-run<i>.json/.log`). `run-scenarios.sh` is the driver as run on 2026-12-10, parameterised by scenario name; the original was an ad hoc script that ran the scenarios in the order default, idle15s (v1, the artifact runs), idle5s, then idle15s (v2).
+- Re-check (no browser, read-only): `node docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/rejudge.mjs` recomputes every committed JSON's verdict with the current `judgeProduct` and compares it with the stored `verdict`. Run on this commit it printed MATCH for all 12 files (default x3 PPPPPPP, idle15s-run x3 PPPPP, idle15s-readdelay-artifact x3 PPFFF, idle5s x3 PFFFFPP) and exited 0.
+- `rejudge-apply.mjs` is the one-time rewrite that stored `verdictAtRun` for the default and idle5s files after the early-close judge fix; it is kept for traceability and must not be run again.
