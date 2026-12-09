@@ -367,7 +367,7 @@ def evaluate_workload(w: Mapping[str, Any], gated_successors: set[str], ctx: Con
         v.reasons.append(reason)
 
     if w["id"] in ctx.done:
-        no("already done (a completion event was consumed)")
+        no("already done (its lane job finished or a completion event was consumed)")
     if w.get("unavailable_reason"):
         no(f"unavailable: {w['unavailable_reason']}")
     for did in w.get("requires_decisions", []):
@@ -1050,7 +1050,13 @@ def load_all(paths: Paths, env: Env, now: float, store: LaneStore | None = None)
     raw_versions = cstate.get("versions")
     versions: dict[str, str] = {str(k): str(v) for k, v in raw_versions.items()} if isinstance(raw_versions, dict) else {}
     ds = read_state(state_path(paths.campaign))
-    done = set(ds.done) | {t.id for t in tasks if t.status == "DONE"}
+    try:
+        lane_jobs = dict((store or FileLane(paths.lane_home)).snapshot()["jobs"])
+    except (OSError, ValueError):
+        lane_jobs = {}
+    # A workload whose lane job finished is done even before `consume` has seen the event: otherwise a finished job stays "eligible"
+    # and `derive_campaign_status` reports `active` forever while nothing can run.
+    done = set(ds.done) | {t.id for t in tasks if t.status == "DONE"} | {n for n, j in lane_jobs.items() if j.get("done")}
     ctx = Context(
         env=env,
         decisions=read_decisions(paths.decisions_file()),
@@ -1063,10 +1069,6 @@ def load_all(paths: Paths, env: Env, now: float, store: LaneStore | None = None)
         failures=dict(ds.failures),
         now=now,
     )
-    try:
-        lane_jobs = dict((store or FileLane(paths.lane_home)).snapshot()["jobs"])
-    except (OSError, ValueError):
-        lane_jobs = {}
     return Loaded(registry, tasks, ctx, lane_jobs, cstate)
 
 
