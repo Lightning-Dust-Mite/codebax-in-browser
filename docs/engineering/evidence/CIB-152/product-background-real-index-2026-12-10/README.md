@@ -9,7 +9,7 @@ Date 2026-12-10. Evidence only. This is not an acceptance of CIB-152 and not a "
 | Browser | Firefox 161.0.1, buildID 20261130185826, headless, geckodriver 0.37.1 (the only locally installed Firefox; nothing installed) |
 | OS / Node | macOS 15.7.9 (Darwin 24.6.0), Node 24.20.0 |
 | Product build | `pnpm build:firefox` at base `eab11453` (origin/mvp-1.1). `background.js` sha256 `a5f14001f57d90b9976fd45f74218614efe3e8c44c33ae7fe022fe3b3040bcfe`, `analyzerWorker.js` sha256 `c18f3fc42012baa1fda35afb069261d4ca727e4a6d8ae0dedfb3aa845c29623a`. This is a different build from the 2026-12-09 evidence (`background.js` was `f24b5351...`); the two are not pooled. |
-| Harness | `tools/firefox-e2e/productRun.mjs`, revision `f47fb7f4` (default and idle5s runs) and `792dc02f` (idle15s runs); see "Harness changes during the run" |
+| Harness | `tools/firefox-e2e/productRun.mjs`, revision `f47fb7f4` (default and idle5s runs) and `792dc02f` (idle15s v2 runs); the idle15s read-delay artifact runs ran at `f47fb7f4`; see "Harness changes during the run" |
 | Heavy lane | `memory-admission.py check --weight heavy` returned ADMIT before the probe and before every run (driver script re-checks per run) |
 | Isolation | fresh `mktemp -d` scratch per run, ephemeral ports only, no live github.com, no analysed-repo code (synthetic fixture), ports 9333/9339/9340/3333/9350 and founder profiles untouched; no leftover processes after any run (checked by scratch path) |
 
@@ -67,8 +67,8 @@ Reading: the first job's checks are FAIL by design of this scenario and are repo
 |---|---|
 | Product background (unmodified `background.js` and `analyzerWorker.js`) indexes a 300-file synthetic repo in real Firefox 161.0.1 over a 65 s download | PASS, n = 3 (A) |
 | Hold survives a timeout shorter than the default | PASS, n = 3 (B) |
-| Unload then recover: natural unload after completion, then re-index | PASS, n = 3 (A) |
-| Unload then recover: forced mid-download unload (5 s pref), then re-index | recovery PASS, first job FAIL (lost), n = 3 (C) |
+| Recover after an inferred unload: re-index after the idle wait (A) | PASS, n = 3 (recovery checks judged). The unload itself is NOT_VERIFIED: `afterIdleStatus === "unknown"` is an observation, not a judged check, and `unknown` only infers an unload |
+| Recover after a forced mid-download unload (5 s pref), then re-index | recovery PASS, first job FAIL (lost), n = 3 (C); the unload is inferred from the cut download at the pref timeout and `unknown`, not observed directly |
 | Hold covers a timeout below its 10 s ping | FAIL, n = 3 (C) |
 | Any Firefox version other than 161.0.1 (ESR 153, 147, others) | NOT_RUN: only 161.0.1 is installed; installing a browser was out of scope |
 | web-ext driven run | NOT_RUN: `web-ext` is not installed and adding it is a new dependency; geckodriver `moz/addon/install` (temporary add-on) is used instead |
@@ -93,3 +93,5 @@ Probe runs before the three-run batches (idle 5 s, 8 s and 20 s downloads, 40 fi
 - Runs (heavy lane, needs ADMIT; launches a headless Firefox; run from the repository root): `docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/run-scenarios.sh default idle15s idle5s` (three runs per scenario, a fresh `mktemp -d` scratch each, results written next to the script as `<scenario>-run<i>.json/.log`). `run-scenarios.sh` is the driver as run on 2026-12-10, parameterised by scenario name; the original was an ad hoc script that ran the scenarios in the order default, idle15s (v1, the artifact runs), idle5s, then idle15s (v2).
 - Re-check (no browser, read-only): `node tools/firefox-e2e/rejudgeEvidence.mjs` recomputes every committed JSON's verdict with the current `judgeProduct` and compares it with the stored `verdict`. Run on this commit it printed MATCH for all 12 files (default x3 PPPPPPP, idle15s-run x3 PPPPP, idle15s-readdelay-artifact x3 PPFFF, idle5s x3 PFFFFPP) and exited 0.
 - `tools/firefox-e2e/rejudgeEvidenceApply.mjs` is the one-time rewrite that stored `verdictAtRun` for the default and idle5s files after the early-close judge fix; it is kept for traceability and must not be run again.
+- Revision stamps: the one-time rewrite (`rejudgeEvidenceApply.mjs`) stamped `harnessRevisionAtRun` on every file, and it wrongly gave the three `idle15s-readdelay-artifact` files `792dc02f` although they ran at `f47fb7f4` (they were not re-judged). The stamp in those three files was corrected afterwards to `f47fb7f4`; the wrong value is kept as `harnessRevisionStampedByRewrite`. The default and idle5s files carry `f47fb7f4` at run and `rejudgedWith: 792dc02f`; the idle15s v2 files carry `792dc02f`.
+- `run-scenarios.sh` needs GNU `timeout` (coreutils; on macOS `brew install coreutils` and put `gnubin` on PATH, or it fails at `timeout: command not found`) and the memory-admission script at the absolute path `~/coding-agent-environment/scripts/memory-admission.py` (not installed into this repository).
