@@ -1,5 +1,7 @@
 # CIB-20 V2 offscreen reclamation: typed-harness run, 2026-12-09
 
+**Label (mvp-1.0 copy):** measured on an mvp-1.1 head (harness `bed16034`, Chrome for Testing 143.0.7499.4). It counts for MVP 1.0 only after a re-measure on a mvp-1.0 head; until then it is traceability evidence, not 1.0 acceptance evidence. The "matched control" reading it refers to is in `../v2-matched-control-2026-12-09/` (#413) and the ADR-0002 amendment (#387, own PR).
+
 Raw results of one run per mode of `tools/bench run-v2` (schema v1), plus the analysis script and its output.
 Status of the CIB-20 acceptance criterion on this probe: **PASS (alive-level 31 MB reading); keepalive FAIL (0/10) under the literal 10 MB reading; NOT_VERIFIED as product result** (see Caveats).
 
