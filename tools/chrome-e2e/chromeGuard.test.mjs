@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import { test } from "node:test";
@@ -9,6 +10,7 @@ import {
   parsePs,
   pidIsSpawnedChrome,
   probePort,
+  readPs,
   terminateOwn,
 } from "./chromeGuard.mjs";
 
@@ -166,6 +168,57 @@ test("pidIsSpawnedChrome: matches our profile and a start not before the spawn; 
   assert.equal(parsePs("garbage"), null);
 });
 
+test("readPs: ps runs in the C locale whatever the ambient locale is (the injected exec sees LC_ALL=C)", () => {
+  const seen = [];
+  const prior = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+  process.env.LC_ALL = "en_AU.UTF-8";
+  process.env.LANG = "en_AU.UTF-8";
+  try {
+    const out = readPs(4242, (cmd, args, opts) => {
+      seen.push({ cmd, args, opts });
+      return PS;
+    });
+    assert.equal(out, PS);
+  } finally {
+    for (const [k, v] of Object.entries(prior))
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+  }
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].cmd, seen[0].args], ["ps", ["-o", "lstart=,command=", "-p", "4242"]]);
+  assert.equal(seen[0].opts.env.LC_ALL, "C", "the locale is forced, not inherited");
+  assert.equal(seen[0].opts.encoding, "utf8");
+});
+
+test("isOwn is true for a real child under both LANG values (a localized ps date such as 'Fri 11 Dec 03:57:03 2026' must not break it)", async () => {
+  const profile = `/tmp/cbx-locale-test-${process.pid}`;
+  for (const lang of ["C", "en_AU.UTF-8"]) {
+    const prior = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+    process.env.LANG = lang;
+    process.env.LC_ALL = lang;
+    const spawnedAtMs = Date.now();
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", "--", `--user-data-dir=${profile}`], {
+      stdio: "ignore",
+    });
+    try {
+      assert.ok(Number.isInteger(child.pid));
+      const isOwn = () => pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, readPs);
+      let own = false;
+      for (let i = 0; i < 20 && !own; i++) {
+        own = isOwn();
+        if (!own) await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(own, true, `LANG=${lang}`);
+      assert.equal(pidIsSpawnedChrome(child.pid, { profile: `${profile}-other`, spawnedAtMs }, readPs), false);
+    } finally {
+      child.kill("SIGKILL");
+      for (const [k, v] of Object.entries(prior))
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+  }
+});
+
 test("probePort: EADDRINUSE and EACCES are in-use; any other bind error (no such address family) is unavailable", async () => {
   const failing = (code) => () => {
     const handlers = {};
@@ -218,15 +271,42 @@ test("wiring: the last run's slot is settled by withFinalSlot after the loop, wi
   assert.match(ph, /catch \(e\) \{[^}]*final slot probe failed/s);
 });
 
-test("wiring: the run record takes phaseAtFire from the worker's fire record (phaseFields), never from the poll", () => {
+test("wiring: the run record takes its phases from the worker's fire record (phaseFields), never from the poll", () => {
   const ph = body("async function phaseCancelLoad(");
   assert.match(
     ph,
-    /phaseFields\(\{\s*polled: seen,\s*registry: x\.fire\?\.registryPhase \?\? null,\s*source: x\.fire\?\.registryPhaseSource,?\s*\}\)/,
+    /phaseFields\(\{\s*polled: seen,\s*atDue: x\.fire\?\.phaseAtDue \?\? null,\s*atFire: x\.fire\?\.phaseAtFire \?\? null,\s*roundtrip: x\.fire\?\.roundtripPhase \?\? null,\s*source: x\.fire\?\.phaseSource,?\s*\}\)/,
   );
   assert.doesNotMatch(ph, /phaseAtFire: seen/);
+  assert.ok(ph.indexOf("__cbx.watchPhases()") >= 0, "the driver installs the phase marks");
+  assert.ok(ph.indexOf("__cbx.watchPhases()") < ph.indexOf("for (const item of schedule)"));
   const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
-  assert.match(sw, /registryPhaseSource: "roundtrip",/);
-  assert.doesNotMatch(sw, /registryPhaseSource: "worker-at-fire"/);
+  assert.match(sw, /phaseSource: "worker-at-fire",/);
+  assert.doesNotMatch(sw, /registryPhaseSource|registryPhase\b/);
   assert.match(sw, /firedPerfMs/);
+});
+
+test("wiring: the fire callback reads the marks synchronously before anything is awaited; armFire resets them", () => {
+  const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
+  const arm = sw.slice(sw.indexOf("armFire(input"));
+  const reset = arm.indexOf("phaseMarks.reset()");
+  const timer = arm.indexOf("setTimeout(() => {");
+  assert.ok(reset >= 0 && timer > reset, "reset before the timer is armed");
+  const atFire = arm.indexOf("phaseMarks.current()");
+  const atDue = arm.indexOf("phaseMarks.phaseAt(dueAt)");
+  const query = arm.search(/tabs\s*\.query/);
+  assert.ok(query > 0, "the first await is the tab query");
+  assert.ok(atFire > timer && atDue > timer, "read inside the timer callback");
+  assert.ok(atFire < query && atDue < query, "read before the first await");
+});
+
+test("wiring: the three wrapped globals mark and then delegate unchanged", () => {
+  const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
+  const w = sw.slice(sw.indexOf("watchPhases()"), sw.indexOf("armFire(input"));
+  assert.match(w, /phaseMarks\.mark\("extracting"\);\s*return Reflect\.construct\(target, args, newTarget\)/);
+  assert.match(
+    w,
+    /isSnapshotTarballUrl\(args\[0\]\)\) phaseMarks\.mark\("downloading"\);\s*return Reflect\.apply\(realFetch, this, args\)/,
+  );
+  assert.match(w, /phaseMarks\.mark\("indexing"\);\s*return Reflect\.apply\(realDigest, this, args\)/);
 });
