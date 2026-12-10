@@ -16,7 +16,7 @@
 //               interrupt could hide starvation). Also recorded per run: the job ended `cancelled`, the registry slot is free again (the next
 //               `index` is not `busy`), and, for runs that cancelled inside their intended phase only, no offscreen document was created
 //               (`offscreenCreateCalls` 0; a run that reached `indexing` is out of phase and legitimately creates one). Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
-//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
+//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: due in the intended phase and ended
 //               `cancelled`; out-of-phase runs stay in the report with their reason). Exit code 3 = outcome `incomplete` (any cause; the report
 //               lists `unmeasurableOffsets`), 0 = `complete`, 1 = crash / setup failure. The measurement is cancel-to-ACK (`indexCancel` sent until the
 //               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
@@ -24,6 +24,10 @@
 //               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
 //               TLS_DIR is optional here (a throwaway certificate is made with openssl when unset). A/B against a build from BEFORE the tar
 //               yield (9e9f21f6): point EXT_DIR at that build and pass --before-yield (a label in the report; nothing else changes).
+//               The phase of a run comes from PHASE MARKS (phaseMarks.mjs, swHarness `watchPhases`): three worker globals (the tarball fetch,
+//               DecompressionStream, crypto.subtle.digest) are wrapped so each registry phase change is paired with a stamped call in the same
+//               synchronous run. The run is judged in phase at its DUE time (the cancel intent), not at the fire: a build that blocks the event
+//               loop fires late, after the job moved on, and judging at the fire would make the before-yield build exit 3 by construction.
 //   MODE=live    one real github.com page of sindresorhus/ky@3541888, production `index` message, real download: index time, tier A count,
 //                JS heap before / after. At most ONE run per invocation (the unauthenticated GitHub API is 60 requests per hour, shared).
 //
@@ -793,6 +797,7 @@ async function phaseCancelLoad({ beforeYield }) {
   };
   try {
     await ev(sw.sessionId, "globalThis.__cbx.watchOffscreen()");
+    await ev(sw.sessionId, "globalThis.__cbx.watchPhases()");
     let page = null;
     let pageMode = null;
     let prev = null;
@@ -827,8 +832,10 @@ async function phaseCancelLoad({ beforeYield }) {
       const seen = tr.filter((t) => firedAt !== null && t.at <= firedAt).at(-1)?.phase ?? null;
       const phase = phaseFields({
         polled: seen,
-        registry: x.fire?.registryPhase ?? null,
-        source: x.fire?.registryPhaseSource,
+        atDue: x.fire?.phaseAtDue ?? null,
+        atFire: x.fire?.phaseAtFire ?? null,
+        roundtrip: x.fire?.roundtripPhase ?? null,
+        source: x.fire?.phaseSource,
       });
       const lat = latenciesOf({ dueAt: x.armed.dueAt, firedAt, rxAt: c?.rxAt, ackAt: c?.ackAt });
       return {
@@ -844,6 +851,8 @@ async function phaseCancelLoad({ beforeYield }) {
                 firedAtEpochMs: x.fire.firedAt,
                 firedPerfMs: x.fire.firedPerfMs,
                 offscreenCreatesAtFire: x.fire.offscreenCreatesAtFire,
+                markCounts: x.fire.markCounts,
+                marks: x.fire.marks,
               },
         cancelDelivered: c?.ok === true,
         ackOutcome: c?.outcome ?? null,
@@ -868,7 +877,7 @@ async function phaseCancelLoad({ beforeYield }) {
       prev = run;
       write(null);
       console.log(
-        `cancelLoad ${item.phase} +${item.afterMs}ms rep ${item.rep}: ack ${run.dueToAckMs} ms, phase at fire ${run.phaseAtFire} (polled ${run.phaseAtFirePolled}${run.phaseDisagrees ? ", DISAGREES" : ""}), ended ${run.endedPhase}`,
+        `cancelLoad ${item.phase} +${item.afterMs}ms rep ${item.rep}: ack ${run.dueToAckMs} ms, phase due ${run.phaseAtDue}, at fire ${run.phaseAtFire} (polled ${run.phaseAtFirePolled}${run.phaseDisagrees ? ", DISAGREES" : ""}), ended ${run.endedPhase}`,
       );
       await sleep(paceMs);
     }

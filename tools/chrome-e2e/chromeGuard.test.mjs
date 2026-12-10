@@ -271,15 +271,42 @@ test("wiring: the last run's slot is settled by withFinalSlot after the loop, wi
   assert.match(ph, /catch \(e\) \{[^}]*final slot probe failed/s);
 });
 
-test("wiring: the run record takes phaseAtFire from the worker's fire record (phaseFields), never from the poll", () => {
+test("wiring: the run record takes its phases from the worker's fire record (phaseFields), never from the poll", () => {
   const ph = body("async function phaseCancelLoad(");
   assert.match(
     ph,
-    /phaseFields\(\{\s*polled: seen,\s*registry: x\.fire\?\.registryPhase \?\? null,\s*source: x\.fire\?\.registryPhaseSource,?\s*\}\)/,
+    /phaseFields\(\{\s*polled: seen,\s*atDue: x\.fire\?\.phaseAtDue \?\? null,\s*atFire: x\.fire\?\.phaseAtFire \?\? null,\s*roundtrip: x\.fire\?\.roundtripPhase \?\? null,\s*source: x\.fire\?\.phaseSource,?\s*\}\)/,
   );
   assert.doesNotMatch(ph, /phaseAtFire: seen/);
+  assert.ok(ph.indexOf("__cbx.watchPhases()") >= 0, "the driver installs the phase marks");
+  assert.ok(ph.indexOf("__cbx.watchPhases()") < ph.indexOf("for (const item of schedule)"));
   const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
-  assert.match(sw, /registryPhaseSource: "roundtrip",/);
-  assert.doesNotMatch(sw, /registryPhaseSource: "worker-at-fire"/);
+  assert.match(sw, /phaseSource: "worker-at-fire",/);
+  assert.doesNotMatch(sw, /registryPhaseSource|registryPhase\b/);
   assert.match(sw, /firedPerfMs/);
+});
+
+test("wiring: the fire callback reads the marks synchronously before anything is awaited; armFire resets them", () => {
+  const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
+  const arm = sw.slice(sw.indexOf("armFire(input"));
+  const reset = arm.indexOf("phaseMarks.reset()");
+  const timer = arm.indexOf("setTimeout(() => {");
+  assert.ok(reset >= 0 && timer > reset, "reset before the timer is armed");
+  const atFire = arm.indexOf("phaseMarks.current()");
+  const atDue = arm.indexOf("phaseMarks.phaseAt(dueAt)");
+  const query = arm.search(/tabs\s*\.query/);
+  assert.ok(query > 0, "the first await is the tab query");
+  assert.ok(atFire > timer && atDue > timer, "read inside the timer callback");
+  assert.ok(atFire < query && atDue < query, "read before the first await");
+});
+
+test("wiring: the three wrapped globals mark and then delegate unchanged", () => {
+  const sw = fs.readFileSync(new URL("./swHarness.ts", import.meta.url), "utf8");
+  const w = sw.slice(sw.indexOf("watchPhases()"), sw.indexOf("armFire(input"));
+  assert.match(w, /phaseMarks\.mark\("extracting"\);\s*return Reflect\.construct\(target, args, newTarget\)/);
+  assert.match(
+    w,
+    /isSnapshotTarballUrl\(args\[0\]\)\) phaseMarks\.mark\("downloading"\);\s*return Reflect\.apply\(realFetch, this, args\)/,
+  );
+  assert.match(w, /phaseMarks\.mark\("indexing"\);\s*return Reflect\.apply\(realDigest, this, args\)/);
 });
