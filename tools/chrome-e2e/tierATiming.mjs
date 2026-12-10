@@ -50,6 +50,7 @@ import {
   parseOffsets,
   phaseFields,
   reportProblems,
+  splitOf,
   withFinalSlot,
 } from "./cancelLoad.mjs";
 import { Cdp } from "./cdp.mjs";
@@ -798,6 +799,7 @@ async function phaseCancelLoad({ beforeYield }) {
   try {
     await ev(sw.sessionId, "globalThis.__cbx.watchOffscreen()");
     await ev(sw.sessionId, "globalThis.__cbx.watchPhases()");
+    await ev(sw.sessionId, "globalThis.__cbx.watchAborts()");
     let page = null;
     let pageMode = null;
     let prev = null;
@@ -838,6 +840,7 @@ async function phaseCancelLoad({ beforeYield }) {
         source: x.fire?.phaseSource,
       });
       const lat = latenciesOf({ dueAt: x.armed.dueAt, firedAt, rxAt: c?.rxAt, ackAt: c?.ackAt });
+      const split = splitOf({ firedAt, abortAts: x.fire?.abortAts ?? null, ackAt: c?.ackAt });
       return {
         ...item,
         jobId: x.rec.jobId ?? null,
@@ -866,6 +869,8 @@ async function phaseCancelLoad({ beforeYield }) {
         offscreenContexts: x.contexts,
         servedTarballRequests: { ...served },
         ...lat,
+        split,
+        schedulerProbe: x.fire?.schedulerProbe ?? null,
         transitions: tr.map((t) => ({ phase: t.phase, atMs: Math.round(t.at - x.armed.armedAt) })),
       };
     };
