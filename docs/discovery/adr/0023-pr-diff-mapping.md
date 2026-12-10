@@ -1,0 +1,110 @@
+# ADR-0023: Pull-request diff-side mapping: which commit snapshot answers a line on the base side or the head side (CIB-50; status: PROPOSED; nothing here is implemented; every behaviour below is NOT_VERIFIED)
+
+Status: PROPOSED
+
+Version: MVP 2.1 (development-ahead under the founder authorisation of 2026-12-10; READY_FOR_RELEASE is false; no release, tag or publication follows from this document). Implementation and acceptance belong to CIB-51 and start only after this design is independently reviewed (CIB-50 criterion 3).
+
+## 1. Context
+
+MVP1 navigates only on a single-file blob view (`/<owner>/<repo>/blob/<ref>/<path>`). `route.ts` parses that URL, and a commit is bound to the view only through `identifyCommit` in `snapshot.ts` after the repository has confirmed the ref (ADR-0013). A pull-request "Files changed" view is different: one page shows many files, and each line belongs to one of two snapshots. A deleted line exists only in the base snapshot, an added line only in the head snapshot, and a context line exists in both, possibly at different line numbers. A symbol reference answered from the wrong snapshot is a wrong-snapshot navigation. The MVP1 rule applies unchanged: wrong-snapshot navigation is 0 and release-blocking, with no waiver (ADR-0013, founder record D7).
+
+CIB-50 acceptance, restated: (1) fixtures cover renamed or moved files, split versus unified diff, large diffs and force-pushed PRs (head changes, so the index is stale and never reused); (2) wrong-snapshot navigation = 0; (3) the design is reviewed independently and the UX states for base/head ambiguity are specified, with a chooser that shows explicit snapshot labels. The review UI and review comments must be preserved, and there is no code-review automation.
+
+## 2. Terms
+
+- **Base snapshot**: the repository tree at the commit the diff is computed against. For GitHub's PR "Files changed" view this is the merge base of the base branch and the head, not the base-branch tip. Whether the page, or only the API, exposes this commit is NOT_VERIFIED (open decision D1).
+- **Head snapshot**: the tree at the PR head commit.
+- **Side**: `base` or `head`. A diff row carries a side and a line number on that side.
+- **Pair** (`baseSha`, `headSha`): both full 40-hex lower-case SHAs, captured together for one PR view. Only a complete, mutually consistent pair may be used.
+
+## 3. Decision (proposed)
+
+### 3.1 Side to snapshot
+
+| Diff row | Side used | Snapshot | Line number |
+|---|---|---|---|
+| Deleted line | base | base snapshot | the base-side line number |
+| Added line | head | head snapshot | the head-side line number |
+| Context line, split view | the column the user acted in | that column's snapshot | that column's line number |
+| Context line, unified view | head by default, with the snapshot label shown (D2) | the labelled snapshot | the number of the labelled side |
+
+The side is never inferred from colour, position or text. It comes only from the structured diff row. When the row does not state its side unambiguously, the result is `ambiguous` and nothing is navigated (section 4).
+
+### 3.2 Path mapping
+
+- Renamed or moved file: the base side uses the old path and the head side uses the new path. Each is taken from the diff header and validated with the same rules as any snapshot path (`isSafePath`, `pathSafety.ts`). A rename with edits is mapped per side; a pure rename with no hunks has no changed lines, so context navigation is refused in MVP 2.1 (D5).
+- Binary, mode-only, symlink and submodule entries: refused.
+- Copy detection and "similarity" heuristics are not used. Only what the diff states is used.
+
+### 3.3 Commit binding
+
+The pair is bound to the PR view in the same way MVP1 binds a blob view (ADR-0013): the page may state a SHA as an untrusted hint, and the service worker confirms the PR's base and head from the repository API. The page never selects a commit. If the head SHA the page shows differs from the head the repository reports now, the result is `stale` and the index for the older head is never reused for the newer one, and vice versa. A force push, a new commit, a rebase, a base-branch change or a retarget all produce `stale`. A re-read is allowed only as a new, budgeted resolution (ADR-0013 section 9), never as a silent upgrade of the answer in flight.
+
+### 3.4 Resolver contract (CIB-50 slice, pure)
+
+A pure function takes a parsed diff side, the file path and the line, together with the already confirmed pair, and returns either `{ side, sha, path, line }` or a typed fail-closed reason. It does no DOM access and no network access. The reasons are: `renamed-unmapped`, `binary`, `truncated`, `missing-side`, `line-outside-hunks`, `ambiguous`, `bad-sha`, `unsafe-path`. The module lives in `apps/extension/src/prDiff/diffSide.ts` and is not wired into any content script by the CIB-50 PRs.
+
+## 4. Fail-closed behaviours (wrong-snapshot = 0)
+
+Each case below ends in a visible refusal, never a guess and never a fallback to the other side:
+
+1. Either SHA of the pair is missing, malformed, abbreviated or upper-case.
+2. The pair is not confirmed by the repository, or the confirmation is rate-limited, unavailable or incomplete.
+3. The displayed head differs from the confirmed head (`stale`); the same for the base.
+4. The diff is truncated or collapsed by the host ("large diff not rendered", paginated or lazily loaded files): a line in an unloaded region is not mapped.
+5. The line is outside every hunk of the file on the requested side (the file is in the PR but the line is not in the diff). Whole-file context outside hunks is out of scope (D4).
+6. The row's side is not unambiguously base or head.
+7. The same path appears twice on one side of one diff, or the old and new path collide with another entry.
+8. A file is renamed and the requested side's path is absent from the diff header.
+9. The file is not on the extension's allowlist of indexable sources (`snapshot/allowlist.ts`), or the path is unsafe.
+10. The view is a PR commit view, a range view or a draft/suggestion preview that does not expose a full pair (D3).
+
+The user-visible refusal states are labelled by cause (stale, truncated, ambiguous side, unsupported file). They never read as "no definition found".
+
+## 5. UX states for base/head ambiguity
+
+Specification (the visual design is part of CIB-51 and is not fixed here):
+
+- A chooser appears only where one line legitimately has two answers (a context line in a unified view, D2). It offers exactly two options, each labelled with the side and the short SHA, for example `Base (a1b2c3d)` and `Head (e4f5a6b)`.
+- Nothing is navigated until the user picks. The choice applies to that one navigation and is not remembered across a head change.
+- Rows with one legitimate side (added, deleted, split-view context) do not show the chooser, but the snapshot label is shown on every result so the user can see which commit answered.
+- Refusal states in section 4 show their cause and keep the native page usable. Keyboard and screen-reader operation of the chooser is a CIB-51 accessibility gate.
+- The native review controls, comment threads and shortcuts are not altered, and no review action is automated.
+
+## 6. Data the extension may fetch
+
+- Only the read paths already approved for MVP1: unauthenticated, credential-free, referrer-free reads of `api.github.com` (repository id, matching refs, commit objects: `githubApi.ts`) and the `codeload.github.com` tarball for a pinned commit (ADR-0002, `fetcher.ts`). Base and head snapshots are obtained like any single snapshot: by SHA, through the same fetcher, one tarball per side.
+- No new host, no credential, no token, no telemetry, and no source text or diff text leaves the browser.
+- PR metadata (the PR's base and head SHAs, possibly the merge base) is NOT currently an approved read path. Reading `pulls/<n>` or the compare endpoint is a proposal that needs explicit approval and a budget entry (D1). Until approved, the head is taken from the URL or the page as an untrusted hint and confirmed through the existing commit read, and the base side is refused (`missing-side`) unless the pair can be confirmed.
+- Private repositories follow ADR-0021 and add nothing here.
+
+## 7. Out of scope
+
+- Any change to the native review UI, comments, approvals, suggestions or merge controls; any code-review automation or summarisation.
+- Navigation on whole-file context outside diff hunks, on commit-range or "changes since last review" views, and on PRs from forks beyond what the confirmed pair allows (D3).
+- GitLab, Bitbucket and other hosts (CIB-52), touch interaction (ADR-0019), and the analyzer or index format.
+- Wiring, content scripts, UI and real-browser verification: CIB-51 and CIB-116.
+- Edited-in-the-browser, unmerged-conflict and draft-suggestion views.
+
+## 8. Verification plan
+
+- Fixtures: renamed, moved, rename-with-edits, deleted, added and context lines, split and unified view, large and truncated diffs, binary, force-pushed head, mismatched pair. The pure resolver (this CIB-50 slice) is tested table-driven, with negative controls and a mutation check on the side mapping.
+- Gate: wrong-snapshot count 0 across every fixture. Any non-zero count blocks.
+- Not verified by this ADR: real GitHub markup (which attributes carry the side and the line), real PR behaviour, accuracy and performance budgets, real-browser behaviour. These are CIB-51 gates and are NOT_RUN here.
+
+## 9. Open decisions (listed, not decided)
+
+- D1. Source of the base commit: confirm the merge base from the PR API or compare endpoint (a new approved read path), or from the page, or refuse the base side. Needs approval of the read path and its call budget.
+- D2. Default side for a context line in the unified view: head with a label, or always ask with the chooser.
+- D3. Whether commit-scoped PR views, fork PRs and range views are supported in 2.1 or refused.
+- D4. Whether whole-file context beyond the hunks is ever navigable.
+- D5. Handling of a pure rename with no hunks.
+- D6. Large-diff limits (files and lines per pair) and the refusal wording.
+- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9).
+
+## 10. Relationship to other records
+
+- ADR-0013 (displayed-snapshot identity): this ADR extends its stale-never-reused rule from one snapshot to a pair.
+- ADR-0002 and ADR-0021: runtime topology, permissions and private access are unchanged.
+- ADR-0019: touch interaction is separate. CIB-51 implements; CIB-116 covers cross-browser parity.
+- Independent review of this ADR: NOT_RUN.
