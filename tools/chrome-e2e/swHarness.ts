@@ -62,6 +62,15 @@ const tap: TapEntry[] = [];
   tap.push({ t: performance.now(), channel: m.channel, type: m.type ?? m.body?.type, kind: m.kind });
 });
 
+type ChromeTabs = {
+  query(q: object): Promise<{ id: number }[]>;
+  sendMessage(id: number, m: unknown): Promise<unknown>;
+};
+const epochMs = (): number => performance.timeOrigin + performance.now();
+const fires: { dueAt: number; firedAt: number; sentAt: number }[] = [];
+let offscreenWatched = false;
+let offscreenCreates = 0;
+
 let pyJob: { key: SnapshotKey; pending: Promise<ClientVerdict> } | null = null;
 let jobSettled = false;
 let ingested: { files: Map<string, Uint8Array>; complete: boolean } | null = null;
@@ -427,6 +436,53 @@ const harness = {
       forceReleasedByClient: forceReleases - forceBefore,
       tapSinceCancel: since.map((m) => ({ dtMs: m.t - t0, type: m.type, kind: m.kind })),
     };
+  },
+  /**
+   * Count `chrome.offscreen.createDocument` calls from now on (the production lifecycle's too: it looks the function up at call time), so
+   * the cancelLoad phase can show the offscreen document was never created, not merely absent when it looked.
+   */
+  watchOffscreen(): { watching: true } {
+    const off = (chrome as { offscreen: { createDocument: (...a: unknown[]) => Promise<unknown> } }).offscreen;
+    if (!offscreenWatched) {
+      const create = off.createDocument.bind(off);
+      off.createDocument = (...a: unknown[]) => {
+        offscreenCreates++;
+        return create(...a);
+      };
+      offscreenWatched = true;
+    }
+    return { watching: true };
+  },
+  offscreenCreates(): number {
+    return offscreenCreates;
+  },
+  /**
+   * Arm ONE timer inside this worker, due `afterMs` from now. When it fires it stamps `firedAt`, then tells every tab's content script
+   * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. Stamps are epoch milliseconds
+   * (performance.timeOrigin + performance.now()), comparable with the content script's. The delay from `dueAt` to `firedAt` is the
+   * event-loop starvation of this worker; it is read with `takeFires`, never through a debugger interrupt.
+   */
+  armFire(input: { afterMs: number }): { armedAt: number; dueAt: number } {
+    const armedAt = epochMs();
+    const dueAt = armedAt + input.afterMs;
+    setTimeout(() => {
+      const firedAt = epochMs();
+      const tabs = (chrome as { tabs: ChromeTabs }).tabs;
+      void tabs
+        .query({})
+        .then((all) =>
+          Promise.all(
+            all.map((tab) => tabs.sendMessage(tab.id, { kind: "cbx-fire", dueAt, firedAt }).catch(() => null)),
+          ),
+        )
+        .then(() => {
+          fires.push({ dueAt, firedAt, sentAt: epochMs() });
+        });
+    }, input.afterMs);
+    return { armedAt, dueAt };
+  },
+  takeFires(): { dueAt: number; firedAt: number; sentAt: number }[] {
+    return fires.splice(0);
   },
   /** A fetch from the service worker to a URL the harness chose, to prove the Network channel records this target. */
   async probeFetch(url: string): Promise<string> {
