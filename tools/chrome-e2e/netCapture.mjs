@@ -88,6 +88,7 @@ export function normalizeRequest(raw, target, extensionId) {
   return {
     t: raw.t,
     context: target === undefined ? "unknown" : classifyTarget(target, extensionId),
+    targetId: target === undefined ? null : String(target.targetId ?? ""),
     targetUrl: target === undefined ? null : String(target.url ?? "").slice(0, 120),
     method: String(raw.method ?? ""),
     type: String(raw.type ?? ""),
@@ -303,8 +304,67 @@ export function judgeAnalysis(phase, allowed) {
   return judgeLookup(phase, allowed);
 }
 
+export const ATTACH_MODES = ["paused-before-resume", "sweep-after-the-fact"];
+
+const wellFormedAttach = (a) =>
+  a !== null &&
+  typeof a === "object" &&
+  typeof a.targetId === "string" &&
+  a.targetId !== "" &&
+  typeof a.context === "string" &&
+  ATTACH_MODES.includes(a.attachMode) &&
+  isNum(a.attachedAt) &&
+  isNum(a.networkEnabledAt) &&
+  (a.attachMode === "paused-before-resume" ? isNum(a.resumedAt) : a.resumedAt === null);
+
+/**
+ * The attach timing of the contexts that must be silent (offscreen, analyzer workers), cross-checked against the requests themselves. FAIL
+ * CLOSED: a missing or malformed record list, a required context with no record, a record that is not a paused-before-resume attach
+ * (Network.enable acknowledged before the target was resumed), and any request of such a context that has no record or is stamped before the
+ * target was resumed are each an incomplete reason. There is no default for a missing record.
+ */
+export function attachProblems(phase, { enabledContexts, observedContexts, attach }) {
+  const out = new Set();
+  const judged = (r) => ANALYZER_CONTEXTS.includes(r.context) || r.context === "other";
+  const requests = (phase.requests ?? []).filter(judged);
+  if (!Array.isArray(attach)) {
+    if (phase.name === "analysis" || requests.length > 0) out.add("attach records are missing or malformed");
+    return [...out];
+  }
+  if (!attach.every(wellFormedAttach))
+    out.add("an attach record is malformed (ids, mode and numeric timestamps are required)");
+  const good = attach.filter(wellFormedAttach);
+  if (phase.name === "analysis") {
+    const required = ANALYZER_CONTEXTS.filter(
+      (c) => c === "offscreen" || observedContexts.includes(c) || enabledContexts.includes(c),
+    );
+    for (const c of required) {
+      const recs = good.filter((a) => a.context === c);
+      if (recs.length === 0) out.add(`no attach record for the ${c} context`);
+      for (const a of recs) {
+        if (a.attachMode !== "paused-before-resume")
+          out.add(
+            `Network was enabled on the ${c} context only after it could already have made requests (late attach, ${a.attachMode}): its earliest requests are not covered`,
+          );
+        else if (!(a.networkEnabledAt <= a.resumedAt))
+          out.add(`Network was enabled on the ${c} context after it was resumed`);
+      }
+    }
+  }
+  for (const r of requests) {
+    const rec = good.find((a) => a.targetId === r.targetId);
+    if (rec === undefined) out.add(`a request of the ${r.context} context has no attach record for its target`);
+    else if (
+      rec.attachMode !== "paused-before-resume" ||
+      !(r.t >= rec.resumedAt && rec.networkEnabledAt <= rec.resumedAt)
+    )
+      out.add(`a request of the ${r.context} context is stamped before its target was attached with Network enabled`);
+  }
+  return [...out];
+}
+
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
-export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [], lateContexts = [] }) {
+export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [], attach = null }) {
   const p = [];
   const dur = phase.endedAt - phase.startedAt;
   if (!isNum(phase.startedAt) || !isNum(phase.endedAt) || !(dur >= 0)) p.push("window has no valid start and end");
@@ -329,17 +389,13 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts, observe
       p.push("the offscreen document was not created by this phase (0 before, 1 during expected)");
     if (!enabledContexts.includes("offscreen")) p.push("Network was never enabled on the offscreen document");
     for (const c of ANALYZER_CONTEXTS)
-      if (enabledContexts.includes(c) && lateContexts.includes(c))
-        p.push(
-          `Network was enabled on the ${c} context only after it could already have made requests (late attach): its earliest requests are not covered`,
-        );
-    for (const c of ANALYZER_CONTEXTS)
       if (observedContexts.includes(c) && !enabledContexts.includes(c))
         p.push(`a ${c} context was observed but Network was never enabled on it`);
   } else p.push(`unknown phase ${phase.name}`);
-  if ((phase.requests ?? []).some((r) => r.context === "other" && r.targetUrl === ""))
+  p.push(...attachProblems(phase, { enabledContexts, observedContexts, attach }));
+  if (enabledContexts.includes("offscreen") && (phase.requests ?? []).some((r) => r.context === "other"))
     p.push(
-      "a request came from a target whose url was never learned (context other, empty url): it could be hidden offscreen traffic",
+      "a request is attributed to an unclassified (other) context while the offscreen context is enabled: it could be hidden offscreen traffic",
     );
   for (const r of phase.requests ?? [])
     if (!(isNum(r.t) && r.t >= phase.startedAt && r.t <= phase.endedAt)) {
@@ -359,7 +415,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
     setup: {
       enabledContexts: setup?.enabledContexts ?? [],
       observedContexts: setup?.observedContexts ?? [],
-      lateContexts: setup?.lateContexts ?? [],
+      attach: Array.isArray(setup?.attach) ? setup.attach : null,
       pageNavigationSeen: setup?.pageNavigationSeen === true,
     },
     phases: phases.map((p) => ({
@@ -395,7 +451,7 @@ export function evaluate(evidence) {
       canary,
       enabledContexts: setup.enabledContexts ?? [],
       observedContexts: setup.observedContexts ?? [],
-      lateContexts: setup.lateContexts ?? [],
+      attach: setup.attach ?? null,
     });
     const violations =
       p.name === "idle"
