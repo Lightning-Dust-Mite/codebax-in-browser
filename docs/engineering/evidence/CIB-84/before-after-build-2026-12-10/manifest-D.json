@@ -1,0 +1,65 @@
+{
+  "fileCount": 10,
+  "files": [
+    {
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "bytes": 80437,
+      "sha256": "616385f92665d773bdd0d20bb23a46d8f9281dcf77a923eeb511c6f2e5f4ec59",
+      "gzipBytes": 20054
+    },
+    {
+      "path": "background.js",
+      "bytes": 83735,
+      "sha256": "79cb0745fea736abeefd3c31ff0b15e71914bd39217e67cf2afd34af0083f4b7",
+      "gzipBytes": 26769
+    },
+    {
+      "path": "chunks/offscreen-DjWaQ5nA.js",
+      "bytes": 4021367,
+      "sha256": "5884691c4ac7084723dee1f307f19f7c22a8af4b2d1d50d1b0fd2281162c7137",
+      "gzipBytes": 1338041
+    },
+    {
+      "path": "chunks/options-CsR2Aeeb.js",
+      "bytes": 14125,
+      "sha256": "eb6783e950cbdbcaf09115bb9aeaec95f53709d751d9fdf4543c4af2d95c8b35",
+      "gzipBytes": 5175
+    },
+    {
+      "path": "content-scripts/content.js",
+      "bytes": 5529,
+      "sha256": "ec862ced210089a70699707222bda71e2e94b4b1871e5682a1e82c3180ef45b3",
+      "gzipBytes": 2130
+    },
+    {
+      "path": "lazy.js",
+      "bytes": 55152,
+      "sha256": "13f34dcc19f2f29ed6d5fa040809d46a9563b5078ee210b27b3f6c2b5e4179d3",
+      "gzipBytes": 19119
+    },
+    {
+      "path": "manifest.json",
+      "bytes": 775,
+      "sha256": "72a41a3fdcf87e50ae2bc4b4bebf4739eb6b7ebc1cfc39f23f318733e448bce0",
+      "gzipBytes": 438
+    },
+    {
+      "path": "offscreen.html",
+      "bytes": 241,
+      "sha256": "393c40334b9044e7d3b93c2a8181423f33693a990dd1940701dc01cf2ac3658a",
+      "gzipBytes": 191
+    },
+    {
+      "path": "options.html",
+      "bytes": 362,
+      "sha256": "bdedb21f7108c99f23316a8ba40d9d986263e9b7f07cda12a5d4921f1acd0b2d",
+      "gzipBytes": 247
+    },
+    {
+      "path": "pyWorker.js",
+      "bytes": 13335,
+      "sha256": "f9e20a9203e7121f7cf4295c634aa3135891309af21e2f5a0ef4c63bd1fc4ddc",
+      "gzipBytes": 5087
+    }
+  ]
+}
