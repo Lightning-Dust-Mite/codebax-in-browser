@@ -113,6 +113,26 @@ class Classification(Fixture):
         git(a, "stash", "-q")  # the stash list is shared by every worktree of the repository: everything is kept
         self.assertEqual(self.classes(), {"cbx-a": "KEEP_DIRTY", "cbx-b": "KEEP_DIRTY"})
 
+    def test_ignored_secret_like_files_are_kept_but_node_modules_is_not(self) -> None:
+        self.wt("cbx-plain")
+        env = self.wt("cbx-env")
+        key = self.wt("cbx-key")
+        nm = self.wt("cbx-nm")
+        for p in (env, key, nm):
+            (p / ".gitignore").write_text(".env*\n*.pem\nnode_modules/\n")
+            git(p, "add", ".gitignore")
+            git(p, "commit", "-q", "-m", "ignore")
+            git(p, "push", "-q", "origin", "HEAD:refs/heads/" + p.name)
+        git(self.repo, "fetch", "-q", "origin")
+        (env / ".env.local").write_text("S=1")
+        (key / "deploy.pem").write_text("k")
+        (nm / "node_modules" / "pkg").mkdir(parents=True)
+        (nm / "node_modules" / "pkg" / "credentials.json").write_text("{}")
+        self.assertEqual(
+            self.classes(), {"cbx-plain": "RECLAIMABLE", "cbx-env": "KEEP_DIRTY", "cbx-key": "KEEP_DIRTY", "cbx-nm": "RECLAIMABLE"}
+        )
+        self.assertIn("ignored-sensitive", reclaim.is_clean(str(env), reclaim.run_git) or "")
+
     def test_missing_directory_and_out_of_scope_worktrees(self) -> None:
         gone = self.wt("cbx-gone")
         self.wt("scratch-other")  # not a campaign name
