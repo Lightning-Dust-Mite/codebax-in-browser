@@ -1,5 +1,5 @@
 {
-  "comment": "Licences a human has accepted for dependencies. An unlisted, missing or unparseable licence FAILS tools/quality-gates/licences.mjs; nothing is added automatically. Every entry needs a rationale; an entry no package uses fails the tests. The permissive licence entries are acceptable in principle per the founder (2026-12-04, subject to normal compliance checks). MPL-2.0 is allowed ONLY through the exact name@version package exceptions below (lightningcss 1.33.0 and its 11 platform packages), each with scope build-time-only, which the gate enforces against the lockfile's production dependency closure.",
+  "comment": "Licences a human has accepted for dependencies. An unlisted, missing or unparseable licence FAILS tools/quality-gates/licences.mjs; nothing is added automatically. Every entry needs a rationale; an entry no package uses fails the tests. The permissive licence entries are acceptable in principle per the founder (2026-12-04, subject to normal compliance checks). MPL-2.0 is allowed ONLY through the exact name@version package exceptions below (lightningcss 1.33.0 and its 11 platform packages, and axe-core 4.14.1 as an unmodified dev-time test dependency per the founder decision of 2026-12-10), each with scope build-time-only, which the gate enforces against the lockfile's production dependency closure.",
   "licences": [
     {
       "id": "MIT",
@@ -47,6 +47,13 @@
     }
   ],
   "packages": [
+    {
+      "name": "axe-core",
+      "version": "4.14.1",
+      "licence": "MPL-2.0",
+      "scope": "build-time-only",
+      "rationale": "MPL-2.0 (file-level copyleft), used UNMODIFIED as a development-time accessibility test dependency only: devDependency of @codebax/extension, imported only by apps/extension/src/lazy/a11yAxe.test.ts; not in the production dependency closure and not in any built extension output (built-output scan). Founder decision 2026-12-10 (CIB-31): exact package-and-version exception for axe-core@4.14.1 only; not owner-merge approval. MPL-2.0 is NOT approved globally, for any other package or version, or for any runtime dependency."
+    },
     {
       "name": "lightningcss",
       "version": "1.33.0",

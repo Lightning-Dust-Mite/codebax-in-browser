@@ -23,8 +23,12 @@ export type HandlerOptions = {
   runtimeId: string;
   /** URL of the service worker script: the only accepted sender. */
   swUrl: string;
-  /** Compiler lib files, or null while they are not available (answered `libs-unavailable`, never an empty result). */
-  getLibFiles: () => LibFiles | null;
+  /**
+   * Compiler lib files, or null while they are not available (answered `libs-unavailable`, never an empty result). May return a
+   * promise so the entry can decode the libs on the first TypeScript request instead of at start-up (ADR-0018 gap G5, CIB-121);
+   * a rejected promise is the same as null. Never called for a Python request.
+   */
+  getLibFiles: () => LibFiles | null | Promise<LibFiles | null>;
   /** Resolve a `ref` file payload to bytes; null when the reference is unknown. */
   resolveRef: (ref: string) => SnapshotBytes | null;
   /**
@@ -72,6 +76,8 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
   // forced release or a timed-out cancel can let a new one arrive while the old one still runs, so the handler does not rely on it.
   let tsRunning = false;
   const tsWaiting = new Map<string, () => void>();
+  // TypeScript jobs waiting for the lib decode (lazy `getLibFiles`): a cancel acknowledges them at once, they never run.
+  const libsWaiting = new Set<string>();
   const seen = new Set<string>();
   const send = (m: Parameters<typeof wrap>[0]): void => {
     try {
@@ -108,7 +114,26 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
       executePython(req, state, python, files, finish);
       return;
     }
-    const libFiles = opts.getLibFiles();
+    const got = opts.getLibFiles();
+    if (got instanceof Promise) {
+      libsWaiting.add(req.id);
+      const resume = (libFiles: LibFiles | null): void => {
+        if (!libsWaiting.delete(req.id)) return; // cancelled while the libs were being decoded
+        queueTs(req, state, files, libFiles, finish);
+      };
+      got.then(resume, () => resume(null));
+      return;
+    }
+    queueTs(req, state, files, got, finish);
+  }
+
+  function queueTs(
+    req: AnalyzeRequestMsg,
+    state: JobState,
+    files: SnapshotBytes,
+    libFiles: LibFiles | null,
+    finish: (m: Parameters<typeof wrap>[0]) => void,
+  ): void {
     if (libFiles === null) {
       finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "libs-unavailable" } });
       return;
@@ -243,8 +268,8 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
         return;
       }
       state.cancelled = true;
-      if (tsWaiting.delete(msg.id)) {
-        // queued behind another TypeScript job: acknowledge now, it never runs
+      if (tsWaiting.delete(msg.id) || libsWaiting.delete(msg.id)) {
+        // queued behind another TypeScript job, or waiting for the lib decode: acknowledge now, it never runs
         active.delete(msg.id);
         send({ type: "cancel-ack", id: msg.id });
         return;

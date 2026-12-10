@@ -1,5 +1,4 @@
 import { browser } from "wxt/browser";
-import { gatePort } from "../../src/analyzer/gatedPort";
 import { createOffscreenPort, swUrlOf } from "../../src/analyzer/offscreenPort";
 import type { RuntimeLike } from "../../src/analyzer/runtimePort";
 import { createPyAnalyzer } from "../../src/indexer/py/driver";
@@ -14,13 +13,16 @@ import { startOffscreenHandler } from "../../src/indexer/ts/offscreenHandler";
 // extension's own service worker only (the sender predicate lives in the port and the handler) and has no network API: the compiler
 // ships in this bundle, and the lib .d.ts files are packed into it at build time (src/indexer/ts/libBlob.ts), unpacked here with
 // DecompressionStream. The module is in the analyzer zone (src/gates/boundaries.ts), so it cannot reach the fetcher or the snapshot
-// loader, and lintOffscreen runs on the built bundle. The listener is registered at once; requests wait (in order) for the libs.
+// loader, and lintOffscreen runs on the built bundle. The listener is registered at once; a TypeScript request waits for the lazy lib decode, other languages do not.
 // `browser` is the chrome namespace; the port takes the narrow subset it uses.
 const runtime = browser.runtime as unknown as RuntimeLike;
-let libs: LibFiles | null = null;
-const ready = decodeLibs(LIB_BLOB).then((decoded) => {
-  libs = decoded;
-});
+// The libs are decoded on the first TypeScript request, once, and shared by every later one (ADR-0018 gap G5, CIB-121): a
+// Python-only session never decodes them, and a Python request or a cancel is not held behind the decode (no `gatePort`).
+let libs: Promise<LibFiles | null> | null = null;
+const getLibs = (): Promise<LibFiles | null> => {
+  libs ??= decodeLibs(LIB_BLOB);
+  return libs;
+};
 
 // Python (ADR-0010 decisions 2 and 7, CIB-29): the driver and its worker runner are built here and injected into the handler. No worker
 // exists until the first `python` request reaches the runner (lazy spawn); `cancel` and the job deadline terminate it, and closing this
@@ -37,10 +39,10 @@ const python = createPyAnalyzer({
 
 startOffscreenHandler({
   python,
-  port: gatePort(createOffscreenPort({ runtime }), ready),
+  port: createOffscreenPort({ runtime }),
   runtimeId: runtime.id,
   swUrl: swUrlOf(runtime),
-  getLibFiles: () => libs,
+  getLibFiles: getLibs,
   // The service worker always sends bytes; there is no shared store to resolve a reference against.
   resolveRef: () => null,
 });
