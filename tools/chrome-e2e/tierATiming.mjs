@@ -14,9 +14,11 @@
 //               (swHarness `armFire`): it is due `afterMs` after arming, the worker stamps when it actually fired (starvation of its event loop),
 //               tells the page, the page sends `indexCancel` and stamps the acknowledgement. No cancel goes through a CDP evaluate (a debugger
 //               interrupt could hide starvation). Also recorded per run: the job ended `cancelled`, the registry slot is free again (the next
-//               `index` is not `busy`), and the offscreen document was never created. Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
+//               `index` is not `busy`), and, for runs that cancelled inside their intended phase only, no offscreen document was created
+//               (`offscreenCreateCalls` 0; a run that reached `indexing` is out of phase and legitimately creates one). Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
 //               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
-//               `cancelled`; out-of-phase runs stay in the report with their reason). The measurement is cancel-to-ACK (`indexCancel` sent until the
+//               `cancelled`; out-of-phase runs stay in the report with their reason). Exit code 3 = incomplete for a structural reason (a
+//               planned offset whose every run was out of phase: repeating the plan cannot fix it); 0 otherwise; 1 = crash / setup failure. The measurement is cancel-to-ACK (`indexCancel` sent until the
 //               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
 //               CANCEL_EXTRACT_OFFSETS (ms from arming), CANCEL_REPS (default 3), CANCEL_FILES (20000), CANCEL_FILE_BYTES (1024),
 //               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
@@ -36,6 +38,7 @@ import path from "node:path";
 import {
   buildReport,
   DEFAULT_OFFSETS,
+  exitCodeFor,
   judgeRun,
   latenciesOf,
   manyFilesTarball,
@@ -46,6 +49,7 @@ import {
 import { Cdp } from "./cdp.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { decodeShard } from "./lib.mjs";
+import { createTail, redactLog, withRetry } from "./setupRetry.mjs";
 import { summary } from "./timingStats.mjs";
 
 const need = (k) => {
@@ -112,7 +116,9 @@ async function launch({ offline }) {
     "--window-size=1280,800",
     "about:blank",
   ];
-  const child = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "ignore"] });
+  const child = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
+  const stderrTail = createTail(4000);
+  child.stderr.on("data", (d) => stderrTail.push(d));
   let exited = false;
   child.on("exit", () => {
     exited = true;
@@ -133,6 +139,7 @@ async function launch({ offline }) {
     child,
     profile,
     version,
+    stderrTail: () => redactLog(stderrTail.text(), os.homedir()),
     async quit() {
       try {
         await cdp.send("Browser.close");
@@ -191,13 +198,36 @@ async function setup(offline) {
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
   const b = await launch({ offline });
   const ev = makeEval(b.cdp);
-  const sw = await attach(
-    b.cdp,
-    (t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url),
-  );
-  await b.cdp.send("Runtime.enable", {}, sw.sessionId);
-  const name = await ev(sw.sessionId, "chrome.runtime.getManifest().name");
-  if (name !== manifest.name) throw new Error("service worker is not the extension under test");
+  let sw;
+  try {
+    // The worker target can be attached before `chrome.runtime` exists (or appear late): bounded retry of attach + getManifest.
+    sw = await withRetry(
+      async () => {
+        const t = await attach(
+          b.cdp,
+          (x) => x.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(x.url),
+        );
+        await b.cdp.send("Runtime.enable", {}, t.sessionId);
+        const name = await ev(t.sessionId, "chrome.runtime.getManifest().name");
+        if (name !== manifest.name) throw new Error("service worker is not the extension under test");
+        return t;
+      },
+      {
+        tries: 3,
+        waitMs: 1500,
+        sleep,
+        onFailure: (i, m) => console.error(`setup attempt ${i + 1}/3 failed: ${m}`),
+      },
+    );
+  } catch (e) {
+    const tail = b.stderrTail();
+    report.setupFailure = { attempts: e.attempts ?? [String(e.message)], chromeStderrTail: tail };
+    save();
+    console.error(`setup failed: ${e.message}\nchrome stderr tail:\n${tail}`);
+    await b.quit();
+    fs.rmSync(b.profile, { recursive: true, force: true });
+    throw e;
+  }
   await ev(sw.sessionId, fs.readFileSync(SW_BUNDLE, "utf8"));
   const extensionId = new URL(sw.target.url).host;
   const env = {
@@ -679,6 +709,7 @@ async function openFixturePage(s, url) {
 }
 
 async function phaseCancelLoad({ beforeYield }) {
+  let structuralExit = 0;
   for (const k of ["TLS_PORT"])
     if (RESERVED_PORTS.includes(Number(need(k)))) throw new Error(`${k} reserved for another session`);
   const offsets = {
@@ -757,7 +788,7 @@ async function phaseCancelLoad({ beforeYield }) {
         armed,
         rec,
         fire: fires.at(-1) ?? null,
-        offscreenCreated: createsAfter > createsBefore || contexts > 0,
+        createCalls: createsAfter - createsBefore,
         contexts,
       };
     };
@@ -781,7 +812,7 @@ async function phaseCancelLoad({ beforeYield }) {
             x.rec.final?.phase !== "cancelled"),
         endedPhase: x.rec.final?.phase ?? null,
         slotFree: null,
-        offscreenCreated: x.offscreenCreated,
+        offscreenCreateCalls: x.createCalls,
         offscreenContexts: x.contexts,
         servedTarballRequests: { ...served },
         ...lat,
@@ -817,6 +848,11 @@ async function phaseCancelLoad({ beforeYield }) {
       served,
     };
     save();
+    structuralExit = exitCodeFor(finalReport);
+    if (structuralExit !== 0)
+      console.error(
+        `cancelLoad incomplete for a structural reason, unmeasurable offsets: ${JSON.stringify(finalReport.unmeasurableOffsets)}; exit ${structuralExit}`,
+      );
   } finally {
     srv.close();
     await b.quit();
@@ -824,6 +860,7 @@ async function phaseCancelLoad({ beforeYield }) {
     fs.rmSync(b.profile, { recursive: true, force: true });
     if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
   }
+  return structuralExit;
 }
 
 /**
@@ -958,10 +995,11 @@ async function main() {
   if (phases.has("live") && phases.size > 1) throw new Error("run the live phase alone");
   if (phases.has("cancelLoad") && phases.size > 1) throw new Error("run the cancelLoad phase alone");
   if (phases.has("cancelLoad")) {
-    await phaseCancelLoad({ beforeYield });
+    const code = await phaseCancelLoad({ beforeYield });
     report.finishedAt = new Date().toISOString();
     save();
     console.log(JSON.stringify(report.phases.cancelLoad));
+    process.exitCode = code;
     return;
   }
   if (phases.has("live")) {
