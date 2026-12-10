@@ -131,7 +131,7 @@ This is not called a leak and not a PASS.
 | Idle rep2 | `59d67eaf5a6fe637c576b15e210655bdc32ba378` | about 07:43-08:42, 58.8 min | 15415 | none |
 
 - The two new arms were run from the lane job definitions in `~/.cache/codebax-lane/jobs.json`
-  (cwd `/Users/bryantliu/lightning-dust-mite/cbx-v2-product`, harness checkout at `59d67eaf`,
+  (cwd `cbx-v2-product` under the lane home, harness checkout at `59d67eaf`,
   weight heavy, window 85 min, both exit 0, status done). Exact argv, each with the `--out` path
   under `tools/bench/dist/` of that checkout:
   - `node tools/chrome-e2e/productPathRun.mjs --no-extension --navigations 100 --max-minutes 85 --out .../v2-product-path-session-control-rep2.json`
