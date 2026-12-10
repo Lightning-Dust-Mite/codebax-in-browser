@@ -6,6 +6,8 @@ import {
   BUDGET_MS,
   buildReport,
   DEFAULT_OFFSETS,
+  EXIT_STRUCTURAL_INCOMPLETE,
+  exitCodeFor,
   judgeRun,
   latenciesOf,
   makeFiles,
@@ -14,6 +16,7 @@ import {
   parseOffsets,
   reportProblems,
   summarizeOffsets,
+  unmeasurableOffsets,
 } from "./cancelLoad.mjs";
 
 const SHA = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
@@ -123,7 +126,8 @@ const good = {
   dueToAckMs: 40,
   endedPhase: "cancelled",
   slotFree: true,
-  offscreenCreated: false,
+  offscreenCreateCalls: 0,
+  offscreenContexts: 0,
 };
 
 test("judgeRun: measured needs a delivered cancel to a running job and a non-negative ack time; the invariants are separate", () => {
@@ -143,8 +147,12 @@ test("judgeRun: measured needs a delivered cancel to a running job and a non-neg
   for (const phase of ["failed", "complete", "partial", "downloading", undefined])
     assert.equal(judgeRun({ ...good, endedPhase: phase }).endedCancelled, false);
   assert.equal(judgeRun({ ...good, slotFree: undefined }).slotFree, false);
-  assert.equal(judgeRun({ ...good, offscreenCreated: true }).offscreenNeverCreated, false);
-  assert.equal(judgeRun({ ...good, offscreenCreated: undefined }).offscreenNeverCreated, false, "unknown is not never");
+  assert.equal(judgeRun({ ...good, offscreenCreateCalls: 1 }).offscreenNeverCreated, false);
+  assert.equal(
+    judgeRun({ ...good, offscreenCreateCalls: undefined }).offscreenNeverCreated,
+    false,
+    "unknown is not never",
+  );
 });
 
 test("summarizeOffsets: max and P95 per (phase, offset) over measured runs only, plus the over-budget count", () => {
@@ -245,7 +253,7 @@ test("buildReport: the invariants are reported apart from the outcome and each o
     "the slot and offscreen invariants never change the outcome",
   );
   assert.equal(bad({ slotFree: false }).invariants.allSlotsFree, false);
-  assert.equal(bad({ offscreenCreated: true }).invariants.offscreenNeverCreated, false);
+  assert.equal(bad({ offscreenCreateCalls: 1 }).invariants.offscreenNeverCreated, false);
   assert.equal(buildReport({ ...meta, runs: [], planned: 1 }).invariants.ok, false);
 });
 
@@ -438,4 +446,99 @@ test("summarizeOffsets: with n >= 20 the P95 is the nearest rank and is not the 
   const [o] = summarizeOffsets(runs);
   assert.deepEqual([o.dueToAckMs.n, o.dueToAckMs.p95, o.dueToAckMs.max], [20, 19, 1000]);
   assert.equal(o.overBudget, 1);
+});
+
+// ---- CIB-26 harness fix: offsets inside the extract phase, in-phase-only offscreen invariant, structural exit code ----------------------
+test("DEFAULT_OFFSETS: every extract offset is inside the ~1.1 s extract phase of the 20,000-file archive; download offsets unchanged", () => {
+  assert.deepEqual(DEFAULT_OFFSETS.extract, [150, 300, 500, 750, 1000]);
+  assert.deepEqual(DEFAULT_OFFSETS.download, [100, 250, 500, 1000, 2000]);
+  assert.ok(DEFAULT_OFFSETS.extract.every((ms) => ms >= 150 && ms <= 1000));
+});
+
+test("judgeRun: a document created in a run that reached indexing is out of phase, not an invariant violation", () => {
+  const late = judgeRun({
+    ...good,
+    phase: "extract",
+    phaseAtFire: "indexing",
+    offscreenCreateCalls: 1,
+    offscreenContexts: 1,
+  });
+  assert.equal(late.inPhase, false);
+  assert.equal(late.offscreenNeverCreated, null, "not applicable out of phase");
+  const inPhaseCreate = judgeRun({ ...good, phase: "extract", phaseAtFire: "extracting", offscreenCreateCalls: 1 });
+  assert.equal(inPhaseCreate.offscreenNeverCreated, false, "created in phase is a violation");
+});
+
+test("judgeRun: a stale context from an earlier run is not a creation (creates delta 0 stays true, contexts is data)", () => {
+  assert.equal(judgeRun({ ...good, offscreenCreateCalls: 0, offscreenContexts: 1 }).offscreenNeverCreated, true);
+});
+
+test("buildReport: seeded out-of-phase create keeps the invariant, counts out_of_phase; in-phase create fails it", () => {
+  const outOfPhase = mk("extract", 500, {
+    phaseAtFire: "indexing",
+    offscreenCreateCalls: 1,
+    offscreenContexts: 1,
+  });
+  const r = buildReport({ ...meta, runs: [mk("download", 100), outOfPhase], planned: 2 });
+  assert.equal(r.invariants.offscreenNeverCreated, true);
+  assert.equal(r.outOfPhaseRuns, 1);
+  assert.equal(r.offsets.find((o) => o.phase === "extract").out_of_phase, 1);
+  const inPhase = mk("extract", 500, { offscreenCreateCalls: 1 });
+  const r2 = buildReport({ ...meta, runs: [mk("download", 100), inPhase], planned: 2 });
+  assert.equal(r2.invariants.offscreenNeverCreated, false);
+  assert.equal(r2.invariants.ok, false);
+});
+
+test("buildReport: a planned offset with 0 measured stays in the report, makes the outcome incomplete and is named unmeasurable", () => {
+  const params = { reps: 2, offsets: { download: [100], extract: [500, 4000] } };
+  const runs = [
+    mk("download", 100),
+    mk("download", 100, { rep: 1 }),
+    mk("extract", 500),
+    mk("extract", 500, { rep: 1 }),
+    mk("extract", 4000, { phaseAtFire: "indexing" }),
+    mk("extract", 4000, { phaseAtFire: "indexing", rep: 1 }),
+  ];
+  const r = buildReport({ ...meta, params, runs, planned: 6 });
+  assert.equal(r.outcome, "incomplete");
+  const o = r.offsets.find((x) => x.afterMs === 4000);
+  assert.deepEqual([o.scheduled, o.measured, o.out_of_phase], [2, 0, 2]);
+  assert.deepEqual(r.unmeasurableOffsets, [{ phase: "extract", afterMs: 4000, scheduled: 2 }]);
+  assert.equal(exitCodeFor(r), EXIT_STRUCTURAL_INCOMPLETE);
+});
+
+test("exitCodeFor: complete is 0; incomplete only by a flaky shortfall (some runs in phase) is 0; structural is the distinct code", () => {
+  assert.equal(EXIT_STRUCTURAL_INCOMPLETE, 3);
+  const params = { reps: 2, offsets: { download: [100], extract: [500] } };
+  const done = buildReport({
+    ...meta,
+    params,
+    runs: [mk("download", 100), mk("download", 100, { rep: 1 }), mk("extract", 500), mk("extract", 500, { rep: 1 })],
+    planned: 4,
+  });
+  assert.equal(exitCodeFor(done), 0);
+  const flaky = buildReport({
+    ...meta,
+    params,
+    runs: [
+      mk("download", 100),
+      mk("download", 100, { rep: 1 }),
+      mk("extract", 500),
+      mk("extract", 500, { rep: 1, phaseAtFire: "indexing" }),
+    ],
+    planned: 4,
+  });
+  assert.equal(flaky.outcome, "incomplete");
+  assert.deepEqual(flaky.unmeasurableOffsets, []);
+  assert.equal(exitCodeFor(flaky), 0);
+});
+
+test("unmeasurableOffsets: only offsets with scheduled runs, none measured and all out of phase", () => {
+  const offs = [
+    { phase: "extract", afterMs: 1, scheduled: 3, measured: 0, out_of_phase: 3 },
+    { phase: "extract", afterMs: 2, scheduled: 3, measured: 0, out_of_phase: 2 },
+    { phase: "extract", afterMs: 3, scheduled: 3, measured: 1, out_of_phase: 2 },
+    { phase: "extract", afterMs: 4, scheduled: 0, measured: 0, out_of_phase: 0 },
+  ];
+  assert.deepEqual(unmeasurableOffsets(offs), [{ phase: "extract", afterMs: 1, scheduled: 3 }]);
 });
