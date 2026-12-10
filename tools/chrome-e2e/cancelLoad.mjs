@@ -4,7 +4,7 @@
 //
 // What is measured: the cancel-to-ACK time (`indexCancel` sent until the worker's acknowledgement, and due-to-ack from when the timer was due),
 // with a SEPARATELY checked fact that the job then ended `cancelled`. It is NOT a cancel-to-stopped time: the moment the download or the
-// extraction actually ceased is not stamped. A run counts as measured only when it fired inside the INTENDED phase (download offsets while
+// extraction actually ceased is not stamped. A run counts as measured only when its cancel was due inside the INTENDED phase (download offsets while
 // `downloading`, extract offsets while `extracting`) and its job ended `cancelled`; any other run is kept in the report as out of phase.
 import { tarGz } from "./tarball.mjs";
 import { summary } from "./timingStats.mjs";
@@ -93,21 +93,26 @@ export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
 }
 
 /**
- * The phase fields of one run. `registry` is the job phase the production status handler answered; `source` says WHEN it was read:
- * `worker-at-fire` (read inside the worker in the timer callback: the only source that may judge a run in phase), `roundtrip` (answered by
- * the status handler AFTER the fire, via the content script: after a blocked worker unblocks it reports the later phase, so it is data, not
- * a judgement) or `none`. `polled` is the last phase the page's 25 ms poll saw at or before the fire. `phaseDisagrees` is true when
- * both phases are known and differ.
+ * The phase fields of one run. The worker's phase marks (phaseMarks.mjs) are read INSIDE the worker in the timer callback, so they carry
+ * `source: "worker-at-fire"`, the only source that may judge a run in phase; any other source is `none`.
+ *   `atDue`      the phase at `dueAt`, when the cancel was INTENDED (the judged phase; see `judgeRun`);
+ *   `atFire`     the phase at the instant the timer ran (a starved worker fires late, so this can be a later phase; data and the
+ *                disagreement check, not the judgement);
+ *   `roundtrip`  the phase the status handler answered AFTER the fire, via the content script (data only);
+ *   `polled`     the last phase the page's 25 ms poll saw at or before the fire (data only).
+ * `phaseDisagrees` is true when the worker's phase at the fire and the poll are both known and differ.
  */
-export function phaseFields({ polled, registry, source }) {
-  const p = typeof polled === "string" ? polled : null;
-  const r = typeof registry === "string" ? registry : null;
-  const src = r === null ? "none" : source === "worker-at-fire" ? "worker-at-fire" : "roundtrip";
+export function phaseFields({ polled, atDue, atFire, roundtrip, source }) {
+  const str = (x) => (typeof x === "string" ? x : null);
+  const at = str(atFire);
+  const p = str(polled);
   return {
-    phaseAtFire: r,
+    phaseAtDue: str(atDue),
+    phaseAtFire: at,
     phaseAtFirePolled: p,
-    phaseSource: src,
-    phaseDisagrees: r !== null && p !== null && r !== p,
+    phaseRoundtrip: str(roundtrip),
+    phaseSource: source === "worker-at-fire" ? "worker-at-fire" : "none",
+    phaseDisagrees: at !== null && p !== null && at !== p,
   };
 }
 
@@ -123,23 +128,26 @@ export function withFinalSlot(runs, probeStartReply) {
 
 /**
  * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
- * still running (not already terminal), an acknowledgement time exists, the cancel fired inside the INTENDED phase of `run.phase`
- * (a null or other `phaseAtFire`, or one whose `phaseSource` is not `worker-at-fire`, is out of phase; see `phaseFields`), and the job ended `cancelled`. The other invariants (registry slot free again,
+ * still running (not already terminal), an acknowledgement time exists, the cancel was due inside the INTENDED phase of `run.phase`
+ * (a null or other `phaseAtDue`, or one whose `phaseSource` is not `worker-at-fire`, is out of phase; see `phaseFields`), and the job ended `cancelled`.
+ * The phase is judged AT `dueAt`, the cancel intent (`dueToAckMs` is measured from `dueAt` too), not at `firedAt`: a build that blocks the
+ * worker's event loop fires its timer late, after the job has moved on, so judging at the fire would make such a build exit 3 by
+ * construction instead of showing its latency. `phaseAtFire`, the poll and the round trip are kept as data. The other invariants (registry slot free again,
  * offscreen document never created: in-phase runs only, from `run.offscreenCreateCalls`) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
  */
 export function judgeRun(run) {
   const want = INTENDED_PHASE[run.phase];
   const fromWorker = run.phaseSource === "worker-at-fire";
-  const inPhase = want !== undefined && fromWorker && run.phaseAtFire === want;
+  const inPhase = want !== undefined && fromWorker && run.phaseAtDue === want;
   const outOfPhaseReason = inPhase
     ? null
     : want === undefined
       ? `unknown phase ${run.phase}`
-      : run.phaseAtFire === null || run.phaseAtFire === undefined
-        ? `phase at fire unknown (wanted ${want})`
+      : run.phaseAtDue === null || run.phaseAtDue === undefined
+        ? `phase at due unknown (wanted ${want})`
         : !fromWorker
-          ? `phase ${run.phaseAtFire} not read at fire (source ${run.phaseSource ?? "none"}, wanted ${want})`
-          : `fired while ${run.phaseAtFire} (wanted ${want})`;
+          ? `phase ${run.phaseAtDue} not read at fire (source ${run.phaseSource ?? "none"}, wanted ${want})`
+          : `due while ${run.phaseAtDue} (wanted ${want})`;
   const endedCancelled = run.endedPhase === "cancelled";
   // The "never created" invariant is only meaningful for a run that cancelled inside its intended phase, i.e. before analysis started
   // (analysis legitimately creates the offscreen document). An out-of-phase run is not a violation: null = not applicable. A new

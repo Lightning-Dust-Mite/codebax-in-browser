@@ -20,6 +20,7 @@ import { extractSnapshot } from "../../apps/extension/src/snapshot/extract";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
 import { ky } from "./kyFixture.mjs";
+import { createPhaseMarks, isSnapshotTarballUrl } from "./phaseMarks.mjs";
 
 declare const chrome: unknown;
 
@@ -67,16 +68,25 @@ type ChromeTabs = {
   sendMessage(id: number, m: unknown): Promise<unknown>;
 };
 const epochMs = (): number => performance.timeOrigin + performance.now();
+const phaseMarks = createPhaseMarks();
 const fires: {
   dueAt: number;
   firedAt: number;
   firedPerfMs: number;
   offscreenCreatesAtFire: number;
-  registryPhase: string | null;
-  registryPhaseSource: "roundtrip";
+  /** The phase of the last mark at the fire (read synchronously in the timer callback). */
+  phaseAtFire: string | null;
+  /** The phase of the last mark stamped at or before `dueAt`: the phase the cancel was INTENDED for (a starved worker fires late). */
+  phaseAtDue: string | null;
+  phaseSource: "worker-at-fire";
+  marks: { seq: number; phase: string; perfMs: number; epochMs: number }[];
+  markCounts: Record<string, number>;
+  /** What the production status handler answered AFTER the fire (data only; a blocked worker answers the later phase). */
+  roundtripPhase: string | null;
   sentAt: number;
 }[] = [];
 let offscreenWatched = false;
+let phasesWatched = false;
 let offscreenCreates = 0;
 
 let pyJob: { key: SnapshotKey; pending: Promise<ClientVerdict> } | null = null;
@@ -465,22 +475,58 @@ const harness = {
     return offscreenCreates;
   },
   /**
+   * Wrap three globals so every registry phase change of an index job is paired, in the same synchronous run, with a call the marks record
+   * (see phaseMarks.mjs): the snapshot tarball `fetch` (downloading), `new DecompressionStream` (extracting) and `crypto.subtle.digest`
+   * (indexing). Each wrapper stamps a mark and delegates UNCHANGED (same arguments, same `this`, same result). Production code resolves
+   * these globals at call time (`options.fetchFn ?? fetch`, `new DecompressionStream`, `crypto.subtle` as a default parameter).
+   */
+  watchPhases(): { watching: true } {
+    if (phasesWatched) return { watching: true };
+    const g = globalThis as unknown as Record<string, unknown>;
+    const realDecompression = g["DecompressionStream"] as new (...a: unknown[]) => unknown;
+    g["DecompressionStream"] = new Proxy(realDecompression, {
+      construct(target, args, newTarget) {
+        phaseMarks.mark("extracting");
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    const realFetch = g["fetch"] as (...a: unknown[]) => unknown;
+    g["fetch"] = function (this: unknown, ...args: unknown[]) {
+      if (isSnapshotTarballUrl(args[0])) phaseMarks.mark("downloading");
+      return Reflect.apply(realFetch, this, args);
+    };
+    const subtle = crypto.subtle as unknown as { digest: (...a: unknown[]) => unknown };
+    const realDigest = subtle.digest;
+    subtle.digest = function (this: unknown, ...args: unknown[]) {
+      phaseMarks.mark("indexing");
+      return Reflect.apply(realDigest, this, args);
+    };
+    phasesWatched = true;
+    return { watching: true };
+  },
+  /**
    * Arm ONE timer inside this worker, due `afterMs` from now. When it fires it stamps `firedAt`, then tells every tab's content script
    * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. The same record carries, stamped here at the
-   * fire, the worker clock (`firedAt`, `firedPerfMs`), the offscreen creations so far and the job phase the production status handler
-   * answered at that moment (`registryPhase`), answered after the fire (source `roundtrip`: a post-fire answer, NOT a read at fire time; the registry is closure-private to the background
-   * entrypoint, so a harness-only bundle cannot read it synchronously). Stamps are epoch milliseconds
+   * fire, the worker clock (`firedAt`, `firedPerfMs`), the offscreen creations so far and the job phase from the phase marks
+   * (`watchPhases`; source `worker-at-fire`): `phaseAtFire` is the last mark at the fire and `phaseAtDue` the last mark at or before
+   * `dueAt`. The registry is closure-private to the background entrypoint, so the marks stand in for it. The phase the production status
+   * handler answers after the fire is kept as `roundtripPhase`, data only (a blocked worker answers the later phase). Stamps are epoch milliseconds
    * (performance.timeOrigin + performance.now()), comparable with the content script's. The delay from `dueAt` to `firedAt` is the
    * event-loop starvation of this worker; it is read with `takeFires`, never through a debugger interrupt.
    */
   armFire(input: { afterMs: number }): { armedAt: number; dueAt: number } {
     const armedAt = epochMs();
     const dueAt = armedAt + input.afterMs;
+    phaseMarks.reset();
     setTimeout(() => {
       // Stamped in this worker at the moment the timer runs, before anything is awaited: the worker clock and what only the worker knows.
       const firedAt = epochMs();
       const firedPerfMs = performance.now();
       const offscreenCreatesAtFire = offscreenCreates;
+      const phaseAtFire = phaseMarks.current()?.phase ?? null;
+      const phaseAtDue = phaseMarks.phaseAt(dueAt);
+      const marks = phaseMarks.list().slice(0, 50);
+      const markCounts = phaseMarks.counts();
       const tabs = (chrome as { tabs: ChromeTabs }).tabs;
       void tabs
         .query({})
@@ -491,9 +537,8 @@ const harness = {
         )
         .then((replies) => {
           // The content script answers `cbx-fire` with the job phase the production status handler gave when asked right after the fire
-          // (before the cancel was sent); the first string wins, the page's own poll is never consulted. The registry object itself is
-          // private to the background entrypoint, so the status handler is the only in-extension reader of it.
-          const registryPhase =
+          // (before the cancel was sent); the first string wins, the page's own poll is never consulted. Data only, never a judgement.
+          const roundtripPhase =
             replies
               .map((r) => (r as { phase?: unknown } | null)?.phase)
               .find((p): p is string => typeof p === "string") ?? null;
@@ -502,8 +547,12 @@ const harness = {
             firedAt,
             firedPerfMs,
             offscreenCreatesAtFire,
-            registryPhase,
-            registryPhaseSource: "roundtrip",
+            phaseAtFire,
+            phaseAtDue,
+            phaseSource: "worker-at-fire",
+            marks,
+            markCounts,
+            roundtripPhase,
             sentAt: epochMs(),
           });
         });
