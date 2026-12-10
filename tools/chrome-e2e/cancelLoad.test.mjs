@@ -138,6 +138,7 @@ test("judgeRun: measured needs a delivered cancel to a running job and a non-neg
     endedCancelled: true,
     slotFree: true,
     offscreenNeverCreated: true,
+    phaseDisagrees: false,
   });
   assert.equal(judgeRun({ ...good, cancelDelivered: false }).measured, false);
   assert.equal(judgeRun({ ...good, finishedBeforeCancel: true }).measured, false);
