@@ -63,12 +63,49 @@ test("createTail keeps only the last maxChars characters", () => {
   assert.equal(t.text(), "cdefghijkl");
 });
 
-test("redactLog removes the home directory and token-shaped strings but keeps the rest", () => {
-  const home = ["", "fake", "home"].join("/");
-  const pat = ["gh", "p_", "abcdefghij1234"].join("");
-  const out = redactLog(`err at ${home}/p/file ${pat} token=abc123 Authorization: Bearer zzz plain`, home);
-  assert.ok(!out.includes(home));
-  assert.ok(!out.includes(pat));
-  assert.ok(!out.includes("abc123"));
+test("withRetry: the default is 3 attempts", async () => {
+  let calls = 0;
+  await assert.rejects(
+    withRetry(
+      async () => {
+        calls++;
+        throw new Error("x");
+      },
+      { sleep: async () => {} },
+    ),
+  );
+  assert.equal(calls, 3);
+});
+
+const home = ["", "fake", "home"].join("/");
+const ghp = ["gh", "p_", "abcdefghij1234567890"].join("");
+const redacted = (s) => redactLog(s, home);
+
+test("redactLog: the whole value after Authorization / Bearer / Basic is replaced, not only the scheme", () => {
+  for (const line of [
+    "Authorization: Bearer zzzSECRET1",
+    "authorization=Basic dXNlcjpwYXNz",
+    "Proxy-Authorization: Basic dXNlcjpwYXNz",
+    "Authorization: rawSchemelessValue9",
+    "sent header bearer zzzSECRET1 end",
+    "using Basic dXNlcjpwYXNz now",
+  ]) {
+    const out = redacted(line);
+    assert.ok(!/zzzSECRET1|dXNlcjpwYXNz|rawSchemelessValue9/.test(out), `${line} -> ${out}`);
+    assert.ok(out.includes("[redacted]"));
+  }
+});
+
+test("redactLog: Cookie and Set-Cookie values, token assignments, gh tokens and the home path are removed; plain text stays", () => {
+  const out = redacted(
+    `Cookie: sid=abc123; other=zz\nSet-Cookie: s=qq999; HttpOnly\naccess_token=tok777 password: hunter2 ${ghp} at ${home}/p/file plain`,
+  );
+  for (const leak of ["abc123", "zz\n", "qq999", "tok777", "hunter2", ghp, home])
+    assert.ok(!out.includes(leak), `leaked ${leak}: ${out}`);
   assert.ok(out.includes("~/p/file") && out.includes("plain"));
+  assert.ok(out.split("\n").length === 3, "line structure kept");
+});
+
+test("redactLog: text without credentials is unchanged", () => {
+  assert.equal(redacted("ERROR:gpu_init.cc(1) failed to init"), "ERROR:gpu_init.cc(1) failed to init");
 });

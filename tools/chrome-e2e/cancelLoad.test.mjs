@@ -6,7 +6,7 @@ import {
   BUDGET_MS,
   buildReport,
   DEFAULT_OFFSETS,
-  EXIT_STRUCTURAL_INCOMPLETE,
+  EXIT_INCOMPLETE,
   exitCodeFor,
   judgeRun,
   latenciesOf,
@@ -504,33 +504,31 @@ test("buildReport: a planned offset with 0 measured stays in the report, makes t
   const o = r.offsets.find((x) => x.afterMs === 4000);
   assert.deepEqual([o.scheduled, o.measured, o.out_of_phase], [2, 0, 2]);
   assert.deepEqual(r.unmeasurableOffsets, [{ phase: "extract", afterMs: 4000, scheduled: 2 }]);
-  assert.equal(exitCodeFor(r), EXIT_STRUCTURAL_INCOMPLETE);
+  assert.equal(exitCodeFor(r), EXIT_INCOMPLETE);
 });
 
-test("exitCodeFor: complete is 0; incomplete only by a flaky shortfall (some runs in phase) is 0; structural is the distinct code", () => {
-  assert.equal(EXIT_STRUCTURAL_INCOMPLETE, 3);
+test("exitCodeFor: only a complete report exits 0; every incomplete cause exits with the distinct code", () => {
+  assert.equal(EXIT_INCOMPLETE, 3);
   const params = { reps: 2, offsets: { download: [100], extract: [500] } };
-  const done = buildReport({
-    ...meta,
-    params,
-    runs: [mk("download", 100), mk("download", 100, { rep: 1 }), mk("extract", 500), mk("extract", 500, { rep: 1 })],
-    planned: 4,
-  });
+  const runs = () => [
+    mk("download", 100),
+    mk("download", 100, { rep: 1 }),
+    mk("extract", 500),
+    mk("extract", 500, { rep: 1 }),
+  ];
+  const at = (f) => buildReport({ ...meta, params, runs: f(runs()), planned: 4 });
+  const done = at((r) => r);
+  assert.equal(done.outcome, "complete");
   assert.equal(exitCodeFor(done), 0);
-  const flaky = buildReport({
-    ...meta,
-    params,
-    runs: [
-      mk("download", 100),
-      mk("download", 100, { rep: 1 }),
-      mk("extract", 500),
-      mk("extract", 500, { rep: 1, phaseAtFire: "indexing" }),
-    ],
-    planned: 4,
-  });
-  assert.equal(flaky.outcome, "incomplete");
-  assert.deepEqual(flaky.unmeasurableOffsets, []);
-  assert.equal(exitCodeFor(flaky), 0);
+  const partialOutOfPhase = at((r) => r.map((x, i) => (i === 3 ? { ...x, phaseAtFire: "indexing" } : x)));
+  const notCancelled = at((r) => r.map((x, i) => (i === 0 ? { ...x, endedPhase: "failed" } : x)));
+  const allOutOfPhase = at((r) => r.map((x, i) => (i >= 2 ? { ...x, phaseAtFire: "indexing" } : x)));
+  const offsetWithoutRuns = buildReport({ ...meta, params, runs: runs().slice(0, 2), planned: 4 });
+  for (const r of [partialOutOfPhase, notCancelled, allOutOfPhase, offsetWithoutRuns]) {
+    assert.equal(r.outcome, "incomplete");
+    assert.equal(exitCodeFor(r), EXIT_INCOMPLETE);
+  }
+  assert.deepEqual(partialOutOfPhase.unmeasurableOffsets, [], "still informative: not structural");
 });
 
 test("unmeasurableOffsets: only offsets with scheduled runs, none measured and all out of phase", () => {

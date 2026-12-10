@@ -17,8 +17,8 @@
 //               `index` is not `busy`), and, for runs that cancelled inside their intended phase only, no offscreen document was created
 //               (`offscreenCreateCalls` 0; a run that reached `indexing` is out of phase and legitimately creates one). Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
 //               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
-//               `cancelled`; out-of-phase runs stay in the report with their reason). Exit code 3 = incomplete for a structural reason (a
-//               planned offset whose every run was out of phase: repeating the plan cannot fix it); 0 otherwise; 1 = crash / setup failure. The measurement is cancel-to-ACK (`indexCancel` sent until the
+//               `cancelled`; out-of-phase runs stay in the report with their reason). Exit code 3 = outcome `incomplete` (any cause; the report
+//               lists `unmeasurableOffsets`), 0 = `complete`, 1 = crash / setup failure. The measurement is cancel-to-ACK (`indexCancel` sent until the
 //               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
 //               CANCEL_EXTRACT_OFFSETS (ms from arming), CANCEL_REPS (default 3), CANCEL_FILES (20000), CANCEL_FILE_BYTES (1024),
 //               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
@@ -72,6 +72,7 @@ export const KY = {
   sha: "3541888878c4d303a8bc2ad61815f4e048f55a5d",
   repoId: 311385786, // only used for the offline API answers; the live run asks the real API
 };
+const redact = (text) => redactLog(text, os.homedir());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const report = { schema: 1, startedAt: new Date().toISOString(), phases: {} };
@@ -139,7 +140,7 @@ async function launch({ offline }) {
     child,
     profile,
     version,
-    stderrTail: () => redactLog(stderrTail.text(), os.homedir()),
+    stderrTail: () => redact(stderrTail.text()),
     async quit() {
       try {
         await cdp.send("Browser.close");
@@ -216,14 +217,14 @@ async function setup(offline) {
         tries: 3,
         waitMs: 1500,
         sleep,
-        onFailure: (i, m) => console.error(`setup attempt ${i + 1}/3 failed: ${m}`),
+        onFailure: (i, m) => console.error(`setup attempt ${i + 1}/3 failed: ${redact(m)}`),
       },
     );
   } catch (e) {
     const tail = b.stderrTail();
-    report.setupFailure = { attempts: e.attempts ?? [String(e.message)], chromeStderrTail: tail };
+    report.setupFailure = { attempts: (e.attempts ?? [String(e.message)]).map(redact), chromeStderrTail: tail };
     save();
-    console.error(`setup failed: ${e.message}\nchrome stderr tail:\n${tail}`);
+    console.error(`setup failed: ${redact(e.message)}\nchrome stderr tail:\n${tail}`);
     await b.quit();
     fs.rmSync(b.profile, { recursive: true, force: true });
     throw e;
@@ -709,7 +710,7 @@ async function openFixturePage(s, url) {
 }
 
 async function phaseCancelLoad({ beforeYield }) {
-  let structuralExit = 0;
+  let incompleteExit = 0;
   for (const k of ["TLS_PORT"])
     if (RESERVED_PORTS.includes(Number(need(k)))) throw new Error(`${k} reserved for another session`);
   const offsets = {
@@ -848,10 +849,10 @@ async function phaseCancelLoad({ beforeYield }) {
       served,
     };
     save();
-    structuralExit = exitCodeFor(finalReport);
-    if (structuralExit !== 0)
+    incompleteExit = exitCodeFor(finalReport);
+    if (incompleteExit !== 0)
       console.error(
-        `cancelLoad incomplete for a structural reason, unmeasurable offsets: ${JSON.stringify(finalReport.unmeasurableOffsets)}; exit ${structuralExit}`,
+        `cancelLoad incomplete, unmeasurable offsets: ${JSON.stringify(finalReport.unmeasurableOffsets)}; exit ${incompleteExit}`,
       );
   } finally {
     srv.close();
@@ -860,7 +861,7 @@ async function phaseCancelLoad({ beforeYield }) {
     fs.rmSync(b.profile, { recursive: true, force: true });
     if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
   }
-  return structuralExit;
+  return incompleteExit;
 }
 
 /**
