@@ -30,6 +30,11 @@ const OWN_SCHEMES = ["data:", "blob:", "about:"];
 
 /** Minimum gap the driver leaves between one phase's end stamp and the next phase's start stamp. */
 export const PHASE_GAP_MS = 5;
+export const HOLD_POLL_MS = 100;
+export const MIN_HOLD_POLL_MS = 10;
+export const HOLD_SLACK_MS = 5000;
+/** A stamped idle window whose independent monotonic elapsed time is shorter than planned by more than this was not really waited out. */
+export const MONOTONIC_TOLERANCE_MS = 250;
 
 /**
  * The driver's phase-boundary stamper (CIB-32). Every stamp comes from ONE clock (`now`, the epoch clock request times are also taken
@@ -37,7 +42,12 @@ export const PHASE_GAP_MS = 5;
  * millisecond twice. `boundary()` closes one phase and opens the next: end stamp, a real wait of `gapMs`, start stamp. The judge keeps its
  * strict `end < next start` rule; this makes the driver satisfy it by construction.
  */
-export function makePhaseClock({ now = () => Date.now(), sleep, gapMs = PHASE_GAP_MS }) {
+export function makePhaseClock({
+  now = () => Date.now(),
+  mono = () => performance.now(),
+  sleep,
+  gapMs = PHASE_GAP_MS,
+}) {
   let last = Number.NEGATIVE_INFINITY;
   const stamp = () => {
     last = Math.max(now(), last + 1);
@@ -46,15 +56,26 @@ export function makePhaseClock({ now = () => Date.now(), sleep, gapMs = PHASE_GA
   return {
     stamp,
     /**
-     * Wait until the clock itself shows `plannedMs` elapsed since `startedAt` (a value from `stamp()`). A single timer is not trusted: it
-     * can fire early relative to the stamping clock (wall-clock step, timer coalescing), which stamped a 59902 ms window for a planned
-     * 60000 ms (second real-browser run). The loop re-reads the clock, so the later end stamp is >= startedAt + plannedMs by construction.
+     * Wait until the stamping clock shows `plannedMs` elapsed since `startedAt` (a value from `stamp()`). A single timer is not trusted: it
+     * can fire early relative to the stamping clock (a 59902 ms window for a planned 60000 ms in the second real-browser run). The loop
+     * re-reads the clock, so the later end stamp is >= startedAt + plannedMs by construction. It never hangs: a deadline measured on an
+     * independent monotonic clock (`mono`, performance.now) ends the wait with `{ ok: false, reason }` when the stamping clock stalls or steps
+     * back. Both clocks' elapsed times come back as data; a wall-clock step forward shows as monotonicElapsedMs < plannedMs.
      */
-    async holdFor(startedAt, plannedMs, pollMs = 100) {
+    async holdFor(startedAt, plannedMs, { pollMs = HOLD_POLL_MS, slackMs = HOLD_SLACK_MS } = {}) {
+      const m0 = mono();
       for (;;) {
+        const monotonicElapsedMs = mono() - m0;
         const remaining = startedAt + plannedMs - now();
-        if (!(remaining > 0)) return;
-        await sleep(Math.max(1, Math.min(pollMs, Math.ceil(remaining))));
+        if (!(remaining > 0)) return { ok: true, monotonicElapsedMs, wallElapsedMs: now() - startedAt };
+        if (monotonicElapsedMs > plannedMs + slackMs)
+          return {
+            ok: false,
+            reason: `idle hold exceeded deadline: clock stalled or stepped back (${Math.round(monotonicElapsedMs)} ms monotonic, ${Math.round(remaining)} ms still remaining on the stamping clock)`,
+            monotonicElapsedMs,
+            wallElapsedMs: now() - startedAt,
+          };
+        await sleep(Math.max(MIN_HOLD_POLL_MS, Math.min(pollMs, Math.ceil(remaining))));
       }
     },
     async boundary() {
@@ -390,6 +411,12 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts, observe
     if (!isNum(phase.plannedMs) || !(phase.plannedMs >= MIN_IDLE_MS))
       p.push(`planned idle window ${phase.plannedMs} ms is below ${MIN_IDLE_MS}`);
     if (!(dur >= phase.plannedMs)) p.push(`idle window ran ${dur} ms, planned ${phase.plannedMs}`);
+    const hold = phase.idleHold;
+    if (hold?.ok === false) p.push(typeof hold.reason === "string" ? hold.reason : "idle hold did not complete");
+    if (isNum(hold?.monotonicElapsedMs) && hold.monotonicElapsedMs < phase.plannedMs - MONOTONIC_TOLERANCE_MS)
+      p.push(
+        `idle window stamped ${dur} ms but only ${Math.round(hold.monotonicElapsedMs)} ms elapsed on the monotonic clock (planned ${phase.plannedMs})`,
+      );
   } else if (phase.name === "lookup") {
     if (phase.lookup?.replyReceived !== true) p.push("the lookup message got no reply");
     const sw = networkOnly(phase.requests ?? []).filter(
@@ -441,6 +468,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
       endedAt: p.endedAt,
       lookup: p.lookup ?? null,
       analysis: p.analysis ?? null,
+      idleHold: p.idleHold ?? null,
       requests: p.requests ?? [],
       serverRequests: p.serverRequests ?? [],
     })),
