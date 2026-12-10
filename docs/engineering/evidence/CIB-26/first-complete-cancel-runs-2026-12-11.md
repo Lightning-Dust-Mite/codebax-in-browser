@@ -14,7 +14,7 @@ Acceptance wording (Jira CIB-26): "cancel <=250 ms ack". The harness measures `d
 | Plan | 30 runs per build = download 100/250/500/1000/2000 ms and extract 150/300/500/750/1000 ms, 3 reps each, 6 s pace |
 | CDP | attached for the whole run (setup and fixture evaluation). Throttling: the launch args contain no CPU or network throttle. The report records no headless flag and the launch args have none; headed versus headless is NOT_VERIFIED from the report alone |
 | Builds compared | after-yield: `extensionTreeSha256` 43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1 (label `as-built`, the merged 25 ms yield in `tar.ts`). before-yield: `8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095` (label `before-yield (operator-declared)`). Only the background chunk differs (99a9d791 versus 79cb0745); the lazy chunk hash 13f34dcc is identical. Whether the before-yield tree really equals the pre-fix source is the operator's declaration, NOT_VERIFIED here |
-| Wrapped globals | the harness wraps `fetch`, `DecompressionStream` and `crypto.subtle.digest` inside the worker to stamp phase marks (`swHarness.ts:478-490`). Their overhead on the timings is NOT_VERIFIED; both builds carry the same wrappers |
+| Wrapped globals | the harness wraps `fetch`, `DecompressionStream` and `crypto.subtle.digest` inside the worker to stamp phase marks (`swHarness.ts:477-504`). Their overhead on the timings is NOT_VERIFIED; both builds carry the same wrappers |
 | Reports | both `outcome: complete`, 30 of 30 executed, 30 of 30 in phase (`outOfPhaseRuns` 0), `unmeasurableOffsets` empty; invariants `allEndedCancelled` true, `allSlotsFree` true, `offscreenNeverCreated` false, `ok` false in both |
 
 ## 2. Statuses (this build, this fixture, this machine, n=3 per offset)
@@ -23,7 +23,11 @@ Rule used: a measured over-budget result is FAIL for that phase and offset on th
 
 | Item | after-yield build | before-yield build |
 |---|---|---|
-| download phase, offsets 100/250/500/1000/2000 ms | PASS as measured, n=3 per offset, 15 of 15 acked, max 25.6 ms | PASS as measured, n=3 per offset, 15 of 15 acked, max 27.9 ms |
+| download +100 ms | PASS as measured, n=3, 3 of 3 acked, max 25.6 ms | PASS as measured, n=3, 3 of 3 acked, max 27.7 ms |
+| download +250 ms | PASS as measured, n=3, 3 of 3 acked, max 23.9 ms | PASS as measured, n=3, 3 of 3 acked, max 27.9 ms |
+| download +500 ms | PASS as measured, n=3, 3 of 3 acked, max 18.4 ms | PASS as measured, n=3, 3 of 3 acked, max 22.3 ms |
+| download +1000 ms | PASS as measured, n=3, 3 of 3 acked, max 20.1 ms | PASS as measured, n=3, 3 of 3 acked, max 16.3 ms |
+| download +2000 ms | PASS as measured, n=3, 3 of 3 acked, max 11.7 ms | PASS as measured, n=3, 3 of 3 acked, max 14.1 ms |
 | extract +150 ms | FAIL (p50 414.8, max 420.7 ms, acked) | FAIL (p50 1063.6, max 1120.6 ms, ack-timeout) |
 | extract +300 ms | FAIL (p50 383.6, max 411.8 ms, acked) | FAIL (p50 862.8, max 904.1 ms, ack-timeout) |
 | extract +500 ms | FAIL (p50 387.8, max 389.6 ms, acked) | FAIL (p50 628.8, max 633.9 ms, ack-timeout) |
@@ -75,15 +79,15 @@ Over 250 ms by the harness metric: download 0 of 15 in both builds. Extract, aft
 
 ## 4. Phase fields and why before-yield has 15 disagreements
 
-What the fields are (`cancelLoad.mjs` `phaseFields`): `phaseAtDue` and `phaseAtFire` are read inside the service worker from phase marks (`phaseSource` is `worker-at-fire` in all 60 runs); `phaseAtFirePolled` is the last phase the page's 25 ms status poll had seen at or before the fire; `phaseRoundtrip` is what the status handler answered after the fire. `phaseDisagrees` is true when worker-at-fire and polled differ. The run is judged in phase at due, not at fire.
+What the fields are (`cancelLoad.mjs` `phaseFields`): `phaseAtDue` and `phaseAtFire` are read inside the service worker from phase marks (`phaseSource` is `worker-at-fire` in all 60 runs, 30 per build); `phaseAtFirePolled` is the last phase the page's 25 ms status poll had seen at or before the fire; `phaseRoundtrip` is what the status handler answered after the fire. `phaseDisagrees` is true when worker-at-fire and polled differ. The run is judged in phase at due, not at fire.
 
-- After-yield: all 60 runs have `phaseAtDue` equal to `phaseAtFire` equal to polled (downloading x15, extracting x15 for download and extract phases respectively); disagreement 0. The extract +750 and +1000 ms runs have `phaseRoundtrip` `indexing` (the job moved on after the fire, before the cancel was answered). Marks at fire: downloading 1 (download runs) and downloading 1, extracting 1 (extract runs); no indexing mark at fire.
+- After-yield: all 30 runs have `phaseAtDue` equal to `phaseAtFire` equal to polled (downloading x15 for the download phase, extracting x15 for the extract phase); disagreement 0. The extract +750 and +1000 ms runs have `phaseRoundtrip` `indexing` (the job moved on after the fire, before the cancel was answered). Marks at fire: downloading 1 (download runs) and downloading 1, extracting 1 (extract runs); no indexing mark at fire.
 - Before-yield: in all 15 extract runs the timer fired at 1.0 to 1.1 s after being armed (fireLate 74 to 986 ms), when the worker already had an `indexing` mark (markCounts downloading 1, extracting 1, indexing 1), so `phaseAtFire` is `indexing` but `phaseAtDue` is `extracting` (the cancel was due while extracting). The page's 25 ms poll last saw `downloading` in all 15 (the transition list of every extract run contains only downloading, then indexing at 1005 to 1137 ms, then cancelled; no `extracting` was ever observed by the page). So worker says indexing, poll says downloading: 15 of 15 disagree. Download runs agree (15 of 15 downloading), so the count is 15.
 - Reading from the data: in the before-yield build the worker could not answer the page's status poll while it extracted, so the page's view was stale (the last answer before the block was `downloading`) and the timer itself ran late. In the after-yield build the worker answered polls during extraction (transitions show `extracting` at 96 to 152 ms), consistent with the 25 ms yield giving the loop turns. That the yield is the cause is an inference from comparing two builds, NOT_VERIFIED as causal (only two builds, one machine).
 
 ## 5. What `ack-timeout` means, and did those runs still end cancelled
 
-Code (`apps/extension/src/sw/indexRegistry.ts`): `ACK_MS = 250` (line 21). `registry.cancel` aborts the job's controller, then races two promises: `stopped` (the job's `done` settled and every offscreen cancel it triggered answered something other than `ack-timeout`) against a timer `schedule(ackMs, resolve("ack-timeout"))` armed when the handler runs (lines 133-151). The answer is `acked` only if the job stopped and every offscreen cancel was acknowledged within 250 ms; otherwise `ack-timeout`. An offscreen cancel promise that rejects is also turned into `ack-timeout` (line 143). The job keeps its slot until it really ends.
+Code (`apps/extension/src/sw/indexRegistry.ts`): `ACK_MS = 250` (line 21). `registry.cancel` aborts the job's controller, then races two promises: `stopped` (the job's `done` settled and every offscreen cancel it triggered answered something other than `ack-timeout`) against a timer `schedule(ackMs, resolve("ack-timeout"))` armed when the handler runs (`cancel` starts at line 135; the race is lines 143-151). The answer is `acked` only if the job stopped and every offscreen cancel was acknowledged within 250 ms; otherwise `ack-timeout`. An offscreen cancel promise that rejects is also turned into `ack-timeout` (line 143). The job keeps its slot until it really ends.
 
 Consequences visible in the data:
 
@@ -99,16 +103,40 @@ Consequences visible in the data:
 After-yield: 6 of 30 runs created a document, all extract: +750 ms x3 (`offscreenCreateCalls` 1, contexts 1) and +1000 ms x3 (1, contexts 1). Extract +150, +300, +500 ms and all 15 download runs: 0 calls, 0 contexts.
 - +1000 ms: the page observed `extracting` at 113 to 152 ms, `indexing` at 1144 to 1200 ms, `cancelled` at 1259 to 1311 ms. The job reached indexing and created the document before ending cancelled.
 - +750 ms: the page saw `extracting` then `cancelled` (1171 to 1225 ms) and no `indexing` transition (the poll may have missed it), but the document was still created in each run and `phaseRoundtrip` is `indexing`, so these also reached the analyze step. This is the same by-design behaviour as in the earlier note: reaching `indexing` acquires an offscreen lease (`analyzer/swPort.ts`, `offscreenLifecycle.ts`; see `first-real-browser-cancel-run-2026-12-11.md` section 1).
-- Why the invariant is false: yes, the extract +750 and +1000 ms runs that were due during `extracting` reached `indexing` anyway. Per `indexJobs.ts` a job that has an aborted signal after load should stop before analysis; here the cancel took effect only after the loader returned. When the worker received the cancel is NOT_VERIFIED (no SW-side stamp).
+- Why the invariant is false: yes, the extract +750 and +1000 ms runs that were due during `extracting` reached `indexing` anyway. Per `indexJobs.ts` a job that has an aborted signal after load should stop before analysis; here the cancel appears to have taken effect only after the loader returned (inference from the transitions, NOT_VERIFIED). When the worker received the cancel is NOT_VERIFIED (no SW-side stamp).
 
 Before-yield: 15 of 30 runs created a document: all 15 extract runs (+150 to +1000 ms), one each (`offscreenCreateCalls` 1, contexts 1). Each of these had `indexing` at 1005 to 1137 ms after arming and `cancelled` at 1140 to 1270 ms; the job ran extraction to the end before the cancel was handled.
 
-`offscreenCreatesAtFire` semantics: it is cumulative, not per run. `swHarness.ts:90` declares a module-level `let offscreenCreates = 0`, incremented on every wrapped `createDocument` call (line 467), never reset between runs (`armFire` resets only `phaseMarks`, line 521), and `armFire` copies the running total at the fire (line 525). The data confirm it: after-yield +750 ms `offscreenCreatesAtFire` is 0, 1, 2 and +1000 ms 3, 4, 5; before-yield 0, 1, 2 at +150 ms rising to 12, 13, 14 at +1000 ms. The per-run figure is `offscreenCreateCalls`. Within a run, creates after the fire show as `offscreenCreateCalls` greater than 0 while `offscreenCreatesAtFire` stays at the prior total; a document created before the fire would show as a jump (none did: the running totals advance by exactly one per run).
+`offscreenCreatesAtFire` semantics: it is cumulative, not per run. `swHarness.ts:90` declares a module-level `let offscreenCreates = 0`, incremented on every wrapped `createDocument` call (line 467), never reset between runs (`armFire` resets only `phaseMarks`, line 520), and `armFire` copies the running total at the fire (line 525). The data confirm it: after-yield +750 ms `offscreenCreatesAtFire` is 0, 1, 2 and +1000 ms 3, 4, 5; before-yield 0, 1, 2 at +150 ms rising to 12, 13, 14 at +1000 ms. The per-run figure is `offscreenCreateCalls`. Within a run, creates after the fire show as `offscreenCreateCalls` greater than 0 while `offscreenCreatesAtFire` stays at the prior total; a document created before the fire would show as a jump (none did: the running totals advance by exactly one per run).
 
 ## 7. Mapping to the ticket wording
 
 - "cancel <=250 ms ack", download phase (network read): measured n=3 per offset, five offsets, both builds, 0 of 15 over budget (max 27.9 ms). PASS as measured on this fixture and machine; it is not a general PASS.
-- "cancel <=250 ms ack", extract phase (gunzip and tar parse) on the fixture of 20,000 files and 8.16 MB: FAIL per offset for both builds as listed in section 2. With the 25 ms yield the extract-phase ack is 383 to 421 ms for offsets up to +500 ms (acked), and 533 to 580 ms (+750 ms) and 260 to 312 ms (+1000 ms) with `ack-timeout`. Without it, 1043 to 1121 ms (+150 ms) down to 198 to 229 ms (+1000 ms), all `ack-timeout`. The yield improved the numbers at every offset up to +750 ms and the replies up to +500 ms became `acked`, but none is under 250 ms. The comparison is two builds on one machine; NOT_VERIFIED that the yield alone explains the difference.
+- "cancel <=250 ms ack", extract phase (gunzip and tar parse) on the fixture of 20,000 files and 8.16 MB: FAIL per offset for both builds as listed in section 2. With the 25 ms yield the extract-phase ack is 383 to 421 ms for offsets up to +500 ms (acked), and 533 to 580 ms (+750 ms) and 260 to 312 ms (+1000 ms) with `ack-timeout`. Without it, 1043 to 1121 ms (+150 ms) down to 198 to 229 ms (+1000 ms), all `ack-timeout`. The yield improved the metric only at +150, +300 and +500 ms (replies there became `acked`); at +750 and +1000 ms the after-yield numbers are worse than before-yield (table below). None is under 250 ms. The comparison is two builds on one machine; NOT_VERIFIED that the yield alone explains any difference.
+
+Extract dueToAckMs, after-yield versus before-yield (ms, n=3 each):
+
+| offset | after p50 | after max | before p50 | before max | after minus before p50 |
+|---|---|---|---|---|---|
+| +150 | 414.8 | 420.7 | 1063.6 | 1120.6 | -648.8 (better) |
+| +300 | 383.6 | 411.8 | 862.8 | 904.1 | -479.2 (better) |
+| +500 | 387.8 | 389.6 | 628.8 | 633.9 | -241.0 (better) |
+| +750 | 544.6 | 580.2 | 432.8 | 492.1 | +111.8 (worse) |
+| +1000 | 291.3 | 311.5 | 209.8 | 229.4 | +81.5 (worse) |
+
+The +750 and +1000 ms rows are not like-for-like: in the before-yield build those cancels were handled after the job had already reached `indexing` and the analyzer/offscreen path (phaseAtFire `indexing`, `cancelCallMs` 6-7 ms, `ack-timeout`), while in the after-yield build the cancel was still being handled while the job was extracting or just entering indexing. The before-yield number there mostly measures how little of the 1 s extraction remained after the offset, not a faster cancel. Inference, NOT_VERIFIED.
+
+Latency components, recomputed from `fireLateMs`, `cancelCallMs` and `dueToAckMs` (relay = dueToAckMs - fireLateMs - cancelCallMs per run; ms, three runs each; extract only):
+
+| build | offset | fireLate | cancelCall | relay |
+|---|---|---|---|---|
+| after | +150 | 32.8, 30.7, 26.9 | 266.8, 276.1, 270.6 | 115.2, 113.9, 112.3 |
+| after | +300 | 53.8, 50.4, 26.2 | 243.8, 246.3, 275.1 | 86.0, 86.5, 110.5 |
+| after | +500 | 31.0, 29.9, 31.2 | 269.6, 276.7, 272.8 | 87.2, 83.0, 83.2 |
+| after | +750 | 44.9, 50.3, 27.7 | 393.8, 354.0, 337.4 | 141.5, 140.3, 167.8 |
+| after | +1000 | 35.3, 50.7, 34.9 | 113.8, 110.5, 116.8 | 142.2, 150.3, 108.6 |
+
+Reading (inference, NOT_VERIFIED, no PASS claim): the relay term is about 83 to 115 ms at +150/+300/+500 ms. It is the harness path after the timer fires (worker `tabs.query` and `tabs.sendMessage` to the content script, then the content script's own status round trip before the cancel is sent), which a real user's cancel click would not pay. `cancelCallMs` is 244 to 277 ms at those offsets and `fireLateMs` 26 to 54 ms. The before-yield relay is about 107 to 120 ms where `cancelCallMs` is small (one outlier each in the +150 ms row). The gate metric stays `dueToAckMs` as written in the acceptance (cancel <=250 ms ack); judging on `cancelCallMs` instead would relax a written criterion and is not done here. Whether a user-initiated cancel would be faster is NOT_VERIFIED.
 - Ticket-level cancel acceptance: not issued. Download PASS as measured and extract FAIL as measured are per phase only; other acceptance items of CIB-26 (caps values, real-network round trip, manifest permissions) are not touched by this note.
 
 ## 8. Limitations
