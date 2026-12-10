@@ -73,7 +73,7 @@ npm error 404 tarball, folder, http url, or git url.
     "detail": "The requested resource 'pyright@1.1.415' could not be found or you do not have permission to access it.\n\nNote that you can also install from a\ntarball, folder, http url, or git url."
   }
 }
-npm error A complete log of this run can be found in: /Users/bryantliu/.npm/_logs/2026-12-10T02_29_11_226Z-debug-0.log
+npm error A complete log of this run can be found in: <home>/.npm/_logs/2026-12-10T02_29_11_226Z-debug-0.log
 
 $ npm view @sourcegraph/scip-typescript@0.6.2 name version license dist.integrity scripts --json
 {
