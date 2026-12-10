@@ -49,7 +49,7 @@ import {
   withFinalSlot,
 } from "./cancelLoad.mjs";
 import { Cdp } from "./cdp.mjs";
-import { assertPortsFree, killOnExit, pidIsSpawnedChrome, terminateOwn } from "./chromeGuard.mjs";
+import { assertPortsFree, killOnExit, pidIsSpawnedChrome, readPs, terminateOwn } from "./chromeGuard.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { decodeShard } from "./lib.mjs";
 import { createTail, redactLog, withRetry } from "./setupRetry.mjs";
@@ -125,10 +125,7 @@ async function launch({ offline }) {
   const child = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
   const spawnedAtMs = Date.now();
   // Read-only identity check (ps) that this PID is still the Chrome spawned here, before any SIGKILL: a reused PID must never be signalled.
-  const isOwn = () =>
-    pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, (pid) =>
-      execFileSync("ps", ["-o", "lstart=,command=", "-p", String(pid)], { encoding: "utf8" }),
-    );
+  const isOwn = () => pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, readPs);
   const onExit = () => killOnExit(child, isOwn);
   process.once("exit", onExit);
   const stderrTail = createTail(4000);
