@@ -15,7 +15,7 @@ import {
   wrap,
 } from "../../analyzer/protocol";
 import { type PyAnalyzer, toWirePyVerdict } from "../py/wirePyVerdict";
-import { type AnalyzeRequest, type AnalyzeVerdict, analyzeYielding } from "./analyzerHost";
+import { type AnalyzeRequest, type AnalyzeVerdict, analyzeYielding, TS_LANGUAGES } from "./analyzerHost";
 import type { LibFiles, SnapshotBytes } from "./host";
 
 export type HandlerOptions = {
@@ -112,6 +112,11 @@ export function startOffscreenHandler(opts: HandlerOptions): () => void {
     const python = req.language === "python" ? opts.python : undefined;
     if (python !== undefined) {
       executePython(req, state, python, files, finish);
+      return;
+    }
+    if (!TS_LANGUAGES.has(req.language)) {
+      // No provider serves this language: answer before any compiler asset is requested (zero initialization).
+      finish({ type: "result", id: req.id, verdict: { status: "unavailable", reason: "unsupported-language" } });
       return;
     }
     const got = opts.getLibFiles();
