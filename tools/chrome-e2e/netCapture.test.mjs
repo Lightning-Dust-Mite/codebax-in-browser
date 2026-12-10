@@ -1155,7 +1155,7 @@ test("a request attributed to a target with no attach record is incomplete (offs
 test("a request of a sweep-attached offscreen target is incomplete even when its time is late", () => {
   const sweepRec = attachRec({ attachMode: "sweep-after-the-fact", resumedAt: null, networkEnabledAt: 0 });
   const r = withAttach([sweepRec], [idle(), lookup(), analysis({ requests: [offReq({ t: 85_000 })] })]);
-  assert.ok(/stamped before its target was attached|late attach/.test(reasons(r)));
+  assert.ok(/stamped before its target was attached/.test(reasons(r)));
 });
 
 test("ANY request attributed to `other` while the offscreen is enabled is incomplete, whatever its url", () => {
