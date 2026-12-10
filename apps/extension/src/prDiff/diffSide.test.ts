@@ -3,7 +3,7 @@ import { type CommitPair, type DiffFile, type DiffSide, resolveDiffSide } from "
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const PAIR: CommitPair = { baseSha: BASE, headSha: HEAD };
+const PAIR: CommitPair = { mergeBaseSha: BASE, headSha: HEAD };
 
 // Old lines 10-14 map to new lines 10-16: a deletion of 2 and an addition of 4 are inside one hunk.
 const modified: DiffFile = {
@@ -115,15 +115,19 @@ describe("resolveDiffSide: fail-closed negative controls", () => {
     expect(resolveDiffSide(PAIR, files, side, path, line)).toEqual(expected);
   });
 
-  const badPairs: [string, CommitPair][] = [
-    ["abbreviated head", { baseSha: BASE, headSha: HEAD.slice(0, 7) }],
-    ["upper-case base", { baseSha: BASE.toUpperCase(), headSha: HEAD }],
-    ["empty base", { baseSha: "", headSha: HEAD }],
-    ["non-hex head", { baseSha: BASE, headSha: "g".repeat(40) }],
+  const badPairs: [string, unknown][] = [
+    ["abbreviated head", { mergeBaseSha: BASE, headSha: HEAD.slice(0, 7) }],
+    ["upper-case base", { mergeBaseSha: BASE.toUpperCase(), headSha: HEAD }],
+    ["empty base", { mergeBaseSha: "", headSha: HEAD }],
+    ["non-hex head", { mergeBaseSha: BASE, headSha: "g".repeat(40) }],
+    ["array base", { mergeBaseSha: [BASE], headSha: HEAD }],
+    ["array head", { mergeBaseSha: BASE, headSha: [HEAD] }],
+    ["toString object base", { mergeBaseSha: { toString: () => BASE }, headSha: HEAD }],
+    ["toString object head", { mergeBaseSha: BASE, headSha: { toString: () => HEAD } }],
   ];
   it.each(badPairs)("bad commit pair: %s", (_n, pair) => {
-    expect(resolveDiffSide(pair, FILES, "head", "src/a.ts", 10)).toEqual(no("bad-sha"));
-    expect(resolveDiffSide(pair, FILES, "base", "src/a.ts", 10)).toEqual(no("bad-sha"));
+    expect(resolveDiffSide(pair as CommitPair, FILES, "head", "src/a.ts", 10)).toEqual(no("bad-sha"));
+    expect(resolveDiffSide(pair as CommitPair, FILES, "base", "src/a.ts", 10)).toEqual(no("bad-sha"));
   });
 });
 
@@ -149,7 +153,7 @@ describe("resolveDiffSide: wrong-snapshot = 0", () => {
   });
 
   it("identical base and head SHAs still report the requested side", () => {
-    const same = { baseSha: BASE, headSha: BASE };
+    const same = { mergeBaseSha: BASE, headSha: BASE };
     expect(resolveDiffSide(same, FILES, "base", "src/a.ts", 10)).toEqual(ok("base", BASE, "src/a.ts", 10));
   });
 });

@@ -22,7 +22,7 @@ export type DiffFile = {
 };
 
 /** Base and head commits, already confirmed against the repository by the caller. */
-export type CommitPair = { baseSha: string; headSha: string };
+export type CommitPair = { mergeBaseSha: string; headSha: string };
 
 export type DiffSideRefusal =
   | "bad-input"
@@ -77,7 +77,7 @@ function covers(hunk: Hunk, side: DiffSide, line: number): boolean {
 
 /**
  * Map a line that is on `side` of the diff, in the file whose path on THAT side is `path`, to the snapshot that holds it:
- * the base side to `pair.baseSha`, the head side to `pair.headSha`.
+ * the base side to `pair.mergeBaseSha`, the head side to `pair.headSha`.
  */
 export function resolveDiffSide(
   pair: CommitPair,
@@ -89,7 +89,9 @@ export function resolveDiffSide(
   if (side !== "base" && side !== "head") return refuse("bad-input");
   if (typeof pair !== "object" || pair === null || !Array.isArray(files) || !files.every(validFile))
     return refuse("bad-input");
-  if (!SHA40.test(pair.baseSha) || !SHA40.test(pair.headSha)) return refuse("bad-sha");
+  // SHA40.test coerces its argument: an array [<40hex>] or an object with toString would pass, so require real strings.
+  if (typeof pair.mergeBaseSha !== "string" || typeof pair.headSha !== "string") return refuse("bad-sha");
+  if (!SHA40.test(pair.mergeBaseSha) || !SHA40.test(pair.headSha)) return refuse("bad-sha");
   if (!isSafePath(path)) return refuse("unsafe-path");
 
   const onSide = (f: DiffFile): string | undefined => (side === "base" ? f.basePath : f.headPath);
@@ -116,5 +118,5 @@ export function resolveDiffSide(
   const inside = file.hunks.filter((h) => covers(h, side, line));
   if (inside.length === 0) return refuse("line-outside-hunks");
   if (inside.length > 1) return refuse("ambiguous");
-  return { ok: true, side, sha: side === "base" ? pair.baseSha : pair.headSha, path, line };
+  return { ok: true, side, sha: side === "base" ? pair.mergeBaseSha : pair.headSha, path, line };
 }
