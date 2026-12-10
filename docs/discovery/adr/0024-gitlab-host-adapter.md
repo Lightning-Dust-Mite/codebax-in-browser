@@ -2,7 +2,7 @@
 
 Status: PROPOSED. Nothing here is implemented, built, or run in a browser. No GitLab page, API or archive was exercised: every GitLab fact is read from documentation (section 3) or is NOT_VERIFIED. An independent review precedes ACCEPTED. Development-ahead on `mvp-3.0` was authorised by the founder on 2026-12-10; `READY_FOR_RELEASE` is false and nothing here is a release, tag, publication or deployment.
 
-Base: `origin/mvp-3.0` at `607fea0f` (synced to `mvp-1.1@03601c15`). Every `file:line` below was read at that commit; paths are repository-relative.
+Base: `origin/mvp-3.0` at `607fea0f` (synced to `mvp-1.1@03601c15`); the independent review read the same anchors at `eee47149` (tip at review time; only `analyzerHost.ts` and `offscreenHandler.ts` changed, outside everything cited here). Every `file:line` below was read at `607fea0f` and re-verified at `eee47149`; paths are repository-relative.
 Evidence classes: SRC (read from this repository), DOC (a repository document), WEB (GitLab documentation, URL and retrieval date 2026-12-10), NOT_VERIFIED (not exercised or not documented).
 Numbering: `0023` is the highest id on the base at the time of writing. At push time no other `0024` existed on any remote branch or open PR; if one merges first, this ADR is renumbered in its own PR. The website ADR index is not edited here (one-document scope).
 Decision level: Level 1 (architecture inside existing guarantees) for the contract; the permission, host-set and identity-type questions in section 11 are Level 2 and are not decided here.
@@ -15,7 +15,7 @@ This ADR covers the contract (acceptance 1, partly), the permission design (2), 
 
 Constraints inherited, not re-decided:
 
-- No speculative per-brand adapters (ADR-0008 section 12.3, `docs/discovery/adr/0008-browser-adapters-and-index-providers.md:391`; section 12.3 table: nothing is built without a real consumer). A host adapter is built only after founder approval of a second host; this ADR is the evidence that approval would rest on.
+- No speculative per-brand adapters (ADR-0008 section 12.3, `docs/discovery/adr/0008-browser-adapters-and-index-providers.md:410`, the heading of section 12.3; the section 12.3 rules: nothing is built without a real consumer). A host adapter is built only after founder approval of a second host; this ADR is the evidence that approval would rest on.
 - Public repositories only, no credentials (ADR-0021 option A; `githubApi.ts:76-80`, `fetcher.ts` credential-free fetch).
 - Founder D4 (2026-12-04): "automated website login is prohibited. Respect access restrictions and rate limits. No evasion, identity or IP rotation, or alternate-route retries. Stop immediately on access-denial, rate-limit or challenge signals" (`docs/discovery/FOUNDER-DECISIONS-2026-12-04.md:34`).
 - The wrong-commit and identity path is a hard constraint (ADR-0008 section 12.3, "Hard constraints that stay"): wrong snapshot = 0 is release-blocking.
@@ -35,7 +35,7 @@ There is no adapter interface file. The "adapter" is a set of modules, each with
 | Archive identity | `snapshot/identity.ts:63` `rootMatchesSha` | The archive's single top-level directory must end `-<sha>` and equal the requested SHA. |
 | Source filter | `snapshot/allowlist.ts:10` | Host independent. |
 | DOM | `githubDom.ts:5-63`, fixtures `apps/extension/tests/fixtures/github/` | `mainRegion` is null unless exactly one `.react-code-lines` (`:47`); `lineNumberOf` is null on disagreement or nesting (`:31`). Fixtures are partly hand-written approximations (fixtures `README.md`); `blob-live-ssr.html` was captured from one logged-out GET. |
-| Manifest and egress | `wxt.config.ts:22-23,33`; `gates/manifest-lint.ts:36,96,357,362`; `gates/extensionPagesCsp.ts:13`; `entrypoints/content.ts:14`; `messages.ts:233` | content script and WAR `matches` exactly `https://github.com/*`; `host_permissions` exactly `https://codeload.github.com/*`; `optional_host_permissions` is an error (`:362`, "not allowed yet"); CSP `connect-src https://codeload.github.com https://api.github.com`; sender origin must be `https://github.com`. |
+| Manifest and egress | `wxt.config.ts:22-23,33`; `gates/manifest-lint.ts:36,96,357,362`; `gates/extensionPagesCsp.ts:13`; `apps/extension/entrypoints/content.ts:14` (not under `src/`); `messages.ts:233` | content script and WAR `matches` exactly `https://github.com/*`; `host_permissions` exactly `https://codeload.github.com/*`; `optional_host_permissions` is an error (`:362`, "not allowed yet"); CSP `connect-src https://codeload.github.com https://api.github.com`; sender origin must be `https://github.com`. |
 | Regression matrix | `githubAdapter.regression.test.ts:19-150` | URL shapes, soft navigation, wrong-commit hint rejection, unknown DOM fails closed. |
 
 Observed structural facts that bear on a second host:
@@ -209,7 +209,7 @@ Acceptance 1 fixtures: DEFERRED. The GitHub precedent captured one server-render
 | 2 | Minimum host permissions per host, requested only on that host | PROPOSED minimum in section 6; requested-only-on-that-host design is open decision O1; NOT_VERIFIED against any build | this ADR |
 | 3 | Unsupported features documented; no automated login | PASS (section 8; D4 restated) | this ADR |
 | 4 | Decision recorded with measured effort and expected user value | NOT_VERIFIED for the measurements (section 9); the decision itself is not made (section 11) | this ADR |
-| - | Independent review | NOT_RUN | n/a |
+| - | Independent review | PASS as a PROPOSED record at `eee47149`, blocking=0 (AI-advisory, not human, not Codex qa-handoff); amendments since are doc-only. Record: `docs/discovery/security-review-CIB-52-gitlab-adapter.md` | that file |
 
 CIB-52 is not closeable on this ADR alone.
 
@@ -238,6 +238,8 @@ CIB-52 is not closeable on this ADR alone.
 11. `docs.gitlab.com/api/projects/` was read only to character 100000 of about 226600; no note on renamed or redirected projects was found in that part.
 12. Pages cited as search-result summaries only (G11 sources) were not fetched directly.
 13. Exact-head review and CI evidence for the base SHA `607fea0f` is by the sync PR record, not re-verified here.
+14. CORS of the archive download itself (`/repository/archive`, and any redirect target) is entirely unknown; G11 concerns the API only and is unofficial. A blocked archive CORS response would force a host permission for the archive host.
+15. Chrome Web Store policy for a broader host set: adding a content-script match or host permission (O1) may trigger extra review plus privacy and single-purpose justification (WEB-RECALLED, not fetched). The cost is not measured; O1 must price it before a static addition.
 
 ## 13. Risks
 
@@ -251,5 +253,9 @@ CIB-52 is not closeable on this ADR alone.
 | Permission widening perceived as scope creep | medium | high | O1, minimum per host, no wildcard |
 
 ## 14. Status and review
+
+GitHub path guarantee: changing `BlobRoute` and `route.ts` from owner/repo to a project path touches the size-gated content bootstrap that the GitHub path shares. Any implementation must keep the GitHub path byte-identical in behaviour (same accepted and refused URLs, same keys, same results); the shared conformance suite (section 7) must pass for GitHub unchanged, and a GitHub-only build contains no GitLab string (section 7.9). This is the Golden User Journey constraint for this ADR.
+
+Independent review: PASS as PROPOSED record at `eee47149` (AI-advisory); amendments since are doc-only.
 
 PROPOSED. Docs only: this PR adds this file and no code, no fixture, no gate and no manifest change. The independent review reads the SRC lines in section 2 and the WEB facts in section 3 against the pages cited. Ticket CIB-52 is not closed by this PR; its status is section 10.
