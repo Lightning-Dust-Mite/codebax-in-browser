@@ -34,19 +34,32 @@ export function createTail(maxChars = 4000) {
   };
 }
 
+// A quoted value ("..", '..', or an escaped \".. \" inside a JSON string) with escapes; or, failing that, a bare value.
+const QUOTED = String.raw`\\"(?:(?!\\").)*\\"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
+// The key may itself be quoted (JSON), optionally with escaped quotes, and whitespace may surround the separator.
+const KEY_Q = String.raw`(?:\\?["'])?`;
+const SEP = String.raw`\s*[:=]\s*`;
+const HEADER_KEY = String.raw`(?:proxy-)?authorization|set-cookie|cookie`;
+const SECRET_KEY = String.raw`[\w-]*(?:token|password|passwd|secret|api[_-]?key|private[_-]?key)`;
+const HEADER_RE = new RegExp(`(?<![\\w-])(${HEADER_KEY})(${KEY_Q}${SEP})(?:(${QUOTED})|[^\\r\\n]*)`, "gi");
+const SECRET_RE = new RegExp(`(?<![A-Za-z0-9])(${SECRET_KEY})(${KEY_Q}${SEP})(?:(${QUOTED})|[^\\s&;,"'}\\]]+)`, "gi");
+const keepQuotes = (_match, key, sep, quoted) => {
+  const q = quoted === undefined ? "" : quoted.startsWith("\\") ? '\\"' : quoted[0];
+  return `${key}${sep}${q}[redacted]${q}`;
+};
+
 /**
- * Remove what must not reach a report: the home directory, whole credential values after Authorization / Cookie / Set-Cookie headers,
- * Bearer / Basic / token credentials, `token=` style assignments, and GitHub token shapes.
+ * Remove what must not reach a report: any /home/<name> or /Users/<name> path and the given home directory, whole values (plain,
+ * single- or double-quoted, JSON, escaped-JSON, URL query) of Authorization / Cookie / Set-Cookie headers and of token, password,
+ * secret, api key and private key fields, Bearer / Basic credentials, and GitHub token shapes.
  */
 export function redactLog(text, home) {
   let out = String(text);
   if (home) out = out.split(home).join("~");
   return out
-    .replace(/\b((?:proxy-)?authorization|set-cookie|cookie)(\s*[:=]\s*)[^\r\n]*/gi, "$1$2[redacted]")
+    .replace(/(?:\/Users|\/home)\/[A-Za-z0-9_.-]+/g, "~")
+    .replace(HEADER_RE, keepQuotes)
+    .replace(SECRET_RE, keepQuotes)
     .replace(/\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]+/gi, "$1$2[redacted]")
-    .replace(
-      /\b((?:access_|auth_|api_?|refresh_)?token|password|passwd|secret|api[_-]?key)(\s*[:=]\s*)[^\s&;,'"]+/gi,
-      "$1$2[redacted]",
-    )
     .replace(/\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}/g, "[redacted]");
 }

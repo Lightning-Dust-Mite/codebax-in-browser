@@ -109,3 +109,37 @@ test("redactLog: Cookie and Set-Cookie values, token assignments, gh tokens and 
 test("redactLog: text without credentials is unchanged", () => {
   assert.equal(redacted("ERROR:gpu_init.cc(1) failed to init"), "ERROR:gpu_init.cc(1) failed to init");
 });
+
+test("redactLog: JSON, single-quoted, nested, escaped-quote and URL-query forms lose the whole value", () => {
+  const forms = [
+    ['{"cookie":"sid=JC1"}', "JC1"],
+    ['{"set-cookie":"a=JC2; Path=/"}', "JC2"],
+    ['{"password":"JP"}', "JP"],
+    ['{"access_token":"JA"}', "JA"],
+    ['{"x-access-token":"JT"}', "JT"],
+    ['{"token":"JTOK"}', "JTOK"],
+    ['{"api_key": "AK123"}', "AK123"],
+    ['{"apikey":"AK124","passwd":"PW9","secret":"SE9","private_key":"PK9"}', "AK124|PW9|SE9|PK9"],
+    ["{'token': 'SQ1'}", "SQ1"],
+    ['{"Authorization":"Bearer JB1"}', "JB1"],
+    ['{"headers":{"cookie":"sid=NEST1","x":1},"ok":true}', "NEST1"],
+    ['{"password":"a\\"b-ESC1"}', "ESC1"],
+    ['"{\\"token\\":\\"EJ1\\"}"', "EJ1"],
+    ["GET /x?token=Q1&api_key=Q2&y=1", "Q1|Q2"],
+    ["https://h/p?access_token=Q3", "Q3"],
+  ];
+  for (const [input, leak] of forms) {
+    const out = redacted(input);
+    assert.ok(!new RegExp(leak).test(out), `leaked ${leak}: ${input} -> ${out}`);
+    assert.ok(out.includes("[redacted]"), out);
+  }
+  assert.equal(redacted('{"token":"T1","keep":"yes"}'), '{"token":"[redacted]","keep":"yes"}');
+  assert.ok(redacted("GET /x?token=Q1&y=1").endsWith("&y=1"), "the rest of the query stays");
+});
+
+test("redactLog: any /home/<name> and /Users/<name> path is masked, not only the given home", () => {
+  const u = ["", "Users", "someone"].join("/");
+  const h = ["", "home", "ci-user"].join("/");
+  const out = redactLog(`open ${u}/a/b and ${h}/c`, undefined);
+  assert.equal(out, "open ~/a/b and ~/c");
+});
