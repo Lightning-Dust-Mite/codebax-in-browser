@@ -180,9 +180,7 @@ describe("checkScipIdentity refuses malformed options and snapshot", () => {
   it("a project root without any commit id is accepted: identity rests on the caller's claimed key", () => {
     const root = (projectRoot: string) => index({ metadata: { ...index().metadata, projectRoot } });
     expect(reasonOf(root("file:///work/repo"))).toBe("ok");
-    expect(reasonOf(root("file:///work/repo"), opts({ claimed: { ...KEY, sha: OTHER } }))).toBe(
-      "identity-mismatch",
-    );
+    expect(reasonOf(root("file:///work/repo"), opts({ claimed: { ...KEY, sha: OTHER } }))).toBe("identity-mismatch");
   });
 
   it("size is verified only when a document embeds text", () => {
