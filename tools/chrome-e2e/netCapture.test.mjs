@@ -926,3 +926,176 @@ test("CaptureSession: the sweep attaches an extension `other` target (an offscre
   const attached = cdp.sent.filter((c) => c.method === "Target.attachToTarget").map((c) => c.params.targetId);
   assert.ok(attached.includes("T-off") && !attached.includes("T-stray"), attached.join());
 });
+
+// ---- late attach (review of #561): an attach after the target could already have made requests is never a pass --------------------------
+
+test("late attach, scenario D: an offscreen document attached by a sweep (not paused) is enabled but LATE, and the report is incomplete with a precise reason", async () => {
+  const off = { targetId: "T-off", type: "other", url: offscreenUrl };
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  const realSend = cdp.send;
+  cdp.send = async (m, p, sid) => (m === "Target.getTargets" ? { targetInfos: [sw, off] } : realSend(m, p, sid));
+  await s.sweep(); // no attach event, no waitForDebugger: the document already ran
+  assert.deepEqual(s.enabledContexts(), ["offscreen", "service_worker"]);
+  assert.deepEqual(s.lateContexts(), ["offscreen", "service_worker"]);
+  const r = report({
+    setup: {
+      ...SETUP,
+      enabledContexts: s.enabledContexts(),
+      observedContexts: recorder.observedContexts(),
+      lateContexts: s.lateContexts(),
+    },
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.deepEqual(r.violations, []);
+  assert.equal(reportPasses(r), false);
+  assert.ok(
+    r.incompleteReasons.some((x) => /analysis: .*offscreen.*late attach/.test(x)),
+    r.incompleteReasons.join("|"),
+  );
+});
+
+test("on-time attach: an offscreen document paused with waitForDebuggerOnStart (Network.enable before resume) is not late and the run stays complete", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  cdp.onEvent({
+    method: "Target.targetInfoChanged",
+    params: { targetInfo: { ...offscreenPlaceholder, url: offscreenUrl } },
+  });
+  assert.ok(!s.lateContexts().includes("offscreen"));
+  const r = report({
+    setup: {
+      ...SETUP,
+      enabledContexts: s.enabledContexts(),
+      observedContexts: recorder.observedContexts(),
+      lateContexts: s.lateContexts(),
+    },
+  });
+  assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
+});
+
+test("attach after the first request: a sweep that attaches a target a paused attach already covered is still on time; one that never saw the pause is late", async () => {
+  const off = { targetId: "T-off", type: "other", url: offscreenUrl };
+  const cdp = fakeCdp({ existing: [sw] });
+  const rec = new NetRecorder();
+  rec.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder: rec });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: off, waitingForDebugger: true },
+  });
+  await s.settle();
+  const realSend = cdp.send;
+  cdp.send = async (m, p, sid) => (m === "Target.getTargets" ? { targetInfos: [sw, off] } : realSend(m, p, sid));
+  await s.sweep();
+  assert.ok(!s.lateContexts().includes("offscreen"), "the paused attach stays authoritative");
+  const lateRec = new NetRecorder();
+  lateRec.setExtensionId(EXT);
+  const late = new CaptureSession({ cdp: fakeCdp({ existing: [sw, off] }), recorder: lateRec });
+  await late.start();
+  assert.ok(late.lateContexts().includes("offscreen"));
+});
+
+test("a late analyzer worker is incomplete too; a late service worker or page alone is not judged by this rule", () => {
+  const w = report({
+    setup: {
+      ...SETUP,
+      observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+      enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
+      lateContexts: ["analyzer_worker"],
+    },
+  });
+  assert.equal(w.outcome, "incomplete");
+  const ok = report({ setup: { ...SETUP, lateContexts: ["service_worker", "page"] } });
+  assert.equal(ok.outcome, "complete");
+});
+
+test("a request from a target whose url was never learned (context other, empty url) makes the phase incomplete instead of hiding", () => {
+  const stale = analysis({
+    requests: [
+      req({
+        t: 81_000,
+        context: "other",
+        targetUrl: "",
+        local: true,
+        scheme: "chrome-extension:",
+        host: EXT,
+        url: offscreenUrl,
+      }),
+    ],
+  });
+  const r = report({ phases: [idle(), lookup(), stale] });
+  assert.equal(r.outcome, "incomplete");
+  assert.ok(r.incompleteReasons.some((x) => /url was never learned/.test(x)));
+});
+
+test("CaptureSession: an info change that arrives before Network.enable returns is not lost", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  const realSend = cdp.send;
+  cdp.send = async (m, p, sid) => {
+    if (m === "Network.enable" && sid === "S-off")
+      cdp.onEvent({
+        method: "Target.targetInfoChanged",
+        params: { targetInfo: { ...offscreenPlaceholder, url: offscreenUrl } },
+      });
+    return realSend(m, p, sid);
+  };
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  assert.deepEqual(s.enabledContexts(), ["offscreen", "service_worker"]);
+});
+
+test("CaptureSession: an info change that arrives BEFORE the attach event describes the session from the start", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.targetInfoChanged",
+    params: { targetInfo: { ...offscreenPlaceholder, url: offscreenUrl } },
+  });
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  assert.deepEqual(recorder.observedContexts(), ["offscreen", "service_worker"]);
+});
+
+test("a request from an `other` target with a KNOWN url is not the stale-url rule", () => {
+  const known = analysis({
+    requests: [
+      req({
+        t: 81_000,
+        context: "other",
+        targetUrl: "about:blank",
+        local: true,
+        scheme: "about:",
+        host: "",
+        url: "about:blank",
+      }),
+    ],
+  });
+  const r = report({ phases: [idle(), lookup(), known] });
+  assert.ok(!r.incompleteReasons.some((x) => /url was never learned/.test(x)));
+});
