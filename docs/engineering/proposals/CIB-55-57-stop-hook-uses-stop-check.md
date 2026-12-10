@@ -50,6 +50,15 @@ except Exception as e:  # fail open
     sys.exit(0)
 ```
 
+Pending completion markers (`.claude/completions/*.json`, not `selftest*`): the old hook counted them as work; `stop_gate.py` now does too
+(kind `pending_completion`, refused until `campaign_resume.py consume` moves them), so the hook body above needs no extra handling.
+`stop_gate.py` checks the STOP file first and allows unconditionally. `--no-counter` writes nothing (no counter, error counter or log); a
+normal check appends one line to `.claude/stop-check.log` and updates `.claude/stop-check-counter.json` and `.claude/stop-check-errors.json`.
+After 3 consecutive failures of the check itself it refuses one stop (exit 2) and writes an `ERROR stop-check failed 3 consecutive times` line
+to `.claude/stop-check.log`, then counts again. The hook above also fails open if `tick.py` cannot run at all; to make that loud too, add the
+same counter there (a missing or crashing `tick.py` currently logs `ALLOW stop-gate: error ...` in `stop-gate.log`, which should be read for
+repeats).
+
 Notes: `timeout` in `.claude/settings.json` must rise from 10 to 90 (the check reads `gh pr list`, up to 90 s worst case; typically a few
 seconds); lower `gh` timeout is a possible follow-up. The tick used by the check never writes the dispatch state, never starts a runner and
 never signals a process. `CAMPAIGN_STATE.json` is no longer read by the gate, so `campaign_status` can no longer end the campaign;
