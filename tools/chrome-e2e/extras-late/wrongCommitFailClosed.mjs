@@ -6,11 +6,21 @@
 //   forged hint  the page's embedded commit is rewritten in the DOM after load (tip unchanged): refuse, no rows, no navigation
 //   redirect     the tip read is answered by a redirect to a different API path (a rename or another repository): refuse, no rows,
 //                no navigation. The redirect target stays under the fixture repository's API prefix so the harness's egress classifier
-//                still accepts it; a redirect to another repository id is NOT_RUN here (it would be classified as unexpected egress).
+//                still accepts it
+//   other repo   the tip read is answered by a redirect to ANOTHER repository id (REDIRECT_REPO_ID), whose answer looks valid (the
+//                indexed commit): refuse, no rows, no navigation (the final pathname must equal the requested one, #372). The harness's egress
+//                classifier allows exactly that one id's matching-refs reads (apiExpect.redirectRepoIds) and the harness answers them.
 // Nothing leaves the machine: the page and the API answers are the harness's own (Fetch interception).
 
 import { FILES, locate, PARTIAL_IDENTITY } from "../fixture.mjs";
-import { buildBlobPage, judgeClickNavigation, MOD, OTHER_SHA, tokenPointExpression } from "../ghLib.mjs";
+import {
+  buildBlobPage,
+  judgeClickNavigation,
+  MOD,
+  OTHER_SHA,
+  REDIRECT_REPO_ID,
+  tokenPointExpression,
+} from "../ghLib.mjs";
 
 /**
  * Pure verdict of one case. `kind` is "control" or a negative case. Every field is a must-happen; a missing observation fails.
@@ -35,6 +45,9 @@ export function judgeControlGate(control) {
   return control.ok ? { run: true } : { run: false, why: control.problems.join("; ") };
 }
 
+/** The negative cases, in run order. The report judge (../wrongCommitReport.mjs) requires exactly these; runCases refuses to run a different list. */
+export const CASE_IDS = ["moved-tip", "forged-hint", "redirected-tip-read", "redirected-to-other-repo-id"];
+
 const BRANCH = "main";
 
 /** A branch-URL blob page: the fixture's own page, with the embedded ref named `main` (what GitHub embeds for a branch view). */
@@ -42,7 +55,11 @@ export function branchPage({ owner, repo, sha, path, source }) {
   const base = buildBlobPage({ owner, repo, sha, path, source });
   const html = base.html.replace(`"name":"${sha}"`, `"name":"${BRANCH}"`);
   if (html === base.html) throw new Error("branchPage: the embedded ref name was not found");
-  return { ...base, html, url: `https://github.com/${owner}/${repo}/blob/${BRANCH}/${path}` };
+  return {
+    ...base,
+    html,
+    url: `https://github.com/${owner}/${repo}/blob/${BRANCH}/${path}`,
+  };
 }
 
 /** Registers the extra page and the API override for the cases, and ALWAYS removes them again (early return, throw or timeout). */
@@ -56,17 +73,13 @@ export async function run(env) {
   }
 }
 
-async function runCases(env) {
-  const { cdp, pageSession, sleep, waitFor, now, evalPage, press, uiState, domPanel, assertion, step, evidence } = env;
-  const { handled, extraPages, apiOverride, identity, line, fixtureFile } = env;
-  const page = branchPage({ ...identity, path: fixtureFile, source: FILES[fixtureFile] });
-  extraPages.set(page.url, page);
-  const col = locate(fixtureFile, line, "add");
-  const state = { tip: identity.sha, redirect: false };
+/** The API answers of one case: `state.tip` is the branch tip, `state.redirect` is false, true (same repository by name) or "other-repo". */
+export function makeTipOverride(state, identity) {
   const heads = `/repositories/${identity.repoId}/git/matching-refs/heads/${BRANCH}`;
   const byName = `/repos/${identity.owner}/${identity.repo}/git/matching-refs/heads/${BRANCH}`;
+  const otherRepoHeads = `/repositories/${REDIRECT_REPO_ID}/git/matching-refs/heads/${BRANCH}`;
   const head = (sha) => [{ ref: `refs/heads/${BRANCH}`, object: { sha } }];
-  apiOverride.fn = (method, url) => {
+  return (method, url) => {
     if (method !== "GET") return null;
     const u = new URL(url);
     if (u.hostname !== "api.github.com") return null;
@@ -75,14 +88,34 @@ async function runCases(env) {
         ? {
             status: 301,
             body: {},
-            headers: [{ name: "location", value: `https://api.github.com${byName}${u.search}` }],
+            headers: [
+              {
+                name: "location",
+                value: `https://api.github.com${state.redirect === "other-repo" ? otherRepoHeads : byName}${u.search}`,
+              },
+            ],
           }
         : { status: 200, body: head(state.tip) };
+    if (u.pathname === otherRepoHeads) return { status: 200, body: head(identity.sha) }; // another repository's valid-looking tip
     if (u.pathname === byName) return { status: 200, body: head(identity.sha) }; // what a followed redirect would answer: a valid-looking tip
     if (u.pathname === `/repositories/${identity.repoId}/git/matching-refs/tags/${BRANCH}`)
       return { status: 200, body: [] };
     return null;
   };
+}
+
+async function runCases(env) {
+  const { cdp, pageSession, sleep, waitFor, now, evalPage, press, uiState, domPanel, assertion, step, evidence } = env;
+  const { handled, extraPages, apiOverride, identity, line, fixtureFile } = env;
+  const page = branchPage({
+    ...identity,
+    path: fixtureFile,
+    source: FILES[fixtureFile],
+  });
+  extraPages.set(page.url, page);
+  const col = locate(fixtureFile, line, "add");
+  const state = { tip: identity.sha, redirect: false };
+  apiOverride.fn = makeTipOverride(state, identity);
   const moveTo = (x, y, modifiers) =>
     cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers }, pageSession, 20_000);
   const key = (type) =>
@@ -148,7 +181,10 @@ async function runCases(env) {
     ["moved-tip", { tip: PARTIAL_IDENTITY.sha, redirect: false }, null],
     ["forged-hint", { tip: identity.sha, redirect: false }, forge],
     ["redirected-tip-read", { tip: identity.sha, redirect: true }, null],
+    ["redirected-to-other-repo-id", { tip: identity.sha, redirect: "other-repo" }, null],
   ];
+  if (JSON.stringify(cases.map((c) => c[0])) !== JSON.stringify(CASE_IDS))
+    throw new Error("the wrong-commit case list differs from CASE_IDS");
 
   state.tip = identity.sha;
   const control = await exercise(null, { waitRows: true });
@@ -164,7 +200,10 @@ async function runCases(env) {
     const o = await exercise(mutate, { waitRows: false });
     const verdict = judgeWrongCommitCase(id, o);
     evidence.informational.wrongCommit.cases[id] = o;
-    assertion(`wrong-commit-${id}-fails-closed`, verdict.ok, { verdict, observed: o });
+    assertion(`wrong-commit-${id}-fails-closed`, verdict.ok, {
+      verdict,
+      observed: o,
+    });
     step(
       `wrong-commit-${id}-fails-closed`,
       verdict.ok ? "PASS" : "FAIL",
