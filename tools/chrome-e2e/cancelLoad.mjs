@@ -39,3 +39,24 @@ export function makeFiles({ count, bytesPerFile, seed = 1 }) {
 export function manyFilesTarball({ root, count, bytesPerFile, seed = 1 }) {
   return tarGz(root, makeFiles({ count, bytesPerFile, seed }));
 }
+
+export const PHASES = ["download", "extract"];
+export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [500, 1000, 2000, 4000] };
+
+/** "100,250" -> [100, 250]; an empty or missing text is the fallback; anything that is not a non-negative integer list is refused. */
+export function parseOffsets(text, fallback) {
+  if (text === undefined || text === "") return [...fallback];
+  const list = text.split(",").map((s) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : Number.NaN));
+  if (list.some((n) => !Number.isSafeInteger(n))) throw new Error(`bad cancel offsets: ${text}`);
+  return list;
+}
+
+/** Every (phase, offset, rep) in run order: download first, then extract; offsets ascending within a phase; reps innermost. */
+export function offsetSchedule({ offsets, reps }) {
+  if (!Number.isInteger(reps) || reps < 1) throw new Error("reps must be a positive integer");
+  const out = [];
+  for (const phase of PHASES)
+    for (const afterMs of [...(offsets[phase] ?? [])].sort((a, b) => a - b))
+      for (let rep = 0; rep < reps; rep++) out.push({ phase, afterMs, rep });
+  return out;
+}
