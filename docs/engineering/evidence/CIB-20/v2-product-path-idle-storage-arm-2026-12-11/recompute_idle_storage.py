@@ -152,7 +152,8 @@ for name, members in GROUPS:
 
 print("\n== differences, MB (descriptive only; attribution NOT_VERIFIED)")
 for a, b in (("ext cur", "control"), ("ext cur rep2", "control rep2"), ("ext cur rep3", "control rep3"),
-             ("idle storage", "idle"), ("idle storage", "idle rep2"), ("idle storage", "control"), ("idle storage", "control rep2"), ("idle storage", "control rep3"),
+             ("idle storage", "idle"), ("idle storage", "idle rep2"), ("idle storage", "control"), ("idle storage", "control rep2"),
+             ("idle storage", "control rep3"),
              ("ext cur", "control rep2"), ("ext cur rep2", "control"),
              ("control rep2", "control"), ("ext cur rep2", "ext cur"), ("ext cur rep3", "ext cur rep2"), ("control rep3", "control rep2"),
              ("ext cur rep3", "control"), ("ext cur rep3", "control rep2"), ("ext cur", "control rep3"), ("ext cur rep2", "control rep3"),
