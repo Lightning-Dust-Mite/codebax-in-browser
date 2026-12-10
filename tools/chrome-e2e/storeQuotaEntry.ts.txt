@@ -1,0 +1,193 @@
+// CIB-30 real-Chromium quota/eviction fixture (kept as .txt and materialised by storeQuotaRun.mjs; never part of the shipped extension).
+// Bundled into one IIFE and loaded by a loopback page in Chrome for Testing. It runs the PRODUCTION shard store (openShardStore, unmodified)
+// against the browser's real IndexedDB, so a quota set from outside over CDP (Storage.overrideQuotaForOrigin) is enforced by Chrome itself.
+// Nothing is mocked. The synthetic shards are deterministic pseudo-random bytes so a read can be verified byte for byte.
+
+import { keyString, type SnapshotKey } from "../../apps/extension/src/snapshot";
+import { openShardStore, type ShardStore } from "../../apps/extension/src/store/shardStore";
+
+type Shape = { count: number; size: number };
+const stores = new Map<string, ShardStore>();
+const pins = new Map<string, () => void>();
+let tick = 0;
+
+function keyOf(n: number, repoId = 100): SnapshotKey {
+  return {
+    host: "github.com",
+    repoId,
+    sha: n.toString(16).padStart(40, "0"),
+    configFingerprint: "cfg-1",
+    analyzer: { id: "ts", version: "1.0.0" },
+    schemaVersion: 1,
+  };
+}
+const idOfN = (n: number, repoId = 100): string => keyString(keyOf(n, repoId));
+
+/** Deterministic bytes of shard `i` of snapshot `n` (xorshift32). */
+function shardBytes(n: number, i: number, size: number): Uint8Array {
+  const out = new Uint8Array(size);
+  let x = (Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(i + 7, 0x85ebca6b)) >>> 0 || 1;
+  for (let j = 0; j < size; j++) {
+    x ^= x << 13;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    out[j] = x & 0xff;
+  }
+  return out;
+}
+const shardName = (i: number): string => `shard-${i}.bin`;
+function shardsOf(n: number, shape: Shape): Map<string, Uint8Array> {
+  const m = new Map<string, Uint8Array>();
+  for (let i = 0; i < shape.count; i++) m.set(shardName(i), shardBytes(n, i, shape.size));
+  return m;
+}
+function same(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+const need = (name: string): ShardStore => {
+  const s = stores.get(name);
+  if (s === undefined) throw new Error(`store ${name} is not open in this page`);
+  return s;
+};
+/** The snapshot number `n` of a stored key: its sha is `n` in hex. */
+const nOfKey = (k: SnapshotKey): number => Number.parseInt(k.sha, 16);
+
+async function rawDb(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(name);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+const all = <T>(r: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+
+const api = {
+  /** `monotonic` replaces the clock with a counter so recency is exact; otherwise the store uses Date.now. */
+  async open(name: string, budgetBytes: number, monotonic: boolean): Promise<true> {
+    stores.get(name)?.close();
+    stores.set(
+      name,
+      await openShardStore({ dbName: name, budgetBytes, ...(monotonic ? { now: () => ++tick } : {}) }),
+    );
+    return true;
+  },
+  async put(name: string, p: { n: number; repoId?: number; count: number; size: number }) {
+    return need(name).putSnapshot(keyOf(p.n, p.repoId), shardsOf(p.n, p), {});
+  },
+  /** Both tabs call this with the same `startAt` (epoch ms): the put begins at that instant in each page. */
+  async putAt(name: string, p: { n: number; count: number; size: number; startAt: number }) {
+    const shards = shardsOf(p.n, p);
+    while (Date.now() < p.startAt) {
+      /* spin so both tabs start together */
+    }
+    const t0 = performance.now();
+    const r = await need(name).putSnapshot(keyOf(p.n), shards, {});
+    return { result: r, ms: performance.now() - t0 };
+  },
+  idOf: (n: number, repoId?: number) => idOfN(n, repoId),
+  async list(name: string) {
+    return (await need(name).list({ includePartial: true })).map((e) => ({
+      id: e.id,
+      bytes: e.bytes,
+      lastUsed: e.lastUsed,
+      repoId: e.repoId,
+    }));
+  },
+  totalBytes: (name: string) => need(name).totalBytes(),
+  pin(name: string, n: number): true {
+    pins.set(`${name}:${n}`, need(name).markInUse(keyOf(n)));
+    return true;
+  },
+  unpin(name: string, n: number): true {
+    pins.get(`${name}:${n}`)?.();
+    pins.delete(`${name}:${n}`);
+    return true;
+  },
+  /** Read shard `i` of snapshot `n`; `match` is true when the stored bytes equal the deterministic original. */
+  async get(name: string, p: { n: number; i: number; size: number; repoId?: number }) {
+    const r = await need(name).getShard(keyOf(p.n, p.repoId), shardName(p.i));
+    return r.ok ? { ok: true, match: same(r.bytes, shardBytes(p.n, p.i, p.size)) } : { ok: false, reason: r.reason };
+  },
+  /** Read every shard of every listed snapshot of one shape and compare it to the original. Reads refresh recency, so this runs after the eviction-order checks. */
+  async verifyAll(name: string, shape: Shape) {
+    const entries = await need(name).list({ includePartial: true });
+    let bad = 0;
+    for (const e of entries) {
+      const n = nOfKey(e.key);
+      for (let i = 0; i < shape.count; i++) {
+        const r = await need(name).getShard(e.key, shardName(i));
+        if (!r.ok || !same(r.bytes, shardBytes(n, i, shape.size))) bad++;
+      }
+    }
+    return { snapshots: entries.length, shardsChecked: entries.length * shape.count, bad };
+  },
+  /** Physical content of the database, read outside the store: published manifests and the shard count per snapshot id. */
+  async raw(name: string) {
+    const db = await rawDb(name);
+    try {
+      const tx = db.transaction(["manifests", "shards"], "readonly");
+      const manifests = (await all(tx.objectStore("manifests").getAll())) as {
+        id: string;
+        state: string;
+        shardCount: number;
+        bytes: number;
+      }[];
+      const keys = (await all(tx.objectStore("shards").getAllKeys())) as [string, string][];
+      const shardCounts: Record<string, number> = {};
+      for (const [id] of keys) shardCounts[id] = (shardCounts[id] ?? 0) + 1;
+      return {
+        manifests: manifests.map((m) => ({ id: m.id, state: m.state, shardCount: m.shardCount, bytes: m.bytes })),
+        shardCounts,
+        shardTotal: keys.length,
+      };
+    } finally {
+      db.close();
+    }
+  },
+  async estimate() {
+    const e = await navigator.storage.estimate();
+    return { usage: e.usage ?? null, quota: e.quota ?? null };
+  },
+  /** Wall time in ms of each of `iterations` getShard calls (the production read: a verified read plus its LRU touch). */
+  async timeGets(name: string, p: { n: number; i: number; iterations: number }) {
+    const s = need(name);
+    const k = keyOf(p.n);
+    const out: number[] = [];
+    for (let j = 0; j < p.iterations; j++) {
+      const t0 = performance.now();
+      const r = await s.getShard(k, shardName(p.i));
+      out.push(performance.now() - t0);
+      if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+    }
+    return out;
+  },
+  async deleteSnapshot(name: string, n: number): Promise<true> {
+    await need(name).deleteSnapshot(keyOf(n));
+    return true;
+  },
+  deleteRepository: (name: string, repoId: number) => need(name).deleteRepository(repoId),
+  async deleteAll(name: string): Promise<true> {
+    await need(name).deleteAll();
+    return true;
+  },
+  async dispose(name: string): Promise<true> {
+    stores.get(name)?.close();
+    stores.delete(name);
+    await new Promise<void>((resolve, reject) => {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = () => resolve();
+      r.onerror = () => reject(r.error);
+      r.onblocked = () => resolve();
+    });
+    return true;
+  },
+};
+(window as unknown as { cbxQuota: typeof api }).cbxQuota = api;
