@@ -41,7 +41,7 @@ function respond(body: ReadableStream<Uint8Array>, url: string): Response {
 
 function setup(fetchFn: typeof fetch, onProgress?: (phase: string) => void) {
   const outcomes: { ok: boolean; reason?: string }[] = [];
-  const analyze = vi.fn(async (): Promise<AnalysisReply> => ({ status: "unavailable", reason: "never" }));
+  const analyze = vi.fn(async (): Promise<AnalysisReply> => ({ status: "unavailable", reason: "cancelled" }));
   const d: IndexDeps = {
     createApi: () => api,
     openStore: async () => {
@@ -91,8 +91,11 @@ describe("cancel composes through the real registry, handler and loader", () => 
       {
         pull(controller) {
           pulled += 1;
-          if (pulled === 1) controller.enqueue(gz.subarray(0, 8));
-          else return new Promise<void>(() => undefined);
+          if (pulled === 1) {
+            controller.enqueue(gz.subarray(0, 8));
+            return Promise.resolve();
+          }
+          return new Promise<void>(() => undefined);
         },
       },
       { highWaterMark: 0 },
