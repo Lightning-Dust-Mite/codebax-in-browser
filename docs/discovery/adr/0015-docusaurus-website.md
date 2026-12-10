@@ -187,3 +187,42 @@ OWNER DECISION REQUIRED on criterion A1 (BEFORE selecting versions). Options:
 2. Require re-verification before accepting, for example a hosted CI website build (needs an owner adoption of `docs/engineering/proposals/website-ci.workflow.yml`, since `.github/workflows/**` is protected), a run on Node 22.18, and a dated registry check that 3.10.2 is the intended release.
 
 No acceptance has been recorded. Until the owner chooses, A1 stays literally unmet, and CIB-83 remains open.
+
+## Addendum 2026-12-10: founder acceptance of post-selection verification (CIB-83)
+
+Status of this addendum: a record only. It does not change the ADR status, the decision, or any text above. It answers the "Owner decision (not made here)" section of the version verification addendum and leaves that addendum, section 2 and V1 as written.
+
+### Historical fact (unchanged)
+
+The compatibility verification of the Docusaurus architecture happened after the versions were selected. Selection: 2026-12-05 (PR #228). Build record: 2026-12-08 at `6a7e3bad`, a local run. This is not edited or retrofitted.
+
+### Decision
+
+Source: founder consolidated decision of 2026-12-10, item 4. There is no durable founder record file in this repository. The coordinator's workspace record `CAMPAIGN_STATE.json`, key `founder_decisions_2026_12_10`, holds it and is outside the repository. The substance, as given to the agents:
+
+- Accept valid post-selection compatibility verification for the Docusaurus architecture.
+- Preserve the historical fact that verification occurred after selection.
+- Complete any remaining applicable compatibility, hosted-build, isolation, accessibility and content-pipeline tests.
+- Do not require another founder decision solely because the historical verification sequence differed from the original plan.
+- Close CIB-83 and CIB-84 only when their revised and actual acceptance requirements are satisfied.
+
+This resolves option 1 of the earlier owner-decision section for criterion A1 of CIB-83 only. It does not waive any NOT_RUN or NOT_VERIFIED row below, and no local evidence is substituted for a check whose venue is hosted.
+
+### Remaining verification items (section 10, V1 to V8; the list has no V9)
+
+Evidence is local macOS unless stated. "Hosted" means a GitHub Actions run. Statuses were read from the cited records at `origin/mvp-1.1` `bba4072d`; nothing was re-run for this addendum.
+
+| ID | Status | Evidence | Remaining |
+|---|---|---|---|
+| V1 Docusaurus 3.10.2 with `typescript` 7.0.2 | PASS local post-selection (two runs); hosted NOT_RUN | `docs/engineering/evidence/CIB-84/website-build-2026-12-08/README.md`: typecheck, build and `check:output` exit 0 at `6a7e3bad`. Re-run 2026-12-10 at `origin/mvp-1.1` `a0e7f1ef` (Node v24.20.0, pnpm 12.25.1, clean detached worktree): `pnpm install --frozen-lockfile --ignore-scripts --offline` exit 0, website `typecheck` exit 0, `build` exit 0 (38 HTML files), `check:output` exit 0 (`ok (102 files)`). `git diff --stat 6a7e3bad a0e7f1ef -- apps/website` shows 3 files: `site-content/docs/adr/index.md` (+3), `site-content/docs/quick-start.md` (17 lines changed), and `static/img/quick-start/chrome-extensions-loaded.png` removed (commit `9841762d`). No website workflow exists (`docs/engineering/proposals/website-ci.workflow.yml` is a proposal; `.github/workflows/**` is protected) | Hosted website build after the owner adopts the workflow; no written CIB-83 or CIB-84 criterion requires it |
+| V2 licence gate over the whole lockfile | PASS (hosted gate on merged heads; not re-run here) | `node --test tools/quality-gates/*.test.mjs` runs in `ci.yml`; hosted `checks` passed on PR #470 head `398871bd`; allowlist rationales cite the CIB-84 licence review | Run id of the gate over the Docusaurus tree is not cited: NOT_VERIFIED |
+| V3 website packages stay out of the extension bundle | PASS local, executed | `docs/engineering/evidence/CIB-84/before-after-build-2026-12-10/README.md` (PR #470): extension output byte-identical before and after the website (A vs B, C vs D), grep for `react`, `@docusaurus`, `@mdx-js` returns 0 files; PR #456 guard runs inside `pnpm build` (hosted `checks` green) | none for V3 |
+| V4 extension-output assertion exists and passes | PASS | PR #456 (`apps/extension/scripts/bundleIsolation.ts`, run by `check-built.ts`); negative control fails as required (`negative-control-output.txt`) | none |
+| V5 path-filtered website check does not alter extension CI | NOT_RUN | No website workflow. Root scripts filter `@codebax/website` out of `typecheck`, `test` and `build` | Needs the workflow, then a website-only and an extension-only PR |
+| V6 sync publishes nothing outside the allowlist | NOT_RUN | The sync script and manifest were never built (`apps/website/scripts` holds only `check-output.mjs`) | Content pipeline PR with negative-control tests |
+| V7 allowlisted documents render | NOT_RUN as specified; PASS local for the current site content | 38 HTML files built locally at `6a7e3bad` (not the manifest; there is none); hosted NOT_RUN | Hosted build over the manifest |
+| V8 accessibility, light and dark | PARTIAL | Manual rendered check at `6a7e3bad` of home, Quick Start and ADR index, light and dark, desktop (1280) and mobile (390), 12 JPEGs (build record). The Quick Start page has since changed (17 lines, one image removed), so its rendering is not re-checked at `a0e7f1ef`: NOT_VERIFIED there. No axe-core run on the website (PR #369 covers the extension panel only); tablet width NOT_RUN; other pages not viewed | Automated accessibility check, tablet width and a re-view of the changed page |
+
+Other facts recorded elsewhere: website advisories were fixed by PR #458 (`pnpm audit` before 14, after none); Node 22.18, React 18 and a dated registry check remain NOT_VERIFIED as listed in the version verification addendum and are not criteria of CIB-83.
+
+The closure assessment for CIB-83 and CIB-84 is `docs/engineering/evidence/RECON-2026-12-09/CIB-83-84-closure-assessment-2026-12-10.md`.

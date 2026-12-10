@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "ticket": "CIB-105",
-  "base": "origin/mvp-1.1 7ccb1ff7",
-  "date": "2026-12-09",
+  "base": "origin/mvp-1.1 c62b83e3",
+  "date": "2026-12-10",
   "claims": "Planned slot and verified status are separate. No row is a support claim. A row may carry support claim SUPPORTED only with a REAL_DEVICE or DESKTOP_REAL artifact.",
   "statuses": [
     "PASS",
@@ -85,12 +85,47 @@
         "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/README.md",
         "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run1.json",
         "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run2.json",
-        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run3.json"
+        "docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/result-run3.json",
+        "docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/README.md"
       ],
       "source": [
         "docs/discovery/browser-support-tiers.md"
       ],
-      "note": "Scoped PASS: fixture-repo run only. Not a Firefox supported claim; real github.com, ESR, non-headless, user-gesture path are NOT_RUN."
+      "note": "Scoped PASS: fixture-repo run only. Not a Firefox supported claim; real github.com, ESR, non-headless, user-gesture path are NOT_RUN. 2026-12-10 addendum (different build, background.js sha256 a5f14001...): 300-file synthetic index over a 65 s download, n=3 PASS; idle-unload recovery PASS n=3 with the unload itself inferred (NOT_VERIFIED); see that README."
+    },
+    {
+      "id": "firefox-desktop-capability-probe",
+      "browser": "Firefox desktop 161.0.1 stock release (macOS 15.7.9, geckodriver 0.37.1)",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.1 (epic text only)",
+      "claim": "CIB-63 capability probe reports produced for all four CSP variants (desktop web page, not extension context)",
+      "status": "PASS",
+      "evidenceLevel": "DESKTOP_REAL",
+      "artifact": [
+        "docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/firefox-161.0.1-2026-12-09.json",
+        "docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/provenance.json",
+        "docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/README.md"
+      ],
+      "source": [
+        "docs/discovery/mobile/runtime-capabilities.md"
+      ],
+      "note": "Capability presence only (PR #451). Not extension-context, not mobile, not a support claim. Firefox Android remains NOT_RUN (row firefox-android)."
+    },
+    {
+      "id": "safari-webkit-engine-probe",
+      "browser": "WebKit 26.0 Playwright build (macOS); not Safari",
+      "tier": "Tier 1",
+      "plannedSlot": "MVP1.1",
+      "claim": "Engine capability probe ran; Safari behaviour inferred from it",
+      "status": "NOT_VERIFIED",
+      "evidenceLevel": "NONE",
+      "artifact": [
+        "docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/webkit-2026-12-09.json"
+      ],
+      "source": [
+        "docs/discovery/mobile/runtime-capabilities.md"
+      ],
+      "note": "The probe ran in the Playwright WebKit build (PR #451, reproduces the earlier 2026-12-09 result). OPFS reported ERROR there; whether that holds in Safari is NOT_VERIFIED (may be a Playwright context property). Engine proxy is not Safari, so no Safari status is derived and evidenceLevel stays NONE."
     },
     {
       "id": "firefox-desktop-supported",

@@ -83,3 +83,15 @@ Propagation unit after adoption: the squash commit on the upstream (one coherent
 - Never force-push `mvp-1.1`. Never propagate unfinished `mvp-1.1` work into `mvp-1.0`.
 - Direction: release-first, merge-back-second (unchanged). Release of 1.1 still needs the founder's separate authorization.
 - A sync PR into a non-default version base is NOT_VERIFIED against the owner gate; the owner policy file lists `mvp-1.1` (version `1.1`).
+
+## Version branch creation records
+
+Created under the founder standing authorization of 2026-12-10 (consolidated decision, item 6). Upstream: `mvp-1.1`, because `VERSION-DAG.md` records architectural edges from 1.1 for 2.0 (CIB-115, CIB-122/124 reuse the 1.1 registry), 2.1 (CIB-116 cross-browser parity) and 3.0 (CIB-113/114 secondary browsers); each of them also needs 1.0 content, which 1.1 contains. Checkpoint: `mvp-1.1@2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e`, merge commit of #456, whose head `8e0a6679` had all 7 hosted checks green and an independent exact-head delta review PASS. No push CI exists on the merge commit itself (NOT_VERIFIED for that exact SHA). Created 2026-12-10 by `git push origin <sha>:refs/heads/<branch>` (no force). Jira identity: CIB-156 (version DAG record).
+
+| ID | Date | Branch | Upstream | Checkpoint SHA | Policy file | Release state |
+|---|---|---|---|---|---|---|
+| PL-0029-BR | 2026-12-10 | mvp-2.0 | mvp-1.1 | 2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e | listed (version 2.0) | not releasable; release entry needs 1.0 and 1.1 released first |
+| PL-0030-BR | 2026-12-10 | mvp-2.1 | mvp-1.1 | 2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e | listed (version 2.1) | same |
+| PL-0031-BR | 2026-12-10 | mvp-3.0 | mvp-1.1 | 2cbeaf29ae4b22d5c6575fbaf1b0c8e9d3edde9e | listed (version 3.0) | same |
+
+Fix-once rule is unchanged: a fix goes on the lowest version that needs it and then merges downward (1.0 to 1.1 to 2.x/3.0) through reviewed merge commits recorded in this ledger. Until the first sync into each new branch, the new branches differ from `mvp-1.1` only by being created at the same commit.

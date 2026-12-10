@@ -331,7 +331,7 @@ test("real tree: lightningcss is build-time only and every MPL-2.0 package is co
     v.licence?.includes("MPL"),
   );
   const allow = loadJson(`${dir}/licence-allowlist.json`);
-  assert.ok(mpl.length >= 12);
+  assert.ok(mpl.length >= 13);
   assert.equal(
     allow.licences.some((e) => e.id.includes("MPL")),
     false,
@@ -365,10 +365,35 @@ test("real tree: lightningcss is build-time only and every MPL-2.0 package is co
       "lightningcss",
     ]
       .map((n) => `${n}@1.33.0`)
+      .concat("axe-core@4.14.1")
       .sort(),
   );
-  assert.equal(allow.packages.length, 12);
-  for (const e of allow.packages) assert.match(e.rationale, /2026-12-04.*not owner-merge approval/);
+  assert.equal(allow.packages.length, 13);
+  for (const e of allow.packages) {
+    const date = e.name === "axe-core" ? "2026-12-10" : "2026-12-04";
+    assert.match(e.rationale, new RegExp(`${date}.*not owner-merge approval`));
+  }
+  assert.equal(prod.has("axe-core@4.14.1"), false, "axe-core must stay out of the production dependency closure");
+  const axe = allow.packages.find((e) => e.name === "axe-core");
+  assert.equal(axe.scope, "build-time-only");
+  assert.equal(axe.licence, "MPL-2.0");
+});
+
+test("axe-core exception is exact: another version, another MPL package or a production reach still FAIL", () => {
+  const allow = { ...ALLOW, packages: [MPL("axe-core", { version: "4.14.1" })] };
+  const lk = (...ids) => lock(Object.fromEntries(ids.map((n) => [n, "i"])));
+  const sn = (...ids) => snap(Object.fromEntries(ids.map((n) => [n, { licence: "MPL-2.0", integrity: "i" }])));
+  assert.deepEqual(check(lk("axe-core@4.14.1"), sn("axe-core@4.14.1"), allow).problems, []);
+  const bump = check(lk("axe-core@4.14.2"), sn("axe-core@4.14.2"), allow);
+  assert.match(bump.problems.join("\n"), /axe-core@4\.14\.2: licence "MPL-2\.0" not allowlisted/); // red if matched by name only
+  const other = check(lk("axe-core@4.14.1", "other-mpl@1.0.0"), sn("axe-core@4.14.1", "other-mpl@1.0.0"), allow);
+  assert.equal(other.problems.length, 1);
+  assert.match(other.problems[0], /other-mpl@1\.0\.0: licence "MPL-2\.0" not allowlisted/); // red if any MPL-2.0 passes
+  const prod = check(lk("axe-core@4.14.1"), sn("axe-core@4.14.1"), allow, new Set(["axe-core@4.14.1"]));
+  assert.match(
+    prod.problems.join("\n"),
+    /axe-core@4\.14\.1: exception is build-time-only but the package is reachable from a production dependency/,
+  ); // red if scope enforcement is removed
 });
 
 test("real tree: lockfile, snapshot and allowlist are consistent and every licence is allowlisted", () => {

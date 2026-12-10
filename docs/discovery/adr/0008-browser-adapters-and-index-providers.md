@@ -1,4 +1,4 @@
-# ADR-0008: Browser capability and interaction adapters, and the index-provider seam (status: PROPOSED, CIB-66; an independent review precedes ACCEPTED; Level 1 routine architecture, no product guarantee changes; nothing here is measured on Firefox, Safari or a phone; re-based to `origin/mvp-1.0` on 2026-12-08, see section 12)
+# ADR-0008: Browser capability and interaction adapters, and the index-provider seam (status: PROPOSED, CIB-66; an independent review precedes ACCEPTED; Level 1 routine architecture, no product guarantee changes; Firefox desktop and Playwright WebKit desktop probe results exist since 2026-12-08 (sections 13, 15, 16) but nothing is measured on Safari, a phone or Firefox Android [amended 2026-12-10, section 16]; re-based to `origin/mvp-1.0` on 2026-12-08, see section 12)
 
 > **Re-base notice (2026-12-08, CIB-66).** Sections 1 to 11 below are the original text at `origin/main` `d42bfd2` and are kept for history, with four in-place amendments marked `[amended 2026-12-08]` (section 8, "Required amendments"). **Section 12 supersedes them where they differ:** it refreshes the section 3 evidence table against `origin/mvp-1.0` `1db9c09c`, applies the scope cut (the six-interface layer is reduced to a target profile plus analyzer-host selection), records the Firefox host choice, and records the live Jira acceptance criteria. Status stays PROPOSED.
 >
@@ -562,3 +562,29 @@ Evidence: `docs/engineering/evidence/CIB-152/firefox-b2-2026-12-08/` (harness `t
 The product's own `background.js` flow (github.com, the snapshot download, storage), Python with the locked engine, longer jobs and other intervals are NOT_RUN. No "supported" claim follows.
 
 Limit of the gate (recorded after the #338 review): `backgroundWorkerErrors` matches the one allowed `new Worker("/analyzerWorker.js")` site by a regular expression on minified text. A comment or string holding that text counts as the site, and an obfuscated construction (`new (self["Wor"+"ker"])(u)`) is not detected. It is a lint, not a security control; comment stripping was not added because it is not safe on minified output.
+
+## 16. Evidence update and criteria status (2026-12-10, CIB-66; append-only; docs only; evidence, not an acceptance)
+
+Base `origin/mvp-1.1` `c62b83e3`. Status stays **PROPOSED**. Acceptance of this ADR is open founder item 8 in `founder-test/FOUNDER-PACKET-2026-12-08.md`, and the founder's 2026-12-10 consolidated decision did not mention ADR-0008, so nothing here accepts it. This section records only facts verified at the cited artifact.
+
+### 16.1 New evidence since section 15
+
+| Item | Fact | Source | Label |
+|---|---|---|---|
+| Capability probe, stock Firefox 161.0.1 (macOS 15.7.9, geckodriver 0.37.1) | All four CSP variants produced schema-valid reports. `navigation.api` SUPPORTED (Playwright Firefox 144 reported UNSUPPORTED, consistent with C8 and the Firefox 147 floor); `opfs.root` and `opfs.sync_access_handle` SUPPORTED; `perf.longtask` and `perf.measure_memory` UNSUPPORTED. | PR #451; `docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/` (`firefox-161.0.1-2026-12-09.json`, `provenance.json`, `README.md`) | DESKTOP_REAL, web page only |
+| Capability probe, Playwright WebKit 26.0 | All four variants schema-valid. `opfs.root` and `opfs.sync_access_handle` ERROR in every variant (inconclusive for Safari, may be a Playwright context property); `idle.requestidlecallback` UNSUPPORTED. Not Safari, not iOS. | same directory, `webkit-2026-12-09.json` | DESKTOP_EMULATION |
+| Product `background.js` on Firefox 161.0.1 against a synthetic index | Default 30 s timeout: 300 files over a 65 s download, completed, n = 3 PASS; hold survived a 15 s idle timeout (300 files over a 40 s download), n = 3 PASS; with a 5 s timeout (40 files over a 20 s download) the download was cut by the unload (FAIL by design, hold ping is 10 s) and a fresh `index` recovered, n = 3. The unload itself is inferred from `unknown`, NOT_VERIFIED. | PR #454; `docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/README.md` | DESKTOP_REAL, headless, n = 1 browser version |
+
+Effect on section 10 NOT_VERIFIED: the Firefox event-page lifetime claim now has scoped DESKTOP_REAL evidence at the default timeout (the CIB-152 README above); Worker admission by the production CSP is covered by section 15. Still NOT_RUN or NOT_VERIFIED: Safari (any), Firefox Android, any phone, simulator or emulator, extension-context storage, eviction and suspension, github.com, ESR and non-headless Firefox, Python with the locked engine in a Firefox Worker, longer jobs.
+
+### 16.2 Jira acceptance of CIB-66 (read live 2026-12-10) against this ADR
+
+| Criterion | Status |
+|---|---|
+| ADR merged | PASS as a PROPOSED document: #318 and #319 merged (`git log` at `c62b83e3`: `49e20e75`, `5c23caf9`); #320 (`97fb177a`) implemented the host selection. Not merged as ACCEPTED: NOT_VERIFIED, founder item 8 open |
+| List of current Chromium-specific decisions with reversibility rating | PASS as content (section 3 and 12.2 tables with a reversibility column). Line references were verified at `d42bfd2` and `1db9c09c`; re-verification at `c62b83e3` is NOT_RUN |
+| No rewrite of working components without a recorded concrete limitation | PASS as text (section 12.3 scope cut, 12.8) |
+| Initial content runtime stays tiny (no React per page, no analyzer per mobile tab) | Stated as decision driver 4 (section 2); size gates are tested elsewhere, not re-run here: NOT_RUN |
+| Depends on CIB-61, CIB-62, CIB-63 | CIB-63 desktop probe slices PASS (PRs #357, #451); device and lifecycle runs NOT_RUN. CIB-61 and CIB-62 owner GUI and device steps are NOT_RUN (BACKLOG-RECONCILIATION-2026-12-09 rows for those tickets: BLOCKED) |
+
+The CIB-106 DEFER of Firefox and Safari artifacts (Jira CIB-106 comment 32060) is unchanged; it is not a decision of this section. Remaining before ACCEPTED: the founder item 8 decision (or delegated acceptance by the founder), an independent review of the section 3 and 12.2 line references at the then-current head, and the reviewer checks listed in 12.10.

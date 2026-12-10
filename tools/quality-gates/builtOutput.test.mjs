@@ -76,12 +76,13 @@ test("a platform package is reported by its own (longest) name; the match is cas
   ]);
 });
 
-test("needles are exactly the build-time-only package names of the allowlist (real allowlist: 12)", () => {
+test("needles are exactly the build-time-only package names of the allowlist (real allowlist: 13)", () => {
   // Mutation: remove the scope filter -> "other-pkg" becomes a needle (red); real list count changes if any entry is dropped.
   assert.deepEqual(buildTimeNeedles(ALLOW), ["lightningcss-linux-x64-gnu", "lightningcss"]);
   const real = buildTimeNeedles(REAL);
-  assert.equal(real.length, 12);
-  assert.ok(real.every((n) => n.startsWith("lightningcss")));
+  assert.equal(real.length, 13);
+  assert.ok(real.every((n) => n.startsWith("lightningcss") || n === "axe-core"));
+  assert.ok(real.includes("axe-core"));
   assert.deepEqual(buildTimeNeedles({}), []);
 });
 
