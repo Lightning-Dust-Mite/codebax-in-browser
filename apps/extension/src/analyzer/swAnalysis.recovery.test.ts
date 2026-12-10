@@ -7,6 +7,8 @@
 // browser killed): the hook never resolves, the test abandons that run and starts a second createAnalysis with a fresh store handle on the
 // same fake IndexedDB, as the next worker start would. Inside a transaction a kill is a rollback, simulated by throwing. The design is
 // restart-cleanly (ADR-0007, CIB-42): no checkpoint is resumed; the rerun republishes, and must leave exactly one whole snapshot.
+// Kills at tx1-writing and tx2-publishing are simulated by throwing, so the store's best-effort cleanup (deleteIds) runs where a real kill
+// would not; the tx1-committed hang covers a leftover writing record.
 // Not covered here (NOT_RUN): a real Chromium service-worker or offscreen termination, a browser kill and real quota behaviour.
 
 import "fake-indexeddb/auto";

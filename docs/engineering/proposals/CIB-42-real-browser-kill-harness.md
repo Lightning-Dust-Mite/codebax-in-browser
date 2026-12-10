@@ -1,6 +1,6 @@
 # CIB-42 real-browser kill-at-every-phase harness (proposal)
 
-Status: proposal, 2026-12-10. Basis: origin/mvp-1.1 at 5e4d717b. Nothing here was run.
+Status: PROPOSED, 2026-12-10. Basis: origin/mvp-1.1 at 5e4d717b. Nothing here was run.
 
 ## What exists and what does not
 
@@ -41,3 +41,16 @@ Heavy, one Chrome at a time, estimate 15 to 20 minutes for about 25 cases, windo
 ## Open question for the owner
 
 Exposing a test-only phase hook in the built extension is the one product-code change this needs. The alternative is to kill by wall-clock offsets from the progress stream, which is non-deterministic and not recommended.
+
+## Criterion status (this proposal changes none of them)
+
+| Criterion | Status |
+|---|---|
+| (1) kill at every phase, unit level | PASS (PR #498, fake IndexedDB) |
+| (1) real-browser SW terminate, offscreen close, browser kill | NOT_RUN (this design) |
+| (1) real-browser quota exceeded | see the PR #487 harness (`storeQuotaRun.mjs`) |
+| (2) LRU eviction and visible usage | NOT_VERIFIED |
+| (3) 30 s resource release, 100-cycle memory growth | NOT_RUN |
+| (4) cancel acknowledgement within 250 ms | NOT_RUN (latency in a real browser) |
+| (5) real-browser verification | NOT_RUN |
+| Resumable checkpoints | DEFERRED by design (restart cleanly, ADR-0007) |
