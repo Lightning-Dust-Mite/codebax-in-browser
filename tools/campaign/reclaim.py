@@ -15,6 +15,11 @@ liveness and the remote-containment proof of the LIVE HEAD (a moved, uncontained
 the MEASURED change of statvfs on the data volume (clones share blocks: sizes are only an estimate). It stops at the target free space,
 the time budget or the removal cap. Every decision is appended to a JSONL audit log.
 
+Coverage limit of the ignored-secret scan: `git status --porcelain --ignored` lists an ignored DIRECTORY as one entry, so a sensitive
+file inside ANY ignored directory (dist/, .output/, build/, node_modules/) is not scanned and is deleted with the worktree. node_modules
+is intentionally exempt, and dist/ and .output/ are regenerable build output. The scan is therefore not exhaustive; full coverage would
+need the stricter `git ls-files -oi --exclude-standard` (excluding node_modules).
+
 Scope: only worktrees of the campaign repository whose directory is a direct child of the campaign root (default ~/lightning-dust-mite)
 and is named `cbx-*` or `codebax-in-browser-repo-*`. Never touched: the main checkout, chrome profiles, ports, other sessions'
 scratchpads, caches, anything outside those worktrees. It does not edit or bypass the disk/memory admission scripts or any threshold.

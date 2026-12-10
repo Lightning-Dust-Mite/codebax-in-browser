@@ -25,8 +25,11 @@ step. The step is invoked by an existing dispatcher tick; it adds no watcher, da
    - `KEEP_DIRTY`: `git status --porcelain --untracked-files=normal` is non-empty, or `git stash list` is non-empty (the stash is
      shared by all worktrees of a repository, so any stash keeps all of them), or `git status --porcelain --ignored` lists an ignored
      file named `.env*`, `*.pem`, `*.key`, `credentials*` or `secrets*` (reason `ignored-sensitive`). Removing a worktree also deletes
-     its ignored files, so a local `.env` would be lost; the tool refuses rather than deletes them. Ignored directories such as
-     `node_modules/` are one entry and are not scanned.
+     its ignored files, so a local `.env` would be lost; the tool refuses rather than deletes them. Coverage limit: an ignored
+     directory is listed as one entry, so an ignored sensitive file inside ANY ignored directory (`dist/`, `.output/`, `build/`,
+     `node_modules/`) is not scanned and is deleted with the worktree. `node_modules/` is intentionally exempt, and `dist/` and
+     `.output/` are regenerable build output. The scan is not exhaustive; a team that wants full coverage can use the stricter
+     `git ls-files -oi --exclude-standard` (excluding `node_modules/`).
    - `KEEP_UNPUSHED`: HEAD is not an ancestor of any `refs/remotes/*` ref, proven with `git merge-base --is-ancestor`.
    - `RECLAIMABLE`: none of the above. A missing directory is `MISSING` and is not touched.
 3. Removal: `git worktree remove <path>` only, never `--force`, oldest first by worktree directory mtime. Cleanliness (including the
