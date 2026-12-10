@@ -50,16 +50,16 @@ function realSubject(): Subject {
     analyze: (req) => {
       loaded.push(TS_ANALYZER.id);
       const f = take(req.language);
-      if (f === "throw") throw new Error("secret detail /home/x");
-      if (f === "reject") return Promise.reject(new Error("secret detail /home/x"));
+      if (f === "throw") throw new Error("secret detail");
+      if (f === "reject") return Promise.reject(new Error("secret detail"));
       return analyze(req);
     },
     python: {
       analyze: (id, req) => {
         loaded.push(PY_ANALYZER.id);
         const f = take("python");
-        if (f === "throw") throw new Error("secret detail /home/x");
-        if (f === "reject") return Promise.reject(new Error("secret detail /home/x"));
+        if (f === "throw") throw new Error("secret detail");
+        if (f === "reject") return Promise.reject(new Error("secret detail"));
         const out = indexPySnapshot(req.files, fakeEngine, {
           cancel: { isCancellationRequested: () => cancelled.has(id) },
         });
@@ -190,7 +190,7 @@ function fakeSubject(flaw?: Flaw): Subject {
         const f = failing.get(language);
         failing.delete(language);
         if (f !== undefined) {
-          emit({ type: "error", id, code: "internal", ...(flaw === "errorLeak" ? { message: "boom /home/x" } : {}) });
+          emit({ type: "error", id, code: "internal", ...(flaw === "errorLeak" ? { message: "boom" } : {}) });
           continue;
         }
         if (flaw === "ignoreCancel" && cancelled.has(id)) {
