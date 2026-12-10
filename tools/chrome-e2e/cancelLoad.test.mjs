@@ -863,3 +863,43 @@ test("reportProblems: a malformed split or probe in a run is named with the run 
   assert.ok(reportProblems({ ...ok, runs: [{ ...ok.runs[0], split: 7 }] }).includes("run 0 split must be an object"));
   assert.equal(ok.schedulerProbe.runsNotProbed, 1);
 });
+
+test("extreme or forged split values (1e9, NaN, null, array, strings) never change judgeRun, outcome, offsets or exit code", () => {
+  const plain = mk("extract", 300, { dueToAckMs: 400 });
+  const base = buildReport({ ...meta, runs: [plain], planned: 1 });
+  for (const split of [
+    { inboundMs: 1e9, unwindMs: 1e9, outboundMs: 1e9 },
+    { inboundMs: Number.NaN, unwindMs: Number.NaN, outboundMs: Number.NaN },
+    { inboundMs: null, unwindMs: null, outboundMs: null },
+    { inboundMs: -1e9, unwindMs: -1, outboundMs: -1e9 },
+    [1e9],
+    "x",
+    null,
+    1e9,
+  ]) {
+    const forged = { ...plain, split, stampErrors: 1e9, schedulerProbe: [1e9] };
+    assert.deepEqual(judgeRun(forged), judgeRun(plain));
+    const r = buildReport({ ...meta, runs: [forged], planned: 1 });
+    assert.equal(r.outcome, base.outcome);
+    assert.deepEqual(r.offsets, base.offsets);
+    assert.deepEqual(r.invariants, base.invariants);
+    assert.equal(exitCodeFor(r), exitCodeFor(base));
+  }
+  const incomplete = buildReport({
+    ...meta,
+    runs: [mk("extract", 300, { cancelDelivered: false, split: { inboundMs: 0 } })],
+    planned: 1,
+  });
+  assert.equal(exitCodeFor(incomplete), EXIT_INCOMPLETE);
+});
+
+test("reportProblems: stampErrors must be a non-negative integer or null, and is data only", () => {
+  const plain = mk("download", 100);
+  const mkR = (v) => buildReport({ ...meta, runs: [{ ...plain, stampErrors: v }], planned: 1 });
+  assert.deepEqual(reportProblems(mkR(0)), []);
+  assert.deepEqual(reportProblems(mkR(null)), []);
+  assert.deepEqual(reportProblems(mkR(3)), []);
+  for (const bad of [-1, 1.5, "1", Number.NaN])
+    assert.deepEqual(reportProblems(mkR(bad)), ["run 0 stampErrors must be a non-negative integer or null"]);
+  assert.equal(mkR(3).outcome, "complete");
+});
