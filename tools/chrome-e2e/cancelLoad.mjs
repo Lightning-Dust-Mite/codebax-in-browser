@@ -92,6 +92,97 @@ export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
   return { fireLateMs: d(dueAt, firedAt), cancelCallMs: d(rxAt, ackAt), dueToAckMs: d(dueAt, ackAt) };
 }
 
+const round2 = (x) => Math.round(x * 100) / 100;
+
+/**
+ * The inbound / unwind / outbound split of one run (DATA ONLY: never used to judge a run, a budget or the outcome; see abortStamps.mjs for
+ * the stamps and their NOT_VERIFIED heuristic). `abortAts` are the worker-clock epoch stamps of the first distinct AbortController aborts after
+ * the harness timer fired, in call order:
+ *   inboundMs   first abort - the worker timer's fire (the cancel reaching the busy worker's handler; INCLUDES the harness relay: worker
+ *               tabs.query + tabs.sendMessage to the content script and its `indexCancel` back, which a real user would not pay);
+ *   unwindMs    second abort - first abort (the job unwinding);
+ *   outboundMs  the content script's ack time - the last of those two stamps (second if present, else first; `outboundFrom` says which);
+ *               it may be negative when the ack was seen before the second abort.
+ * Each value is null with a reason in `reasons` when a stamp is missing or impossible (an abort before the fire).
+ */
+export function splitOf({ firedAt, abortAts, ackAt }) {
+  const stamps = Array.isArray(abortAts) ? abortAts.filter(finite) : [];
+  const first = stamps[0];
+  const second = stamps[1];
+  const reasons = { inboundMs: null, unwindMs: null, outboundMs: null };
+  let inboundMs = null;
+  let unwindMs = null;
+  let outboundMs = null;
+  if (!finite(firedAt)) reasons.inboundMs = "no fire stamp";
+  else if (first === undefined) reasons.inboundMs = "no abort stamped after the fire";
+  else if (first < firedAt) reasons.inboundMs = "first abort stamped before the fire";
+  else inboundMs = round2(first - firedAt);
+  if (first === undefined) reasons.unwindMs = "no abort stamped after the fire";
+  else if (second === undefined) reasons.unwindMs = "no second abort stamped";
+  else if (second < first) reasons.unwindMs = "second abort stamped before the first";
+  else unwindMs = round2(second - first);
+  const last = second ?? first;
+  if (last === undefined) reasons.outboundMs = "no abort stamped after the fire";
+  else if (!finite(ackAt)) reasons.outboundMs = "no ack stamp";
+  else outboundMs = round2(ackAt - last);
+  return {
+    inboundMs,
+    unwindMs,
+    outboundMs,
+    reasons,
+    abortCount: stamps.length,
+    outboundFrom: last === undefined ? null : second === undefined ? "abort1" : "abort2",
+  };
+}
+
+const PROBE_TYPES = ["undefined", "object", "function", "boolean", "number", "string", "symbol", "bigint"];
+
+/** Problems with one run's `split` (empty when well formed; an absent split is accepted: older reports). Never affects phase or outcome rules. */
+export function splitProblems(split) {
+  if (split === undefined) return [];
+  if (split === null || typeof split !== "object" || Array.isArray(split)) return ["split must be an object"];
+  const p = [];
+  const reasons = split.reasons;
+  if (reasons === null || typeof reasons !== "object") p.push("split.reasons must be an object");
+  for (const k of ["inboundMs", "unwindMs", "outboundMs"]) {
+    const v = split[k];
+    if (v !== null && !finite(v)) p.push(`split.${k} must be a finite number or null`);
+    else if (v !== null && k !== "outboundMs" && v < 0) p.push(`split.${k} must not be negative`);
+    const why = reasons?.[k];
+    if (v === null && !(typeof why === "string" && why.length > 0)) p.push(`split.${k} is null without a reason`);
+    if (v !== null && finite(v) && why !== null && why !== undefined) p.push(`split.${k} has a value and a reason`);
+  }
+  if (!Number.isInteger(split.abortCount) || split.abortCount < 0)
+    p.push("split.abortCount must be a non-negative integer");
+  if (![null, "abort1", "abort2"].includes(split.outboundFrom))
+    p.push("split.outboundFrom must be null, abort1 or abort2");
+  return p;
+}
+
+/** Problems with a scheduler probe (null is accepted: not probed). */
+export function schedulerProbeProblems(probe) {
+  if (probe === undefined || probe === null) return [];
+  if (typeof probe !== "object" || Array.isArray(probe)) return ["schedulerProbe must be an object or null"];
+  return ["scheduler", "postTask", "yield"]
+    .filter((k) => !PROBE_TYPES.includes(probe[k]))
+    .map((k) => `schedulerProbe.${k} must be a typeof string`);
+}
+
+/** Counts of each `typeof` seen per probed member over all runs (data for "does the MV3 service worker have `scheduler`"). */
+export function summarizeSchedulerProbe(runs) {
+  const out = { runsProbed: 0, runsNotProbed: 0, scheduler: {}, postTask: {}, yield: {} };
+  for (const r of runs) {
+    const pr = r.schedulerProbe;
+    if (pr === null || pr === undefined || schedulerProbeProblems(pr).length > 0) {
+      out.runsNotProbed++;
+      continue;
+    }
+    out.runsProbed++;
+    for (const k of ["scheduler", "postTask", "yield"]) out[k][pr[k]] = (out[k][pr[k]] ?? 0) + 1;
+  }
+  return out;
+}
+
 /**
  * The phase fields of one run. The worker's phase marks (phaseMarks.mjs) are read INSIDE the worker in the timer callback, so they carry
  * `source: "worker-at-fire"`, the only source that may judge a run in phase; any other source is `none`.
@@ -237,6 +328,7 @@ export function buildReport({ build, params, runs, planned, env, startedAt, fini
     outOfPhaseRuns: judged.filter((j) => !j.inPhase).length,
     phaseDisagreementRuns: judged.filter((j) => j.phaseDisagrees).length,
     unmeasurableOffsets: unmeasurableOffsets(offsets),
+    schedulerProbe: summarizeSchedulerProbe(runs),
     runs: runs.map((r, i) => ({ ...r, outOfPhase: !judged[i].inPhase, outOfPhaseReason: judged[i].outOfPhaseReason })),
   };
 }
@@ -278,6 +370,8 @@ export function reportProblems(r) {
   }
   r.runs.forEach((run, i) => {
     if (run?.slotFree === null) p.push(`run ${i} slotFree unresolved (null)`);
+    for (const m of splitProblems(run?.split)) p.push(`run ${i} ${m}`);
+    for (const m of schedulerProbeProblems(run?.schedulerProbe)) p.push(`run ${i} ${m}`);
   });
   const reps = r.params?.reps;
   if (
