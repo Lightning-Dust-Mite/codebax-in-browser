@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { REDIRECT_REPO_ID } from "../ghLib.mjs";
-import { branchPage, judgeControlGate, judgeWrongCommitCase, makeTipOverride, run } from "./wrongCommitFailClosed.mjs";
+import {
+  branchPage,
+  CASE_IDS,
+  judgeControlGate,
+  judgeWrongCommitCase,
+  makeTipOverride,
+  run,
+} from "./wrongCommitFailClosed.mjs";
 
 const refused = { rows: 0, navigations: 0, tokenFound: true, staleChip: true };
 
@@ -107,4 +114,22 @@ test("the tip override redirects the tip read to another repository id only in t
   assert.equal(fn("GET", `https://api.github.com${other}`).body[0].object.sha, identity.sha);
   assert.equal(fn("POST", tips), null);
   assert.equal(fn("GET", "https://example.com/repositories/1/git/matching-refs/heads/main"), null);
+});
+
+test("the live run's case list is exactly CASE_IDS, pinned literally (run throws before any browser call otherwise)", async () => {
+  assert.deepEqual(CASE_IDS, ["moved-tip", "forged-hint", "redirected-tip-read", "redirected-to-other-repo-id"]);
+  const stop = () => Promise.reject(new Error("stop"));
+  const env = {
+    cdp: { send: stop },
+    evalPage: stop,
+    waitFor: stop,
+    sleep: () => Promise.resolve(),
+    handled: [],
+    extraPages: new Map(),
+    apiOverride: { fn: null },
+    identity: { owner: "o", repo: "r", repoId: 1, sha: "1234567890abcdef1234567890abcdef12345678" },
+    line: 4,
+    fixtureFile: "src/main.ts",
+  };
+  await assert.rejects(run(env), /stop/); // reaches the browser calls, so the list check passed
 });
