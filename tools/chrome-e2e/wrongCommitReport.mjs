@@ -9,7 +9,8 @@ export function judgeWrongCommitReport(report) {
   const problems = [];
   const steps = report?.github?.steps;
   const assertions = report?.assertions;
-  if (!Array.isArray(steps) || !Array.isArray(assertions)) return { ok: false, problems: ["the report has no github.steps or assertions"] };
+  if (!Array.isArray(steps) || !Array.isArray(assertions))
+    return { ok: false, problems: ["the report has no github.steps or assertions"] };
   for (const id of WRONG_COMMIT_CASES) {
     const name = `wrong-commit-${id}-fails-closed`;
     const s = steps.filter((x) => x?.id === name);

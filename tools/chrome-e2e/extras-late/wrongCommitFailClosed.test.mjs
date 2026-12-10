@@ -1,23 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { REDIRECT_REPO_ID } from "../ghLib.mjs";
-import {
-  branchPage,
-  judgeControlGate,
-  judgeWrongCommitCase,
-  makeTipOverride,
-  run,
-} from "./wrongCommitFailClosed.mjs";
+import { branchPage, judgeControlGate, judgeWrongCommitCase, makeTipOverride, run } from "./wrongCommitFailClosed.mjs";
 
 const refused = { rows: 0, navigations: 0, tokenFound: true, staleChip: true };
 
 test("a refused case: no rows, no navigation, token clicked, stale chip where required", () => {
-  for (const k of [
-    "moved-tip",
-    "forged-hint",
-    "redirected-tip-read",
-    "redirected-to-other-repo-id",
-  ])
+  for (const k of ["moved-tip", "forged-hint", "redirected-tip-read", "redirected-to-other-repo-id"])
     assert.equal(judgeWrongCommitCase(k, refused).ok, true, k);
 });
 
@@ -27,18 +16,9 @@ test("each observation is load-bearing (mutation table): flipping any one fails 
     ["navigation", { navigations: 1 }, /navigated/],
     ["token", { tokenFound: false }, /token/],
     ["missing rows observation", { rows: undefined }, /usages row/],
-    [
-      "missing navigations observation",
-      { navigations: undefined },
-      /navigated/,
-    ],
+    ["missing navigations observation", { navigations: undefined }, /navigated/],
   ];
-  for (const k of [
-    "moved-tip",
-    "forged-hint",
-    "redirected-tip-read",
-    "redirected-to-other-repo-id",
-  ])
+  for (const k of ["moved-tip", "forged-hint", "redirected-tip-read", "redirected-to-other-repo-id"])
     for (const [name, patch, re] of flips) {
       const v = judgeWrongCommitCase(k, { ...refused, ...patch });
       assert.equal(v.ok, false, `${k}: ${name}`);
@@ -47,15 +27,8 @@ test("each observation is load-bearing (mutation table): flipping any one fails 
 });
 
 test("the stale chip is required for the moved tip and the forged hint, not for a refused redirect", () => {
-  assert.equal(
-    judgeWrongCommitCase("moved-tip", { ...refused, staleChip: false }).ok,
-    false,
-  );
-  assert.equal(
-    judgeWrongCommitCase("forged-hint", { ...refused, staleChip: undefined })
-      .ok,
-    false,
-  );
+  assert.equal(judgeWrongCommitCase("moved-tip", { ...refused, staleChip: false }).ok, false);
+  assert.equal(judgeWrongCommitCase("forged-hint", { ...refused, staleChip: undefined }).ok, false);
   assert.equal(
     judgeWrongCommitCase("redirected-tip-read", {
       ...refused,
@@ -91,9 +64,7 @@ test("branchPage names the ref `main` in the embedded data and the URL", () => {
 });
 
 test("run removes its API override and extra page even when a case throws", async () => {
-  const extraPages = new Map([
-    ["https://github.com/keep", { url: "https://github.com/keep" }],
-  ]);
+  const extraPages = new Map([["https://github.com/keep", { url: "https://github.com/keep" }]]);
   const apiOverride = { fn: null };
   const boom = () => Promise.reject(new Error("boom"));
   const env = {
