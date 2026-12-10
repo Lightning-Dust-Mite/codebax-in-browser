@@ -96,8 +96,10 @@ describe.each(PAYLOADS)("options page, hostile stored string: %s", (_n, payload)
   });
 });
 
-describe.each(PAYLOADS)("indexing view, hostile string: %s", (_n, payload) => {
-  it("label, phase and status are inert text or attribute values", () => {
+// The only caller-supplied string the indexing view puts in the DOM is `label` (an aria-label attribute value); `phase` and `status` only
+// select fixed strings (describe()). So: the label must stay an attribute and add no element, and phase/status text must be the fixed text.
+describe.each(PAYLOADS)("indexing view, hostile label and state strings: %s", (_n, payload) => {
+  it("the label stays an attribute value, and hostile phase and status select only fixed text", () => {
     const parent = document.createElement("div");
     document.body.append(parent);
     const view = mountIndexView(parent, {
@@ -118,6 +120,9 @@ describe.each(PAYLOADS)("indexing view, hostile string: %s", (_n, payload) => {
       for (const a of el.getAttributeNames()) expect(a).not.toMatch(BAD_ATTR);
     }
     expect(root.querySelectorAll("img, script, svg, iframe, a, form, object, embed, link")).toHaveLength(0);
+    expect(root.querySelector("[role=region]")?.getAttribute("aria-label")).toBe(payload);
+    expect(root.querySelector("[role=region] > p")?.textContent).toBe("Indexing failed."); // last state: phase is ignored
+    expect((root.textContent ?? "").includes(payload.slice(0, 8))).toBe(false);
     expect((globalThis as { pwned?: unknown }).pwned).toBeUndefined();
     view.destroy();
   });

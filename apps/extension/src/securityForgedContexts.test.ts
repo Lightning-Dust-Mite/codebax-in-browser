@@ -27,7 +27,7 @@ import { validateSender } from "./messages";
 const OTHER = "p".repeat(32);
 const ID = "req-00000001";
 
-const analyzeMsg = (language = "cobol"): Record<string, unknown> =>
+const analyzeMsg = (language = "typescript"): Record<string, unknown> =>
   wrap({
     type: "analyze",
     id: ID,
@@ -95,18 +95,29 @@ describe("offscreen document entrypoint: every analyzer message from a forged se
     expect(rt.listeners.size).toBe(1);
   });
 
-  it("positive control: the same analyze request from the real service worker is answered (so the refusals below are not vacuous)", async () => {
+  it("positive control: a typescript analyze request from the real service worker is answered and decodes the libs (so the refusals below are not vacuous)", async () => {
     const { rt, decoded, workers } = await boot();
-    for (const f of wire(analyzeMsg())) rt.deliver(f, FROM_SW);
+    for (const f of wire(analyzeMsg("typescript"))) rt.deliver(f, FROM_SW);
     await vi.waitFor(() => expect(rt.sent.map((m) => (m as { type?: string }).type)).toContain("result"));
-    expect(decoded).toHaveBeenCalled(); // the control proves the decode counter is wired: the forged cases below must leave it at zero
+    expect(decoded).toHaveBeenCalled(); // the decode counter is wired: every forged case below must leave it at zero
+    expect(workers).not.toHaveBeenCalled();
+  });
+
+  it("an unsupported language from the real service worker is answered unsupported-language, with no lib decode and no worker", async () => {
+    const { rt, decoded, workers } = await boot();
+    for (const f of wire(analyzeMsg("cobol"))) rt.deliver(f, FROM_SW);
+    await vi.waitFor(() => expect(JSON.stringify(rt.sent)).toContain("unsupported-language"));
+    expect(decoded).not.toHaveBeenCalled();
     expect(workers).not.toHaveBeenCalled();
   });
 
   const MESSAGES: [string, () => unknown[]][] = [
     ["analyze (typescript, would decode the libs)", () => wire(analyzeMsg("typescript"))],
     ["analyze (python, would spawn the worker)", () => wire(analyzeMsg("python"))],
-    ["analyze (unsupported language)", () => wire(analyzeMsg("cobol"))],
+    [
+      "analyze (unsupported language; answered without a decode, so only the no-reply claim applies)",
+      () => wire(analyzeMsg("cobol")),
+    ],
     ["cancel", () => [cancelMsg()]],
     ["a result frame (a reply type sent to the wrong side)", () => [wrap({ type: "cancel-ack", id: ID })]],
   ];
@@ -226,28 +237,33 @@ describe("manifest: no channel for a web page or another extension", () => {
     if (typeof m !== "function") throw new Error("wxt.config.ts manifest must be a function of the browser");
     return (m as (env: { browser: string }) => Record<string, unknown>)({ browser });
   };
+  const FORBIDDEN = [
+    "externally_connectable",
+    "content_scripts",
+    "nativeMessaging",
+    "browser_action",
+    "action",
+    "devtools_page",
+    "sandbox",
+    "chrome_url_overrides",
+  ];
+  /** Every key or permission in `m` that would open a channel other than the checked runtime messages. */
+  const channels = (m: Record<string, unknown>): string[] => [
+    ...FORBIDDEN.filter((k) => k in m),
+    ...((m["permissions"] as string[] | undefined) ?? []).filter((p) => p === "nativeMessaging"),
+  ];
   it.each(["chrome", "edge", "firefox"])(
-    "%s: no externally_connectable, no static content script, no external messaging keys",
+    "%s: no externally_connectable, no static content script, no native messaging",
     (b) => {
-      const m = manifest(b);
-      for (const k of [
-        "externally_connectable",
-        "content_scripts",
-        "externally_connectable.ids",
-        "nativeMessaging",
-        "browser_action",
-        "action",
-        "devtools_page",
-        "sandbox",
-        "chrome_url_overrides",
-      ])
-        expect(m).not.toHaveProperty(k);
-      expect(m["permissions"] as string[]).not.toContain("nativeMessaging");
+      expect(channels(manifest(b))).toEqual([]);
     },
   );
-  it("negative control: the check would see an externally_connectable key if one were added", () => {
-    const m = { ...manifest("chrome"), externally_connectable: { matches: ["https://*/*"] } };
-    expect(m).toHaveProperty("externally_connectable");
+  it.each([
+    ["externally_connectable", { externally_connectable: { matches: ["https://*/*"] } }],
+    ["a static content script", { content_scripts: [{ matches: ["https://*/*"], js: ["x.js"] }] }],
+    ["the nativeMessaging permission", { permissions: ["offscreen", "nativeMessaging"] }],
+  ])("negative control: the same predicate flags a manifest with %s", (_n, extra) => {
+    expect(channels({ ...manifest("chrome"), ...extra }).length).toBeGreaterThan(0);
   });
 });
 
