@@ -184,6 +184,46 @@ const v = (kind, phase, r, extra = {}) => ({
 
 const networkOnly = (requests) => requests.filter((r) => r.local !== true);
 
+/**
+ * Requests the DRIVER itself makes to the loopback server inside a phase window (none today: the fixture page is opened and settled before
+ * the idle window). Each entry is `{ host, path, reason }` and is excused from the server-vs-capture match; keep it explicit and attributed.
+ * A CORS preflight (OPTIONS) is made by the browser for a captured request and is excused only when a captured request to the same host and
+ * path exists in the same phase.
+ */
+export const DRIVER_SERVER_REQUESTS = [];
+
+const pathOfUrl = (r) => {
+  try {
+    return new URL(r.url).pathname;
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The second view: every request the loopback server logged in the phase must be matched (one-to-one) by a captured request of the same
+ * host, method and path whose time lies in the phase window; an unmatched server request is one the capture was blind to. A captured request
+ * with no server entry (a host the resolver does not map, a blocked request) is NOT flagged here: it is judged by the other rules.
+ */
+export function judgeServerView(phase) {
+  const out = [];
+  const captured = networkOnly(phase.requests ?? []).map((r) => ({ r, used: false }));
+  for (const s of phase.serverRequests ?? []) {
+    if (DRIVER_SERVER_REQUESTS.some((d) => d.host === s.host && d.path === s.path)) continue;
+    const inWindow = s.t >= phase.startedAt && s.t <= phase.endedAt;
+    const same = (c) => c.r.host === s.host && pathOfUrl(c.r) === s.path;
+    const hit = inWindow
+      ? s.method === "OPTIONS"
+        ? captured.find(same)
+        : captured.find((c) => !c.used && same(c) && c.r.method === s.method)
+      : undefined;
+    if (hit === undefined)
+      out.push(v("capture-server-disagreement", phase.name, s, { method: s.method, path: s.path }));
+    else hit.used = true;
+  }
+  return out;
+}
+
 /** Idle: no request from any context at all, and none reached the loopback server. Analyzer / offscreen requests are additionally named. */
 export function judgeIdle(phase) {
   const out = [];
@@ -209,6 +249,7 @@ export function judgeLookup(phase, allowed) {
   }
   for (const s of phase.serverRequests ?? [])
     if (!ok.has(s.host)) out.push(v("server-host-not-allowlisted", phase.name, s));
+  out.push(...judgeServerView(phase));
   return out;
 }
 
@@ -218,11 +259,7 @@ export function judgeLookup(phase, allowed) {
  * (a second view) must not hold a request the capture never saw.
  */
 export function judgeAnalysis(phase, allowed) {
-  const out = judgeLookup(phase, allowed);
-  const seen = networkOnly(phase.requests ?? []).length;
-  if (seen === 0 && (phase.serverRequests ?? []).length > 0)
-    out.push(v("capture-server-disagreement", phase.name, phase.serverRequests[0]));
-  return out;
+  return judgeLookup(phase, allowed);
 }
 
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
@@ -293,6 +330,8 @@ export function evaluate(evidence) {
   const canary = { pageNavigationSeen: setup.pageNavigationSeen === true };
   const names = evidence.phases.map((p) => p.name);
   const missing = PLANNED_PHASES.filter((n) => !names.includes(n));
+  const ordered = PLANNED_PHASES.every((n, i) => names[i] === n) && names.length === PLANNED_PHASES.length;
+  const overlap = evidence.phases.some((p, i) => i > 0 && !(evidence.phases[i - 1].endedAt < p.startedAt));
   const extra = names.filter((n, i) => !PLANNED_PHASES.includes(n) || names.indexOf(n) !== i);
   const phases = evidence.phases.map((p) => {
     const notInPhase = phaseProblems(p, {
@@ -313,6 +352,10 @@ export function evaluate(evidence) {
   });
   const incompleteReasons = [
     ...missing.map((n) => `phase ${n} missing`),
+    ...(missing.length === 0 && extra.length === 0 && !ordered
+      ? [`phases are not in the planned order ${PLANNED_PHASES.join(", ")}`]
+      : []),
+    ...(ordered && overlap ? ["phase windows overlap or are not strictly increasing"] : []),
     ...extra.map((n) => `unexpected or duplicate phase ${n}`),
     ...phases.flatMap((p) => p.notInPhase.map((r) => `${p.name}: ${r}`)),
     ...evidence.hostProblems,

@@ -33,7 +33,7 @@ const need = (k) => {
   if (v === undefined || v === "") throw new Error(`missing env ${k}`);
   return v;
 };
-const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564];
+const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564, 9571, 9572];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const KY = {
