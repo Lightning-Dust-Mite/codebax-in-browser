@@ -2,7 +2,7 @@
 
 Status: PROPOSED. Docs only. Independent review NOT_RUN. This is an engineering inventory, not legal clearance (same caveat as `docs/engineering/PY-ENGINE-LICENCE-INVENTORY.md`). No package was installed, built or run for this document.
 
-Base: `origin/mvp-2.0` at `b152d6ee` (PR #473 sync from `mvp-1.1@03601c15`). Date of registry reads: 2026-12-10.
+Base: `mvp-2.0` at the time of writing (no commit SHA is recorded because the branch moves). Date of registry reads: 2026-12-10.
 Evidence classes: SRC (read in this repository at the base), REG (npm registry metadata read with `npm view`, raw output committed in `docs/engineering/evidence/CIB-123/registry-metadata-2026-12-10.txt`), GH (GitHub repository metadata read with `gh api`, same file; this is GitHub's licence detection and release list, not package metadata), JIRA (read-only 2026-12-10), NOT_VERIFIED (not checked).
 
 ## 1. Scope and inputs
@@ -15,7 +15,7 @@ Dependencies stated as PROPOSED, not accepted: ADR-0018 language registry (CIB-1
 
 ## 2. What exists today (SRC)
 
-- Lifecycle scripts are disabled for dependencies: `pnpm-workspace.yaml` sets `onlyBuiltDependencies: []`; CI installs with `--ignore-scripts` (`.github/workflows/ci.yml:100`, `:293`) and the TypeScript compiler used by tests is installed with `--no-audit --no-fund --ignore-scripts` (`ci.yml:51`).
+- Lifecycle scripts are disabled for dependencies: `pnpm-workspace.yaml` sets `onlyBuiltDependencies: []`; CI installs with `--ignore-scripts` (`.github/workflows/ci.yml:81`) and the TypeScript compiler used by tests is installed with `--no-audit --no-fund --ignore-scripts` (`ci.yml:51`).
 - The extension ships one runtime dependency, `typescript` pinned exactly to 5.9.3 (`apps/extension/package.json`, dependencies block). The lockfile records its integrity (`pnpm-lock.yaml:5806-5807`), which equals the registry value (section 3).
 - The Python engine is built from a pinned Pyright commit and described by a committed lock (`apps/extension/py-engine.lock.json`: Pyright 1.1.415 at commit `1205312ab1ac970ac49b5e0f0cb1967a3e720e5e`, build lockfile sha256, overlay source hashes). Pyright 1.1.415 has no npm release (REG 404, section 3), so it is source-built, not installed from npm. Its bundled-package licence closure is in `PY-ENGINE-LICENCE-INVENTORY.md`.
 - A built-output licence and scope check exists in CI (`ci.yml:98`); a `THIRD-PARTY-NOTICES.txt` is required for shipped builds (`docs/discovery/language-support-policy.md` section 6).
@@ -49,7 +49,7 @@ The behavioural statements in the Notes column (which tool runs a build tool, ca
 | Tool | Repository | GH licence | Archived | Last push (UTC) | Latest release read (tag, date, asset count) | Hash or signature | Status |
 |---|---|---|---|---|---|---|---|
 | rust-analyzer | `rust-lang/rust-analyzer` | Apache-2.0 | no | 2026-12-10 | `2026-12-07`, 2026-12-07, 18 assets | NOT_VERIFIED | Dual MIT or Apache is the usual statement; GH reports one: full licence file NOT_VERIFIED. Executes `cargo` and build scripts and proc-macros by default for accuracy: conflicts with the policy (section 5, P1). |
-| gopls | `golang/tools` (module `golang.org/x/tools/gopls`) | BSD-3-Clause (repo root) | no | 2026-12-10 | gopls tags: none returned by the query; NOT_VERIFIED | NOT_VERIFIED | Needs a Go toolchain and module resolution; may download modules: P1, P3. A separate `gopls` licence file was not found at `gopls/LICENSE` (404): NOT_VERIFIED. |
+| gopls | `golang/tools` (module `golang.org/x/tools/gopls`) | BSD-3-Clause (repo root) | no | 2026-12-10 | latest `gopls/v0.24.0` tag, 2026-10-15, with 0 release assets (`evidence/CIB-123/registry-metadata-2026-12-10.txt`); no prebuilt binary to hash, NOT_VERIFIED beyond that | NOT_VERIFIED | Needs a Go toolchain and module resolution; may download modules: P1, P3. A separate `gopls` licence file was not found at `gopls/LICENSE` (404): NOT_VERIFIED. |
 | scip-java | `sourcegraph/scip-java` | Apache-2.0 | no | 2026-12-09 | `v0.14.2`, 2026-11-12, 2 assets | NOT_VERIFIED | Runs the build tool (Gradle, Maven, sbt) to obtain the classpath: forbidden for ordinary indexing (P1). |
 | scip-go | `sourcegraph/scip-go` | Apache-2.0 | no | 2026-12-09 | `v0.2.10`, 2026-11-20, 6 assets | NOT_VERIFIED | Go toolchain required. |
 | scip-clang | `sourcegraph/scip-clang` | Apache-2.0 | no | 2026-12-09 | `v0.4.3`, 2026-11-24, 3 assets | NOT_VERIFIED | Needs `compile_commands.json` that a build produces: P1. |
@@ -68,7 +68,7 @@ Assets: A1 user source in memory and on disk; A2 derived and imported indexes; A
 
 | Id | Threat | Surface | Mitigation (proposed policy) | Verification (NOT_RUN) |
 |---|---|---|---|---|
-| SC-T1 | Exfiltration: an analyzer or imported index sends source or paths to a remote | Native analyzers, SCIP importers, companion | Run with no network namespace or equivalent egress block; the extension offscreen document already has `connect-src` limited to two GitHub hosts (`extensionPagesCsp.ts:13`); no telemetry. | Network-capture test while indexing a fixture; any connect attempt fails the test. |
+| SC-T1 | Exfiltration: an analyzer or imported index sends source or paths to a remote | Native analyzers, SCIP importers, companion | Run with no network namespace or equivalent egress block; the extension offscreen document already has `connect-src` limited to two GitHub hosts (`apps/extension/src/gates/extensionPagesCsp.ts:13`); no telemetry. | Network-capture test while indexing a fixture; any connect attempt fails the test. |
 | SC-T2 | Filesystem traversal: archive entries or config paths escape the snapshot (`..`, absolute, symlink, hardlink, case collision), or an analyzer reads files outside the snapshot | Extraction, analyzer file access | Read-only snapshot directory as the only readable root; extraction rejects links and escaping paths; analyzers receive a path to the snapshot only. | Fixture archives per class; canary file outside the root must not be read. |
 | SC-T3 | Malicious config executes code or redirects resolution: `build.rs`, procedural macros, `compile_commands.json` commands, Gradle or Maven or MSBuild files, `tsconfig` `extends` and `plugins`, `pyrightconfig` `executionEnvironments`, `.cargo/config`, `go.work` and `replace` | Project loaders | Policy P1: never run a build tool or plugin; read config as data; unsafe keys ignored or the language marked unavailable; no config-directed network access. | Fixtures whose config would create a marker file or contact a listener if honoured; marker and connection must not occur. |
 | SC-T4 | Resource exhaustion: decompression bomb, huge file, pathological parse, unbounded memory or disk, fork bomb | Everything that parses | CPU, memory, disk and wall time limits per job; typed `resource-bound` refusal; cancellation within the existing 250 ms acknowledgement bound for the browser (`ADR-0002`), native value NOT_VERIFIED. | Over-limit fixtures; kill at each phase. |
