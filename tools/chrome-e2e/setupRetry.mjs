@@ -34,11 +34,19 @@ export function createTail(maxChars = 4000) {
   };
 }
 
-/** Remove what must not reach a report: the home directory and token-shaped strings. */
+/**
+ * Remove what must not reach a report: the home directory, whole credential values after Authorization / Cookie / Set-Cookie headers,
+ * Bearer / Basic / token credentials, `token=` style assignments, and GitHub token shapes.
+ */
 export function redactLog(text, home) {
-  let out = text;
+  let out = String(text);
   if (home) out = out.split(home).join("~");
   return out
-    .replace(/\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}/g, "[redacted]")
-    .replace(/(authorization|bearer|token|password|secret)([=: ]+)\S+/gi, "$1$2[redacted]");
+    .replace(/\b((?:proxy-)?authorization|set-cookie|cookie)(\s*[:=]\s*)[^\r\n]*/gi, "$1$2[redacted]")
+    .replace(/\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]+/gi, "$1$2[redacted]")
+    .replace(
+      /\b((?:access_|auth_|api_?|refresh_)?token|password|passwd|secret|api[_-]?key)(\s*[:=]\s*)[^\s&;,'"]+/gi,
+      "$1$2[redacted]",
+    )
+    .replace(/\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}/g, "[redacted]");
 }

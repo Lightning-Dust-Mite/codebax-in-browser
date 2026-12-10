@@ -55,11 +55,11 @@ export const INTENDED_PHASE = { download: "downloading", extract: "extracting" }
 export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [150, 300, 500, 750, 1000] };
 
 /**
- * The process exit code of a driver run whose report is `incomplete` for a STRUCTURAL reason: some planned offset has no in-phase
- * measurement and all of its runs were out of phase, so repeating the same plan on the same build and machine cannot change it (the
- * extract phase ends before that offset). Distinct from 0 (ok), 1 (crash) so a lane's max-failures stops re-queueing the same slice.
+ * The process exit code of a driver run whose report is `incomplete` (for any reason: an offset that cannot be measured because every
+ * run was out of phase, in-phase runs that did not end cancelled, too few measured runs). Distinct from 0 (complete) and 1 (crash) so a
+ * lane's max-failures stops re-queueing the same slice instead of looping on an outcome the done-check will not accept.
  */
-export const EXIT_STRUCTURAL_INCOMPLETE = 3;
+export const EXIT_INCOMPLETE = 3;
 
 /** "100,250" -> [100, 250]; an empty or missing text is the fallback; anything that is not a non-negative integer list is refused. */
 export function parseOffsets(text, fallback) {
@@ -203,11 +203,9 @@ export function unmeasurableOffsets(offsets) {
     .map((o) => ({ phase: o.phase, afterMs: o.afterMs, scheduled: o.scheduled }));
 }
 
-/** Process exit code for a finished report: 0 unless it is incomplete for a structural reason (see EXIT_STRUCTURAL_INCOMPLETE). */
+/** Process exit code for a finished report: 0 only for `complete`, else EXIT_INCOMPLETE. */
 export function exitCodeFor(report) {
-  return report.outcome !== "complete" && (report.unmeasurableOffsets?.length ?? 0) > 0
-    ? EXIT_STRUCTURAL_INCOMPLETE
-    : 0;
+  return report.outcome === "complete" ? 0 : EXIT_INCOMPLETE;
 }
 
 /** True unless `params.offsets` names a (phase, offset) that no summarized offset covers. */
