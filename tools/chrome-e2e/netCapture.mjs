@@ -1,6 +1,8 @@
 // Pure helpers of the network-capture security evidence (CIB-32): in a real Chrome with the BUILT extension, (1) idle for a fixed window the
 // extension makes ZERO requests from any context, (2) one lookup makes requests only to the extension's declared hosts, with credentials
-// omitted (no Authorization / Cookie header) and none from the analyzer / offscreen context. The driver (netCaptureRun.mjs) records CDP
+// omitted (no Authorization / Cookie header) and none from the analyzer / offscreen context, (3) one real analysis driven through the
+// service worker into the offscreen document (the exact drive path of chrome-e2e run.mjs) makes the same promises with the offscreen
+// document (and any analyzer worker) observed attached. The driver (netCaptureRun.mjs) records CDP
 // `Network` events of every target and the requests that reach the loopback fixture server; this file normalises, attributes, judges and
 // reports them, and can be tested without a browser. Tooling only; it imports nothing from the extension (tool-boundaries).
 //
@@ -9,7 +11,7 @@
 // never stored, only header names, so a report cannot leak a credential.
 import crypto from "node:crypto";
 
-export const PLANNED_PHASES = ["idle", "lookup"];
+export const PLANNED_PHASES = ["idle", "lookup", "analysis"];
 /** A complete idle phase lasted at least this long (the ticket's example window). */
 export const MIN_IDLE_MS = 60_000;
 export const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
@@ -18,7 +20,8 @@ export const ANALYZER_CONTEXTS = ["offscreen", "analyzer_worker"];
 export const LIMITATIONS = [
   "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
   "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
-  "the lookup phase runs the production `shard` message once against a fixture; paths that need a real index (download, analyze) are not exercised here",
+  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path; the download path (codeload tarball) is not exercised here",
+  "an analyzer worker is judged only if the product spawned one during the run; the TypeScript analyzer runs in the offscreen document itself, so no worker is expected for it",
 ];
 
 const OWN_SCHEMES = ["data:", "blob:", "about:"];
@@ -181,6 +184,46 @@ const v = (kind, phase, r, extra = {}) => ({
 
 const networkOnly = (requests) => requests.filter((r) => r.local !== true);
 
+/**
+ * Requests the DRIVER itself makes to the loopback server inside a phase window (none today: the fixture page is opened and settled before
+ * the idle window). Each entry is `{ host, path, reason }` and is excused from the server-vs-capture match; keep it explicit and attributed.
+ * A CORS preflight (OPTIONS) is made by the browser for a captured request and is excused only when a captured request to the same host and
+ * path exists in the same phase.
+ */
+export const DRIVER_SERVER_REQUESTS = [];
+
+const pathOfUrl = (r) => {
+  try {
+    return new URL(r.url).pathname;
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The second view: every request the loopback server logged in the phase must be matched (one-to-one) by a captured request of the same
+ * host, method and path whose time lies in the phase window; an unmatched server request is one the capture was blind to. A captured request
+ * with no server entry (a host the resolver does not map, a blocked request) is NOT flagged here: it is judged by the other rules.
+ */
+export function judgeServerView(phase) {
+  const out = [];
+  const captured = networkOnly(phase.requests ?? []).map((r) => ({ r, used: false }));
+  for (const s of phase.serverRequests ?? []) {
+    if (DRIVER_SERVER_REQUESTS.some((d) => d.host === s.host && d.path === s.path)) continue;
+    const inWindow = s.t >= phase.startedAt && s.t <= phase.endedAt;
+    const same = (c) => c.r.host === s.host && pathOfUrl(c.r) === s.path;
+    const hit = inWindow
+      ? s.method === "OPTIONS"
+        ? captured.find(same)
+        : captured.find((c) => !c.used && same(c) && c.r.method === s.method)
+      : undefined;
+    if (hit === undefined)
+      out.push(v("capture-server-disagreement", phase.name, s, { method: s.method, path: s.path }));
+    else hit.used = true;
+  }
+  return out;
+}
+
 /** Idle: no request from any context at all, and none reached the loopback server. Analyzer / offscreen requests are additionally named. */
 export function judgeIdle(phase) {
   const out = [];
@@ -206,11 +249,21 @@ export function judgeLookup(phase, allowed) {
   }
   for (const s of phase.serverRequests ?? [])
     if (!ok.has(s.host)) out.push(v("server-host-not-allowlisted", phase.name, s));
+  out.push(...judgeServerView(phase));
   return out;
 }
 
+/**
+ * Analysis: the lookup promises over a window in which the production analyzer runs in the offscreen document. Every request of any context
+ * goes to an allowlisted host over https without credentials, none comes from the offscreen / analyzer context, and the loopback server log
+ * (a second view) must not hold a request the capture never saw.
+ */
+export function judgeAnalysis(phase, allowed) {
+  return judgeLookup(phase, allowed);
+}
+
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
-export function phaseProblems(phase, { allowed, canary, enabledContexts }) {
+export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [] }) {
   const p = [];
   const dur = phase.endedAt - phase.startedAt;
   if (!Number.isFinite(dur) || dur < 0) p.push("window has no valid start and end");
@@ -226,6 +279,16 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts }) {
     );
     if (sw.length === 0)
       p.push("no allowlisted request from the service worker during the lookup (capture would be vacuous)");
+  } else if (phase.name === "analysis") {
+    const a = phase.analysis;
+    if (a?.status !== "complete" || a?.cached !== true || a?.storeEntries !== 1)
+      p.push("the analysis did not complete through the extension (status, cached and one store entry expected)");
+    if (!(a?.offscreenBefore === 0 && a?.offscreenDuring === 1))
+      p.push("the offscreen document was not created by this phase (0 before, 1 during expected)");
+    if (!enabledContexts.includes("offscreen")) p.push("Network was never enabled on the offscreen document");
+    for (const c of ANALYZER_CONTEXTS)
+      if (observedContexts.includes(c) && !enabledContexts.includes(c))
+        p.push(`a ${c} context was observed but Network was never enabled on it`);
   } else p.push(`unknown phase ${phase.name}`);
   for (const r of phase.requests ?? [])
     if (!(r.t >= phase.startedAt && r.t <= phase.endedAt)) {
@@ -244,6 +307,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
     hostProblems,
     setup: {
       enabledContexts: setup?.enabledContexts ?? [],
+      observedContexts: setup?.observedContexts ?? [],
       pageNavigationSeen: setup?.pageNavigationSeen === true,
     },
     phases: phases.map((p) => ({
@@ -252,6 +316,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
       startedAt: p.startedAt,
       endedAt: p.endedAt,
       lookup: p.lookup ?? null,
+      analysis: p.analysis ?? null,
       requests: p.requests ?? [],
       serverRequests: p.serverRequests ?? [],
     })),
@@ -265,14 +330,32 @@ export function evaluate(evidence) {
   const canary = { pageNavigationSeen: setup.pageNavigationSeen === true };
   const names = evidence.phases.map((p) => p.name);
   const missing = PLANNED_PHASES.filter((n) => !names.includes(n));
+  const ordered = PLANNED_PHASES.every((n, i) => names[i] === n) && names.length === PLANNED_PHASES.length;
+  const overlap = evidence.phases.some((p, i) => i > 0 && !(evidence.phases[i - 1].endedAt < p.startedAt));
   const extra = names.filter((n, i) => !PLANNED_PHASES.includes(n) || names.indexOf(n) !== i);
   const phases = evidence.phases.map((p) => {
-    const notInPhase = phaseProblems(p, { allowed, canary, enabledContexts: setup.enabledContexts });
-    const violations = p.name === "idle" ? judgeIdle(p) : p.name === "lookup" ? judgeLookup(p, allowed) : [];
+    const notInPhase = phaseProblems(p, {
+      allowed,
+      canary,
+      enabledContexts: setup.enabledContexts ?? [],
+      observedContexts: setup.observedContexts ?? [],
+    });
+    const violations =
+      p.name === "idle"
+        ? judgeIdle(p)
+        : p.name === "lookup"
+          ? judgeLookup(p, allowed)
+          : p.name === "analysis"
+            ? judgeAnalysis(p, allowed)
+            : [];
     return { name: p.name, inPhase: notInPhase.length === 0, notInPhase, violations };
   });
   const incompleteReasons = [
     ...missing.map((n) => `phase ${n} missing`),
+    ...(missing.length === 0 && extra.length === 0 && !ordered
+      ? [`phases are not in the planned order ${PLANNED_PHASES.join(", ")}`]
+      : []),
+    ...(ordered && overlap ? ["phase windows overlap or are not strictly increasing"] : []),
     ...extra.map((n) => `unexpected or duplicate phase ${n}`),
     ...phases.flatMap((p) => p.notInPhase.map((r) => `${p.name}: ${r}`)),
     ...evidence.hostProblems,

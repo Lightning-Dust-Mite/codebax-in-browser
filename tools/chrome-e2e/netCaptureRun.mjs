@@ -1,22 +1,28 @@
 // Network-capture driver (CIB-32): a real Chrome for Testing, the BUILT extension loaded unpacked (read-only input), a throwaway profile under
 // /private/tmp, and a loopback HTTPS server standing in for the GitHub hosts (host-resolver MAP; every other name fails to resolve).
-// CDP `Network` is enabled on every target (netCaptureSession.mjs) and the server logs what reaches it. Two phases:
+// CDP `Network` is enabled on every target (netCaptureSession.mjs, Target.setAutoAttach flatten, Network.enable before resume) and the
+// server logs what reaches it. Three phases:
 //   idle    the extension installed, one fixture github.com page open, nothing triggered, IDLE_MS (default 60000): zero requests from any context
 //   lookup  one production `shard` message from the content-script world: only declared hosts, no credential header, none from the
 //           offscreen / analyzer context
+//   analysis  the fixture snapshot of run.mjs analysed through the production path (the service-worker harness of swHarness.ts, bundled by
+//           bundle.mjs: lifecycle -> offscreen document via chrome.offscreen -> real analyzer -> store), with the offscreen document (and any
+//           analyzer worker) attached: it makes 0 requests; every request of any context is to a declared host, no credential header
 // Output: OUT_DIR/net-capture.json (schema in netCapture.mjs). Exit 0 only when the report is `complete` with zero violations.
 // HEAVY (a real browser, ~3 min): register it on the lane (tools/campaign/lane.py); do not run it ad hoc.
 //
 // env: CHROME_BIN EXT_DIR (the built extension directory, read-only) PORT TLS_PORT (free ports; never 9333/9339/9340/3333/9350, 9561-9564)
+//      SW_BUNDLE (optional: a bundle.mjs output; built into OUT_DIR when unset)
 //      JOB (default "run") OUT_DIR (default /private/tmp/cbx-cib32-netcap/<JOB>) IDLE_MS FETCHER_SRC (default apps/extension/src/fetcher.ts of this checkout)
 // Usage: node tools/chrome-e2e/netCaptureRun.mjs
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cdp } from "./cdp.mjs";
+import { assertPortsFree } from "./chromeGuard.mjs";
+import { FILES, IDENTITY } from "./fixture.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { evalIn, findIsolatedContext } from "./isolated.mjs";
 import { buildReport, declaredHosts, MIN_IDLE_MS, NetRecorder } from "./netCapture.mjs";
@@ -27,7 +33,7 @@ const need = (k) => {
   if (v === undefined || v === "") throw new Error(`missing env ${k}`);
   return v;
 };
-const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564];
+const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564, 9571, 9572];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const KY = {
@@ -36,14 +42,6 @@ const KY = {
   sha: "3541888878c4d303a8bc2ad61815f4e048f55a5d",
   repoId: 311385786,
 };
-
-function portFree(port) {
-  return new Promise((resolve) => {
-    const s = net.createServer();
-    s.once("error", () => resolve(false));
-    s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
-  });
-}
 
 function treeSha(dir) {
   const lines = [];
@@ -120,12 +118,16 @@ async function main() {
   const OUT_DIR = path.resolve(process.env.OUT_DIR ?? `/private/tmp/cbx-cib32-netcap/${JOB}`);
   const IDLE_MS = Number(process.env.IDLE_MS ?? MIN_IDLE_MS);
   const FETCHER_SRC = path.resolve(process.env.FETCHER_SRC ?? path.join(here, "../../apps/extension/src/fetcher.ts"));
-  for (const p of [PORT, TLS_PORT]) {
+  for (const p of [PORT, TLS_PORT])
     if (RESERVED.includes(p)) throw new Error(`port ${p} is reserved for another session`);
-    if (!(await portFree(p))) throw new Error(`port ${p} is in use`);
-  }
   if (PORT === TLS_PORT) throw new Error("PORT and TLS_PORT must differ");
+  await assertPortsFree({ PORT, TLS_PORT });
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  let SW_BUNDLE = process.env.SW_BUNDLE ? path.resolve(process.env.SW_BUNDLE) : null;
+  if (SW_BUNDLE === null) {
+    SW_BUNDLE = path.join(OUT_DIR, "sw-harness.js");
+    execFileSync("node", [path.join(here, "bundle.mjs"), SW_BUNDLE], { stdio: "ignore" });
+  }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
   const { allowed, problems: hostProblems } = declaredHosts({
@@ -151,7 +153,7 @@ async function main() {
   let chrome = null;
   let cdp = null;
   let env = {};
-  let setup = { enabledContexts: [], pageNavigationSeen: false };
+  let setup = { enabledContexts: [], observedContexts: [], pageNavigationSeen: false };
   const recorder = new NetRecorder();
   let session = null;
   try {
@@ -277,10 +279,80 @@ async function main() {
       serverRequests: serverLog.slice(sLook).filter((s) => s.t <= lookupEnd),
     });
     setup.enabledContexts = session.enabledContexts();
+
+    // ---- phase 3: one real analysis through the production path of run.mjs (service-worker harness -> offscreen document -> analyzer)
+    const analysisStart = Date.now();
+    const sAnalysis = serverLog.length;
+    const swInfo = (await cdp.send("Target.getTargets")).targetInfos.find(
+      (t) => t.type === "service_worker" && t.url === `chrome-extension://${extensionId}/background.js`,
+    );
+    const swSession = swInfo === undefined ? undefined : session.sessionFor.get(swInfo.targetId);
+    if (swSession === undefined) throw new Error("the service worker session is not attached");
+    const evalSw = async (expression) => {
+      const r = await cdp.send(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true },
+        swSession,
+        90_000,
+      );
+      if (r.exceptionDetails) throw new Error(`service worker eval: ${String(r.exceptionDetails.text).slice(0, 120)}`);
+      return r.result?.value;
+    };
+    await evalSw(fs.readFileSync(SW_BUNDLE, "utf8"));
+    if ((await evalSw("globalThis.__cbx.extensionId")) !== extensionId)
+      throw new Error("the harness bundle does not run in the extension's service worker");
+    const offscreenBefore = await evalSw("globalThis.__cbx.contexts()");
+    await evalSw("globalThis.__cbx.hold()");
+    const offscreenUrl = `chrome-extension://${extensionId}/offscreen.html`;
+    let offSession = null;
+    for (let i = 0; i < 150 && offSession === null; i++) {
+      const off = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.url === offscreenUrl);
+      await session.settle();
+      offSession = (off && session.sessionFor.get(off.targetId)) ?? null;
+      if (offSession === null) await sleep(200);
+    }
+    if (offSession === null) throw new Error("the offscreen document target was not attached");
+    for (let i = 0; i < 100; i++) {
+      const rs = await cdp.send(
+        "Runtime.evaluate",
+        { expression: "document.readyState", returnByValue: true },
+        offSession,
+        20_000,
+      );
+      if (rs.result?.value === "complete") break;
+      await sleep(200);
+    }
+    const offscreenDuring = await evalSw("globalThis.__cbx.contexts()");
+    const result = await evalSw(`globalThis.__cbx.analyze(${JSON.stringify({ files: FILES, identity: IDENTITY })})`);
+    await sleep(3000); // late requests of the same analysis
+    await session.settle();
+    await evalSw("globalThis.__cbx.release()");
+    await sleep(1000);
+    await session.settle();
+    const analysisEnd = Date.now();
+    phases.push({
+      name: "analysis",
+      plannedMs: analysisEnd - analysisStart,
+      startedAt: analysisStart,
+      endedAt: analysisEnd,
+      analysis: {
+        status: result?.reply?.status ?? null,
+        cached: result?.reply?.cached ?? null,
+        storeEntries: result?.storeEntries ?? null,
+        offscreenBefore,
+        offscreenDuring,
+      },
+      requests: recorder.requests().filter((r) => r.t >= analysisStart && r.t <= analysisEnd),
+      serverRequests: serverLog.slice(sAnalysis).filter((s) => s.t <= analysisEnd),
+    });
+    setup.enabledContexts = session.enabledContexts();
+    setup.observedContexts = recorder.observedContexts();
     captureErrors.push(...session.errors);
   } catch (e) {
     captureErrors.push(`driver: ${String(e?.message ?? e).slice(0, 200)}`);
     if (session) captureErrors.push(...session.errors);
+    setup.enabledContexts = session?.enabledContexts() ?? setup.enabledContexts;
+    setup.observedContexts = recorder.observedContexts();
   } finally {
     try {
       await cdp?.send("Browser.close");

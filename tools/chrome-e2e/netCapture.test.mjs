@@ -5,8 +5,10 @@ import {
   classifyTarget,
   declaredHosts,
   evaluate,
+  judgeAnalysis,
   judgeIdle,
   judgeLookup,
+  judgeServerView,
   MIN_IDLE_MS,
   NetRecorder,
   normalizeRequest,
@@ -60,13 +62,27 @@ const lookup = (over = {}) => ({
   serverRequests: [server({ t: 71_000 })],
   ...over,
 });
-const SETUP = { enabledContexts: ["page", "service_worker"], pageNavigationSeen: true };
+const analysis = (over = {}) => ({
+  name: "analysis",
+  plannedMs: 9000,
+  startedAt: 80_000,
+  endedAt: 89_000,
+  analysis: { status: "complete", cached: true, storeEntries: 1, offscreenBefore: 0, offscreenDuring: 1 },
+  requests: [],
+  serverRequests: [],
+  ...over,
+});
+const SETUP = {
+  enabledContexts: ["offscreen", "page", "service_worker"],
+  observedContexts: ["offscreen", "page", "service_worker"],
+  pageNavigationSeen: true,
+};
 const report = (over = {}) =>
   buildReport({
     build: {},
     params: {},
     env: {},
-    phases: [idle(), lookup()],
+    phases: [idle(), lookup(), analysis()],
     setup: SETUP,
     allowedHosts: ALLOWED,
     hostProblems: [],
@@ -77,7 +93,7 @@ const report = (over = {}) =>
   });
 const kinds = (vs) => vs.map((x) => x.kind).sort();
 
-test("a clean idle + lookup run is complete with zero violations and passes the done-check", () => {
+test("a clean idle + lookup + analysis run is complete with zero violations and passes the done-check", () => {
   const r = report();
   assert.equal(r.outcome, "complete");
   assert.deepEqual(r.violations, []);
@@ -249,10 +265,14 @@ test("lookup judge: an unattributed request, a non-https scheme and a server-sid
   ]);
   assert.deepEqual(kinds(judgeLookup(lookup({ requests: [req({ scheme: "http:" })] }), ALLOWED)), ["insecure-scheme"]);
   assert.deepEqual(kinds(judgeLookup(lookup({ serverRequests: [server({ host: "evil.test" })] }), ALLOWED)), [
+    "capture-server-disagreement",
     "server-host-not-allowlisted",
   ]);
   // a local (data:) request is not a network request
-  assert.deepEqual(judgeLookup(lookup({ requests: [req({ local: true, host: "", scheme: "data:" })] }), ALLOWED), []);
+  assert.deepEqual(
+    judgeLookup(lookup({ requests: [req({ local: true, host: "", scheme: "data:" })], serverRequests: [] }), ALLOWED),
+    [],
+  );
 });
 
 test("idle judge: any request in the idle window is a violation, whichever context and host, and an offscreen request is also named", () => {
@@ -268,7 +288,7 @@ test("idle judge: any request in the idle window is a violation, whichever conte
 });
 
 test("a request during the 60 s idle window makes the report carry the violation and fail the done-check, yet the run stays complete", () => {
-  const r = report({ phases: [idle({ requests: [req({ t: 30_000 })] }), lookup()] });
+  const r = report({ phases: [idle({ requests: [req({ t: 30_000 })] }), lookup(), analysis()] });
   assert.equal(r.outcome, "complete");
   assert.deepEqual(kinds(r.violations), ["idle-request"]);
   assert.equal(reportPasses(r), false);
@@ -277,7 +297,7 @@ test("a request during the 60 s idle window makes the report carry the violation
 // ---- outcome: complete only when every planned phase ran and was exercised -------------------------------------------------------------
 
 test("a missing phase makes the report incomplete", () => {
-  for (const phases of [[idle()], [lookup()], []]) {
+  for (const phases of [[idle()], [lookup()], [], [idle(), lookup()], [idle(), analysis()], [lookup(), analysis()]]) {
     const r = report({ phases });
     assert.equal(r.outcome, "incomplete");
     assert.ok(r.incompleteReasons.some((x) => /missing/.test(x)));
@@ -286,25 +306,31 @@ test("a missing phase makes the report incomplete", () => {
 });
 
 test("a duplicate or unknown phase makes the report incomplete", () => {
-  assert.equal(report({ phases: [idle(), lookup(), idle()] }).outcome, "incomplete");
-  assert.equal(report({ phases: [idle(), lookup(), { ...idle(), name: "extra" }] }).outcome, "incomplete");
+  assert.equal(report({ phases: [idle(), lookup(), analysis(), idle()] }).outcome, "incomplete");
+  assert.equal(report({ phases: [idle(), lookup(), analysis(), { ...idle(), name: "extra" }] }).outcome, "incomplete");
 });
 
 test("an idle phase shorter than 60 s, or planned shorter than 60 s, is not in phase", () => {
-  assert.equal(report({ phases: [idle({ endedAt: MIN_IDLE_MS - 1 }), lookup()] }).outcome, "incomplete");
-  assert.equal(report({ phases: [idle({ plannedMs: 1000, endedAt: 1000 }), lookup()] }).outcome, "incomplete");
-  assert.equal(report({ phases: [idle({ startedAt: 10, endedAt: 5 }), lookup()] }).outcome, "incomplete");
+  assert.equal(report({ phases: [idle({ endedAt: MIN_IDLE_MS - 1 }), lookup(), analysis()] }).outcome, "incomplete");
+  assert.equal(
+    report({ phases: [idle({ plannedMs: 1000, endedAt: 1000 }), lookup(), analysis()] }).outcome,
+    "incomplete",
+  );
+  assert.equal(report({ phases: [idle({ startedAt: 10, endedAt: 5 }), lookup(), analysis()] }).outcome, "incomplete");
 });
 
 test("a lookup without a reply, or without any allowlisted service-worker request (a vacuous capture), is not in phase", () => {
-  assert.equal(report({ phases: [idle(), lookup({ lookup: { replyReceived: false } })] }).outcome, "incomplete");
-  assert.equal(report({ phases: [idle(), lookup({ requests: [] })] }).outcome, "incomplete");
   assert.equal(
-    report({ phases: [idle(), lookup({ requests: [req({ t: 71_000, context: "page" })] })] }).outcome,
+    report({ phases: [idle(), lookup({ lookup: { replyReceived: false } }), analysis()] }).outcome,
+    "incomplete",
+  );
+  assert.equal(report({ phases: [idle(), lookup({ requests: [] }), analysis()] }).outcome, "incomplete");
+  assert.equal(
+    report({ phases: [idle(), lookup({ requests: [req({ t: 71_000, context: "page" })] }), analysis()] }).outcome,
     "incomplete",
   );
   assert.equal(
-    report({ phases: [idle(), lookup({ requests: [req({ t: 71_000, host: "evil.test" })] })] }).outcome,
+    report({ phases: [idle(), lookup({ requests: [req({ t: 71_000, host: "evil.test" })] }), analysis()] }).outcome,
     "incomplete",
   );
 });
@@ -319,8 +345,9 @@ test("capture blind spots make the report incomplete: no service-worker Network,
 
 test("a request stamped outside its phase window makes the phase not in phase", () => {
   assert.equal(
-    report({ phases: [idle({ requests: [] }), lookup({ requests: [req({ t: 71_000 }), req({ t: 99_000 })] })] })
-      .outcome,
+    report({
+      phases: [idle({ requests: [] }), lookup({ requests: [req({ t: 71_000 }), req({ t: 99_000 })] }), analysis()],
+    }).outcome,
     "incomplete",
   );
 });
@@ -328,12 +355,12 @@ test("a request stamped outside its phase window makes the phase not in phase", 
 // ---- hand-edited reports -----------------------------------------------------------------------------------------------------------
 
 test("a hand-edited report is caught: outcome flipped to complete, violations emptied, a phase deleted, a request deleted", () => {
-  const bad = report({ phases: [idle({ requests: [req({ t: 30_000 })] }), lookup()] });
+  const bad = report({ phases: [idle({ requests: [req({ t: 30_000 })] }), lookup(), analysis()] });
   const emptied = { ...bad, violations: [] };
   assert.ok(reportProblems(emptied).some((x) => /stored violations/.test(x)));
   assert.equal(reportPasses(emptied), false);
 
-  const missing = report({ phases: [idle()] });
+  const missing = report({ phases: [idle(), lookup()] });
   assert.equal(missing.outcome, "incomplete");
   const flipped = { ...missing, outcome: "complete" };
   assert.ok(reportProblems(flipped).some((x) => /stored outcome complete/.test(x)));
@@ -465,4 +492,251 @@ test("CaptureSession: an attach event for a target the sweep already attached do
   });
   await s.settle();
   assert.equal(cdp.sent.filter((c) => c.method === "Network.enable").length, 1);
+});
+
+// ---- the analysis phase (offscreen / analyzer context observed and silent) -----------------------------------------------------------
+
+test("analysis judge: a clean analysis with no request at all is not a violation", () => {
+  assert.deepEqual(judgeAnalysis(analysis(), ALLOWED), []);
+  assert.equal(report().outcome, "complete");
+});
+
+test("analysis judge: any non-local request from the offscreen or analyzer worker context is a violation, even to an allowed host", () => {
+  for (const context of ["offscreen", "analyzer_worker"]) {
+    const vs = judgeAnalysis(analysis({ requests: [req({ t: 81_000, context })] }), ALLOWED);
+    assert.deepEqual(kinds(vs), ["analyzer-request"], context);
+    const r = report({ phases: [idle(), lookup(), analysis({ requests: [req({ t: 81_000, context })] })] });
+    assert.equal(r.outcome, "complete");
+    assert.equal(reportPasses(r), false);
+  }
+  // the offscreen document loading its own page is local, not a request
+  assert.deepEqual(
+    judgeAnalysis(
+      analysis({ requests: [req({ t: 81_000, context: "offscreen", local: true, scheme: "chrome-extension:" })] }),
+      ALLOWED,
+    ),
+    [],
+  );
+});
+
+test("analysis judge: a non-allowlisted host, a non-https scheme and a server-side request to another host are violations in any context", () => {
+  for (const context of ["service_worker", "page", "extension_page"]) {
+    const vs = judgeAnalysis(
+      analysis({ requests: [req({ t: 81_000, context, host: "evil.test", url: "https://evil.test/x" })] }),
+      ALLOWED,
+    );
+    assert.deepEqual(kinds(vs), ["host-not-allowlisted"], context);
+  }
+  assert.deepEqual(kinds(judgeAnalysis(analysis({ requests: [req({ t: 81_000, scheme: "http:" })] }), ALLOWED)), [
+    "insecure-scheme",
+  ]);
+  assert.deepEqual(
+    kinds(
+      judgeAnalysis(
+        analysis({ requests: [req({ t: 81_000 })], serverRequests: [server({ t: 81_000, host: "evil.test" })] }),
+        ALLOWED,
+      ),
+    ),
+    ["capture-server-disagreement", "server-host-not-allowlisted"],
+  );
+});
+
+test("analysis judge: Authorization, Cookie and Proxy-Authorization headers are violations", () => {
+  for (const h of ["authorization", "cookie", "proxy-authorization"]) {
+    const vs = judgeAnalysis(analysis({ requests: [req({ t: 81_000, headerNames: ["accept", h] })] }), ALLOWED);
+    assert.deepEqual(kinds(vs), ["credential-header"], h);
+  }
+});
+
+test("analysis judge: the loopback server saw a request the capture never saw (the two views disagree) is a violation", () => {
+  assert.deepEqual(kinds(judgeAnalysis(analysis({ serverRequests: [server({ t: 81_000 })] }), ALLOWED)), [
+    "capture-server-disagreement",
+  ]);
+  assert.deepEqual(
+    judgeAnalysis(analysis({ requests: [req({ t: 81_000 })], serverRequests: [server({ t: 81_000 })] }), ALLOWED),
+    [],
+  );
+});
+
+test("a missing offscreen attach makes the analysis phase incomplete, never a pass", () => {
+  for (const enabledContexts of [["page", "service_worker"], ["service_worker"], []]) {
+    // never observed at all, and (second view) observed but never enabled
+    for (const observedContexts of [enabledContexts, [...enabledContexts, "offscreen"]]) {
+      const o = report({ setup: { ...SETUP, enabledContexts, observedContexts } });
+      assert.equal(o.outcome, "incomplete", enabledContexts.join());
+      assert.equal(reportPasses(o), false);
+    }
+    const r = report({ setup: { ...SETUP, enabledContexts, observedContexts: enabledContexts } });
+    assert.equal(r.outcome, "incomplete", enabledContexts.join());
+    assert.equal(reportPasses(r), false);
+  }
+  const r = report({
+    setup: { ...SETUP, enabledContexts: ["page", "service_worker"], observedContexts: ["page", "service_worker"] },
+  });
+  assert.ok(r.incompleteReasons.some((x) => /analysis: .*offscreen/.test(x)));
+});
+
+test("an analyzer worker that was observed but never Network-enabled makes the analysis phase incomplete; an enabled one passes", () => {
+  const unenabled = report({ setup: { ...SETUP, observedContexts: [...SETUP.observedContexts, "analyzer_worker"] } });
+  assert.equal(unenabled.outcome, "incomplete");
+  const enabled = report({
+    setup: {
+      ...SETUP,
+      enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
+      observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+    },
+  });
+  assert.equal(enabled.outcome, "complete");
+  assert.equal(
+    report({ setup: { ...SETUP, observedContexts: [...SETUP.observedContexts, "offscreen"] } }).outcome,
+    "complete",
+  );
+});
+
+test("an analysis that did not complete, was not cached, left another store entry, or did not create the offscreen document is not in phase", () => {
+  const base = { status: "complete", cached: true, storeEntries: 1, offscreenBefore: 0, offscreenDuring: 1 };
+  for (const bad of [
+    { status: "failed" },
+    { status: undefined },
+    { cached: false },
+    { storeEntries: 0 },
+    { storeEntries: 2 },
+    { offscreenBefore: 1 },
+    { offscreenDuring: 0 },
+  ]) {
+    const r = report({ phases: [idle(), lookup(), analysis({ analysis: { ...base, ...bad } })] });
+    assert.equal(r.outcome, "incomplete", JSON.stringify(bad));
+  }
+  assert.equal(report({ phases: [idle(), lookup(), analysis({ analysis: null })] }).outcome, "incomplete");
+});
+
+test("an empty capture (nothing enabled, nothing seen, no analysis reply) is incomplete and never passes", () => {
+  const r = report({
+    phases: [idle(), lookup({ requests: [] }), analysis({ analysis: null })],
+    setup: { enabledContexts: [], observedContexts: [], pageNavigationSeen: false },
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.equal(reportPasses(r), false);
+  assert.equal(reportPasses(report({ phases: [] })), false);
+});
+
+test("an analysis request stamped outside its window makes the phase not in phase", () => {
+  assert.equal(
+    report({ phases: [idle(), lookup(), analysis({ requests: [req({ t: 95_000 })] })] }).outcome,
+    "incomplete",
+  );
+});
+
+test("a forged report is caught: analysis violation deleted, offscreen attach forged into the setup, analysis phase dropped, digest swapped", () => {
+  const bad = report({
+    phases: [idle(), lookup(), analysis({ requests: [req({ t: 81_000, context: "offscreen" })] })],
+  });
+  assert.equal(bad.violations.length, 1);
+  const emptied = structuredClone(bad);
+  emptied.violations = [];
+  assert.ok(reportProblems(emptied).some((x) => /stored violations/.test(x)));
+  assert.equal(reportPasses(emptied), false);
+
+  const dropRequest = structuredClone(bad);
+  dropRequest.evidence.phases[2].requests = [];
+  dropRequest.violations = [];
+  assert.ok(reportProblems(dropRequest).some((x) => /digest/.test(x)));
+
+  const unattached = report({ setup: { ...SETUP, enabledContexts: ["page", "service_worker"] } });
+  const forgedSetup = structuredClone(unattached);
+  forgedSetup.evidence.setup.enabledContexts.push("offscreen");
+  forgedSetup.outcome = "complete";
+  forgedSetup.incompleteReasons = [];
+  assert.equal(reportPasses(forgedSetup), false);
+
+  const dropPhase = structuredClone(report());
+  dropPhase.evidence.phases = dropPhase.evidence.phases.slice(0, 2);
+  dropPhase.digest = "0".repeat(64);
+  assert.equal(reportPasses(dropPhase), false);
+  assert.ok(reportProblems(dropPhase).some((x) => /digest/.test(x)));
+
+  const forgedDigest = structuredClone(bad);
+  forgedDigest.evidence.phases[2].requests = [];
+  forgedDigest.violations = [];
+  forgedDigest.outcome = "complete";
+  assert.equal(reportPasses(forgedDigest), false);
+});
+
+// ---- phase order and the per-request server view (review of #558) -----------------------------------------------------------------
+
+test("phases must run in the planned order: every other permutation is incomplete and never passes", () => {
+  const I = idle();
+  const L = lookup();
+  const A = analysis();
+  for (const phases of [
+    [L, I, A],
+    [A, I, L],
+    [I, A, L],
+    [L, A, I],
+    [A, L, I],
+  ]) {
+    const r = report({ phases });
+    assert.equal(r.outcome, "incomplete", phases.map((p) => p.name).join());
+    assert.ok(r.incompleteReasons.some((x) => /planned order/.test(x)));
+    assert.equal(reportPasses(r), false);
+  }
+  assert.equal(reportPasses(report({ phases: [I, L, A] })), true);
+});
+
+test("overlapping or non-increasing phase windows are incomplete", () => {
+  const overlapLookup = lookup({ startedAt: 59_000, requests: [req({ t: 71_000 })] });
+  assert.equal(report({ phases: [idle(), overlapLookup, analysis()] }).outcome, "incomplete");
+  const touching = lookup({ startedAt: MIN_IDLE_MS });
+  assert.equal(report({ phases: [idle(), touching, analysis()] }).outcome, "incomplete");
+  const overlapAnalysis = analysis({ startedAt: 73_000 });
+  assert.equal(report({ phases: [idle(), lookup(), overlapAnalysis] }).outcome, "incomplete");
+  const r = report({ phases: [idle(), overlapLookup, analysis()] });
+  assert.ok(r.incompleteReasons.some((x) => /overlap/.test(x)));
+});
+
+test("a forged report with phases reordered after the run is caught", () => {
+  const forged = structuredClone(report());
+  forged.evidence.phases = [forged.evidence.phases[1], forged.evidence.phases[0], forged.evidence.phases[2]];
+  assert.equal(reportPasses(forged), false);
+  assert.ok(reportProblems(forged).length > 0);
+});
+
+test("server view: one captured request and two server-logged requests is a violation (one is unmatched)", () => {
+  const ph = analysis({
+    requests: [req({ t: 81_000 })],
+    serverRequests: [server({ t: 81_000 }), server({ t: 82_000, path: "/repos/x/z" })],
+  });
+  const vs = judgeServerView(ph);
+  assert.deepEqual(kinds(vs), ["capture-server-disagreement"]);
+  assert.equal(vs[0].path, "/repos/x/z");
+  assert.deepEqual(kinds(judgeAnalysis(ph, ALLOWED)), ["capture-server-disagreement"]);
+  // the same path twice on the server but captured once is also unmatched (one-to-one)
+  const twice = analysis({
+    requests: [req({ t: 81_000 })],
+    serverRequests: [server({ t: 81_000 }), server({ t: 82_000 })],
+  });
+  assert.equal(judgeServerView(twice).length, 1);
+});
+
+test("server view: method, host, path and the phase window must agree; a CORS preflight matches a captured request of the same host and path", () => {
+  const mk = (srv) => judgeServerView(analysis({ requests: [req({ t: 81_000 })], serverRequests: [srv] }));
+  assert.deepEqual(mk(server({ t: 81_000 })), []);
+  assert.equal(mk(server({ t: 81_000, method: "POST" })).length, 1);
+  assert.equal(mk(server({ t: 81_000, host: "codeload.github.com" })).length, 1);
+  assert.equal(mk(server({ t: 81_000, path: "/other" })).length, 1);
+  assert.equal(mk(server({ t: 95_000 })).length, 1);
+  assert.deepEqual(mk(server({ t: 81_000, method: "OPTIONS" })), []);
+  assert.equal(mk(server({ t: 81_000, method: "OPTIONS", path: "/other" })).length, 1);
+});
+
+test("server view: a captured request with no server entry is not flagged as capture-blind, it is judged by the existing rules", () => {
+  const ok = analysis({ requests: [req({ t: 81_000 })], serverRequests: [] });
+  assert.deepEqual(judgeAnalysis(ok, ALLOWED), []);
+  const bad = analysis({ requests: [req({ t: 81_000, host: "evil.test", url: "https://evil.test/x" })] });
+  assert.deepEqual(kinds(judgeAnalysis(bad, ALLOWED)), ["host-not-allowlisted"]);
+});
+
+test("server view applies to the lookup phase too", () => {
+  const ph = lookup({ serverRequests: [server({ t: 71_000 }), server({ t: 72_000, path: "/z" })] });
+  assert.deepEqual(kinds(judgeLookup(ph, ALLOWED)), ["capture-server-disagreement"]);
 });
