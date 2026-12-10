@@ -194,3 +194,62 @@ class CommandLine(StopBase):
         ]
         self.assertEqual(tick.main(argv, env=self.env, now=NOW, gh=boom, identity=self.identity), 0)
         self.assertIn("error", Path(self.camp / ".claude" / "stop-check.log").read_text())
+
+
+class CompletionsAndErrors(StopBase):
+    def completions(self, *names: str) -> None:
+        d = self.camp / ".claude" / "completions"
+        d.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            (d / n).write_text("{}")
+
+    def cli(self, registry: str = "reg.json", *extra: str) -> int:
+        self.paths(EMPTY)
+        argv = [
+            "--stop-check",
+            "--campaign",
+            str(self.camp),
+            "--registry",
+            str(self.root / registry),
+            "--lane-home",
+            str(self.lane_home),
+            *extra,
+        ]
+        return tick.main(argv, env=self.env, now=NOW, gh=lambda: self.prs, identity=self.identity)
+
+    def test_a_pending_completion_marker_refuses_the_stop(self) -> None:
+        self.completions("bench-1.json")
+        d = self.stop()
+        self.assertEqual((d.allow, d.kind), (False, "pending_completion"))
+        self.assertEqual(d.eligible, ["completion:bench-1"])
+
+    def test_selftest_markers_and_processed_markers_are_not_work(self) -> None:
+        self.completions("selftest-1.json")
+        (self.camp / ".claude" / "completions" / "processed").mkdir()
+        (self.camp / ".claude" / "completions" / "processed" / "old.json").write_text("{}")
+        self.assertTrue(self.stop().allow)
+
+    def test_the_stop_file_beats_a_pending_completion(self) -> None:
+        self.completions("bench-1.json")
+        (self.camp / "STOP").write_text("")
+        self.assertEqual(self.cli(), 0)
+
+    def test_no_counter_writes_nothing_at_all(self) -> None:
+        self.queue({"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"})
+        self.assertEqual(self.cli("reg.json", "--no-counter"), 2)
+        self.assertEqual(self.cli("missing.json", "--no-counter"), 0)  # an error path writes nothing either
+        self.assertFalse((self.camp / ".claude").exists())
+
+    def test_three_consecutive_errors_refuse_one_stop_loudly_then_count_again(self) -> None:
+        codes = [self.cli("missing.json") for _ in range(5)]
+        self.assertEqual(codes, [0, 0, 2, 0, 0])
+        log = (self.camp / ".claude" / "stop-check.log").read_text()
+        self.assertEqual(log.count("ERROR stop-check failed 3 consecutive times"), 1)
+        self.assertEqual(self.cli("missing.json"), 2)  # the sixth: third of the new run
+
+    def test_a_good_check_resets_the_error_count(self) -> None:
+        self.assertEqual([self.cli("missing.json"), self.cli("missing.json"), self.cli("reg.json"), self.cli("missing.json")], [0, 0, 0, 0])
+
+    def test_the_stop_file_is_allowed_even_when_the_check_would_fail(self) -> None:
+        (self.camp / "STOP").write_text("")
+        self.assertEqual([self.cli("missing.json") for _ in range(4)], [0, 0, 0, 0])
