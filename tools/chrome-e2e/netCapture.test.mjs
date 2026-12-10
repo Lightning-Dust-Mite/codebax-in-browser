@@ -8,6 +8,7 @@ import {
   judgeAnalysis,
   judgeIdle,
   judgeLookup,
+  judgeServerView,
   MIN_IDLE_MS,
   NetRecorder,
   normalizeRequest,
@@ -264,10 +265,14 @@ test("lookup judge: an unattributed request, a non-https scheme and a server-sid
   ]);
   assert.deepEqual(kinds(judgeLookup(lookup({ requests: [req({ scheme: "http:" })] }), ALLOWED)), ["insecure-scheme"]);
   assert.deepEqual(kinds(judgeLookup(lookup({ serverRequests: [server({ host: "evil.test" })] }), ALLOWED)), [
+    "capture-server-disagreement",
     "server-host-not-allowlisted",
   ]);
   // a local (data:) request is not a network request
-  assert.deepEqual(judgeLookup(lookup({ requests: [req({ local: true, host: "", scheme: "data:" })] }), ALLOWED), []);
+  assert.deepEqual(
+    judgeLookup(lookup({ requests: [req({ local: true, host: "", scheme: "data:" })], serverRequests: [] }), ALLOWED),
+    [],
+  );
 });
 
 test("idle judge: any request in the idle window is a violation, whichever context and host, and an offscreen request is also named", () => {
@@ -532,7 +537,7 @@ test("analysis judge: a non-allowlisted host, a non-https scheme and a server-si
         ALLOWED,
       ),
     ),
-    ["server-host-not-allowlisted"],
+    ["capture-server-disagreement", "server-host-not-allowlisted"],
   );
 });
 
@@ -655,4 +660,83 @@ test("a forged report is caught: analysis violation deleted, offscreen attach fo
   forgedDigest.violations = [];
   forgedDigest.outcome = "complete";
   assert.equal(reportPasses(forgedDigest), false);
+});
+
+// ---- phase order and the per-request server view (review of #558) -----------------------------------------------------------------
+
+test("phases must run in the planned order: every other permutation is incomplete and never passes", () => {
+  const I = idle();
+  const L = lookup();
+  const A = analysis();
+  for (const phases of [
+    [L, I, A],
+    [A, I, L],
+    [I, A, L],
+    [L, A, I],
+    [A, L, I],
+  ]) {
+    const r = report({ phases });
+    assert.equal(r.outcome, "incomplete", phases.map((p) => p.name).join());
+    assert.ok(r.incompleteReasons.some((x) => /planned order/.test(x)));
+    assert.equal(reportPasses(r), false);
+  }
+  assert.equal(reportPasses(report({ phases: [I, L, A] })), true);
+});
+
+test("overlapping or non-increasing phase windows are incomplete", () => {
+  const overlapLookup = lookup({ startedAt: 59_000, requests: [req({ t: 71_000 })] });
+  assert.equal(report({ phases: [idle(), overlapLookup, analysis()] }).outcome, "incomplete");
+  const touching = lookup({ startedAt: MIN_IDLE_MS });
+  assert.equal(report({ phases: [idle(), touching, analysis()] }).outcome, "incomplete");
+  const overlapAnalysis = analysis({ startedAt: 73_000 });
+  assert.equal(report({ phases: [idle(), lookup(), overlapAnalysis] }).outcome, "incomplete");
+  const r = report({ phases: [idle(), overlapLookup, analysis()] });
+  assert.ok(r.incompleteReasons.some((x) => /overlap/.test(x)));
+});
+
+test("a forged report with phases reordered after the run is caught", () => {
+  const forged = structuredClone(report());
+  forged.evidence.phases = [forged.evidence.phases[1], forged.evidence.phases[0], forged.evidence.phases[2]];
+  assert.equal(reportPasses(forged), false);
+  assert.ok(reportProblems(forged).length > 0);
+});
+
+test("server view: one captured request and two server-logged requests is a violation (one is unmatched)", () => {
+  const ph = analysis({
+    requests: [req({ t: 81_000 })],
+    serverRequests: [server({ t: 81_000 }), server({ t: 82_000, path: "/repos/x/z" })],
+  });
+  const vs = judgeServerView(ph);
+  assert.deepEqual(kinds(vs), ["capture-server-disagreement"]);
+  assert.equal(vs[0].path, "/repos/x/z");
+  assert.deepEqual(kinds(judgeAnalysis(ph, ALLOWED)), ["capture-server-disagreement"]);
+  // the same path twice on the server but captured once is also unmatched (one-to-one)
+  const twice = analysis({
+    requests: [req({ t: 81_000 })],
+    serverRequests: [server({ t: 81_000 }), server({ t: 82_000 })],
+  });
+  assert.equal(judgeServerView(twice).length, 1);
+});
+
+test("server view: method, host, path and the phase window must agree; a CORS preflight matches a captured request of the same host and path", () => {
+  const mk = (srv) => judgeServerView(analysis({ requests: [req({ t: 81_000 })], serverRequests: [srv] }));
+  assert.deepEqual(mk(server({ t: 81_000 })), []);
+  assert.equal(mk(server({ t: 81_000, method: "POST" })).length, 1);
+  assert.equal(mk(server({ t: 81_000, host: "codeload.github.com" })).length, 1);
+  assert.equal(mk(server({ t: 81_000, path: "/other" })).length, 1);
+  assert.equal(mk(server({ t: 95_000 })).length, 1);
+  assert.deepEqual(mk(server({ t: 81_000, method: "OPTIONS" })), []);
+  assert.equal(mk(server({ t: 81_000, method: "OPTIONS", path: "/other" })).length, 1);
+});
+
+test("server view: a captured request with no server entry is not flagged as capture-blind, it is judged by the existing rules", () => {
+  const ok = analysis({ requests: [req({ t: 81_000 })], serverRequests: [] });
+  assert.deepEqual(judgeAnalysis(ok, ALLOWED), []);
+  const bad = analysis({ requests: [req({ t: 81_000, host: "evil.test", url: "https://evil.test/x" })] });
+  assert.deepEqual(kinds(judgeAnalysis(bad, ALLOWED)), ["host-not-allowlisted"]);
+});
+
+test("server view applies to the lookup phase too", () => {
+  const ph = lookup({ serverRequests: [server({ t: 71_000 }), server({ t: 72_000, path: "/z" })] });
+  assert.deepEqual(kinds(judgeLookup(ph, ALLOWED)), ["capture-server-disagreement"]);
 });
