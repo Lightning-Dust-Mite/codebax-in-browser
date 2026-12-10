@@ -18,6 +18,7 @@ interface Row {
   status: string;
   artifact: string[];
   note: string;
+  scenarios?: string[];
 }
 interface Matrix {
   statuses: string[];
@@ -54,5 +55,30 @@ describe("language capability matrix (CIB-126)", () => {
   it("is mirrored by the reading copy: every row id appears in the markdown", () => {
     const md = fs.readFileSync(mdPath, "utf8");
     for (const r of matrix.rows) expect(md, r.id).toContain(`\`${r.id}\``);
+  });
+
+  // Scenario IDs are the stable link between the matrix and the shared golden runner (CIB-126: no duplicated harness, no invented IDs).
+  it("names only scenario IDs that exist in the golden runner", () => {
+    const runner = fs.readFileSync(path.join(repoRoot, "tools", "chrome-e2e", "golden", "scenarios.mjs"), "utf8");
+    const pyHarness = fs.readFileSync(path.join(repoRoot, "tools", "chrome-e2e", "golden", "pyEngine.mjs"), "utf8");
+    for (const r of matrix.rows)
+      for (const id of r.scenarios ?? [])
+        expect(runner.includes(`"${id}"`) || pyHarness.includes(`"${id}"`), `${r.id}: unknown scenario ${id}`).toBe(
+          true,
+        );
+  });
+
+  it("lets a PASS row cite scenarios only if each one is PASS in a cited report artifact", () => {
+    for (const r of matrix.rows) {
+      if (r.status !== "PASS" || (r.scenarios ?? []).length === 0) continue;
+      const statusById = new Map<string, string>();
+      for (const a of r.artifact.filter((f) => f.endsWith(".json"))) {
+        const report = JSON.parse(fs.readFileSync(path.join(repoRoot, a), "utf8")) as {
+          scenarios?: { id: string; status: string }[];
+        };
+        for (const sc of report.scenarios ?? []) statusById.set(sc.id, sc.status);
+      }
+      for (const id of r.scenarios ?? []) expect(statusById.get(id), `${r.id}: ${id}`).toBe("PASS");
+    }
   });
 });
