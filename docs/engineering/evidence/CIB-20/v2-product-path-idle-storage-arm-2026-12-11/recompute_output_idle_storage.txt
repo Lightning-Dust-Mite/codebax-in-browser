@@ -1,0 +1,375 @@
+== ext run1
+sha256 0d0a39856e0a8d58f1ee484c3e35f045b5d6c077eff9c5dee23f8cbc733b330f  v2-product-path-session.json
+sha256 24c6889cfa19399ebfacac44a421c61226b5bd0e1e84b8969d2001ecabd6e348  v2-product-path-session.growth.json
+harness commit: 9a13e9b2ecad650b1feeed7eca05e62d774f7fc1 | control: None | extensionIdle: None | ext tree: 0914187a01e0a0ce49ef240a2bd087608d33950c8ce61ff70e322c01c8a9cae0 | browserPid: 25375
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 11 | cleanupFailures: 0
+session span (sample clock): 61.2 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +18.7 MB (growth.json +18.7) | longest increasing run (growth.json): 6
+growth.json verdict: FAIL | reasons: ['tree@pre: net growth 18.7 MB exceeds 10 MB'] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: FAIL measured=100 net=18.700000000000017
+  ext@post_+0s: PASS measured=100 net=-1.3000000000000043
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 100, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.48s max=1.0s at nav 51
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 100} | navs with an ok entry: 100 navs
+renderer+ext at post_+30s: navigations with an entry by status: {'exited': 22} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           58.8 ->    71.0  (+12.2)
+  gpu-process       32.3 ->    40.4  (+8.1)
+  renderer          86.0 ->    90.4  (+4.4)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            212.2 ->   236.8  (+24.6)
+== ext cur
+sha256 c98a30e10ce5c2d6fda7621f86208c2b48ea5ab67fd3f1ed806fbf7ac0e9608a  v2-product-path-session-ext-current.json
+sha256 179857526df6020812de076fd9b7ae5503dcd44faea9af45ec1548a6fd0bbd1f  v2-product-path-session-ext-current.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: False | ext tree: 8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095 | browserPid: 75267
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 11 | cleanupFailures: 0
+session span (sample clock): 63.2 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +0.1 MB (growth.json +0.1) | longest increasing run (growth.json): 4
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=0.09999999999999432
+  ext@post_+0s: PASS measured=100 net=0
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 100, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.50s max=1.3s at nav 39
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 100} | navs with an ok entry: 100 navs
+renderer+ext at post_+30s: navigations with an entry by status: {'exited': 23} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           58.8 ->    69.2  (+10.4)
+  gpu-process       38.6 ->    30.9  (-7.7)
+  renderer          86.8 ->    90.1  (+3.3)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            219.3 ->   225.2  (+5.9)
+== ext cur rep2
+sha256 8086abc57ab7a8a99a3db2f6b1a3eff1e7eda750d642a1f04ac57e2e46d4c3df  v2-product-path-session-ext-current-rep2.json
+sha256 9de7ba71e24991c23b94fb19abc858ff85a83bb4574253de620e681d995bf877  v2-product-path-session-ext-current-rep2.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: False | ext tree: 8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095 | browserPid: 66312
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 11 | cleanupFailures: 0
+session span (sample clock): 61.7 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +10.4 MB (growth.json +10.4) | longest increasing run (growth.json): 7
+growth.json verdict: FAIL | reasons: ['tree@pre: net growth 10.4 MB exceeds 10 MB'] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: FAIL measured=100 net=10.399999999999977
+  ext@post_+0s: PASS measured=100 net=-1.1000000000000014
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 100, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.49s max=1.2s at nav 18
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 100} | navs with an ok entry: 100 navs
+renderer+ext at post_+30s: navigations with an entry by status: {'exited': 20} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           58.8 ->    71.0  (+12.2)
+  gpu-process       30.1 ->    30.3  (+0.2)
+  renderer          85.6 ->    89.4  (+3.8)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            209.6 ->   225.7  (+16.1)
+== ext cur rep3
+sha256 1af0582b3f2a38f7eb876022b871e4eee5ae5937721d7c9c97583c3a1c79b52e  v2-product-path-session-ext-current-rep3.json
+sha256 85fb4ce83445c92839063b85531731fd6d9eed21bd8b66c40c05872b7247a4a0  v2-product-path-session-ext-current-rep3.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: False | ext tree: 8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095 | browserPid: 17347
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 11 | cleanupFailures: 0
+session span (sample clock): 62.0 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +14.0 MB (growth.json +14.0) | longest increasing run (growth.json): 8
+growth.json verdict: FAIL | reasons: ['tree@pre: net growth 14.0 MB exceeds 10 MB'] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: FAIL measured=100 net=14
+  ext@post_+0s: PASS measured=100 net=-1.1000000000000014
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 100, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.49s max=1.2s at nav 24
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 100} | navs with an ok entry: 100 navs
+renderer+ext at post_+30s: navigations with an entry by status: {'exited': 28} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           59.1 ->    71.0  (+11.9)
+  gpu-process       30.9 ->    34.5  (+3.6)
+  renderer          85.2 ->    89.4  (+4.2)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.0 ->    35.0  (+0.0)
+  total            210.2 ->   229.9  (+19.7)
+== ext rep2
+sha256 c18126a1c1c2d4f568c385e9f906f46cb0e57352bd8ff96f291b34920ca07bdc  v2-product-path-session-rep2.json
+sha256 85443971e6ad6929a96144dd98860e6f928280eb2c711ef28fa8fc95c2e80c0c  v2-product-path-session-rep2.growth.json
+harness commit: fb09aa5ea3a3cc1263e4d658eabf678855eee7c6 | control: False | extensionIdle: None | ext tree: 0914187a01e0a0ce49ef240a2bd087608d33950c8ce61ff70e322c01c8a9cae0 | browserPid: 31018
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 11 | cleanupFailures: 0
+session span (sample clock): 64.0 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +15.6 MB (growth.json +15.6) | longest increasing run (growth.json): 5
+growth.json verdict: FAIL | reasons: ['tree@pre: net growth 15.6 MB exceeds 10 MB'] | ratified: False
+  ext@pre: NOT_VERIFIED measured=2 net=None
+  tree@pre: FAIL measured=100 net=15.599999999999994
+  ext@post_+0s: PASS measured=100 net=-1.2000000000000028
+  ext@post_+30s: NOT_VERIFIED measured=1 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 99, 'releasedLate': 0, 'notReleased': 1, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.48s max=149.9s at nav 42
+pre-sample process count navs 2-100 min/max: 8 9 | navs with renderer+ext at pre: [1, 43]
+pre-sample process-count distribution navs 2-100: {8: 98, 9: 1} | navs with 9: [43]
+renderer+ext at pre: navigations with an entry by status: {'ok': 2} | navs with an ok entry: [1, 43]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 100} | navs with an ok entry: 100 navs
+renderer+ext at post_+30s: navigations with an entry by status: {'exited': 28, 'ok': 1} | navs with an ok entry: [42]
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 98, 'atPlus30s': 99}
+  browser           59.1 ->    70.0  (+10.9)
+  gpu-process       31.6 ->    37.8  (+6.2)
+  renderer          86.6 ->    90.4  (+3.8)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           36.0 ->    36.0  (+0.0)
+  total            213.3 ->   234.2  (+20.9)
+== control
+sha256 9d18ce5979bc3609c09673e8193471e6ca7dd6122f65a3f46d9c21ac82a5337c  v2-product-path-session-control.json
+sha256 e1d2de22e88fb73ad1652febe8916979314df4231fb263b075a24660daa07ce0  v2-product-path-session-control.growth.json
+harness commit: fb09aa5ea3a3cc1263e4d658eabf678855eee7c6 | control: True | extensionIdle: None | ext tree: None | browserPid: 38296
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 60.8 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +2.5 MB (growth.json +2.5) | longest increasing run (growth.json): 4
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=2.5
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           55.8 ->    58.0  (+2.2)
+  gpu-process       32.2 ->    31.6  (-0.6)
+  renderer          84.0 ->    87.1  (+3.1)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            207.1 ->   211.7  (+4.6)
+== control rep2
+sha256 43099e7fdee8d31542548ed6342a0978e7fd2a3c33f65611fdfb9e4d96802371  v2-product-path-session-control-rep2.json
+sha256 1682e21b520a3a0e1aef87fc23d92577cc7d8733a44ec2a8c32f1baad42aa9fc  v2-product-path-session-control-rep2.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: True | extensionIdle: False | ext tree: None | browserPid: 51925
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 59.0 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +8.1 MB (growth.json +8.1) | longest increasing run (growth.json): 5
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=8.099999999999994
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           55.9 ->    59.0  (+3.1)
+  gpu-process       39.0 ->    41.4  (+2.4)
+  renderer          84.0 ->    88.6  (+4.6)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           36.0 ->    36.0  (+0.0)
+  total            214.9 ->   225.0  (+10.1)
+== control rep3
+sha256 5900b4e6144407d9ba2ee8f0d8593d51f9921351076e843884b796bed1255a79  v2-product-path-session-control-rep3.json
+sha256 b984fc65076bcf9d50af9cf8a0e70c7cac79251364553eb4f4c633e30c010678  v2-product-path-session-control-rep3.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: True | extensionIdle: False | ext tree: None | browserPid: 60194
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 60.0 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +6.4 MB (growth.json +6.4) | longest increasing run (growth.json): 3
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=6.399999999999977
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           56.9 ->    59.1  (+2.2)
+  gpu-process       32.7 ->    36.6  (+3.9)
+  renderer          84.3 ->    88.5  (+4.2)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            209.0 ->   219.2  (+10.2)
+== idle
+sha256 399e578160d017c4a899e00bb0319ad6da0334bfac7094d3a06eb09f677c3509  v2-product-path-session-idle.json
+sha256 31c300230e1713ca07eb6bc4a730a8f05b7ab93b38dcc6a23e76a2abc47ec381  v2-product-path-session-idle.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: True | ext tree: 0914187a01e0a0ce49ef240a2bd087608d33950c8ce61ff70e322c01c8a9cae0 | browserPid: 83659
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 58.7 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +3.7 MB (growth.json +3.7) | longest increasing run (growth.json): 4
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=3.700000000000017
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           56.5 ->    59.0  (+2.5)
+  gpu-process       31.3 ->    32.9  (+1.6)
+  renderer          86.3 ->    91.0  (+4.7)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            209.2 ->   217.9  (+8.7)
+== idle rep2
+sha256 0d5938b90fe1a2b507ef59a510e7434801014b303dd6d5bfd904246df6fbb387  v2-product-path-session-idle-rep2.json
+sha256 9a02bfe4d7e38846713fa6428d48064b294c0d45c7761f65b81f4cbb4528d433  v2-product-path-session-idle-rep2.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: True | ext tree: 0914187a01e0a0ce49ef240a2bd087608d33950c8ce61ff70e322c01c8a9cae0 | browserPid: 15415
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 58.8 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +5.3 MB (growth.json +5.3) | longest increasing run (growth.json): 4
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=5.299999999999983
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           56.4 ->    59.0  (+2.6)
+  gpu-process       32.2 ->    35.1  (+2.9)
+  renderer          86.1 ->    91.0  (+4.9)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            209.8 ->   220.1  (+10.3)
+== idle storage
+sha256 92371f83a9c2053d9853b425f1ca74621252c08dc98598a99722e18e220e3232  v2-product-path-session-idle-storage.json
+sha256 7c74648e10cfeb011e40bd981220be65e9c8c9a5066cbf80c92188c6b3476ab4  v2-product-path-session-idle-storage.growth.json
+harness commit: 59d67eaf5a6fe637c576b15e210655bdc32ba378 | control: False | extensionIdle: True | ext tree: 0914187a01e0a0ce49ef240a2bd087608d33950c8ce61ff70e322c01c8a9cae0 | browserPid: 89892
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations (service-worker stops etc): 0 | cleanupFailures: 0
+session span (sample clock): 60.4 min
+ledger: {'api': 0, 'page': 100, 'tarball': 0, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +3.2 MB (growth.json +3.2) | longest increasing run (growth.json): 4
+growth.json verdict: PASS | reasons: [] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: PASS measured=100 net=3.1999999999999886
+  ext@post_+0s: NOT_VERIFIED measured=1 net=None
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 0, 'releasedWithinLimit': 0, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 0 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: none (no offscreen document created)
+pre-sample process count navs 2-100 min/max: 8 8 | navs with renderer+ext at pre: [1]
+pre-sample process-count distribution navs 2-100: {8: 99} | navs with 9: []
+renderer+ext at pre: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+0s: navigations with an entry by status: {'ok': 1} | navs with an ok entry: [1]
+renderer+ext at post_+30s: navigations with an entry by status: {} | navs with an ok entry: []
+growth.json extensionProcessAbsent (navigations with no ok extension process): {'atBaseline': 99, 'atPlus30s': 100}
+  browser           56.3 ->    59.6  (+3.3)
+  gpu-process       30.8 ->    31.9  (+1.1)
+  renderer          86.4 ->    91.0  (+4.6)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.1 ->    35.0  (-0.1)
+  total            208.6 ->   217.5  (+8.9)
+
+== per-kind growth (navs 2-11 vs last 10), MB
+kind               ext run1      ext cur ext cur rep2 ext cur rep3     ext rep2      control control rep2 control rep3         idle    idle rep2 idle storage
+browser               +12.2        +10.4        +12.2        +11.9        +10.9         +2.2         +3.1         +2.2         +2.5         +2.6         +3.3
+gpu-process            +8.1         -7.7         +0.2         +3.6         +6.2         -0.6         +2.4         +3.9         +1.6         +2.9         +1.1
+renderer               +4.4         +3.3         +3.8         +4.2         +3.8         +3.1         +4.6         +4.2         +4.7         +4.9         +4.6
+renderer+ext           +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0
+utility                -0.1         -0.1         -0.1         +0.0         +0.0         -0.1         +0.0         -0.1         -0.1         -0.1         -0.1
+other                  +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0         +0.0
+total                 +24.6         +5.9        +16.1        +19.7        +20.9         +4.6        +10.1        +10.2         +8.7        +10.3         +8.9
+tree@pre net          +18.7         +0.1        +10.4        +14.0        +15.6         +2.5         +8.1         +6.4         +3.7         +5.3         +3.2   (growth.json window)
+
+== ranges per arm group, MB (n per arm as listed; descriptive only, no inferential statistic)
+extension active, older build (ext run1, ext rep2):
+  browser      +10.9 to +12.2
+  gpu-process  +6.2 to +8.1
+  renderer     +3.8 to +4.4
+  total        +20.9 to +24.6
+extension active, current build (ext cur, ext cur rep2, ext cur rep3):
+  browser      +10.4 to +12.2
+  gpu-process  -7.7 to +3.6
+  renderer     +3.3 to +4.2
+  total        +5.9 to +19.7
+control (no extension) (control, control rep2, control rep3):
+  browser      +2.2 to +3.1
+  gpu-process  -0.6 to +3.9
+  renderer     +3.1 to +4.6
+  total        +4.6 to +10.2
+extension idle, unsampled (idle, idle rep2):
+  browser      +2.5 to +2.6
+  gpu-process  +1.6 to +2.9
+  renderer     +4.7 to +4.9
+  total        +8.7 to +10.3
+extension idle, storage-sampled (idle storage):
+  browser      +3.3 to +3.3
+  gpu-process  +1.1 to +1.1
+  renderer     +4.6 to +4.6
+  total        +8.9 to +8.9
+
+== differences, MB (descriptive only; attribution NOT_VERIFIED)
+ext cur - control: browser +8.2, gpu-process -7.1, renderer +0.2, total +1.3
+ext cur rep2 - control rep2: browser +9.1, gpu-process -2.2, renderer -0.8, total +6.0
+ext cur rep3 - control rep3: browser +9.7, gpu-process -0.3, renderer +0.0, total +9.5
+idle storage - idle: browser +0.8, gpu-process -0.5, renderer -0.1, total +0.2
+idle storage - idle rep2: browser +0.7, gpu-process -1.8, renderer -0.3, total -1.4
+idle storage - control: browser +1.1, gpu-process +1.7, renderer +1.5, total +4.3
+idle storage - control rep2: browser +0.2, gpu-process -1.3, renderer +0.0, total -1.2
+idle storage - control rep3: browser +1.1, gpu-process -2.8, renderer +0.4, total -1.3
+ext cur - control rep2: browser +7.3, gpu-process -10.1, renderer -1.3, total -4.2
+ext cur rep2 - control: browser +10.0, gpu-process +0.8, renderer +0.7, total +11.5
+control rep2 - control: browser +0.9, gpu-process +3.0, renderer +1.5, total +5.5
+ext cur rep2 - ext cur: browser +1.8, gpu-process +7.9, renderer +0.5, total +10.2
+ext cur rep3 - ext cur rep2: browser -0.3, gpu-process +3.4, renderer +0.4, total +3.6
+control rep3 - control rep2: browser -0.9, gpu-process +1.5, renderer -0.4, total +0.1
+ext cur rep3 - control: browser +9.7, gpu-process +4.2, renderer +1.1, total +15.1
+ext cur rep3 - control rep2: browser +8.8, gpu-process +1.2, renderer -0.4, total +9.6
+ext cur - control rep3: browser +8.2, gpu-process -11.6, renderer -0.9, total -4.3
+ext cur rep2 - control rep3: browser +10.0, gpu-process -3.7, renderer -0.4, total +5.9
+ext cur - idle: browser +7.9, gpu-process -9.3, renderer -1.4, total -2.8
+ext cur rep2 - idle rep2: browser +9.6, gpu-process -2.7, renderer -1.1, total +5.8
+ext cur rep3 - idle rep2: browser +9.3, gpu-process +0.7, renderer -0.7, total +9.4
+
+== idle storage arm: storage samples (navigator.storage.estimate from the extension service worker)
+navs with a storage record: 1 of 100 | null: 99
+sources: {'extension-service-worker': 1}
+usageBytes first/min/max/last: 6667 6667 6667 6667 | distinct values: 1
+workerBefore states: {'unknown': 1, 'stopped': 99}
