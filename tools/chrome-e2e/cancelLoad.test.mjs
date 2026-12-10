@@ -124,6 +124,7 @@ test("latenciesOf: the three differences from the stamps, rounded to 0.01, null 
 const good = {
   phase: "download",
   phaseAtFire: "downloading",
+  phaseSource: "worker-at-fire",
   cancelDelivered: true,
   dueToAckMs: 40,
   endedPhase: "cancelled",
@@ -210,6 +211,7 @@ const mk = (phase, afterMs, over = {}) => ({
   fireLateMs: 2,
   cancelCallMs: 20,
   phaseAtFire: phase === "download" ? "downloading" : "extracting",
+  phaseSource: "worker-at-fire",
   ...over,
 });
 const meta = { build: { label: "x" }, params: { reps: 1 }, env: {}, startedAt: "t0", finishedAt: "t1" };
@@ -546,13 +548,16 @@ test("unmeasurableOffsets: only offsets with scheduled runs, none measured and a
 
 // ---- the worker's own phase stamp (CIB-26 fix): authoritative phase, disagreement flag, final slot -------------------------------------
 test("phaseFields: the worker stamp is the phase at fire; the page poll is kept apart; disagreement only when both are known and differ", () => {
-  assert.deepEqual(phaseFields({ polled: "downloading", registry: "extracting" }), {
+  assert.deepEqual(phaseFields({ polled: "downloading", registry: "extracting", source: "worker-at-fire" }), {
     phaseAtFire: "extracting",
     phaseAtFirePolled: "downloading",
-    phaseSource: "worker-fire-stamp",
+    phaseSource: "worker-at-fire",
     phaseDisagrees: true,
   });
-  assert.equal(phaseFields({ polled: "extracting", registry: "extracting" }).phaseDisagrees, false);
+  assert.equal(
+    phaseFields({ polled: "extracting", registry: "extracting", source: "roundtrip" }).phaseDisagrees,
+    false,
+  );
   const noPoll = phaseFields({ polled: null, registry: "extracting" });
   assert.deepEqual(
     [noPoll.phaseAtFire, noPoll.phaseDisagrees],
@@ -569,7 +574,9 @@ test("phaseFields: the worker stamp is the phase at fire; the page poll is kept 
 });
 
 test("blocked worker: polled phase says downloading but the worker stamped extracting -> in phase, measured, flagged", () => {
-  const run = mk("extract", 500, { ...phaseFields({ polled: "downloading", registry: "extracting" }) });
+  const run = mk("extract", 500, {
+    ...phaseFields({ polled: "downloading", registry: "extracting", source: "worker-at-fire" }),
+  });
   const j = judgeRun(run);
   assert.deepEqual([j.inPhase, j.measured, j.phaseDisagrees, j.outOfPhaseReason], [true, true, true, null]);
   const r = buildReport({ ...meta, runs: [mk("download", 100), run], planned: 2 });
@@ -579,7 +586,9 @@ test("blocked worker: polled phase says downloading but the worker stamped extra
 });
 
 test("in phase only when the worker's phase equals the target: a polled match cannot rescue a different stamp", () => {
-  const run = mk("extract", 500, { ...phaseFields({ polled: "extracting", registry: "indexing" }) });
+  const run = mk("extract", 500, {
+    ...phaseFields({ polled: "extracting", registry: "indexing", source: "worker-at-fire" }),
+  });
   const j = judgeRun(run);
   assert.deepEqual([j.inPhase, j.measured, j.phaseDisagrees], [false, false, true]);
   assert.match(j.outOfPhaseReason, /fired while indexing \(wanted extracting\)/);
@@ -619,4 +628,37 @@ test("budget and exit code are unchanged by the phase stamp", () => {
   const r = buildReport({ ...meta, runs: [mk("download", 100)], planned: 1 });
   assert.equal(exitCodeFor(r), 0);
   assert.equal(exitCodeFor({ ...r, outcome: "incomplete" }), 3);
+});
+
+test("phaseSource gate: a phase that was not read at fire (roundtrip, none, missing) can never be in phase, even when it matches the target", () => {
+  const rt = phaseFields({ polled: "extracting", registry: "extracting", source: "roundtrip" });
+  assert.equal(rt.phaseSource, "roundtrip");
+  assert.equal(phaseFields({ polled: null, registry: "extracting", source: undefined }).phaseSource, "roundtrip");
+  for (const phaseSource of ["roundtrip", "none", undefined, "worker-fire-stamp", "page-poll"]) {
+    const j = judgeRun(mk("extract", 500, { phaseAtFire: "extracting", phaseSource }));
+    assert.deepEqual([j.inPhase, j.measured], [false, false], `source ${phaseSource}`);
+    assert.match(j.outOfPhaseReason, /not read at fire/);
+  }
+  const ok = judgeRun(mk("extract", 500, { phaseAtFire: "extracting", phaseSource: "worker-at-fire" }));
+  assert.deepEqual([ok.inPhase, ok.measured], [true, true]);
+  const r = buildReport({
+    ...meta,
+    runs: [mk("download", 100), mk("extract", 500, { phaseSource: "roundtrip" })],
+    planned: 2,
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.equal(exitCodeFor(r), EXIT_INCOMPLETE);
+});
+
+test("phaseFields: any source other than worker-at-fire is recorded as roundtrip, never passed through", () => {
+  for (const source of ["page-poll", "worker-fire-stamp", "", undefined, null])
+    assert.equal(
+      phaseFields({ polled: null, registry: "extracting", source }).phaseSource,
+      "roundtrip",
+      String(source),
+    );
+  assert.equal(
+    phaseFields({ polled: null, registry: "extracting", source: "worker-at-fire" }).phaseSource,
+    "worker-at-fire",
+  );
 });
