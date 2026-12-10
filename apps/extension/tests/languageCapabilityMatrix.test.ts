@@ -63,7 +63,9 @@ describe("language capability matrix (CIB-126)", () => {
     const pyHarness = fs.readFileSync(path.join(repoRoot, "tools", "chrome-e2e", "golden", "pyEngine.mjs"), "utf8");
     for (const r of matrix.rows)
       for (const id of r.scenarios ?? [])
-        expect(runner.includes(`"${id}"`) || pyHarness.includes(`"${id}"`), `${r.id}: unknown scenario ${id}`).toBe(true);
+        expect(runner.includes(`"${id}"`) || pyHarness.includes(`"${id}"`), `${r.id}: unknown scenario ${id}`).toBe(
+          true,
+        );
   });
 
   it("lets a PASS row cite scenarios only if each one is PASS in a cited report artifact", () => {
@@ -71,7 +73,9 @@ describe("language capability matrix (CIB-126)", () => {
       if (r.status !== "PASS" || (r.scenarios ?? []).length === 0) continue;
       const statusById = new Map<string, string>();
       for (const a of r.artifact.filter((f) => f.endsWith(".json"))) {
-        const report = JSON.parse(fs.readFileSync(path.join(repoRoot, a), "utf8")) as { scenarios?: { id: string; status: string }[] };
+        const report = JSON.parse(fs.readFileSync(path.join(repoRoot, a), "utf8")) as {
+          scenarios?: { id: string; status: string }[];
+        };
         for (const sc of report.scenarios ?? []) statusById.set(sc.id, sc.status);
       }
       for (const id of r.scenarios ?? []) expect(statusById.get(id), `${r.id}: ${id}`).toBe("PASS");
