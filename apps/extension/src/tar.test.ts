@@ -553,3 +553,59 @@ describe("extractTar: onRoot and cancel", () => {
     expect(r.complete).toBe(false);
   });
 });
+
+describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", () => {
+  // A pure-JS source resolves every read through microtasks, as a JS inflater does, so a queued MessageChannel message (the
+  // service worker's cancel) can only run if extractTar itself gives the event loop a turn. Node's DecompressionStream is not
+  // used: zlib runs on a thread pool there, which hides the starvation.
+  const files = Array.from({ length: 300 }, (_, i) => entry(`r/f${i}.ts`, "x"));
+  const archive = tar(...files);
+
+  function run(clockStep: number) {
+    let cancelled = false;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      cancelled = true;
+      channel.port1.close();
+    };
+    channel.port2.postMessage(0);
+    let pulls = 0;
+    let at = 0;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls += 1;
+          if (at >= archive.length) return controller.close();
+          controller.enqueue(archive.subarray(at, at + BLOCK));
+          at += BLOCK;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    let clock = 0;
+    const result = extractTar(stream, {
+      now: () => {
+        clock += clockStep;
+        return clock;
+      },
+      cancel: { isCancellationRequested: () => cancelled },
+    });
+    return { result, pulls: () => pulls, cancelled: () => cancelled };
+  }
+
+  it("a cancel message queued before the run is observed within about one yield interval of chunks", async () => {
+    const r = run(1);
+    const out = await r.result;
+    expect(out.stopReason).toBe("aborted");
+    expect(out.complete).toBe(false);
+    expect(r.pulls()).toBeLessThanOrEqual(30); // 25 ms at 1 ms per clock read, plus the chunks around the yield
+  });
+
+  it("a clock that never advances never yields, so the queued message does not run during the extraction", async () => {
+    const r = run(0);
+    const out = await r.result;
+    expect(out.complete).toBe(true);
+    expect(r.cancelled()).toBe(false);
+    expect(out.files.size).toBe(files.length);
+  });
+});

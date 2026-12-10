@@ -7,8 +7,9 @@
 //
 // What this does NOT prove (NOT_VERIFIED): the real latency in a browser service worker or offscreen document, where inflating a
 // chunk, parsing a header or scanning a file take real time on a real CPU. See docs/engineering/SNAPSHOT-CAPS.md for the
-// remaining synchronous stretch (one 64 KiB content-scan slice between polls). Also NOT covered here: the service worker
-// does not yet derive an AbortSignal from the page, so SW-to-loader cancellation is a separate open gap.
+// remaining synchronous stretch (one 64 KiB content-scan slice between polls). Also NOT covered here: the index-job path
+// (sw/indexRegistry.ts to loadSnapshot) is covered in sw/cancelComposition.test.ts; only the older one-shot
+// swHandler.handleMessage load still runs with no AbortSignal (DEFERRED).
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { entry, repoTarball, tarball } from "../../tests/support/tarWriter";
