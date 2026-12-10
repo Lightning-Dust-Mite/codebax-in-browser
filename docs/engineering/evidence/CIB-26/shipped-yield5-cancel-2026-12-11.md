@@ -85,10 +85,12 @@ An interleaved baseline and 5 ms control at n=15 on an idle machine would resolv
 
 ## 5. Raw data and provenance
 
-Raw JSON in this repository (home and temp paths redacted):
+Raw JSON in this repository. The user home directory is replaced by `~` and the prefix `/private/tmp` is shortened to `/tmp`; the `/tmp/cbx-cib26-cancel/<job>/` paths inside the files are retained as recorded and are not repository paths:
 
 - `docs/engineering/evidence/CIB-26/shipped-yield5-cancel-2026-12-11/cib26-shipped-cancel/{cancel-load.json,raw.json}`
 - `docs/engineering/evidence/CIB-26/shipped-yield5-cancel-2026-12-11/cib26-shipped-ctl/{cancel-load.json,raw.json}`
-- `docs/engineering/evidence/CIB-26/shipped-yield5-cancel-2026-12-11/cib26-ctl-base/{cancel-load.json,raw.json}` (copy of the earlier baseline control)
+- `docs/engineering/evidence/CIB-26/shipped-yield5-cancel-2026-12-11/cib26-ctl-base/{cancel-load.json,raw.json}` (copy of the earlier 25 ms baseline control, n=5)
+- `.../cib26-ctl-base15/{cancel-load.json,raw.json}` (the n=15 25 ms baseline; source of the 1285.7 ms median)
+- `.../cib26-ctl-A/{cancel-load.json,raw.json}` (earlier same-tree 5 ms control, n=5, 1531.4 ms)
 
 Original files on the author's machine: `/private/tmp/cbx-cib26-cancel/{cib26-shipped-cancel,cib26-shipped-ctl,cib26-ctl-base,cib26-ctl-base15,cib26-ctl-A}/cancel-load.json`. Lane jobs: `cib26-shipped-cancel`, `cib26-shipped-ctl` (the first registration of the control had a shell word-splitting error in its env arguments, the harness rejected the offsets within a second and no data was produced; it was re-registered under the same name with correct arguments and ran once). Cancel job ran 2026-12-11 07:13 to 07:17 local; control ran 07:27 to 07:28 local.
