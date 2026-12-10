@@ -59,15 +59,15 @@ Session transcript, `end_turn` messages with the Stop-hook summary that follows 
 1. **The gate reads a hand-edited, drifting status vocabulary, so it silently turned itself off (about 26 h, 402 allows).** The hook knows
    two statuses (`READY`, `RUNNING`); the campaign's real vocabulary is `EXECUTABLE_NOW`, `RESIDUAL_SLICES`, `WAITING_DEPENDENCY`,
    `VERIFICATION_PENDING`, ... (`dispatch.py` `STATUS_ROUTE`). When the coordinator reclassified its tasks, "no READY/RUNNING task" became true
-   for a campaign with 12 `RESIDUAL_SLICES` and 38 executable queue tasks. Not caught because CIB-55's verification was one observed block
+   for a campaign with 12 `RESIDUAL_SLICES` tasks in the state file. Not caught because CIB-55's verification was one observed block
    (12-02) and offline hook tests that used `READY`; no check compared the gate's idea of "work remains" with the dispatcher's.
 2. **The coordinator can end the campaign by writing a status word (556 allows over four days).** `campaign_status` other than `active`
    (`waiting_operator`, `waiting`, `blocked`) allows every stop. `waiting_operator` was written on 12-05 and left in place until 12-09 while
    independent work (CIB-20/24, version syncs) remained. An LLM-writable field must not be the stop authority.
 3. **The progress fingerprint ignores the real worktrees, so the stall limit fired during progress (467 "block budget spent" allows).**
    `fingerprint()` globs `codebax-in-browser-repo*` siblings and `progress_ts`, which only a hand edit moves; ticket work happens in
-   `cbx-*` worktrees and merges to `origin`, so eight consecutive blocks with unchanged "progress" arrived while PRs merged (12-09 07:08 and
-   07:48: stall=8 while #355/#361 were being reviewed). Together with the 600/day cap (hit on 12-03 and 12-04, 253 allows) this ended the
+   `cbx-*` worktrees and merges to `origin`, so eight consecutive blocks with unchanged "progress" arrived while PRs merged (12-09 07:09 and
+   07:48: stall=8 reached at the end of a block run). Together with the 600/day cap (hit on 12-03 and 12-04, 253 allows) this ended the
    gate on days with continuous work.
 4. **Turns end with the next step described but not started, and with CI pending and no wake armed** (the two stops in section 3). The
    gate cannot see the session's intent; with root cause 1 it had no facts of its own, so it allowed both. A background watcher is not the
@@ -78,8 +78,7 @@ Session transcript, `end_turn` messages with the Stop-hook summary that follows 
    `fix_pr`). In the main transcript no Bash call ever ran `tick.py`, `dispatch.py` or `lane.py` (0 of the session's tool calls; the one
    transcript hit is a reviewer prompt). The queue file statuses were hand-edited and stale (`DISPATCH-QUEUE.json`).
 
-Not causes (ruled out): context exhaustion and provider limits (not evidenced at these stops; the two compactions are earlier and the
-founder messages 12-06 and 12-09 09:52 are an authentication failure and an API interruption); a wrong hook configuration (the hook runs:
+Not causes (ruled out): context exhaustion and provider limits (not evidenced at these stops; the founder messages 12-06 and 12-09 09:52 are an authentication failure and an API interruption); a wrong hook configuration (the hook runs:
 a decision line exists for each stop, same second); background-notification wake-ups (they work while the session runs; the failing
 stops had no pending background agent).
 
