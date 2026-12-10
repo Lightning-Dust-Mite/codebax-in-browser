@@ -16,6 +16,25 @@
 6. **Scope**: in-repo symbols only; external symbols labelled "external"; no dependency fetching (keeps the network allowlist); missing deps reported as unresolved.
 7. **PROPOSED operational definition of "cold click"** (clarification, objective NOT weakened; the raw founder objective "cold click <=100 ms" stays the acceptance criterion and acceptance requires BOTH the P95 and the max of the measured runs to be <=100 ms until the founder confirms a different statistic (the proposal below uses P95 over >=30 runs only as a reporting basis); needs founder confirmation, recorded in HANDOFF as one packet): index for the SHA persisted, SW terminated, time from pointerdown to navigation/panel painted, real github.com headed Chrome, 4x CPU throttle, P95 over >=30 runs, <=100 ms. First navigation on an UNINDEXED SHA is a separate case with progress UI (tarball download alone ~1.6 s) and currently has NO numeric budget: owner = founder, state = DEFERRED until proposed (not WAIVED). If the founder meant the unindexed case, that is a product decision to be raised once, with this evidence.
 
+### Diagram: runtime topology (Level 2 visual; text below is canonical; decisions 1-5 as written, nothing here is measured)
+
+```mermaid
+flowchart LR
+  subgraph PAGE["github.com page"]
+    CS["content script<br/>dormant bootstrap, lazy chunk on intent, Shadow DOM UI"]
+  end
+  SW["service worker<br/>stateless control plane"]
+  OFF["offscreen document (WORKERS)<br/>bounded analyzer worker, closed after the job"]
+  IDB[("shard storage<br/>immutable snapshot-keyed shards")]
+  CS -->|"message; must tolerate SW cold start"| SW
+  SW -->|"explicit or consented indexing job"| OFF
+  OFF -->|"checkpoints and shards"| IDB
+  SW -->|"permission checks, scheduling"| IDB
+  IDB -->|"definition shard into memory on hover intent"| CS
+```
+
+Text description. The content script lives in the page and does nothing until a supported file route. It sends messages to the service worker, which only routes, checks permissions and schedules jobs. Analysis runs only in an offscreen document that hosts a bounded worker and is closed right after the job; wasm never runs in the page. The index is stored as immutable shards, and the current file's definition shard is loaded into content-script memory so a click is answered without waiting for a service worker cold start (HYPOTHESIS until V3; the shard transport is still undecided). Status: Proposed; each arrow is NOT_VERIFIED until the V1 to V4 conditions below run.
+
 ## Validation conditions (become first MVP1 tasks)
 V1 cold-click prototype on real github.com under the definition above. V2 offscreen reclamation: analyzer processes reclaimed <=30 s after closeDocument (HVDL-39 resource-release objective), measured with private-dirty footprint, n>=10 cycles, headed, other extension frames open; no growth over 100 navigation cycles. V3 shard transport (a)/(b)/(c) comparison. V4 DOM-drift/SPA contract tests against live GitHub. V5 founder budget (HVDL-39 section 10): <=30 MiB aggregate incremental memory for one supported tab (stretch <=15 MiB) and <=2 MiB per additional same-snapshot tab, attributing worker/offscreen/renderer memory, not just JS heap.
 
