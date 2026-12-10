@@ -304,7 +304,7 @@ export function judgeAnalysis(phase, allowed) {
 }
 
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
-export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [] }) {
+export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [], lateContexts = [] }) {
   const p = [];
   const dur = phase.endedAt - phase.startedAt;
   if (!isNum(phase.startedAt) || !isNum(phase.endedAt) || !(dur >= 0)) p.push("window has no valid start and end");
@@ -329,9 +329,18 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts, observe
       p.push("the offscreen document was not created by this phase (0 before, 1 during expected)");
     if (!enabledContexts.includes("offscreen")) p.push("Network was never enabled on the offscreen document");
     for (const c of ANALYZER_CONTEXTS)
+      if (enabledContexts.includes(c) && lateContexts.includes(c))
+        p.push(
+          `Network was enabled on the ${c} context only after it could already have made requests (late attach): its earliest requests are not covered`,
+        );
+    for (const c of ANALYZER_CONTEXTS)
       if (observedContexts.includes(c) && !enabledContexts.includes(c))
         p.push(`a ${c} context was observed but Network was never enabled on it`);
   } else p.push(`unknown phase ${phase.name}`);
+  if ((phase.requests ?? []).some((r) => r.context === "other" && r.targetUrl === ""))
+    p.push(
+      "a request came from a target whose url was never learned (context other, empty url): it could be hidden offscreen traffic",
+    );
   for (const r of phase.requests ?? [])
     if (!(isNum(r.t) && r.t >= phase.startedAt && r.t <= phase.endedAt)) {
       p.push("a request is stamped outside its phase window");
@@ -350,6 +359,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
     setup: {
       enabledContexts: setup?.enabledContexts ?? [],
       observedContexts: setup?.observedContexts ?? [],
+      lateContexts: setup?.lateContexts ?? [],
       pageNavigationSeen: setup?.pageNavigationSeen === true,
     },
     phases: phases.map((p) => ({
@@ -385,6 +395,7 @@ export function evaluate(evidence) {
       canary,
       enabledContexts: setup.enabledContexts ?? [],
       observedContexts: setup.observedContexts ?? [],
+      lateContexts: setup.lateContexts ?? [],
     });
     const violations =
       p.name === "idle"
