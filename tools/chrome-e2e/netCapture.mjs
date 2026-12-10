@@ -45,6 +45,18 @@ export function makePhaseClock({ now = () => Date.now(), sleep, gapMs = PHASE_GA
   };
   return {
     stamp,
+    /**
+     * Wait until the clock itself shows `plannedMs` elapsed since `startedAt` (a value from `stamp()`). A single timer is not trusted: it
+     * can fire early relative to the stamping clock (wall-clock step, timer coalescing), which stamped a 59902 ms window for a planned
+     * 60000 ms (second real-browser run). The loop re-reads the clock, so the later end stamp is >= startedAt + plannedMs by construction.
+     */
+    async holdFor(startedAt, plannedMs, pollMs = 100) {
+      for (;;) {
+        const remaining = startedAt + plannedMs - now();
+        if (!(remaining > 0)) return;
+        await sleep(Math.max(1, Math.min(pollMs, Math.ceil(remaining))));
+      }
+    },
     async boundary() {
       const endedAt = stamp();
       await sleep(gapMs);
