@@ -95,7 +95,10 @@ test("buildBlobPage: the embedded data satisfies pageHint's route agreement", ()
 });
 
 test("buildBlobPage escapes markup in source and keeps comments classed pl-c", () => {
-  const p = buildBlobPage({ ...SPEC, source: 'const s = "<b>&</b>"; // note <x>\n' });
+  const p = buildBlobPage({
+    ...SPEC,
+    source: 'const s = "<b>&</b>"; // note <x>\n',
+  });
   assert.equal(p.html.includes("<b>&</b>"), false);
   assert.match(p.html, /<span class="pl-c">\/\/ note &lt;x&gt;<\/span>/);
   const m = p.html.match(/<div id="LC1" class="[^"]*">(.*?)<\/div>/);
@@ -104,7 +107,9 @@ test("buildBlobPage escapes markup in source and keeps comments classed pl-c", (
 
 test("jsonForScript cannot close the script element", () => {
   assert.equal(jsonForScript({ a: "</script><!--" }).includes("</script"), false);
-  assert.deepEqual(JSON.parse(jsonForScript({ a: "</script> " })), { a: "</script> " });
+  assert.deepEqual(JSON.parse(jsonForScript({ a: "</script> " })), {
+    a: "</script> ",
+  });
   assert.equal(escapeHtml(`<a href="x">'&`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
 });
 
@@ -137,7 +142,11 @@ test("isLazyUrl matches the path suffix on any extension host (use_dynamic_url) 
   assert.equal(isLazyUrl("not a url"), false);
 });
 
-const obs = (channel, stage) => ({ channel, stage, url: "chrome-extension://x/lazy.js" });
+const obs = (channel, stage) => ({
+  channel,
+  stage,
+  url: "chrome-extension://x/lazy.js",
+});
 
 test("evaluateDormancy: PASS only when a channel that saw the chunk after the intent saw nothing before", () => {
   const ok = evaluateDormancy([obs("network", "post"), obs("script", "post")]);
@@ -164,7 +173,12 @@ test("evaluateDelivery: exactly once per channel, at least one channel", () => {
 
 test("pickIsolatedContext finds this extension's isolated world, never the main world or another extension", () => {
   const id = "abcdefghijklmnopabcdefghijklmnop";
-  const main = { id: 1, name: "", origin: "https://github.com", auxData: { type: "default", isDefault: true } };
+  const main = {
+    id: 1,
+    name: "",
+    origin: "https://github.com",
+    auxData: { type: "default", isDefault: true },
+  };
   const other = {
     id: 2,
     name: "Other",
@@ -178,12 +192,32 @@ test("pickIsolatedContext finds this extension's isolated world, never the main 
     auxData: { type: "isolated", isDefault: false },
   };
   assert.equal(
-    pickIsolatedContext([main, other, ours], { extensionId: id, extensionName: "Codebax in Browser" }),
+    pickIsolatedContext([main, other, ours], {
+      extensionId: id,
+      extensionName: "Codebax in Browser",
+    }),
     ours,
   );
-  const byOrigin = { id: 4, name: "x", origin: `chrome-extension://${id}`, auxData: { type: "isolated" } };
-  assert.equal(pickIsolatedContext([main, byOrigin], { extensionId: id, extensionName: "n" }), byOrigin);
-  assert.equal(pickIsolatedContext([main, other], { extensionId: id, extensionName: "Codebax in Browser" }), null);
+  const byOrigin = {
+    id: 4,
+    name: "x",
+    origin: `chrome-extension://${id}`,
+    auxData: { type: "isolated" },
+  };
+  assert.equal(
+    pickIsolatedContext([main, byOrigin], {
+      extensionId: id,
+      extensionName: "n",
+    }),
+    byOrigin,
+  );
+  assert.equal(
+    pickIsolatedContext([main, other], {
+      extensionId: id,
+      extensionName: "Codebax in Browser",
+    }),
+    null,
+  );
   assert.equal(pickIsolatedContext([], { extensionId: id, extensionName: undefined }), null);
 });
 
@@ -191,7 +225,12 @@ test("allowedCategory (CIB-99): only the exact fixture tarball GET from the exte
   const EXT = "abcdefghijklmnopabcdefghijklmnop";
   const SHA = "1".repeat(40);
   const apiExpect = { owner: "o", repo: "r", repoId: 1, tarballShas: [SHA] };
-  const c = { handledIds: new Set(), lazyHost: null, extensionId: EXT, apiExpect };
+  const c = {
+    handledIds: new Set(),
+    lazyHost: null,
+    extensionId: EXT,
+    apiExpect,
+  };
   const ok = {
     url: `https://codeload.github.com/o/r/tar.gz/${SHA}`,
     method: "GET",
@@ -211,7 +250,13 @@ test("allowedCategory (CIB-99): only the exact fixture tarball GET from the exte
     { ...ok, targetUrl: "chrome-extension://someoneelse/background.js" },
   ])
     assert.equal(allowedCategory(bad, c), null, bad.url + bad.method + bad.targetType);
-  assert.equal(allowedCategory(ok, { ...c, apiExpect: { owner: "o", repo: "r", repoId: 1 } }), null);
+  assert.equal(
+    allowedCategory(ok, {
+      ...c,
+      apiExpect: { owner: "o", repo: "r", repoId: 1 },
+    }),
+    null,
+  );
 });
 
 test("allowedCategory: harness-answered github.com and the dynamic-host lazy chunk only", () => {
@@ -254,7 +299,13 @@ test("allowedCategory: only a GET from THIS extension's service worker to api.gi
   const WHY = "extension-service-worker-fixture-api-request";
   assert.equal(allowedCategory(ok, c), WHY);
   assert.equal(
-    allowedCategory({ ...ok, url: "https://api.github.com/repositories/424242/git/matching-refs/heads/main" }, c),
+    allowedCategory(
+      {
+        ...ok,
+        url: "https://api.github.com/repositories/424242/git/matching-refs/heads/main",
+      },
+      c,
+    ),
     WHY,
   );
   for (const bad of [
@@ -290,8 +341,16 @@ test("unhandledGithubRequests lists github.com entries the harness did not answe
 
 test("small helpers: addedNames, centreOf, violationNamesLazy", () => {
   assert.deepEqual(addedNames(["a", "b"], ["b", "z", "c", "a"]), ["c", "z"]);
-  assert.deepEqual(centreOf({ left: 60.4, top: 100, width: 300, height: 20 }), { x: 210, y: 110 });
-  assert.equal(violationNamesLazy({ detail: { blockedURI: "chrome-extension://x/lazy.js" } }), true);
+  assert.deepEqual(centreOf({ left: 60.4, top: 100, width: 300, height: 20 }), {
+    x: 210,
+    y: 110,
+  });
+  assert.equal(
+    violationNamesLazy({
+      detail: { blockedURI: "chrome-extension://x/lazy.js" },
+    }),
+    true,
+  );
   assert.equal(violationNamesLazy({ detail: { text: "Refused to load image" } }), false);
 });
 
@@ -311,7 +370,12 @@ test("every deferred step names a reason, so a later PR flips a status instead o
 
 const NAV = { owner: IDENTITY.owner, repo: IDENTITY.repo, sha: IDENTITY.sha };
 const PREFIX = `https://github.com/${IDENTITY.owner}/${IDENTITY.repo}/blob/${IDENTITY.sha}/`;
-const doc = (url, t = 10, resourceType = "Document") => ({ url, kind: "not-in-fixture", resourceType, t });
+const doc = (url, t = 10, resourceType = "Document") => ({
+  url,
+  kind: "not-in-fixture",
+  resourceType,
+  t,
+});
 
 test("judgeClickNavigation: only a clean same-repository permalink at the displayed commit is exact", () => {
   const r = judgeClickNavigation([doc(`${PREFIX}src/util.ts`)], NAV, 0);
@@ -343,7 +407,12 @@ test("judgeClickNavigation: only document requests after the click count; sub-re
     [
       doc("https://github.com/favicon.ico", 10, "Image"),
       doc("https://github.com/early", 1),
-      { url: "https://github.com/x", kind: "page", resourceType: "Document", t: 10 },
+      {
+        url: "https://github.com/x",
+        kind: "page",
+        resourceType: "Document",
+        t: 10,
+      },
       doc(`${PREFIX}src/util.ts`, 10),
     ],
     NAV,
@@ -367,10 +436,22 @@ test("tokenPointExpression is a closed expression naming the line and the column
 
 test("lazyNetworkRequests counts requests, not events: one requestId reported with the dynamic and the real host is one request", () => {
   const net = [
-    { seq: 1, requestId: "A.1", url: "chrome-extension://11111111-2222-3333-4444-555555555555/lazy.js" },
-    { seq: 2, requestId: "A.1", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js" },
+    {
+      seq: 1,
+      requestId: "A.1",
+      url: "chrome-extension://11111111-2222-3333-4444-555555555555/lazy.js",
+    },
+    {
+      seq: 2,
+      requestId: "A.1",
+      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js",
+    },
     { seq: 3, requestId: "A.2", url: "https://github.com/x" },
-    { seq: 4, requestId: "A.9", url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js" },
+    {
+      seq: 4,
+      requestId: "A.9",
+      url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/lazy.js",
+    },
   ];
   assert.deepEqual(
     lazyNetworkRequests(net).map((n) => n.seq),
@@ -378,7 +459,11 @@ test("lazyNetworkRequests counts requests, not events: one requestId reported wi
   ); // a second REQUEST is still counted
 });
 
-const sig = (targetType, text) => ({ targetType, channel: "log", detail: { text } });
+const sig = (targetType, text) => ({
+  targetType,
+  channel: "log",
+  detail: { text },
+});
 
 test("judgeCsp: no signal passes; the declared list is empty today", () => {
   assert.deepEqual(EXPECTED_PAGE_CSP, []);
@@ -426,7 +511,10 @@ const audit = (phase, extra = {}) => ({
   targetId: "SW1",
   targetType: "service_worker",
   channel: "audits",
-  detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "14", lineNumber: 0, columnNumber: 16 } },
+  detail: {
+    violatedDirective: "script-src",
+    sourceCodeLocation: { scriptId: "14", lineNumber: 0, columnNumber: 16 },
+  },
   ...extra,
 });
 const EVAL_TEXT = "Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed";
@@ -464,10 +552,18 @@ test("NEGATIVE CONTROL: the same text and timestamp on ANOTHER target (a differe
 
 test("NEGATIVE CONTROL: an audit issue at a NEW script location, or blocking a new URL, FAILS", () => {
   const moved = audit(GH, {
-    detail: { violatedDirective: "script-src", sourceCodeLocation: { scriptId: "31", lineNumber: 7, columnNumber: 2 } },
+    detail: {
+      violatedDirective: "script-src",
+      sourceCodeLocation: { scriptId: "31", lineNumber: 7, columnNumber: 2 },
+    },
   });
   assert.equal(verdict([audit("controls"), moved]).ok, false);
-  const other = audit(GH, { detail: { blockedURL: "https://evil.example/x.js", violatedDirective: "connect-src" } });
+  const other = audit(GH, {
+    detail: {
+      blockedURL: "https://evil.example/x.js",
+      violatedDirective: "connect-src",
+    },
+  });
   assert.equal(verdict([audit("controls"), other]).ok, false);
 });
 
@@ -499,7 +595,12 @@ test("NEGATIVE CONTROL: a genuine violation naming lazy.js FAILS beside a legiti
 });
 
 test("fixtureApiAnswer: only the worker's GETs for the fixture repository and the two known commits", () => {
-  const spec = { owner: "fixture-owner", repo: "fixture-repo", repoId: 424242, shas: [IDENTITY.sha, OTHER_SHA] };
+  const spec = {
+    owner: "fixture-owner",
+    repo: "fixture-repo",
+    repoId: 424242,
+    shas: [IDENTITY.sha, OTHER_SHA],
+  };
   const get = (u) => fixtureApiAnswer("GET", u, spec);
   const api = "https://api.github.com";
   assert.deepEqual(get(`${api}/repos/fixture-owner/fixture-repo`)?.body, {
@@ -545,9 +646,15 @@ test("judgeClickNavigation with an exact list: a clean permalink that is not one
   const r = judgeClickNavigation([doc(want), doc(`${PREFIX}src/other.ts`)], NAV, 0, [want]);
   assert.deepEqual(r, { exact: [want], wrong: [`${PREFIX}src/other.ts`] });
   // an empty list is a control that must not navigate at all
-  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), { exact: [], wrong: [want] });
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0, []), {
+    exact: [],
+    wrong: [want],
+  });
   // no list keeps the earlier meaning: any clean permalink at the displayed commit is exact
-  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), { exact: [want], wrong: [] });
+  assert.deepEqual(judgeClickNavigation([doc(want)], NAV, 0), {
+    exact: [want],
+    wrong: [],
+  });
 });
 
 // DRIFT GUARD: the harness fixture's row markup must be the live sample recorded in apps/extension/tests/fixtures/github/
@@ -647,7 +754,56 @@ test("closedNoticeFromTree reads text and buttons of a closed root under a BODY 
       { nodeId: 8, label: "Dismiss" },
     ],
   });
-  assert.deepEqual(closedNoticeFromTree(root("open")), { text: "", buttons: [] });
-  assert.deepEqual(closedNoticeFromTree(root("closed", "SECTION")), { text: "", buttons: [] });
+  assert.deepEqual(closedNoticeFromTree(root("open")), {
+    text: "",
+    buttons: [],
+  });
+  assert.deepEqual(closedNoticeFromTree(root("closed", "SECTION")), {
+    text: "",
+    buttons: [],
+  });
   assert.deepEqual(closedNoticeFromTree(null), { text: "", buttons: [] });
+});
+
+test("allowedCategory (CIB-25): a redirect to another repository id is allowed only for the listed id and only for matching-refs reads", () => {
+  const EXT = "abcdefghijklmnopabcdefghijklmnop";
+  const base = {
+    method: "GET",
+    targetType: "service_worker",
+    targetUrl: `chrome-extension://${EXT}/background.js`,
+  };
+  const mk = (path) => ({ ...base, url: `https://api.github.com${path}` });
+  const c = {
+    handledIds: new Set(),
+    lazyHost: null,
+    extensionId: EXT,
+    apiExpect: { owner: "o", repo: "r", repoId: 1, redirectRepoIds: [9] },
+  };
+  assert.equal(
+    allowedCategory(mk("/repositories/9/git/matching-refs/heads/main"), c),
+    "extension-service-worker-fixture-api-request",
+  );
+  for (const bad of [
+    "/repositories/10/git/matching-refs/heads/main",
+    "/repositories/9",
+    "/repositories/9/contents/x",
+    "/repositories/99/git/matching-refs/heads/main",
+    "/user",
+  ])
+    assert.equal(allowedCategory(mk(bad), c), null, bad);
+  assert.equal(
+    allowedCategory(mk("/repositories/9/git/matching-refs/heads/main"), {
+      ...c,
+      apiExpect: { ...c.apiExpect, redirectRepoIds: [] },
+    }),
+    null,
+  );
+  assert.equal(
+    allowedCategory(mk("/repositories/9/git/matching-refs/heads/main"), {
+      ...c,
+      apiExpect: { owner: "o", repo: "r", repoId: 1 },
+    }),
+    null,
+  );
+  assert.equal(allowedCategory({ ...mk("/repositories/9/git/matching-refs/heads/main"), method: "POST" }, c), null);
 });

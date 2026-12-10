@@ -23,7 +23,13 @@ export const GITHUB_CSP = [
   "worker-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/",
 ].join("; ");
 
-const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const HTML_ESCAPES = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
 export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 /** JSON for an inline <script type="application/json">: `<` and the line separators cannot end the element or the text. */
 export const jsonForScript = (v) =>
@@ -71,7 +77,12 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
   const url = blobUrl({ owner, repo, sha, path });
   const lines = sourceLines(source);
   const embedded = {
-    payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name: sha, refType: "tree" } } },
+    payload: {
+      codeViewLayoutRoute: {
+        path,
+        refInfo: { currentOid: sha, name: sha, refType: "tree" },
+      },
+    },
   };
   const html =
     `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
@@ -173,7 +184,12 @@ export function evaluateDormancy(observations) {
   const early = Object.entries(counts).filter(([, c]) => c.pre > 0);
   const proven = Object.keys(counts).filter((c) => counts[c].post >= 1);
   if (early.length > 0)
-    return { status: "FAIL", reason: "the chunk was seen before any trusted intent", counts, provenChannels: proven };
+    return {
+      status: "FAIL",
+      reason: "the chunk was seen before any trusted intent",
+      counts,
+      provenChannels: proven,
+    };
   if (proven.length === 0)
     return {
       status: "NOT_VERIFIED",
@@ -212,7 +228,10 @@ export const addedNames = (before, after) => {
 };
 
 /** Centre of a { left, top, width, height } rectangle in viewport CSS pixels, rounded. */
-export const centreOf = (r) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+export const centreOf = (r) => ({
+  x: Math.round(r.left + r.width / 2),
+  y: Math.round(r.top + r.height / 2),
+});
 
 /** Does a recorded CSP violation (any channel's raw shape) concern the lazy chunk? */
 export function violationNamesLazy(v) {
@@ -243,7 +262,14 @@ function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
     return false;
   const byName = `/repos/${apiExpect.owner}/${apiExpect.repo}`;
   const byId = `/repositories/${apiExpect.repoId}`;
-  return [byName, byId].some((p) => u.pathname === p || u.pathname.startsWith(`${p}/`));
+  if ([byName, byId].some((p) => u.pathname === p || u.pathname.startsWith(`${p}/`))) return true;
+  // CIB-25: a redirect to ANOTHER repository id, which the harness answers itself, only for the refs read the worker pins to a repository.
+  return (apiExpect.redirectRepoIds ?? []).some(
+    (id) =>
+      Number.isSafeInteger(id) &&
+      id !== apiExpect.repoId &&
+      u.pathname.startsWith(`/repositories/${id}/git/matching-refs/`),
+  );
 }
 
 /**
@@ -572,6 +598,8 @@ export const tokenPointExpression = (line, col, len) => `(() => {
 })()`;
 
 /** A second commit of the fixture repository that exists for the fake API but has NO stored snapshot (a negative control). */
+/** CIB-25: the id of ANOTHER repository that a redirected ref read points at (never the fixture's own id, 424242). */
+export const REDIRECT_REPO_ID = 777777;
 export const OTHER_SHA = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
 
 /**
@@ -605,7 +633,10 @@ export function fixtureApiAnswer(method, url, spec) {
     return null;
   const p = u.pathname;
   if (p === `/repos/${spec.owner}/${spec.repo}`)
-    return { status: 200, body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` } };
+    return {
+      status: 200,
+      body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` },
+    };
   const base = `/repositories/${spec.repoId}/git/`;
   if (!p.startsWith(base)) return null;
   const rest = p.slice(base.length);
