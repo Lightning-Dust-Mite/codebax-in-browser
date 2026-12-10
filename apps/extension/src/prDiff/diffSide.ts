@@ -89,6 +89,8 @@ export function resolveDiffSide(
   if (side !== "base" && side !== "head") return refuse("bad-input");
   if (typeof pair !== "object" || pair === null || !Array.isArray(files) || !files.every(validFile))
     return refuse("bad-input");
+  // SHA40.test coerces its argument: an array [<40hex>] or an object with toString would pass, so require real strings.
+  if (typeof pair.mergeBaseSha !== "string" || typeof pair.headSha !== "string") return refuse("bad-sha");
   if (!SHA40.test(pair.mergeBaseSha) || !SHA40.test(pair.headSha)) return refuse("bad-sha");
   if (!isSafePath(path)) return refuse("unsafe-path");
 
