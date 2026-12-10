@@ -1115,7 +1115,8 @@ test("a malformed attach record (non-numeric or missing timestamps, unknown mode
 
 test("Network enabled after the target was resumed, or a request earlier than the resume, is incomplete", () => {
   const lateEnable = withAttach([attachRec({ networkEnabledAt: 79_003, resumedAt: 79_002 })]);
-  assert.ok(/enabled on the offscreen context after it was resumed/.test(reasons(lateEnable)), reasons(lateEnable));
+  assert.ok(/timestamps out of order/.test(reasons(lateEnable)), reasons(lateEnable));
+  assert.ok(/no attach record for the offscreen/.test(reasons(lateEnable)), "the out-of-order record is not accepted");
   const early = withAttach([attachRec({ resumedAt: 81_001 })], [idle(), lookup(), analysis({ requests: [offReq()] })]);
   assert.ok(/stamped before its target was attached/.test(reasons(early)), reasons(early));
   const equal = withAttach(
@@ -1153,7 +1154,12 @@ test("a request attributed to a target with no attach record is incomplete (offs
 });
 
 test("a request of a sweep-attached offscreen target is incomplete even when its time is late", () => {
-  const sweepRec = attachRec({ attachMode: "sweep-after-the-fact", resumedAt: null, networkEnabledAt: 0 });
+  const sweepRec = attachRec({
+    attachMode: "sweep-after-the-fact",
+    resumedAt: null,
+    attachedAt: 0,
+    networkEnabledAt: 0,
+  });
   const r = withAttach([sweepRec], [idle(), lookup(), analysis({ requests: [offReq({ t: 85_000 })] })]);
   assert.ok(/stamped before its target was attached/.test(reasons(r)));
 });
@@ -1229,4 +1235,118 @@ test("normalizeRequest carries the target id of the session that made the reques
   );
   assert.equal(n.targetId, "T-1");
   assert.equal(normalizeRequest({ t: 1, url: "https://a.b/" }, undefined, EXT).targetId, null);
+});
+
+test("forged attach records are incomplete: attachedAt after the first request, negative, NaN or infinite stamps, forged mode, missing resumedAt, record time after the first request", () => {
+  const first = analysis({ requests: [offReq({ t: 81_000 })] });
+  const cases = {
+    "late attachedAt on a record forged paused": [
+      attachRec({ attachedAt: 82_000, networkEnabledAt: 79_001, resumedAt: 79_002 }),
+      /out of order/,
+    ],
+    "negative stamps": [attachRec({ attachedAt: -3, networkEnabledAt: -5, resumedAt: -1 }), /malformed/],
+    "negative resumedAt only": [attachRec({ resumedAt: -1 }), /malformed/],
+    NaN: [attachRec({ attachedAt: Number.NaN }), /malformed/],
+    Infinity: [attachRec({ resumedAt: Number.POSITIVE_INFINITY }), /malformed/],
+    "sweep mode forged to paused without resumedAt": [attachRec({ resumedAt: null }), /malformed/],
+    "paused mode forged to sweep with a resumedAt": [attachRec({ attachMode: "sweep-after-the-fact" }), /malformed/],
+    "networkEnabledAt before attachedAt": [attachRec({ attachedAt: 79_005 }), /out of order/],
+    "resume after the first request": [attachRec({ resumedAt: 81_500 }), /stamped before its target was attached/],
+    "every stamp after the first request": [
+      attachRec({ attachedAt: 90_000, networkEnabledAt: 90_001, resumedAt: 90_002 }),
+      /stamped before its target was attached/,
+    ],
+  };
+  for (const [name, [rec, re]] of Object.entries(cases)) {
+    const r = withAttach([rec], [idle(), lookup(), first]);
+    assert.equal(r.outcome, "incomplete", name);
+    assert.equal(reportPasses(r), false, name);
+    assert.ok(re.test(reasons(r)), `${name}: ${reasons(r)}`);
+  }
+  // equal stamps along the chain are fine
+  const equal = withAttach([attachRec({ attachedAt: 79_000, networkEnabledAt: 79_000, resumedAt: 79_000 })]);
+  assert.equal(equal.outcome, "complete", reasons(equal));
+});
+
+test("an offscreen request in the idle or lookup phase is also judged against its record (a forged-order record is not accepted there)", () => {
+  const bad = attachRec({ networkEnabledAt: 79_003, resumedAt: 79_002 });
+  for (const phases of [
+    [idle({ requests: [offReq({ t: 30_000 })] }), lookup(), analysis()],
+    [idle(), lookup({ requests: [offReq({ t: 71_000 })] }), analysis()],
+  ]) {
+    const r = withAttach([bad], phases);
+    assert.ok(/no attach record for its target/.test(reasons(r)), reasons(r));
+    const ok = withAttach([attachRec({ resumedAt: 20_000, networkEnabledAt: 19_999, attachedAt: 19_000 })], phases);
+    assert.ok(!/attach record for its target/.test(reasons(ok)), reasons(ok));
+  }
+});
+
+// ---- the session stamps in the documented order, around the real CDP calls ----------------------------------------------------------
+
+function tickingCdp(existing = []) {
+  let tick = 0;
+  const calls = [];
+  const cdp = {
+    onEvent: () => {},
+    calls,
+    stamp: () => ++tick,
+    async send(method, params = {}, sessionId) {
+      calls.push({ method, sessionId, at: ++tick });
+      if (method === "Target.getTargets") return { targetInfos: existing };
+      if (method === "Target.attachToTarget") return { sessionId: `S-${params.targetId}` };
+      return {};
+    },
+  };
+  return cdp;
+}
+
+test("CaptureSession stamps attachedAt before Network.enable, networkEnabledAt after its acknowledgement and before setAutoAttach, resumedAt after that and before the resume call", async () => {
+  const cdp = tickingCdp([sw]);
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder, now: cdp.stamp });
+  await s.start();
+  const before = cdp.calls.at(-1).at;
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  const at = (m) => cdp.calls.find((c) => c.sessionId === "S-off" && c.method === m).at;
+  const rec = s.attachRecords().find((a) => a.targetId === "T-off");
+  assert.ok(rec.attachedAt > before, "attachedAt is read when the attach is handled, not earlier");
+  assert.ok(rec.attachedAt < at("Network.enable"), "attachedAt is read before Network.enable is sent");
+  assert.ok(rec.networkEnabledAt > at("Network.enable"), "networkEnabledAt is read after the acknowledgement");
+  assert.ok(rec.networkEnabledAt < at("Target.setAutoAttach"), "networkEnabledAt precedes the next call");
+  assert.ok(rec.resumedAt > at("Target.setAutoAttach"), "resumedAt is read after the remaining setup");
+  assert.ok(rec.resumedAt < at("Runtime.runIfWaitingForDebugger"), "resumedAt is read before the resume call");
+  assert.ok(rec.attachedAt < rec.networkEnabledAt && rec.networkEnabledAt < rec.resumedAt, "three distinct reads");
+});
+
+test("CaptureSession: a clock that steps backwards never makes the stamps of a record decrease", async () => {
+  const readings = [500, 100, 90, 400, 50];
+  const cdp = tickingCdp([sw]);
+  const s = new CaptureSession({ cdp, recorder: new NetRecorder(), now: () => readings.shift() ?? 0 });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  const rec = s.attachRecords().find((a) => a.targetId === "T-off");
+  assert.ok(rec.attachedAt <= rec.networkEnabledAt && rec.networkEnabledAt <= rec.resumedAt, JSON.stringify(rec));
+  assert.ok(reasons(report({ setup: { ...SETUP, attach: [rec] } })).indexOf("out of order") < 0);
+});
+
+test("CaptureSession: a failed Network.enable leaves no attach record", async () => {
+  const cdp = fakeCdp({ existing: [] });
+  cdp.failNetwork = () => true;
+  const s = new CaptureSession({ cdp, recorder: new NetRecorder() });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  assert.deepEqual(s.attachRecords(), []);
 });
