@@ -64,16 +64,16 @@ const refusePair = (reason: PairRefusal): PairResult => ({ ok: false, reason });
  */
 export function confirmPair(
   hint: PageHint,
-  confirmed: { headSha?: unknown; baseSha?: unknown } | undefined,
+  confirmed: { headSha?: unknown; mergeBaseSha?: unknown } | undefined,
 ): PairResult {
   if (typeof hint !== "object" || hint === null) return refusePair("bad-sha");
   if (confirmed === undefined || confirmed === null || typeof confirmed !== "object") return refusePair("unconfirmed");
-  const { headSha: confirmedHead, baseSha: confirmedBase } = confirmed;
+  const { headSha: confirmedHead, mergeBaseSha: confirmedBase } = confirmed;
   if (typeof confirmedHead !== "string" || !SHA40.test(confirmedHead)) return refusePair("bad-sha");
   if (confirmedBase === undefined) return refusePair("missing-base");
   if (typeof confirmedBase !== "string" || !SHA40.test(confirmedBase)) return refusePair("bad-sha");
   if (typeof hint.headSha !== "string" || !SHA40.test(hint.headSha)) return refusePair("bad-sha");
   if (hint.headSha !== confirmedHead) return refusePair("stale");
   if (confirmedBase === confirmedHead) return refusePair("degenerate-pair");
-  return { ok: true, pair: { baseSha: confirmedBase, headSha: confirmedHead } };
+  return { ok: true, pair: { mergeBaseSha: confirmedBase, headSha: confirmedHead } };
 }

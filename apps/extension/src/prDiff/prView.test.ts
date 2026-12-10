@@ -38,10 +38,10 @@ describe("parsePrFilesUrl", () => {
 });
 
 describe("confirmPair", () => {
-  const confirmed = { baseSha: BASE, headSha: HEAD };
+  const confirmed = { mergeBaseSha: BASE, headSha: HEAD };
 
   it("binds the pair only when the page head equals the confirmed head", () => {
-    expect(confirmPair({ headSha: HEAD }, confirmed)).toEqual({ ok: true, pair: { baseSha: BASE, headSha: HEAD } });
+    expect(confirmPair({ headSha: HEAD }, confirmed)).toEqual({ ok: true, pair: { mergeBaseSha: BASE, headSha: HEAD } });
   });
 
   it("is stale when the page head differs from the confirmed head, never upgrading silently", () => {
@@ -57,27 +57,27 @@ describe("confirmPair", () => {
   });
 
   it("never takes the base from the page", () => {
-    const hinted = { headSha: HEAD, baseSha: OTHER } as { headSha: string };
+    const hinted = { headSha: HEAD, mergeBaseSha: OTHER } as { headSha: string };
     expect(confirmPair(hinted, { headSha: HEAD })).toEqual({ ok: false, reason: "missing-base" });
-    expect(confirmPair(hinted, confirmed)).toEqual({ ok: true, pair: { baseSha: BASE, headSha: HEAD } });
+    expect(confirmPair(hinted, confirmed)).toEqual({ ok: true, pair: { mergeBaseSha: BASE, headSha: HEAD } });
   });
 
-  const bad: [string, unknown, { headSha?: unknown; baseSha?: unknown }][] = [
+  const bad: [string, unknown, { headSha?: unknown; mergeBaseSha?: unknown }][] = [
     ["abbreviated page head", { headSha: HEAD.slice(0, 7) }, confirmed],
     ["upper-case page head", { headSha: HEAD.toUpperCase() }, confirmed],
     ["missing page head", {}, confirmed],
     ["non-string page head", { headSha: 7 }, confirmed],
     ["null hint", null, confirmed],
-    ["malformed confirmed head", { headSha: HEAD }, { baseSha: BASE, headSha: "zz" }],
-    ["malformed confirmed base", { headSha: HEAD }, { baseSha: "zz", headSha: HEAD }],
-    ["non-string confirmed base", { headSha: HEAD }, { baseSha: 1, headSha: HEAD }],
+    ["malformed confirmed head", { headSha: HEAD }, { mergeBaseSha: BASE, headSha: "zz" }],
+    ["malformed confirmed base", { headSha: HEAD }, { mergeBaseSha: "zz", headSha: HEAD }],
+    ["non-string confirmed base", { headSha: HEAD }, { mergeBaseSha: 1, headSha: HEAD }],
   ];
   it.each(bad)("refuses %s as bad-sha", (_name, hint, conf) => {
     expect(confirmPair(hint as { headSha?: unknown }, conf)).toEqual({ ok: false, reason: "bad-sha" });
   });
 
   it("refuses a pair whose base equals its head", () => {
-    expect(confirmPair({ headSha: HEAD }, { baseSha: HEAD, headSha: HEAD })).toEqual({
+    expect(confirmPair({ headSha: HEAD }, { mergeBaseSha: HEAD, headSha: HEAD })).toEqual({
       ok: false,
       reason: "degenerate-pair",
     });
