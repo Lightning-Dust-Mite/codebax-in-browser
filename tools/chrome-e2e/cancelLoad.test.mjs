@@ -16,7 +16,11 @@ import {
   parseOffsets,
   phaseFields,
   reportProblems,
+  schedulerProbeProblems,
+  splitOf,
+  splitProblems,
   summarizeOffsets,
+  summarizeSchedulerProbe,
   unmeasurableOffsets,
   withFinalSlot,
 } from "./cancelLoad.mjs";
@@ -695,4 +699,207 @@ test("phaseFields: any source other than worker-at-fire is recorded as none, nev
     phaseFields({ polled: null, atDue: "extracting", atFire: "extracting", source: "worker-at-fire" }).phaseSource,
     "worker-at-fire",
   );
+});
+
+// ---- the inbound / unwind / outbound split and the scheduler probe (CIB-26, data only) -----------------------------------------------------
+test("splitOf: inbound = first abort - fire, unwind = second - first, outbound = ack - second; rounded to 0.01", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1120.456, 1200], ackAt: 1210.5 });
+  assert.deepEqual(s, {
+    inboundMs: 120.46,
+    unwindMs: 79.54,
+    outboundMs: 10.5,
+    reasons: { inboundMs: null, unwindMs: null, outboundMs: null },
+    abortCount: 2,
+    outboundFrom: "abort2",
+  });
+});
+
+test("splitOf: a missing stamp gives null with a reason, never a guess", () => {
+  const noAbort = splitOf({ firedAt: 1000, abortAts: [], ackAt: 1100 });
+  assert.deepEqual([noAbort.inboundMs, noAbort.unwindMs, noAbort.outboundMs], [null, null, null]);
+  assert.equal(noAbort.reasons.inboundMs, "no abort stamped after the fire");
+  assert.equal(noAbort.outboundFrom, null);
+  assert.equal(
+    splitOf({ firedAt: 1000, abortAts: null, ackAt: 1100 }).reasons.inboundMs,
+    "no abort stamped after the fire",
+  );
+  const noFire = splitOf({ firedAt: undefined, abortAts: [1100, 1150], ackAt: 1200 });
+  assert.equal(noFire.inboundMs, null);
+  assert.equal(noFire.reasons.inboundMs, "no fire stamp");
+  assert.equal(noFire.unwindMs, 50);
+  const noAck = splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: null });
+  assert.equal(noAck.outboundMs, null);
+  assert.equal(noAck.reasons.outboundMs, "no ack stamp");
+  assert.equal(noAck.inboundMs, 100);
+});
+
+test("splitOf: a single abort gives inbound and outbound-from-abort1 but no unwind", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1100], ackAt: 1130 });
+  assert.deepEqual([s.inboundMs, s.unwindMs, s.outboundMs, s.outboundFrom], [100, null, 30, "abort1"]);
+  assert.equal(s.reasons.unwindMs, "no second abort stamped");
+});
+
+test("splitOf: only the first two aborts are used (a third is unrelated noise); an outbound before the second abort is negative data", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1100, 1150, 9999], ackAt: 1140 });
+  assert.deepEqual([s.inboundMs, s.unwindMs, s.outboundMs, s.abortCount], [100, 50, -10, 3]);
+});
+
+test("splitOf: an abort stamped before the fire (a gating fault) is refused, not turned into a negative inbound", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [990, 1100], ackAt: 1200 });
+  assert.equal(s.inboundMs, null);
+  assert.equal(s.reasons.inboundMs, "first abort stamped before the fire");
+  assert.deepEqual(splitProblems(s), []);
+  const t = splitOf({ firedAt: 1000, abortAts: [1100, 1050], ackAt: 1200 });
+  assert.equal(t.unwindMs, null);
+  assert.equal(t.reasons.unwindMs, "second abort stamped before the first");
+});
+
+test("splitOf ignores non-finite stamps", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [Number.NaN, 1100], ackAt: 1130 });
+  assert.deepEqual([s.inboundMs, s.abortCount], [100, 1]);
+});
+
+test("splitProblems: accepts a well-formed or absent split, names every malformed part", () => {
+  const ok = splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: 1200 });
+  assert.deepEqual(splitProblems(ok), []);
+  assert.deepEqual(splitProblems(undefined), []);
+  assert.deepEqual(splitProblems(splitOf({ firedAt: 1000, abortAts: [], ackAt: 1200 })), []);
+  assert.deepEqual(splitProblems(null), ["split must be an object"]);
+  assert.deepEqual(splitProblems([]), ["split must be an object"]);
+  assert.ok(splitProblems({ ...ok, inboundMs: "5" }).includes("split.inboundMs must be a finite number or null"));
+  assert.ok(splitProblems({ ...ok, unwindMs: Number.NaN }).includes("split.unwindMs must be a finite number or null"));
+  assert.ok(splitProblems({ ...ok, inboundMs: -1 }).includes("split.inboundMs must not be negative"));
+  assert.ok(splitProblems({ ...ok, unwindMs: -1 }).includes("split.unwindMs must not be negative"));
+  assert.deepEqual(splitProblems({ ...ok, outboundMs: -4 }), [], "a negative outbound is data");
+  assert.ok(splitProblems({ ...ok, inboundMs: null }).includes("split.inboundMs is null without a reason"));
+  assert.ok(
+    splitProblems({ ...ok, inboundMs: null, reasons: { ...ok.reasons, inboundMs: "" } }).includes(
+      "split.inboundMs is null without a reason",
+    ),
+  );
+  assert.ok(
+    splitProblems({ ...ok, reasons: { ...ok.reasons, unwindMs: "x" } }).includes(
+      "split.unwindMs has a value and a reason",
+    ),
+  );
+  assert.ok(splitProblems({ ...ok, reasons: null }).includes("split.reasons must be an object"));
+  assert.ok(splitProblems({ ...ok, abortCount: -1 }).includes("split.abortCount must be a non-negative integer"));
+  assert.ok(splitProblems({ ...ok, abortCount: 1.5 }).includes("split.abortCount must be a non-negative integer"));
+  assert.ok(
+    splitProblems({ ...ok, outboundFrom: "abort3" }).includes("split.outboundFrom must be null, abort1 or abort2"),
+  );
+});
+
+test("schedulerProbeProblems and summarizeSchedulerProbe: counts per typeof, malformed or missing probes are not counted", () => {
+  const f = { scheduler: "object", postTask: "function", yield: "function" };
+  const u = { scheduler: "undefined", postTask: "undefined", yield: "undefined" };
+  assert.deepEqual(schedulerProbeProblems(f), []);
+  assert.deepEqual(schedulerProbeProblems(null), []);
+  assert.deepEqual(schedulerProbeProblems(undefined), []);
+  assert.deepEqual(schedulerProbeProblems("x"), ["schedulerProbe must be an object or null"]);
+  assert.deepEqual(schedulerProbeProblems({ ...f, yield: "maybe" }), ["schedulerProbe.yield must be a typeof string"]);
+  assert.deepEqual(schedulerProbeProblems({ scheduler: "object" }), [
+    "schedulerProbe.postTask must be a typeof string",
+    "schedulerProbe.yield must be a typeof string",
+  ]);
+  const sum = summarizeSchedulerProbe([
+    { schedulerProbe: f },
+    { schedulerProbe: f },
+    { schedulerProbe: u },
+    { schedulerProbe: null },
+    {},
+    { schedulerProbe: { ...f, yield: "bad" } },
+  ]);
+  assert.deepEqual(sum, {
+    runsProbed: 3,
+    runsNotProbed: 3,
+    scheduler: { object: 2, undefined: 1 },
+    postTask: { function: 2, undefined: 1 },
+    yield: { function: 2, undefined: 1 },
+  });
+});
+
+test("split and probe are data only: a run with any split (even malformed) or probe has the same judgement, outcome, exit code and budget", () => {
+  const plain = mk("extract", 300, { dueToAckMs: 400 });
+  const withSplit = {
+    ...plain,
+    split: splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: 1200 }),
+    schedulerProbe: { scheduler: "object", postTask: "function", yield: "function" },
+  };
+  const broken = { ...plain, split: { inboundMs: "x" }, schedulerProbe: 5 };
+  assert.deepEqual(judgeRun(withSplit), judgeRun(plain));
+  assert.deepEqual(judgeRun(broken), judgeRun(plain));
+  const a = buildReport({ ...meta, runs: [plain], planned: 1 });
+  const b = buildReport({ ...meta, runs: [withSplit], planned: 1 });
+  const c = buildReport({ ...meta, runs: [broken], planned: 1 });
+  assert.equal(a.outcome, "complete");
+  assert.deepEqual([b.outcome, c.outcome, b.budgetMs], ["complete", "complete", 250]);
+  assert.deepEqual(b.offsets, a.offsets);
+  assert.equal(b.offsets[0].overBudget, 1, "judged on dueToAckMs, not on the split");
+  assert.equal(exitCodeFor(c), 0, "a malformed split does not change the exit code of buildReport");
+  assert.deepEqual(reportProblems(a), []);
+  assert.deepEqual(reportProblems(b), []);
+});
+
+test("reportProblems: a malformed split or probe in a run is named with the run index and no other rule changes", () => {
+  const plain = mk("download", 100);
+  const ok = buildReport({
+    ...meta,
+    runs: [{ ...plain, split: splitOf({ firedAt: 1000, abortAts: [1100], ackAt: 1130 }) }],
+    planned: 1,
+  });
+  assert.deepEqual(reportProblems(ok), []);
+  const bad = buildReport({
+    ...meta,
+    runs: [{ ...plain, split: { ...ok.runs[0].split, inboundMs: -3 }, schedulerProbe: { scheduler: "object" } }],
+    planned: 1,
+  });
+  assert.deepEqual(reportProblems(bad), [
+    "run 0 split.inboundMs must not be negative",
+    "run 0 schedulerProbe.postTask must be a typeof string",
+    "run 0 schedulerProbe.yield must be a typeof string",
+  ]);
+  assert.equal(bad.outcome, "complete");
+  assert.ok(reportProblems({ ...ok, runs: [{ ...ok.runs[0], split: 7 }] }).includes("run 0 split must be an object"));
+  assert.equal(ok.schedulerProbe.runsNotProbed, 1);
+});
+
+test("extreme or forged split values (1e9, NaN, null, array, strings) never change judgeRun, outcome, offsets or exit code", () => {
+  const plain = mk("extract", 300, { dueToAckMs: 400 });
+  const base = buildReport({ ...meta, runs: [plain], planned: 1 });
+  for (const split of [
+    { inboundMs: 1e9, unwindMs: 1e9, outboundMs: 1e9 },
+    { inboundMs: Number.NaN, unwindMs: Number.NaN, outboundMs: Number.NaN },
+    { inboundMs: null, unwindMs: null, outboundMs: null },
+    { inboundMs: -1e9, unwindMs: -1, outboundMs: -1e9 },
+    [1e9],
+    "x",
+    null,
+    1e9,
+  ]) {
+    const forged = { ...plain, split, stampErrors: 1e9, schedulerProbe: [1e9] };
+    assert.deepEqual(judgeRun(forged), judgeRun(plain));
+    const r = buildReport({ ...meta, runs: [forged], planned: 1 });
+    assert.equal(r.outcome, base.outcome);
+    assert.deepEqual(r.offsets, base.offsets);
+    assert.deepEqual(r.invariants, base.invariants);
+    assert.equal(exitCodeFor(r), exitCodeFor(base));
+  }
+  const incomplete = buildReport({
+    ...meta,
+    runs: [mk("extract", 300, { cancelDelivered: false, split: { inboundMs: 0 } })],
+    planned: 1,
+  });
+  assert.equal(exitCodeFor(incomplete), EXIT_INCOMPLETE);
+});
+
+test("reportProblems: stampErrors must be a non-negative integer or null, and is data only", () => {
+  const plain = mk("download", 100);
+  const mkR = (v) => buildReport({ ...meta, runs: [{ ...plain, stampErrors: v }], planned: 1 });
+  assert.deepEqual(reportProblems(mkR(0)), []);
+  assert.deepEqual(reportProblems(mkR(null)), []);
+  assert.deepEqual(reportProblems(mkR(3)), []);
+  for (const bad of [-1, 1.5, "1", Number.NaN])
+    assert.deepEqual(reportProblems(mkR(bad)), ["run 0 stampErrors must be a non-negative integer or null"]);
+  assert.equal(mkR(3).outcome, "complete");
 });

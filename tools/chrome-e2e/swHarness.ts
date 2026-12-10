@@ -19,6 +19,7 @@ import type { SnapshotKey } from "../../apps/extension/src/snapshot";
 import { extractSnapshot } from "../../apps/extension/src/snapshot/extract";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
+import { createAbortStamps, schedulerProbe, wrapAbort } from "./abortStamps.mjs";
 import { ky } from "./kyFixture.mjs";
 import { createPhaseMarks, isSnapshotTarballUrl } from "./phaseMarks.mjs";
 
@@ -69,6 +70,7 @@ type ChromeTabs = {
 };
 const epochMs = (): number => performance.timeOrigin + performance.now();
 const phaseMarks = createPhaseMarks();
+const abortStamps = createAbortStamps();
 const fires: {
   dueAt: number;
   firedAt: number;
@@ -84,9 +86,12 @@ const fires: {
   /** What the production status handler answered AFTER the fire (data only; a blocked worker answers the later phase). */
   roundtripPhase: string | null;
   sentAt: number;
+  /** `typeof` of the global `scheduler`, `scheduler.postTask` and `scheduler.yield` in this worker (data only). */
+  schedulerProbe: { scheduler: string; postTask: string; yield: string };
 }[] = [];
 let offscreenWatched = false;
 let phasesWatched = false;
+let abortsWatched = false;
 let offscreenCreates = 0;
 
 let pyJob: { key: SnapshotKey; pending: Promise<ClientVerdict> } | null = null;
@@ -505,6 +510,17 @@ const harness = {
     return { watching: true };
   },
   /**
+   * Wrap `AbortController.prototype.abort` so each distinct controller's first abort AFTER the armed timer fired is stamped (worker clock;
+   * see abortStamps.mjs for the heuristic and its NOT_VERIFIED limits). The wrapper stamps, then delegates UNCHANGED (same `this`, same
+   * arguments, same result; a throwing stamp is swallowed and counted). Data only.
+   */
+  watchAborts(): { watching: true } {
+    if (abortsWatched) return { watching: true };
+    wrapAbort(AbortController.prototype, abortStamps);
+    abortsWatched = true;
+    return { watching: true };
+  },
+  /**
    * Arm ONE timer inside this worker, due `afterMs` from now. When it fires it stamps `firedAt`, then tells every tab's content script
    * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. The same record carries, stamped here at the
    * fire, the worker clock (`firedAt`, `firedPerfMs`), the offscreen creations so far and the job phase from the phase marks
@@ -518,10 +534,13 @@ const harness = {
     const armedAt = epochMs();
     const dueAt = armedAt + input.afterMs;
     phaseMarks.reset();
+    abortStamps.arm();
     setTimeout(() => {
       // Stamped in this worker at the moment the timer runs, before anything is awaited: the worker clock and what only the worker knows.
       const firedAt = epochMs();
       const firedPerfMs = performance.now();
+      abortStamps.listen();
+      const probe = schedulerProbe(globalThis);
       const offscreenCreatesAtFire = offscreenCreates;
       const phaseAtFire = phaseMarks.current()?.phase ?? null;
       const phaseAtDue = phaseMarks.phaseAt(dueAt);
@@ -554,13 +573,17 @@ const harness = {
             markCounts,
             roundtripPhase,
             sentAt: epochMs(),
+            schedulerProbe: probe,
           });
         });
     }, input.afterMs);
     return { armedAt, dueAt };
   },
-  takeFires(): typeof fires {
-    return fires.splice(0);
+  /** The fire records with the abort stamps read NOW (aborts land after the fire record is pushed, so they are attached at take time). */
+  takeFires(): ((typeof fires)[number] & { abortAts: number[]; stampErrors: number })[] {
+    const abortAts = abortStamps.list();
+    const stampErrors = abortStamps.errorCount();
+    return fires.splice(0).map((f) => ({ ...f, abortAts, stampErrors }));
   },
   /** A fetch from the service worker to a URL the harness chose, to prove the Network channel records this target. */
   async probeFetch(url: string): Promise<string> {
