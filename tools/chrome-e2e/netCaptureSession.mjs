@@ -1,10 +1,15 @@
 // The CDP side of the network capture (CIB-32): attach to EVERY target of the browser (pages, the extension's service worker, the offscreen
 // document, workers) in flattened sessions and enable `Network` on each BEFORE its first request (`waitForDebuggerOnStart`, resumed after
 // `Network.enable`). Targets that already existed are swept up with `Target.getTargets`. Each target is attached once (keyed by targetId).
+// A new document (the offscreen document) attaches with an EMPTY url and only then navigates to its chrome-extension:// url, so the target's
+// info is refreshed from `Target.targetInfoChanged` and from every sweep: its context is judged by its url NOW, never the placeholder.
 // The `cdp` argument is the object of cdp.mjs (`send`, `onEvent`); a fake with the same two members tests this without a browser.
 import { classifyTarget } from "./netCapture.mjs";
 
 const ATTACHABLE = ["page", "service_worker", "worker", "shared_worker", "background_page", "iframe"];
+// The offscreen document is a target of type `other`; only an extension's own `other` target is swept (never the browser's internals).
+const isAttachable = (t) =>
+  ATTACHABLE.includes(t.type) || (t.type === "other" && String(t.url ?? "").startsWith("chrome-extension://"));
 const GONE = /closed|not found|no target|detached/i;
 
 export class CaptureSession {
@@ -12,7 +17,7 @@ export class CaptureSession {
   #cdp;
   #recorder;
   #attached = new Set();
-  #enabled = [];
+  #enabled = new Map(); // targetId -> latest known targetInfo of a target Network was enabled on
   #inflight = new Set();
 
   constructor({ cdp, recorder }) {
@@ -30,9 +35,10 @@ export class CaptureSession {
   /** Attach to every attachable target not attached yet (targets that existed before, or appeared without an attach event). */
   async sweep() {
     const { targetInfos } = await this.#cdp.send("Target.getTargets");
+    for (const t of targetInfos) this.#refresh(t);
     await Promise.all(
       targetInfos
-        .filter((t) => ATTACHABLE.includes(t.type) && !this.#attached.has(t.targetId))
+        .filter((t) => isAttachable(t) && !this.#attached.has(t.targetId))
         .map(async (t) => {
           this.#attached.add(t.targetId);
           try {
@@ -50,7 +56,14 @@ export class CaptureSession {
 
   /** Contexts on which Network was successfully enabled (what the capture can see at all). */
   enabledContexts() {
-    return [...new Set(this.#enabled.map((t) => classifyTarget(t, this.#recorder.extensionId)))].sort();
+    return [...new Set([...this.#enabled.values()].map((t) => classifyTarget(t, this.#recorder.extensionId)))].sort();
+  }
+
+  /** The target's current description reaches the recorder (request attribution) and the enabled-context record. */
+  #refresh(info) {
+    this.#recorder.updateTarget(info);
+    if (this.#enabled.has(info.targetId))
+      this.#enabled.set(info.targetId, { ...this.#enabled.get(info.targetId), ...info });
   }
 
   /** The session of a target, once attached (for page commands). */
@@ -67,7 +80,9 @@ export class CaptureSession {
       if (this.#attached.has(targetInfo.targetId) && !waitingForDebugger) return;
       this.#attached.add(targetInfo.targetId);
       this.#track(this.#setup({ sessionId, targetInfo, waitingForDebugger }));
-    } else if (m.method === "Target.targetCreated" && ATTACHABLE.includes(m.params.targetInfo.type)) {
+    } else if (m.method === "Target.targetInfoChanged") {
+      this.#refresh(m.params.targetInfo);
+    } else if (m.method === "Target.targetCreated" && isAttachable(m.params.targetInfo)) {
       this.#track(
         new Promise((r) => setTimeout(r, 300))
           .then(() => this.sweep())
@@ -88,7 +103,7 @@ export class CaptureSession {
     this.sessionFor.set(targetInfo.targetId, sessionId);
     try {
       await this.#cdp.send("Network.enable", {}, sessionId, 20_000);
-      this.#enabled.push(targetInfo);
+      this.#enabled.set(targetInfo.targetId, { ...targetInfo });
       await this.#cdp
         .send(
           "Target.setAutoAttach",
