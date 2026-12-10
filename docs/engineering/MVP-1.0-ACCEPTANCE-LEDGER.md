@@ -24,7 +24,7 @@ Hosted CI note: `mvp-1.0` has no push CI (`ci.yml` triggers on push to `main` on
 | A2 | V2, same criterion under the literal 10 MB reading, keep-alive mode | **FAIL (0/10 retained)** | Same record. The live process sits 3 to 6 MB above an exited control counted as 0. Retained as history, not rewritten |
 | A3 | V2, normal, close-during and cancel modes (process exited at +30 s, 10/10) | PASS (probe, n=10) with a caveat | Same record. Exit is partly the idle service-worker timeout, so this is not an offscreen-only reclamation proof |
 | A4 | V2, headed run with other extension frames | NOT_RUN | No headed run on a 1.0 head (PL-0019 and PL-0023 record the headed run NOT_RUN) |
-| A5 | V2, 100-navigation product-path session on the mvp-1.0 build | NOT_RUN | The four to six product-path sessions under `evidence/CIB-20/v2-product-path-*` were measured on the mvp-1.1 build `9a13e9b2` with unratified or initial growth parameters. They do not count for 1.0. `v2-product-path-session-2026-12-09/README.md` states "No run yet against the mvp-1.0 build" |
+| A5 | V2, 100-navigation product-path session on the mvp-1.0 build | NOT_RUN | The six product-path sessions under `evidence/CIB-20/v2-product-path-*` were measured on the mvp-1.1 build `9a13e9b2` with unratified or initial growth parameters. They do not count for 1.0. `v2-product-path-session-2026-12-09/README.md` states "No run yet against the mvp-1.0 build" |
 | A6 | V2, second-tab behaviour (founder item 18) | NOT_RUN | No run on a 1.0 head |
 | A7 | V2, 30 MiB idle budget | NOT_RUN | No run on a 1.0 head |
 | A8 | V2 product-level verdict | NOT_VERIFIED | Follows from A4 to A7. A1 is a probe result only |
