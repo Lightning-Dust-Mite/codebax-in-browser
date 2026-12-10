@@ -147,7 +147,8 @@ for name, members in GROUPS:
         print(f"  {k:12s} {min(vals):+.1f} to {max(vals):+.1f}")
 
 print("\n== differences, MB (descriptive only; attribution NOT_VERIFIED)")
-for a, b in (("ext cur", "control"), ("ext cur rep2", "control rep2"), ("ext cur rep3", "control rep3"), ("ext cur", "control rep2"), ("ext cur rep2", "control"),
+for a, b in (("ext cur", "control"), ("ext cur rep2", "control rep2"), ("ext cur rep3", "control rep3"),
+             ("ext cur", "control rep2"), ("ext cur rep2", "control"),
              ("control rep2", "control"), ("ext cur rep2", "ext cur"), ("ext cur rep3", "ext cur rep2"), ("control rep3", "control rep2"),
              ("ext cur rep3", "control"), ("ext cur rep3", "control rep2"), ("ext cur", "control rep3"), ("ext cur rep2", "control rep3"),
              ("ext cur", "idle"), ("ext cur rep2", "idle rep2"), ("ext cur rep3", "idle rep2")):
