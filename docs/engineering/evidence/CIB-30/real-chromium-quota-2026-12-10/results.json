@@ -1,0 +1,424 @@
+{
+  "schema": "cbx-store-quota-run/1",
+  "outcome": "complete",
+  "verdict": "PASS",
+  "passed": 26,
+  "failed": 0,
+  "ranAt": "2026-12-10T03:05:06.180Z",
+  "revision": "81a77d9f0a7df13a6b8c21f286c28540a044f824",
+  "command": "CHROME_BIN=<Chrome for Testing binary> node tools/chrome-e2e/storeQuotaRun.mjs --out <results.json>",
+  "chrome": {
+    "product": "Chrome/143.0.7499.4",
+    "binary": "Google Chrome for Testing",
+    "pinnedByRepo": "tools/chrome-e2e/chrome-for-testing.json (a local run may use another build: see chrome.product)"
+  },
+  "store": "apps/extension/src/store/shardStore.ts bundled unmodified from source",
+  "lookupGoalP95Ms": 1,
+  "assertions": [
+    {
+      "id": "quota-override-applied",
+      "status": "PASS",
+      "detail": "estimate().quota=16777216, requested 16777216"
+    },
+    {
+      "id": "quota-forces-eviction",
+      "status": "PASS",
+      "detail": "6 snapshots evicted by Chrome's 16777216-byte quota"
+    },
+    {
+      "id": "eviction-order-lru",
+      "status": "PASS",
+      "detail": "6 evictions, each put's evictions followed LRU order"
+    },
+    {
+      "id": "active-snapshot-protected",
+      "status": "PASS",
+      "detail": "pinned snapshot 1 still stored"
+    },
+    {
+      "id": "pressure-no-corruption",
+      "status": "PASS",
+      "detail": "every published snapshot has all its shards, no writing residue"
+    },
+    {
+      "id": "pressure-survivors-verified",
+      "status": "PASS",
+      "detail": "30 shards of 15 surviving snapshots read back byte-identical (0 bad)"
+    },
+    {
+      "id": "oversize-put-rejected",
+      "status": "PASS",
+      "detail": "put of 24 MiB under a 16 MiB quota: {\"ok\":false,\"reason\":\"quota\"}"
+    },
+    {
+      "id": "oversize-put-not-visible",
+      "status": "PASS",
+      "detail": "read of the rejected key: {\"ok\":false,\"reason\":\"missing\"}"
+    },
+    {
+      "id": "quota-error-no-corruption",
+      "status": "PASS",
+      "detail": "no writing residue, no orphan or missing shards after the quota failure"
+    },
+    {
+      "id": "quota-error-pinned-intact",
+      "status": "PASS",
+      "detail": "pinned snapshot read after the failure: {\"ok\":true,\"match\":true}"
+    },
+    {
+      "id": "store-usable-after-quota-error",
+      "status": "PASS",
+      "detail": "a normal put after the failure: {\"ok\":true,\"deduped\":false,\"evicted\":0}"
+    },
+    {
+      "id": "quota-error-survivors-verified",
+      "status": "PASS",
+      "detail": "4 shards re-read byte-identical (0 bad)"
+    },
+    {
+      "id": "budget-eviction-order-lru",
+      "status": "PASS",
+      "detail": "5 evictions by the byte budget, all in LRU order"
+    },
+    {
+      "id": "budget-respected-pinned-kept",
+      "status": "PASS",
+      "detail": "stored 4194304 of 4194304 bytes; pinned snapshot kept"
+    },
+    {
+      "id": "budget-no-corruption",
+      "status": "PASS",
+      "detail": "no corruption"
+    },
+    {
+      "id": "two-tab-both-puts-ok",
+      "status": "PASS",
+      "detail": "5 rounds: both tabs reported ok"
+    },
+    {
+      "id": "two-tab-one-stored-copy",
+      "status": "PASS",
+      "detail": "5 manifests for 5 keys, 15 shards (expected 15)"
+    },
+    {
+      "id": "two-tab-no-corruption",
+      "status": "PASS",
+      "detail": "no corruption"
+    },
+    {
+      "id": "two-tab-bytes-verified",
+      "status": "PASS",
+      "detail": "15 shards read back byte-identical (0 bad)"
+    },
+    {
+      "id": "delete-usage-grew-with-puts",
+      "status": "PASS",
+      "detail": "estimate().usage 100929 -> 4328456 after 4 MiB of puts"
+    },
+    {
+      "id": "delete-snapshot-verified",
+      "status": "PASS",
+      "detail": "read={\"ok\":false,\"reason\":\"missing\"}; manifest and shards of the deleted key gone: true"
+    },
+    {
+      "id": "delete-repository-verified",
+      "status": "PASS",
+      "detail": "deleteRepository(100) removed 1 snapshot (expected 1); remaining 2 (expected 2, both of repo 200)"
+    },
+    {
+      "id": "delete-all-verified",
+      "status": "PASS",
+      "detail": "after deleteAll: 0 manifests, 0 shards; read={\"ok\":false,\"reason\":\"missing\"}"
+    },
+    {
+      "id": "delete-usage-fell",
+      "status": "PASS",
+      "detail": "estimate().usage 4328456 after puts -> 156128 after deleteAll (polled up to 5 s)"
+    },
+    {
+      "id": "lookup-store-filled-near-80-percent",
+      "status": "PASS",
+      "detail": "estimate().usage 27671737 of quota 33554432 (82.5%) after 26 fill snapshots"
+    },
+    {
+      "id": "lookup-reads-correct",
+      "status": "PASS",
+      "detail": "the timed key reads back byte-identical: {\"ok\":true,\"match\":true}"
+    }
+  ],
+  "scenarios": {
+    "quota-pressure": {
+      "quotaBytes": 16777216,
+      "steps": [
+        {
+          "n": 5,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 6,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 7,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 8,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 9,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 10,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 11,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 12,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 13,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 14,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 15,
+          "ok": true,
+          "reportedEvicted": 0,
+          "evictedIds": []
+        },
+        {
+          "n": 16,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000003|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        },
+        {
+          "n": 17,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000004|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        },
+        {
+          "n": 18,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000002|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        },
+        {
+          "n": 19,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000005|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        },
+        {
+          "n": 20,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000006|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        },
+        {
+          "n": 21,
+          "ok": true,
+          "reportedEvicted": 1,
+          "evictedIds": [
+            "10:github.com|3:100|40:0000000000000000000000000000000000000007|5:cfg-1|2:ts|5:1.0.0|1:1"
+          ]
+        }
+      ],
+      "evictedTotal": 6,
+      "usageAfterPressure": {
+        "usage": 16038926,
+        "quota": 16777216
+      },
+      "oversizePut": {
+        "ok": false,
+        "reason": "quota"
+      }
+    },
+    "budget-lru": {
+      "budgetBytes": 4194304,
+      "evictedTotal": 5,
+      "storedBytes": 4194304
+    },
+    "two-tab-put": {
+      "rounds": [
+        {
+          "n": 1,
+          "a": {
+            "ok": true,
+            "deduped": false,
+            "evicted": 0
+          },
+          "b": {
+            "ok": true,
+            "deduped": true,
+            "evicted": 0
+          }
+        },
+        {
+          "n": 2,
+          "a": {
+            "ok": true,
+            "deduped": false,
+            "evicted": 0
+          },
+          "b": {
+            "ok": true,
+            "deduped": true,
+            "evicted": 0
+          }
+        },
+        {
+          "n": 3,
+          "a": {
+            "ok": true,
+            "deduped": false,
+            "evicted": 0
+          },
+          "b": {
+            "ok": true,
+            "deduped": true,
+            "evicted": 0
+          }
+        },
+        {
+          "n": 4,
+          "a": {
+            "ok": true,
+            "deduped": false,
+            "evicted": 0
+          },
+          "b": {
+            "ok": true,
+            "deduped": true,
+            "evicted": 0
+          }
+        },
+        {
+          "n": 5,
+          "a": {
+            "ok": true,
+            "deduped": false,
+            "evicted": 0
+          },
+          "b": {
+            "ok": true,
+            "deduped": true,
+            "evicted": 0
+          }
+        }
+      ],
+      "dedupedReports": [
+        [
+          false,
+          true
+        ],
+        [
+          false,
+          true
+        ],
+        [
+          false,
+          true
+        ],
+        [
+          false,
+          true
+        ],
+        [
+          false,
+          true
+        ]
+      ]
+    },
+    "delete-verification": {
+      "usageEmpty": {
+        "usage": 100929,
+        "quota": 67108864
+      },
+      "usageAfterPuts": {
+        "usage": 4328456,
+        "quota": 67108864
+      },
+      "usageAfterDeleteAll": {
+        "usage": 156128,
+        "quota": 67108864
+      }
+    },
+    "lookup-latency": {
+      "quotaBytes": 33554432,
+      "usageAtMeasure": {
+        "usage": 27671737,
+        "quota": 33554432
+      },
+      "classes": {
+        "small-4KiB-shard": {
+          "status": "MEASURED",
+          "n": 2000,
+          "p50Ms": 0.699999988079071,
+          "p95Ms": 1,
+          "p99Ms": 1.300000011920929,
+          "maxMs": 2.5,
+          "goalP95Ms": 1,
+          "observedWithinGoal": true,
+          "goalVerdict": "NOT_VERIFIED",
+          "goalNote": "single headless Chrome run on one machine; reported, not an acceptance verdict"
+        },
+        "large-256KiB-shard": {
+          "status": "MEASURED",
+          "n": 2000,
+          "p50Ms": 1.300000011920929,
+          "p95Ms": 2,
+          "p99Ms": 2.300000011920929,
+          "maxMs": 9.599999964237213,
+          "goalP95Ms": 1,
+          "observedWithinGoal": false,
+          "goalVerdict": "NOT_VERIFIED",
+          "goalNote": "single headless Chrome run on one machine; reported, not an acceptance verdict"
+        }
+      },
+      "note": "latency is reported only: the goal verdict stays NOT_VERIFIED"
+    }
+  },
+  "scenarioErrors": []
+}
