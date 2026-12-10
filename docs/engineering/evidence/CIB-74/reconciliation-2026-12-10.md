@@ -15,6 +15,6 @@ Acceptance (Jira): "policy doc merged; at least ADR-0009 carries focused diagram
 
 Honesty note on the new diagrams: they only restate decisions 1-5 of ADR-0002 and sections 4-6 of ADR-0008; both ADRs keep their existing status (ACCEPTED direction / PROPOSED) and no measurement is claimed.
 
-## Recommendation: CLOSEABLE after this PR merges
+## Recommendation: CLOSEABLE after this PR merges, conditional on the open items below being accepted
 
-Every Acceptance item is PASS (item 3 by the recorded-limitation branch the ticket allows) and the one open scope item from the 2026-12-09 audit is closed by this PR. Remaining items (diagram render check, New Config Common acceptance) are not Acceptance criteria and are recorded above as NOT_RUN / NOT_VERIFIED. Exact owner action: after merge, transition CIB-74 to Done (the agent did not transition it).
+Every Acceptance item is PASS (item 3 by the recorded-limitation branch the ticket allows) and the one open scope item from the 2026-12-09 audit is closed by this PR. Closing is conditional: item 3 (visual QA) passes only through the recorded-limitation branch, the visual QA and the GitHub render check of every diagram, including the two added here, are NOT_RUN, and acceptance of the handoff note by New Config Common is NOT_VERIFIED. The reviewer should accept these as not blocking before closing. Exact owner action: after merge, decide whether to transition CIB-74 to Done on that basis (the agent did not transition it).
