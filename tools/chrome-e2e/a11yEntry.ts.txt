@@ -1,4 +1,4 @@
-// CIB-31 real-browser accessibility fixture (never part of the shipped extension). Bundled by a11yReal.mjs into one IIFE and loaded by a
+// CIB-31 real-browser accessibility fixture (kept as .txt and materialised by a11yReal.mjs; never part of the shipped extension). Bundled by a11yReal.mjs into one IIFE and loaded by a
 // local fixture page in Chrome for Testing. It mounts the PRODUCTION surface modules (panelHost, staleChip, backChip, notice,
 // indexProgressView, navigateToggle) with the shadow roots OPEN where the module allows it, so axe-core (injected by the harness over CDP,
 // never imported here) can see inside. Nothing is mocked in the modules; the callbacks only count calls.
