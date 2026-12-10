@@ -62,6 +62,25 @@ Rows C1, C5, C6, C7, C9, C11 justify runtime adapters (C3 justifies a build-time
 5. **Index-provider seam** (section 6): one `IndexProvider` interface; provider A (mobile-local bounded on-demand) and B (prebuilt import) are in scope for design; C is future OSS; D is PARKED and unauthorized (constraints only).
 6. Where the platform answer is UNKNOWN (Safari `offscreen`, Worker, WASM, IndexedDB), the ADR does not choose; it names the probe and the fail-closed default (the analyzer host reports `unavailable`, no index is built, the UI abstains).
 
+### Diagram: seams and default implementations (Level 2 visual; text is canonical; Proposed, nothing here is measured)
+
+```mermaid
+flowchart TB
+  CORE["browser-neutral core<br/>TypeScript indexer, Python engine port, CBXS shards"]
+  CORE --> HC["HostCapabilities<br/>capability detection at startup"]
+  CORE --> AH["AnalyzerHost"]
+  CORE --> SS["SnapshotStore"]
+  CORE --> TR["Transport"]
+  CORE --> IS["InteractionSource"]
+  CORE --> IP["IndexProvider"]
+  AH --> CHR["default: Chromium offscreen document"]
+  IP --> PA["local-ondemand (A)"]
+  IP --> PB["prebuilt-import (B)"]
+  IP --> PC["personal-remote (disabled-by-policy until configured)"]
+```
+
+Text description. The core computes the same thing everywhere; six narrow seams decide where and how it runs. Each seam has one default implementation that wraps today's Chromium code, and a second implementation is added only after a spike shows the default cannot work. The index-provider seam admits local on-demand (A), prebuilt import (B) and a personal remote provider; managed cloud (D) is parked and cannot be named by the type. Where a platform answer is unknown the analyzer host reports `unavailable` and the UI abstains.
+
 ## 5. Adapter interfaces (specification; TypeScript signatures only, no code is added by this ADR)
 
 Shared result vocabulary (used by every seam that answers a semantic question):
