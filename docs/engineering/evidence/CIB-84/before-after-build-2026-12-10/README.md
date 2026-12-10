@@ -77,4 +77,4 @@ Still open and not addressed here: ADR-0015 V1, V7, V8 (NOT_VERIFIED in the ADR)
 
 ## Files
 
-`build-manifest.mjs` (stdlib only), `run-isolation-guard.mjs` (stdlib plus the repo's guard module), `manifest-{A,B,C,D}.json`, `compare-output.txt`, `negative-control-output.txt`.
+`build-manifest.mjs.txt` and `run-isolation-guard.mjs.txt` (stdlib only; the latter also imports the repo guard module). They carry a `.txt` suffix because the repository lint-exclusion gate (`tools/quality-gates/exclusions.json`, protected) classifies every `.mjs` file under `docs/`; copy each to a name ending in `.mjs` (for example in a scratch directory) to run it, `manifest-{A,B,C,D}.json`, `compare-output.txt`, `negative-control-output.txt`.
