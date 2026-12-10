@@ -7,11 +7,13 @@ are pure waste. This module classifies the worktrees and removes only the provab
     python3 reclaim.py classify [--json]                 read-only (the default)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
-Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked), KEEP_DIRTY (porcelain status or stash not empty),
-KEEP_UNPUSHED (HEAD is not an ancestor of any refs/remotes ref, proven with `git merge-base --is-ancestor`), RECLAIMABLE. A missing
-directory is reported as MISSING and never touched. Removal is plain `git worktree remove` (never --force), after re-checking the
-worktree immediately before. Freed space is the MEASURED change of statvfs on the data volume (clones share blocks: sizes are only an
-estimate). It stops at the target free space, the time budget or the removal cap. Every decision is appended to a JSONL audit log.
+Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked), KEEP_DIRTY (porcelain status or stash not empty, or an
+ignored secret-like file such as .env*, *.pem, *.key, credentials*, secrets*), KEEP_UNPUSHED (HEAD is not an ancestor of any
+refs/remotes ref, proven with `git merge-base --is-ancestor`), RECLAIMABLE. A missing directory is reported as MISSING and never
+touched. Removal is plain `git worktree remove` (never --force), after re-checking the worktree immediately before: cleanliness, lock,
+liveness and the remote-containment proof of the LIVE HEAD (a moved, uncontained HEAD is audited as skipped_head_moved). Freed space is
+the MEASURED change of statvfs on the data volume (clones share blocks: sizes are only an estimate). It stops at the target free space,
+the time budget or the removal cap. Every decision is appended to a JSONL audit log.
 
 Scope: only worktrees of the campaign repository whose directory is a direct child of the campaign root (default ~/lightning-dust-mite)
 and is named `cbx-*` or `codebax-in-browser-repo-*`. Never touched: the main checkout, chrome profiles, ports, other sessions'
@@ -19,6 +21,7 @@ scratchpads, caches, anything outside those worktrees. It does not edit or bypas
 """
 
 import argparse
+import fnmatch
 import json
 import os
 import subprocess
@@ -129,14 +132,33 @@ def list_worktrees(repo: Path, root: Path, git: Git = run_git) -> list[Worktree]
     return found
 
 
+SENSITIVE_GLOBS = (".env*", "*.pem", "*.key", "credentials*", "secrets*")
+
+
+def ignored_sensitive(porcelain: str) -> str | None:
+    """The first git-ignored path named like a secret in `status --porcelain --ignored` output, else None. An ignored directory is listed
+    as one entry (node_modules/ and its files never match), so third-party package files are not scanned."""
+    for ln in porcelain.splitlines():
+        if not ln.startswith("!! "):
+            continue
+        rel = ln[3:].strip('"')
+        if any(fnmatch.fnmatch(Path(rel.rstrip("/")).name, g) for g in SENSITIVE_GLOBS):
+            return rel
+    return None
+
+
 def is_clean(path: str, git: Git) -> str | None:
-    """None when the worktree has no uncommitted change and no stash; else the reason it is not clean (an unanswerable git is not clean)."""
+    """None when the worktree has no uncommitted change, no stash and no ignored secret-like file (removal would delete it); else the
+    reason it is not clean (an unanswerable git is not clean)."""
     p = Path(path)
-    rc, st = git(["status", "--porcelain", "--untracked-files=normal"], p)
+    rc, st = git(["status", "--porcelain", "--untracked-files=normal", "--ignored"], p)
     if rc != 0:
         return "git status failed"
-    if st:
-        return f"{len(st.splitlines())} uncommitted path(s)"
+    changed = [ln for ln in st.splitlines() if not ln.startswith("!! ")]
+    if changed:
+        return f"{len(changed)} uncommitted path(s)"
+    if (secret := ignored_sensitive(st)) is not None:
+        return f"ignored-sensitive file would be deleted: {secret}"
     rc, stash = git(["stash", "list"], p)
     if rc != 0:
         return "git stash list failed"
