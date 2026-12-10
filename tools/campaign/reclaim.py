@@ -1,0 +1,420 @@
+"""Bounded, authorized disk reclaim for the campaign dispatcher (CIB-153).
+
+A heavy lane job is refused by the host disk gate while free space is under the tier boundary (low tier: under 100 GiB). The campaign
+leaves one git worktree per ticket (each with its own, really unshared node_modules); the clean ones whose HEAD is already on a remote
+are pure waste. This module classifies the worktrees and removes only the provably safe ones, oldest first, inside a time budget.
+
+    python3 reclaim.py classify [--json]                 read-only (the default)
+    python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
+
+Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked), KEEP_DIRTY (porcelain status or stash not empty, or an
+ignored secret-like file such as .env*, *.pem, *.key, credentials*, secrets*), KEEP_UNPUSHED (HEAD is not an ancestor of any
+refs/remotes ref, proven with `git merge-base --is-ancestor`), RECLAIMABLE. A missing directory is reported as MISSING and never
+touched. Removal is plain `git worktree remove` (never --force), after re-checking the worktree immediately before: cleanliness, lock,
+liveness and the remote-containment proof of the LIVE HEAD (a moved, uncontained HEAD is audited as skipped_head_moved). Freed space is
+the MEASURED change of statvfs on the data volume (clones share blocks: sizes are only an estimate). It stops at the target free space,
+the time budget or the removal cap. Every decision is appended to a JSONL audit log.
+
+Coverage limit of the ignored-secret scan: `git status --porcelain --ignored` lists an ignored DIRECTORY as one entry, so a sensitive
+file inside ANY ignored directory (dist/, .output/, build/, node_modules/) is not scanned and is deleted with the worktree. node_modules
+is intentionally exempt, and dist/ and .output/ are regenerable build output. The scan is therefore not exhaustive; full coverage would
+need the stricter `git ls-files -oi --exclude-standard` (excluding node_modules).
+
+Scope: only worktrees of the campaign repository whose directory is a direct child of the campaign root (default ~/lightning-dust-mite)
+and is named `cbx-*` or `codebax-in-browser-repo-*`. Never touched: the main checkout, chrome profiles, ports, other sessions'
+scratchpads, caches, anything outside those worktrees. It does not edit or bypass the disk/memory admission scripts or any threshold.
+"""
+
+import argparse
+import fnmatch
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+GIB = 1024**3
+TIER_BOUNDARY_BYTES = 100 * GIB  # the disk gate's low tier boundary (documentation of the figure; the gate stays authoritative)
+HEADROOM_BYTES = 10 * GIB
+DEFAULT_TARGET_BYTES = TIER_BOUNDARY_BYTES + HEADROOM_BYTES
+DEFAULT_BUDGET_S = 300.0
+DEFAULT_MAX_REMOVALS = 400
+MIN_INTERVAL_S = 30 * 60.0
+BUSY_TTL_S = 10.0
+NAME_PREFIXES = ("cbx-", "codebax-in-browser-repo-")
+PROTECTED_NAMES = frozenset({"cbx-tick", "cbx-v2-product", "cbx-ext-run3"})
+PROTECTED_SUBSTRINGS = ("founder-test",)
+
+KEEP_ACTIVE = "KEEP_ACTIVE"
+KEEP_DIRTY = "KEEP_DIRTY"
+KEEP_UNPUSHED = "KEEP_UNPUSHED"
+RECLAIMABLE = "RECLAIMABLE"
+MISSING = "MISSING"
+
+DEFAULT_REPO = Path.home() / "lightning-dust-mite" / "codebax-in-browser-repo"
+DEFAULT_ROOT = Path.home() / "lightning-dust-mite"
+DEFAULT_HOME = Path.home() / ".cache" / "codebax-lane"
+
+Git = Callable[[list[str], Path], tuple[int, str]]
+Busy = Callable[[], set[str]]
+Free = Callable[[], int]
+
+
+def run_git(args: list[str], cwd: Path) -> tuple[int, str]:
+    try:
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return 127, ""
+    return r.returncode, r.stdout.strip()
+
+
+def busy_cwds() -> set[str]:
+    """Directories that are the cwd of some live process (read-only `lsof`). A failing lsof makes the caller see everything as busy."""
+    try:
+        r = subprocess.run(["lsof", "-d", "cwd", "-Fn"], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        raise OSError("lsof failed") from None
+    return {ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n")}
+
+
+def data_volume_free(path: Path) -> int:
+    st = os.statvfs(path)
+    return st.f_bavail * st.f_frsize
+
+
+@dataclass
+class Worktree:
+    path: str
+    branch: str
+    head: str
+    cls: str = ""
+    reason: str = ""
+    mtime: float = 0.0
+    size_estimate: int = 0
+
+
+@dataclass
+class Report:
+    classified: list[Worktree] = field(default_factory=list)
+
+    def counts(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for w in self.classified:
+            out[w.cls] = out.get(w.cls, 0) + 1
+        return out
+
+
+def in_scope(path: str, root: Path) -> bool:
+    p = Path(path)
+    return p.parent == root and p.name.startswith(NAME_PREFIXES)
+
+
+def is_protected(path: str) -> bool:
+    return Path(path).name in PROTECTED_NAMES or any(s in path for s in PROTECTED_SUBSTRINGS)
+
+
+def list_worktrees(repo: Path, root: Path, git: Git = run_git) -> list[Worktree]:
+    rc, out = git(["worktree", "list", "--porcelain"], repo)
+    if rc != 0:
+        raise OSError("git worktree list failed")
+    found: list[Worktree] = []
+    cur: dict[str, str] = {}
+    for line in [*out.splitlines(), ""]:
+        if line:
+            k, _, v = line.partition(" ")
+            cur[k] = v
+            continue
+        if cur and "worktree" in cur and in_scope(cur["worktree"], root) and Path(cur["worktree"]) != repo:
+            w = Worktree(cur["worktree"], cur.get("branch", "(detached)").removeprefix("refs/heads/"), cur.get("HEAD", ""))
+            if "locked" in cur:
+                w.reason = "locked"
+            found.append(w)
+        cur = {}
+    return found
+
+
+SENSITIVE_GLOBS = (".env*", "*.pem", "*.key", "credentials*", "secrets*")
+
+
+def ignored_sensitive(porcelain: str) -> str | None:
+    """The first git-ignored path named like a secret in `status --porcelain --ignored` output, else None. An ignored directory is listed
+    as one entry (node_modules/ and its files never match), so third-party package files are not scanned."""
+    for ln in porcelain.splitlines():
+        if not ln.startswith("!! "):
+            continue
+        rel = ln[3:].strip('"')
+        if any(fnmatch.fnmatch(Path(rel.rstrip("/")).name, g) for g in SENSITIVE_GLOBS):
+            return rel
+    return None
+
+
+def is_clean(path: str, git: Git) -> str | None:
+    """None when the worktree has no uncommitted change, no stash and no ignored secret-like file (removal would delete it); else the
+    reason it is not clean (an unanswerable git is not clean)."""
+    p = Path(path)
+    rc, st = git(["status", "--porcelain", "--untracked-files=normal", "--ignored"], p)
+    if rc != 0:
+        return "git status failed"
+    changed = [ln for ln in st.splitlines() if not ln.startswith("!! ")]
+    if changed:
+        return f"{len(changed)} uncommitted path(s)"
+    if (secret := ignored_sensitive(st)) is not None:
+        return f"ignored-sensitive file would be deleted: {secret}"
+    rc, stash = git(["stash", "list"], p)
+    if rc != 0:
+        return "git stash list failed"
+    if stash:
+        return "stash is not empty"
+    return None
+
+
+def is_locked(repo: Path, path: str, git: Git) -> bool:
+    """True when `git worktree list` shows the worktree locked or cannot answer (fail closed)."""
+    rc, out = git(["worktree", "list", "--porcelain"], repo)
+    if rc != 0:
+        return True
+    cur: dict[str, str] = {}
+    for line in [*out.splitlines(), ""]:
+        if line:
+            k, _, v = line.partition(" ")
+            cur[k] = v
+        else:
+            if cur.get("worktree") == path:
+                return "locked" in cur
+            cur = {}
+    return False
+
+
+def on_a_remote(path: str, head: str, git: Git) -> bool:
+    """True only when `git merge-base --is-ancestor HEAD <remote ref>` proves it for some refs/remotes ref."""
+    if not head:
+        return False
+    rc, out = git(["for-each-ref", "--contains", head, "--format=%(refname)", "refs/remotes"], Path(path))
+    if rc != 0:
+        return False
+    for ref in (r for r in out.splitlines() if r and not r.endswith("/HEAD")):
+        if git(["merge-base", "--is-ancestor", head, ref], Path(path))[0] == 0:
+            return True
+    return False
+
+
+def dir_size_estimate(path: str) -> int:
+    total = 0
+    for dp, _dn, fns in os.walk(path):
+        for fn in fns:
+            try:
+                total += os.lstat(os.path.join(dp, fn)).st_size
+            except OSError:
+                continue
+    return total
+
+
+def classify(repo: Path, root: Path, *, git: Git = run_git, busy: Busy = busy_cwds, estimate: bool = False) -> Report:
+    """Read-only. An unreadable process table classifies everything KEEP_ACTIVE (fail closed)."""
+    try:
+        live: set[str] | None = busy()
+    except OSError:
+        live = None
+    rep = Report()
+    for w in list_worktrees(repo, root, git):
+        rep.classified.append(w)
+        if not os.path.isdir(w.path):
+            w.cls, w.reason = MISSING, "directory is missing"
+            continue
+        try:
+            w.mtime = os.stat(w.path).st_mtime
+        except OSError:
+            w.cls, w.reason = KEEP_ACTIVE, "cannot stat"
+            continue
+        if live is None:
+            w.cls, w.reason = KEEP_ACTIVE, "process table unreadable"
+        elif w.reason == "locked":
+            w.cls = KEEP_ACTIVE
+        elif is_protected(w.path):
+            w.cls, w.reason = KEEP_ACTIVE, "protected name"
+        elif any(c == w.path or c.startswith(w.path + "/") for c in live):
+            w.cls, w.reason = KEEP_ACTIVE, "a process cwd is inside it"
+        elif (dirty := is_clean(w.path, git)) is not None:
+            w.cls, w.reason = KEEP_DIRTY, dirty
+        elif not on_a_remote(w.path, w.head, git):
+            w.cls, w.reason = KEEP_UNPUSHED, "HEAD is not an ancestor of any remote ref"
+        else:
+            w.cls, w.reason = RECLAIMABLE, "clean and contained in a remote ref"
+            if estimate:
+                w.size_estimate = dir_size_estimate(w.path)
+    return rep
+
+
+def append_audit(log: Path, record: dict[str, Any]) -> None:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, sort_keys=True) + "\n")
+
+
+def apply(
+    repo: Path,
+    root: Path,
+    *,
+    execute: bool,
+    target_bytes: int = DEFAULT_TARGET_BYTES,
+    budget_s: float = DEFAULT_BUDGET_S,
+    max_removals: int = DEFAULT_MAX_REMOVALS,
+    audit_log: Path | None = None,
+    git: Git = run_git,
+    busy: Busy = busy_cwds,
+    free: Free | None = None,
+    clock: Callable[[], float] = time.time,
+) -> dict[str, Any]:
+    """Remove reclaimable worktrees oldest first. Dry-run unless `execute`. Returns a summary with the measured freed bytes."""
+    free_fn: Free = free or (lambda: data_volume_free(root))
+    log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
+    started = clock()
+    free_start = free_fn()
+    summary: dict[str, Any] = {
+        "executed": execute, "free_start": free_start, "target": target_bytes, "removed": 0, "skipped": 0, "freed_measured": 0,
+        "stopped": "", "candidates": 0,
+    }  # fmt: skip
+    if free_start >= target_bytes:
+        summary["stopped"] = "target already met"
+        return summary
+    rep = classify(repo, root, git=git, busy=busy, estimate=False)
+    cands = sorted((w for w in rep.classified if w.cls == RECLAIMABLE), key=lambda w: (w.mtime, w.path))
+    summary["candidates"] = len(cands)
+    busy_at, live = -1e9, set[str]()
+    for w in cands:
+        if clock() - started >= budget_s:
+            summary["stopped"] = "time budget"
+            break
+        if summary["removed"] >= max_removals:
+            summary["stopped"] = "removal cap"
+            break
+        before = free_fn()
+        if before >= target_bytes:
+            summary["stopped"] = "target reached"
+            break
+        base = {"ts": clock(), "path": w.path, "branch": w.branch, "head": w.head, "executed": execute}
+        # immediate re-check: cleanliness, remote containment and liveness are re-read right before the removal
+        if clock() - busy_at >= BUSY_TTL_S:
+            try:
+                live, busy_at = busy(), clock()
+            except OSError:
+                summary["stopped"] = "process table unreadable"
+                break
+        event, why = "skip", is_clean(w.path, git)
+        rc, live_head = git(["rev-parse", "HEAD"], Path(w.path))
+        if why is None and (rc != 0 or not live_head):
+            why = "live HEAD unreadable"
+        elif why is None and not on_a_remote(w.path, live_head, git):  # the proof is for the live HEAD, not the classified one
+            if live_head != w.head:
+                event, why = "skipped_head_moved", f"HEAD moved from {w.head} to {live_head} and is not on a remote (KEEP_UNPUSHED)"
+            else:
+                why = "HEAD is not on a remote any more"
+        if why is None and is_locked(repo, w.path, git):
+            why = "worktree is locked"
+        if why is None and any(c == w.path or c.startswith(w.path + "/") for c in live):
+            why = "a process cwd is inside it"
+        if why is not None:
+            summary["skipped"] += 1
+            append_audit(log, {**base, "event": event, "reason": why, "live_head": live_head})
+            continue
+        size = dir_size_estimate(w.path)
+        if not execute:
+            append_audit(log, {**base, "event": "would_remove", "size_estimate": size})
+            summary["removed"] += 1
+            continue
+        rc, _ = git(["worktree", "remove", w.path], repo)  # never --force
+        delta = free_fn() - before
+        if rc != 0:
+            summary["skipped"] += 1
+            append_audit(log, {**base, "event": "remove_refused", "size_estimate": size, "measured_delta": delta})
+            continue
+        summary["removed"] += 1
+        summary["freed_measured"] += delta
+        append_audit(log, {**base, "event": "removed", "size_estimate": size, "measured_delta": delta})
+    else:
+        summary["stopped"] = "no more candidates"
+    summary["free_end"] = free_fn()
+    if execute:
+        summary["freed_measured"] = summary["free_end"] - free_start  # the measured total is the volume's own change
+    return summary
+
+
+def due(state: Path, now: float, min_interval_s: float = MIN_INTERVAL_S) -> bool:
+    try:
+        last = float(json.loads(state.read_text(encoding="utf-8")).get("last_run", 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return True
+    return now - last >= min_interval_s
+
+
+def reclaim_once(
+    repo: Path = DEFAULT_REPO,
+    root: Path = DEFAULT_ROOT,
+    *,
+    home: Path = DEFAULT_HOME,
+    now: float | None = None,
+    min_interval_s: float = MIN_INTERVAL_S,
+    **kw: Any,
+) -> dict[str, Any]:
+    """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts."""
+    t = time.time() if now is None else now
+    state = home / "reclaim-state.json"
+    if not due(state, t, min_interval_s):
+        return {"ran": False, "reason": f"rate limited ({min_interval_s:.0f} s)"}
+    home.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"last_run": t}), encoding="utf-8")
+    kw.setdefault("audit_log", home / "reclaim-audit.jsonl")
+    try:
+        return {"ran": True, **apply(repo, root, execute=True, **kw)}
+    except OSError as e:
+        return {"ran": True, "error": f"{type(e).__name__}: {e}"}
+
+
+def disk_gate_is_only_blocker(detail: str) -> bool:
+    """`detail` is the admission output. True when it refuses and every `reason:` names the disk gate."""
+    if "disk gate" not in detail:
+        return False
+    reasons = [r for r in detail.split("reason:")[1:] if r.strip()]
+    return bool(reasons) and all("disk gate" in r for r in reasons)
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
+    p.add_argument("--repo", default=str(DEFAULT_REPO))
+    p.add_argument("--root", default=str(DEFAULT_ROOT))
+    sub = p.add_subparsers(dest="cmd")
+    c = sub.add_parser("classify", help="read-only (default)")
+    c.add_argument("--json", action="store_true")
+    a = sub.add_parser("apply", help="dry-run unless --execute")
+    a.add_argument("--execute", action="store_true")
+    a.add_argument("--target-gib", type=float, default=DEFAULT_TARGET_BYTES / GIB)
+    a.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
+    a.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
+    a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    args = p.parse_args(list(argv) if argv is not None else None)
+    repo, root = Path(args.repo).expanduser(), Path(args.root).expanduser()
+    try:
+        if args.cmd == "apply":
+            out = apply(
+                repo, root, execute=args.execute, target_bytes=int(args.target_gib * GIB), budget_s=args.budget_s,
+                max_removals=args.max_removals, audit_log=Path(args.audit_log).expanduser(),
+            )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        rep = classify(repo, root)
+        if getattr(args, "json", False):
+            print(json.dumps([asdict(w) for w in rep.classified], indent=1))
+        else:
+            print(json.dumps(rep.counts(), sort_keys=True))
+        return 0
+    except OSError as e:
+        print(f"reclaim: {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
