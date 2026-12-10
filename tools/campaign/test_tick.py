@@ -37,7 +37,15 @@ class TickBase(Base):
         return "S" if pid in self.alive else None
 
     def go(
-        self, registry: dict[str, Any], *, dry: bool = False, claim: bool = False, gh_fails: bool = False, slots: int = 3
+        self,
+        registry: dict[str, Any],
+        *,
+        dry: bool = False,
+        claim: bool = False,
+        gh_fails: bool = False,
+        slots: int = 3,
+        admit: Any = None,
+        reclaim: Any = None,
     ) -> tuple[tick.TickResult, Paths]:
         paths = self.paths(registry)
 
@@ -50,7 +58,19 @@ class TickBase(Base):
             self.spawned.append(list(argv))
             return 4321
 
-        res = tick.tick(paths, self.env, NOW, slots=slots, dry_run=dry, claim=claim, gh=gh, identity=self.identity, spawn=spawn)
+        res = tick.tick(
+            paths,
+            self.env,
+            NOW,
+            slots=slots,
+            dry_run=dry,
+            claim=claim,
+            gh=gh,
+            identity=self.identity,
+            spawn=spawn,
+            admit=admit,
+            reclaim=reclaim,
+        )
         return res, paths
 
     def hold_lock(self, pid: int = 4242) -> None:
@@ -72,6 +92,64 @@ class DryRunIsReadOnly(TickBase):
         self.assertFalse(self.lane_home.exists())
         self.assertFalse((self.camp / ".claude").exists())
         self.assertEqual([a["task"] for a in res.next_actions if a["action"] == "start_worker"], ["T1"])
+
+
+DISK_ONLY = "REFUSE heavy | pressure=1   reason: disk gate: heavy refused in tier low"
+MIXED = "REFUSE heavy | pressure=4   reason: memory pressure is critical   reason: disk gate: heavy refused in tier low"
+
+
+class DiskReclaim(TickBase):
+    """CIB-153: a refusal by the disk gate alone triggers one bounded reclaim, then admission is asked again; the runner is the old one."""
+
+    def drive(self, answers: list[tuple[str, str]], *, reg: dict[str, Any] | None = None, dry: bool = False, ran: bool = True) -> Any:
+        asked: list[str] = []
+        reclaimed: list[int] = []
+        queue = list(answers)
+
+        def admit(weight: str) -> tuple[str, str]:
+            asked.append(weight)
+            return queue.pop(0) if len(queue) > 1 else queue[0]
+
+        def reclaim() -> dict[str, Any]:
+            reclaimed.append(1)
+            return {"ran": ran, "removed": 3}
+
+        res, _ = self.go(reg or registry_of(workload("sim")), dry=dry, admit=admit, reclaim=reclaim)
+        return res, asked, reclaimed
+
+    def test_disk_gate_only_refusal_reclaims_once_asks_again_and_still_starts_the_existing_runner(self) -> None:
+        res, asked, reclaimed = self.drive([("REFUSE", DISK_ONLY), ("ADMIT", "ADMIT heavy")])
+        self.assertEqual((asked, len(reclaimed)), (["heavy", "heavy"], 1))
+        self.assertEqual(res.reclaim, {"ran": True, "removed": 3, "admission_after": "ADMIT"})
+        self.assertEqual(len(self.spawned), 1)
+        self.assertEqual(self.spawned[0][-1], "run")
+
+    def test_a_rate_limited_reclaim_does_not_ask_admission_again(self) -> None:
+        res, asked, reclaimed = self.drive([("REFUSE", DISK_ONLY)], ran=False)
+        self.assertEqual((asked, len(reclaimed), res.reclaim), (["heavy"], 1, {"ran": False, "removed": 3}))
+
+    def test_other_refusals_and_admits_never_reclaim(self) -> None:
+        for verdict, text in [
+            ("ADMIT", "ADMIT heavy"),
+            ("REFUSE", MIXED),
+            ("REFUSE", "REFUSE heavy   reason: memory pressure"),
+            ("UNPARSEABLE", "rc=1"),
+        ]:
+            with self.subTest(verdict=verdict, text=text):
+                self.setUp()
+                res, asked, reclaimed = self.drive([(verdict, text)])
+                self.assertEqual((reclaimed, res.reclaim, asked), ([], {}, ["heavy"]))
+
+    def test_dry_run_and_light_jobs_never_reclaim(self) -> None:
+        _, asked, reclaimed = self.drive([("REFUSE", DISK_ONLY)], dry=True)
+        self.assertEqual((asked, reclaimed), ([], []))
+        self.setUp()
+        _, asked, reclaimed = self.drive([("REFUSE", DISK_ONLY)], reg=registry_of(workload("sim", weight="light")))
+        self.assertEqual((asked, reclaimed), ([], []))
+
+    def test_without_injected_admission_nothing_runs(self) -> None:
+        res, _ = self.go(registry_of(workload("sim")))
+        self.assertEqual(res.reclaim, {})
 
 
 class RegistrationAndRunner(TickBase):

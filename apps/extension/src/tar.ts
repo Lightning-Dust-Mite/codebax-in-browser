@@ -109,6 +109,8 @@ export type TarOptions = {
 };
 
 const BLOCK = 512;
+/** Elapsed ms on the injected clock between event-loop turns while reading chunks; time-based so the overhead stays small. */
+export const EXTRACT_YIELD_MS = 25;
 export const MAX_SKIPPED_DETAIL = 200;
 
 class Stop extends Error {
@@ -122,6 +124,7 @@ class Source {
   private chunk: Uint8Array = new Uint8Array(0);
   private offset = 0;
   streamBytes = 0;
+  private lastYield: number;
 
   constructor(
     private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -131,9 +134,16 @@ class Source {
     private readonly signal: AbortSignal | undefined,
     private readonly timedOut: () => boolean,
     private readonly cancel: { isCancellationRequested(): boolean } | undefined,
-  ) {}
+  ) {
+    this.lastYield = now();
+  }
 
   private async fill(): Promise<boolean> {
+    // A pure-JS source (an inflater, a test stream) never gives the event loop a turn, so a queued cancel message could not run.
+    if (this.now() - this.lastYield >= EXTRACT_YIELD_MS) {
+      await yieldToEventLoop();
+      this.lastYield = this.now();
+    }
     if (this.signal?.aborted || this.cancel?.isCancellationRequested()) throw new Stop("aborted");
     if (this.now() > this.deadline) throw new Stop("timeout");
     let next: ReadableStreamReadResult<Uint8Array>;
