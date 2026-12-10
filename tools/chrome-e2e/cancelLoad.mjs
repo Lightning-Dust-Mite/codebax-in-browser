@@ -2,6 +2,10 @@
 // while it is EXTRACTING, in a real Chrome with the built extension. Kept apart from the driver so they can be tested without a browser.
 // Tooling only; it imports nothing from the extension (tool-boundaries).
 import { tarGz } from "./tarball.mjs";
+import { summary } from "./timingStats.mjs";
+
+/** The cancel-ack budget of ADR-0002 (the registry's `ACK_MS`); the report states it, it is never an assertion of this driver. */
+export const BUDGET_MS = 250;
 
 /** A fixed-seed generator (mulberry32) so the same inputs always give the same archive bytes. */
 function rng(seed) {
@@ -59,4 +63,55 @@ export function offsetSchedule({ offsets, reps }) {
     for (const afterMs of [...(offsets[phase] ?? [])].sort((a, b) => a - b))
       for (let rep = 0; rep < reps; rep++) out.push({ phase, afterMs, rep });
   return out;
+}
+
+const finite = (x) => typeof x === "number" && Number.isFinite(x);
+
+/**
+ * Derive the three latencies of one run from its epoch-millisecond stamps (all taken from `performance.timeOrigin + performance.now()`,
+ * one clock for the service worker and the content script world): `fireLateMs` = the worker's timer fired minus when it was due,
+ * `cancelCallMs` = the content script's `indexCancel` call until its acknowledgement, `dueToAckMs` = due until the acknowledgement.
+ * A missing stamp gives null for what depends on it.
+ */
+export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
+  const d = (a, b) => (finite(a) && finite(b) ? Math.round((b - a) * 100) / 100 : null);
+  return { fireLateMs: d(dueAt, firedAt), cancelCallMs: d(rxAt, ackAt), dueToAckMs: d(dueAt, ackAt) };
+}
+
+/**
+ * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
+ * still running (not already terminal) and an acknowledgement time exists. The invariants are separate evidence: the job ended `cancelled`,
+ * the registry slot was free again, and the offscreen document was never created.
+ */
+export function judgeRun(run) {
+  const measured =
+    run.cancelDelivered === true && run.finishedBeforeCancel !== true && finite(run.dueToAckMs) && run.dueToAckMs >= 0;
+  return {
+    measured,
+    endedCancelled: run.endedPhase === "cancelled",
+    slotFree: run.slotFree === true,
+    offscreenNeverCreated: run.offscreenCreated === false,
+  };
+}
+
+/** Per (phase, offset): runs scheduled / measured and the max and P95 of each latency (nearest rank; with n < 20 the P95 is the max). */
+export function summarizeOffsets(runs) {
+  const keys = [];
+  for (const r of runs) if (!keys.some((k) => k.phase === r.phase && k.afterMs === r.afterMs)) keys.push(r);
+  return keys.map(({ phase, afterMs }) => {
+    const at = runs.filter((r) => r.phase === phase && r.afterMs === afterMs);
+    const good = at.filter((r) => judgeRun(r).measured);
+    const of = (k) => summary(good.map((r) => r[k]).filter(finite));
+    return {
+      phase,
+      afterMs,
+      scheduled: at.length,
+      measured: good.length,
+      inPhase: good.filter((r) => r.phaseAtFire === (phase === "download" ? "downloading" : "extracting")).length,
+      dueToAckMs: of("dueToAckMs"),
+      fireLateMs: of("fireLateMs"),
+      cancelCallMs: of("cancelCallMs"),
+      overBudget: good.filter((r) => r.dueToAckMs > BUDGET_MS).length,
+    };
+  });
 }
