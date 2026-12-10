@@ -202,6 +202,66 @@ class Apply(Fixture):
         skip = [r for r in self.audit_records() if r["event"] == "skip"]
         self.assertEqual([Path(str(r["path"])).name for r in skip], ["cbx-w0"])
 
+    def _detached_clean(self, name: str) -> Path:
+        p = self.wt(name)
+        git(p, "checkout", "-q", "--detach")
+        return p
+
+    def test_commit_landing_after_classification_keeps_the_detached_worktree(self) -> None:
+        a = self._detached_clean("cbx-a")
+        classified = git(a, "rev-parse", "HEAD")
+        state = {"n": 0}
+
+        def commit_after_classify(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:  # the pre-removal re-check: a commit lands between classify and removal
+                    self.commit_unpushed(a)
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=commit_after_classify)
+        self.assertTrue(a.is_dir())
+        live = git(a, "rev-parse", "HEAD")
+        self.assertNotEqual(live, classified)
+        self.assertEqual(out["removed"], 0)
+        rec = self.audit_records()[0]
+        self.assertEqual((rec["event"], rec["head"], rec["live_head"]), ("skipped_head_moved", classified, live))
+
+    def test_head_moved_to_a_commit_that_is_on_a_remote_is_still_removable(self) -> None:
+        a = self._detached_clean("cbx-a")
+        self.commit_unpushed(a)
+        git(a, "push", "-q", "origin", "HEAD:refs/heads/moved")
+        git(self.repo, "fetch", "-q", "origin")
+        git(a, "reset", "-q", "--hard", "HEAD~1")  # classify sees the old, remote-contained HEAD
+        state = {"n": 0}
+
+        def advance(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:
+                    git(a, "merge", "-q", "--ff-only", "origin/moved")
+            return reclaim.run_git(args, cwd)
+
+        self.run_apply(git=advance)
+        self.assertFalse(a.exists())
+
+    def test_worktree_locked_after_classification_is_kept(self) -> None:
+        a = self.wt("cbx-a")
+        state = {"n": 0}
+
+        def lock_late(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:
+                    git(self.repo, "worktree", "lock", str(a))
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=lock_late)
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"], 1)
+        rec = self.audit_records()[0]
+        self.assertEqual((rec["event"], rec["reason"]), ("skip", "worktree is locked"))  # our guard, not git's own refusal
+
     def test_process_started_after_classification_is_rechecked_and_kept(self) -> None:
         a, b = self.make(2)
         seen = {"n": 0}

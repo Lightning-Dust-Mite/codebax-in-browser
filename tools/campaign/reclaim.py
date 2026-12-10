@@ -145,6 +145,23 @@ def is_clean(path: str, git: Git) -> str | None:
     return None
 
 
+def is_locked(repo: Path, path: str, git: Git) -> bool:
+    """True when `git worktree list` shows the worktree locked or cannot answer (fail closed)."""
+    rc, out = git(["worktree", "list", "--porcelain"], repo)
+    if rc != 0:
+        return True
+    cur: dict[str, str] = {}
+    for line in [*out.splitlines(), ""]:
+        if line:
+            k, _, v = line.partition(" ")
+            cur[k] = v
+        else:
+            if cur.get("worktree") == path:
+                return "locked" in cur
+            cur = {}
+    return False
+
+
 def on_a_remote(path: str, head: str, git: Git) -> bool:
     """True only when `git merge-base --is-ancestor HEAD <remote ref>` proves it for some refs/remotes ref."""
     if not head:
@@ -260,14 +277,22 @@ def apply(
             except OSError:
                 summary["stopped"] = "process table unreadable"
                 break
-        why = is_clean(w.path, git)
-        if why is None and not on_a_remote(w.path, w.head, git):
-            why = "HEAD is not on a remote any more"
+        event, why = "skip", is_clean(w.path, git)
+        rc, live_head = git(["rev-parse", "HEAD"], Path(w.path))
+        if why is None and (rc != 0 or not live_head):
+            why = "live HEAD unreadable"
+        elif why is None and not on_a_remote(w.path, live_head, git):  # the proof is for the live HEAD, not the classified one
+            if live_head != w.head:
+                event, why = "skipped_head_moved", f"HEAD moved from {w.head} to {live_head} and is not on a remote (KEEP_UNPUSHED)"
+            else:
+                why = "HEAD is not on a remote any more"
+        if why is None and is_locked(repo, w.path, git):
+            why = "worktree is locked"
         if why is None and any(c == w.path or c.startswith(w.path + "/") for c in live):
             why = "a process cwd is inside it"
         if why is not None:
             summary["skipped"] += 1
-            append_audit(log, {**base, "event": "skip", "reason": why})
+            append_audit(log, {**base, "event": event, "reason": why, "live_head": live_head})
             continue
         size = dir_size_estimate(w.path)
         if not execute:
