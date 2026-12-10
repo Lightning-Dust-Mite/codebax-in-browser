@@ -115,3 +115,57 @@ export function summarizeOffsets(runs) {
     };
   });
 }
+
+/**
+ * The JSON report. `outcome` is `complete` only when every planned run was executed and EVERY scheduled offset has at least one measured
+ * run; anything else is `incomplete`. The invariants never change the outcome: a run that kept none of them is still data, reported as
+ * `invariants.ok === false`.
+ */
+export function buildReport({ build, params, runs, planned, env, startedAt, finishedAt }) {
+  const offsets = summarizeOffsets(runs);
+  const judged = runs.map(judgeRun);
+  const complete =
+    planned > 0 && runs.length === planned && offsets.length > 0 && offsets.every((o) => o.measured >= 1);
+  const invariants = {
+    allEndedCancelled: judged.every((j) => j.endedCancelled),
+    allSlotsFree: judged.every((j) => j.slotFree),
+    offscreenNeverCreated: judged.every((j) => j.offscreenNeverCreated),
+  };
+  invariants.ok = runs.length > 0 && Object.values(invariants).every((v) => v === true);
+  return {
+    schema: 1,
+    kind: "cancelLoad",
+    outcome: complete ? "complete" : "incomplete",
+    startedAt,
+    finishedAt,
+    budgetMs: BUDGET_MS,
+    build,
+    params,
+    env,
+    planned,
+    executed: runs.length,
+    offsets,
+    invariants,
+    runs,
+  };
+}
+
+/** Problems with a report's shape (empty when well formed): the contract a done-check or a reader can rely on. */
+export function reportProblems(r) {
+  if (r === null || typeof r !== "object") return ["not an object"];
+  const p = [];
+  if (r.schema !== 1) p.push("schema must be 1");
+  if (r.kind !== "cancelLoad") p.push("kind must be cancelLoad");
+  if (r.outcome !== "complete" && r.outcome !== "incomplete") p.push("outcome must be complete or incomplete");
+  if (!Array.isArray(r.offsets) || !Array.isArray(r.runs)) return [...p, "offsets and runs must be arrays"];
+  if (r.budgetMs !== BUDGET_MS) p.push("budgetMs must be 250");
+  for (const o of r.offsets) {
+    if (!PHASES.includes(o.phase)) p.push(`offset phase ${o.phase}`);
+    if (!Number.isSafeInteger(o.afterMs)) p.push("offset afterMs");
+    if (o.measured > 0 && !(finite(o.dueToAckMs?.max) && finite(o.dueToAckMs?.p95)))
+      p.push("measured offset lacks max/p95");
+  }
+  if (r.outcome === "complete" && !(r.executed === r.planned && r.offsets.every((o) => o.measured >= 1)))
+    p.push("complete outcome without a measured result for every offset");
+  return p;
+}

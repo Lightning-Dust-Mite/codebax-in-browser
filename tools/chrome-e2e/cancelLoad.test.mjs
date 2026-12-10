@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import {
   BUDGET_MS,
+  buildReport,
   DEFAULT_OFFSETS,
   judgeRun,
   latenciesOf,
@@ -11,6 +12,7 @@ import {
   manyFilesTarball,
   offsetSchedule,
   parseOffsets,
+  reportProblems,
   summarizeOffsets,
 } from "./cancelLoad.mjs";
 
@@ -182,4 +184,91 @@ test("summarizeOffsets: max and P95 per (phase, offset) over measured runs only,
 test("summarizeOffsets: an offset whose runs were all unusable still appears, with measured 0 and no latency summary", () => {
   const [o] = summarizeOffsets([{ ...good, phase: "extract", afterMs: 4000, cancelDelivered: false }]);
   assert.deepEqual([o.scheduled, o.measured, o.dueToAckMs], [1, 0, { n: 0 }]);
+});
+
+// ---- report -----------------------------------------------------------------------------------------------------------------------------
+const mk = (phase, afterMs, over = {}) => ({
+  ...good,
+  phase,
+  afterMs,
+  rep: 0,
+  fireLateMs: 2,
+  cancelCallMs: 20,
+  phaseAtFire: phase === "download" ? "downloading" : "extracting",
+  ...over,
+});
+const meta = { build: { label: "x" }, params: {}, env: {}, startedAt: "t0", finishedAt: "t1" };
+
+test("buildReport: complete only when every planned run ran and every offset has a measured run; max and p95 per offset", () => {
+  const runs = [mk("download", 100, { dueToAckMs: 30 }), mk("download", 100, { dueToAckMs: 90 }), mk("extract", 500)];
+  const r = buildReport({ ...meta, runs, planned: 3 });
+  assert.equal(r.outcome, "complete");
+  assert.deepEqual([r.schema, r.kind, r.budgetMs, r.planned, r.executed], [1, "cancelLoad", 250, 3, 3]);
+  assert.equal(r.offsets[0].dueToAckMs.max, 90);
+  assert.equal(r.offsets[0].dueToAckMs.p95, 90);
+  assert.deepEqual(reportProblems(r), []);
+  assert.equal(buildReport({ ...meta, runs, planned: 4 }).outcome, "incomplete", "a planned run is missing");
+  assert.equal(buildReport({ ...meta, runs: [], planned: 0 }).outcome, "incomplete");
+  const unmeasured = [...runs, mk("extract", 1000, { cancelDelivered: false })];
+  assert.equal(
+    buildReport({ ...meta, runs: unmeasured, planned: 4 }).outcome,
+    "incomplete",
+    "an offset without a measurement",
+  );
+  const oneOfTwo = [...runs, mk("extract", 1000), mk("extract", 1000, { finishedBeforeCancel: true })];
+  assert.equal(
+    buildReport({ ...meta, runs: oneOfTwo, planned: 5 }).outcome,
+    "complete",
+    "one measured run per offset is enough",
+  );
+});
+
+test("buildReport: the invariants are reported apart from the outcome and each one is checked", () => {
+  const base = [mk("download", 100), mk("extract", 500)];
+  assert.deepEqual(buildReport({ ...meta, runs: base, planned: 2 }).invariants, {
+    allEndedCancelled: true,
+    allSlotsFree: true,
+    offscreenNeverCreated: true,
+    ok: true,
+  });
+  const bad = (over) => buildReport({ ...meta, runs: [base[0], { ...base[1], ...over }], planned: 2 });
+  const r1 = bad({ endedPhase: "failed" });
+  assert.deepEqual([r1.outcome, r1.invariants.allEndedCancelled, r1.invariants.ok], ["complete", false, false]);
+  assert.equal(bad({ slotFree: false }).invariants.allSlotsFree, false);
+  assert.equal(bad({ offscreenCreated: true }).invariants.offscreenNeverCreated, false);
+  assert.equal(buildReport({ ...meta, runs: [], planned: 1 }).invariants.ok, false);
+});
+
+test("reportProblems: names each broken part of the schema and accepts a well-formed report", () => {
+  const ok = buildReport({ ...meta, runs: [mk("download", 100)], planned: 1 });
+  assert.deepEqual(reportProblems(ok), []);
+  assert.deepEqual(reportProblems(null), ["not an object"]);
+  assert.ok(reportProblems({ ...ok, schema: 2 }).includes("schema must be 1"));
+  assert.ok(reportProblems({ ...ok, kind: "other" }).includes("kind must be cancelLoad"));
+  assert.ok(reportProblems({ ...ok, outcome: "done" }).includes("outcome must be complete or incomplete"));
+  assert.ok(reportProblems({ ...ok, budgetMs: 100 }).includes("budgetMs must be 250"));
+  assert.ok(reportProblems({ ...ok, offsets: undefined }).includes("offsets and runs must be arrays"));
+  assert.ok(reportProblems({ ...ok, offsets: [{ ...ok.offsets[0], phase: "x" }] }).includes("offset phase x"));
+  assert.ok(reportProblems({ ...ok, offsets: [{ ...ok.offsets[0], afterMs: 1.5 }] }).includes("offset afterMs"));
+  assert.ok(
+    reportProblems({ ...ok, offsets: [{ ...ok.offsets[0], dueToAckMs: { n: 0 } }] }).includes(
+      "measured offset lacks max/p95",
+    ),
+  );
+  assert.ok(
+    reportProblems({ ...ok, offsets: [{ ...ok.offsets[0], dueToAckMs: { n: 1, max: 5 } }] }).includes(
+      "measured offset lacks max/p95",
+    ),
+  );
+  assert.ok(
+    reportProblems({ ...ok, offsets: [{ ...ok.offsets[0], dueToAckMs: { n: 1, p95: 5 } }] }).includes(
+      "measured offset lacks max/p95",
+    ),
+  );
+  const unmeasured = buildReport({ ...meta, runs: [mk("download", 100, { cancelDelivered: false })], planned: 1 });
+  assert.deepEqual(reportProblems(unmeasured), [], "an offset with nothing measured is a valid incomplete report");
+  const lie = { ...ok, planned: 2 };
+  assert.ok(reportProblems(lie).includes("complete outcome without a measured result for every offset"));
+  const lie2 = { ...ok, offsets: [{ ...ok.offsets[0], measured: 0, dueToAckMs: { n: 0 } }] };
+  assert.ok(reportProblems(lie2).includes("complete outcome without a measured result for every offset"));
 });
