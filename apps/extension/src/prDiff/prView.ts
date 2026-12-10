@@ -49,9 +49,9 @@ export function parsePrFilesUrl(href: string): PrRouteResult {
 }
 
 /** What the page displays: untrusted. It can only make the result `stale` or a refusal, never choose a commit. */
-export type PageHint = { headSha?: unknown };
+export type PageHint = { headSha?: unknown; mergeBaseSha?: unknown };
 
-export type PairRefusal = "bad-sha" | "unconfirmed" | "missing-base" | "stale" | "degenerate-pair";
+export type PairRefusal = "bad-sha" | "unconfirmed" | "missing-base" | "base-unbound" | "stale" | "degenerate-pair";
 
 export type PairResult = { ok: true; pair: CommitPair } | { ok: false; reason: PairRefusal };
 
@@ -59,7 +59,7 @@ const refusePair = (reason: PairRefusal): PairResult => ({ ok: false, reason });
 
 /**
  * Bind a PR view to a commit pair. `confirmed` is the head (and, when known, base) the repository reported; without it nothing is
- * navigable. A page head that differs from the confirmed head is `stale` (force push, new commit, retarget): the older index is never
+ * navigable. A page head or page merge-base hint that differs from the confirmed value is `stale`; a missing merge-base hint is `base-unbound` (force push, new commit, retarget): the older index is never
  * reused. A missing or unconfirmed base refuses the whole pair so the base side can never fall back to another commit.
  */
 export function confirmPair(
@@ -74,6 +74,11 @@ export function confirmPair(
   if (typeof confirmedBase !== "string" || !SHA40.test(confirmedBase)) return refusePair("bad-sha");
   if (typeof hint.headSha !== "string" || !SHA40.test(hint.headSha)) return refusePair("bad-sha");
   if (hint.headSha !== confirmedHead) return refusePair("stale");
+  // Base binding (ADR-0023 section 3.3): the page head alone cannot detect a retarget that moves the merge base. The untrusted
+  // page merge-base hint must be present and equal the confirmed one; it never selects a commit.
+  if (hint.mergeBaseSha === undefined) return refusePair("base-unbound");
+  if (typeof hint.mergeBaseSha !== "string" || !SHA40.test(hint.mergeBaseSha)) return refusePair("bad-sha");
+  if (hint.mergeBaseSha !== confirmedBase) return refusePair("stale");
   if (confirmedBase === confirmedHead) return refusePair("degenerate-pair");
   return { ok: true, pair: { mergeBaseSha: confirmedBase, headSha: confirmedHead } };
 }
