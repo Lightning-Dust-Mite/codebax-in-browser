@@ -23,8 +23,15 @@ export const GITHUB_CSP = [
   "worker-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/",
 ].join("; ");
 
-const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+const HTML_ESCAPES = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+export const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 /** JSON for an inline <script type="application/json">: `<` and the line separators cannot end the element or the text. */
 export const jsonForScript = (v) =>
   JSON.stringify(v)
@@ -34,7 +41,8 @@ export const jsonForScript = (v) =>
 
 /** https://github.com/<owner>/<repo>/blob/<sha>/<path>, every path segment encoded. */
 export function blobUrl({ owner, repo, sha, path }) {
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("sha must be 40 lower-case hex characters");
+  if (!/^[0-9a-f]{40}$/.test(sha))
+    throw new Error("sha must be 40 lower-case hex characters");
   return `https://github.com/${owner}/${repo}/blob/${sha}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
@@ -56,7 +64,8 @@ function lineHtml(text, n) {
   return `<div id="LC${n}" class="${ROW_CLASS}">${inner}</div>`;
 }
 
-export const ROW_CLASS = "react-code-text react-code-line-contents-no-virtualization react-file-line html-div";
+export const ROW_CLASS =
+  "react-code-text react-code-line-contents-no-virtualization react-file-line html-div";
 const gutterHtml = (n) =>
   `<div data-line-number="${n}" class="react-line-number react-code-text" style="padding-right:16px">${n}</div>`;
 
@@ -71,7 +80,12 @@ export function buildBlobPage({ owner, repo, sha, path, source }) {
   const url = blobUrl({ owner, repo, sha, path });
   const lines = sourceLines(source);
   const embedded = {
-    payload: { codeViewLayoutRoute: { path, refInfo: { currentOid: sha, name: sha, refType: "tree" } } },
+    payload: {
+      codeViewLayoutRoute: {
+        path,
+        refInfo: { currentOid: sha, name: sha, refType: "tree" },
+      },
+    },
   };
   const html =
     `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(`${repo}/${path} at ${sha}`)}</title>` +
@@ -103,7 +117,8 @@ export function classifyGithubRequest(url, pageUrl) {
   } catch {
     return "unparseable";
   }
-  if (u.protocol !== "https:" || u.hostname !== "github.com") return "not-github";
+  if (u.protocol !== "https:" || u.hostname !== "github.com")
+    return "not-github";
   return u.href === new URL(pageUrl).href ? "page" : "not-in-fixture";
 }
 
@@ -114,7 +129,9 @@ export function classifyGithubRequest(url, pageUrl) {
 export function isLazyUrl(url) {
   try {
     const u = new URL(url);
-    return u.protocol === "chrome-extension:" && u.pathname.endsWith("/lazy.js");
+    return (
+      u.protocol === "chrome-extension:" && u.pathname.endsWith("/lazy.js")
+    );
   } catch {
     return false;
   }
@@ -159,7 +176,9 @@ export function lazyCounts(observations) {
 export function evaluateDelivery(observations) {
   const counts = lazyCounts(observations);
   const provenChannels = Object.keys(counts).filter((c) => counts[c].post >= 1);
-  const ok = provenChannels.length >= 1 && Object.values(counts).every((c) => c.total === 1);
+  const ok =
+    provenChannels.length >= 1 &&
+    Object.values(counts).every((c) => c.total === 1);
   return { ok, counts, provenChannels };
 }
 
@@ -173,11 +192,17 @@ export function evaluateDormancy(observations) {
   const early = Object.entries(counts).filter(([, c]) => c.pre > 0);
   const proven = Object.keys(counts).filter((c) => counts[c].post >= 1);
   if (early.length > 0)
-    return { status: "FAIL", reason: "the chunk was seen before any trusted intent", counts, provenChannels: proven };
+    return {
+      status: "FAIL",
+      reason: "the chunk was seen before any trusted intent",
+      counts,
+      provenChannels: proven,
+    };
   if (proven.length === 0)
     return {
       status: "NOT_VERIFIED",
-      reason: "no observation channel is proven to see lazy.js (it was not seen after the intent either)",
+      reason:
+        "no observation channel is proven to see lazy.js (it was not seen after the intent either)",
       counts,
       provenChannels: proven,
     };
@@ -200,7 +225,10 @@ export function pickIsolatedContext(contexts, { extensionId, extensionName }) {
       (c) =>
         c.auxData?.type === "isolated" &&
         c.auxData?.isDefault !== true &&
-        (c.name === extensionName || String(c.origin ?? "").startsWith(`chrome-extension://${extensionId}`)),
+        (c.name === extensionName ||
+          String(c.origin ?? "").startsWith(
+            `chrome-extension://${extensionId}`,
+          )),
     ) ?? null
   );
 }
@@ -212,7 +240,10 @@ export const addedNames = (before, after) => {
 };
 
 /** Centre of a { left, top, width, height } rectangle in viewport CSS pixels, rounded. */
-export const centreOf = (r) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+export const centreOf = (r) => ({
+  x: Math.round(r.left + r.width / 2),
+  y: Math.round(r.top + r.height / 2),
+});
 
 /** Does a recorded CSP violation (any channel's raw shape) concern the lazy chunk? */
 export function violationNamesLazy(v) {
@@ -238,12 +269,28 @@ function isFixtureApiRequest(entry, u, extensionId, apiExpect) {
     u.password !== ""
   )
     return false;
-  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
-  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+  if (entry.method !== "GET" || entry.targetType !== "service_worker")
+    return false;
+  if (
+    typeof entry.targetUrl !== "string" ||
+    !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`)
+  )
     return false;
   const byName = `/repos/${apiExpect.owner}/${apiExpect.repo}`;
   const byId = `/repositories/${apiExpect.repoId}`;
-  return [byName, byId].some((p) => u.pathname === p || u.pathname.startsWith(`${p}/`));
+  if (
+    [byName, byId].some(
+      (p) => u.pathname === p || u.pathname.startsWith(`${p}/`),
+    )
+  )
+    return true;
+  // CIB-25: a redirect to ANOTHER repository id, which the harness answers itself, only for the refs read the worker pins to a repository.
+  return (apiExpect.redirectRepoIds ?? []).some(
+    (id) =>
+      Number.isSafeInteger(id) &&
+      id !== apiExpect.repoId &&
+      u.pathname.startsWith(`/repositories/${id}/git/matching-refs/`),
+  );
 }
 
 /**
@@ -261,11 +308,16 @@ function isFixtureTarballRequest(entry, u, extensionId, apiExpect) {
     u.search !== ""
   )
     return false;
-  if (entry.method !== "GET" || entry.targetType !== "service_worker") return false;
-  if (typeof entry.targetUrl !== "string" || !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`))
+  if (entry.method !== "GET" || entry.targetType !== "service_worker")
+    return false;
+  if (
+    typeof entry.targetUrl !== "string" ||
+    !entry.targetUrl.startsWith(`chrome-extension://${extensionId}/`)
+  )
     return false;
   return (apiExpect.tarballShas ?? []).some(
-    (sha) => u.pathname === `/${apiExpect.owner}/${apiExpect.repo}/tar.gz/${sha}`,
+    (sha) =>
+      u.pathname === `/${apiExpect.owner}/${apiExpect.repo}/tar.gz/${sha}`,
   );
 }
 
@@ -279,20 +331,40 @@ function isFixtureTarballRequest(entry, u, extensionId, apiExpect) {
  *    host, method, path, repository or target.
  * Anything else, including a github.com request the harness did NOT answer, gets no allowance and so fails the run's network verdict.
  */
-export function allowedCategory(entry, { handledIds, lazyHost, extensionId = null, apiExpect = null }) {
+export function allowedCategory(
+  entry,
+  { handledIds, lazyHost, extensionId = null, apiExpect = null },
+) {
   let u;
   try {
     u = new URL(entry.url);
   } catch {
     return null;
   }
-  if (extensionId !== null && apiExpect !== null && isFixtureApiRequest(entry, u, extensionId, apiExpect))
+  if (
+    extensionId !== null &&
+    apiExpect !== null &&
+    isFixtureApiRequest(entry, u, extensionId, apiExpect)
+  )
     return "extension-service-worker-fixture-api-request";
-  if (extensionId !== null && apiExpect !== null && isFixtureTarballRequest(entry, u, extensionId, apiExpect))
+  if (
+    extensionId !== null &&
+    apiExpect !== null &&
+    isFixtureTarballRequest(entry, u, extensionId, apiExpect)
+  )
     return "extension-service-worker-fixture-tarball-request";
-  if (u.protocol === "https:" && u.hostname === "github.com" && handledIds.has(entry.requestId))
+  if (
+    u.protocol === "https:" &&
+    u.hostname === "github.com" &&
+    handledIds.has(entry.requestId)
+  )
     return "github-fixture-fulfilled-by-harness";
-  if (u.protocol === "chrome-extension:" && lazyHost !== null && u.host === lazyHost && u.pathname === "/lazy.js")
+  if (
+    u.protocol === "chrome-extension:" &&
+    lazyHost !== null &&
+    u.host === lazyHost &&
+    u.pathname === "/lazy.js"
+  )
     return "extension-dynamic-url-lazy-chunk";
   return null;
 }
@@ -301,7 +373,9 @@ export function allowedCategory(entry, { handledIds, lazyHost, extensionId = nul
 export const unhandledGithubRequests = (network, handledIds) =>
   network.filter((n) => {
     try {
-      return new URL(n.url).hostname === "github.com" && !handledIds.has(n.requestId);
+      return (
+        new URL(n.url).hostname === "github.com" && !handledIds.has(n.requestId)
+      );
     } catch {
       return false;
     }
@@ -314,7 +388,8 @@ export const unhandledGithubRequests = (network, handledIds) =>
 export const DEFERRED_STEPS = [
   {
     id: "live-github-dom-and-csp",
-    reason: "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
+    reason:
+      "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com",
   },
   {
     id: "live-soft-navigation-fails-closed",
@@ -333,10 +408,14 @@ export const DEFERRED_STEPS = [
  * Signals of other channels (DOM event, blocked request) are live events and are never replayed, so never set aside.
  */
 export function replayIdentity(v) {
-  if (typeof v.targetId !== "string" || v.targetId === "" || v.targetId === "?") return null;
+  if (typeof v.targetId !== "string" || v.targetId === "" || v.targetId === "?")
+    return null;
   const base = [v.channel, v.targetType, v.targetId, v.detail];
   if (v.channel === "audits") return JSON.stringify(base);
-  if (["log", "runtime-console", "runtime-exception"].includes(v.channel) && typeof v.entryTimestamp === "number")
+  if (
+    ["log", "runtime-console", "runtime-exception"].includes(v.channel) &&
+    typeof v.entryTimestamp === "number"
+  )
     return JSON.stringify([...base, v.entryTimestamp]);
   return null;
 }
@@ -392,9 +471,15 @@ export function judgeCsp(violations, failures, expected = EXPECTED_PAGE_CSP) {
   const lazyNamed = violations.filter(violationNamesLazy);
   const blockedRequests = failures.filter((f) => f.blockedReason === "csp");
   const extension = violations.filter((v) => v.targetType !== "page");
-  const unexpectedPage = violations.filter((v) => v.targetType === "page" && !declared(v));
+  const unexpectedPage = violations.filter(
+    (v) => v.targetType === "page" && !declared(v),
+  );
   return {
-    ok: lazyNamed.length === 0 && blockedRequests.length === 0 && extension.length === 0 && unexpectedPage.length === 0,
+    ok:
+      lazyNamed.length === 0 &&
+      blockedRequests.length === 0 &&
+      extension.length === 0 &&
+      unexpectedPage.length === 0,
     totalSignals: violations.length,
     unexpectedPage,
     extension,
@@ -407,7 +492,8 @@ export function judgeCsp(violations, failures, expected = EXPECTED_PAGE_CSP) {
 export const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 
 /** The definition-click modifier for the browser's platform string (Cmd on a Mac, Ctrl elsewhere), as the extension decides it. */
-export const definitionModifier = (platform) => (/^Mac/i.test(String(platform)) ? MOD.meta : MOD.ctrl);
+export const definitionModifier = (platform) =>
+  /^Mac/i.test(String(platform)) ? MOD.meta : MOD.ctrl;
 
 /**
  * Judge the document navigations the harness answered after a definition click. A navigation is EXACT when it is a document request to
@@ -419,9 +505,19 @@ export const definitionModifier = (platform) => (/^Mac/i.test(String(platform)) 
  * @param {{url: string, kind: string, resourceType?: string, t: number}[]} handled
  * @param {readonly string[] | null} [only]
  */
-export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT, only = null) {
+export function judgeClickNavigation(
+  handled,
+  { owner, repo, sha },
+  sinceT,
+  only = null,
+) {
   const prefix = `https://github.com/${owner}/${repo}/blob/${sha}/`;
-  const docs = handled.filter((h) => h.t >= sinceT && h.kind === "not-in-fixture" && h.resourceType === "Document");
+  const docs = handled.filter(
+    (h) =>
+      h.t >= sinceT &&
+      h.kind === "not-in-fixture" &&
+      h.resourceType === "Document",
+  );
   const clean = (url) => {
     if (!url.startsWith(prefix)) return false;
     const rest = url.slice(prefix.length);
@@ -433,8 +529,12 @@ export function judgeClickNavigation(handled, { owner, repo, sha }, sinceT, only
     );
   };
   return {
-    exact: docs.map((d) => d.url).filter((u) => clean(u) && (only === null || only.includes(u))),
-    wrong: docs.map((d) => d.url).filter((u) => !clean(u) || (only !== null && !only.includes(u))),
+    exact: docs
+      .map((d) => d.url)
+      .filter((u) => clean(u) && (only === null || only.includes(u))),
+    wrong: docs
+      .map((d) => d.url)
+      .filter((u) => !clean(u) || (only !== null && !only.includes(u))),
   };
 }
 
@@ -464,10 +564,14 @@ export function closedPanelFromTree(root) {
   const out = { usages: false, state: null, rowIds: [], regionId: null };
   const attr = (n, name) => {
     const a = n?.attributes ?? [];
-    for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
+    for (let i = 0; i + 1 < a.length; i += 2)
+      if (a[i] === name) return a[i + 1];
     return null;
   };
-  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  const light = (n) => [
+    ...(n?.children ?? []),
+    ...(n?.contentDocument ? [n.contentDocument] : []),
+  ];
   // Only a region that is (1) inside a CLOSED shadow root, (2) whose host is a DIV that is a direct child of the page's BODY (where the
   // panel is mounted), (3) never nested under another shadow root, and (4) a DIV with the panel's label AND a non-null data-state (a
   // mounted view) counts. A light-DOM element a page script made with the same label, or one under a page shadow root, does not.
@@ -482,7 +586,11 @@ export function closedPanelFromTree(root) {
   };
   const findRegion = (n) => {
     if (n === null || typeof n !== "object") return null;
-    if (n.nodeName === "DIV" && attr(n, "aria-label") === "Code navigation: usages" && attr(n, "data-state") !== null)
+    if (
+      n.nodeName === "DIV" &&
+      attr(n, "aria-label") === "Code navigation: usages" &&
+      attr(n, "data-state") !== null
+    )
       return n;
     for (const k of light(n)) {
       const f = findRegion(k);
@@ -521,7 +629,10 @@ export function closedPanelFromTree(root) {
  */
 export function closedNoticeFromTree(root) {
   const out = { text: "", buttons: [] };
-  const light = (n) => [...(n?.children ?? []), ...(n?.contentDocument ? [n.contentDocument] : [])];
+  const light = (n) => [
+    ...(n?.children ?? []),
+    ...(n?.contentDocument ? [n.contentDocument] : []),
+  ];
   const findBody = (n) => {
     if (n === null || typeof n !== "object") return null;
     if (n.nodeName === "BODY") return n;
@@ -533,12 +644,15 @@ export function closedNoticeFromTree(root) {
   };
   const walk = (n) => {
     if (n === null || typeof n !== "object") return;
-    if (n.nodeType === 3 && typeof n.nodeValue === "string") out.text += n.nodeValue;
+    if (n.nodeType === 3 && typeof n.nodeValue === "string")
+      out.text += n.nodeValue;
     if (n.nodeName === "STYLE") return;
     if (n.nodeName === "BUTTON")
       out.buttons.push({
         nodeId: n.nodeId,
-        label: (n.children ?? []).map((c) => (typeof c.nodeValue === "string" ? c.nodeValue : "")).join(""),
+        label: (n.children ?? [])
+          .map((c) => (typeof c.nodeValue === "string" ? c.nodeValue : ""))
+          .join(""),
       });
     for (const k of light(n)) walk(k);
   };
@@ -546,7 +660,8 @@ export function closedNoticeFromTree(root) {
   if (body === null) return out;
   for (const host of light(body)) {
     if (host.nodeName !== "DIV") continue;
-    for (const sr of host.shadowRoots ?? []) if (sr.shadowRootType === "closed") walk(sr);
+    for (const sr of host.shadowRoots ?? [])
+      if (sr.shadowRootType === "closed") walk(sr);
   }
   return out;
 }
@@ -572,6 +687,8 @@ export const tokenPointExpression = (line, col, len) => `(() => {
 })()`;
 
 /** A second commit of the fixture repository that exists for the fake API but has NO stored snapshot (a negative control). */
+/** CIB-25: the id of ANOTHER repository that a redirected ref read points at (never the fixture's own id, 424242). */
+export const REDIRECT_REPO_ID = 777777;
 export const OTHER_SHA = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
 
 /**
@@ -605,13 +722,17 @@ export function fixtureApiAnswer(method, url, spec) {
     return null;
   const p = u.pathname;
   if (p === `/repos/${spec.owner}/${spec.repo}`)
-    return { status: 200, body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` } };
+    return {
+      status: 200,
+      body: { id: spec.repoId, full_name: `${spec.owner}/${spec.repo}` },
+    };
   const base = `/repositories/${spec.repoId}/git/`;
   if (!p.startsWith(base)) return null;
   const rest = p.slice(base.length);
   const sha = /^[0-9a-f]{40}$/;
   let m = /^matching-refs\/(?:heads|tags)\/([0-9a-f]{40})$/.exec(rest);
-  if (m !== null && sha.test(m[1] ?? "")) return spec.shas.includes(m[1] ?? "") ? { status: 200, body: [] } : null;
+  if (m !== null && sha.test(m[1] ?? ""))
+    return spec.shas.includes(m[1] ?? "") ? { status: 200, body: [] } : null;
   m = /^commits\/([0-9a-f]{40})$/.exec(rest);
   if (m !== null)
     return spec.shas.includes(m[1] ?? "")
