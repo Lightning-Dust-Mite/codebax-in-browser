@@ -20,9 +20,11 @@ export class CaptureSession {
   #enabled = new Map(); // targetId -> latest known targetInfo of a target Network was enabled on
   #inflight = new Set();
   #latest = new Map(); // targetId -> newest info seen (an info change can arrive before Network.enable returns)
-  #onTime = new Set(); // targetIds Network was enabled on while the target was paused (before its first request could be made)
+  #attachRec = new Map(); // targetId -> attach record (a paused attach replaces a sweep record; a sweep never re-attaches a target)
+  #now;
 
-  constructor({ cdp, recorder }) {
+  constructor({ cdp, recorder, now = () => Date.now() }) {
+    this.#now = now;
     this.#cdp = cdp;
     this.#recorder = recorder;
   }
@@ -70,18 +72,17 @@ export class CaptureSession {
   }
 
   /**
-   * Contexts Network was enabled on only AFTER the target could already have made requests (attached by a sweep or an unpaused event, not
-   * while paused with waitForDebuggerOnStart): their earliest requests (documents, scripts) are not covered, so a judged context in this
-   * list makes the phase incomplete.
+   * One attach record per target Network was enabled on: how it was attached and when (epoch ms, the clock the recorder stamps requests
+   * with). `paused-before-resume` = attached while paused (waitForDebuggerOnStart), Network.enable acknowledged, THEN resumed;
+   * `sweep-after-the-fact` = attached by a sweep or an unpaused event, after the target could already have made requests. The judge reads
+   * these records (never a derived list) and checks them against the requests' own times.
    */
-  lateContexts() {
-    return [
-      ...new Set(
-        [...this.#enabled.entries()]
-          .filter(([id]) => !this.#onTime.has(id))
-          .map(([, t]) => classifyTarget(t, this.#recorder.extensionId)),
-      ),
-    ].sort();
+  attachRecords() {
+    return [...this.#attachRec.values()].map((a) => ({
+      ...a,
+      context: classifyTarget({ ...a, ...this.#latest.get(a.targetId) }, this.#recorder.extensionId),
+      url: String(this.#latest.get(a.targetId)?.url ?? a.url ?? "").slice(0, 120),
+    }));
   }
 
   /** The session of a target, once attached (for page commands). */
@@ -120,10 +121,21 @@ export class CaptureSession {
     targetInfo = { ...targetInfo, ...this.#latest.get(targetInfo.targetId) };
     this.#recorder.registerSession(sessionId, targetInfo);
     this.sessionFor.set(targetInfo.targetId, sessionId);
+    const attachedAt = this.#now();
+    let record = null;
     try {
       await this.#cdp.send("Network.enable", {}, sessionId, 20_000);
       this.#enabled.set(targetInfo.targetId, { ...targetInfo, ...this.#latest.get(targetInfo.targetId) });
-      if (waitingForDebugger) this.#onTime.add(targetInfo.targetId);
+      record = {
+        targetId: targetInfo.targetId,
+        type: String(targetInfo.type ?? ""),
+        url: String(targetInfo.url ?? "").slice(0, 120),
+        attachMode: waitingForDebugger ? "paused-before-resume" : "sweep-after-the-fact",
+        attachedAt,
+        networkEnabledAt: this.#now(),
+        resumedAt: null,
+      };
+      this.#attachRec.set(targetInfo.targetId, record); // an attach event for an already attached target is ignored unless it is the paused one
       await this.#cdp
         .send(
           "Target.setAutoAttach",
@@ -135,6 +147,7 @@ export class CaptureSession {
     } catch (e) {
       this.#fail(targetInfo, e);
     } finally {
+      if (waitingForDebugger && record !== null) record.resumedAt = this.#now();
       if (waitingForDebugger)
         await this.#cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId, 20_000).catch(() => {});
     }
