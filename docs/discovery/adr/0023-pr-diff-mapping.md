@@ -42,7 +42,7 @@ The pair is bound to the PR view in the same way MVP1 binds a blob view (ADR-001
 
 ### 3.4 Resolver contract (CIB-50 slice, pure)
 
-A pure function takes a parsed diff side, the file path and the line, together with the already confirmed pair, and returns either `{ side, sha, path, line }` or a typed fail-closed reason. It does no DOM access and no network access. The reasons are: `renamed-unmapped`, `binary`, `truncated`, `missing-side`, `line-outside-hunks`, `ambiguous`, `bad-sha`, `unsafe-path`. The module lives in `apps/extension/src/prDiff/diffSide.ts` and is not wired into any content script by the CIB-50 PRs.
+A pure function takes a parsed diff side, the file path and the line, together with the already confirmed pair, and returns either `{ side, sha, path, line }` or a typed fail-closed reason. It does no DOM access and no network access. The nine reasons are: `renamed-unmapped`, `binary`, `truncated`, `missing-side`, `line-outside-hunks`, `ambiguous`, `bad-sha`, `unsafe-path`, `bad-input`. `bad-input` covers malformed input to the resolver itself: a side that is not exactly `base` or `head`, a diff or hunk that is not well formed (non-array hunks, negative or non-integer counts, a start below 1 with a positive length), and non-boolean or non-string fields. The module lives in `apps/extension/src/prDiff/diffSide.ts` and is not wired into any content script by the CIB-50 PRs.
 
 ## 4. Fail-closed behaviours (wrong-snapshot = 0)
 
@@ -57,7 +57,8 @@ Each case below ends in a visible refusal, never a guess and never a fallback to
 7. The same path appears twice on one side of one diff, or the old and new path collide with another entry.
 8. A file is renamed and the requested side's path is absent from the diff header.
 9. The file is not on the extension's allowlist of indexable sources (`snapshot/allowlist.ts`), or the path is unsafe.
-10. The view is a PR commit view, a range view or a draft/suggestion preview that does not expose a full pair (D3).
+10. The resolver's own input is malformed (`bad-input`): a side other than `base` or `head`, or an ill-formed file or hunk anywhere in the diff.
+11. The view is a PR commit view, a range view or a draft/suggestion preview that does not expose a full pair (D3).
 
 The user-visible refusal states are labelled by cause (stale, truncated, ambiguous side, unsupported file). They never read as "no definition found".
 
