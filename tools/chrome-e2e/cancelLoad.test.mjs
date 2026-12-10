@@ -117,6 +117,8 @@ test("latenciesOf: the three differences from the stamps, rounded to 0.01, null 
 });
 
 const good = {
+  phase: "download",
+  phaseAtFire: "downloading",
   cancelDelivered: true,
   dueToAckMs: 40,
   endedPhase: "cancelled",
@@ -127,6 +129,8 @@ const good = {
 test("judgeRun: measured needs a delivered cancel to a running job and a non-negative ack time; the invariants are separate", () => {
   assert.deepEqual(judgeRun(good), {
     measured: true,
+    inPhase: true,
+    outOfPhaseReason: null,
     endedCancelled: true,
     slotFree: true,
     offscreenNeverCreated: true,
@@ -170,13 +174,13 @@ test("summarizeOffsets: max and P95 per (phase, offset) over measured runs only,
   );
   const [d, e] = [out[0], out[1]];
   assert.deepEqual(
-    [d.phase, d.afterMs, d.scheduled, d.measured, d.inPhase, d.overBudget],
-    ["download", 100, 3, 2, 2, 1],
+    [d.phase, d.afterMs, d.scheduled, d.measured, d.out_of_phase, d.overBudget],
+    ["download", 100, 3, 2, 0, 1],
   );
   assert.equal(d.dueToAckMs.max, 300);
   assert.equal(d.dueToAckMs.p95, 300);
   assert.equal(d.dueToAckMs.n, 2);
-  assert.deepEqual([e.phase, e.measured, e.inPhase, e.overBudget], ["extract", 1, 0, 0]);
+  assert.deepEqual([e.phase, e.measured, e.out_of_phase, e.overBudget], ["extract", 0, 1, 0]);
   assert.equal(BUDGET_MS, 250);
   assert.equal(summarizeOffsets([]).length, 0);
 });
@@ -197,7 +201,7 @@ const mk = (phase, afterMs, over = {}) => ({
   phaseAtFire: phase === "download" ? "downloading" : "extracting",
   ...over,
 });
-const meta = { build: { label: "x" }, params: {}, env: {}, startedAt: "t0", finishedAt: "t1" };
+const meta = { build: { label: "x" }, params: { reps: 1 }, env: {}, startedAt: "t0", finishedAt: "t1" };
 
 test("buildReport: complete only when every planned run ran and every offset has a measured run; max and p95 per offset", () => {
   const runs = [mk("download", 100, { dueToAckMs: 30 }), mk("download", 100, { dueToAckMs: 90 }), mk("extract", 500)];
@@ -233,7 +237,9 @@ test("buildReport: the invariants are reported apart from the outcome and each o
   });
   const bad = (over) => buildReport({ ...meta, runs: [base[0], { ...base[1], ...over }], planned: 2 });
   const r1 = bad({ endedPhase: "failed" });
-  assert.deepEqual([r1.outcome, r1.invariants.allEndedCancelled, r1.invariants.ok], ["complete", false, false]);
+  assert.deepEqual([r1.outcome, r1.invariants.allEndedCancelled, r1.invariants.ok], ["incomplete", false, false]);
+  const r2 = bad({ slotFree: false });
+  assert.deepEqual([r2.outcome, r2.invariants.ok], ["complete", false], "the slot and offscreen invariants never change the outcome");
   assert.equal(bad({ slotFree: false }).invariants.allSlotsFree, false);
   assert.equal(bad({ offscreenCreated: true }).invariants.offscreenNeverCreated, false);
   assert.equal(buildReport({ ...meta, runs: [], planned: 1 }).invariants.ok, false);
@@ -268,7 +274,7 @@ test("reportProblems: names each broken part of the schema and accepts a well-fo
   const unmeasured = buildReport({ ...meta, runs: [mk("download", 100, { cancelDelivered: false })], planned: 1 });
   assert.deepEqual(reportProblems(unmeasured), [], "an offset with nothing measured is a valid incomplete report");
   const lie = { ...ok, planned: 2 };
-  assert.ok(reportProblems(lie).includes("complete outcome without a measured result for every offset"));
+  assert.ok(reportProblems(lie).includes("complete outcome without the planned in-phase measured runs for every offset"));
   const lie2 = { ...ok, offsets: [{ ...ok.offsets[0], measured: 0, dueToAckMs: { n: 0 } }] };
-  assert.ok(reportProblems(lie2).includes("complete outcome without a measured result for every offset"));
+  assert.ok(reportProblems(lie2).includes("complete outcome without the planned in-phase measured runs for every offset"));
 });
