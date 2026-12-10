@@ -1,0 +1,11 @@
+# positive: real build of origin/mvp-1.1 f7839e41
+bundle isolation: 10 files scanned, 0 problem(s)
+exit=0
+# negative control: scratch copy with injected react/@docusaurus imports, a pnpm-store path and a react dependency
+bundle isolation: 10 files scanned, 5 problem(s)
+  background.js: references website-only tooling (react, @docusaurus, mdx or apps/website)
+  background.js: imports website-only package "react"
+  background.js: imports website-only package "@docusaurus/core"
+  lazy.js: references website-only tooling (react, @docusaurus, mdx or apps/website)
+  package.json: dependencies: website-only package "react"
+exit=1

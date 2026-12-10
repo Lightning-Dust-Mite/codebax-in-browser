@@ -11,6 +11,8 @@ Planned slot and verified status are separate columns. No row is a support claim
 | `chromium-brave-desktop` | Brave desktop | Tier 1 | MVP1.0 | Extension passes in Brave | NOT_VERIFIED | NONE |
 | `chromium-arc-desktop` | Arc desktop | Tier 1 | MVP1.0 | Extension passes in Arc | NOT_VERIFIED | NONE |
 | `firefox-desktop-product-background` | Firefox desktop 161.0.1 (macOS, headless) | Tier 1 | MVP1.1 (epic text only) | Product background keeps a 65 s fixture snapshot download alive and completes indexing (n=3) | PASS | DESKTOP_REAL |
+| `firefox-desktop-capability-probe` | Firefox desktop 161.0.1 stock (macOS) | Tier 1 | MVP1.1 (epic text only) | CIB-63 capability probe reports produced (desktop web page, not extension context; PR #451) | PASS | DESKTOP_REAL |
+| `safari-webkit-engine-probe` | WebKit 26.0 Playwright build; not Safari | Tier 1 | MVP1.1 | Engine probe ran; Safari behaviour inferred | NOT_VERIFIED | NONE |
 | `firefox-desktop-supported` | Firefox desktop | Tier 1 | MVP1.1 (epic text only) | Supported (full CIB-104 gates) | NOT_VERIFIED | DESKTOP_REAL |
 | `safari-macos` | Safari macOS | Tier 1 | MVP1.1 | Extension runs in Safari | NOT_VERIFIED | DOCS_ONLY |
 | `safari-ios-ipados` | Safari iOS/iPadOS | Tier 1 | MVP1.2 candidate | Extension runs on device | NOT_RUN | NONE |
