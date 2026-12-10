@@ -153,3 +153,46 @@ describe("resolveDiffSide: wrong-snapshot = 0", () => {
     expect(resolveDiffSide(same, FILES, "base", "src/a.ts", 10)).toEqual(ok("base", BASE, "src/a.ts", 10));
   });
 });
+
+describe("resolveDiffSide: malformed input refuses (bad-input)", () => {
+  const h = (o: object) => [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, ...o }];
+  const file = (o: object) => [{ basePath: "m.ts", headPath: "m.ts", hunks: h({}), ...o }] as unknown as DiffFile[];
+  const rows: [string, unknown, unknown, DiffFile[]][] = [
+    ["side is a typo", "Head", 2, file({})],
+    ["side is undefined", undefined, 2, file({})],
+    ["side is a number", 1, 2, file({})],
+    ["hunk start 0 with positive length (head)", "head", 1, file({ hunks: h({ newStart: 0 }) })],
+    ["hunk start 0 with positive length (base)", "base", 1, file({ hunks: h({ oldStart: 0 }) })],
+    ["negative start", "head", 1, file({ hunks: h({ newStart: -2, newLines: 5 }) })],
+    ["negative length", "head", 1, file({ hunks: h({ newLines: -1 }) })],
+    ["fractional start", "head", 1, file({ hunks: h({ newStart: 1.5 }) })],
+    ["string length", "head", 1, file({ hunks: h({ newLines: "3" }) })],
+    ["NaN start", "head", 1, file({ hunks: h({ newStart: Number.NaN }) })],
+    ["hunks is not an array", "head", 1, file({ hunks: "x" })],
+    ["hunks missing", "head", 1, file({ hunks: undefined })],
+    ["hunk is null", "head", 1, file({ hunks: [null] })],
+    ["truncated is a string", "head", 1, file({ truncated: "no" })],
+    ["truncated is a number", "head", 1, file({ truncated: 0 })],
+    ["binary is a string", "head", 1, file({ binary: "false" })],
+    ["headPath is a number", "head", 1, file({ headPath: 7 })],
+    ["malformed sibling file poisons the diff", "head", 1, [...file({}), ...file({ hunks: null })]],
+    ["file entry is null", "head", 1, [null as unknown as DiffFile]],
+  ];
+  it.each(rows)("%s", (_n, side, line, files) => {
+    expect(resolveDiffSide(PAIR, files, side as DiffSide, "m.ts", line as number)).toEqual(no("bad-input"));
+  });
+
+  it("files that is not an array refuses", () => {
+    expect(resolveDiffSide(PAIR, "x" as unknown as DiffFile[], "head", "m.ts", 1)).toEqual(no("bad-input"));
+  });
+
+  it("non-string path refuses without throwing", () => {
+    expect(resolveDiffSide(PAIR, FILES, "head", 5 as unknown as string, 1)).toEqual(no("unsafe-path"));
+  });
+
+  it("same path with no hunks (mode-only change) has no line to map", () => {
+    const modeOnly: DiffFile = { basePath: "m.ts", headPath: "m.ts", hunks: [] };
+    expect(resolveDiffSide(PAIR, [modeOnly], "head", "m.ts", 1)).toEqual(no("line-outside-hunks"));
+    expect(resolveDiffSide(PAIR, [modeOnly], "base", "m.ts", 1)).toEqual(no("line-outside-hunks"));
+  });
+});
