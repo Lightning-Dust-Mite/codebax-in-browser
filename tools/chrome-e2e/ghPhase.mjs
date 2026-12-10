@@ -36,6 +36,7 @@ import {
   lazyNetworkRequests,
   MOD,
   OTHER_SHA,
+  REDIRECT_REPO_ID,
   pickIsolatedContext,
   splitReplayedSignals,
   tokenPointExpression,
@@ -126,6 +127,7 @@ export async function runGithubPhase(ctx) {
               repo: IDENTITY.repo,
               repoId: IDENTITY.repoId,
               tarballShas: [...INDEX_SHAS, ...PY_SHAS],
+              redirectRepoIds: [REDIRECT_REPO_ID],
             },
           })
         : null,
