@@ -38,6 +38,7 @@ import tick
 MAX_STALL = 8  # consecutive blocks with an unchanged fact fingerprint while eligible work remains
 MAX_INFLIGHT = 2  # same, when the only thing left is in flight (the coordinator must have armed a wake by the second block)
 MAX_DAILY = 600
+MAX_ERRORS = 3  # consecutive failures of the check itself before it refuses one stop and writes an ERROR line
 ALLOW, BLOCK = 0, 2
 ADMISSION_ADMIT, ADMISSION_REFUSE = 0, 77  # memory-admission.py exit codes (campaign_resume.py documents the same pair)
 DEFAULT_ADMISSION = Path.home() / "coding-agent-environment" / "scripts" / "memory-admission.py"
@@ -94,8 +95,21 @@ def fingerprint(res: tick.TickResult, ctx_done: Sequence[str]) -> str:
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def classify(res: tick.TickResult, admission: Admission | None) -> Decision:
+def pending_completions(campaign: Path) -> list[str]:
+    """Completion markers a finished background job left unprocessed (`.claude/completions/*.json`; `consume` moves them to processed/).
+    The old hook counted these as work; a selftest marker is not work."""
+    folder = campaign / ".claude" / "completions"
+    try:
+        return sorted(p.stem for p in folder.glob("*.json") if not p.name.startswith("selftest"))
+    except OSError:
+        return []
+
+
+def classify(res: tick.TickResult, admission: Admission | None, pending: Sequence[str] = ()) -> Decision:
     """The stop decision from one tick result, before the bounded-budget rule."""
+    if pending:
+        why = "unprocessed completion marker(s): " + ", ".join(pending[:6]) + "; process it, then `campaign_resume.py consume`"
+        return Decision(False, "pending_completion", why, eligible=[f"completion:{m}" for m in pending])
     unclassified = unclassified_rows(res)
     if unclassified:
         return Decision(False, "unclassified", f"{len(unclassified)} open item(s) have no known owner: " + "; ".join(unclassified[:6]),
@@ -136,8 +150,9 @@ def decide(
         return Decision(True, "stop_file", "STOP file present: the founder's stop is honoured")
     res = tick.tick(paths, env, now, slots=slots, dry_run=True, gh=gh, identity=identity)
     ld = dispatch.load_all(paths, env, now, dispatch.FileLane(paths.lane_home))
-    d = classify(res, admission)
-    d.fingerprint = fingerprint(res, sorted(ld.ctx.done))
+    pending = pending_completions(paths.campaign)
+    d = classify(res, admission, pending)
+    d.fingerprint = fingerprint(res, [*sorted(ld.ctx.done), *(f"completion:{m}" for m in pending)])
     if d.allow or counter is None:
         return d
     state = _read_counter(counter, day or time.strftime("%Y-%m-%d"))
@@ -187,6 +202,36 @@ def subprocess_admission(script: Path = DEFAULT_ADMISSION) -> Admission:
     return ask
 
 
+def _bump_errors(path: Path) -> int:
+    try:
+        n = int(json.loads(path.read_text(encoding="utf-8"))["consecutive"])
+    except (OSError, ValueError, KeyError, TypeError):
+        n = 0
+    try:
+        dispatch.atomic_write(path, json.dumps({"consecutive": n + 1}) + "\n")
+    except OSError:
+        pass
+    return n + 1
+
+
+def _reset_errors(path: Path) -> None:
+    if path.exists():
+        try:
+            dispatch.atomic_write(path, json.dumps({"consecutive": 0}) + "\n")
+        except OSError:
+            pass
+
+
+def _log_raw(campaign: Path, text: str) -> None:
+    try:
+        path = campaign / ".claude" / "stop-check.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {text}\n")
+    except OSError:
+        pass
+
+
 def log_line(campaign: Path, d: Decision, now: float) -> None:
     try:
         path = campaign / ".claude" / "stop-check.log"
@@ -204,7 +249,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--lane-home")
     p.add_argument("--repo", help="checkout whose paths register as job cwd (default: the one this file is in)")
     p.add_argument("--slots", type=int, default=3)
-    p.add_argument("--no-counter", action="store_true", help="do not count this check against the bounded block budget (diagnostics)")
+    p.add_argument(
+        "--no-counter", action="store_true", help="diagnostics: write nothing at all (no counter, no error counter, no log line)"
+    )
 
 
 def run(
@@ -218,6 +265,14 @@ def run(
 ) -> int:
     t = time.time() if now is None else now
     campaign = Path(args.campaign).expanduser()
+    write = not args.no_counter  # --no-counter writes nothing at all: no counter, no error counter, no log
+    errors = campaign / ".claude" / "stop-check-errors.json"
+    if (campaign / "STOP").exists():  # unconditional, before anything that could fail
+        d = Decision(True, "stop_file", "STOP file present: the founder's stop is honoured")
+        if write:
+            log_line(campaign, d, t)
+        print(json.dumps({"decision": "allow", "kind": d.kind, "reason": d.reason}))
+        return ALLOW
     try:
         e = env or dispatch.default_env(Path(args.repo) if args.repo else None)
         paths = dispatch.Paths(campaign=campaign, registry=Path(args.registry), lane_home=lane.lane_home(args.lane_home))
@@ -227,7 +282,18 @@ def run(
         )  # fmt: skip
     except Exception as ex:  # fail open: a broken check must never trap the session; the error is logged and printed
         d = Decision(True, "error", f"stop check failed ({type(ex).__name__}: {ex}); allowing the stop")
-    log_line(campaign, d, t)
+        n = _bump_errors(errors) if write else 0
+        if n >= MAX_ERRORS:  # loud, bounded: refuse once, then start counting again
+            _reset_errors(errors)
+            why = f"ERROR: the stop check failed {n} times in a row ({type(ex).__name__}: {ex}); refusing this stop once. "
+            d = Decision(False, "error", why + "Fix the check (stop_gate.py --no-counter) or touch the STOP file")
+            if write:
+                _log_raw(campaign, f"ERROR stop-check failed {n} consecutive times: {type(ex).__name__}: {ex}")
+    else:
+        if write:
+            _reset_errors(errors)
+    if write:
+        log_line(campaign, d, t)
     print(
         json.dumps(
             {

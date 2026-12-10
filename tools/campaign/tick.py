@@ -396,9 +396,10 @@ def main(
         "--stop-check",
         action="store_true",
         help="read-only: exit 0 when the coordinator may stop (nothing eligible, every open item classified), 2 when eligible work "
-        "remains; see stop_gate.py. Counts against the bounded block budget unless --no-counter.",
+        "remains; see stop_gate.py. Counts against the bounded block budget and appends to .claude/stop-check.log "
+        "unless --no-counter (which writes nothing).",
     )
-    p.add_argument("--no-counter", action="store_true", help="with --stop-check: do not count this check")
+    p.add_argument("--no-counter", action="store_true", help="with --stop-check: write nothing (no counter, no log)")
     args = p.parse_args(argv)
     if args.stop_check:
         import stop_gate  # lazy: stop_gate imports this module
