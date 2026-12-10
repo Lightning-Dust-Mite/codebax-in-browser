@@ -7,6 +7,8 @@
 //
 // SCIP metadata carries no repository id or commit, so the identity comes from an envelope the CALLER supplies (the verified
 // provenance of the download), never from page text. Decoding the protobuf is out of scope: callers hand over the decoded shape.
+// Size is verified only for a document that embeds its text (`text`): SCIP carries no content hash, so a document without
+// embedded text is checked for path, language and existence in the snapshot, not for content or size.
 // Not wired into any entrypoint.
 
 import { isSafePath } from "../pathSafety";
@@ -44,6 +46,8 @@ export type ScipGateOptions = {
 
 export type ScipRejection =
   | { reason: "identity-malformed" }
+  | { reason: "bad-options" }
+  | { reason: "bad-snapshot" }
   | { reason: "identity-mismatch"; mismatched: KeyField[] }
   | { reason: "metadata-missing" }
   | { reason: "tool-info-missing" }
@@ -69,6 +73,15 @@ export function checkScipIdentity(index: ScipIndexView, o: ScipGateOptions): Sci
   const verdict = checkShard(o.wanted, o.claimed);
   if (!verdict.ok) return reject({ reason: "identity-mismatch", mismatched: verdict.mismatched });
 
+  const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!isCount(o.maxDocuments) || !isCount(o.maxTotalBytes) || typeof o.language !== "string" || o.language === "")
+    return reject({ reason: "bad-options" });
+  const sizes = new Map<string, number>();
+  for (const f of o.files) {
+    if (typeof f?.path !== "string" || !isCount(f.size) || sizes.has(f.path)) return reject({ reason: "bad-snapshot" });
+    sizes.set(f.path, f.size);
+  }
+
   const m = index.metadata;
   if (m === undefined || m === null || typeof m !== "object") return reject({ reason: "metadata-missing" });
   const t = m.toolInfo;
@@ -76,7 +89,8 @@ export function checkScipIdentity(index: ScipIndexView, o: ScipGateOptions): Sci
     return reject({ reason: "tool-info-missing" });
   if (t.name !== o.wanted.analyzer.id) return reject({ reason: "tool-mismatch", field: "name" });
   if (t.version !== o.wanted.analyzer.version) return reject({ reason: "tool-mismatch", field: "version" });
-  // The root must name the commit (or be absent of any other 40-hex id): an index built for another commit often says so here.
+  // A project root without any 40-hex id is ACCEPTED (real scip-typescript roots are file:// paths): identity then rests entirely
+  // on the caller's claimed key. A root that names any other 40-hex id (alone or beside the right one) is rejected.
   if (m.projectRoot !== undefined) {
     if (typeof m.projectRoot !== "string") return reject({ reason: "project-root-mismatch" });
     const shas = m.projectRoot.toLowerCase().match(/[0-9a-f]{40}/g) ?? [];
@@ -87,8 +101,6 @@ export function checkScipIdentity(index: ScipIndexView, o: ScipGateOptions): Sci
   if (!Array.isArray(docs) || docs.length === 0) return reject({ reason: "no-documents" });
   if (docs.length > o.maxDocuments) return reject({ reason: "too-many-documents" });
 
-  const sizes = new Map<string, number>();
-  for (const f of o.files) sizes.set(f.path, f.size);
   const seen = new Set<string>();
   const language = o.language.toLowerCase();
   let bytes = 0;
