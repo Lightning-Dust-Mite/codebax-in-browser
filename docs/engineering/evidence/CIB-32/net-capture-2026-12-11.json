@@ -1,0 +1,219 @@
+{
+ "schema": 1,
+ "kind": "netCapture",
+ "outcome": "complete",
+ "incompleteReasons": [],
+ "violations": [],
+ "startedAt": "2026-12-10T16:43:26.603Z",
+ "finishedAt": "2026-12-10T16:44:38.384Z",
+ "build": {
+  "dir": "~/lightning-dust-mite/cbx-ext-cancel-after/apps/extension/.output/chrome-mv3",
+  "name": "Codebax in Browser",
+  "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+  "fileCount": 10,
+  "head": "3e24ea3dc82b9896f3fc85ab498ba14d7e3b511b"
+ },
+ "params": {
+  "job": "cib32",
+  "idleMs": 60000,
+  "fixture": "sindresorhus/ky@35418888",
+  "ports": {
+   "PORT": 9571,
+   "TLS_PORT": 9572
+  }
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "debugPort": 9571,
+  "tlsPort": 9572,
+  "extensionId": "begneggcbajiaokbohfcbopilecegfjn"
+ },
+ "planned": [
+  "idle",
+  "lookup"
+ ],
+ "limitations": [
+  "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
+  "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
+  "the lookup phase runs the production `shard` message once against a fixture; paths that need a real index (download, analyze) are not exercised here"
+ ],
+ "evidence": {
+  "allowedHosts": [
+   "api.github.com",
+   "codeload.github.com"
+  ],
+  "hostProblems": [],
+  "setup": {
+   "enabledContexts": [
+    "other",
+    "page",
+    "service_worker"
+   ],
+   "pageNavigationSeen": true
+  },
+  "phases": [
+   {
+    "name": "idle",
+    "plannedMs": 60000,
+    "startedAt": 1796921014756,
+    "endedAt": 1796921074758,
+    "lookup": null,
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "name": "lookup",
+    "plannedMs": 3083,
+    "startedAt": 1796921074758,
+    "endedAt": 1796921077841,
+    "lookup": {
+     "replyReceived": true,
+     "status": "unindexed",
+     "reason": null,
+     "ok": true
+    },
+    "requests": [
+     {
+      "t": 1796921074765,
+      "context": "service_worker",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repos/sindresorhus/ky",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796921074781,
+      "context": "service_worker",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796921074781,
+      "context": "service_worker",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796921074813,
+      "context": "service_worker",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     }
+    ],
+    "serverRequests": [
+     {
+      "t": 1796921074775,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repos/sindresorhus/ky"
+     },
+     {
+      "t": 1796921074778,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1796921074779,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1796921074812,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     }
+    ]
+   }
+  ],
+  "captureErrors": []
+ },
+ "verdicts": [
+  {
+   "name": "idle",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "lookup",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  }
+ ],
+ "digest": "351f014c8b6380b733905c589307a8976950ef516e69928b07a0bf48820fb554"
+}

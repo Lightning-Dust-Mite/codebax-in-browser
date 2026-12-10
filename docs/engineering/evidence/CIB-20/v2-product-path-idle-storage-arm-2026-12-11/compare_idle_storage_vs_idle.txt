@@ -1,0 +1,16 @@
+PROPOSED / unratified: informational attribution only. The control is not a pass criterion; growth windows are not ratified parameters.
+
+WARNING control session: provenance.control is not true; this is not a control session
+per-kind growth of summed MB, mean of early window vs last window (window 10 / 10 navigations; navigation 1 excluded)
+
+kind               extension     control     ext-ctl
+browser                 +3.3        +2.5        +0.8
+gpu-process             +1.1        +1.6        -0.5
+renderer                +4.6        +4.7        -0.1
+renderer+ext            +0.0        +0.0        +0.0
+utility                 -0.1        -0.1        +0.0
+total                   +8.9        +8.7        +0.2
+storage (est.)           n/a         n/a         n/a
+  storage = navigator.storage.estimate() usage in MB, same windows; sources: extension extension-service-worker, control n/a
+
+Attribution stays NOT_VERIFIED until a reviewer reads both runs; one control run is one sample, so a difference inside run-to-run noise is not an extension effect.
