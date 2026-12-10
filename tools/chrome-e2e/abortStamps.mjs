@@ -26,8 +26,10 @@ export function createAbortStamps({ epochNow = wallClock } = {}) {
   let stamps = [];
   let seen = new WeakSet();
   let listening = false;
+  let errors = 0;
   return {
     arm() {
+      errors = 0;
       stamps = [];
       seen = new WeakSet();
       listening = false;
@@ -46,7 +48,43 @@ export function createAbortStamps({ epochNow = wallClock } = {}) {
     list() {
       return [...stamps];
     },
+    /** A stamp attempt that threw (swallowed by the wrapper); data only. */
+    noteError() {
+      errors++;
+    },
+    errorCount() {
+      return errors;
+    },
   };
+}
+
+const WRAPPED = Symbol.for("cbx.abortStamps.wrapped");
+
+/**
+ * Install the stamping wrapper on `proto.abort` (AbortController.prototype in the worker) once. The wrapper stamps `this`, then delegates
+ * UNCHANGED: same `this`, same arguments, same result or throw. A stamp that throws is swallowed and counted (`stamps.noteError()`), never
+ * rethrown, so no fault of the harness can alter abort behaviour. Returns `{ installed }`; false when `proto.abort` is already the wrapper
+ * (never double-wrapped, even from a second harness instance).
+ */
+export function wrapAbort(proto, stamps) {
+  const real = proto.abort;
+  if (typeof real !== "function") throw new Error("proto.abort is not a function");
+  if (real[WRAPPED] === true) return { installed: false };
+  const wrapped = function (...args) {
+    try {
+      stamps.onAbort(this);
+    } catch {
+      try {
+        stamps.noteError();
+      } catch {
+        // the error counter itself must never alter abort behaviour either
+      }
+    }
+    return Reflect.apply(real, this, args);
+  };
+  Object.defineProperty(wrapped, WRAPPED, { value: true });
+  proto.abort = wrapped;
+  return { installed: true };
 }
 
 /**

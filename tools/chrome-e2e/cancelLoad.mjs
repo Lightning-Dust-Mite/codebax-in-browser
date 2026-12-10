@@ -371,6 +371,9 @@ export function reportProblems(r) {
   r.runs.forEach((run, i) => {
     if (run?.slotFree === null) p.push(`run ${i} slotFree unresolved (null)`);
     for (const m of splitProblems(run?.split)) p.push(`run ${i} ${m}`);
+    const se = run?.stampErrors;
+    if (se !== undefined && se !== null && !(Number.isInteger(se) && se >= 0))
+      p.push(`run ${i} stampErrors must be a non-negative integer or null`);
     for (const m of schedulerProbeProblems(run?.schedulerProbe)) p.push(`run ${i} ${m}`);
   });
   const reps = r.params?.reps;
