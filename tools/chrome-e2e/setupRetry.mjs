@@ -34,30 +34,36 @@ export function createTail(maxChars = 4000) {
   };
 }
 
-// A quoted value ("..", '..', or an escaped \".. \" inside a JSON string) with escapes; or, failing that, a bare value.
-const QUOTED = String.raw`\\"(?:(?!\\").)*\\"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
+// Every quantifier below is bounded or consumes what it matches, so the scan is linear in the input (no nested unbounded repetition).
+// A quoted value ("..", '..', or an escaped \".. \" inside a JSON string) with escapes, or a bracketed array / flat object value.
+const QUOTED = String.raw`\\"(?:(?!\\").){0,2000}\\"|"(?:\\.|[^"\\]){0,2000}"|'(?:\\.|[^'\\]){0,2000}'|\[[^\]]{0,2000}\]|\{[^{}]{0,2000}\}`;
 // The key may itself be quoted (JSON), optionally with escaped quotes, and whitespace may surround the separator.
 const KEY_Q = String.raw`(?:\\?["'])?`;
 const SEP = String.raw`\s*[:=]\s*`;
 const HEADER_KEY = String.raw`(?:proxy-)?authorization|set-cookie|cookie`;
-const SECRET_KEY = String.raw`[\w-]*(?:token|password|passwd|secret|api[_-]?key|private[_-]?key)`;
+const SECRET_KEY = String.raw`(?:[\w-]{0,40}(?:token|password|passwd|secret|api[_-]?key|private[_-]?key|access[_-]?key)|(?<![\w-])(?:auth|key|session(?:[_-]?id)?|credentials?))`;
 const HEADER_RE = new RegExp(`(?<![\\w-])(${HEADER_KEY})(${KEY_Q}${SEP})(?:(${QUOTED})|[^\\r\\n]*)`, "gi");
 const SECRET_RE = new RegExp(`(?<![A-Za-z0-9])(${SECRET_KEY})(${KEY_Q}${SEP})(?:(${QUOTED})|[^\\s&;,"'}\\]]+)`, "gi");
+const PEM_RE = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]{0,20000}?(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|$)/g;
+const URL_CRED_RE = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)([^\s/@:]{1,200}):([^\s/@]{1,200})@/gi;
 const keepQuotes = (_match, key, sep, quoted) => {
-  const q = quoted === undefined ? "" : quoted.startsWith("\\") ? '\\"' : quoted[0];
+  const q = quoted === undefined ? "" : quoted.startsWith("\\") ? '\\"' : /["']/.test(quoted[0]) ? quoted[0] : "";
   return `${key}${sep}${q}[redacted]${q}`;
 };
 
 /**
- * Remove what must not reach a report: any /home/<name> or /Users/<name> path and the given home directory, whole values (plain,
- * single- or double-quoted, JSON, escaped-JSON, URL query) of Authorization / Cookie / Set-Cookie headers and of token, password,
- * secret, api key and private key fields, Bearer / Basic credentials, and GitHub token shapes.
+ * Remove what must not reach a report: any /home/<name> or /Users/<name> path and the given home directory, PEM private key blocks,
+ * user:password@ in URLs, whole values (plain, single- or double-quoted, array, flat object, JSON, escaped-JSON, URL query) of
+ * Authorization / Cookie / Set-Cookie headers and of token, password, secret, api / access / private key, auth, key, session and
+ * credentials fields, Bearer / Basic credentials, and GitHub token shapes. Linear time on any input.
  */
 export function redactLog(text, home) {
   let out = String(text);
   if (home) out = out.split(home).join("~");
   return out
     .replace(/(?:\/Users|\/home)\/[A-Za-z0-9_.-]+/g, "~")
+    .replace(PEM_RE, "[redacted private key]")
+    .replace(URL_CRED_RE, "$1$2:[redacted]@")
     .replace(HEADER_RE, keepQuotes)
     .replace(SECRET_RE, keepQuotes)
     .replace(/\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=-]+/gi, "$1$2[redacted]")

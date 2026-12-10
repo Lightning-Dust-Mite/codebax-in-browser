@@ -143,3 +143,70 @@ test("redactLog: any /home/<name> and /Users/<name> path is masked, not only the
   const out = redactLog(`open ${u}/a/b and ${h}/c`, undefined);
   assert.equal(out, "open ~/a/b and ~/c");
 });
+
+test("redactLog: array and flat-object values, URL credentials, auth/key/session/credentials/AWS keys and a PEM block", () => {
+  const pem = `${["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ")}\nMIIBOGUS1\nMIIBOGUS2\n${["-----END", "RSA PRIVATE KEY-----"].join(" ")}`;
+  const forms = [
+    ['{"password":["AR1","AR2"]}', "AR1|AR2"],
+    ['{"token":{"v":"OB1"}}', "OB1"],
+    ["fetch https://user1:URLPASS1@host.example/x failed", "URLPASS1"],
+    ["auth=AU1 key=KY1 session=SS1 sessionid=SS2 credentials=CR1", "AU1|KY1|SS1|SS2|CR1"],
+    ['{"credentials":"CR2","session_id":"SS3"}', "CR2|SS3"],
+    ["AWS_SECRET_ACCESS_KEY=AWS1 AWS_ACCESS_KEY_ID=x", "AWS1"],
+    [`before\n${pem}\nafter`, "MIIBOGUS"],
+    ["Proxy-Authorization: ProxyVal1", "ProxyVal1"],
+  ];
+  for (const [input, leak] of forms) {
+    const out = redacted(input);
+    assert.ok(!new RegExp(leak).test(out), `leaked ${leak}: ${input} -> ${out}`);
+    assert.ok(out.includes("[redacted"), out);
+  }
+  const out = redacted(`before\n${pem}\nafter`);
+  assert.ok(out.startsWith("before\n") && out.endsWith("\nafter"), "text around the PEM block stays");
+  assert.equal(redacted("monkey business and keyboard"), "monkey business and keyboard");
+});
+
+test("redactLog: every GitHub token shape is removed", () => {
+  for (const p of ["ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_"]) {
+    const t = `${p}${"A1b2".repeat(6)}`;
+    const out = redacted(`x ${t} y`);
+    assert.equal(out, "x [redacted] y");
+  }
+});
+
+test("redactLog: linear time on adversarial input (100 KB of repeated shapes)", () => {
+  const unit = [
+    "-",
+    "_",
+    "a",
+    " ",
+    '"',
+    ":",
+    "token",
+    '"token":',
+    '"token":\\"',
+    "'",
+    "[",
+    "{",
+    "://a:",
+    ["-----BEGIN", "PRIVATE KEY-----"].join(" "),
+  ];
+  const inputs = unit.map((u) => u.repeat(Math.ceil(100_000 / u.length)));
+  inputs.push(
+    `${"-".repeat(100_000)}token:`,
+    `${"_".repeat(100_000)}token:`,
+    '"token":"a'.repeat(10_000),
+    "token=".repeat(16_000),
+  );
+  for (const input of inputs) {
+    const t0 = performance.now();
+    redactLog(input, home);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 500, `${ms.toFixed(0)} ms on ${JSON.stringify(input.slice(0, 20))}`);
+  }
+});
+
+test("redactLog: the key-name prefix is bounded (structural guard against a quadratic scan)", () => {
+  assert.match(redactLog(`${"x".repeat(30)}token=LONGPREFIX1`, undefined), /\[redacted\]/);
+  assert.ok(!redactLog(`${"-".repeat(50_000)}token=DEEP1`, undefined).includes("DEEP1"));
+});
