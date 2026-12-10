@@ -25,6 +25,7 @@ export type DiffFile = {
 export type CommitPair = { baseSha: string; headSha: string };
 
 export type DiffSideRefusal =
+  | "bad-input"
   | "bad-sha"
   | "unsafe-path"
   | "missing-side"
@@ -39,6 +40,32 @@ export type DiffSideResult =
   | { ok: false; reason: DiffSideRefusal };
 
 const refuse = (reason: DiffSideRefusal): DiffSideResult => ({ ok: false, reason });
+
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** A well-formed hunk: integer counts, and a start of at least 1 whenever the hunk covers a line on that side. */
+function validHunk(h: unknown): h is Hunk {
+  if (typeof h !== "object" || h === null) return false;
+  const { oldStart, oldLines, newStart, newLines } = h as Record<string, unknown>;
+  if (!isCount(oldStart) || !isCount(oldLines) || !isCount(newStart) || !isCount(newLines)) return false;
+  return (oldLines === 0 || oldStart >= 1) && (newLines === 0 || newStart >= 1);
+}
+
+const optionalString = (v: unknown): boolean => v === undefined || typeof v === "string";
+const optionalBool = (v: unknown): boolean => v === undefined || typeof v === "boolean";
+
+function validFile(f: unknown): f is DiffFile {
+  if (typeof f !== "object" || f === null) return false;
+  const { basePath, headPath, binary, truncated, hunks } = f as Record<string, unknown>;
+  return (
+    optionalString(basePath) &&
+    optionalString(headPath) &&
+    optionalBool(binary) &&
+    optionalBool(truncated) &&
+    Array.isArray(hunks) &&
+    hunks.every(validHunk)
+  );
+}
 
 function covers(hunk: Hunk, side: DiffSide, line: number): boolean {
   const start = side === "base" ? hunk.oldStart : hunk.newStart;
@@ -59,6 +86,9 @@ export function resolveDiffSide(
   path: string,
   line: number,
 ): DiffSideResult {
+  if (side !== "base" && side !== "head") return refuse("bad-input");
+  if (typeof pair !== "object" || pair === null || !Array.isArray(files) || !files.every(validFile))
+    return refuse("bad-input");
   if (!SHA40.test(pair.baseSha) || !SHA40.test(pair.headSha)) return refuse("bad-sha");
   if (!isSafePath(path)) return refuse("unsafe-path");
 
