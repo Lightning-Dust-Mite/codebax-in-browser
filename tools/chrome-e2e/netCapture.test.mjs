@@ -73,9 +73,21 @@ const analysis = (over = {}) => ({
   serverRequests: [],
   ...over,
 });
+const attachRec = (over = {}) => ({
+  targetId: "T-off",
+  context: "offscreen",
+  type: "other",
+  url: `chrome-extension://${EXT}/offscreen.html`,
+  attachMode: "paused-before-resume",
+  attachedAt: 79_000,
+  networkEnabledAt: 79_001,
+  resumedAt: 79_002,
+  ...over,
+});
 const SETUP = {
   enabledContexts: ["offscreen", "page", "service_worker"],
   observedContexts: ["offscreen", "page", "service_worker"],
+  attach: [attachRec()],
   pageNavigationSeen: true,
 };
 const report = (over = {}) =>
@@ -506,8 +518,17 @@ test("analysis judge: any non-local request from the offscreen or analyzer worke
   for (const context of ["offscreen", "analyzer_worker"]) {
     const vs = judgeAnalysis(analysis({ requests: [req({ t: 81_000, context })] }), ALLOWED);
     assert.deepEqual(kinds(vs), ["analyzer-request"], context);
-    const r = report({ phases: [idle(), lookup(), analysis({ requests: [req({ t: 81_000, context })] })] });
-    assert.equal(r.outcome, "complete");
+    const targetId = context === "offscreen" ? "T-off" : "T-w";
+    const r = report({
+      phases: [idle(), lookup(), analysis({ requests: [req({ t: 81_000, context, targetId })] })],
+      setup: {
+        ...SETUP,
+        enabledContexts: [...SETUP.enabledContexts, context],
+        observedContexts: [...SETUP.observedContexts, context],
+        attach: [attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
+      },
+    });
+    assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
     assert.equal(reportPasses(r), false);
   }
   // the offscreen document loading its own page is local, not a request
@@ -585,6 +606,7 @@ test("an analyzer worker that was observed but never Network-enabled makes the a
       ...SETUP,
       enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
       observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+      attach: [attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
     },
   });
   assert.equal(enabled.outcome, "complete");
@@ -927,9 +949,14 @@ test("CaptureSession: the sweep attaches an extension `other` target (an offscre
   assert.ok(attached.includes("T-off") && !attached.includes("T-stray"), attached.join());
 });
 
-// ---- late attach (review of #561): an attach after the target could already have made requests is never a pass --------------------------
+// ---- attach timing is recorded per target and cross-checked against the requests (review of #561: fail closed) ---------------------------
 
-test("late attach, scenario D: an offscreen document attached by a sweep (not paused) is enabled but LATE, and the report is incomplete with a precise reason", async () => {
+const offReq = (over = {}) => req({ t: 81_000, context: "offscreen", targetId: "T-off", ...over });
+const withAttach = (attach, phases = [idle(), lookup(), analysis()], over = {}) =>
+  report({ phases, setup: { ...SETUP, attach, ...over } });
+const reasons = (r) => r.incompleteReasons.join("|");
+
+async function sweepAttached() {
   const off = { targetId: "T-off", type: "other", url: offscreenUrl };
   const cdp = fakeCdp({ existing: [sw] });
   const recorder = new NetRecorder();
@@ -939,30 +966,57 @@ test("late attach, scenario D: an offscreen document attached by a sweep (not pa
   const realSend = cdp.send;
   cdp.send = async (m, p, sid) => (m === "Target.getTargets" ? { targetInfos: [sw, off] } : realSend(m, p, sid));
   await s.sweep(); // no attach event, no waitForDebugger: the document already ran
+  return { s, recorder };
+}
+
+test("scenario D: an offscreen document attached by a sweep is enabled but recorded sweep-after-the-fact, and the report is incomplete (late attach)", async () => {
+  const { s, recorder } = await sweepAttached();
   assert.deepEqual(s.enabledContexts(), ["offscreen", "service_worker"]);
-  assert.deepEqual(s.lateContexts(), ["offscreen", "service_worker"]);
+  const rec = s.attachRecords().find((a) => a.targetId === "T-off");
+  assert.equal(rec.attachMode, "sweep-after-the-fact");
+  assert.equal(rec.resumedAt, null);
   const r = report({
     setup: {
       ...SETUP,
       enabledContexts: s.enabledContexts(),
       observedContexts: recorder.observedContexts(),
-      lateContexts: s.lateContexts(),
+      attach: s.attachRecords(),
     },
   });
   assert.equal(r.outcome, "incomplete");
   assert.deepEqual(r.violations, []);
   assert.equal(reportPasses(r), false);
-  assert.ok(
-    r.incompleteReasons.some((x) => /analysis: .*offscreen.*late attach/.test(x)),
-    r.incompleteReasons.join("|"),
-  );
+  assert.ok(/offscreen.*late attach/.test(reasons(r)), reasons(r));
 });
 
-test("on-time attach: an offscreen document paused with waitForDebuggerOnStart (Network.enable before resume) is not late and the run stays complete", async () => {
+test("a forged report cannot hide a late attach: the record stays in the digested evidence, and rewriting it needs the digest AND outcome to be forged", async () => {
+  const { s, recorder } = await sweepAttached();
+  const r = report({
+    setup: {
+      ...SETUP,
+      enabledContexts: s.enabledContexts(),
+      observedContexts: recorder.observedContexts(),
+      attach: s.attachRecords(),
+    },
+  });
+  const forged = structuredClone(r);
+  forged.evidence.setup.attach = [attachRec()]; // pretend it was on time
+  assert.equal(reportPasses(forged), false, "digest mismatch");
+  forged.outcome = "complete";
+  forged.incompleteReasons = [];
+  assert.equal(reportPasses(forged), false, "stored verdict differs");
+  // the legacy field is not the source of truth: emptied / extra lateContexts changes nothing
+  const legacy = structuredClone(r);
+  legacy.evidence.setup.lateContexts = [];
+  assert.equal(reportPasses(legacy), false);
+});
+
+test("on-time attach: a paused offscreen document (Network.enable acknowledged, then resumed) records paused-before-resume in order and the run is complete", async () => {
+  let clock = 1000;
   const cdp = fakeCdp({ existing: [sw] });
-  const recorder = new NetRecorder();
+  const recorder = new NetRecorder({ now: () => clock });
   recorder.setExtensionId(EXT);
-  const s = new CaptureSession({ cdp, recorder });
+  const s = new CaptureSession({ cdp, recorder, now: () => clock++ });
   await s.start();
   cdp.onEvent({
     method: "Target.attachedToTarget",
@@ -973,72 +1027,157 @@ test("on-time attach: an offscreen document paused with waitForDebuggerOnStart (
     method: "Target.targetInfoChanged",
     params: { targetInfo: { ...offscreenPlaceholder, url: offscreenUrl } },
   });
-  assert.ok(!s.lateContexts().includes("offscreen"));
+  const rec = s.attachRecords().find((a) => a.targetId === "T-off");
+  assert.equal(rec.attachMode, "paused-before-resume");
+  assert.equal(rec.context, "offscreen");
+  assert.ok(rec.attachedAt <= rec.networkEnabledAt && rec.networkEnabledAt <= rec.resumedAt, JSON.stringify(rec));
   const r = report({
     setup: {
       ...SETUP,
       enabledContexts: s.enabledContexts(),
       observedContexts: recorder.observedContexts(),
-      lateContexts: s.lateContexts(),
+      attach: s.attachRecords(),
     },
   });
-  assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
+  assert.equal(r.outcome, "complete", reasons(r));
 });
 
-test("attach after the first request: a sweep that attaches a target a paused attach already covered is still on time; one that never saw the pause is late", async () => {
+test("a sweep never downgrades a paused attach, and a paused attach replaces an earlier sweep record", async () => {
   const off = { targetId: "T-off", type: "other", url: offscreenUrl };
-  const cdp = fakeCdp({ existing: [sw] });
-  const rec = new NetRecorder();
-  rec.setExtensionId(EXT);
-  const s = new CaptureSession({ cdp, recorder: rec });
-  await s.start();
-  cdp.onEvent({
+  const cdpA = fakeCdp({ existing: [sw] });
+  const sa = new CaptureSession({ cdp: cdpA, recorder: new NetRecorder() });
+  await sa.start();
+  cdpA.onEvent({
     method: "Target.attachedToTarget",
     params: { sessionId: "S-off", targetInfo: off, waitingForDebugger: true },
   });
-  await s.settle();
-  const realSend = cdp.send;
-  cdp.send = async (m, p, sid) => (m === "Target.getTargets" ? { targetInfos: [sw, off] } : realSend(m, p, sid));
-  await s.sweep();
-  assert.ok(!s.lateContexts().includes("offscreen"), "the paused attach stays authoritative");
-  const lateRec = new NetRecorder();
-  lateRec.setExtensionId(EXT);
-  const late = new CaptureSession({ cdp: fakeCdp({ existing: [sw, off] }), recorder: lateRec });
-  await late.start();
-  assert.ok(late.lateContexts().includes("offscreen"));
-});
-
-test("a late analyzer worker is incomplete too; a late service worker or page alone is not judged by this rule", () => {
-  const w = report({
-    setup: {
-      ...SETUP,
-      observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
-      enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
-      lateContexts: ["analyzer_worker"],
-    },
+  await sa.settle();
+  const real = cdpA.send;
+  cdpA.send = async (m, p, sid) => (m === "Target.getTargets" ? { targetInfos: [sw, off] } : real(m, p, sid));
+  await sa.sweep();
+  assert.equal(sa.attachRecords().find((x) => x.targetId === "T-off").attachMode, "paused-before-resume");
+  // sweep first, then the paused event of the same target
+  const cdpB = fakeCdp({ existing: [sw, off] });
+  const sb = new CaptureSession({ cdp: cdpB, recorder: new NetRecorder() });
+  await sb.start();
+  assert.equal(sb.attachRecords().find((x) => x.targetId === "T-off").attachMode, "sweep-after-the-fact");
+  cdpB.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off2", targetInfo: off, waitingForDebugger: true },
   });
-  assert.equal(w.outcome, "incomplete");
-  const ok = report({ setup: { ...SETUP, lateContexts: ["service_worker", "page"] } });
-  assert.equal(ok.outcome, "complete");
+  await sb.settle();
+  assert.equal(sb.attachRecords().find((x) => x.targetId === "T-off").attachMode, "paused-before-resume");
 });
 
-test("a request from a target whose url was never learned (context other, empty url) makes the phase incomplete instead of hiding", () => {
-  const stale = analysis({
-    requests: [
-      req({
-        t: 81_000,
-        context: "other",
-        targetUrl: "",
-        local: true,
-        scheme: "chrome-extension:",
-        host: EXT,
-        url: offscreenUrl,
+test("a missing, null or non-array attach record list is incomplete (no default); so is a missing record for the offscreen or an observed analyzer worker", () => {
+  for (const attach of [undefined, null, {}, "x"]) {
+    const r = withAttach(attach);
+    assert.equal(r.outcome, "incomplete", String(attach));
+    assert.ok(/attach records are missing/.test(reasons(r)));
+    assert.equal(reportPasses(r), false);
+  }
+  const noRecord = withAttach([]);
+  assert.equal(noRecord.outcome, "incomplete");
+  assert.ok(/no attach record for the offscreen/.test(reasons(noRecord)));
+  const worker = withAttach(
+    [attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })].slice(0, 1),
+    undefined,
+    {
+      enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
+      observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+    },
+  );
+  assert.ok(/no attach record for the analyzer_worker/.test(reasons(worker)));
+  const okWorker = withAttach([attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })], undefined, {
+    enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
+    observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+  });
+  assert.equal(okWorker.outcome, "complete", reasons(okWorker));
+});
+
+test("a malformed attach record (non-numeric or missing timestamps, unknown mode, no target id, paused without resumedAt) is incomplete", () => {
+  for (const bad of [
+    { networkEnabledAt: "79001" },
+    { attachedAt: Number.NaN },
+    { resumedAt: "79002" },
+    { resumedAt: null },
+    { networkEnabledAt: undefined },
+    { attachMode: "whenever" },
+    { attachMode: "whenever", resumedAt: null },
+    { targetId: "" },
+    { attachMode: "sweep-after-the-fact", resumedAt: 5 },
+  ]) {
+    const r = withAttach([attachRec(bad)]);
+    assert.equal(r.outcome, "incomplete", JSON.stringify(bad));
+    assert.ok(/malformed/.test(reasons(r)), JSON.stringify(bad));
+  }
+});
+
+test("Network enabled after the target was resumed, or a request earlier than the resume, is incomplete", () => {
+  const lateEnable = withAttach([attachRec({ networkEnabledAt: 79_003, resumedAt: 79_002 })]);
+  assert.ok(/enabled on the offscreen context after it was resumed/.test(reasons(lateEnable)), reasons(lateEnable));
+  const early = withAttach([attachRec({ resumedAt: 81_001 })], [idle(), lookup(), analysis({ requests: [offReq()] })]);
+  assert.ok(/stamped before its target was attached/.test(reasons(early)), reasons(early));
+  const equal = withAttach(
+    [attachRec({ resumedAt: 81_000 })],
+    [
+      idle(),
+      lookup(),
+      analysis({
+        requests: [offReq({ t: 81_000, local: true, scheme: "chrome-extension:", host: EXT, url: offscreenUrl })],
       }),
     ],
+  );
+  assert.ok(!/stamped before/.test(reasons(equal)), "a request in the resume millisecond is not earlier");
+});
+
+test("the offscreen attach record is required even when the offscreen context was neither enabled nor observed", () => {
+  const r = withAttach([], undefined, {
+    enabledContexts: ["page", "service_worker"],
+    observedContexts: ["page", "service_worker"],
   });
-  const r = report({ phases: [idle(), lookup(), stale] });
-  assert.equal(r.outcome, "incomplete");
-  assert.ok(r.incompleteReasons.some((x) => /url was never learned/.test(x)));
+  assert.ok(/no attach record for the offscreen/.test(reasons(r)), reasons(r));
+});
+
+test("a request attributed to a target with no attach record is incomplete (offscreen, analyzer worker or other)", () => {
+  for (const context of ["offscreen", "analyzer_worker", "other"]) {
+    const r = withAttach(
+      [attachRec()],
+      [idle(), lookup(), analysis({ requests: [offReq({ context, targetId: "T-ghost" })] })],
+    );
+    assert.equal(r.outcome, "incomplete", context);
+    assert.ok(/has no attach record for its target/.test(reasons(r)), `${context}: ${reasons(r)}`);
+  }
+  const nullId = withAttach([attachRec()], [idle(), lookup(), analysis({ requests: [offReq({ targetId: null })] })]);
+  assert.ok(/no attach record/.test(reasons(nullId)));
+});
+
+test("a request of a sweep-attached offscreen target is incomplete even when its time is late", () => {
+  const sweepRec = attachRec({ attachMode: "sweep-after-the-fact", resumedAt: null, networkEnabledAt: 0 });
+  const r = withAttach([sweepRec], [idle(), lookup(), analysis({ requests: [offReq({ t: 85_000 })] })]);
+  assert.ok(/stamped before its target was attached|late attach/.test(reasons(r)));
+});
+
+test("ANY request attributed to `other` while the offscreen is enabled is incomplete, whatever its url", () => {
+  for (const targetUrl of ["", "about:blank", "chrome://x/"]) {
+    const o = analysis({
+      requests: [
+        req({
+          t: 81_000,
+          context: "other",
+          targetId: "T-off",
+          targetUrl,
+          local: true,
+          scheme: "about:",
+          host: "",
+          url: "about:blank",
+        }),
+      ],
+    });
+    const r = report({ phases: [idle(), lookup(), o] });
+    assert.equal(r.outcome, "incomplete", targetUrl);
+    assert.ok(/unclassified \(other\) context/.test(reasons(r)), targetUrl);
+  }
 });
 
 test("CaptureSession: an info change that arrives before Network.enable returns is not lost", async () => {
@@ -1082,20 +1221,12 @@ test("CaptureSession: an info change that arrives BEFORE the attach event descri
   assert.deepEqual(recorder.observedContexts(), ["offscreen", "service_worker"]);
 });
 
-test("a request from an `other` target with a KNOWN url is not the stale-url rule", () => {
-  const known = analysis({
-    requests: [
-      req({
-        t: 81_000,
-        context: "other",
-        targetUrl: "about:blank",
-        local: true,
-        scheme: "about:",
-        host: "",
-        url: "about:blank",
-      }),
-    ],
-  });
-  const r = report({ phases: [idle(), lookup(), known] });
-  assert.ok(!r.incompleteReasons.some((x) => /url was never learned/.test(x)));
+test("normalizeRequest carries the target id of the session that made the request", () => {
+  const n = normalizeRequest(
+    { t: 1, url: "https://api.github.com/x", method: "GET", type: "Fetch" },
+    { targetId: "T-1", type: "page", url: "u" },
+    EXT,
+  );
+  assert.equal(n.targetId, "T-1");
+  assert.equal(normalizeRequest({ t: 1, url: "https://a.b/" }, undefined, EXT).targetId, null);
 });
