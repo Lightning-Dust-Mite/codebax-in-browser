@@ -41,11 +41,18 @@ class Fixture(unittest.TestCase):
         git(self.repo, "add", "README")
         git(self.repo, "commit", "-q", "-m", "init")
         git(self.repo, "push", "-q", "origin", "main")
+        self.lane_home = Path(self.tmp.name).resolve() / "lane"  # never the real ~/.cache/codebax-lane
+        self._lane_env = os.environ.get("CODEBAX_LANE_HOME")
+        os.environ["CODEBAX_LANE_HOME"] = str(self.lane_home)
         self.free = 0
         self.live: set[str] = set()
         self.t = 1000.0
 
     def tearDown(self) -> None:
+        if self._lane_env is None:
+            os.environ.pop("CODEBAX_LANE_HOME", None)
+        else:
+            os.environ["CODEBAX_LANE_HOME"] = self._lane_env
         for k, v in self._env.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -455,6 +462,127 @@ class RateLimit(Fixture):
         self.home.mkdir(parents=True)
         (self.home / "reclaim-state.json").write_text("{not json")
         self.assertTrue(reclaim.due(self.home / "reclaim-state.json", 1.0))
+
+
+class LaneProtection(Fixture):
+    def jobs(self, **jobs: dict[str, object]) -> None:
+        self.lane_home.mkdir(parents=True, exist_ok=True)
+        (self.lane_home / "jobs.json").write_text(json.dumps({"version": 1, "jobs": jobs}))
+
+    def test_cwd_of_a_paused_job_protects_even_though_lsof_sees_nothing(self) -> None:
+        self.wt("cbx-cwd")
+        self.wt("cbx-other")
+        self.jobs(
+            j={"name": "j", "cwd": str(self.root / "cbx-cwd"), "argv": ["node", "x.mjs"], "paused": True, "done": False, "status": "ready"}
+        )
+        rep = reclaim.classify(self.repo, self.root, busy=lambda: set())
+        got = {Path(w.path).name: (w.cls, w.reason) for w in rep.classified}
+        self.assertEqual(got["cbx-cwd"], ("KEEP_ACTIVE", "lane-job"))
+        self.assertEqual(got["cbx-other"][0], "RECLAIMABLE")
+
+    def test_cwd_inside_the_worktree_protects_it(self) -> None:
+        self.wt("cbx-sub")
+        self.jobs(j={"cwd": str(self.root / "cbx-sub" / "apps" / "x"), "argv": [], "done": False, "status": "retry"})
+        self.assertEqual(self.classes()["cbx-sub"], "KEEP_ACTIVE")
+
+    def test_ext_dir_deep_path_resolves_to_the_worktree_root(self) -> None:
+        self.wt("cbx-ext-a")
+        self.wt("cbx-bystander")
+        deep = self.root / "cbx-ext-a" / "apps" / "extension" / ".output" / "chrome-mv3"
+        self.jobs(
+            j={"cwd": str(self.root / "cbx-bystander-not-a-worktree"), "argv": ["env", f"EXT_DIR={deep}", "node", "cli.mjs"], "done": False}
+        )
+        self.assertEqual(self.classes(), {"cbx-ext-a": "KEEP_ACTIVE", "cbx-bystander": "RECLAIMABLE"})
+
+    def test_plain_absolute_argv_element_protects(self) -> None:
+        self.wt("cbx-arg")
+        self.jobs(j={"cwd": "/nonexistent", "argv": ["node", "x", str(self.root / "cbx-arg" / "out")], "done": False})
+        self.assertEqual(self.classes()["cbx-arg"], "KEEP_ACTIVE")
+
+    def test_done_job_does_not_protect(self) -> None:
+        self.wt("cbx-done")
+        self.jobs(j={"cwd": str(self.root / "cbx-done"), "argv": [f"EXT_DIR={self.root / 'cbx-done'}"], "done": True, "status": "done"})
+        self.assertEqual(self.classes()["cbx-done"], "RECLAIMABLE")
+
+    def test_unreadable_jobs_file_keeps_every_worktree_and_is_audited(self) -> None:
+        a, b = self.wt("cbx-a"), self.wt("cbx-b")
+        self.lane_home.mkdir(parents=True)
+        (self.lane_home / "jobs.json").write_text("{not json")
+        rep = reclaim.classify(self.repo, self.root, busy=lambda: set())
+        self.assertEqual({(w.cls, w.reason) for w in rep.classified}, {("KEEP_ACTIVE", "lane-state-unreadable")})
+        self.free = 0
+        out = self.run_apply()
+        self.assertTrue(a.is_dir() and b.is_dir())
+        self.assertEqual(out["removed"], 0)
+        self.assertEqual([r["event"] for r in self.audit_records()], ["lane_state_unreadable"])
+
+    def test_wrong_shape_jobs_file_is_unreadable_too(self) -> None:
+        self.wt("cbx-a")
+        self.lane_home.mkdir(parents=True)
+        (self.lane_home / "jobs.json").write_text(json.dumps({"jobs": ["x"]}))
+        self.assertEqual(self.classes(), {"cbx-a": "KEEP_ACTIVE"})
+
+    def test_missing_jobs_file_means_no_lane_protection(self) -> None:
+        self.wt("cbx-a")
+        self.assertFalse((self.lane_home / "jobs.json").exists())
+        self.assertEqual(self.classes(), {"cbx-a": "RECLAIMABLE"})
+
+    def test_job_registered_between_classify_and_apply_is_skipped_and_kept(self) -> None:
+        a, b = self.wt("cbx-a", age=0), self.wt("cbx-b", age=1)
+        seen = {"n": 0}
+
+        def busy() -> set[str]:
+            seen["n"] += 1
+            if seen["n"] == 2:  # the second call is the pre-removal re-check of the first candidate: register the job right before it
+                self.jobs(j={"cwd": str(a), "argv": [], "paused": True, "done": False})
+            return set()
+
+        out = self.run_apply(busy=busy)
+        self.assertTrue(a.is_dir())
+        self.assertFalse(b.exists())
+        self.assertEqual(out["skipped"], 1)
+        rec = [r for r in self.audit_records() if r["event"] == "skip"][0]
+        self.assertEqual((rec["path"], rec["reason"]), (str(a), "lane-job"))
+
+    def test_lane_file_unreadable_at_recheck_skips_the_removal(self) -> None:
+        a = self.wt("cbx-a")
+
+        seen = {"n": 0}
+
+        def busy() -> set[str]:
+            seen["n"] += 1
+            if seen["n"] == 2:  # the pre-removal re-check
+                self.lane_home.mkdir(parents=True, exist_ok=True)
+                (self.lane_home / "jobs.json").write_text("garbage")
+            return set()
+
+        self.run_apply(busy=busy)
+        self.assertTrue(a.is_dir())
+        self.assertEqual([r["reason"] for r in self.audit_records() if r["event"] == "skip"], ["lane-state-unreadable"])
+
+    def test_keep_marker_file_protects(self) -> None:
+        self.wt("cbx-marked")
+        self.wt("cbx-plain")
+        (self.root / "cbx-marked" / ".lane-keep").write_text("")
+        rep = reclaim.classify(self.repo, self.root, busy=lambda: set())
+        got = {Path(w.path).name: (w.cls, w.reason) for w in rep.classified}
+        self.assertEqual(got["cbx-marked"], ("KEEP_ACTIVE", "keep-marker"))
+        self.assertEqual(got["cbx-plain"][0], "RECLAIMABLE")
+
+    def test_marker_created_between_classify_and_apply_keeps_the_worktree(self) -> None:
+        a = self.wt("cbx-a")
+
+        seen = {"n": 0}
+
+        def busy() -> set[str]:
+            seen["n"] += 1
+            if seen["n"] == 2:  # the pre-removal re-check
+                (a / ".lane-keep").write_text("")
+            return set()
+
+        self.run_apply(busy=busy)
+        self.assertTrue(a.is_dir())
+        self.assertEqual([r["reason"] for r in self.audit_records() if r["event"] == "skip"], ["keep-marker"])
 
 
 class DiskGateText(unittest.TestCase):
