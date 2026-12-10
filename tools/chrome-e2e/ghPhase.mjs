@@ -37,6 +37,7 @@ import {
   MOD,
   OTHER_SHA,
   pickIsolatedContext,
+  REDIRECT_REPO_ID,
   splitReplayedSignals,
   tokenPointExpression,
   UI_STATE_EXPRESSION,
@@ -126,6 +127,7 @@ export async function runGithubPhase(ctx) {
               repo: IDENTITY.repo,
               repoId: IDENTITY.repoId,
               tarballShas: [...INDEX_SHAS, ...PY_SHAS],
+              redirectRepoIds: [REDIRECT_REPO_ID],
             },
           })
         : null,
