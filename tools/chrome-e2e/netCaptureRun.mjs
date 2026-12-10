@@ -25,7 +25,7 @@ import { assertPortsFree } from "./chromeGuard.mjs";
 import { FILES, IDENTITY } from "./fixture.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { evalIn, findIsolatedContext } from "./isolated.mjs";
-import { buildReport, declaredHosts, MIN_IDLE_MS, NetRecorder } from "./netCapture.mjs";
+import { buildReport, declaredHosts, MIN_IDLE_MS, makePhaseClock, NetRecorder } from "./netCapture.mjs";
 import { CaptureSession } from "./netCaptureSession.mjs";
 
 const need = (k) => {
@@ -33,7 +33,7 @@ const need = (k) => {
   if (v === undefined || v === "") throw new Error(`missing env ${k}`);
   return v;
 };
-const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564, 9571, 9572];
+const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564, 9571, 9572, 9573, 9574];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const here = path.dirname(fileURLToPath(import.meta.url));
 const KY = {
@@ -153,7 +153,7 @@ async function main() {
   let chrome = null;
   let cdp = null;
   let env = {};
-  let setup = { enabledContexts: [], observedContexts: [], pageNavigationSeen: false };
+  let setup = { enabledContexts: [], observedContexts: [], attach: [], pageNavigationSeen: false };
   const recorder = new NetRecorder();
   let session = null;
   try {
@@ -236,34 +236,36 @@ async function main() {
     await session.settle();
     setup = {
       enabledContexts: session.enabledContexts(),
+      attach: session.attachRecords(),
       pageNavigationSeen: recorder
         .requests()
         .some((r) => r.context === "page" && r.type === "Document" && r.host === "github.com"),
     };
 
     // ---- phase 1: idle
-    const idleStart = Date.now();
+    const clock = makePhaseClock({ sleep });
+    const idleStart = clock.stamp();
     const sIdle = serverLog.length;
     await sleep(IDLE_MS);
     await session.settle();
-    const idleEnd = Date.now();
+    const sLook = serverLog.length; // a loopback request landing in the gap is judged in the NEXT phase, outside its window: never hidden
+    const { endedAt: idleEnd, startedAt: lookupStart } = await clock.boundary();
     phases.push({
       name: "idle",
       plannedMs: IDLE_MS,
       startedAt: idleStart,
       endedAt: idleEnd,
       requests: recorder.requests().filter((r) => r.t >= idleStart && r.t <= idleEnd),
-      serverRequests: serverLog.slice(sIdle).filter((s) => s.t <= idleEnd),
+      serverRequests: serverLog.slice(sIdle, sLook).filter((s) => s.t <= idleEnd),
     });
 
     // ---- phase 2: one lookup (production `shard` message from the content-script world)
-    const lookupStart = Date.now();
-    const sLook = serverLog.length;
     const expr = `(async () => { const r = await chrome.runtime.sendMessage({ kind: "shard", href: location.href, observed: ${JSON.stringify(KY.sha)} }); return { replied: r !== undefined && r !== null, ok: !!(r && r.ok === true), status: r && r.status, reason: r && r.reason }; })()`;
     const reply = await evalIn({ cdp, pageSession }, iso.id, expr);
     await sleep(3000); // late requests of the same lookup
     await session.settle();
-    const lookupEnd = Date.now();
+    const sAnalysis = serverLog.length;
+    const { endedAt: lookupEnd, startedAt: analysisStart } = await clock.boundary();
     phases.push({
       name: "lookup",
       plannedMs: lookupEnd - lookupStart,
@@ -276,13 +278,11 @@ async function main() {
         ok: reply?.ok ?? null,
       },
       requests: recorder.requests().filter((r) => r.t >= lookupStart && r.t <= lookupEnd),
-      serverRequests: serverLog.slice(sLook).filter((s) => s.t <= lookupEnd),
+      serverRequests: serverLog.slice(sLook, sAnalysis).filter((s) => s.t <= lookupEnd),
     });
     setup.enabledContexts = session.enabledContexts();
 
     // ---- phase 3: one real analysis through the production path of run.mjs (service-worker harness -> offscreen document -> analyzer)
-    const analysisStart = Date.now();
-    const sAnalysis = serverLog.length;
     const swInfo = (await cdp.send("Target.getTargets")).targetInfos.find(
       (t) => t.type === "service_worker" && t.url === `chrome-extension://${extensionId}/background.js`,
     );
@@ -307,6 +307,7 @@ async function main() {
     let offSession = null;
     for (let i = 0; i < 150 && offSession === null; i++) {
       const off = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.url === offscreenUrl);
+      await session.sweep(); // also refreshes the recorded url of a target that attached before it navigated
       await session.settle();
       offSession = (off && session.sessionFor.get(off.targetId)) ?? null;
       if (offSession === null) await sleep(200);
@@ -329,7 +330,8 @@ async function main() {
     await evalSw("globalThis.__cbx.release()");
     await sleep(1000);
     await session.settle();
-    const analysisEnd = Date.now();
+    await session.sweep();
+    const analysisEnd = clock.stamp();
     phases.push({
       name: "analysis",
       plannedMs: analysisEnd - analysisStart,
@@ -347,12 +349,14 @@ async function main() {
     });
     setup.enabledContexts = session.enabledContexts();
     setup.observedContexts = recorder.observedContexts();
+    setup.attach = session?.attachRecords() ?? null;
     captureErrors.push(...session.errors);
   } catch (e) {
     captureErrors.push(`driver: ${String(e?.message ?? e).slice(0, 200)}`);
     if (session) captureErrors.push(...session.errors);
     setup.enabledContexts = session?.enabledContexts() ?? setup.enabledContexts;
     setup.observedContexts = recorder.observedContexts();
+    setup.attach = session?.attachRecords() ?? null;
   } finally {
     try {
       await cdp?.send("Browser.close");

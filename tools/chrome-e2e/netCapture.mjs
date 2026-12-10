@@ -26,6 +26,33 @@ export const LIMITATIONS = [
 
 const OWN_SCHEMES = ["data:", "blob:", "about:"];
 
+// ---- phase clock ---------------------------------------------------------------------------------------------------------------------
+
+/** Minimum gap the driver leaves between one phase's end stamp and the next phase's start stamp. */
+export const PHASE_GAP_MS = 5;
+
+/**
+ * The driver's phase-boundary stamper (CIB-32). Every stamp comes from ONE clock (`now`, the epoch clock request times are also taken
+ * from) and is forced strictly greater than the previous stamp, so two stamps can never be equal even when `Date.now()` returns the same
+ * millisecond twice. `boundary()` closes one phase and opens the next: end stamp, a real wait of `gapMs`, start stamp. The judge keeps its
+ * strict `end < next start` rule; this makes the driver satisfy it by construction.
+ */
+export function makePhaseClock({ now = () => Date.now(), sleep, gapMs = PHASE_GAP_MS }) {
+  let last = Number.NEGATIVE_INFINITY;
+  const stamp = () => {
+    last = Math.max(now(), last + 1);
+    return last;
+  };
+  return {
+    stamp,
+    async boundary() {
+      const endedAt = stamp();
+      await sleep(gapMs);
+      return { endedAt, startedAt: stamp() };
+    },
+  };
+}
+
 // ---- targets and requests ------------------------------------------------------------------------------------------------------------
 
 /** Which context a CDP target is: service_worker, offscreen, analyzer_worker, extension_page, page (a tab, its frames and workers) or other. */
@@ -61,6 +88,7 @@ export function normalizeRequest(raw, target, extensionId) {
   return {
     t: raw.t,
     context: target === undefined ? "unknown" : classifyTarget(target, extensionId),
+    targetId: target === undefined ? null : String(target.targetId ?? ""),
     targetUrl: target === undefined ? null : String(target.url ?? "").slice(0, 120),
     method: String(raw.method ?? ""),
     type: String(raw.type ?? ""),
@@ -87,6 +115,16 @@ export class NetRecorder {
 
   registerSession(sessionId, targetInfo) {
     this.#targets.set(sessionId, { ...targetInfo });
+  }
+
+  /**
+   * A target's info changed after its session was registered (a freshly created document attaches with an EMPTY url, then navigates to
+   * chrome-extension://<id>/offscreen.html): every session of that target is re-described, so the requests it made are attributed by the
+   * target's actual url, not the placeholder it attached with.
+   */
+  updateTarget(targetInfo) {
+    for (const [sid, t] of this.#targets)
+      if (t.targetId === targetInfo.targetId) this.#targets.set(sid, { ...t, ...targetInfo });
   }
 
   setExtensionId(id) {
@@ -188,9 +226,14 @@ const networkOnly = (requests) => requests.filter((r) => r.local !== true);
  * Requests the DRIVER itself makes to the loopback server inside a phase window (none today: the fixture page is opened and settled before
  * the idle window). Each entry is `{ host, path, reason }` and is excused from the server-vs-capture match; keep it explicit and attributed.
  * A CORS preflight (OPTIONS) is made by the browser for a captured request and is excused only when a captured request to the same host and
- * path exists in the same phase.
+ * path exists in the same phase, and at most once per captured request.
  */
 export const DRIVER_SERVER_REQUESTS = [];
+
+/** A timestamp is a finite number; a string such as "9" is never one (it would compare lexicographically). */
+const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+/** An attach stamp is a finite, non-negative number (epoch ms of the recorder clock). */
+const isStamp = (x) => isNum(x) && x >= 0;
 
 const pathOfUrl = (r) => {
   try {
@@ -207,18 +250,19 @@ const pathOfUrl = (r) => {
  */
 export function judgeServerView(phase) {
   const out = [];
-  const captured = networkOnly(phase.requests ?? []).map((r) => ({ r, used: false }));
+  const captured = networkOnly(phase.requests ?? []).map((r) => ({ r, used: false, preflight: false }));
   for (const s of phase.serverRequests ?? []) {
     if (DRIVER_SERVER_REQUESTS.some((d) => d.host === s.host && d.path === s.path)) continue;
-    const inWindow = s.t >= phase.startedAt && s.t <= phase.endedAt;
+    const inWindow = isNum(s.t) && s.t >= phase.startedAt && s.t <= phase.endedAt;
     const same = (c) => c.r.host === s.host && pathOfUrl(c.r) === s.path;
     const hit = inWindow
       ? s.method === "OPTIONS"
-        ? captured.find(same)
+        ? captured.find((c) => same(c) && !c.preflight)
         : captured.find((c) => !c.used && same(c) && c.r.method === s.method)
       : undefined;
     if (hit === undefined)
       out.push(v("capture-server-disagreement", phase.name, s, { method: s.method, path: s.path }));
+    else if (s.method === "OPTIONS") hit.preflight = true;
     else hit.used = true;
   }
   return out;
@@ -262,15 +306,77 @@ export function judgeAnalysis(phase, allowed) {
   return judgeLookup(phase, allowed);
 }
 
+export const ATTACH_MODES = ["paused-before-resume", "sweep-after-the-fact"];
+
+const wellFormedAttach = (a) =>
+  a !== null &&
+  typeof a === "object" &&
+  typeof a.targetId === "string" &&
+  a.targetId !== "" &&
+  typeof a.context === "string" &&
+  ATTACH_MODES.includes(a.attachMode) &&
+  isStamp(a.attachedAt) &&
+  isStamp(a.networkEnabledAt) &&
+  (a.attachMode === "paused-before-resume" ? isStamp(a.resumedAt) : a.resumedAt === null);
+
+/** attachedAt <= networkEnabledAt <= resumedAt (a paused attach resumes only after Network.enable was acknowledged). */
+const orderedAttach = (a) =>
+  a.attachedAt <= a.networkEnabledAt && (a.resumedAt === null || a.networkEnabledAt <= a.resumedAt);
+
+/**
+ * The attach timing of the contexts that must be silent (offscreen, analyzer workers), cross-checked against the requests themselves. FAIL
+ * CLOSED: a missing or malformed record list, a required context with no record, a record that is not a paused-before-resume attach
+ * (Network.enable acknowledged before the target was resumed), and any request of such a context that has no record or is stamped before the
+ * target was resumed are each an incomplete reason. There is no default for a missing record.
+ */
+export function attachProblems(phase, { enabledContexts, observedContexts, attach }) {
+  const out = new Set();
+  const judged = (r) => ANALYZER_CONTEXTS.includes(r.context) || r.context === "other";
+  const requests = (phase.requests ?? []).filter(judged);
+  if (!Array.isArray(attach)) {
+    if (phase.name === "analysis" || requests.length > 0) out.add("attach records are missing or malformed");
+    return [...out];
+  }
+  if (!attach.every(wellFormedAttach))
+    out.add("an attach record is malformed (ids, mode and finite non-negative timestamps are required)");
+  const formed = attach.filter(wellFormedAttach);
+  if (!formed.every(orderedAttach))
+    out.add("an attach record has timestamps out of order (attachedAt <= networkEnabledAt <= resumedAt required)");
+  const good = formed.filter(orderedAttach);
+  if (phase.name === "analysis") {
+    const required = ANALYZER_CONTEXTS.filter(
+      (c) => c === "offscreen" || observedContexts.includes(c) || enabledContexts.includes(c),
+    );
+    for (const c of required) {
+      const recs = good.filter((a) => a.context === c);
+      if (recs.length === 0) out.add(`no attach record for the ${c} context`);
+      for (const a of recs) {
+        if (a.attachMode !== "paused-before-resume")
+          out.add(
+            `Network was enabled on the ${c} context only after it could already have made requests (late attach, ${a.attachMode}): its earliest requests are not covered`,
+          );
+      }
+    }
+  }
+  for (const r of requests) {
+    const rec = good.find((a) => a.targetId === r.targetId);
+    if (rec === undefined) out.add(`a request of the ${r.context} context has no attach record for its target`);
+    else if (rec.attachMode !== "paused-before-resume" || !(r.t >= rec.resumedAt))
+      out.add(`a request of the ${r.context} context is stamped before its target was attached with Network enabled`);
+  }
+  return [...out];
+}
+
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
-export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [] }) {
+export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [], attach = null }) {
   const p = [];
   const dur = phase.endedAt - phase.startedAt;
-  if (!Number.isFinite(dur) || dur < 0) p.push("window has no valid start and end");
+  if (!isNum(phase.startedAt) || !isNum(phase.endedAt) || !(dur >= 0)) p.push("window has no valid start and end");
   if (!enabledContexts.includes("service_worker")) p.push("Network was never enabled on the service worker");
   if (canary.pageNavigationSeen !== true) p.push("capture canary: the fixture page navigation was not seen");
   if (phase.name === "idle") {
-    if (!(phase.plannedMs >= MIN_IDLE_MS)) p.push(`planned idle window ${phase.plannedMs} ms is below ${MIN_IDLE_MS}`);
+    if (!isNum(phase.plannedMs) || !(phase.plannedMs >= MIN_IDLE_MS))
+      p.push(`planned idle window ${phase.plannedMs} ms is below ${MIN_IDLE_MS}`);
     if (!(dur >= phase.plannedMs)) p.push(`idle window ran ${dur} ms, planned ${phase.plannedMs}`);
   } else if (phase.name === "lookup") {
     if (phase.lookup?.replyReceived !== true) p.push("the lookup message got no reply");
@@ -290,8 +396,13 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts, observe
       if (observedContexts.includes(c) && !enabledContexts.includes(c))
         p.push(`a ${c} context was observed but Network was never enabled on it`);
   } else p.push(`unknown phase ${phase.name}`);
+  p.push(...attachProblems(phase, { enabledContexts, observedContexts, attach }));
+  if (enabledContexts.includes("offscreen") && (phase.requests ?? []).some((r) => r.context === "other"))
+    p.push(
+      "a request is attributed to an unclassified (other) context while the offscreen context is enabled: it could be hidden offscreen traffic",
+    );
   for (const r of phase.requests ?? [])
-    if (!(r.t >= phase.startedAt && r.t <= phase.endedAt)) {
+    if (!(isNum(r.t) && r.t >= phase.startedAt && r.t <= phase.endedAt)) {
       p.push("a request is stamped outside its phase window");
       break;
     }
@@ -308,6 +419,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
     setup: {
       enabledContexts: setup?.enabledContexts ?? [],
       observedContexts: setup?.observedContexts ?? [],
+      attach: Array.isArray(setup?.attach) ? setup.attach : null,
       pageNavigationSeen: setup?.pageNavigationSeen === true,
     },
     phases: phases.map((p) => ({
@@ -331,7 +443,11 @@ export function evaluate(evidence) {
   const names = evidence.phases.map((p) => p.name);
   const missing = PLANNED_PHASES.filter((n) => !names.includes(n));
   const ordered = PLANNED_PHASES.every((n, i) => names[i] === n) && names.length === PLANNED_PHASES.length;
-  const overlap = evidence.phases.some((p, i) => i > 0 && !(evidence.phases[i - 1].endedAt < p.startedAt));
+  const overlap = evidence.phases.some(
+    (p, i) =>
+      i > 0 &&
+      !(isNum(evidence.phases[i - 1].endedAt) && isNum(p.startedAt) && evidence.phases[i - 1].endedAt < p.startedAt),
+  );
   const extra = names.filter((n, i) => !PLANNED_PHASES.includes(n) || names.indexOf(n) !== i);
   const phases = evidence.phases.map((p) => {
     const notInPhase = phaseProblems(p, {
@@ -339,6 +455,7 @@ export function evaluate(evidence) {
       canary,
       enabledContexts: setup.enabledContexts ?? [],
       observedContexts: setup.observedContexts ?? [],
+      attach: setup.attach ?? null,
     });
     const violations =
       p.name === "idle"
