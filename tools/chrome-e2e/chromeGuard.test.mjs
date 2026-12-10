@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import { test } from "node:test";
@@ -9,6 +10,7 @@ import {
   parsePs,
   pidIsSpawnedChrome,
   probePort,
+  readPs,
   terminateOwn,
 } from "./chromeGuard.mjs";
 
@@ -164,6 +166,57 @@ test("pidIsSpawnedChrome: matches our profile and a start not before the spawn; 
     false,
   );
   assert.equal(parsePs("garbage"), null);
+});
+
+test("readPs: ps runs in the C locale whatever the ambient locale is (the injected exec sees LC_ALL=C)", () => {
+  const seen = [];
+  const prior = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+  process.env.LC_ALL = "en_AU.UTF-8";
+  process.env.LANG = "en_AU.UTF-8";
+  try {
+    const out = readPs(4242, (cmd, args, opts) => {
+      seen.push({ cmd, args, opts });
+      return PS;
+    });
+    assert.equal(out, PS);
+  } finally {
+    for (const [k, v] of Object.entries(prior))
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+  }
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].cmd, seen[0].args], ["ps", ["-o", "lstart=,command=", "-p", "4242"]]);
+  assert.equal(seen[0].opts.env.LC_ALL, "C", "the locale is forced, not inherited");
+  assert.equal(seen[0].opts.encoding, "utf8");
+});
+
+test("isOwn is true for a real child under both LANG values (a localized ps date such as 'Fri 11 Dec 03:57:03 2026' must not break it)", async () => {
+  const profile = `/tmp/cbx-locale-test-${process.pid}`;
+  for (const lang of ["C", "en_AU.UTF-8"]) {
+    const prior = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG };
+    process.env.LANG = lang;
+    process.env.LC_ALL = lang;
+    const spawnedAtMs = Date.now();
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", "--", `--user-data-dir=${profile}`], {
+      stdio: "ignore",
+    });
+    try {
+      assert.ok(Number.isInteger(child.pid));
+      const isOwn = () => pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, readPs);
+      let own = false;
+      for (let i = 0; i < 20 && !own; i++) {
+        own = isOwn();
+        if (!own) await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(own, true, `LANG=${lang}`);
+      assert.equal(pidIsSpawnedChrome(child.pid, { profile: `${profile}-other`, spawnedAtMs }, readPs), false);
+    } finally {
+      child.kill("SIGKILL");
+      for (const [k, v] of Object.entries(prior))
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+  }
 });
 
 test("probePort: EADDRINUSE and EACCES are in-use; any other bind error (no such address family) is unavailable", async () => {
