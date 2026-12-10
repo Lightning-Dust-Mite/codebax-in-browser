@@ -195,12 +195,23 @@ test("a request or a server hit inside a forged case's window is a violation; th
     method: "GET",
     url: `chrome-extension://${EXT}/lazy.js`,
   };
-  assert.deepEqual(judgeEffects(b3, mkCase(b3.id, 0, {}, { requests: [ext] }), EXT), []);
-  assert.equal(judgeEffects(PLAN[0], mkCase(PLAN[0].id, 0, {}, { requests: [ext] }), EXT).length > 0, true);
+  const recorded = { ...ext, host: "invalid", url: "chrome-extension://invalid/" };
+  const fx = (def, requests, extra = {}) => judgeEffects(def, mkCase(def.id, 0, {}, { requests, ...extra }), EXT);
+  const four = (r) => [r, r, r, r];
+  assert.deepEqual(fx(b3, four(recorded)), []);
+  assert.deepEqual(fx(b3, four(ext)), []);
+  // negatives: every deviation from the planned, blocked, page-context probes still fails
+  assert.equal(fx(b3, [...four(recorded), rq()]).length > 0, true, "extra https request");
+  assert.equal(fx(b3, [...four(recorded), { ...recorded, scheme: "http:", url: "http://invalid/" }]).length > 0, true);
   assert.equal(
-    judgeEffects(b3, mkCase(b3.id, 0, {}, { requests: [{ ...ext, context: "service_worker" }] }), EXT).length > 0,
+    fx(b3, four(recorded), { serverRequests: [{ t: 1, host: "x", method: "GET", path: "/" }] }).length > 0,
     true,
   );
+  assert.equal(fx(b3, [...four(recorded), recorded]).length > 0, true, "more requests than probes");
+  assert.equal(fx(b3, four(recorded).slice(0, 3)).length > 0, true, "fewer requests than probes");
+  assert.equal(fx(PLAN[0], four(recorded)).length > 0, true, "other case id");
+  assert.equal(fx(b3, four({ ...recorded, context: "service_worker" })).length > 0, true, "non-page context");
+  assert.equal(fx(b3, four({ ...recorded, host: "other.example" })).length > 0, true, "foreign host");
 });
 
 test("a delayed state change between two cases is a violation", () => {
