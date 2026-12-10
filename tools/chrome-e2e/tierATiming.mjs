@@ -49,7 +49,7 @@ import {
   withFinalSlot,
 } from "./cancelLoad.mjs";
 import { Cdp } from "./cdp.mjs";
-import { assertPortsFree, pidAlive, terminateOwn } from "./chromeGuard.mjs";
+import { assertPortsFree, killOnExit, pidIsSpawnedChrome, terminateOwn } from "./chromeGuard.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { decodeShard } from "./lib.mjs";
 import { createTail, redactLog, withRetry } from "./setupRetry.mjs";
@@ -123,18 +123,14 @@ async function launch({ offline }) {
     "about:blank",
   ];
   const child = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
-  const ownPid = child.pid;
-  // Last resort if this process exits without quit(): the exact PID this process spawned, synchronously, nothing else.
-  const killOnExit = () => {
-    if (Number.isInteger(ownPid) && ownPid > 1 && pidAlive(ownPid)) {
-      try {
-        process.kill(ownPid, "SIGKILL");
-      } catch {
-        // already gone
-      }
-    }
-  };
-  process.once("exit", killOnExit);
+  const spawnedAtMs = Date.now();
+  // Read-only identity check (ps) that this PID is still the Chrome spawned here, before any SIGKILL: a reused PID must never be signalled.
+  const isOwn = () =>
+    pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, (pid) =>
+      execFileSync("ps", ["-o", "lstart=,command=", "-p", String(pid)], { encoding: "utf8" }),
+    );
+  const onExit = () => killOnExit(child, isOwn);
+  process.once("exit", onExit);
   const stderrTail = createTail(4000);
   child.stderr.on("data", (d) => stderrTail.push(d));
   let exited = false;
@@ -166,16 +162,11 @@ async function launch({ offline }) {
       }
       cdp.close();
       await sleep(500);
-      // Only the Chrome this process spawned, by exact PID, and it must be gone afterwards (throws when it is not).
+      // Only the Chrome this process spawned, through its handle; it must be gone afterwards (throws when it is not).
       try {
-        if (Number.isInteger(ownPid))
-          await terminateOwn(ownPid, {
-            signal: (pid, sig) => process.kill(pid, sig),
-            alive: (pid) => pidAlive(pid),
-            sleep,
-          });
+        await terminateOwn(child, { isOwn, sleep });
       } finally {
-        process.removeListener("exit", killOnExit);
+        process.removeListener("exit", onExit);
       }
     },
   };
@@ -837,7 +828,11 @@ async function phaseCancelLoad({ beforeYield }) {
       const tr = x.rec.transitions ?? [];
       const firedAt = x.fire?.firedAt ?? c?.firedAt ?? null;
       const seen = tr.filter((t) => firedAt !== null && t.at <= firedAt).at(-1)?.phase ?? null;
-      const phase = phaseFields({ polled: seen, registry: x.fire?.registryPhase ?? null });
+      const phase = phaseFields({
+        polled: seen,
+        registry: x.fire?.registryPhase ?? null,
+        source: x.fire?.registryPhaseSource,
+      });
       const lat = latenciesOf({ dueAt: x.armed.dueAt, firedAt, rxAt: c?.rxAt, ackAt: c?.ackAt });
       return {
         ...item,
