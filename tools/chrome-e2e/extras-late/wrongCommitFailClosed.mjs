@@ -45,6 +45,9 @@ export function judgeControlGate(control) {
   return control.ok ? { run: true } : { run: false, why: control.problems.join("; ") };
 }
 
+/** The negative cases, in run order. The report judge (../wrongCommitReport.mjs) requires exactly these; runCases refuses to run a different list. */
+export const CASE_IDS = ["moved-tip", "forged-hint", "redirected-tip-read", "redirected-to-other-repo-id"];
+
 const BRANCH = "main";
 
 /** A branch-URL blob page: the fixture's own page, with the embedded ref named `main` (what GitHub embeds for a branch view). */
@@ -180,6 +183,8 @@ async function runCases(env) {
     ["redirected-tip-read", { tip: identity.sha, redirect: true }, null],
     ["redirected-to-other-repo-id", { tip: identity.sha, redirect: "other-repo" }, null],
   ];
+  if (JSON.stringify(cases.map((c) => c[0])) !== JSON.stringify(CASE_IDS))
+    throw new Error("the wrong-commit case list differs from CASE_IDS");
 
   state.tip = identity.sha;
   const control = await exercise(null, { waitRows: true });
