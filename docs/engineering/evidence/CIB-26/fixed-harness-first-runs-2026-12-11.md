@@ -1,6 +1,6 @@
 # CIB-26: first runs of the fixed cancelLoad harness (2026-12-11)
 
-Scope: read-only diagnosis of the lane runs of the fixed `cancelLoad` harness (PR #550, merge `87f2ffbd`). No browser was run for this note, no lane edit was made, nothing was killed. Code citations are at `origin/mvp-1.1` `82c85e67`. Where this note goes beyond what the data shows it says "inference" and the item is NOT_VERIFIED.
+Scope: read-only diagnosis of the lane runs of the fixed `cancelLoad` harness (PR #550, merge `87f2ffbd`). No browser was run for this note and no lane edit was made; the diagnosis itself killed nothing. Code citations are at `origin/mvp-1.1` `82c85e67`. Where this note goes beyond what the data shows it says "inference" and the item is NOT_VERIFIED.
 
 Data (home paths redacted; Chrome stderr reduced to the two `bind()` lines), directory `fixed-harness-first-runs-2026-12-11/`:
 
@@ -71,7 +71,7 @@ Facts:
 - Read-only `lsof -iTCP:9563 -sTCP:LISTEN` at diagnosis time: PID 26464 (IPv6 `localhost:9563`, Chrome for Testing, parent PID 1, started `01:33:57`, `--remote-debugging-port=9563`, profile under `cbx-cib26-tmp`) and PID 39815 (IPv4, the second after-yield slice's Chrome, child of `tierATiming.mjs cancelLoad` PID 39572). Port 9564 was held by PID 39572.
 - An earlier after-yield slice started `01:33:55` (pid 26433) and ended `01:34:17` rc 1 ("2 consecutive failures"); PID 26464 started two seconds after it began.
 
-Inference (NOT_VERIFIED): PID 26464 is an orphaned Chrome from that `01:33` failed slice that kept port 9563 and caused the `02:54` bind failure. Caveats: it listened on IPv6 only at diagnosis time, and the second slice's Chrome bound IPv4 9563 anyway, so the orphan alone does not fully explain the `02:54` collision; a second holder at `02:54` that has since exited is not excluded. Not another job's port. Nothing was killed; PID 26464's owner should remove it.
+Inference (NOT_VERIFIED): PID 26464 is an orphaned Chrome from that `01:33` failed slice that kept port 9563 and caused the `02:54` bind failure. Caveats: it listened on IPv6 only at diagnosis time, and the second slice's Chrome bound IPv4 9563 anyway, so the orphan alone does not fully explain the `02:54` collision; a second holder at `02:54` that has since exited is not excluded. Not another job's port. PID 26464 was observed holding 9563 at diagnosis time only. The diagnosis killed nothing; afterwards the coordinator terminated PID 26464 by exact PID after verifying campaign ownership (user-data-dir under `cbx-cib26-tmp`, port 9563, parent 1, from the 01:33 failed slice). Port 9563 is therefore not asserted to be held now.
 
 ## Recommendation (not applied)
 
