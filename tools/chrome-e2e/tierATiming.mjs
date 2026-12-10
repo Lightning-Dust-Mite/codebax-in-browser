@@ -7,17 +7,42 @@
 //       cancel   TypeScript cancel-ack latency during indexing of the ky files, several cancel offsets
 //       lookup   shard lookup round trip from the extension's isolated world on a github.com fixture page (the worker answers its API
 //                through CDP Fetch.fulfillRequest), warm and after the service worker was stopped
+//   cancelLoad  (MODE=offline, CIB-26) cancel latency of a REAL index job at several offsets, while the tarball is downloading (body trickled in)
+//               and while it is extracting (a tarball of many small files, generated in Node, served by a local HTTPS server the host rules
+//               map codeload.github.com to). The production `index` / `indexStatus` / `indexCancel` messages are sent from the extension's
+//               content-script world on a fixture github.com page. The cancel is scheduled by a timer INSIDE the service worker
+//               (swHarness `armFire`): it is due `afterMs` after arming, the worker stamps when it actually fired (starvation of its event loop),
+//               tells the page, the page sends `indexCancel` and stamps the acknowledgement. No cancel goes through a CDP evaluate (a debugger
+//               interrupt could hide starvation). Also recorded per run: the job ended `cancelled`, the registry slot is free again (the next
+//               `index` is not `busy`), and the offscreen document was never created. Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
+//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
+//               `cancelled`; out-of-phase runs stay in the report with their reason). The measurement is cancel-to-ACK (`indexCancel` sent until the
+//               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
+//               CANCEL_EXTRACT_OFFSETS (ms from arming), CANCEL_REPS (default 3), CANCEL_FILES (20000), CANCEL_FILE_BYTES (1024),
+//               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
+//               TLS_DIR is optional here (a throwaway certificate is made with openssl when unset). A/B against a build from BEFORE the tar
+//               yield (9e9f21f6): point EXT_DIR at that build and pass --before-yield (a label in the report; nothing else changes).
 //   MODE=live    one real github.com page of sindresorhus/ky@3541888, production `index` message, real download: index time, tier A count,
 //                JS heap before / after. At most ONE run per invocation (the unauthenticated GitHub API is 60 requests per hour, shared).
 //
 // env: CHROME_BIN EXT_DIR SW_BUNDLE OUT_DIR PORT (a free port, never 9333/9339/9340) KY_TARBALL (path of the pinned tarball) RUNS_FIXTURE RUNS_KY API_DELAY_MS (ms added to every fixture API answer, default 0) TLS_DIR TLS_PORT WARM_N COLD_N
-// Usage: node tools/chrome-e2e/tierATiming.mjs [phase ...]   (phases: index cancel lookup live)
+// Usage: node tools/chrome-e2e/tierATiming.mjs [--before-yield] [phase ...]   (phases: index cancel lookup cancelLoad live)
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  buildReport,
+  DEFAULT_OFFSETS,
+  judgeRun,
+  latenciesOf,
+  manyFilesTarball,
+  offsetSchedule,
+  parseOffsets,
+  reportProblems,
+} from "./cancelLoad.mjs";
 import { Cdp } from "./cdp.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { decodeShard } from "./lib.mjs";
@@ -33,7 +58,8 @@ const EXT_DIR = path.resolve(need("EXT_DIR"));
 const SW_BUNDLE = path.resolve(need("SW_BUNDLE"));
 const OUT_DIR = path.resolve(need("OUT_DIR"));
 const PORT = Number(need("PORT"));
-if ([9333, 9339, 9340].includes(PORT)) throw new Error("port reserved for another session");
+const RESERVED_PORTS = [9333, 9339, 9340, 3333, 9350];
+if (RESERVED_PORTS.includes(PORT)) throw new Error("port reserved for another session");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 export const KY = {
@@ -73,7 +99,7 @@ async function launch({ offline }) {
     ...(offline
       ? [
           "--no-proxy-server",
-          `--host-resolver-rules=MAP api.github.com 127.0.0.1:${process.env.TLS_PORT}, MAP github.com 127.0.0.1:${process.env.TLS_PORT}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
+          `--host-resolver-rules=MAP api.github.com 127.0.0.1:${process.env.TLS_PORT}, MAP github.com 127.0.0.1:${process.env.TLS_PORT}, MAP codeload.github.com 127.0.0.1:${process.env.TLS_PORT}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
           "--ignore-certificate-errors",
         ]
       : []),
@@ -494,6 +520,312 @@ async function phaseLookup(s, stored) {
   }
 }
 
+// ---- cancelLoad (CIB-26) ------------------------------------------------------------------------------------------------------------
+const CL_SHA = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+const CL_MODES = {
+  download: { owner: "cancel-load", repo: "cancel-dl", repoId: 99_000_261, files: 2000, target: "downloading" },
+  extract: { owner: "cancel-load", repo: "cancel-ex", repoId: 99_000_262, files: null, target: "extracting" },
+};
+const TERMINAL = ["complete", "partial", "cancelled", "failed"];
+
+/** The TLS material directory: `{ dir, created }`; `created` is true only for a throwaway directory this call made (the caller removes it). */
+function tlsDirFor() {
+  if (process.env.TLS_DIR) return { dir: process.env.TLS_DIR, created: false };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-cancelload-tls-"));
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "2",
+      "-subj",
+      "/CN=github.com",
+      "-keyout",
+      path.join(dir, "tls.key"),
+      "-out",
+      path.join(dir, "tls.crt"),
+    ],
+    { stdio: "ignore" },
+  );
+  return { dir, created: true };
+}
+
+/** The fixture "github.com", "api.github.com" and "codeload.github.com" in one local HTTPS server (see startFixtureServer). */
+async function startCancelServer(tarballs, tlsDir, served) {
+  const https = await import("node:https");
+  const pages = new Map();
+  const specs = [];
+  for (const [mode, m] of Object.entries(CL_MODES)) {
+    const page = buildBlobPage({ owner: m.owner, repo: m.repo, sha: CL_SHA, path: "src/x.ts", source: "export {};\n" });
+    pages.set(page.url, page);
+    specs.push({ mode, spec: { owner: m.owner, repo: m.repo, repoId: m.repoId, shas: [CL_SHA] } });
+  }
+  const srv = https.createServer(
+    { key: fs.readFileSync(path.join(tlsDir, "tls.key")), cert: fs.readFileSync(path.join(tlsDir, "tls.crt")) },
+    (req, res) => {
+      const host = req.headers.host?.replace(/:\d+$/, "");
+      const url = `https://${host}${req.url}`;
+      const page = pages.get(url);
+      if (page) {
+        res.writeHead(200, Object.fromEntries(page.headers.map((h) => [h.name, h.value])));
+        res.end(page.html);
+        return;
+      }
+      if (host === "codeload.github.com") {
+        const mode = Object.keys(CL_MODES).find(
+          (k) => req.url === `/${CL_MODES[k].owner}/${CL_MODES[k].repo}/tar.gz/${CL_SHA}`,
+        );
+        if (mode === undefined) {
+          res.writeHead(404).end();
+          return;
+        }
+        const gz = tarballs[mode];
+        served[mode] = (served[mode] ?? 0) + 1;
+        res.writeHead(200, { "content-type": "application/x-gzip", "content-length": gz.length });
+        if (mode === "extract") {
+          res.end(gz); // the whole body at once: the time is spent extracting
+          return;
+        }
+        // download: the body trickles in (1 KiB every 40 ms) and never completes inside any offset; only the cancel ends it.
+        let at = 0;
+        const tick = setInterval(() => {
+          if (res.destroyed || at >= gz.length) return clearInterval(tick);
+          res.write(gz.subarray(at, at + 1024));
+          at += 1024;
+        }, 40);
+        res.on("close", () => clearInterval(tick));
+        return;
+      }
+      for (const { spec } of specs) {
+        const a = fixtureApiAnswer(req.method, url, spec);
+        if (a !== null) {
+          res.writeHead(a.status, {
+            "content-type": "application/json; charset=utf-8",
+            "access-control-allow-origin": "*",
+          });
+          res.end(JSON.stringify(a.body));
+          return;
+        }
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end("{}");
+    },
+  );
+  await new Promise((r) => srv.listen(Number(process.env.TLS_PORT), "127.0.0.1", r));
+  return srv;
+}
+
+/** One rep in the extension's content-script world (production messages only). The cancel waits for the worker's `cbx-fire`. */
+const cancelRepExpr = (href) => `(async () => {
+  const now = () => performance.timeOrigin + performance.now();
+  const send = (m) => chrome.runtime.sendMessage(m);
+  let fire = null;
+  const fired = new Promise((r) => { fire = r; });
+  const onMsg = (m) => { if (m && m.kind === "cbx-fire") fire({ rxAt: now(), dueAt: m.dueAt, firedAt: m.firedAt }); };
+  chrome.runtime.onMessage.addListener(onMsg);
+  try {
+    const startedAt = now();
+    const start = await send({ kind: "index", href: ${JSON.stringify(href)}, observed: ${JSON.stringify(CL_SHA)} });
+    if (!(start && start.ok === true && start.jobId)) return { startReply: JSON.stringify(start).slice(0, 200), startedAt };
+    const jobId = start.jobId;
+    let cancel = null;
+    const cancelled = fired.then(async (f) => {
+      const reply = await send({ kind: "indexCancel", jobId });
+      cancel = { ...f, ackAt: now(), reply: JSON.stringify(reply).slice(0, 200), outcome: reply && reply.outcome, ok: !!(reply && reply.ok === true) };
+    });
+    const transitions = [];
+    let last = null;
+    let final = null;
+    const deadline = now() + 60000;
+    while (now() < deadline) {
+      const st = await send({ kind: "indexStatus", jobId });
+      const ph = st && st.phase;
+      if (ph !== last) { transitions.push({ phase: ph ?? "no-status", at: now() }); last = ph; }
+      if (!ph || ${JSON.stringify(TERMINAL)}.includes(ph)) { final = { phase: ph ?? "no-status", at: now() }; break; }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    await Promise.race([cancelled, new Promise((r) => setTimeout(r, 5000))]);
+    return { startReply: "started", startedAt, jobId, transitions, final, cancel };
+  } finally {
+    chrome.runtime.onMessage.removeListener(onMsg);
+  }
+})()`;
+
+async function openFixturePage(s, url) {
+  const { cdp } = s.b;
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId: ps } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  const contexts = [];
+  cdp.onEvent = (m) => {
+    if (m.method === "Runtime.executionContextCreated" && m.sessionId === ps) contexts.push(m.params.context);
+  };
+  await cdp.send("Runtime.enable", {}, ps);
+  await cdp.send("Page.navigate", { url }, ps);
+  for (let i = 0; i < 100; i++) {
+    await sleep(200);
+    const iso = contexts
+      .filter(
+        (c) =>
+          c.auxData?.type === "isolated" && String(c.origin ?? "").startsWith(`chrome-extension://${s.extensionId}`),
+      )
+      .at(-1);
+    if (iso) return { ps, iso, targetId };
+  }
+  throw new Error("the extension's isolated world was not found on the fixture page");
+}
+
+async function phaseCancelLoad({ beforeYield }) {
+  for (const k of ["TLS_PORT"])
+    if (RESERVED_PORTS.includes(Number(need(k)))) throw new Error(`${k} reserved for another session`);
+  const offsets = {
+    download: parseOffsets(process.env.CANCEL_DOWNLOAD_OFFSETS, DEFAULT_OFFSETS.download),
+    extract: parseOffsets(process.env.CANCEL_EXTRACT_OFFSETS, DEFAULT_OFFSETS.extract),
+  };
+  const reps = Number(process.env.CANCEL_REPS ?? 3);
+  const paceMs = Number(process.env.CANCEL_PACE_MS ?? 6000);
+  const files = Number(process.env.CANCEL_FILES ?? 20_000);
+  const fileBytes = Number(process.env.CANCEL_FILE_BYTES ?? 1024);
+  const schedule = offsetSchedule({ offsets, reps });
+  // The worker's call budget (55 per hour, 12 per minute per tab): refuse a plan that would run into it rather than measure a refusal.
+  if (schedule.length + 1 > 50)
+    throw new Error(`plan of ${schedule.length} runs exceeds the worker's hourly call budget`);
+  const tarballs = {
+    download: manyFilesTarball({
+      root: `${CL_MODES.download.repo}-${CL_SHA}`,
+      count: CL_MODES.download.files,
+      bytesPerFile: fileBytes,
+    }),
+    extract: manyFilesTarball({ root: `${CL_MODES.extract.repo}-${CL_SHA}`, count: files, bytesPerFile: fileBytes }),
+  };
+  const served = {};
+  const tls = tlsDirFor();
+  let srv = null;
+  let s = null;
+  try {
+    srv = await startCancelServer(tarballs, tls.dir, served);
+    s = await setup(true);
+  } catch (e) {
+    srv?.close();
+    if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
+    throw e;
+  }
+  const { b, ev, sw } = s;
+  const startedAt = new Date().toISOString();
+  const params = {
+    offsets,
+    reps,
+    paceMs,
+    files,
+    fileBytes,
+    tarballBytes: { download: tarballs.download.length, extract: tarballs.extract.length },
+    extractTarballSha256: crypto.createHash("sha256").update(tarballs.extract).digest("hex"),
+    offsetReference: "ms after the service worker timer was armed (the job starts a few ms later: see armToStartMs)",
+  };
+  const build = { ...report.build, label: beforeYield ? "before-yield (operator-declared)" : "as-built" };
+  const runs = [];
+  const write = (finishedAt) => {
+    const r = buildReport({ build, params, runs, planned: schedule.length, env: s.env, startedAt, finishedAt });
+    fs.writeFileSync(path.join(OUT_DIR, "cancel-load.json"), `${JSON.stringify(r, null, 1)}\n`);
+    return r;
+  };
+  try {
+    await ev(sw.sessionId, "globalThis.__cbx.watchOffscreen()");
+    let page = null;
+    let pageMode = null;
+    let prev = null;
+    const runOne = async (item) => {
+      const m = CL_MODES[item.phase];
+      if (pageMode !== item.phase) {
+        if (page) await b.cdp.send("Target.closeTarget", { targetId: page.targetId }).catch(() => {});
+        const href = `https://github.com/${m.owner}/${m.repo}/blob/${CL_SHA}/src/x.ts`;
+        page = { ...(await openFixturePage(s, href)), href };
+        pageMode = item.phase;
+        await sleep(2000); // page settled
+      }
+      const createsBefore = await ev(sw.sessionId, "globalThis.__cbx.offscreenCreates()");
+      await ev(sw.sessionId, "globalThis.__cbx.takeFires()");
+      const armed = await ev(sw.sessionId, `globalThis.__cbx.armFire(${JSON.stringify({ afterMs: item.afterMs })})`);
+      const rec = await ev(page.ps, cancelRepExpr(page.href), { contextId: page.iso.id });
+      const fires = await ev(sw.sessionId, "globalThis.__cbx.takeFires()");
+      const createsAfter = await ev(sw.sessionId, "globalThis.__cbx.offscreenCreates()");
+      const contexts = await ev(sw.sessionId, "globalThis.__cbx.contexts()");
+      return {
+        armed,
+        rec,
+        fire: fires.at(-1) ?? null,
+        offscreenCreated: createsAfter > createsBefore || contexts > 0,
+        contexts,
+      };
+    };
+    const toRun = (item, x) => {
+      const c = x.rec.cancel ?? null;
+      const tr = x.rec.transitions ?? [];
+      const firedAt = x.fire?.firedAt ?? c?.firedAt ?? null;
+      const seen = tr.filter((t) => firedAt !== null && t.at <= firedAt).at(-1)?.phase ?? null;
+      const lat = latenciesOf({ dueAt: x.armed.dueAt, firedAt, rxAt: c?.rxAt, ackAt: c?.ackAt });
+      return {
+        ...item,
+        jobId: x.rec.jobId ?? null,
+        startReply: x.rec.startReply,
+        armToStartMs: Math.round((x.rec.startedAt - x.armed.armedAt) * 100) / 100,
+        phaseAtFire: seen,
+        cancelDelivered: c?.ok === true,
+        ackOutcome: c?.outcome ?? null,
+        finishedBeforeCancel:
+          c?.outcome === "not-running" ||
+          (tr.some((t) => TERMINAL.includes(t.phase) && c !== null && t.at <= c.rxAt) &&
+            x.rec.final?.phase !== "cancelled"),
+        endedPhase: x.rec.final?.phase ?? null,
+        slotFree: null,
+        offscreenCreated: x.offscreenCreated,
+        offscreenContexts: x.contexts,
+        servedTarballRequests: { ...served },
+        ...lat,
+        transitions: tr.map((t) => ({ phase: t.phase, atMs: Math.round(t.at - x.armed.armedAt) })),
+      };
+    };
+    for (const item of schedule) {
+      const x = await runOne(item);
+      if (prev) prev.slotFree = x.rec.startReply === "started";
+      const run = toRun(item, x);
+      runs.push(run);
+      prev = run;
+      write(null);
+      console.log(
+        `cancelLoad ${item.phase} +${item.afterMs}ms rep ${item.rep}: ack ${run.dueToAckMs} ms, phase at fire ${run.phaseAtFire}, ended ${run.endedPhase}`,
+      );
+      await sleep(paceMs);
+    }
+    if (prev) {
+      // The slot of the last run is proven free by one more start that is not `busy`, cancelled at once and not recorded as a run.
+      const last = schedule.at(-1);
+      const x = await runOne({ ...last, afterMs: 300 });
+      prev.slotFree = x.rec.startReply === "started";
+    }
+    const finalReport = write(new Date().toISOString());
+    const problems = reportProblems(finalReport);
+    if (problems.length) throw new Error(`cancelLoad report is malformed: ${problems.join("; ")}`);
+    report.phases.cancelLoad = {
+      outcome: finalReport.outcome,
+      invariants: finalReport.invariants,
+      file: path.join(OUT_DIR, "cancel-load.json"),
+      measured: runs.filter((r) => judgeRun(r).measured).length,
+      served,
+    };
+    save();
+  } finally {
+    srv.close();
+    await b.quit();
+    // Only what this phase created: its own mkdtemp profile and, when TLS_DIR was unset, its own throwaway certificate directory.
+    fs.rmSync(b.profile, { recursive: true, force: true });
+    if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * ONE live run on real github.com (see the header). Production path only: the content script's world sends the same `index` message the UI
  * sends, the worker downloads the pinned tarball from codeload.github.com, and status is polled the way the UI polls it.
@@ -609,7 +941,12 @@ async function phaseLive() {
 }
 
 async function main() {
-  const phases = new Set(process.argv.slice(2).length ? process.argv.slice(2) : ["index", "cancel", "lookup"]);
+  const args = process.argv.slice(2);
+  const beforeYield = args.includes("--before-yield");
+  const named = args.filter((a) => !a.startsWith("--"));
+  const unknownFlags = args.filter((a) => a.startsWith("--") && a !== "--before-yield");
+  if (unknownFlags.length) throw new Error(`unknown option ${unknownFlags.join(" ")}`);
+  const phases = new Set(named.length ? named : ["index", "cancel", "lookup"]);
   const hashes = treeSha(EXT_DIR);
   report.build = {
     extensionTreeSha256: hashes.treeSha256,
@@ -619,6 +956,14 @@ async function main() {
   };
   report.requested = [...phases];
   if (phases.has("live") && phases.size > 1) throw new Error("run the live phase alone");
+  if (phases.has("cancelLoad") && phases.size > 1) throw new Error("run the cancelLoad phase alone");
+  if (phases.has("cancelLoad")) {
+    await phaseCancelLoad({ beforeYield });
+    report.finishedAt = new Date().toISOString();
+    save();
+    console.log(JSON.stringify(report.phases.cancelLoad));
+    return;
+  }
   if (phases.has("live")) {
     await phaseLive();
     report.finishedAt = new Date().toISOString();

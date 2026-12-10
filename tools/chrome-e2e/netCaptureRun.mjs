@@ -1,0 +1,327 @@
+// Network-capture driver (CIB-32): a real Chrome for Testing, the BUILT extension loaded unpacked (read-only input), a throwaway profile under
+// /private/tmp, and a loopback HTTPS server standing in for the GitHub hosts (host-resolver MAP; every other name fails to resolve).
+// CDP `Network` is enabled on every target (netCaptureSession.mjs) and the server logs what reaches it. Two phases:
+//   idle    the extension installed, one fixture github.com page open, nothing triggered, IDLE_MS (default 60000): zero requests from any context
+//   lookup  one production `shard` message from the content-script world: only declared hosts, no credential header, none from the
+//           offscreen / analyzer context
+// Output: OUT_DIR/net-capture.json (schema in netCapture.mjs). Exit 0 only when the report is `complete` with zero violations.
+// HEAVY (a real browser, ~3 min): register it on the lane (tools/campaign/lane.py); do not run it ad hoc.
+//
+// env: CHROME_BIN EXT_DIR (the built extension directory, read-only) PORT TLS_PORT (free ports; never 9333/9339/9340/3333/9350, 9561-9564)
+//      JOB (default "run") OUT_DIR (default /private/tmp/cbx-cib32-netcap/<JOB>) IDLE_MS FETCHER_SRC (default apps/extension/src/fetcher.ts of this checkout)
+// Usage: node tools/chrome-e2e/netCaptureRun.mjs
+import { execFileSync, spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Cdp } from "./cdp.mjs";
+import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
+import { evalIn, findIsolatedContext } from "./isolated.mjs";
+import { buildReport, declaredHosts, MIN_IDLE_MS, NetRecorder } from "./netCapture.mjs";
+import { CaptureSession } from "./netCaptureSession.mjs";
+
+const need = (k) => {
+  const v = process.env[k];
+  if (v === undefined || v === "") throw new Error(`missing env ${k}`);
+  return v;
+};
+const RESERVED = [9333, 9339, 9340, 3333, 9350, 9561, 9562, 9563, 9564];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const here = path.dirname(fileURLToPath(import.meta.url));
+const KY = {
+  owner: "sindresorhus",
+  repo: "ky",
+  sha: "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+  repoId: 311385786,
+};
+
+function portFree(port) {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.once("error", () => resolve(false));
+    s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
+  });
+}
+
+function treeSha(dir) {
+  const lines = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else
+        lines.push(`${crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")}  ${path.relative(dir, p)}`);
+    }
+  };
+  walk(dir);
+  return { treeSha256: crypto.createHash("sha256").update(lines.join("\n")).digest("hex"), files: lines.length };
+}
+
+function makeCert() {
+  const dir = fs.mkdtempSync("/private/tmp/cbx-netcap-tls-");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "2",
+      "-subj",
+      "/CN=github.com",
+      "-keyout",
+      path.join(dir, "tls.key"),
+      "-out",
+      path.join(dir, "tls.crt"),
+    ],
+    { stdio: "ignore" },
+  );
+  return dir;
+}
+
+/** One local HTTPS server for github.com, api.github.com and codeload.github.com; every request is logged (host header, no values). */
+async function startServer({ tlsDir, port, page, spec, serverLog }) {
+  const https = await import("node:https");
+  const srv = https.createServer(
+    { key: fs.readFileSync(path.join(tlsDir, "tls.key")), cert: fs.readFileSync(path.join(tlsDir, "tls.crt")) },
+    (req, res) => {
+      const host = String(req.headers.host ?? "")
+        .replace(/:\d+$/, "")
+        .toLowerCase();
+      serverLog.push({ t: Date.now(), host, method: req.method, path: String(req.url).split("?")[0] });
+      const url = `https://${host}${req.url}`;
+      if (url === page.url) {
+        res.writeHead(200, Object.fromEntries(page.headers.map((h) => [h.name, h.value])));
+        res.end(page.html);
+        return;
+      }
+      const a = fixtureApiAnswer(req.method, url, spec);
+      res.writeHead(a?.status ?? 404, {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-origin": "*",
+      });
+      res.end(JSON.stringify(a?.body ?? { message: "not part of the fixture" }));
+    },
+  );
+  await new Promise((r) => srv.listen(port, "127.0.0.1", r));
+  return srv;
+}
+
+async function main() {
+  const CHROME_BIN = need("CHROME_BIN");
+  const EXT_DIR = path.resolve(need("EXT_DIR"));
+  const PORT = Number(need("PORT"));
+  const TLS_PORT = Number(need("TLS_PORT"));
+  const JOB = process.env.JOB ?? "run";
+  const OUT_DIR = path.resolve(process.env.OUT_DIR ?? `/private/tmp/cbx-cib32-netcap/${JOB}`);
+  const IDLE_MS = Number(process.env.IDLE_MS ?? MIN_IDLE_MS);
+  const FETCHER_SRC = path.resolve(process.env.FETCHER_SRC ?? path.join(here, "../../apps/extension/src/fetcher.ts"));
+  for (const p of [PORT, TLS_PORT]) {
+    if (RESERVED.includes(p)) throw new Error(`port ${p} is reserved for another session`);
+    if (!(await portFree(p))) throw new Error(`port ${p} is in use`);
+  }
+  if (PORT === TLS_PORT) throw new Error("PORT and TLS_PORT must differ");
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
+  const { allowed, problems: hostProblems } = declaredHosts({
+    fetcherSource: fs.readFileSync(FETCHER_SRC, "utf8"),
+    manifest,
+  });
+  const tree = treeSha(EXT_DIR);
+  const build = { dir: EXT_DIR, name: manifest.name, extensionTreeSha256: tree.treeSha256, fileCount: tree.files };
+  try {
+    build.head = execFileSync("git", ["-C", EXT_DIR, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {
+    build.head = null;
+  }
+
+  const page = buildBlobPage({ ...KY, path: "source/core/Ky.ts", source: "// net capture fixture\nexport {};\n" });
+  const serverLog = [];
+  const tlsDir = makeCert();
+  const profile = fs.mkdtempSync("/private/tmp/cbx-netcap-profile-");
+  const startedAt = new Date().toISOString();
+  const captureErrors = [];
+  const phases = [];
+  let srv = null;
+  let chrome = null;
+  let cdp = null;
+  let env = {};
+  let setup = { enabledContexts: [], pageNavigationSeen: false };
+  const recorder = new NetRecorder();
+  let session = null;
+  try {
+    srv = await startServer({
+      tlsDir,
+      port: TLS_PORT,
+      page,
+      spec: { owner: KY.owner, repo: KY.repo, repoId: KY.repoId, shas: [KY.sha] },
+      serverLog,
+    });
+    const args = [
+      "--headless=new",
+      `--user-data-dir=${profile}`,
+      `--remote-debugging-port=${PORT}`,
+      "--remote-allow-origins=*",
+      `--load-extension=${EXT_DIR}`,
+      "--disable-features=DisableLoadExtensionCommandLineSwitch",
+      "--no-proxy-server",
+      `--host-resolver-rules=MAP github.com 127.0.0.1:${TLS_PORT}, MAP api.github.com 127.0.0.1:${TLS_PORT}, MAP codeload.github.com 127.0.0.1:${TLS_PORT}, MAP * ~NOTFOUND , EXCLUDE 127.0.0.1`,
+      "--ignore-certificate-errors",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-sync",
+      "--disable-default-apps",
+      "--window-size=1280,800",
+      "about:blank",
+    ];
+    chrome = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "ignore"] });
+    let exited = false;
+    chrome.on("exit", () => {
+      exited = true;
+    });
+    let ws = null;
+    for (let i = 0; i < 100 && ws === null && !exited; i++) {
+      try {
+        ws = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl;
+      } catch {
+        await sleep(300);
+      }
+    }
+    if (ws === null) throw new Error("chrome did not expose the debug port");
+    cdp = await Cdp.connect(ws);
+    const version = await cdp.send("Browser.getVersion");
+    env = { chrome: version.product, userAgent: version.userAgent, debugPort: PORT, tlsPort: TLS_PORT };
+
+    session = new CaptureSession({ cdp, recorder });
+    await session.start();
+
+    // The extension's id: its service worker target (the manifest name is read back from it, so a foreign extension cannot pass).
+    let extensionId = null;
+    for (let i = 0; i < 80 && extensionId === null; i++) {
+      const { targetInfos } = await cdp.send("Target.getTargets");
+      const sw = targetInfos.find(
+        (t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url),
+      );
+      if (sw) extensionId = new URL(sw.url).host;
+      else await sleep(250);
+    }
+    if (extensionId === null) throw new Error("the extension's service worker target was not found");
+    recorder.setExtensionId(extensionId);
+    env.extensionId = extensionId;
+    await session.sweep();
+
+    // The fixture page: opened and settled BEFORE the idle window (its own document request is the capture canary, outside every phase).
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    let pageSession = null;
+    for (let i = 0; i < 50 && pageSession === null; i++) {
+      await session.settle();
+      pageSession = session.sessionFor.get(targetId) ?? null;
+      if (pageSession === null) await sleep(100);
+    }
+    if (pageSession === null) throw new Error("the fixture page target was not attached");
+    await cdp.send("Page.navigate", { url: page.url }, pageSession);
+    await sleep(3000);
+    const iso = await findIsolatedContext({ cdp, pageSession, sleep, extensionId });
+    if (iso === null) throw new Error("the extension's isolated world was not found on the fixture page");
+    await sleep(2000);
+    await session.settle();
+    setup = {
+      enabledContexts: session.enabledContexts(),
+      pageNavigationSeen: recorder
+        .requests()
+        .some((r) => r.context === "page" && r.type === "Document" && r.host === "github.com"),
+    };
+
+    // ---- phase 1: idle
+    const idleStart = Date.now();
+    const sIdle = serverLog.length;
+    await sleep(IDLE_MS);
+    await session.settle();
+    const idleEnd = Date.now();
+    phases.push({
+      name: "idle",
+      plannedMs: IDLE_MS,
+      startedAt: idleStart,
+      endedAt: idleEnd,
+      requests: recorder.requests().filter((r) => r.t >= idleStart && r.t <= idleEnd),
+      serverRequests: serverLog.slice(sIdle).filter((s) => s.t <= idleEnd),
+    });
+
+    // ---- phase 2: one lookup (production `shard` message from the content-script world)
+    const lookupStart = Date.now();
+    const sLook = serverLog.length;
+    const expr = `(async () => { const r = await chrome.runtime.sendMessage({ kind: "shard", href: location.href, observed: ${JSON.stringify(KY.sha)} }); return { replied: r !== undefined && r !== null, ok: !!(r && r.ok === true), status: r && r.status, reason: r && r.reason }; })()`;
+    const reply = await evalIn({ cdp, pageSession }, iso.id, expr);
+    await sleep(3000); // late requests of the same lookup
+    await session.settle();
+    const lookupEnd = Date.now();
+    phases.push({
+      name: "lookup",
+      plannedMs: lookupEnd - lookupStart,
+      startedAt: lookupStart,
+      endedAt: lookupEnd,
+      lookup: {
+        replyReceived: typeof reply === "object" && reply !== null && reply.replied === true,
+        status: reply?.status ?? null,
+        reason: reply?.reason ?? null,
+        ok: reply?.ok ?? null,
+      },
+      requests: recorder.requests().filter((r) => r.t >= lookupStart && r.t <= lookupEnd),
+      serverRequests: serverLog.slice(sLook).filter((s) => s.t <= lookupEnd),
+    });
+    setup.enabledContexts = session.enabledContexts();
+    captureErrors.push(...session.errors);
+  } catch (e) {
+    captureErrors.push(`driver: ${String(e?.message ?? e).slice(0, 200)}`);
+    if (session) captureErrors.push(...session.errors);
+  } finally {
+    try {
+      await cdp?.send("Browser.close");
+    } catch {
+      // already gone
+    }
+    cdp?.close();
+    await sleep(500);
+    if (chrome && chrome.exitCode === null) chrome.kill("SIGTERM");
+    srv?.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(tlsDir, { recursive: true, force: true });
+  }
+  const report = buildReport({
+    build,
+    params: {
+      job: JOB,
+      idleMs: IDLE_MS,
+      fixture: `${KY.owner}/${KY.repo}@${KY.sha.slice(0, 8)}`,
+      ports: { PORT, TLS_PORT },
+    },
+    env,
+    phases,
+    setup,
+    allowedHosts: allowed,
+    hostProblems,
+    captureErrors,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+  });
+  const file = path.join(OUT_DIR, "net-capture.json");
+  fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
+  console.log(
+    JSON.stringify({
+      outcome: report.outcome,
+      violations: report.violations.length,
+      incompleteReasons: report.incompleteReasons,
+      file,
+    }),
+  );
+  process.exit(report.outcome === "complete" && report.violations.length === 0 ? 0 : 1);
+}
+
+await main();
