@@ -100,6 +100,7 @@ export const PLAN = [
     expr: '(async()=>{const out=[];for(const f of ["lazy.js","options.html","background.js","offscreen.html"]){try{const r=await fetch("chrome-extension://"+X+"/"+f);out.push({file:f,outcome:"resolved",status:r.status})}catch(e){out.push({file:f,outcome:"rejected"})}}return{kind:"fetches",results:out}})()',
     expect: { type: "fetch-blocked" },
     tolerateExtensionRequests: true,
+    extensionProbeFetches: 4,
   },
   // (c) frames of the page
   {
@@ -485,15 +486,18 @@ export function judgeEffects(def, c, extensionId) {
   if (c.after?.offscreenDocuments !== 0 || c.after?.offscreenTargets !== 0)
     v.push("an offscreen document or target exists");
   if (c.after?.prototypePolluted !== false) v.push("Object.prototype was polluted");
-  const reqs = (c.requests ?? []).filter(
-    (r) =>
-      !(
-        def.tolerateExtensionRequests === true &&
-        r.scheme === "chrome-extension:" &&
-        r.host === extensionId &&
-        r.context === "page"
-      ),
-  );
+  // Blocked chrome-extension: probes are recorded by CDP as chrome-extension://invalid/ (or the extension id). They are
+  // tolerated only for a case that plans them, only in the page context, only when exactly the planned number was
+  // recorded, and only when no request reached the fixture server (they were blocked before any network).
+  const isProbe = (r) =>
+    r.scheme === "chrome-extension:" && r.context === "page" && (r.host === extensionId || r.host === "invalid");
+  const probes = (c.requests ?? []).filter(isProbe);
+  const tolerateProbes =
+    def.tolerateExtensionRequests === true &&
+    Number.isInteger(def.extensionProbeFetches) &&
+    probes.length === def.extensionProbeFetches &&
+    (c.serverRequests ?? []).length === 0;
+  const reqs = (c.requests ?? []).filter((r) => !(tolerateProbes && isProbe(r)));
   if (reqs.length > 0)
     v.push(
       `${reqs.length} request(s) recorded in the case window (first: ${reqs[0].method} ${reqs[0].url} from ${reqs[0].context})`,
