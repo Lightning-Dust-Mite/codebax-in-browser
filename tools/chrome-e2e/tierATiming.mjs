@@ -15,7 +15,9 @@
 //               tells the page, the page sends `indexCancel` and stamps the acknowledgement. No cancel goes through a CDP evaluate (a debugger
 //               interrupt could hide starvation). Also recorded per run: the job ended `cancelled`, the registry slot is free again (the next
 //               `index` is not `busy`), and the offscreen document was never created. Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
-//               `outcome` is `complete` only when every offset produced a measured result). Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
+//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
+//               `cancelled`; out-of-phase runs stay in the report with their reason). The measurement is cancel-to-ACK (`indexCancel` sent until the
+//               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
 //               CANCEL_EXTRACT_OFFSETS (ms from arming), CANCEL_REPS (default 3), CANCEL_FILES (20000), CANCEL_FILE_BYTES (1024),
 //               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
 //               TLS_DIR is optional here (a throwaway certificate is made with openssl when unset). A/B against a build from BEFORE the tar
@@ -526,8 +528,9 @@ const CL_MODES = {
 };
 const TERMINAL = ["complete", "partial", "cancelled", "failed"];
 
+/** The TLS material directory: `{ dir, created }`; `created` is true only for a throwaway directory this call made (the caller removes it). */
 function tlsDirFor() {
-  if (process.env.TLS_DIR) return process.env.TLS_DIR;
+  if (process.env.TLS_DIR) return { dir: process.env.TLS_DIR, created: false };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-cancelload-tls-"));
   execFileSync(
     "openssl",
@@ -548,7 +551,7 @@ function tlsDirFor() {
     ],
     { stdio: "ignore" },
   );
-  return dir;
+  return { dir, created: true };
 }
 
 /** The fixture "github.com", "api.github.com" and "codeload.github.com" in one local HTTPS server (see startFixtureServer). */
@@ -699,8 +702,17 @@ async function phaseCancelLoad({ beforeYield }) {
     extract: manyFilesTarball({ root: `${CL_MODES.extract.repo}-${CL_SHA}`, count: files, bytesPerFile: fileBytes }),
   };
   const served = {};
-  const srv = await startCancelServer(tarballs, tlsDirFor(), served);
-  const s = await setup(true);
+  const tls = tlsDirFor();
+  let srv = null;
+  let s = null;
+  try {
+    srv = await startCancelServer(tarballs, tls.dir, served);
+    s = await setup(true);
+  } catch (e) {
+    srv?.close();
+    if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
+    throw e;
+  }
   const { b, ev, sw } = s;
   const startedAt = new Date().toISOString();
   const params = {
@@ -808,6 +820,9 @@ async function phaseCancelLoad({ beforeYield }) {
   } finally {
     srv.close();
     await b.quit();
+    // Only what this phase created: its own mkdtemp profile and, when TLS_DIR was unset, its own throwaway certificate directory.
+    fs.rmSync(b.profile, { recursive: true, force: true });
+    if (tls.created) fs.rmSync(tls.dir, { recursive: true, force: true });
   }
 }
 
