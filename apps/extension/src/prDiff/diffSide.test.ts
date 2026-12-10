@@ -115,15 +115,19 @@ describe("resolveDiffSide: fail-closed negative controls", () => {
     expect(resolveDiffSide(PAIR, files, side, path, line)).toEqual(expected);
   });
 
-  const badPairs: [string, CommitPair][] = [
+  const badPairs: [string, unknown][] = [
     ["abbreviated head", { mergeBaseSha: BASE, headSha: HEAD.slice(0, 7) }],
     ["upper-case base", { mergeBaseSha: BASE.toUpperCase(), headSha: HEAD }],
     ["empty base", { mergeBaseSha: "", headSha: HEAD }],
     ["non-hex head", { mergeBaseSha: BASE, headSha: "g".repeat(40) }],
+    ["array base", { mergeBaseSha: [BASE], headSha: HEAD }],
+    ["array head", { mergeBaseSha: BASE, headSha: [HEAD] }],
+    ["toString object base", { mergeBaseSha: { toString: () => BASE }, headSha: HEAD }],
+    ["toString object head", { mergeBaseSha: BASE, headSha: { toString: () => HEAD } }],
   ];
   it.each(badPairs)("bad commit pair: %s", (_n, pair) => {
-    expect(resolveDiffSide(pair, FILES, "head", "src/a.ts", 10)).toEqual(no("bad-sha"));
-    expect(resolveDiffSide(pair, FILES, "base", "src/a.ts", 10)).toEqual(no("bad-sha"));
+    expect(resolveDiffSide(pair as CommitPair, FILES, "head", "src/a.ts", 10)).toEqual(no("bad-sha"));
+    expect(resolveDiffSide(pair as CommitPair, FILES, "base", "src/a.ts", 10)).toEqual(no("bad-sha"));
   });
 });
 
