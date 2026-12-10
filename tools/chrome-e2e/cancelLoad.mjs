@@ -1,6 +1,11 @@
 // Pure helpers of the `cancelLoad` phase of tierATiming.mjs (CIB-26): cancel latency of a real index job while the tarball is DOWNLOADING and
 // while it is EXTRACTING, in a real Chrome with the built extension. Kept apart from the driver so they can be tested without a browser.
 // Tooling only; it imports nothing from the extension (tool-boundaries).
+//
+// What is measured: the cancel-to-ACK time (`indexCancel` sent until the worker's acknowledgement, and due-to-ack from when the timer was due),
+// with a SEPARATELY checked fact that the job then ended `cancelled`. It is NOT a cancel-to-stopped time: the moment the download or the
+// extraction actually ceased is not stamped. A run counts as measured only when it fired inside the INTENDED phase (download offsets while
+// `downloading`, extract offsets while `extracting`) and its job ended `cancelled`; any other run is kept in the report as out of phase.
 import { tarGz } from "./tarball.mjs";
 import { summary } from "./timingStats.mjs";
 
@@ -45,6 +50,8 @@ export function manyFilesTarball({ root, count, bytesPerFile, seed = 1 }) {
 }
 
 export const PHASES = ["download", "extract"];
+/** The job phase each driver phase must be in when its cancel fires. */
+export const INTENDED_PHASE = { download: "downloading", extract: "extracting" };
 export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [500, 1000, 2000, 4000] };
 
 /** "100,250" -> [100, 250]; an empty or missing text is the fallback; anything that is not a non-negative integer list is refused. */
@@ -80,21 +87,39 @@ export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
 
 /**
  * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
- * still running (not already terminal) and an acknowledgement time exists. The invariants are separate evidence: the job ended `cancelled`,
- * the registry slot was free again, and the offscreen document was never created.
+ * still running (not already terminal), an acknowledgement time exists, the cancel fired inside the INTENDED phase of `run.phase`
+ * (a null or other `phaseAtFire` is out of phase), and the job ended `cancelled`. The other invariants (registry slot free again,
+ * offscreen document never created) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
  */
 export function judgeRun(run) {
+  const want = INTENDED_PHASE[run.phase];
+  const inPhase = want !== undefined && run.phaseAtFire === want;
+  const outOfPhaseReason = inPhase
+    ? null
+    : want === undefined
+      ? `unknown phase ${run.phase}`
+      : run.phaseAtFire === null || run.phaseAtFire === undefined
+        ? `phase at fire unknown (wanted ${want})`
+        : `fired while ${run.phaseAtFire} (wanted ${want})`;
+  const endedCancelled = run.endedPhase === "cancelled";
   const measured =
-    run.cancelDelivered === true && run.finishedBeforeCancel !== true && finite(run.dueToAckMs) && run.dueToAckMs >= 0;
+    run.cancelDelivered === true &&
+    run.finishedBeforeCancel !== true &&
+    finite(run.dueToAckMs) &&
+    run.dueToAckMs >= 0 &&
+    inPhase &&
+    endedCancelled;
   return {
     measured,
-    endedCancelled: run.endedPhase === "cancelled",
+    inPhase,
+    outOfPhaseReason,
+    endedCancelled,
     slotFree: run.slotFree === true,
     offscreenNeverCreated: run.offscreenCreated === false,
   };
 }
 
-/** Per (phase, offset): runs scheduled / measured and the max and P95 of each latency (nearest rank; with n < 20 the P95 is the max). */
+/** Per (phase, offset): runs scheduled / measured / out of phase (`out_of_phase`, never dropped from `scheduled`) and the max and P95 of each latency (nearest rank; with n < 20 the P95 is the max). */
 export function summarizeOffsets(runs) {
   const keys = [];
   for (const r of runs) if (!keys.some((k) => k.phase === r.phase && k.afterMs === r.afterMs)) keys.push(r);
@@ -107,7 +132,7 @@ export function summarizeOffsets(runs) {
       afterMs,
       scheduled: at.length,
       measured: good.length,
-      inPhase: good.filter((r) => r.phaseAtFire === (phase === "download" ? "downloading" : "extracting")).length,
+      out_of_phase: at.filter((r) => !judgeRun(r).inPhase).length,
       dueToAckMs: of("dueToAckMs"),
       fireLateMs: of("fireLateMs"),
       cancelCallMs: of("cancelCallMs"),
@@ -117,15 +142,23 @@ export function summarizeOffsets(runs) {
 }
 
 /**
- * The JSON report. `outcome` is `complete` only when every planned run was executed and EVERY scheduled offset has at least one measured
- * run; anything else is `incomplete`. The invariants never change the outcome: a run that kept none of them is still data, reported as
- * `invariants.ok === false`.
+ * The JSON report. `outcome` is `complete` only when every planned run was executed and EVERY planned offset has at least `params.reps`
+ * measured runs (in the intended phase, ended `cancelled`); anything else is `incomplete`. The other invariants never change the outcome:
+ * a run that kept none of them is still data, reported as `invariants.ok === false`. Every run is kept, with `outOfPhase` and
+ * `outOfPhaseReason` added; out-of-phase runs are counted per offset as `out_of_phase`.
  */
 export function buildReport({ build, params, runs, planned, env, startedAt, finishedAt }) {
   const offsets = summarizeOffsets(runs);
   const judged = runs.map(judgeRun);
+  const reps = params?.reps;
   const complete =
-    planned > 0 && runs.length === planned && offsets.length > 0 && offsets.every((o) => o.measured >= 1);
+    planned > 0 &&
+    runs.length === planned &&
+    Number.isInteger(reps) &&
+    reps >= 1 &&
+    offsets.length > 0 &&
+    offsets.every((o) => o.measured >= reps) &&
+    plannedOffsetsPresent(params, offsets);
   const invariants = {
     allEndedCancelled: judged.every((j) => j.endedCancelled),
     allSlotsFree: judged.every((j) => j.slotFree),
@@ -146,8 +179,16 @@ export function buildReport({ build, params, runs, planned, env, startedAt, fini
     executed: runs.length,
     offsets,
     invariants,
-    runs,
+    runs: runs.map((r, i) => ({ ...r, outOfPhase: !judged[i].inPhase, outOfPhaseReason: judged[i].outOfPhaseReason })),
   };
+}
+
+/** True unless `params.offsets` names a (phase, offset) that no summarized offset covers. */
+function plannedOffsetsPresent(params, offsets) {
+  if (params?.offsets === undefined) return true;
+  return PHASES.every((phase) =>
+    (params.offsets[phase] ?? []).every((afterMs) => offsets.some((o) => o.phase === phase && o.afterMs === afterMs)),
+  );
 }
 
 /** Problems with a report's shape (empty when well formed): the contract a done-check or a reader can rely on. */
@@ -165,7 +206,11 @@ export function reportProblems(r) {
     if (o.measured > 0 && !(finite(o.dueToAckMs?.max) && finite(o.dueToAckMs?.p95)))
       p.push("measured offset lacks max/p95");
   }
-  if (r.outcome === "complete" && !(r.executed === r.planned && r.offsets.every((o) => o.measured >= 1)))
-    p.push("complete outcome without a measured result for every offset");
+  const reps = r.params?.reps;
+  if (
+    r.outcome === "complete" &&
+    !(r.executed === r.planned && Number.isInteger(reps) && reps >= 1 && r.offsets.every((o) => o.measured >= reps))
+  )
+    p.push("complete outcome without the planned in-phase measured runs for every offset");
   return p;
 }
