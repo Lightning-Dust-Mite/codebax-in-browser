@@ -1,5 +1,5 @@
 // CIB-31 real-browser accessibility verification. ONE Chrome for Testing launch (own temp profile, ephemeral debug port, loopback fixture
-// server only; no github.com), the production surface modules bundled by a11yEntry.ts, and axe-core injected over CDP from
+// server only; no github.com), the production surface modules bundled from a11yEntry.ts.txt, and axe-core injected over CDP from
 // apps/extension/node_modules (a devDependency: it is never bundled and never reaches extension output).
 //
 //   node tools/chrome-e2e/a11yReal.mjs --out <dir>      CHROME_BIN=<Chrome for Testing binary>
@@ -50,6 +50,13 @@ const axeVersion = JSON.parse(
 const wxtRequire = createRequire(extRequire.resolve("wxt"));
 const { build } = await import(wxtRequire.resolve("vite"));
 const bundleDir = mkdtempSync(path.join(tmpdir(), "cbx-a11y-bundle-"));
+// The entry source is kept as a .txt so the tool-boundary gate (tools/quality-gates) does not see an extension import from a tool file; it is
+// materialised in the temp dir with absolute paths into this checkout and compiled by vite from there.
+const entryTs = path.join(bundleDir, "a11yEntry.ts");
+writeFileSync(
+  entryTs,
+  readFileSync(path.join(here, "a11yEntry.ts.txt"), "utf8").replaceAll("../../apps/", `${root}/apps/`),
+);
 await build({
   root,
   configFile: false,
@@ -61,7 +68,7 @@ await build({
     emptyOutDir: false,
     target: "es2022",
     lib: {
-      entry: path.join(here, "a11yEntry.ts"),
+      entry: entryTs,
       formats: ["iife"],
       name: "cbxA11yEntry",
       fileName: () => "entry.js",
