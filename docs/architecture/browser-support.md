@@ -22,7 +22,7 @@ Floors come from a source or a real run, never from a "latest N" rule.
 
 | Browser | Floor | Basis | Status |
 |---|---|---|---|
-| Firefox desktop | 147 | `strict_min_version` is enforced at or above the first Firefox with the Navigation API by `apps/extension/src/gates/manifest-lint.ts:158-163` (`GECKO_KEYS`) and tested in `apps/extension/src/gates/target-profile.test.ts:301-311` | Gate PASS (existing tests); behaviour below 147 NOT_VERIFIED. Run evidence exists only for 161.0.1 (README of `docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/`, where `navigation.api` is SUPPORTED in 161.0.1 and was UNSUPPORTED in Playwright Firefox 144) |
+| Firefox desktop | 147 | `strict_min_version` is enforced at or above the first Firefox with the Navigation API by `apps/extension/src/gates/manifest-lint.ts:158-159` (`FIREFOX_MIN_STRICT_MAJOR = 147`) and tested in `apps/extension/src/gates/target-profile.test.ts:301-311` | Gate PASS (existing tests); behaviour below 147 NOT_VERIFIED. Run evidence exists only for 161.0.1 (README of `docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/`, where `navigation.api` is SUPPORTED in 161.0.1 and was UNSUPPORTED in Playwright Firefox 144) |
 | Chrome / Chromium | 109 (documented minimum for `offscreen` alone) | `docs/discovery/browser-support-tiers.md` S4, matrix row 17 | NOT_VERIFIED; real floor set by the first real run |
 | Safari | 15.4 for MV3 `host_permissions`; 26.2 for the Navigation API | `docs/discovery/browser-support-tiers.md` S5, S6, row 17 | NOT_VERIFIED; no Safari run |
 
