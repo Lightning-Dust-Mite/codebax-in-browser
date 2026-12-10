@@ -246,7 +246,7 @@ async function main() {
     const clock = makePhaseClock({ sleep });
     const idleStart = clock.stamp();
     const sIdle = serverLog.length;
-    await sleep(IDLE_MS);
+    const idleHold = await clock.holdFor(idleStart, IDLE_MS);
     await session.settle();
     const sLook = serverLog.length; // a loopback request landing in the gap is judged in the NEXT phase, outside its window: never hidden
     const { endedAt: idleEnd, startedAt: lookupStart } = await clock.boundary();
@@ -255,6 +255,7 @@ async function main() {
       plannedMs: IDLE_MS,
       startedAt: idleStart,
       endedAt: idleEnd,
+      idleHold,
       requests: recorder.requests().filter((r) => r.t >= idleStart && r.t <= idleEnd),
       serverRequests: serverLog.slice(sIdle, sLook).filter((s) => s.t <= idleEnd),
     });
