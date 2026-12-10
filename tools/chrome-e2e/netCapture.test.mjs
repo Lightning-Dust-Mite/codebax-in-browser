@@ -871,7 +871,9 @@ test("phase clock: a timer that fires early still yields a stamped idle window >
   const { endedAt, startedAt: lookupStart } = await clock.boundary();
   assert.ok(endedAt - idleStart >= MIN_IDLE_MS, `${endedAt - idleStart}`);
   assert.ok(lookupStart > endedAt);
-  const ok = report({ phases: [idle({ startedAt: idleStart, endedAt, plannedMs: MIN_IDLE_MS }), lookup(), analysis()] });
+  const ok = report({
+    phases: [idle({ startedAt: idleStart, endedAt, plannedMs: MIN_IDLE_MS }), lookup(), analysis()],
+  });
   assert.ok(!ok.incompleteReasons.some((x) => /idle window ran/.test(x)), JSON.stringify(ok.incompleteReasons));
   // the old driver: one timer, 98 ms early -> 59902 ms window; the judge is not weakened
   const short = report({ phases: [idle({ startedAt: 0, endedAt: 59_902 }), lookup(), analysis()] });
