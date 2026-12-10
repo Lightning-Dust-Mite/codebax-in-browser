@@ -10,6 +10,7 @@ import {
   judgeLookup,
   judgeServerView,
   MIN_IDLE_MS,
+  makePhaseClock,
   NetRecorder,
   normalizeRequest,
   reportPasses,
@@ -739,4 +740,189 @@ test("server view: a captured request with no server entry is not flagged as cap
 test("server view applies to the lookup phase too", () => {
   const ph = lookup({ serverRequests: [server({ t: 71_000 }), server({ t: 72_000, path: "/z" })] });
   assert.deepEqual(kinds(judgeLookup(ph, ALLOWED)), ["capture-server-disagreement"]);
+});
+
+test("server view: one captured request excuses at most ONE CORS preflight; a second OPTIONS to the same path is a disagreement", () => {
+  const one = analysis({ requests: [req({ t: 81_000 })], serverRequests: [server({ t: 81_000, method: "OPTIONS" })] });
+  assert.deepEqual(judgeServerView(one), []);
+  const two = analysis({
+    requests: [req({ t: 81_000 })],
+    serverRequests: [server({ t: 81_000, method: "OPTIONS" }), server({ t: 81_001, method: "OPTIONS" })],
+  });
+  const vs = judgeServerView(two);
+  assert.equal(vs.length, 1);
+  assert.equal(vs[0].method, "OPTIONS");
+  // two captured requests excuse two preflights
+  const pair = analysis({
+    requests: [req({ t: 81_000 }), req({ t: 81_002 })],
+    serverRequests: [server({ t: 81_000, method: "OPTIONS" }), server({ t: 81_001, method: "OPTIONS" })],
+  });
+  assert.deepEqual(judgeServerView(pair), []);
+});
+
+test("server view: the window lower bound is enforced (a server request a millisecond before the phase started is a disagreement)", () => {
+  const mk = (t) => judgeServerView(analysis({ requests: [req({ t: 81_000 })], serverRequests: [server({ t })] }));
+  assert.equal(mk(79_999).length, 1);
+  assert.equal(mk(80_000).length, 0, "the window start itself is inside the window");
+});
+
+test("timestamps must be numbers: a string boundary, request time or planned window is never in phase and never complete", () => {
+  for (const bad of [
+    { lookup: lookup({ startedAt: "70000" }) },
+    { lookup: lookup({ endedAt: "74000" }) },
+    { lookup: lookup({ requests: [req({ t: "71000" })] }) },
+    { analysis: analysis({ startedAt: Number.NaN }) },
+    { idle: idle({ plannedMs: String(MIN_IDLE_MS) }) },
+  ]) {
+    const r = report({ phases: [bad.idle ?? idle(), bad.lookup ?? lookup(), bad.analysis ?? analysis()] });
+    assert.equal(r.outcome, "incomplete", JSON.stringify(Object.keys(bad)));
+    assert.equal(reportPasses(r), false);
+  }
+  // each guard fires on its own: the boundary string is named by the window check AND by the overlap check
+  const strBoundary = report({ phases: [idle(), lookup({ startedAt: "70000" }), analysis()] });
+  assert.ok(strBoundary.incompleteReasons.some((x) => /valid start and end/.test(x)));
+  assert.ok(strBoundary.incompleteReasons.some((x) => /overlap/.test(x)));
+  const strServer = judgeServerView(
+    analysis({ requests: [req({ t: 81_000 })], serverRequests: [server({ t: "81000" })] }),
+  );
+  assert.deepEqual(kinds(strServer), ["capture-server-disagreement"]);
+  // lexicographic trap: "9" < "10" is false for strings, and "10" > "9" must not pass as a numeric increase either
+  const trap = report({ phases: [idle({ endedAt: "9" }), lookup({ startedAt: "10" }), analysis()] });
+  assert.equal(trap.outcome, "incomplete");
+  assert.ok(trap.incompleteReasons.some((x) => /overlap|valid start/.test(x)));
+});
+
+test("phase clock: equal-millisecond Date.now() readings still give strictly increasing, gapped phase windows that pass the strict judge", async () => {
+  const slept = [];
+  const frozen = makePhaseClock({
+    now: () => 1_700_000_000_000,
+    sleep: async (ms) => {
+      slept.push(ms);
+    },
+  });
+  const a = frozen.stamp();
+  const b = frozen.stamp();
+  assert.ok(b > a);
+  const idleStart = frozen.stamp();
+  const first = await frozen.boundary(); // idle -> lookup, clock frozen on one millisecond
+  const second = await frozen.boundary(); // lookup -> analysis, same
+  const analysisEnd = frozen.stamp();
+  assert.deepEqual(slept, [5, 5]);
+  const stamps = [idleStart, first.endedAt, first.startedAt, second.endedAt, second.startedAt, analysisEnd];
+  for (let i = 1; i < stamps.length; i++) assert.ok(stamps[i] > stamps[i - 1], stamps.join());
+  // the windows the driver would write are accepted; the old Date.now()/Date.now() pair (equal) is rejected by the unchanged judge
+  const ph = (name, startedAt, endedAt, extra) => ({ ...extra, name, startedAt, endedAt });
+  const ok = report({
+    phases: [
+      idle({ startedAt: idleStart - MIN_IDLE_MS, endedAt: first.endedAt, plannedMs: MIN_IDLE_MS }),
+      ph("lookup", first.startedAt, second.endedAt, {
+        plannedMs: 1,
+        lookup: { replyReceived: true },
+        requests: [req({ t: first.startedAt })],
+        serverRequests: [server({ t: first.startedAt })],
+      }),
+      ph("analysis", second.startedAt, analysisEnd, {
+        plannedMs: 1,
+        analysis: analysis().analysis,
+        requests: [],
+        serverRequests: [],
+      }),
+    ],
+  });
+  assert.equal(ok.outcome, "complete", JSON.stringify(ok.incompleteReasons));
+  const legacy = report({ phases: [idle(), lookup({ endedAt: 80_000 }), analysis({ startedAt: 80_000 })] });
+  assert.equal(legacy.outcome, "incomplete");
+  assert.ok(legacy.incompleteReasons.some((x) => /overlap/.test(x)));
+});
+
+test("phase clock: a clock that steps backwards still stamps strictly increasing values", () => {
+  const readings = [100, 100, 90, 95];
+  const c = makePhaseClock({ now: () => readings.shift(), sleep: async () => {} });
+  const out = [c.stamp(), c.stamp(), c.stamp(), c.stamp()];
+  assert.deepEqual(out, [100, 101, 102, 103]);
+});
+
+// ---- the offscreen document attaches with an EMPTY url and navigates afterwards (first real-browser run, CIB-32) ------------------------
+
+const offscreenPlaceholder = { targetId: "T-off", type: "other", url: "" };
+const offscreenUrl = `chrome-extension://${EXT}/offscreen.html`;
+
+test("CaptureSession: an offscreen document that attached with an empty url is Network-enabled and attributed as offscreen once its url is known", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder({ now: () => 1 });
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  const order = cdp.sent.filter((c) => c.sessionId === "S-off").map((c) => c.method);
+  assert.ok(order.indexOf("Network.enable") < order.indexOf("Runtime.runIfWaitingForDebugger"), order.join());
+  cdp.onEvent({
+    method: "Network.requestWillBeSent",
+    sessionId: "S-off",
+    params: { requestId: "d", type: "Document", request: { url: offscreenUrl, method: "GET", headers: {} } },
+  });
+  // before the url is known the context is `other` and the offscreen is NOT claimed enabled (fail-safe)
+  assert.deepEqual(s.enabledContexts(), ["other", "service_worker"]);
+  assert.equal(recorder.requests()[0].context, "other");
+  cdp.onEvent({
+    method: "Target.targetInfoChanged",
+    params: { targetInfo: { ...offscreenPlaceholder, url: offscreenUrl } },
+  });
+  assert.deepEqual(s.enabledContexts(), ["offscreen", "service_worker"]);
+  assert.equal(recorder.requests()[0].context, "offscreen");
+  assert.deepEqual(recorder.observedContexts(), ["offscreen", "service_worker"]);
+});
+
+test("CaptureSession: a sweep refreshes the url of an already attached target, so the driver can settle the offscreen attribution without an event", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  assert.ok(!s.enabledContexts().includes("offscreen"));
+  const realSend = cdp.send;
+  cdp.send = async (m, p, sid) =>
+    m === "Target.getTargets"
+      ? { targetInfos: [sw, { ...offscreenPlaceholder, url: offscreenUrl }] }
+      : realSend(m, p, sid);
+  await s.sweep();
+  assert.deepEqual(s.enabledContexts(), ["offscreen", "service_worker"]);
+  assert.equal(cdp.sent.filter((c) => c.method === "Target.attachToTarget" && c.params.targetId === "T-off").length, 0);
+});
+
+test("CaptureSession: an offscreen target whose url is never learned stays unenabled, so the analysis phase is incomplete, never a pass", async () => {
+  const cdp = fakeCdp({ existing: [sw] });
+  const recorder = new NetRecorder();
+  recorder.setExtensionId(EXT);
+  const s = new CaptureSession({ cdp, recorder });
+  await s.start();
+  cdp.onEvent({
+    method: "Target.attachedToTarget",
+    params: { sessionId: "S-off", targetInfo: offscreenPlaceholder, waitingForDebugger: true },
+  });
+  await s.settle();
+  const r = report({
+    setup: { ...SETUP, enabledContexts: s.enabledContexts(), observedContexts: recorder.observedContexts() },
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.ok(r.incompleteReasons.some((x) => /analysis: .*offscreen/.test(x)));
+});
+
+test("CaptureSession: the sweep attaches an extension `other` target (an offscreen document the auto-attach missed) but never another `other` target", async () => {
+  const stray = { targetId: "T-stray", type: "other", url: "chrome://omnibox-popup.top-chrome/" };
+  const off = { targetId: "T-off", type: "other", url: offscreenUrl };
+  const cdp = fakeCdp({ existing: [sw, off, stray] });
+  const s = new CaptureSession({ cdp, recorder: new NetRecorder() });
+  await s.start();
+  const attached = cdp.sent.filter((c) => c.method === "Target.attachToTarget").map((c) => c.params.targetId);
+  assert.ok(attached.includes("T-off") && !attached.includes("T-stray"), attached.join());
 });
