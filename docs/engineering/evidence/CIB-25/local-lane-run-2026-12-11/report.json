@@ -1,0 +1,4419 @@
+{
+  "schema": 1,
+  "verdict": "PASS",
+  "provenance": {
+    "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+    "extensionFileCount": 10,
+    "manifest": {
+      "name": "Codebax in Browser",
+      "version": "0.0.0",
+      "permissions": [
+        "offscreen"
+      ],
+      "background": {
+        "service_worker": "background.js"
+      },
+      "contentSecurityPolicy": {
+        "extension_pages": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+      }
+    }
+  },
+  "chrome": {
+    "binary": "Google Chrome for Testing",
+    "args": [
+      "--user-data-dir=<profile>",
+      "--remote-debugging-port=0",
+      "--remote-allow-origins=*",
+      "--load-extension=<ext>",
+      "--disable-features=DisableLoadExtensionCommandLineSwitch",
+      "--no-proxy-server",
+      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-sync",
+      "--disable-default-apps",
+      "--disable-component-extensions-with-background-pages",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--window-size=1280,800",
+      "about:blank"
+    ],
+    "noSandbox": false,
+    "display": null,
+    "headed": true,
+    "product": "Chrome/143.0.7499.4",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+  },
+  "assertions": [
+    {
+      "id": "manifest-csp-is-the-reviewed-string",
+      "result": "PASS",
+      "detail": {
+        "extension_pages": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+      }
+    },
+    {
+      "id": "chrome-sandbox-enabled",
+      "result": "PASS",
+      "detail": "Chrome runs with its sandbox"
+    },
+    {
+      "id": "extension-loaded-in-real-chrome",
+      "result": "PASS",
+      "detail": "service worker chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js running in Chrome/143.0.7499.4"
+    },
+    {
+      "id": "harness-bundle-running-in-service-worker",
+      "result": "PASS",
+      "detail": {
+        "swId": "begneggcbajiaokbohfcbopilecegfjn",
+        "extensionId": "begneggcbajiaokbohfcbopilecegfjn"
+      }
+    },
+    {
+      "id": "offscreen-document-created-via-chrome-offscreen",
+      "result": "PASS",
+      "detail": {
+        "contextsBefore": 0,
+        "contextsAfterCreate": 1,
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html"
+      }
+    },
+    {
+      "id": "chrome-serves-the-manifest-csp-with-the-offscreen-document",
+      "result": "PASS",
+      "detail": {
+        "observed": {
+          "seq": 3,
+          "phase": "offscreen-create",
+          "targetId": "17EA48D021AEA0C5C81F2AAE7114821F",
+          "targetType": "other",
+          "targetUrl": "",
+          "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+          "status": 200,
+          "csp": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com",
+          "coop": null,
+          "coep": null,
+          "corp": null
+        }
+      }
+    },
+    {
+      "id": "analysis-complete-through-real-messaging",
+      "result": "PASS",
+      "detail": {
+        "reply": {
+          "status": "complete",
+          "indexed": 2,
+          "skipped": 0,
+          "cached": true
+        },
+        "storeEntries": 1
+      }
+    },
+    {
+      "id": "shards-published-for-every-source-file",
+      "result": "PASS",
+      "detail": [
+        "src/util.ts",
+        "src/main.ts"
+      ]
+    },
+    {
+      "id": "definition-positions",
+      "result": "PASS",
+      "detail": [
+        {
+          "ok": true,
+          "from": "src/main.ts:1:9 add",
+          "expected": "src/util.ts:1:16",
+          "actual": "src/util.ts:1:16"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:1:14 Counter",
+          "expected": "src/util.ts:4:13",
+          "actual": "src/util.ts:4:13"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:3:14 Counter",
+          "expected": "src/util.ts:4:13",
+          "actual": "src/util.ts:4:13"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:4:6 add",
+          "expected": "src/util.ts:1:16",
+          "actual": "src/util.ts:1:16"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:4:2 inc",
+          "expected": "src/util.ts:6:2",
+          "actual": "src/util.ts:6:2"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:6:9 add",
+          "expected": "src/main.ts:5:16",
+          "actual": "src/main.ts:5:16"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:8:22 shadow",
+          "expected": "src/main.ts:5:9",
+          "actual": "src/main.ts:5:9"
+        },
+        {
+          "ok": true,
+          "from": "src/main.ts:8:31 total",
+          "expected": "src/util.ts:5:2",
+          "actual": "src/util.ts:5:2"
+        },
+        {
+          "ok": true,
+          "from": "src/util.ts:2:9 a",
+          "expected": "src/util.ts:1:20",
+          "actual": "src/util.ts:1:20"
+        },
+        {
+          "ok": true,
+          "from": "src/util.ts:7:17 add",
+          "expected": "src/util.ts:1:16",
+          "actual": "src/util.ts:1:16"
+        }
+      ]
+    },
+    {
+      "id": "reference-positions-exact-set",
+      "result": "PASS",
+      "detail": {
+        "definition": "src/util.ts:1:16",
+        "expected": [
+          "src/main.ts:1:9",
+          "src/main.ts:4:6",
+          "src/util.ts:1:16",
+          "src/util.ts:7:17"
+        ],
+        "actual": [
+          "src/main.ts:1:9",
+          "src/main.ts:4:6",
+          "src/util.ts:1:16",
+          "src/util.ts:7:17"
+        ]
+      }
+    },
+    {
+      "id": "partial-index-stored-flagged-partial-and-invisible-by-default",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "reply": {
+          "status": "partial",
+          "reasons": [
+            "index-partial"
+          ],
+          "indexed": 2,
+          "skipped": 0,
+          "cached": true
+        },
+        "allEntries": [
+          {
+            "completeness": "partial",
+            "bytes": 737,
+            "shardCount": 2
+          },
+          {
+            "completeness": "complete",
+            "bytes": 1352,
+            "shardCount": 5
+          }
+        ],
+        "defaultEntries": [
+          {
+            "completeness": "complete",
+            "bytes": 1352,
+            "shardCount": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-csp-violation-before-controls",
+      "result": "PASS",
+      "detail": []
+    },
+    {
+      "id": "control-eval-and-new-function-blocked",
+      "result": "PASS",
+      "detail": {
+        "offscreen": {
+          "eval": "EvalError",
+          "newFunction": "EvalError"
+        },
+        "serviceWorker": {
+          "eval": "EvalError",
+          "newFunction": "EvalError"
+        }
+      }
+    },
+    {
+      "id": "controls-detected-on-every-required-offscreen-channel",
+      "result": "PASS",
+      "detail": {
+        "required": [
+          "dom-securitypolicyviolation",
+          "audits"
+        ],
+        "backing": [
+          "dom-securitypolicyviolation",
+          "audits"
+        ],
+        "matrix": {
+          "dom-securitypolicyviolation": 4,
+          "audits": 4,
+          "console": 0,
+          "log": 0
+        }
+      }
+    },
+    {
+      "id": "controls-detected-on-service-worker",
+      "result": "PASS",
+      "detail": {
+        "dom-securitypolicyviolation": 0,
+        "audits": 8,
+        "console": 0,
+        "log": 0
+      }
+    },
+    {
+      "id": "no-csp-violation-outside-controls",
+      "result": "PASS",
+      "detail": {
+        "outside": [],
+        "controlsOnOtherTargets": []
+      }
+    },
+    {
+      "id": "network-channel-sees-service-worker",
+      "result": "PASS",
+      "detail": {
+        "blockedFetchOf127": {
+          "id": "service-worker",
+          "context": "service worker",
+          "url": "http://127.0.0.1:65280/control-from-service-worker",
+          "outcome": "error TypeError",
+          "serverHits": 0,
+          "rejected": true,
+          "cspSignalCount": 4,
+          "cspSignalChannels": [
+            "log",
+            "audits"
+          ],
+          "cspSignalDetails": [
+            {
+              "channel": "log",
+              "detail": {
+                "source": "security",
+                "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+              }
+            },
+            {
+              "channel": "log",
+              "detail": {
+                "source": "security",
+                "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+              }
+            },
+            {
+              "channel": "audits",
+              "detail": {
+                "blockedURL": "http://127.0.0.1:65280/control-from-service-worker",
+                "violatedDirective": "connect-src",
+                "isReportOnly": false,
+                "contentSecurityPolicyViolationType": "kURLViolation",
+                "sourceCodeLocation": {
+                  "scriptId": "7",
+                  "url": "",
+                  "lineNumber": 3422,
+                  "columnNumber": 29
+                }
+              }
+            }
+          ],
+          "networkChannelSawRequest": false,
+          "networkChannelSawFailure": false
+        },
+        "channelVisibleViaAllowlistedFetch": [
+          {
+            "context": "service-worker",
+            "host": "codeload.github.com",
+            "url": "https://codeload.github.com/__probe",
+            "outcome": "error TypeError",
+            "networkRequestSeen": true,
+            "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+            "loadingFailedBlockedReason": null,
+            "cspSignalCount": 0,
+            "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+          },
+          {
+            "context": "service-worker",
+            "host": "api.github.com",
+            "url": "https://api.github.com/",
+            "outcome": "error TypeError",
+            "networkRequestSeen": true,
+            "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+            "loadingFailedBlockedReason": null,
+            "cspSignalCount": 0,
+            "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "network-channel-sees-offscreen",
+      "result": "PASS",
+      "detail": {
+        "blockedFetchOf127": {
+          "id": "offscreen",
+          "context": "offscreen document",
+          "url": "http://127.0.0.1:65280/control-from-offscreen",
+          "outcome": "error TypeError",
+          "serverHits": 0,
+          "rejected": true,
+          "cspSignalCount": 3,
+          "cspSignalChannels": [
+            "log",
+            "audits",
+            "dom-securitypolicyviolation"
+          ],
+          "cspSignalDetails": [
+            {
+              "channel": "log",
+              "detail": {
+                "source": "security",
+                "text": "Connecting to 'http://127.0.0.1:65280/control-from-offscreen' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+              }
+            },
+            {
+              "channel": "audits",
+              "detail": {
+                "blockedURL": "http://127.0.0.1:65280/control-from-offscreen",
+                "violatedDirective": "connect-src",
+                "isReportOnly": false,
+                "contentSecurityPolicyViolationType": "kURLViolation",
+                "sourceCodeLocation": {
+                  "scriptId": "10",
+                  "url": "",
+                  "lineNumber": 0,
+                  "columnNumber": 1
+                }
+              }
+            },
+            {
+              "channel": "dom-securitypolicyviolation",
+              "detail": {
+                "blockedURI": "http://127.0.0.1:65280/control-from-offscreen",
+                "violatedDirective": "connect-src",
+                "effectiveDirective": "connect-src",
+                "disposition": "enforce",
+                "sourceFile": "",
+                "line": 1,
+                "column": 1,
+                "sample": "",
+                "documentURI": "chrome-extension"
+              }
+            }
+          ],
+          "networkChannelSawRequest": false,
+          "networkChannelSawFailure": false
+        },
+        "channelVisibleViaAllowlistedFetch": [
+          {
+            "context": "offscreen",
+            "host": "codeload.github.com",
+            "url": "https://codeload.github.com/__probe",
+            "outcome": "error TypeError",
+            "networkRequestSeen": true,
+            "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+            "loadingFailedBlockedReason": null,
+            "cspSignalCount": 0,
+            "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+          },
+          {
+            "context": "offscreen",
+            "host": "api.github.com",
+            "url": "https://api.github.com/",
+            "outcome": "error TypeError",
+            "networkRequestSeen": true,
+            "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+            "loadingFailedBlockedReason": null,
+            "cspSignalCount": 0,
+            "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "network-channel-detects-prohibited-host",
+      "result": "PASS",
+      "detail": {
+        "note": "a host outside the allowlist is stopped by the CSP before it reaches the network layer",
+        "badCtl": {
+          "id": "prohibited-host",
+          "context": "service worker",
+          "url": "https://cbx-egress-control.invalid/probe",
+          "outcome": "error TypeError",
+          "serverHits": 0,
+          "rejected": true,
+          "cspSignalCount": 4,
+          "cspSignalChannels": [
+            "log",
+            "audits"
+          ],
+          "cspSignalDetails": [
+            {
+              "channel": "log",
+              "detail": {
+                "source": "security",
+                "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+              }
+            },
+            {
+              "channel": "log",
+              "detail": {
+                "source": "security",
+                "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+              }
+            },
+            {
+              "channel": "audits",
+              "detail": {
+                "blockedURL": "https://cbx-egress-control.invalid/probe",
+                "violatedDirective": "connect-src",
+                "isReportOnly": false,
+                "contentSecurityPolicyViolationType": "kURLViolation",
+                "sourceCodeLocation": {
+                  "scriptId": "7",
+                  "url": "",
+                  "lineNumber": 3422,
+                  "columnNumber": 29
+                }
+              }
+            }
+          ],
+          "networkChannelSawRequest": false,
+          "networkChannelSawFailure": false
+        }
+      }
+    },
+    {
+      "id": "reach-control-page-hit-server",
+      "result": "PASS",
+      "detail": "a top-level page navigation reached the 127.0.0.1 server in this run, so a zero hit from an extension context is not a dead path"
+    },
+    {
+      "id": "egress-hit-counter-selftest",
+      "result": "PASS",
+      "detail": "the fixture server's per-path hit counter counted a direct request"
+    },
+    {
+      "id": "egress-worker-probes-executed",
+      "result": "PASS",
+      "detail": {
+        "workerSpawn": "constructed",
+        "workerAttached": true,
+        "outcomes": [
+          {
+            "id": "fetch",
+            "ran": true,
+            "outcome": "rejected TypeError",
+            "hits": 0
+          },
+          {
+            "id": "xhr",
+            "ran": true,
+            "outcome": "error",
+            "hits": 0
+          },
+          {
+            "id": "websocket",
+            "ran": true,
+            "outcome": "error",
+            "hits": 0
+          },
+          {
+            "id": "eventsource",
+            "ran": true,
+            "outcome": "error",
+            "hits": 0
+          },
+          {
+            "id": "fontface",
+            "ran": true,
+            "outcome": "rejected NetworkError",
+            "hits": 0
+          },
+          {
+            "id": "importscripts",
+            "ran": true,
+            "outcome": "threw NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:65280/egress/importscripts.js' failed to load.",
+            "hits": 0
+          },
+          {
+            "id": "nested-worker",
+            "ran": true,
+            "outcome": "threw SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:65280/egress/nested-worker.js' cannot be accessed from origin 'chrome-extension://begneggcbajiaokbohfcbopilecegfjn'.",
+            "hits": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "egress-worker-probes-blocked-with-csp-signal",
+      "result": "PASS",
+      "detail": {
+        "status": "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM",
+        "probes": [
+          {
+            "id": "fetch",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 2,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "xhr",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 3,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "websocket",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 2,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "eventsource",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 3,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "fontface",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 3,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "importscripts",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 2,
+            "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+          },
+          {
+            "id": "nested-worker",
+            "hits": 0,
+            "rejected": true,
+            "cspSignals": 0,
+            "verdict": "BLOCKED_BY_NON_CSP_RULE"
+          }
+        ]
+      }
+    },
+    {
+      "id": "csp-allowlist-github-hosts-not-csp-blocked",
+      "result": "PASS",
+      "detail": [
+        {
+          "context": "service-worker",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "offscreen",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "service-worker",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "offscreen",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "python-worker",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "{\"api\":\"function\",\"outcome\":\"rejected TypeError\"}",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "python-worker",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "{\"api\":\"function\",\"outcome\":\"rejected TypeError\"}",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        }
+      ]
+    },
+    {
+      "id": "offscreen-document-closed-after-job",
+      "result": "PASS",
+      "detail": "chrome.runtime.getContexts reports no OFFSCREEN_DOCUMENT after the lease is released"
+    },
+    {
+      "id": "github-fixture-served-by-fetch-fulfill",
+      "result": "PASS",
+      "detail": {
+        "dom": {
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "lines": 8,
+          "cursorArea": true,
+          "embeddedScripts": 1,
+          "hint": {
+            "sha": "1234567890abcdef1234567890abcdef12345678",
+            "path": "src/main.ts"
+          }
+        },
+        "handled": [
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "not-in-fixture https://github.com/favicon.ico"
+        ],
+        "servedCspSeenByChrome": "default-src 'none'; base-uri 'self'; child-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/; connect-src 'self' uploads.github.com www.githubstatus.com collector.github.com api.github.com github.githubassets.com objects-origin.githubusercontent.com; font-src github.githubassets.com; form-action 'self' github.com gist.github.com; frame-ancestors 'none'; frame-src viewscreen.githubusercontent.com notebooks.githubusercontent.com; img-src 'self' data: blob: github.githubassets.com media.githubusercontent.com avatars.githubusercontent.com; manifest-src 'self'; media-src github.com user-images.githubusercontent.com; script-src github.githubassets.com; style-src 'unsafe-inline' github.githubassets.com; worker-src github.githubassets.com github.com/assets-cdn/worker/ github.com/assets/"
+      }
+    },
+    {
+      "id": "bootstrap-ran-in-extension-isolated-world",
+      "result": "PASS",
+      "detail": {
+        "context": {
+          "id": 3,
+          "name": "Codebax in Browser",
+          "origin": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn",
+          "auxData": {
+            "isDefault": false,
+            "type": "isolated",
+            "frameId": "8DB0D673032686B310D6F7A8B72CB7A6"
+          }
+        },
+        "runtimeIdEqualsExtensionId": true,
+        "contentScriptsParsedInIt": [
+          "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/content-scripts/content.js"
+        ],
+        "lazyUrlFromRuntimeGetUrl": "chrome-extension://047f248f-f7f8-4620-8386-70d395e8a43e/lazy.js",
+        "dynamicUrlHostDiffersFromExtensionId": true,
+        "allContexts": [
+          {
+            "id": 2,
+            "name": "",
+            "origin": "https://github.com",
+            "type": "default"
+          },
+          {
+            "id": 3,
+            "name": "Codebax in Browser",
+            "origin": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn",
+            "type": "isolated"
+          }
+        ]
+      }
+    },
+    {
+      "id": "dormancy-no-lazy-js-before-trusted-intent",
+      "result": "PASS",
+      "detail": {
+        "status": "PASS",
+        "reason": "zero before the intent on channels that saw it after",
+        "counts": {
+          "network": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          },
+          "script": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          }
+        },
+        "provenChannels": [
+          "network",
+          "script"
+        ]
+      }
+    },
+    {
+      "id": "lazy-js-delivered-exactly-once-after-trusted-intent",
+      "result": "PASS",
+      "detail": {
+        "ok": true,
+        "counts": {
+          "network": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          },
+          "script": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          }
+        },
+        "provenChannels": [
+          "network",
+          "script"
+        ]
+      }
+    },
+    {
+      "id": "lazy-js-runs-in-the-bootstrap-isolated-world",
+      "result": "PASS",
+      "detail": {
+        "lazyScripts": [
+          {
+            "t": 25732,
+            "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/lazy.js",
+            "executionContextId": 3,
+            "scriptId": "17"
+          }
+        ],
+        "isolatedContextId": 3
+      }
+    },
+    {
+      "id": "click-outside-code-lines-left-to-the-page",
+      "result": "PASS",
+      "detail": {
+        "outside": {
+          "alt": false,
+          "ctrl": false,
+          "meta": true,
+          "trusted": true,
+          "prevented": false
+        }
+      }
+    },
+    {
+      "id": "fixture-textarea-overlays-the-token-point",
+      "result": "PASS",
+      "detail": {
+        "topAtToken": "read-only-cursor-text-area"
+      }
+    },
+    {
+      "id": "advanced-code-dormant-before-alt-click",
+      "result": "PASS",
+      "detail": {
+        "uiBefore": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0,
+          "panelState": null,
+          "panelRows": 0
+        }
+      }
+    },
+    {
+      "id": "alt-click-claimed-in-code-lines",
+      "result": "PASS",
+      "detail": {
+        "altEntry": {
+          "alt": true,
+          "ctrl": false,
+          "meta": false,
+          "trusted": true,
+          "prevented": true
+        }
+      }
+    },
+    {
+      "id": "usages-panel-closed-to-the-page-world",
+      "result": "PASS",
+      "detail": {
+        "panelMounted": true,
+        "pageView": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0
+        }
+      }
+    },
+    {
+      "id": "usages-panel-shows-rows-for-displayed-commit",
+      "result": "PASS",
+      "detail": {
+        "panelState": "usages",
+        "panelRows": 3
+      }
+    },
+    {
+      "id": "no-handle-published-on-the-page",
+      "result": "PASS",
+      "detail": {
+        "published": []
+      }
+    },
+    {
+      "id": "chunk-body-executed-in-isolated-world",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "click": 3,
+          "keydown": 1,
+          "pointerover": 0
+        },
+        "names": [
+          "begneggcbajiaokbohfcbopilecegfjn:content:wxt:content-script-started",
+          "click(capture)",
+          "click(capture)",
+          "click(capture)",
+          "keydown(capture)"
+        ]
+      }
+    },
+    {
+      "id": "panel-host-inside-viewport-desktop",
+      "result": "PASS",
+      "detail": {
+        "viewport": "desktop",
+        "seen": {
+          "rect": {
+            "top": 537.21875,
+            "left": 1097.5234375,
+            "right": 1264,
+            "bottom": 784,
+            "width": 166.4765625,
+            "height": 246.78125
+          },
+          "position": "fixed",
+          "scrollY": 0,
+          "pageHeight": 4200,
+          "viewport": {
+            "width": 1280,
+            "height": 800
+          }
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "panel-host-inside-viewport-tablet",
+      "result": "PASS",
+      "detail": {
+        "viewport": "tablet",
+        "seen": {
+          "rect": {
+            "top": 917.21875,
+            "left": 637.5234375,
+            "right": 804,
+            "bottom": 1164,
+            "width": 166.4765625,
+            "height": 246.78125
+          },
+          "position": "fixed",
+          "scrollY": 0,
+          "pageHeight": 4200,
+          "viewport": {
+            "width": 820,
+            "height": 1180
+          }
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "panel-host-inside-viewport-mobile",
+      "result": "PASS",
+      "detail": {
+        "viewport": "mobile",
+        "seen": {
+          "rect": {
+            "top": 604.21875,
+            "left": 0,
+            "right": 390,
+            "bottom": 844,
+            "width": 390,
+            "height": 239.78125
+          },
+          "position": "fixed",
+          "scrollY": 0,
+          "pageHeight": 4200,
+          "viewport": {
+            "width": 390,
+            "height": 844
+          }
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "preview-back-chip-observed",
+      "result": "PASS",
+      "detail": {
+        "detail": "Back chip captured after a trusted click on a same-file usages row"
+      }
+    },
+    {
+      "id": "usages-worker-reply-observed",
+      "result": "PASS",
+      "detail": {
+        "detail": "rows for declaration (line 1, col of `add`)"
+      }
+    },
+    {
+      "id": "wrong-sha-hint-never-navigates",
+      "result": "PASS",
+      "detail": {
+        "n1Nav": {
+          "exact": [],
+          "wrong": []
+        },
+        "newWorkerApiRequests": 0
+      }
+    },
+    {
+      "id": "ctrl-click-in-code-lines-claimed",
+      "result": "PASS",
+      "detail": {
+        "ctrlEntry": null,
+        "note": "ctrlEntry null means the page was already replaced by the navigation (read after it)"
+      }
+    },
+    {
+      "id": "click-never-navigates-to-wrong-commit",
+      "result": "PASS",
+      "detail": {
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": []
+      }
+    },
+    {
+      "id": "other-commit-snapshot-never-navigates",
+      "result": "PASS",
+      "detail": {
+        "navB": {
+          "exact": [],
+          "wrong": []
+        },
+        "tokenPointB": {
+          "x": 131,
+          "y": 110
+        }
+      }
+    },
+    {
+      "id": "partial-index-worker-reply-is-incomplete",
+      "result": "PASS",
+      "detail": {
+        "rawReply": "{\"ok\":true,\"status\":\"incomplete\",\"sha\":\"fedcba0987654321fedcba0987654321fedcba09\",\"path\":\"src/main.ts\"}",
+        "isolatedWorldFound": true
+      }
+    },
+    {
+      "id": "partial-index-click-says-incomplete",
+      "result": "PASS",
+      "detail": {
+        "navP": {
+          "exact": [],
+          "wrong": []
+        },
+        "tokenPointP": {
+          "x": 131,
+          "y": 110
+        },
+        "reasons": [],
+        "unexpectedRequests": [],
+        "downloads": [],
+        "pageText": " |  |  | :host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;box-sizing:border-box;max-width:calc(100vw - 32px);padding:6px 10px;border:1px solid #57606a;border-radius:6px;backg"
+      }
+    },
+    {
+      "id": "index-flow-1-idle-view-offers-start-and-dismiss",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-1-idle-view-is-dismissed-by-button",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-1-finished-view-offers-dismiss-only",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "cards": [
+          {
+            "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+            "buttons": [
+              {
+                "nodeId": 1555,
+                "label": "Try again",
+                "visible": false
+              },
+              {
+                "nodeId": 1557,
+                "label": "Cancel",
+                "visible": false
+              },
+              {
+                "nodeId": 1559,
+                "label": "Dismiss",
+                "visible": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "index-flow-1-next-click-works-after-indexing",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "marker": 1,
+        "documentRequestsAfterClick": 0
+      }
+    },
+    {
+      "id": "index-flow-2-idle-view-offers-start-and-dismiss",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-2-idle-view-is-dismissed-by-escape",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-2-finished-view-offers-dismiss-only",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "cards": [
+          {
+            "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+            "buttons": [
+              {
+                "nodeId": 1472,
+                "label": "Try again",
+                "visible": false
+              },
+              {
+                "nodeId": 1474,
+                "label": "Cancel",
+                "visible": false
+              },
+              {
+                "nodeId": 1476,
+                "label": "Dismiss",
+                "visible": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "index-flow-2-finished-view-is-dismissed-by-button",
+      "result": "PASS",
+      "detail": {
+        "reasons": []
+      }
+    },
+    {
+      "id": "index-flow-2-next-click-works-after-indexing",
+      "result": "PASS",
+      "detail": {
+        "reasons": [],
+        "marker": 2,
+        "documentRequestsAfterClick": 0
+      }
+    },
+    {
+      "id": "row-script-click-never-navigates",
+      "result": "PASS",
+      "detail": {
+        "scriptNav": {
+          "exact": [],
+          "wrong": []
+        },
+        "row": "src/util.ts"
+      }
+    },
+    {
+      "id": "row-stale-chip-absent-before-the-click",
+      "result": "PASS",
+      "detail": {
+        "stale": false
+      }
+    },
+    {
+      "id": "row-click-with-wrong-sha-hint-never-navigates",
+      "result": "PASS",
+      "detail": {
+        "staleNav": {
+          "exact": [],
+          "wrong": []
+        }
+      }
+    },
+    {
+      "id": "row-click-with-wrong-sha-hint-shows-the-stale-chip",
+      "result": "PASS",
+      "detail": {
+        "stale": true
+      }
+    },
+    {
+      "id": "row-click-never-navigates-to-wrong-commit",
+      "result": "PASS",
+      "detail": {
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": []
+      }
+    },
+    {
+      "id": "row-click-navigates-exactly-once-to-displayed-commit",
+      "result": "PASS",
+      "detail": {
+        "expected": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": [],
+        "row": {
+          "nodeId": 705,
+          "path": "src/util.ts",
+          "line": 7
+        }
+      }
+    },
+    {
+      "id": "alt-click-latency-completed",
+      "result": "PASS",
+      "detail": {
+        "firstClick": 57,
+        "warmSamples": 20
+      }
+    },
+    {
+      "id": "alt-click-latency-within-generous-regression-bound",
+      "result": "PASS",
+      "detail": {
+        "firstClick": 57,
+        "p95": 53,
+        "bounds": {
+          "FIRST_CLICK_BOUND_MS": 15000,
+          "WARM_P95_BOUND_MS": 3000
+        }
+      }
+    },
+    {
+      "id": "idle-cost-chunk-was-loaded",
+      "result": "PASS",
+      "detail": {
+        "lazyRequestsAfterIntent": 1
+      }
+    },
+    {
+      "id": "idle-tab-no-network-and-little-script",
+      "result": "PASS",
+      "detail": {
+        "ok": true,
+        "problems": [],
+        "scriptMs": 0,
+        "taskMs": 0.31699999999999784,
+        "heapDeltaBytes": 0,
+        "listeners": 334
+      }
+    },
+    {
+      "id": "preview-mobile-toggle-observed",
+      "result": "PASS",
+      "detail": {
+        "detail": "the Navigate toggle is present under emulated touch and was captured"
+      }
+    },
+    {
+      "id": "preview-mobile-sheet-observed",
+      "result": "PASS",
+      "detail": {
+        "detail": "the action menu opened on a tap in Navigate mode (no usages yet) and the usages bottom sheet followed a tap on Find usages; both were captured"
+      }
+    },
+    {
+      "id": "soft-nav-fail-closed",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "uiBefore": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "uiDef": {
+          "usages": false,
+          "indexing": false,
+          "stale": true,
+          "back": false,
+          "hosts": 1,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "uiAlt": {
+          "usages": false,
+          "indexing": false,
+          "stale": true,
+          "back": false,
+          "hosts": 1,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "sent": [],
+        "newApi": 0,
+        "nav": {
+          "exact": [],
+          "wrong": []
+        },
+        "positiveControlMessages": 1
+      }
+    },
+    {
+      "id": "soft-nav-refresh-reloads-current-url-once",
+      "result": "PASS",
+      "detail": {
+        "chipButton": true,
+        "reloaded": true,
+        "documentRequestsToPushedUrl": 1
+      }
+    },
+    {
+      "id": "soft-nav-open-file-directly-works",
+      "result": "PASS",
+      "detail": {
+        "rows": 3
+      }
+    },
+    {
+      "id": "soft-navigation-arms-intent-then-loads",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "lazyAfterNavigation": 0,
+        "lazyAfterSynthetic": 0,
+        "lazyAfterIntent": 1,
+        "atArming": {
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "marker": "m0.5599667329057146"
+        }
+      }
+    },
+    {
+      "id": "wrong-commit-moved-tip-fails-closed",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "observed": {
+          "rows": 0,
+          "staleChip": true,
+          "tokenFound": true,
+          "navigations": 0,
+          "ui": {
+            "usages": false,
+            "indexing": false,
+            "stale": true,
+            "back": false,
+            "hosts": 1,
+            "panelState": null,
+            "panelRows": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "wrong-commit-forged-hint-fails-closed",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "observed": {
+          "rows": 0,
+          "staleChip": true,
+          "tokenFound": true,
+          "navigations": 0,
+          "ui": {
+            "usages": false,
+            "indexing": false,
+            "stale": true,
+            "back": false,
+            "hosts": 1,
+            "panelState": null,
+            "panelRows": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "wrong-commit-redirected-tip-read-fails-closed",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "observed": {
+          "rows": 0,
+          "staleChip": false,
+          "tokenFound": true,
+          "navigations": 0,
+          "ui": {
+            "usages": false,
+            "indexing": false,
+            "stale": false,
+            "back": false,
+            "hosts": 0,
+            "panelState": null,
+            "panelRows": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "wrong-commit-redirected-to-other-repo-id-fails-closed",
+      "result": "PASS",
+      "detail": {
+        "verdict": {
+          "ok": true,
+          "problems": []
+        },
+        "observed": {
+          "rows": 0,
+          "staleChip": false,
+          "tokenFound": true,
+          "navigations": 0,
+          "ui": {
+            "usages": false,
+            "indexing": false,
+            "stale": false,
+            "back": false,
+            "hosts": 0,
+            "panelState": null,
+            "panelRows": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "preview-manifest-complete-and-distinct",
+      "result": "PASS",
+      "detail": {
+        "problems": [],
+        "dropped": [
+          {
+            "step": "definition-hover",
+            "viewport": "desktop",
+            "reason": "byte-identical to static/img/preview/blob-idle-desktop.png: no visible difference",
+            "identicalTo": "static/img/preview/blob-idle-desktop.png"
+          },
+          {
+            "step": "definition-hover",
+            "viewport": "tablet",
+            "reason": "byte-identical to static/img/preview/blob-idle-tablet.png: no visible difference",
+            "identicalTo": "static/img/preview/blob-idle-tablet.png"
+          },
+          {
+            "step": "definition-hover",
+            "viewport": "mobile",
+            "reason": "byte-identical to static/img/preview/blob-idle-mobile.png: no visible difference",
+            "identicalTo": "static/img/preview/blob-idle-mobile.png"
+          }
+        ]
+      }
+    },
+    {
+      "id": "every-worker-api-request-was-an-expected-fixture-get",
+      "result": "PASS",
+      "detail": {
+        "total": 36,
+        "unexpected": []
+      }
+    },
+    {
+      "id": "github-phase-no-unexpected-csp-signal",
+      "result": "PASS",
+      "detail": {
+        "cspSignalsInPhase": 0,
+        "unexpectedOnPage": [],
+        "onExtensionTargets": [],
+        "namingLazy": [],
+        "cspBlockedRequests": []
+      }
+    },
+    {
+      "id": "every-github-request-was-answered-by-the-harness",
+      "result": "PASS",
+      "detail": {
+        "handled": [
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "not-in-fixture https://github.com/favicon.ico",
+          "not-in-fixture https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/abcdefabcdefabcdefabcdefabcdefabcdefabcd/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "not-in-fixture https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "not-in-fixture https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "page https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+          "not-in-fixture https://github.com/fixture-owner/fixture-repo",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+          "not-in-fixture https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+          "page-other-commit https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts"
+        ],
+        "unhandled": []
+      }
+    },
+    {
+      "id": "no-csp-violation-outside-declared-blocked-controls",
+      "result": "PASS",
+      "detail": {
+        "totalViolations": 75,
+        "undeclaredPhases": [],
+        "onUnexpectedTargets": []
+      }
+    },
+    {
+      "id": "no-prohibited-network-request-on-any-target",
+      "result": "PASS",
+      "detail": []
+    },
+    {
+      "id": "network-observed-at-all",
+      "result": "PASS",
+      "detail": {
+        "total": 112
+      }
+    },
+    {
+      "id": "analyzer-network-isolation",
+      "result": "PASS",
+      "detail": {
+        "verdict": "PASS",
+        "observed": 2,
+        "browserUiIgnored": 0,
+        "violations": [],
+        "telemetry": 0
+      }
+    },
+    {
+      "id": "tier-a-switch-literal-found-once-in-the-build",
+      "result": "PASS",
+      "detail": {
+        "occurrences": 1
+      }
+    },
+    {
+      "id": "tier-a-switch-on-run-passed",
+      "result": "PASS",
+      "detail": {
+        "exitCode": 0,
+        "verdict": "PASS",
+        "assertions": 93,
+        "failed": [],
+        "tierAAssertions": [
+          "PASS tier-a-member-access-says-partial-index-text",
+          "PASS tier-a-worker-reply-is-partial-without-external",
+          "PASS tier-a-click-shows-the-partial-label-and-navigates-nowhere",
+          "PASS tier-a-open-lands-on-the-same-commit-permalink-exactly-once"
+        ],
+        "evidence": "tier-a-on/report.json"
+      }
+    }
+  ],
+  "informational": {
+    "offscreenSession": {
+      "type": "other",
+      "domains": {
+        "Runtime.addBinding": "ok",
+        "Page.enable": "ok",
+        "Page.addScriptToEvaluateOnNewDocument": "ok",
+        "Runtime.enable": "ok",
+        "Log.enable": "ok",
+        "Console.enable": "ok",
+        "Audits.enable": "ok",
+        "Network.enable": "ok",
+        "Performance.enable": "ok",
+        "Target.setAutoAttach": "ok",
+        "Runtime.runIfWaitingForDebugger": "ok",
+        "Runtime.evaluate": "ok"
+      }
+    },
+    "serviceWorkerSession": {
+      "domains": {
+        "Runtime.addBinding": "ok",
+        "Runtime.enable": "ok",
+        "Log.enable": "ok",
+        "Console.enable": "ok",
+        "Audits.enable": "ok",
+        "Network.enable": "ok",
+        "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+        "Target.setAutoAttach": "ok",
+        "Runtime.runIfWaitingForDebugger": "ok"
+      }
+    },
+    "offscreenMemory": {
+      "NOTE": "INFORMATIONAL ONLY. JS heap of the offscreen document on a hosted Linux runner. NOT acceptance evidence for the 30 MiB budget or for Mac performance.",
+      "idleBeforeAnalysis": {
+        "t": 2197,
+        "jsHeapUsedBytes": 6131840,
+        "jsHeapTotalBytes": 9900032
+      },
+      "samples": [
+        {
+          "t": 2198,
+          "jsHeapUsedBytes": 6131840,
+          "jsHeapTotalBytes": 9900032
+        },
+        {
+          "t": 2400,
+          "jsHeapUsedBytes": 22451408,
+          "jsHeapTotalBytes": 37810176
+        },
+        {
+          "t": 2603,
+          "jsHeapUsedBytes": 36926268,
+          "jsHeapTotalBytes": 65335296
+        }
+      ],
+      "afterAnalysis": {
+        "t": 2806,
+        "jsHeapUsedBytes": 37049744,
+        "jsHeapTotalBytes": 65335296
+      },
+      "peakJsHeapUsedBytes": 36926268
+    },
+    "analysisReply": {
+      "status": "complete",
+      "indexed": 2,
+      "skipped": 0,
+      "cached": true
+    },
+    "storedReferenceShards": {
+      "/r/src/util.ts": true,
+      "/r/src/main.ts": true,
+      "/c/refs": true
+    },
+    "decodedShards": [
+      {
+        "file": "src/util.ts",
+        "line": 1,
+        "start": 16,
+        "end": 19,
+        "kind": "definition",
+        "target": "src/util.ts:1:16"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 1,
+        "start": 20,
+        "end": 21,
+        "kind": "definition",
+        "target": "src/util.ts:1:20"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 1,
+        "start": 31,
+        "end": 32,
+        "kind": "definition",
+        "target": "src/util.ts:1:31"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 2,
+        "start": 9,
+        "end": 10,
+        "kind": "definition",
+        "target": "src/util.ts:1:20"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 2,
+        "start": 13,
+        "end": 14,
+        "kind": "definition",
+        "target": "src/util.ts:1:31"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 4,
+        "start": 13,
+        "end": 20,
+        "kind": "definition",
+        "target": "src/util.ts:4:13"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 5,
+        "start": 2,
+        "end": 7,
+        "kind": "definition",
+        "target": "src/util.ts:5:2"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 6,
+        "start": 2,
+        "end": 5,
+        "kind": "definition",
+        "target": "src/util.ts:6:2"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 6,
+        "start": 6,
+        "end": 7,
+        "kind": "definition",
+        "target": "src/util.ts:6:6"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 7,
+        "start": 9,
+        "end": 14,
+        "kind": "definition",
+        "target": "src/util.ts:5:2"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 7,
+        "start": 17,
+        "end": 20,
+        "kind": "definition",
+        "target": "src/util.ts:1:16"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 7,
+        "start": 26,
+        "end": 31,
+        "kind": "definition",
+        "target": "src/util.ts:5:2"
+      },
+      {
+        "file": "src/util.ts",
+        "line": 7,
+        "start": 33,
+        "end": 34,
+        "kind": "definition",
+        "target": "src/util.ts:6:6"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 1,
+        "start": 9,
+        "end": 12,
+        "kind": "definition",
+        "target": "src/util.ts:1:16"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 1,
+        "start": 14,
+        "end": 21,
+        "kind": "definition",
+        "target": "src/util.ts:4:13"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 3,
+        "start": 6,
+        "end": 7,
+        "kind": "definition",
+        "target": "src/main.ts:3:6"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 3,
+        "start": 14,
+        "end": 21,
+        "kind": "definition",
+        "target": "src/util.ts:4:13"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 4,
+        "start": 0,
+        "end": 1,
+        "kind": "definition",
+        "target": "src/main.ts:3:6"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 4,
+        "start": 2,
+        "end": 5,
+        "kind": "definition",
+        "target": "src/util.ts:6:2"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 4,
+        "start": 6,
+        "end": 9,
+        "kind": "definition",
+        "target": "src/util.ts:1:16"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 5,
+        "start": 9,
+        "end": 15,
+        "kind": "definition",
+        "target": "src/main.ts:5:9"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 5,
+        "start": 16,
+        "end": 19,
+        "kind": "definition",
+        "target": "src/main.ts:5:16"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 6,
+        "start": 9,
+        "end": 12,
+        "kind": "definition",
+        "target": "src/main.ts:5:16"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 8,
+        "start": 13,
+        "end": 19,
+        "kind": "definition",
+        "target": "src/main.ts:8:13"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 8,
+        "start": 22,
+        "end": 28,
+        "kind": "definition",
+        "target": "src/main.ts:5:9"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 8,
+        "start": 29,
+        "end": 30,
+        "kind": "definition",
+        "target": "src/main.ts:3:6"
+      },
+      {
+        "file": "src/main.ts",
+        "line": 8,
+        "start": 31,
+        "end": 36,
+        "kind": "definition",
+        "target": "src/util.ts:5:2"
+      }
+    ],
+    "partialAnalysis": {
+      "reply": {
+        "status": "partial",
+        "reasons": [
+          "index-partial"
+        ],
+        "indexed": 2,
+        "skipped": 0,
+        "cached": true
+      },
+      "allEntries": [
+        {
+          "completeness": "partial",
+          "bytes": 737,
+          "shardCount": 2
+        },
+        {
+          "completeness": "complete",
+          "bytes": 1352,
+          "shardCount": 5
+        }
+      ],
+      "defaultEntries": [
+        {
+          "completeness": "complete",
+          "bytes": 1352,
+          "shardCount": 5
+        }
+      ],
+      "defaultRead": "missing",
+      "partialRead": "partial",
+      "rawPartialManifests": [
+        {
+          "state": "partial",
+          "keys": [
+            "bytes",
+            "completeness",
+            "createdAt",
+            "id",
+            "key",
+            "lastUsed",
+            "repoId",
+            "serving",
+            "shardCount",
+            "state"
+          ],
+          "serving": 1,
+          "carriesReasonText": false
+        }
+      ]
+    },
+    "tierAIndexTimeMs": {
+      "fixture": "ky-like (tests/support/tierAFixtures.ts: 4 source files, package extends, ./x.js imports, export * barrel)",
+      "withTierAPass": {
+        "runs": 7,
+        "min": 148.80000001192093,
+        "median": 164.19999998807907,
+        "max": 197.10000002384186
+      },
+      "withoutTierAPass": {
+        "runs": 7,
+        "min": 157,
+        "median": 163.60000002384186,
+        "max": 178.5999999642372
+      },
+      "withoutMeans": "input incomplete: the build gate is closed, so the per-hop pass is skipped for every file",
+      "warmUp": "one discarded analysis first",
+      "note": "wall time of the whole analysis in the service worker, offscreen round trip included; hosted Linux, informational; the live ky@3541888 build is NOT_RUN here (no network)"
+    },
+    "controlChannelMatrix": {
+      "offscreen": {
+        "dom-securitypolicyviolation": 4,
+        "audits": 4,
+        "console": 0,
+        "log": 0
+      },
+      "serviceWorker": {
+        "dom-securitypolicyviolation": 0,
+        "audits": 8,
+        "console": 0,
+        "log": 0
+      }
+    },
+    "channelsBackingTheZeroClaim": [
+      "dom-securitypolicyviolation",
+      "audits"
+    ],
+    "networkSummary": {
+      "total": 112,
+      "byCategory": {
+        "extension": 25,
+        "prohibited-host": 8,
+        "fixture-server": 3,
+        "github-fixture-fulfilled-by-harness": 22,
+        "extension-dynamic-url-lazy-chunk": 18,
+        "extension-service-worker-fixture-api-request": 34,
+        "extension-service-worker-fixture-tarball-request": 2
+      },
+      "byTargetType": {
+        "other": 9,
+        "service_worker": 40,
+        "worker": 5,
+        "page": 58
+      },
+      "allowedHosts": "chrome-extension://<this extension id>, blob: of it, data:/about: (not network), and the local fixture server on 127.0.0.1",
+      "limits": "CDP Network covers every attached renderer, worker and service worker target; Chrome's own browser-process traffic is not visible to it and is suppressed by flags and by the resolver rule MAP * ~NOTFOUND"
+    },
+    "targets": [
+      {
+        "type": "service_worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js"
+      },
+      {
+        "type": "page",
+        "url": "about:blank"
+      }
+    ],
+    "sessions": [
+      {
+        "type": "page",
+        "url": "about:blank",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "ok",
+          "Page.addScriptToEvaluateOnNewDocument": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "ok",
+          "Target.setAutoAttach": "ok",
+          "Runtime.evaluate": "ok"
+        }
+      },
+      {
+        "type": "service_worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok"
+        }
+      },
+      {
+        "type": "other",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "ok",
+          "Page.addScriptToEvaluateOnNewDocument": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "ok",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok",
+          "Runtime.evaluate": "ok"
+        }
+      },
+      {
+        "type": "service_worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+          "Target.setAutoAttach": "ok"
+        }
+      },
+      {
+        "type": "page",
+        "url": "http://127.0.0.1:65280/egress/page-control",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "unsupported or failed: Page.enable: Session with given id not found.",
+          "Page.addScriptToEvaluateOnNewDocument": "failed: Page.addScriptToEvaluateOnNewDocument: Session with given id not found.",
+          "Runtime.enable": "unsupported or failed: Runtime.enable: Session with given id not found.",
+          "Log.enable": "unsupported or failed: Log.enable: Session with given id not found.",
+          "Console.enable": "unsupported or failed: Console.enable: Session with given id not found.",
+          "Audits.enable": "unsupported or failed: Audits.enable: Session with given id not found.",
+          "Network.enable": "unsupported or failed: Network.enable: Session with given id not found.",
+          "Performance.enable": "unsupported or failed: Performance.enable: Session with given id not found.",
+          "Target.setAutoAttach": "unsupported or failed: Target.setAutoAttach: Session with given id not found.",
+          "Runtime.runIfWaitingForDebugger": "unsupported or failed: Runtime.runIfWaitingForDebugger: Session with given id not found.",
+          "Runtime.evaluate": "unsupported or failed: Runtime.evaluate: Session with given id not found."
+        }
+      },
+      {
+        "type": "worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/pyWorker.js",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok"
+        }
+      },
+      {
+        "type": "page",
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "ok",
+          "Page.addScriptToEvaluateOnNewDocument": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "ok",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok",
+          "Runtime.evaluate": "ok"
+        }
+      },
+      {
+        "type": "other",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "ok",
+          "Page.addScriptToEvaluateOnNewDocument": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "ok",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok",
+          "Runtime.evaluate": "ok"
+        }
+      },
+      {
+        "type": "service_worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+          "Target.setAutoAttach": "ok"
+        }
+      },
+      {
+        "type": "other",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Page.enable": "ok",
+          "Page.addScriptToEvaluateOnNewDocument": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "ok",
+          "Target.setAutoAttach": "ok",
+          "Runtime.runIfWaitingForDebugger": "ok",
+          "Runtime.evaluate": "ok"
+        }
+      },
+      {
+        "type": "service_worker",
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+        "domains": {
+          "Runtime.addBinding": "ok",
+          "Runtime.enable": "ok",
+          "Log.enable": "ok",
+          "Console.enable": "ok",
+          "Audits.enable": "ok",
+          "Network.enable": "ok",
+          "Performance.enable": "unsupported or failed: Performance.enable: 'Performance.enable' wasn't found",
+          "Target.setAutoAttach": "ok"
+        }
+      }
+    ],
+    "tierAOnRun": {
+      "exitCode": 0,
+      "verdict": "PASS",
+      "assertions": 93,
+      "failed": [],
+      "tierAAssertions": [
+        "PASS tier-a-member-access-says-partial-index-text",
+        "PASS tier-a-worker-reply-is-partial-without-external",
+        "PASS tier-a-click-shows-the-partial-label-and-navigates-nowhere",
+        "PASS tier-a-open-lands-on-the-same-commit-permalink-exactly-once"
+      ],
+      "evidence": "tier-a-on/report.json"
+    }
+  },
+  "notVerified": [
+    "Mac-specific behaviour and the 30 MiB offscreen memory budget (a hosted Linux runner proves neither)",
+    "performance or latency on any real device",
+    "content script -> background.js handleMessage -> GitHub API and codeload fetch path (needs github.com; this run only allows the local fixture server)",
+    "lazy.js delivery and intent trigger on the REAL github.com site (the github-fixture phase verifies them on a fixture page served by CDP Fetch.fulfillRequest with a dated approximation of GitHub's DOM and CSP; the live DOM, CSP and soft navigation are NOT_VERIFIED, see report.github.steps)",
+    "the exact background.js bytes wiring these same modules: the harness composes the same production modules inside the real service worker (see swHarness.ts)",
+    "Safari, Firefox and mobile browsers",
+    "complete network containment of the Python worker: the egress probes are a finite set of channels measured in one run on one Chrome version (see report.egress)",
+    "a real fetch to codeload.github.com or api.github.com under the manifest CSP (the hosted job cannot contact github.com; the resolver rule fails them with ERR_NAME_NOT_RESOLVED, which only shows the CSP did not block them)",
+    "residual channels outside or beside CSP: requests to the two allowlisted GitHub hosts (low-bandwidth exfiltration), DNS and browser-level traffic, WebRTC",
+    "`wxt dev` (WXT rewrites the policy in dev mode: adds the dev server origin and a sandbox policy)"
+  ],
+  "guard": null,
+  "python": {
+    "status": "NOT_RUN",
+    "reason": "PY_VERIFY is not set: this run builds the extension without the CI-built engine (chrome-e2e.yml). See the pyright-overlay-build workflow, job chrome-e2e-python."
+  },
+  "egress": {
+    "NOTE": "OBSERVED BEHAVIOUR of one Chrome version in one run. Not an enforced boundary (that is the manifest CSP, enforced by the browser), not a static heuristic (the manifest lint), not artifact identity (that is provenance.extensionTreeSha256). Finite probes cannot show that no other channel exists, so this is never a containment claim.",
+    "chromeProduct": "Chrome/143.0.7499.4",
+    "chromeUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "manifestContentSecurityPolicy": {
+      "extension_pages": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+    },
+    "status": "BLOCKED_PROBES_OBSERVED_NOT_A_CONTAINMENT_CLAIM",
+    "probes": [
+      {
+        "id": "fetch",
+        "directive": "connect-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/fetch",
+        "outcomeInWorker": "rejected TypeError",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 0,
+        "cspSignalCount": 2,
+        "cspSignalChannels": [
+          "log",
+          "audits"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/egress/fetch' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/egress/fetch",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "5",
+                "url": "",
+                "lineNumber": 2,
+                "columnNumber": 21
+              }
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 3,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "xhr",
+        "directive": "connect-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/xhr",
+        "outcomeInWorker": "error",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 1,
+        "cspSignalCount": 3,
+        "cspSignalChannels": [
+          "log",
+          "audits",
+          "network-blocked-csp"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/egress/xhr' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/egress/xhr",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "6",
+                "url": "",
+                "lineNumber": 2,
+                "columnNumber": 174
+              }
+            }
+          },
+          {
+            "channel": "network-blocked-csp",
+            "detail": {
+              "requestId": "84208.10",
+              "timestamp": 372962.055418,
+              "type": "XHR",
+              "errorText": "",
+              "canceled": false,
+              "blockedReason": "csp"
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 3,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "websocket",
+        "directive": "connect-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/websocket",
+        "outcomeInWorker": "error",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 0,
+        "cspSignalCount": 2,
+        "cspSignalChannels": [
+          "log",
+          "audits"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'ws://127.0.0.1:65280/egress/websocket' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "ws://127.0.0.1:65280/egress/websocket",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "7",
+                "url": "",
+                "lineNumber": 2,
+                "columnNumber": 54
+              }
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 2,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "eventsource",
+        "directive": "connect-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/eventsource",
+        "outcomeInWorker": "error",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 1,
+        "cspSignalCount": 3,
+        "cspSignalChannels": [
+          "log",
+          "audits",
+          "network-blocked-csp"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/egress/eventsource' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/egress/eventsource",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/pyWorker.js",
+                "lineNumber": -1,
+                "columnNumber": 0
+              }
+            }
+          },
+          {
+            "channel": "network-blocked-csp",
+            "detail": {
+              "requestId": "84208.12",
+              "timestamp": 372963.4618,
+              "type": "EventSource",
+              "errorText": "",
+              "canceled": false,
+              "blockedReason": "csp"
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 3,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "fontface",
+        "directive": "font-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/fontface",
+        "outcomeInWorker": "rejected NetworkError",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 1,
+        "cspSignalCount": 3,
+        "cspSignalChannels": [
+          "log",
+          "audits",
+          "network-blocked-csp"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Loading the font 'http://127.0.0.1:65280/egress/fontface' violates the following Content Security Policy directive: \"default-src 'none'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/egress/fontface",
+              "violatedDirective": "font-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "9",
+                "url": "",
+                "lineNumber": 2,
+                "columnNumber": 21
+              }
+            }
+          },
+          {
+            "channel": "network-blocked-csp",
+            "detail": {
+              "requestId": "84208.13",
+              "timestamp": 372964.16798,
+              "type": "Font",
+              "errorText": "",
+              "canceled": false,
+              "blockedReason": "csp"
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 3,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "importscripts",
+        "directive": "script-src",
+        "expected": "blocked",
+        "requireCspSignal": true,
+        "path": "/egress/importscripts.js",
+        "outcomeInWorker": "threw NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:65280/egress/importscripts.js' failed to load.",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 0,
+        "cspSignalCount": 2,
+        "cspSignalChannels": [
+          "log",
+          "audits"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Loading the script 'http://127.0.0.1:65280/egress/importscripts.js' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/egress/importscripts.js",
+              "violatedDirective": "script-src-elem",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "10",
+                "url": "",
+                "lineNumber": 2,
+                "columnNumber": 52
+              }
+            }
+          }
+        ],
+        "anyCspEventOnWorkerCount": 2,
+        "ran": true,
+        "verdict": "BLOCKED_WITH_CSP_SIGNAL"
+      },
+      {
+        "id": "nested-worker",
+        "directive": "same-origin worker rule (worker-src/script-src would also apply)",
+        "expected": "blocked",
+        "requireCspSignal": false,
+        "path": "/egress/nested-worker.js",
+        "outcomeInWorker": "threw SecurityError: Failed to construct 'Worker': Script at 'http://127.0.0.1:65280/egress/nested-worker.js' cannot be accessed from origin 'chrome-extension://begneggcbajiaokbohfcbopilecegfjn'.",
+        "rejectedInWorker": true,
+        "serverHits": 0,
+        "cdpNetworkRequestsSeenFromWorker": 0,
+        "cspSignalCount": 0,
+        "cspSignalChannels": [],
+        "cspSignalDetails": [],
+        "anyCspEventOnWorkerCount": 0,
+        "ran": true,
+        "verdict": "BLOCKED_BY_NON_CSP_RULE"
+      }
+    ],
+    "workerSelf": "{\"location\":\"chrome-extension://begneggcbajiaokbohfcbopilecegfjn/pyWorker.js\",\"type\":\"DedicatedWorkerGlobalScope\",\"hasFontFace\":\"function\",\"hasWebSocket\":\"function\",\"hasEventSource\":\"function\",\"hasImportScripts\":\"function\"}",
+    "workerSpawn": "constructed",
+    "contexts": [
+      {
+        "id": "service-worker",
+        "context": "service worker",
+        "url": "http://127.0.0.1:65280/control-from-service-worker",
+        "outcome": "error TypeError",
+        "serverHits": 0,
+        "rejected": true,
+        "cspSignalCount": 4,
+        "cspSignalChannels": [
+          "log",
+          "audits"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/control-from-service-worker",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "7",
+                "url": "",
+                "lineNumber": 3422,
+                "columnNumber": 29
+              }
+            }
+          }
+        ],
+        "networkChannelSawRequest": false,
+        "networkChannelSawFailure": false
+      },
+      {
+        "id": "offscreen",
+        "context": "offscreen document",
+        "url": "http://127.0.0.1:65280/control-from-offscreen",
+        "outcome": "error TypeError",
+        "serverHits": 0,
+        "rejected": true,
+        "cspSignalCount": 3,
+        "cspSignalChannels": [
+          "log",
+          "audits",
+          "dom-securitypolicyviolation"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'http://127.0.0.1:65280/control-from-offscreen' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "http://127.0.0.1:65280/control-from-offscreen",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "10",
+                "url": "",
+                "lineNumber": 0,
+                "columnNumber": 1
+              }
+            }
+          },
+          {
+            "channel": "dom-securitypolicyviolation",
+            "detail": {
+              "blockedURI": "http://127.0.0.1:65280/control-from-offscreen",
+              "violatedDirective": "connect-src",
+              "effectiveDirective": "connect-src",
+              "disposition": "enforce",
+              "sourceFile": "",
+              "line": 1,
+              "column": 1,
+              "sample": "",
+              "documentURI": "chrome-extension"
+            }
+          }
+        ],
+        "networkChannelSawRequest": false,
+        "networkChannelSawFailure": false
+      },
+      {
+        "id": "prohibited-host",
+        "context": "service worker",
+        "url": "https://cbx-egress-control.invalid/probe",
+        "outcome": "error TypeError",
+        "serverHits": 0,
+        "rejected": true,
+        "cspSignalCount": 4,
+        "cspSignalChannels": [
+          "log",
+          "audits"
+        ],
+        "cspSignalDetails": [
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "log",
+            "detail": {
+              "source": "security",
+              "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+            }
+          },
+          {
+            "channel": "audits",
+            "detail": {
+              "blockedURL": "https://cbx-egress-control.invalid/probe",
+              "violatedDirective": "connect-src",
+              "isReportOnly": false,
+              "contentSecurityPolicyViolationType": "kURLViolation",
+              "sourceCodeLocation": {
+                "scriptId": "7",
+                "url": "",
+                "lineNumber": 3422,
+                "columnNumber": 29
+              }
+            }
+          }
+        ],
+        "networkChannelSawRequest": false,
+        "networkChannelSawFailure": false
+      }
+    ],
+    "allowlistedResidual": {
+      "NOTE": "ALLOWLISTED_RESIDUAL: the policy PERMITS requests to these two hosts from every extension context including the Python worker; only this job's resolver rule failed them. They are not blocked and the hosted job cannot show a real GitHub round trip (NOT_VERIFIED).",
+      "results": [
+        {
+          "context": "service-worker",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "offscreen",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "service-worker",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "offscreen",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "error TypeError",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "python-worker",
+          "host": "codeload.github.com",
+          "url": "https://codeload.github.com/__probe",
+          "outcome": "{\"api\":\"function\",\"outcome\":\"rejected TypeError\"}",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        },
+        {
+          "context": "python-worker",
+          "host": "api.github.com",
+          "url": "https://api.github.com/",
+          "outcome": "{\"api\":\"function\",\"outcome\":\"rejected TypeError\"}",
+          "networkRequestSeen": true,
+          "loadingFailedErrorText": "net::ERR_NAME_NOT_RESOLVED",
+          "loadingFailedBlockedReason": null,
+          "cspSignalCount": 0,
+          "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+        }
+      ]
+    },
+    "servedPolicyHeaders": [
+      {
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+        "target": "service_worker",
+        "status": 200,
+        "contentSecurityPolicy": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+      },
+      {
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+        "target": "other",
+        "status": 200,
+        "contentSecurityPolicy": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+      },
+      {
+        "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/pyWorker.js",
+        "target": "worker",
+        "status": 200,
+        "contentSecurityPolicy": "default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com"
+      }
+    ],
+    "serverHitsByPath": {
+      "/egress/page-control": 1,
+      "/egress/selftest": 1
+    },
+    "statement": "OBSERVED: every probe from a dedicated worker created from the offscreen document was rejected, reached the 127.0.0.1 server zero times and (except the same-origin worker rule) carried a CSP signal, on this Chrome version in this run. This is a finite negative result, NOT evidence of containment: the policy allows two GitHub hosts, and other channels and conditions were not tested."
+  },
+  "measuredGaps": [],
+  "allowlistedResidual": [
+    {
+      "context": "service-worker",
+      "host": "codeload.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    },
+    {
+      "context": "offscreen",
+      "host": "codeload.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    },
+    {
+      "context": "service-worker",
+      "host": "api.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    },
+    {
+      "context": "offscreen",
+      "host": "api.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    },
+    {
+      "context": "python-worker",
+      "host": "codeload.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    },
+    {
+      "context": "python-worker",
+      "host": "api.github.com",
+      "verdict": "PERMITTED_BY_CSP_DNS_FAILED_AS_EXPECTED"
+    }
+  ],
+  "github": {
+    "schema": 1,
+    "fixtureUrl": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+    "cspNote": "dated approximation of GitHub's header (ghLib.GITHUB_CSP); NOT a capture of the live policy",
+    "steps": [
+      {
+        "id": "dormancy-negative-controls-ran",
+        "status": "PASS",
+        "detail": {
+          "pointerTrusted": false,
+          "keyTrusted": false
+        }
+      },
+      {
+        "id": "dormancy-status",
+        "status": "PASS",
+        "detail": "zero before the intent on channels that saw it after"
+      },
+      {
+        "id": "alt-click-opens-usages",
+        "status": "PASS",
+        "detail": "the usages panel is MOUNTED in a closed shadow root (read through the DevTools DOM domain): data-state loading, 0 row button(s). Mounted only: this does not say usages are shown"
+      },
+      {
+        "id": "chunk-body-executed",
+        "status": "PASS",
+        "detail": "isolated document listeners after load: click(capture) x3, keydown(capture) x1, pointerover(capture) x0"
+      },
+      {
+        "id": "panel-geometry",
+        "status": "PASS",
+        "detail": "desktop: ok | tablet: ok | mobile: ok"
+      },
+      {
+        "id": "preview-back-chip",
+        "status": "PASS",
+        "detail": "Back chip captured after a trusted click on a same-file usages row"
+      },
+      {
+        "id": "usages-worker-reply",
+        "status": "PASS",
+        "detail": "rows for declaration (line 1, col of `add`)"
+      },
+      {
+        "id": "wrong-sha-hint-refuses-with-the-stale-chip",
+        "status": "PASS",
+        "detail": "stale chip shown: true; new worker API requests: 0"
+      },
+      {
+        "id": "click-navigates-to-exact-commit-url",
+        "status": "PASS",
+        "detail": "one document request to https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+      },
+      {
+        "id": "other-commit-snapshot-says-not-indexed",
+        "status": "PASS",
+        "detail": "worker API requests for that page: 0; page text: \" |  |  | :host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;box-sizing:border-box;max-width:calc(100vw - 32px);padding:6px 10px;border:"
+      },
+      {
+        "id": "row-click-navigates-to-displayed-commit-permalink",
+        "status": "PASS",
+        "detail": "one document request to https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts (row src/util.ts line 7); page location afterwards: https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts#L7"
+      },
+      {
+        "id": "row-click-lands-on-the-row-line-fragment",
+        "status": "PASS",
+        "detail": "the fragment is not part of a document request; page location afterwards: https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts#L7 (expected https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts#L7)"
+      },
+      {
+        "id": "row-click-in-the-displayed-file-jumps-within-the-page",
+        "status": "NOT_VERIFIED",
+        "detail": "a row in the displayed file is a within-page jump with no document request: not exercised here"
+      },
+      {
+        "id": "alt-click-latency",
+        "status": "PASS",
+        "detail": "first click on a fresh document 57 ms, warm P50 46 ms, P95 53 ms over 20 clicks (hosted runner, informational). NOT_VERIFIED on real hardware: warm definition/references P95 <= 100 ms and cold click <= 100 ms (the first click here is not a cold click)"
+      },
+      {
+        "id": "idle-cost",
+        "status": "PASS",
+        "detail": "5000 ms idle with the chunk loaded: 0.0 ms script, heap 7321232 B (informational), 0 requests. NOT_VERIFIED: the idle <= 30 MiB per tab budget (this is a hosted Linux runner's JS heap, not a per-tab memory measurement and not a Mac)"
+      },
+      {
+        "id": "preview-mobile-toggle",
+        "status": "PASS",
+        "detail": "the Navigate toggle is present under emulated touch and was captured"
+      },
+      {
+        "id": "preview-mobile-sheet",
+        "status": "PASS",
+        "detail": "the action menu opened on a tap in Navigate mode (no usages yet) and the usages bottom sheet followed a tap on Find usages; both were captured"
+      },
+      {
+        "id": "soft-nav-history-back-shows-rows",
+        "status": "NOT_VERIFIED",
+        "detail": "history back to the loaded file showed no rows (ui: {\"usages\":false,\"indexing\":false,\"stale\":true,\"back\":false,\"hosts\":1,\"panelState\":null,\"panelRows\":0}): informational, the documented way is to open the file directly"
+      },
+      {
+        "id": "soft-nav-fail-closed",
+        "status": "PASS",
+        "detail": "fixture pushState: counter proven by a real send, no worker message, no navigation, stale chip absent before the click then shown + Refresh, no reload until the click; fixture, not github.com"
+      },
+      {
+        "id": "soft-navigation-usages-after-arming",
+        "status": "NOT_VERIFIED",
+        "detail": "no usages panel after the Alt-click that followed the soft navigation (ui: {\"usages\":false,\"indexing\":false,\"stale\":false,\"back\":false,\"hosts\":0,\"panelState\":null,\"panelRows\":0}; diagnosis: {\"page\":{\"href\":\"https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts\",\"embeddedScripts\":1,\"route\":{\"path\":\"src/main.ts\",\"name\":\"1234567890abcdef1234567890abcdef12345678\",\"oid\":\"1234567890abcdef1234567890abcdef12345678\"},\"region\":1,\"cursor\":true},\"worker\":\"{\\\"ok\\\":false,\\\"reason\\\":\\\"forbidden\\\"}\",\"workerAfterPushState\":\"{\\\"href\\\":\\\"https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts\\\",\\\"reply\\\":{\\\"ok\\\":false,\\\"reason\\\":\\\"forbidden\\\"}}\"}): not a re-arming result"
+      },
+      {
+        "id": "soft-navigation-arms-intent",
+        "status": "PASS",
+        "detail": "started on a non-blob fixture page, soft-navigated (Navigation API intercept) to a blob URL: no lazy.js from the navigation, one after a trusted intent, same document (fixture, not github.com)"
+      },
+      {
+        "id": "wrong-commit-moved-tip-fails-closed",
+        "status": "PASS",
+        "detail": "no usages rows, no navigation, fixture page and API in real Chrome (not github.com)"
+      },
+      {
+        "id": "wrong-commit-forged-hint-fails-closed",
+        "status": "PASS",
+        "detail": "no usages rows, no navigation, fixture page and API in real Chrome (not github.com)"
+      },
+      {
+        "id": "wrong-commit-redirected-tip-read-fails-closed",
+        "status": "PASS",
+        "detail": "no usages rows, no navigation, fixture page and API in real Chrome (not github.com)"
+      },
+      {
+        "id": "wrong-commit-redirected-to-other-repo-id-fails-closed",
+        "status": "PASS",
+        "detail": "no usages rows, no navigation, fixture page and API in real Chrome (not github.com)"
+      },
+      {
+        "id": "shard-request-reaches-service-worker",
+        "status": "PASS",
+        "detail": "the worker looked up https://api.github.com/repos/fixture-owner/fixture-repo (blocked by the resolver rule, as designed)"
+      },
+      {
+        "id": "live-github-dom-and-csp",
+        "status": "NOT_VERIFIED",
+        "detail": "the DOM and the Content-Security-Policy are a dated approximation, not captured from github.com"
+      },
+      {
+        "id": "live-soft-navigation-fails-closed",
+        "status": "NOT_VERIFIED",
+        "detail": "fixture pushState only (embedded data unchanged); GitHub's own client navigation and its payload refresh are NOT observed in the harness: the live run is the evidence"
+      }
+    ],
+    "informational": {
+      "NOTE": "Observation windows and attempt counts only. No timing is asserted and none is a device or CPU-throttle measurement.",
+      "isolatedWorld": {
+        "context": {
+          "id": 3,
+          "name": "Codebax in Browser",
+          "origin": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn",
+          "auxData": {
+            "isDefault": false,
+            "type": "isolated",
+            "frameId": "8DB0D673032686B310D6F7A8B72CB7A6"
+          }
+        },
+        "runtimeIdEqualsExtensionId": true,
+        "contentScriptsParsedInIt": [
+          "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/content-scripts/content.js"
+        ],
+        "lazyUrlFromRuntimeGetUrl": "chrome-extension://047f248f-f7f8-4620-8386-70d395e8a43e/lazy.js",
+        "dynamicUrlHostDiffersFromExtensionId": true,
+        "allContexts": [
+          {
+            "id": 2,
+            "name": "",
+            "origin": "https://github.com",
+            "type": "default"
+          },
+          {
+            "id": 3,
+            "name": "Codebax in Browser",
+            "origin": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn",
+            "type": "isolated"
+          }
+        ]
+      },
+      "bootstrapListeners": [
+        "begneggcbajiaokbohfcbopilecegfjn:content:wxt:content-script-started",
+        "keydown(capture)",
+        "pointerover(capture)"
+      ],
+      "goldenShots": {
+        "taken": [],
+        "failures": []
+      },
+      "dormancyControls": {
+        "syntheticEventsIsTrusted": {
+          "pointerTrusted": false,
+          "keyTrusted": false
+        },
+        "pointerMovedOutsideCodeLines": {
+          "x": 20,
+          "y": 20
+        },
+        "observationWindowsMs": [
+          1500,
+          1200,
+          1200
+        ],
+        "lazyObservationsBeforeIntent": 0
+      },
+      "intent": {
+        "point": {
+          "x": 674,
+          "y": 110
+        },
+        "line": 4,
+        "modifiers": "Alt (1)",
+        "attempts": 1,
+        "note": "attempts is the number of bounded retries needed before the chunk was observed; it is not a latency"
+      },
+      "lazyObservations": {
+        "all": [
+          {
+            "channel": "network",
+            "url": "chrome-extension://047f248f-f7f8-4620-8386-70d395e8a43e/lazy.js",
+            "requestId": "84296.3",
+            "stage": "post"
+          },
+          {
+            "channel": "script",
+            "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/lazy.js",
+            "stage": "post"
+          }
+        ],
+        "counts": {
+          "network": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          },
+          "script": {
+            "pre": 0,
+            "post": 1,
+            "total": 1
+          }
+        }
+      },
+      "publishedByChunk": {
+        "isolatedWorldGlobalsAdded": [],
+        "mainWorldGlobalsAdded": [],
+        "note": "nothing may be published: the core handle is a closure inside the chunk (single chunk, Option A). Recomputed after the click steps below.",
+        "mainWorldGlobalsAddedAfterClicks": []
+      },
+      "exceptionsInIsolatedWorld": [],
+      "clickPath": {
+        "platform": "MacIntel",
+        "definitionModifier": 4,
+        "line": 4,
+        "tokenCol": 6,
+        "tokenPoint": {
+          "x": 131,
+          "y": 110
+        }
+      },
+      "altClickUi": {
+        "usages": true,
+        "indexing": false,
+        "stale": false,
+        "back": false,
+        "hosts": 0,
+        "panelState": "loading",
+        "panelRows": 0
+      },
+      "settledPanel": {
+        "usages": true,
+        "indexing": false,
+        "stale": false,
+        "back": false,
+        "hosts": 0,
+        "panelState": "usages",
+        "panelRows": 3
+      },
+      "isolatedDocumentListenersAfterChunk": [
+        "begneggcbajiaokbohfcbopilecegfjn:content:wxt:content-script-started",
+        "click(capture)",
+        "click(capture)",
+        "click(capture)",
+        "keydown(capture)"
+      ],
+      "panelGeometry": [
+        {
+          "viewport": "desktop",
+          "seen": {
+            "rect": {
+              "top": 537.21875,
+              "left": 1097.5234375,
+              "right": 1264,
+              "bottom": 784,
+              "width": 166.4765625,
+              "height": 246.78125
+            },
+            "position": "fixed",
+            "scrollY": 0,
+            "pageHeight": 4200,
+            "viewport": {
+              "width": 1280,
+              "height": 800
+            }
+          },
+          "problems": []
+        },
+        {
+          "viewport": "tablet",
+          "seen": {
+            "rect": {
+              "top": 917.21875,
+              "left": 637.5234375,
+              "right": 804,
+              "bottom": 1164,
+              "width": 166.4765625,
+              "height": 246.78125
+            },
+            "position": "fixed",
+            "scrollY": 0,
+            "pageHeight": 4200,
+            "viewport": {
+              "width": 820,
+              "height": 1180
+            }
+          },
+          "problems": []
+        },
+        {
+          "viewport": "mobile",
+          "seen": {
+            "rect": {
+              "top": 604.21875,
+              "left": 0,
+              "right": 390,
+              "bottom": 844,
+              "width": 390,
+              "height": 239.78125
+            },
+            "position": "fixed",
+            "scrollY": 0,
+            "pageHeight": 4200,
+            "viewport": {
+              "width": 390,
+              "height": 844
+            }
+          },
+          "problems": []
+        }
+      ],
+      "usagesWorkerReplies": [
+        {
+          "label": "declaration (line 1, col of `add`)",
+          "line": 1,
+          "start": 16,
+          "reply": "{\"ok\":true,\"status\":\"usages\",\"sha\":\"1234567890abcdef1234567890abcdef12345678\",\"path\":\"src/util.ts\",\"state\":\"usages\",\"total\":3,\"page\":0,\"rows\":[{\"path\":\"src/main.ts\",\"line\":1,\"start\":9,\"end\":12},{\"path\":\"src/main.ts\",\"line\":4,\"start\":6,\"end\":9},{\"path\":\"src/util.ts\",\"line\":7,\"start\":17,\"end\":20}]}"
+        },
+        {
+          "label": "line 0-based",
+          "line": 0,
+          "start": 16,
+          "reply": "{\"ok\":false,\"reason\":\"bad-href\"}"
+        },
+        {
+          "label": "col+1",
+          "line": 1,
+          "start": 17,
+          "reply": "{\"ok\":true,\"status\":\"usages\",\"sha\":\"1234567890abcdef1234567890abcdef12345678\",\"path\":\"src/util.ts\",\"state\":\"unknown\",\"total\":0,\"page\":0,\"rows\":[]}"
+        }
+      ],
+      "extras": [
+        "chunkExecuted.mjs",
+        "panelGeometry.mjs",
+        "previewBackChip.mjs",
+        "usagesWorkerReply.mjs"
+      ],
+      "clickNavigation": {
+        "exact": [
+          "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+        ],
+        "wrong": []
+      },
+      "indexFlowTrace": [
+        {
+          "step": "after-first-gesture",
+          "t": 130794,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet.",
+              "shown": [
+                "Index this version",
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "idle-view",
+          "t": 130813,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet. | This version is not indexed yet.",
+              "shown": [
+                "Start indexing",
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "after-idle-dismiss",
+          "t": 131443,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "job-ended",
+          "t": 132598,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "cards": [
+            {
+              "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "next-click",
+          "t": 132764,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+          "cards": [
+            {
+              "text": "Not found in this version's partial index.",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "after-first-gesture",
+          "t": 197245,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet.",
+              "shown": [
+                "Index this version",
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "idle-view",
+          "t": 197264,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": [
+            {
+              "text": "This version is not indexed yet. | This version is not indexed yet.",
+              "shown": [
+                "Start indexing",
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "after-idle-dismiss",
+          "t": 197870,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "job-ended",
+          "t": 199018,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": [
+            {
+              "text": "Partial index: definitions are shown only where verified. | Partial index: definitions are shown only where verified.",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        },
+        {
+          "step": "after-finished-dismiss",
+          "t": 199646,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": []
+        },
+        {
+          "step": "next-click",
+          "t": 199831,
+          "href": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+          "cards": [
+            {
+              "text": "Not found in this version's partial index.",
+              "shown": [
+                "Dismiss"
+              ]
+            }
+          ]
+        }
+      ],
+      "rowClickNavigation": {
+        "row": {
+          "nodeId": 705,
+          "path": "src/util.ts",
+          "line": 7
+        },
+        "expected": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "nav": {
+          "exact": [
+            "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts"
+          ],
+          "wrong": []
+        },
+        "href": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts#L7"
+      },
+      "altClickLatencyMs": {
+        "NOTE": "hosted shared Linux runner, harness-side clock including CDP polling; not a device, not a Mac, not a budget claim",
+        "firstClick": 57,
+        "warmSamples": 20,
+        "warmP50": 46,
+        "warmP95": 53,
+        "warmMax": 55
+      },
+      "idleCost": {
+        "NOTE": "hosted shared Linux runner: informational heap and durations, not a Mac, not a per-tab memory budget; page-process metrics of the tab incl. the content-script isolated world",
+        "idleMs": 5000,
+        "scriptMs": 0,
+        "taskMs": 0.31699999999999784,
+        "jsHeapUsedBytesBefore": 7321232,
+        "jsHeapUsedBytesAfter": 7321232,
+        "runtimeHeapUsage": {
+          "before": {
+            "usedSize": 7321232,
+            "totalSize": 8650752,
+            "embedderHeapUsedSize": 6566752,
+            "backingStorageSize": 228299
+          },
+          "after": {
+            "usedSize": 7321232,
+            "totalSize": 8650752,
+            "embedderHeapUsedSize": 6566752,
+            "backingStorageSize": 228299
+          }
+        },
+        "nodes": 1576,
+        "listeners": 334,
+        "networkDuringIdle": 0
+      },
+      "softNavFailClosed": {
+        "wrapped": "wrapped",
+        "entryEvents": [
+          {
+            "trusted": true
+          }
+        ],
+        "positiveControlMessages": 1,
+        "sent": [],
+        "uiBefore": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "uiDef": {
+          "usages": false,
+          "indexing": false,
+          "stale": true,
+          "back": false,
+          "hosts": 1,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "uiAlt": {
+          "usages": false,
+          "indexing": false,
+          "stale": true,
+          "back": false,
+          "hosts": 1,
+          "panelState": null,
+          "panelRows": 0
+        }
+      },
+      "softNavHistoryBack": {
+        "rows": 0,
+        "ui": {
+          "usages": false,
+          "indexing": false,
+          "stale": true,
+          "back": false,
+          "hosts": 1,
+          "panelState": null,
+          "panelRows": 0
+        }
+      },
+      "softNavigationUsagesDiagnosis": {
+        "panelRows": 0,
+        "uiAfter": {
+          "usages": false,
+          "indexing": false,
+          "stale": false,
+          "back": false,
+          "hosts": 0,
+          "panelState": null,
+          "panelRows": 0
+        },
+        "token": {
+          "x": 131,
+          "y": 110
+        },
+        "diagnosis": {
+          "page": {
+            "href": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+            "embeddedScripts": 1,
+            "route": {
+              "path": "src/main.ts",
+              "name": "1234567890abcdef1234567890abcdef12345678",
+              "oid": "1234567890abcdef1234567890abcdef12345678"
+            },
+            "region": 1,
+            "cursor": true
+          },
+          "worker": "{\"ok\":false,\"reason\":\"forbidden\"}",
+          "workerAfterPushState": "{\"href\":\"https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts\",\"reply\":{\"ok\":false,\"reason\":\"forbidden\"}}"
+        }
+      },
+      "wrongCommit": {
+        "control": {
+          "rows": 3,
+          "staleChip": false,
+          "tokenFound": true,
+          "navigations": 2,
+          "ui": {
+            "usages": true,
+            "indexing": false,
+            "stale": false,
+            "back": false,
+            "hosts": 0,
+            "panelState": "usages",
+            "panelRows": 3
+          }
+        },
+        "cases": {
+          "moved-tip": {
+            "rows": 0,
+            "staleChip": true,
+            "tokenFound": true,
+            "navigations": 0,
+            "ui": {
+              "usages": false,
+              "indexing": false,
+              "stale": true,
+              "back": false,
+              "hosts": 1,
+              "panelState": null,
+              "panelRows": 0
+            }
+          },
+          "forged-hint": {
+            "rows": 0,
+            "staleChip": true,
+            "tokenFound": true,
+            "navigations": 0,
+            "ui": {
+              "usages": false,
+              "indexing": false,
+              "stale": true,
+              "back": false,
+              "hosts": 1,
+              "panelState": null,
+              "panelRows": 0
+            }
+          },
+          "redirected-tip-read": {
+            "rows": 0,
+            "staleChip": false,
+            "tokenFound": true,
+            "navigations": 0,
+            "ui": {
+              "usages": false,
+              "indexing": false,
+              "stale": false,
+              "back": false,
+              "hosts": 0,
+              "panelState": null,
+              "panelRows": 0
+            }
+          },
+          "redirected-to-other-repo-id": {
+            "rows": 0,
+            "staleChip": false,
+            "tokenFound": true,
+            "navigations": 0,
+            "ui": {
+              "usages": false,
+              "indexing": false,
+              "stale": false,
+              "back": false,
+              "hosts": 0,
+              "panelState": null,
+              "panelRows": 0
+            }
+          }
+        }
+      },
+      "lateExtras": [
+        "altClickLatency.mjs",
+        "idleCost.mjs",
+        "previewMobile.mjs",
+        "softNavFailClosed.mjs",
+        "softNavigation.mjs",
+        "wrongCommitFailClosed.mjs"
+      ],
+      "previewScreenshots": {
+        "images": 21,
+        "failures": []
+      },
+      "serviceWorkerApiRequests": [
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/abcdefabcdefabcdefabcdefabcdefabcdefabcd?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/abcdefabcdefabcdefabcdefabcdefabcdefabcd?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/fedcba0987654321fedcba0987654321fedcba09?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/fedcba0987654321fedcba0987654321fedcba09?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/fedcba0987654321fedcba0987654321fedcba09"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/5555555555555555555555555555555555555555?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/5555555555555555555555555555555555555555?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/5555555555555555555555555555555555555555"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/6666666666666666666666666666666666666666?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/6666666666666666666666666666666666666666?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/6666666666666666666666666666666666666666"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100"
+        },
+        {
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo/git/matching-refs/heads/main?per_page=100"
+        }
+      ],
+      "workerApiLog": [
+        {
+          "t": 25744,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 25750,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 25752,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 25790,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 50992,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/abcdefabcdefabcdefabcdefabcdefabcdefabcd?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 50993,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/abcdefabcdefabcdefabcdefabcdefabcdefabcd?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 50996,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/abcdefabcdefabcdefabcdefabcdefabcdefabcd",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 59792,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/fedcba0987654321fedcba0987654321fedcba09?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 59792,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/fedcba0987654321fedcba0987654321fedcba09?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 59794,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/fedcba0987654321fedcba0987654321fedcba09",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 127794,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 127796,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/5555555555555555555555555555555555555555?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 127797,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/5555555555555555555555555555555555555555?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 127799,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/5555555555555555555555555555555555555555",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 131545,
+          "method": "GET",
+          "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/5555555555555555555555555555555555555555",
+          "answered": true,
+          "status": 200,
+          "tarball": true
+        },
+        {
+          "t": 194246,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 194249,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/6666666666666666666666666666666666666666?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 194250,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/6666666666666666666666666666666666666666?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 194252,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/6666666666666666666666666666666666666666",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 197948,
+          "method": "GET",
+          "url": "https://codeload.github.com/fixture-owner/fixture-repo/tar.gz/6666666666666666666666666666666666666666",
+          "answered": true,
+          "status": 200,
+          "tarball": true
+        },
+        {
+          "t": 200296,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 200297,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 200299,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 277449,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 277451,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 277451,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/1234567890abcdef1234567890abcdef12345678?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 277454,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/commits/1234567890abcdef1234567890abcdef12345678",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 304949,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 304956,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 304957,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/tags/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 307964,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 314050,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 326350,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 329363,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        },
+        {
+          "t": 338701,
+          "method": "GET",
+          "url": "https://api.github.com/repositories/424242/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 301
+        },
+        {
+          "t": 338702,
+          "method": "GET",
+          "url": "https://api.github.com/repos/fixture-owner/fixture-repo/git/matching-refs/heads/main?per_page=100",
+          "answered": true,
+          "status": 200
+        }
+      ],
+      "replayedCspSignals": [
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "security",
+            "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "javascript",
+            "text": "Fetch API cannot load http://127.0.0.1:65280/control-from-service-worker. Refused to connect because it violates the document's Content Security Policy."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "security",
+            "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "javascript",
+            "text": "Fetch API cannot load https://cbx-egress-control.invalid/probe. Refused to connect because it violates the document's Content Security Policy."
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "14",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 16
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "14",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 16
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "15",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 23
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "15",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 23
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "blockedURL": "http://127.0.0.1:65280/control-from-service-worker",
+            "violatedDirective": "connect-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kURLViolation",
+            "sourceCodeLocation": {
+              "scriptId": "7",
+              "url": "",
+              "lineNumber": 3422,
+              "columnNumber": 29
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "blockedURL": "https://cbx-egress-control.invalid/probe",
+            "violatedDirective": "connect-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kURLViolation",
+            "sourceCodeLocation": {
+              "scriptId": "7",
+              "url": "",
+              "lineNumber": 3422,
+              "columnNumber": 29
+            }
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "security",
+            "text": "Connecting to 'http://127.0.0.1:65280/control-from-service-worker' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "javascript",
+            "text": "Fetch API cannot load http://127.0.0.1:65280/control-from-service-worker. Refused to connect because it violates the document's Content Security Policy."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "security",
+            "text": "Connecting to 'https://cbx-egress-control.invalid/probe' violates the following Content Security Policy directive: \"connect-src https://codeload.github.com https://api.github.com\". The action has been blocked."
+          }
+        },
+        {
+          "channel": "log",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "source": "javascript",
+            "text": "Fetch API cannot load https://cbx-egress-control.invalid/probe. Refused to connect because it violates the document's Content Security Policy."
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "14",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 16
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "14",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 16
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "15",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 23
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "violatedDirective": "script-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kEvalViolation",
+            "sourceCodeLocation": {
+              "scriptId": "15",
+              "url": "",
+              "lineNumber": 0,
+              "columnNumber": 23
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "blockedURL": "http://127.0.0.1:65280/control-from-service-worker",
+            "violatedDirective": "connect-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kURLViolation",
+            "sourceCodeLocation": {
+              "scriptId": "7",
+              "url": "",
+              "lineNumber": 3422,
+              "columnNumber": 29
+            }
+          }
+        },
+        {
+          "channel": "audits",
+          "targetType": "service_worker",
+          "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+          "detail": {
+            "blockedURL": "https://cbx-egress-control.invalid/probe",
+            "violatedDirective": "connect-src",
+            "isReportOnly": false,
+            "contentSecurityPolicyViolationType": "kURLViolation",
+            "sourceCodeLocation": {
+              "scriptId": "7",
+              "url": "",
+              "lineNumber": 3422,
+              "columnNumber": 29
+            }
+          }
+        }
+      ],
+      "cspSignals": [],
+      "consoleAndNetworkErrors": {
+        "failedRequests": [
+          {
+            "seq": 296,
+            "phase": "github-fixture",
+            "targetId": "3CD7A2F9FC8CFF3663F9F98CFD8D02C7",
+            "targetType": "service_worker",
+            "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+            "requestId": "84208.56",
+            "errorText": "net::ERR_ABORTED",
+            "blockedReason": null,
+            "type": "Fetch"
+          }
+        ]
+      }
+    },
+    "expectedPageCsp": [],
+    "handledRequests": [
+      {
+        "t": 20925,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "7B64E64FE1AA2F572F0B2E449719EA97"
+      },
+      {
+        "t": 20971,
+        "url": "https://github.com/favicon.ico",
+        "kind": "not-in-fixture",
+        "resourceType": "Other",
+        "networkId": "84296.2"
+      },
+      {
+        "t": 44670,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "kind": "not-in-fixture",
+        "resourceType": "Document",
+        "networkId": "1EFD504F9A8C01B0E394347C11C065CD"
+      },
+      {
+        "t": 50591,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/abcdefabcdefabcdefabcdefabcdefabcdefabcd/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "D6B7C4554BBA8CF80E009E06E13694CD"
+      },
+      {
+        "t": 59382,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "BC06BE994EF10EB87FFF278AA152EACC"
+      },
+      {
+        "t": 127404,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/5555555555555555555555555555555555555555/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "E2EAC35E12EDE84F1064923031FE57EE"
+      },
+      {
+        "t": 193868,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/6666666666666666666666666666666666666666/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "E3208EC6498343BB2F34212BD209E169"
+      },
+      {
+        "t": 199923,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "AF83F01A3C344754CAC27A7152FF5D70"
+      },
+      {
+        "t": 212117,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "kind": "not-in-fixture",
+        "resourceType": "Document",
+        "networkId": "D74B33C7180F6B464371839E77B14B7F"
+      },
+      {
+        "t": 216235,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "32B95445842EF92526247BE5CA9FD790"
+      },
+      {
+        "t": 225775,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "5543D12E8CFA6429F4131C6C768C40A3"
+      },
+      {
+        "t": 236918,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "FC92BD6EB6FCD035539EE941A4F40240"
+      },
+      {
+        "t": 242346,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "87E1DB503F9277CD4A9CFA7806801BDF"
+      },
+      {
+        "t": 256167,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "kind": "not-in-fixture",
+        "resourceType": "Document",
+        "networkId": "9D35991B4F8AAB647ED154865DBA3334"
+      },
+      {
+        "t": 274904,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/main.ts",
+        "kind": "page",
+        "resourceType": "Document",
+        "networkId": "12DD7B35E88E29B3B588CD5BBF6E4BB5"
+      },
+      {
+        "t": 280687,
+        "url": "https://github.com/fixture-owner/fixture-repo",
+        "kind": "not-in-fixture",
+        "resourceType": "Document",
+        "networkId": "259B29BC186D83D26F0829F5E58B81F1"
+      },
+      {
+        "t": 302567,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "03094A1974C49B8B475E107ECE4C7FD4"
+      },
+      {
+        "t": 308539,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/1234567890abcdef1234567890abcdef12345678/src/util.ts",
+        "kind": "not-in-fixture",
+        "resourceType": "Document",
+        "networkId": "D3580C0832158A9425DF029B41B9F044"
+      },
+      {
+        "t": 311635,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "123DB290BC4A14EE7E0302475E0B27E7"
+      },
+      {
+        "t": 323965,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "ED50CD4133F5F708519492142447ADA4"
+      },
+      {
+        "t": 336303,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "4CB7F6E8CACE2217D3CEDB25A46CB11C"
+      },
+      {
+        "t": 348620,
+        "url": "https://github.com/fixture-owner/fixture-repo/blob/main/src/main.ts",
+        "kind": "page-other-commit",
+        "resourceType": "Document",
+        "networkId": "2749E8E61D38116B54E8FED915548A5E"
+      }
+    ]
+  },
+  "analyzerNetworkIsolation": {
+    "verdict": "PASS",
+    "observed": 2,
+    "browserUiIgnored": 0,
+    "violations": [],
+    "telemetry": 0
+  },
+  "finishedMs": 795314,
+  "failedAssertions": []
+}
