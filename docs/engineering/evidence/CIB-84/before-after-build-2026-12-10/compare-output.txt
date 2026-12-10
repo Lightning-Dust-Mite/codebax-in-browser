@@ -1,0 +1,36 @@
+== A vs B
+IDENTICAL
+exit=0
+== B vs C
+CHANGED background.js 81642 -> 83735 B (gzip 26118 -> 26769)
+ADDED   chunks/offscreen-DjWaQ5nA.js 4021367 B
+REMOVED chunks/offscreen-Y5j9aedu.js 4021163 B
+REMOVED chunks/options-BzK9Wj0P.js 11735 B
+ADDED   chunks/options-CsR2Aeeb.js 14125 B
+CHANGED lazy.js 53040 -> 55152 B (gzip 18530 -> 19119)
+CHANGED offscreen.html 241 -> 241 B (gzip 189 -> 191)
+CHANGED options.html 362 -> 362 B (gzip 250 -> 247)
+exit=1
+== A vs C
+CHANGED background.js 81642 -> 83735 B (gzip 26118 -> 26769)
+ADDED   chunks/offscreen-DjWaQ5nA.js 4021367 B
+REMOVED chunks/offscreen-Y5j9aedu.js 4021163 B
+REMOVED chunks/options-BzK9Wj0P.js 11735 B
+ADDED   chunks/options-CsR2Aeeb.js 14125 B
+CHANGED lazy.js 53040 -> 55152 B (gzip 18530 -> 19119)
+CHANGED offscreen.html 241 -> 241 B (gzip 189 -> 191)
+CHANGED options.html 362 -> 362 B (gzip 250 -> 247)
+exit=1
+== C vs D
+IDENTICAL
+exit=0
+== B vs D
+CHANGED background.js 81642 -> 83735 B (gzip 26118 -> 26769)
+ADDED   chunks/offscreen-DjWaQ5nA.js 4021367 B
+REMOVED chunks/offscreen-Y5j9aedu.js 4021163 B
+REMOVED chunks/options-BzK9Wj0P.js 11735 B
+ADDED   chunks/options-CsR2Aeeb.js 14125 B
+CHANGED lazy.js 53040 -> 55152 B (gzip 18530 -> 19119)
+CHANGED offscreen.html 241 -> 241 B (gzip 189 -> 191)
+CHANGED options.html 362 -> 362 B (gzip 250 -> 247)
+exit=1
