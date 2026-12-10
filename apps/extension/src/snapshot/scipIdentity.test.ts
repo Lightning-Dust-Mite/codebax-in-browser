@@ -146,3 +146,46 @@ describe("checkScipIdentity rejects (fail closed)", () => {
     expect(reasonOf(nullDoc)).toBe("unsafe-path");
   });
 });
+
+describe("checkScipIdentity refuses malformed options and snapshot", () => {
+  it.each([
+    ["maxDocuments NaN", { maxDocuments: Number.NaN }],
+    ["maxDocuments Infinity", { maxDocuments: Number.POSITIVE_INFINITY }],
+    ["maxDocuments negative", { maxDocuments: -1 }],
+    ["maxDocuments fractional", { maxDocuments: 1.5 }],
+    ["maxTotalBytes NaN", { maxTotalBytes: Number.NaN }],
+    ["maxTotalBytes Infinity", { maxTotalBytes: Number.POSITIVE_INFINITY }],
+    ["maxTotalBytes negative", { maxTotalBytes: -1 }],
+    ["maxTotalBytes fractional", { maxTotalBytes: 0.5 }],
+    ["empty language", { language: "" }],
+  ])("%s", (_n, patch) => {
+    expect(reasonOf(index(), opts(patch))).toBe("bad-options");
+  });
+
+  it.each([
+    ["NaN size", [{ path: "src/a.ts", size: Number.NaN }]],
+    ["Infinity size", [{ path: "src/a.ts", size: Number.POSITIVE_INFINITY }]],
+    ["negative size", [{ path: "src/a.ts", size: -5 }]],
+    ["fractional size", [{ path: "src/a.ts", size: 5.5 }]],
+    ["duplicate path (no last-wins)", [...FILES, { path: "src/a.ts", size: 5 }]],
+  ])("snapshot with %s", (_n, files) => {
+    expect(reasonOf(index(), opts({ files }))).toBe("bad-snapshot");
+  });
+
+  it("a non-string project root", () => {
+    const bad = { metadata: { ...index().metadata, projectRoot: 7 as never } };
+    expect(reasonOf(index(bad))).toBe("project-root-mismatch");
+  });
+
+  it("a project root without any commit id is accepted: identity rests on the caller's claimed key", () => {
+    const root = (projectRoot: string) => index({ metadata: { ...index().metadata, projectRoot } });
+    expect(reasonOf(root("file:///home/runner/work/r/r"))).toBe("ok");
+    expect(reasonOf(root("file:///home/runner/work/r/r"), opts({ claimed: { ...KEY, sha: OTHER } }))).toBe(
+      "identity-mismatch",
+    );
+  });
+
+  it("size is verified only when a document embeds text", () => {
+    expect(reasonOf(index({ documents: [doc("src/a.ts")] }))).toBe("ok");
+  });
+});
