@@ -358,6 +358,30 @@ describe("quota handling", () => {
     expect(await rawCount("shards")).toBe(1);
   });
 
+  it("the quota retry gives back the least recently used snapshot, not the oldest written: a read refreshes recency", async () => {
+    const store = await openStore();
+    await store.putSnapshot(keyOf(1), one(bytes(100)));
+    await store.putSnapshot(keyOf(2), one(bytes(100)));
+    await store.getShard(keyOf(1), "a.ts"); // 1 was written first but is now the most recently used
+    failPutsWith("QuotaExceededError", 1);
+    expect(await store.putSnapshot(keyOf(3), one(bytes(100)))).toEqual({ ok: true, deduped: false, evicted: 1 });
+    vi.restoreAllMocks();
+    expect((await store.list()).map((e) => e.id).sort()).toEqual([keyString(keyOf(1)), keyString(keyOf(3))].sort());
+  });
+
+  it("the quota retry never gives back a snapshot marked in use: typed quota failure, pinned snapshot intact", async () => {
+    const store = await openStore();
+    await store.putSnapshot(keyOf(1), one(bytes(100, 3)));
+    store.markInUse(keyOf(1));
+    failPutsWith("QuotaExceededError", 1000);
+    expect(await store.putSnapshot(keyOf(2), one(bytes(100)))).toEqual({ ok: false, reason: "quota" });
+    vi.restoreAllMocks();
+    expect(await store.getShard(keyOf(1), "a.ts")).toEqual({ ok: true, bytes: bytes(100, 3) });
+    expect(await store.getShard(keyOf(2), "a.ts")).toEqual({ ok: false, reason: "missing" });
+    expect(await rawCount("manifests")).toBe(1);
+    expect(await rawCount("shards")).toBe(1);
+  });
+
   it("fails fast with quota when nothing can be evicted", async () => {
     const store = await openStore();
     failPutsWith("QuotaExceededError", 1000);
