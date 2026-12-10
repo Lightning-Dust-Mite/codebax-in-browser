@@ -61,7 +61,7 @@ Why the outcome is `incomplete` (separate from the invariant): `complete` needs 
 
 Individual extract values: 500 ms: 335.3, 319.8, 435.3; 1000 ms: 287.5, 283.2, 263.0 (all above 250 by the harness metric). Their `cancelCallMs` (217.7-219.8 and 107.3-125.3) alone are below 250; the excess comes from timer lateness and delivery time before the call. Whether this is the product's cancel latency or harness/CDP timer scheduling during a busy SW is NOT_VERIFIED. The out-of-phase runs carry `dueToAckMs` of about -16 to -20 ms in the raw data (cancel acknowledged before the timer was due, because the job ended earlier) and are excluded from the statistics. `served.extract` is 13 in raw.json for 12 extract runs because the final slot-free proof makes one extra, unrecorded extract start (`tierATiming.mjs:803-808`).
 
-Note the numbers are one real-browser slice. The lane re-ran this job 12 more times in the same output directory (section 3); only the last complete slice (finishedAt 2026-12-10T17:21:27Z) is preserved, earlier slices were overwritten.
+Note the numbers are one real-browser slice. The lane re-ran this job 10 more times in the same output directory (section 3); only the last complete slice (finishedAt 2026-12-10T17:21:27Z) is preserved, earlier slices were overwritten.
 
 ## 3. Why the lane job failed with rc 1
 
@@ -76,7 +76,7 @@ Facts from `~/.cache/codebax-lane/lane.log` and `logs/cib26-cancel-after-yield.l
 Harness, not product, for the `incomplete` outcome and most of the invariant:
 
 1. Registration (lane job env, no code): set `CANCEL_EXTRACT_OFFSETS` to offsets that fall inside extract on this class of machine, for example `150,300,500,750,1000`, so every planned offset can be measured; keep `reps` at 3. This removes the `incomplete` cause.
-2. Harness (`tools/chrome-e2e`, not protected): apply `offscreenNeverCreated` only to runs whose `phaseAtFire` equals the intended phase and the cancel landed before analysis started, record `offscreenCreated` as two fields (creates delta and contexts) so a stale context is distinguishable, and record the SW-side time the cancel message was received and the abort fired. Make the lane done-check accept `complete` only, but make the driver exit non-zero on `incomplete` or have the registration use a single slice, so the lane does not loop 12 times on a deterministic outcome.
+2. Harness (`tools/chrome-e2e`, not protected): apply `offscreenNeverCreated` only to runs whose `phaseAtFire` equals the intended phase and the cancel landed before analysis started, record `offscreenCreated` as two fields (creates delta and contexts) so a stale context is distinguishable, and record the SW-side time the cancel message was received and the abort fired. Make the lane done-check accept `complete` only, but make the driver exit non-zero on `incomplete` or have the registration use a single slice, so the lane does not loop 10 extra times on a deterministic outcome.
 3. Harness setup robustness: retry `attach` plus `getManifest` in `setup()` until `chrome.runtime` is defined, and write Chrome stderr to the job log, so rc 1 slices explain themselves.
 4. Product (separate, only after the timing stamps from 2 exist): decide if a cancel delivered during extract that finishes after the loader returns, and starts analysis plus an offscreen document before taking effect, is acceptable. This is the 1000 ms group (3 of 3 runs) and the possible cause of the 250 ms excess. Until then it is NOT_VERIFIED, not a defect.
 
