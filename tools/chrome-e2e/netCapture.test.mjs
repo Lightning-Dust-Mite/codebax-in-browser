@@ -857,6 +857,43 @@ test("phase clock: equal-millisecond Date.now() readings still give strictly inc
   assert.ok(legacy.incompleteReasons.some((x) => /overlap/.test(x)));
 });
 
+test("phase clock: a timer that fires early still yields a stamped idle window >= planned, and the unchanged judge rejects the 59902 ms report", async () => {
+  let t = 1_700_000_000_000;
+  const clock = makePhaseClock({
+    now: () => t,
+    // every timer fires 98 ms early relative to the stamping clock (the real run stamped 59902 ms for a planned 60000 ms)
+    sleep: async (ms) => {
+      t += Math.max(1, ms - 98);
+    },
+  });
+  const idleStart = clock.stamp();
+  await clock.holdFor(idleStart, MIN_IDLE_MS);
+  const { endedAt, startedAt: lookupStart } = await clock.boundary();
+  assert.ok(endedAt - idleStart >= MIN_IDLE_MS, `${endedAt - idleStart}`);
+  assert.ok(lookupStart > endedAt);
+  const ok = report({ phases: [idle({ startedAt: idleStart, endedAt, plannedMs: MIN_IDLE_MS }), lookup(), analysis()] });
+  assert.ok(!ok.incompleteReasons.some((x) => /idle window ran/.test(x)), JSON.stringify(ok.incompleteReasons));
+  // the old driver: one timer, 98 ms early -> 59902 ms window; the judge is not weakened
+  const short = report({ phases: [idle({ startedAt: 0, endedAt: 59_902 }), lookup(), analysis()] });
+  assert.equal(short.outcome, "incomplete");
+  assert.ok(short.incompleteReasons.some((x) => /idle window ran 59902 ms, planned 60000/.test(x)));
+});
+
+test("phase clock: holdFor also survives a wall clock that steps backwards, and returns at once when already elapsed", async () => {
+  const readings = [1000, 900, 900, 1200];
+  let sleeps = 0;
+  const c = makePhaseClock({
+    now: () => (readings.length > 1 ? readings.shift() : readings[0]),
+    sleep: async () => {
+      sleeps++;
+    },
+  });
+  await c.holdFor(1000, 200, 50); // 1000 -> remaining 200, 900 -> remaining 300, 900 -> remaining 300, 1200 -> done
+  assert.equal(sleeps, 3);
+  const done = makePhaseClock({ now: () => 5000, sleep: async () => assert.fail("must not sleep") });
+  await done.holdFor(1000, 200);
+});
+
 test("phase clock: a clock that steps backwards still stamps strictly increasing values", () => {
   const readings = [100, 100, 90, 95];
   const c = makePhaseClock({ now: () => readings.shift(), sleep: async () => {} });
