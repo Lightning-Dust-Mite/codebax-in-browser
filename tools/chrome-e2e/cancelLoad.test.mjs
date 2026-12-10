@@ -239,7 +239,11 @@ test("buildReport: the invariants are reported apart from the outcome and each o
   const r1 = bad({ endedPhase: "failed" });
   assert.deepEqual([r1.outcome, r1.invariants.allEndedCancelled, r1.invariants.ok], ["incomplete", false, false]);
   const r2 = bad({ slotFree: false });
-  assert.deepEqual([r2.outcome, r2.invariants.ok], ["complete", false], "the slot and offscreen invariants never change the outcome");
+  assert.deepEqual(
+    [r2.outcome, r2.invariants.ok],
+    ["complete", false],
+    "the slot and offscreen invariants never change the outcome",
+  );
   assert.equal(bad({ slotFree: false }).invariants.allSlotsFree, false);
   assert.equal(bad({ offscreenCreated: true }).invariants.offscreenNeverCreated, false);
   assert.equal(buildReport({ ...meta, runs: [], planned: 1 }).invariants.ok, false);
@@ -274,7 +278,164 @@ test("reportProblems: names each broken part of the schema and accepts a well-fo
   const unmeasured = buildReport({ ...meta, runs: [mk("download", 100, { cancelDelivered: false })], planned: 1 });
   assert.deepEqual(reportProblems(unmeasured), [], "an offset with nothing measured is a valid incomplete report");
   const lie = { ...ok, planned: 2 };
-  assert.ok(reportProblems(lie).includes("complete outcome without the planned in-phase measured runs for every offset"));
+  assert.ok(
+    reportProblems(lie).includes("complete outcome without the planned in-phase measured runs for every offset"),
+  );
   const lie2 = { ...ok, offsets: [{ ...ok.offsets[0], measured: 0, dueToAckMs: { n: 0 } }] };
-  assert.ok(reportProblems(lie2).includes("complete outcome without the planned in-phase measured runs for every offset"));
+  assert.ok(
+    reportProblems(lie2).includes("complete outcome without the planned in-phase measured runs for every offset"),
+  );
+});
+
+// ---- the phase gate (CIB-26 review): only in-phase, cancelled runs count -------------------------------------------------------------------
+test("judgeRun: a run is in phase only when it fired in the intended phase of its own driver phase", () => {
+  const ex = { ...good, phase: "extract", phaseAtFire: "extracting" };
+  assert.deepEqual(
+    [judgeRun(good).inPhase, judgeRun(good).measured, judgeRun(good).outOfPhaseReason],
+    [true, true, null],
+  );
+  assert.deepEqual([judgeRun(ex).inPhase, judgeRun(ex).measured], [true, true]);
+  const wrong = judgeRun({ ...good, phaseAtFire: "extracting" });
+  assert.deepEqual(
+    [wrong.inPhase, wrong.measured],
+    [false, false],
+    "an extract-phase fire does not count for a download offset",
+  );
+  assert.match(wrong.outOfPhaseReason, /extracting.*downloading/);
+  const early = judgeRun({ ...ex, phaseAtFire: "downloading" });
+  assert.deepEqual(
+    [early.inPhase, early.measured],
+    [false, false],
+    "an extract offset that fired while still downloading",
+  );
+  for (const nul of [null, undefined]) {
+    const j = judgeRun({ ...good, phaseAtFire: nul });
+    assert.deepEqual([j.inPhase, j.measured], [false, false], "a null phase at fire is out of phase");
+    assert.match(j.outOfPhaseReason, /unknown/);
+  }
+  assert.equal(judgeRun({ ...good, phase: "other" }).measured, false);
+  for (const endedPhase of ["failed", "complete", "partial", "downloading", null, undefined])
+    assert.equal(judgeRun({ ...good, endedPhase }).measured, false, `ended ${endedPhase} is not measured`);
+});
+
+test("summarizeOffsets: out_of_phase counts every run outside the intended phase, scheduled still counts all, latencies skip them", () => {
+  const r = (afterMs, dueToAckMs, extra = {}) => ({
+    ...good,
+    phase: "extract",
+    phaseAtFire: "extracting",
+    afterMs,
+    dueToAckMs,
+    ...extra,
+  });
+  const [o] = summarizeOffsets([
+    r(500, 40),
+    r(500, 900, { phaseAtFire: "downloading" }),
+    r(500, 800, { phaseAtFire: null }),
+    r(500, 700, { endedPhase: "failed" }),
+  ]);
+  assert.deepEqual([o.scheduled, o.measured, o.out_of_phase], [4, 1, 2]);
+  assert.deepEqual(
+    [o.dueToAckMs.n, o.dueToAckMs.max, o.overBudget],
+    [1, 40, 0],
+    "out-of-phase and not-cancelled runs never reach the latencies",
+  );
+});
+
+const planned2 = {
+  build: { label: "x" },
+  params: { reps: 2, offsets: { download: [100], extract: [500] } },
+  env: {},
+  startedAt: "t0",
+  finishedAt: "t1",
+};
+const full = () => [
+  mk("download", 100),
+  mk("download", 100, { rep: 1 }),
+  mk("extract", 500),
+  mk("extract", 500, { rep: 1 }),
+];
+const wrongPhase = (runs, i, phaseAtFire) => runs.map((r, j) => (j === i ? { ...r, phaseAtFire } : r));
+
+test("buildReport: complete needs the planned number of in-phase measured runs at EVERY offset", () => {
+  assert.equal(buildReport({ ...planned2, runs: full(), planned: 4 }).outcome, "complete");
+  // boundary: one run short of the planned count at one offset
+  const short = wrongPhase(full(), 3, "downloading");
+  const r = buildReport({ ...planned2, runs: short, planned: 4 });
+  assert.equal(r.outcome, "incomplete");
+  assert.deepEqual([r.offsets[0].measured, r.offsets[0].out_of_phase], [2, 0]);
+  assert.deepEqual([r.offsets[1].measured, r.offsets[1].out_of_phase], [1, 1]);
+  // mixed: every offset has a measured run, but not reps of them
+  assert.equal(
+    buildReport({ ...planned2, runs: wrongPhase(full(), 1, "extracting"), planned: 4 }).outcome,
+    "incomplete",
+  );
+  // null phase
+  assert.equal(buildReport({ ...planned2, runs: wrongPhase(full(), 0, null), planned: 4 }).outcome, "incomplete");
+  // ended not cancelled
+  assert.equal(
+    buildReport({ ...planned2, runs: full().map((x, i) => (i === 2 ? { ...x, endedPhase: "failed" } : x)), planned: 4 })
+      .outcome,
+    "incomplete",
+  );
+  // extra in-phase runs beyond reps do not hurt
+  assert.equal(
+    buildReport({ ...planned2, runs: [...full(), mk("extract", 500, { rep: 2 })], planned: 5 }).outcome,
+    "complete",
+  );
+  // reps unknown or a planned offset never run
+  assert.equal(
+    buildReport({ ...planned2, params: { offsets: planned2.params.offsets }, runs: full(), planned: 4 }).outcome,
+    "incomplete",
+  );
+  assert.equal(
+    buildReport({
+      ...planned2,
+      params: { reps: 2, offsets: { download: [100, 250], extract: [500] } },
+      runs: full(),
+      planned: 4,
+    }).outcome,
+    "incomplete",
+  );
+});
+
+test("buildReport: all runs out of phase is incomplete, and every run is kept with its reason", () => {
+  const bad = full().map((r) => ({ ...r, phaseAtFire: r.phase === "download" ? "extracting" : null }));
+  const r = buildReport({ ...planned2, runs: bad, planned: 4 });
+  assert.equal(r.outcome, "incomplete");
+  assert.deepEqual(
+    r.offsets.map((o) => [o.measured, o.out_of_phase, o.scheduled]),
+    [
+      [0, 2, 2],
+      [0, 2, 2],
+    ],
+  );
+  assert.equal(r.runs.length, 4);
+  assert.ok(r.runs.every((x) => x.outOfPhase === true && typeof x.outOfPhaseReason === "string"));
+  assert.match(r.runs[0].outOfPhaseReason, /extracting/);
+  assert.match(r.runs[2].outOfPhaseReason, /unknown/);
+  const ok = buildReport({ ...planned2, runs: full(), planned: 4 });
+  assert.ok(ok.runs.every((x) => x.outOfPhase === false && x.outOfPhaseReason === null));
+  assert.deepEqual(reportProblems(r), []);
+});
+
+test("reportProblems: a complete outcome with fewer than params.reps measured runs at an offset is a lie", () => {
+  const ok = buildReport({ ...planned2, runs: full(), planned: 4 });
+  assert.deepEqual(reportProblems(ok), []);
+  const lie = { ...ok, offsets: ok.offsets.map((o, i) => (i === 0 ? { ...o, measured: 1 } : o)) };
+  assert.ok(
+    reportProblems(lie).includes("complete outcome without the planned in-phase measured runs for every offset"),
+  );
+  assert.ok(
+    reportProblems({ ...ok, params: {} }).includes(
+      "complete outcome without the planned in-phase measured runs for every offset",
+    ),
+  );
+});
+
+test("summarizeOffsets: with n >= 20 the P95 is the nearest rank and is not the max", () => {
+  const runs = Array.from({ length: 20 }, (_, i) => ({ ...good, phase: "download", afterMs: 100, dueToAckMs: i + 1 }));
+  runs[19].dueToAckMs = 1000;
+  const [o] = summarizeOffsets(runs);
+  assert.deepEqual([o.dueToAckMs.n, o.dueToAckMs.p95, o.dueToAckMs.max], [20, 19, 1000]);
+  assert.equal(o.overBudget, 1);
 });
