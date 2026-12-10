@@ -870,6 +870,7 @@ async function phaseCancelLoad({ beforeYield }) {
         servedTarballRequests: { ...served },
         ...lat,
         split,
+        stampErrors: x.fire?.stampErrors ?? null,
         schedulerProbe: x.fire?.schedulerProbe ?? null,
         transitions: tr.map((t) => ({ phase: t.phase, atMs: Math.round(t.at - x.armed.armedAt) })),
       };

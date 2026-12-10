@@ -19,7 +19,7 @@ import type { SnapshotKey } from "../../apps/extension/src/snapshot";
 import { extractSnapshot } from "../../apps/extension/src/snapshot/extract";
 import { makeSnapshotIdentity } from "../../apps/extension/src/snapshot/identity";
 import { openShardStore } from "../../apps/extension/src/store/shardStore";
-import { createAbortStamps, schedulerProbe } from "./abortStamps.mjs";
+import { createAbortStamps, schedulerProbe, wrapAbort } from "./abortStamps.mjs";
 import { ky } from "./kyFixture.mjs";
 import { createPhaseMarks, isSnapshotTarballUrl } from "./phaseMarks.mjs";
 
@@ -512,16 +512,11 @@ const harness = {
   /**
    * Wrap `AbortController.prototype.abort` so each distinct controller's first abort AFTER the armed timer fired is stamped (worker clock;
    * see abortStamps.mjs for the heuristic and its NOT_VERIFIED limits). The wrapper stamps, then delegates UNCHANGED (same `this`, same
-   * arguments, same result). Data only.
+   * arguments, same result; a throwing stamp is swallowed and counted). Data only.
    */
   watchAborts(): { watching: true } {
     if (abortsWatched) return { watching: true };
-    const proto = AbortController.prototype as unknown as { abort: (...a: unknown[]) => unknown };
-    const realAbort = proto.abort;
-    proto.abort = function (this: unknown, ...args: unknown[]) {
-      abortStamps.onAbort(this);
-      return Reflect.apply(realAbort, this, args);
-    };
+    wrapAbort(AbortController.prototype, abortStamps);
     abortsWatched = true;
     return { watching: true };
   },
@@ -585,9 +580,10 @@ const harness = {
     return { armedAt, dueAt };
   },
   /** The fire records with the abort stamps read NOW (aborts land after the fire record is pushed, so they are attached at take time). */
-  takeFires(): ((typeof fires)[number] & { abortAts: number[] })[] {
+  takeFires(): ((typeof fires)[number] & { abortAts: number[]; stampErrors: number })[] {
     const abortAts = abortStamps.list();
-    return fires.splice(0).map((f) => ({ ...f, abortAts }));
+    const stampErrors = abortStamps.errorCount();
+    return fires.splice(0).map((f) => ({ ...f, abortAts, stampErrors }));
   },
   /** A fetch from the service worker to a URL the harness chose, to prove the Network channel records this target. */
   async probeFetch(url: string): Promise<string> {
