@@ -1,0 +1,216 @@
+// Pure helpers of the `cancelLoad` phase of tierATiming.mjs (CIB-26): cancel latency of a real index job while the tarball is DOWNLOADING and
+// while it is EXTRACTING, in a real Chrome with the built extension. Kept apart from the driver so they can be tested without a browser.
+// Tooling only; it imports nothing from the extension (tool-boundaries).
+//
+// What is measured: the cancel-to-ACK time (`indexCancel` sent until the worker's acknowledgement, and due-to-ack from when the timer was due),
+// with a SEPARATELY checked fact that the job then ended `cancelled`. It is NOT a cancel-to-stopped time: the moment the download or the
+// extraction actually ceased is not stamped. A run counts as measured only when it fired inside the INTENDED phase (download offsets while
+// `downloading`, extract offsets while `extracting`) and its job ended `cancelled`; any other run is kept in the report as out of phase.
+import { tarGz } from "./tarball.mjs";
+import { summary } from "./timingStats.mjs";
+
+/** The cancel-ack budget of ADR-0002 (the registry's `ACK_MS`); the report states it, it is never an assertion of this driver. */
+export const BUDGET_MS = 250;
+
+/** A fixed-seed generator (mulberry32) so the same inputs always give the same archive bytes. */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * `count` small TypeScript files of exactly `bytesPerFile` ASCII bytes each, `src/d<NN>/f<NNNNN>.ts`, with pseudo-random identifiers so the
+ * archive does not compress past the extractor's inflate ratio (200). Deterministic in (count, bytesPerFile, seed).
+ */
+export function makeFiles({ count, bytesPerFile, seed = 1 }) {
+  if (!Number.isInteger(count) || count < 1) throw new Error("count must be a positive integer");
+  if (!Number.isInteger(bytesPerFile) || bytesPerFile < 16) throw new Error("bytesPerFile must be an integer >= 16");
+  const next = rng(seed);
+  const word = () => Math.floor(next() * 0xffffffff).toString(36);
+  const files = {};
+  for (let i = 0; i < count; i++) {
+    const name = `src/d${String(i % 100).padStart(2, "0")}/f${String(i).padStart(5, "0")}.ts`;
+    let text = "";
+    let line = 0;
+    while (text.length < bytesPerFile) text += `export const v${word()}_${line++} = "${word()}${word()}";\n`;
+    files[name] = `${text.slice(0, bytesPerFile - 1).replace(/\n/g, " ")}\n`;
+  }
+  return files;
+}
+
+/** The gzipped codeload-shaped tarball of `makeFiles(...)` under the wrapper directory `root` (`<repo>-<40 hex>`). */
+export function manyFilesTarball({ root, count, bytesPerFile, seed = 1 }) {
+  return tarGz(root, makeFiles({ count, bytesPerFile, seed }));
+}
+
+export const PHASES = ["download", "extract"];
+/** The job phase each driver phase must be in when its cancel fires. */
+export const INTENDED_PHASE = { download: "downloading", extract: "extracting" };
+export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [500, 1000, 2000, 4000] };
+
+/** "100,250" -> [100, 250]; an empty or missing text is the fallback; anything that is not a non-negative integer list is refused. */
+export function parseOffsets(text, fallback) {
+  if (text === undefined || text === "") return [...fallback];
+  const list = text.split(",").map((s) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : Number.NaN));
+  if (list.some((n) => !Number.isSafeInteger(n))) throw new Error(`bad cancel offsets: ${text}`);
+  return list;
+}
+
+/** Every (phase, offset, rep) in run order: download first, then extract; offsets ascending within a phase; reps innermost. */
+export function offsetSchedule({ offsets, reps }) {
+  if (!Number.isInteger(reps) || reps < 1) throw new Error("reps must be a positive integer");
+  const out = [];
+  for (const phase of PHASES)
+    for (const afterMs of [...(offsets[phase] ?? [])].sort((a, b) => a - b))
+      for (let rep = 0; rep < reps; rep++) out.push({ phase, afterMs, rep });
+  return out;
+}
+
+const finite = (x) => typeof x === "number" && Number.isFinite(x);
+
+/**
+ * Derive the three latencies of one run from its epoch-millisecond stamps (all taken from `performance.timeOrigin + performance.now()`,
+ * one clock for the service worker and the content script world): `fireLateMs` = the worker's timer fired minus when it was due,
+ * `cancelCallMs` = the content script's `indexCancel` call until its acknowledgement, `dueToAckMs` = due until the acknowledgement.
+ * A missing stamp gives null for what depends on it.
+ */
+export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
+  const d = (a, b) => (finite(a) && finite(b) ? Math.round((b - a) * 100) / 100 : null);
+  return { fireLateMs: d(dueAt, firedAt), cancelCallMs: d(rxAt, ackAt), dueToAckMs: d(dueAt, ackAt) };
+}
+
+/**
+ * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
+ * still running (not already terminal), an acknowledgement time exists, the cancel fired inside the INTENDED phase of `run.phase`
+ * (a null or other `phaseAtFire` is out of phase), and the job ended `cancelled`. The other invariants (registry slot free again,
+ * offscreen document never created) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
+ */
+export function judgeRun(run) {
+  const want = INTENDED_PHASE[run.phase];
+  const inPhase = want !== undefined && run.phaseAtFire === want;
+  const outOfPhaseReason = inPhase
+    ? null
+    : want === undefined
+      ? `unknown phase ${run.phase}`
+      : run.phaseAtFire === null || run.phaseAtFire === undefined
+        ? `phase at fire unknown (wanted ${want})`
+        : `fired while ${run.phaseAtFire} (wanted ${want})`;
+  const endedCancelled = run.endedPhase === "cancelled";
+  const measured =
+    run.cancelDelivered === true &&
+    run.finishedBeforeCancel !== true &&
+    finite(run.dueToAckMs) &&
+    run.dueToAckMs >= 0 &&
+    inPhase &&
+    endedCancelled;
+  return {
+    measured,
+    inPhase,
+    outOfPhaseReason,
+    endedCancelled,
+    slotFree: run.slotFree === true,
+    offscreenNeverCreated: run.offscreenCreated === false,
+  };
+}
+
+/** Per (phase, offset): runs scheduled / measured / out of phase (`out_of_phase`, never dropped from `scheduled`) and the max and P95 of each latency (nearest rank; with n < 20 the P95 is the max). */
+export function summarizeOffsets(runs) {
+  const keys = [];
+  for (const r of runs) if (!keys.some((k) => k.phase === r.phase && k.afterMs === r.afterMs)) keys.push(r);
+  return keys.map(({ phase, afterMs }) => {
+    const at = runs.filter((r) => r.phase === phase && r.afterMs === afterMs);
+    const good = at.filter((r) => judgeRun(r).measured);
+    const of = (k) => summary(good.map((r) => r[k]).filter(finite));
+    return {
+      phase,
+      afterMs,
+      scheduled: at.length,
+      measured: good.length,
+      out_of_phase: at.filter((r) => !judgeRun(r).inPhase).length,
+      dueToAckMs: of("dueToAckMs"),
+      fireLateMs: of("fireLateMs"),
+      cancelCallMs: of("cancelCallMs"),
+      overBudget: good.filter((r) => r.dueToAckMs > BUDGET_MS).length,
+    };
+  });
+}
+
+/**
+ * The JSON report. `outcome` is `complete` only when every planned run was executed and EVERY planned offset has at least `params.reps`
+ * measured runs (in the intended phase, ended `cancelled`); anything else is `incomplete`. The other invariants never change the outcome:
+ * a run that kept none of them is still data, reported as `invariants.ok === false`. Every run is kept, with `outOfPhase` and
+ * `outOfPhaseReason` added; out-of-phase runs are counted per offset as `out_of_phase`.
+ */
+export function buildReport({ build, params, runs, planned, env, startedAt, finishedAt }) {
+  const offsets = summarizeOffsets(runs);
+  const judged = runs.map(judgeRun);
+  const reps = params?.reps;
+  const complete =
+    planned > 0 &&
+    runs.length === planned &&
+    Number.isInteger(reps) &&
+    reps >= 1 &&
+    offsets.length > 0 &&
+    offsets.every((o) => o.measured >= reps) &&
+    plannedOffsetsPresent(params, offsets);
+  const invariants = {
+    allEndedCancelled: judged.every((j) => j.endedCancelled),
+    allSlotsFree: judged.every((j) => j.slotFree),
+    offscreenNeverCreated: judged.every((j) => j.offscreenNeverCreated),
+  };
+  invariants.ok = runs.length > 0 && Object.values(invariants).every((v) => v === true);
+  return {
+    schema: 1,
+    kind: "cancelLoad",
+    outcome: complete ? "complete" : "incomplete",
+    startedAt,
+    finishedAt,
+    budgetMs: BUDGET_MS,
+    build,
+    params,
+    env,
+    planned,
+    executed: runs.length,
+    offsets,
+    invariants,
+    runs: runs.map((r, i) => ({ ...r, outOfPhase: !judged[i].inPhase, outOfPhaseReason: judged[i].outOfPhaseReason })),
+  };
+}
+
+/** True unless `params.offsets` names a (phase, offset) that no summarized offset covers. */
+function plannedOffsetsPresent(params, offsets) {
+  if (params?.offsets === undefined) return true;
+  return PHASES.every((phase) =>
+    (params.offsets[phase] ?? []).every((afterMs) => offsets.some((o) => o.phase === phase && o.afterMs === afterMs)),
+  );
+}
+
+/** Problems with a report's shape (empty when well formed): the contract a done-check or a reader can rely on. */
+export function reportProblems(r) {
+  if (r === null || typeof r !== "object") return ["not an object"];
+  const p = [];
+  if (r.schema !== 1) p.push("schema must be 1");
+  if (r.kind !== "cancelLoad") p.push("kind must be cancelLoad");
+  if (r.outcome !== "complete" && r.outcome !== "incomplete") p.push("outcome must be complete or incomplete");
+  if (!Array.isArray(r.offsets) || !Array.isArray(r.runs)) return [...p, "offsets and runs must be arrays"];
+  if (r.budgetMs !== BUDGET_MS) p.push("budgetMs must be 250");
+  for (const o of r.offsets) {
+    if (!PHASES.includes(o.phase)) p.push(`offset phase ${o.phase}`);
+    if (!Number.isSafeInteger(o.afterMs)) p.push("offset afterMs");
+    if (o.measured > 0 && !(finite(o.dueToAckMs?.max) && finite(o.dueToAckMs?.p95)))
+      p.push("measured offset lacks max/p95");
+  }
+  const reps = r.params?.reps;
+  if (
+    r.outcome === "complete" &&
+    !(r.executed === r.planned && Number.isInteger(reps) && reps >= 1 && r.offsets.every((o) => o.measured >= reps))
+  )
+    p.push("complete outcome without the planned in-phase measured runs for every offset");
+  return p;
+}
