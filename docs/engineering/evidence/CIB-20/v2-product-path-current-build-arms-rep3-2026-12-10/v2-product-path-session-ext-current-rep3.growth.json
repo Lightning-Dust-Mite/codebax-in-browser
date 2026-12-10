@@ -1,0 +1,2601 @@
+{
+ "verdict": "FAIL",
+ "reasons": [
+  "tree@pre: net growth 14.0 MB exceeds 10 MB"
+ ],
+ "primarySeries": [
+  "tree@pre",
+  "ext@post_+0s"
+ ],
+ "extensionProcessAbsent": {
+  "atBaseline": 99,
+  "atPlus30s": 100
+ },
+ "judgements": {
+  "ext@pre": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 45
+    },
+    {
+     "nav": 2,
+     "mb": null
+    },
+    {
+     "nav": 3,
+     "mb": null
+    },
+    {
+     "nav": 4,
+     "mb": null
+    },
+    {
+     "nav": 5,
+     "mb": null
+    },
+    {
+     "nav": 6,
+     "mb": null
+    },
+    {
+     "nav": 7,
+     "mb": null
+    },
+    {
+     "nav": 8,
+     "mb": null
+    },
+    {
+     "nav": 9,
+     "mb": null
+    },
+    {
+     "nav": 10,
+     "mb": null
+    },
+    {
+     "nav": 11,
+     "mb": null
+    },
+    {
+     "nav": 12,
+     "mb": null
+    },
+    {
+     "nav": 13,
+     "mb": null
+    },
+    {
+     "nav": 14,
+     "mb": null
+    },
+    {
+     "nav": 15,
+     "mb": null
+    },
+    {
+     "nav": 16,
+     "mb": null
+    },
+    {
+     "nav": 17,
+     "mb": null
+    },
+    {
+     "nav": 18,
+     "mb": null
+    },
+    {
+     "nav": 19,
+     "mb": null
+    },
+    {
+     "nav": 20,
+     "mb": null
+    },
+    {
+     "nav": 21,
+     "mb": null
+    },
+    {
+     "nav": 22,
+     "mb": null
+    },
+    {
+     "nav": 23,
+     "mb": null
+    },
+    {
+     "nav": 24,
+     "mb": null
+    },
+    {
+     "nav": 25,
+     "mb": null
+    },
+    {
+     "nav": 26,
+     "mb": null
+    },
+    {
+     "nav": 27,
+     "mb": null
+    },
+    {
+     "nav": 28,
+     "mb": null
+    },
+    {
+     "nav": 29,
+     "mb": null
+    },
+    {
+     "nav": 30,
+     "mb": null
+    },
+    {
+     "nav": 31,
+     "mb": null
+    },
+    {
+     "nav": 32,
+     "mb": null
+    },
+    {
+     "nav": 33,
+     "mb": null
+    },
+    {
+     "nav": 34,
+     "mb": null
+    },
+    {
+     "nav": 35,
+     "mb": null
+    },
+    {
+     "nav": 36,
+     "mb": null
+    },
+    {
+     "nav": 37,
+     "mb": null
+    },
+    {
+     "nav": 38,
+     "mb": null
+    },
+    {
+     "nav": 39,
+     "mb": null
+    },
+    {
+     "nav": 40,
+     "mb": null
+    },
+    {
+     "nav": 41,
+     "mb": null
+    },
+    {
+     "nav": 42,
+     "mb": null
+    },
+    {
+     "nav": 43,
+     "mb": null
+    },
+    {
+     "nav": 44,
+     "mb": null
+    },
+    {
+     "nav": 45,
+     "mb": null
+    },
+    {
+     "nav": 46,
+     "mb": null
+    },
+    {
+     "nav": 47,
+     "mb": null
+    },
+    {
+     "nav": 48,
+     "mb": null
+    },
+    {
+     "nav": 49,
+     "mb": null
+    },
+    {
+     "nav": 50,
+     "mb": null
+    },
+    {
+     "nav": 51,
+     "mb": null
+    },
+    {
+     "nav": 52,
+     "mb": null
+    },
+    {
+     "nav": 53,
+     "mb": null
+    },
+    {
+     "nav": 54,
+     "mb": null
+    },
+    {
+     "nav": 55,
+     "mb": null
+    },
+    {
+     "nav": 56,
+     "mb": null
+    },
+    {
+     "nav": 57,
+     "mb": null
+    },
+    {
+     "nav": 58,
+     "mb": null
+    },
+    {
+     "nav": 59,
+     "mb": null
+    },
+    {
+     "nav": 60,
+     "mb": null
+    },
+    {
+     "nav": 61,
+     "mb": null
+    },
+    {
+     "nav": 62,
+     "mb": null
+    },
+    {
+     "nav": 63,
+     "mb": null
+    },
+    {
+     "nav": 64,
+     "mb": null
+    },
+    {
+     "nav": 65,
+     "mb": null
+    },
+    {
+     "nav": 66,
+     "mb": null
+    },
+    {
+     "nav": 67,
+     "mb": null
+    },
+    {
+     "nav": 68,
+     "mb": null
+    },
+    {
+     "nav": 69,
+     "mb": null
+    },
+    {
+     "nav": 70,
+     "mb": null
+    },
+    {
+     "nav": 71,
+     "mb": null
+    },
+    {
+     "nav": 72,
+     "mb": null
+    },
+    {
+     "nav": 73,
+     "mb": null
+    },
+    {
+     "nav": 74,
+     "mb": null
+    },
+    {
+     "nav": 75,
+     "mb": null
+    },
+    {
+     "nav": 76,
+     "mb": null
+    },
+    {
+     "nav": 77,
+     "mb": null
+    },
+    {
+     "nav": 78,
+     "mb": null
+    },
+    {
+     "nav": 79,
+     "mb": null
+    },
+    {
+     "nav": 80,
+     "mb": null
+    },
+    {
+     "nav": 81,
+     "mb": null
+    },
+    {
+     "nav": 82,
+     "mb": null
+    },
+    {
+     "nav": 83,
+     "mb": null
+    },
+    {
+     "nav": 84,
+     "mb": null
+    },
+    {
+     "nav": 85,
+     "mb": null
+    },
+    {
+     "nav": 86,
+     "mb": null
+    },
+    {
+     "nav": 87,
+     "mb": null
+    },
+    {
+     "nav": 88,
+     "mb": null
+    },
+    {
+     "nav": 89,
+     "mb": null
+    },
+    {
+     "nav": 90,
+     "mb": null
+    },
+    {
+     "nav": 91,
+     "mb": null
+    },
+    {
+     "nav": 92,
+     "mb": null
+    },
+    {
+     "nav": 93,
+     "mb": null
+    },
+    {
+     "nav": 94,
+     "mb": null
+    },
+    {
+     "nav": 95,
+     "mb": null
+    },
+    {
+     "nav": 96,
+     "mb": null
+    },
+    {
+     "nav": 97,
+     "mb": null
+    },
+    {
+     "nav": 98,
+     "mb": null
+    },
+    {
+     "nav": 99,
+     "mb": null
+    },
+    {
+     "nav": 100,
+     "mb": null
+    }
+   ],
+   "measured": 1,
+   "netMb": null,
+   "longestIncreasingRun": 1,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "99 navigation(s) without a measured point",
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  },
+  "tree@pre": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 272
+    },
+    {
+     "nav": 2,
+     "mb": 206
+    },
+    {
+     "nav": 3,
+     "mb": 206
+    },
+    {
+     "nav": 4,
+     "mb": 207
+    },
+    {
+     "nav": 5,
+     "mb": 208
+    },
+    {
+     "nav": 6,
+     "mb": 209
+    },
+    {
+     "nav": 7,
+     "mb": 210
+    },
+    {
+     "nav": 8,
+     "mb": 212
+    },
+    {
+     "nav": 9,
+     "mb": 214
+    },
+    {
+     "nav": 10,
+     "mb": 215
+    },
+    {
+     "nav": 11,
+     "mb": 215
+    },
+    {
+     "nav": 12,
+     "mb": 214
+    },
+    {
+     "nav": 13,
+     "mb": 215
+    },
+    {
+     "nav": 14,
+     "mb": 216
+    },
+    {
+     "nav": 15,
+     "mb": 221
+    },
+    {
+     "nav": 16,
+     "mb": 216
+    },
+    {
+     "nav": 17,
+     "mb": 219
+    },
+    {
+     "nav": 18,
+     "mb": 217
+    },
+    {
+     "nav": 19,
+     "mb": 216
+    },
+    {
+     "nav": 20,
+     "mb": 216
+    },
+    {
+     "nav": 21,
+     "mb": 218
+    },
+    {
+     "nav": 22,
+     "mb": 217
+    },
+    {
+     "nav": 23,
+     "mb": 217
+    },
+    {
+     "nav": 24,
+     "mb": 217
+    },
+    {
+     "nav": 25,
+     "mb": 217
+    },
+    {
+     "nav": 26,
+     "mb": 234
+    },
+    {
+     "nav": 27,
+     "mb": 229
+    },
+    {
+     "nav": 28,
+     "mb": 230
+    },
+    {
+     "nav": 29,
+     "mb": 216
+    },
+    {
+     "nav": 30,
+     "mb": 216
+    },
+    {
+     "nav": 31,
+     "mb": 217
+    },
+    {
+     "nav": 32,
+     "mb": 216
+    },
+    {
+     "nav": 33,
+     "mb": 217
+    },
+    {
+     "nav": 34,
+     "mb": 218
+    },
+    {
+     "nav": 35,
+     "mb": 217
+    },
+    {
+     "nav": 36,
+     "mb": 218
+    },
+    {
+     "nav": 37,
+     "mb": 218
+    },
+    {
+     "nav": 38,
+     "mb": 219
+    },
+    {
+     "nav": 39,
+     "mb": 223
+    },
+    {
+     "nav": 40,
+     "mb": 218
+    },
+    {
+     "nav": 41,
+     "mb": 219
+    },
+    {
+     "nav": 42,
+     "mb": 221
+    },
+    {
+     "nav": 43,
+     "mb": 223
+    },
+    {
+     "nav": 44,
+     "mb": 219
+    },
+    {
+     "nav": 45,
+     "mb": 220
+    },
+    {
+     "nav": 46,
+     "mb": 221
+    },
+    {
+     "nav": 47,
+     "mb": 222
+    },
+    {
+     "nav": 48,
+     "mb": 222
+    },
+    {
+     "nav": 49,
+     "mb": 223
+    },
+    {
+     "nav": 50,
+     "mb": 222
+    },
+    {
+     "nav": 51,
+     "mb": 222
+    },
+    {
+     "nav": 52,
+     "mb": 224
+    },
+    {
+     "nav": 53,
+     "mb": 222
+    },
+    {
+     "nav": 54,
+     "mb": 222
+    },
+    {
+     "nav": 55,
+     "mb": 223
+    },
+    {
+     "nav": 56,
+     "mb": 224
+    },
+    {
+     "nav": 57,
+     "mb": 224
+    },
+    {
+     "nav": 58,
+     "mb": 225
+    },
+    {
+     "nav": 59,
+     "mb": 237
+    },
+    {
+     "nav": 60,
+     "mb": 226
+    },
+    {
+     "nav": 61,
+     "mb": 226
+    },
+    {
+     "nav": 62,
+     "mb": 226
+    },
+    {
+     "nav": 63,
+     "mb": 240
+    },
+    {
+     "nav": 64,
+     "mb": 229
+    },
+    {
+     "nav": 65,
+     "mb": 228
+    },
+    {
+     "nav": 66,
+     "mb": 229
+    },
+    {
+     "nav": 67,
+     "mb": 229
+    },
+    {
+     "nav": 68,
+     "mb": 227
+    },
+    {
+     "nav": 69,
+     "mb": 229
+    },
+    {
+     "nav": 70,
+     "mb": 228
+    },
+    {
+     "nav": 71,
+     "mb": 228
+    },
+    {
+     "nav": 72,
+     "mb": 228
+    },
+    {
+     "nav": 73,
+     "mb": 228
+    },
+    {
+     "nav": 74,
+     "mb": 227
+    },
+    {
+     "nav": 75,
+     "mb": 239
+    },
+    {
+     "nav": 76,
+     "mb": 242
+    },
+    {
+     "nav": 77,
+     "mb": 227
+    },
+    {
+     "nav": 78,
+     "mb": 227
+    },
+    {
+     "nav": 79,
+     "mb": 239
+    },
+    {
+     "nav": 80,
+     "mb": 226
+    },
+    {
+     "nav": 81,
+     "mb": 227
+    },
+    {
+     "nav": 82,
+     "mb": 226
+    },
+    {
+     "nav": 83,
+     "mb": 227
+    },
+    {
+     "nav": 84,
+     "mb": 227
+    },
+    {
+     "nav": 85,
+     "mb": 226
+    },
+    {
+     "nav": 86,
+     "mb": 227
+    },
+    {
+     "nav": 87,
+     "mb": 227
+    },
+    {
+     "nav": 88,
+     "mb": 226
+    },
+    {
+     "nav": 89,
+     "mb": 227
+    },
+    {
+     "nav": 90,
+     "mb": 228
+    },
+    {
+     "nav": 91,
+     "mb": 230
+    },
+    {
+     "nav": 92,
+     "mb": 233
+    },
+    {
+     "nav": 93,
+     "mb": 228
+    },
+    {
+     "nav": 94,
+     "mb": 228
+    },
+    {
+     "nav": 95,
+     "mb": 228
+    },
+    {
+     "nav": 96,
+     "mb": 228
+    },
+    {
+     "nav": 97,
+     "mb": 241
+    },
+    {
+     "nav": 98,
+     "mb": 228
+    },
+    {
+     "nav": 99,
+     "mb": 228
+    },
+    {
+     "nav": 100,
+     "mb": 227
+    }
+   ],
+   "measured": 100,
+   "netMb": 14,
+   "longestIncreasingRun": 8,
+   "verdict": "FAIL",
+   "reasons": [
+    "net growth 14.0 MB exceeds 10 MB"
+   ]
+  },
+  "ext@post_+0s": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 77
+    },
+    {
+     "nav": 2,
+     "mb": 54
+    },
+    {
+     "nav": 3,
+     "mb": 55
+    },
+    {
+     "nav": 4,
+     "mb": 55
+    },
+    {
+     "nav": 5,
+     "mb": 55
+    },
+    {
+     "nav": 6,
+     "mb": 55
+    },
+    {
+     "nav": 7,
+     "mb": 55
+    },
+    {
+     "nav": 8,
+     "mb": 55
+    },
+    {
+     "nav": 9,
+     "mb": 55
+    },
+    {
+     "nav": 10,
+     "mb": 54
+    },
+    {
+     "nav": 11,
+     "mb": 55
+    },
+    {
+     "nav": 12,
+     "mb": 55
+    },
+    {
+     "nav": 13,
+     "mb": 56
+    },
+    {
+     "nav": 14,
+     "mb": 55
+    },
+    {
+     "nav": 15,
+     "mb": 55
+    },
+    {
+     "nav": 16,
+     "mb": 55
+    },
+    {
+     "nav": 17,
+     "mb": 55
+    },
+    {
+     "nav": 18,
+     "mb": 55
+    },
+    {
+     "nav": 19,
+     "mb": 55
+    },
+    {
+     "nav": 20,
+     "mb": 54
+    },
+    {
+     "nav": 21,
+     "mb": 55
+    },
+    {
+     "nav": 22,
+     "mb": 55
+    },
+    {
+     "nav": 23,
+     "mb": 55
+    },
+    {
+     "nav": 24,
+     "mb": 55
+    },
+    {
+     "nav": 25,
+     "mb": 55
+    },
+    {
+     "nav": 26,
+     "mb": 55
+    },
+    {
+     "nav": 27,
+     "mb": 55
+    },
+    {
+     "nav": 28,
+     "mb": 55
+    },
+    {
+     "nav": 29,
+     "mb": 55
+    },
+    {
+     "nav": 30,
+     "mb": 55
+    },
+    {
+     "nav": 31,
+     "mb": 55
+    },
+    {
+     "nav": 32,
+     "mb": 55
+    },
+    {
+     "nav": 33,
+     "mb": 55
+    },
+    {
+     "nav": 34,
+     "mb": 55
+    },
+    {
+     "nav": 35,
+     "mb": 55
+    },
+    {
+     "nav": 36,
+     "mb": 56
+    },
+    {
+     "nav": 37,
+     "mb": 55
+    },
+    {
+     "nav": 38,
+     "mb": 55
+    },
+    {
+     "nav": 39,
+     "mb": 55
+    },
+    {
+     "nav": 40,
+     "mb": 55
+    },
+    {
+     "nav": 41,
+     "mb": 55
+    },
+    {
+     "nav": 42,
+     "mb": 55
+    },
+    {
+     "nav": 43,
+     "mb": 55
+    },
+    {
+     "nav": 44,
+     "mb": 55
+    },
+    {
+     "nav": 45,
+     "mb": 55
+    },
+    {
+     "nav": 46,
+     "mb": 55
+    },
+    {
+     "nav": 47,
+     "mb": 55
+    },
+    {
+     "nav": 48,
+     "mb": 55
+    },
+    {
+     "nav": 49,
+     "mb": 55
+    },
+    {
+     "nav": 50,
+     "mb": 55
+    },
+    {
+     "nav": 51,
+     "mb": 55
+    },
+    {
+     "nav": 52,
+     "mb": 55
+    },
+    {
+     "nav": 53,
+     "mb": 55
+    },
+    {
+     "nav": 54,
+     "mb": 55
+    },
+    {
+     "nav": 55,
+     "mb": 55
+    },
+    {
+     "nav": 56,
+     "mb": 56
+    },
+    {
+     "nav": 57,
+     "mb": 55
+    },
+    {
+     "nav": 58,
+     "mb": 55
+    },
+    {
+     "nav": 59,
+     "mb": 55
+    },
+    {
+     "nav": 60,
+     "mb": 55
+    },
+    {
+     "nav": 61,
+     "mb": 55
+    },
+    {
+     "nav": 62,
+     "mb": 56
+    },
+    {
+     "nav": 63,
+     "mb": 56
+    },
+    {
+     "nav": 64,
+     "mb": 55
+    },
+    {
+     "nav": 65,
+     "mb": 55
+    },
+    {
+     "nav": 66,
+     "mb": 56
+    },
+    {
+     "nav": 67,
+     "mb": 56
+    },
+    {
+     "nav": 68,
+     "mb": 55
+    },
+    {
+     "nav": 69,
+     "mb": 55
+    },
+    {
+     "nav": 70,
+     "mb": 56
+    },
+    {
+     "nav": 71,
+     "mb": 55
+    },
+    {
+     "nav": 72,
+     "mb": 55
+    },
+    {
+     "nav": 73,
+     "mb": 55
+    },
+    {
+     "nav": 74,
+     "mb": 55
+    },
+    {
+     "nav": 75,
+     "mb": 55
+    },
+    {
+     "nav": 76,
+     "mb": 55
+    },
+    {
+     "nav": 77,
+     "mb": 55
+    },
+    {
+     "nav": 78,
+     "mb": 56
+    },
+    {
+     "nav": 79,
+     "mb": 54
+    },
+    {
+     "nav": 80,
+     "mb": 56
+    },
+    {
+     "nav": 81,
+     "mb": 55
+    },
+    {
+     "nav": 82,
+     "mb": 56
+    },
+    {
+     "nav": 83,
+     "mb": 55
+    },
+    {
+     "nav": 84,
+     "mb": 56
+    },
+    {
+     "nav": 85,
+     "mb": 56
+    },
+    {
+     "nav": 86,
+     "mb": 55
+    },
+    {
+     "nav": 87,
+     "mb": 55
+    },
+    {
+     "nav": 88,
+     "mb": 56
+    },
+    {
+     "nav": 89,
+     "mb": 55
+    },
+    {
+     "nav": 90,
+     "mb": 56
+    },
+    {
+     "nav": 91,
+     "mb": 56
+    },
+    {
+     "nav": 92,
+     "mb": 56
+    },
+    {
+     "nav": 93,
+     "mb": 56
+    },
+    {
+     "nav": 94,
+     "mb": 56
+    },
+    {
+     "nav": 95,
+     "mb": 56
+    },
+    {
+     "nav": 96,
+     "mb": 56
+    },
+    {
+     "nav": 97,
+     "mb": 55
+    },
+    {
+     "nav": 98,
+     "mb": 56
+    },
+    {
+     "nav": 99,
+     "mb": 56
+    },
+    {
+     "nav": 100,
+     "mb": 56
+    }
+   ],
+   "measured": 100,
+   "netMb": -1.1000000000000014,
+   "longestIncreasingRun": 2,
+   "verdict": "PASS",
+   "reasons": []
+  },
+  "ext@post_+30s": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": null
+    },
+    {
+     "nav": 2,
+     "mb": null
+    },
+    {
+     "nav": 3,
+     "mb": null
+    },
+    {
+     "nav": 4,
+     "mb": null
+    },
+    {
+     "nav": 5,
+     "mb": null
+    },
+    {
+     "nav": 6,
+     "mb": null
+    },
+    {
+     "nav": 7,
+     "mb": null
+    },
+    {
+     "nav": 8,
+     "mb": null
+    },
+    {
+     "nav": 9,
+     "mb": null
+    },
+    {
+     "nav": 10,
+     "mb": null
+    },
+    {
+     "nav": 11,
+     "mb": null
+    },
+    {
+     "nav": 12,
+     "mb": null
+    },
+    {
+     "nav": 13,
+     "mb": null
+    },
+    {
+     "nav": 14,
+     "mb": null
+    },
+    {
+     "nav": 15,
+     "mb": null
+    },
+    {
+     "nav": 16,
+     "mb": null
+    },
+    {
+     "nav": 17,
+     "mb": null
+    },
+    {
+     "nav": 18,
+     "mb": null
+    },
+    {
+     "nav": 19,
+     "mb": null
+    },
+    {
+     "nav": 20,
+     "mb": null
+    },
+    {
+     "nav": 21,
+     "mb": null
+    },
+    {
+     "nav": 22,
+     "mb": null
+    },
+    {
+     "nav": 23,
+     "mb": null
+    },
+    {
+     "nav": 24,
+     "mb": null
+    },
+    {
+     "nav": 25,
+     "mb": null
+    },
+    {
+     "nav": 26,
+     "mb": null
+    },
+    {
+     "nav": 27,
+     "mb": null
+    },
+    {
+     "nav": 28,
+     "mb": null
+    },
+    {
+     "nav": 29,
+     "mb": null
+    },
+    {
+     "nav": 30,
+     "mb": null
+    },
+    {
+     "nav": 31,
+     "mb": null
+    },
+    {
+     "nav": 32,
+     "mb": null
+    },
+    {
+     "nav": 33,
+     "mb": null
+    },
+    {
+     "nav": 34,
+     "mb": null
+    },
+    {
+     "nav": 35,
+     "mb": null
+    },
+    {
+     "nav": 36,
+     "mb": null
+    },
+    {
+     "nav": 37,
+     "mb": null
+    },
+    {
+     "nav": 38,
+     "mb": null
+    },
+    {
+     "nav": 39,
+     "mb": null
+    },
+    {
+     "nav": 40,
+     "mb": null
+    },
+    {
+     "nav": 41,
+     "mb": null
+    },
+    {
+     "nav": 42,
+     "mb": null
+    },
+    {
+     "nav": 43,
+     "mb": null
+    },
+    {
+     "nav": 44,
+     "mb": null
+    },
+    {
+     "nav": 45,
+     "mb": null
+    },
+    {
+     "nav": 46,
+     "mb": null
+    },
+    {
+     "nav": 47,
+     "mb": null
+    },
+    {
+     "nav": 48,
+     "mb": null
+    },
+    {
+     "nav": 49,
+     "mb": null
+    },
+    {
+     "nav": 50,
+     "mb": null
+    },
+    {
+     "nav": 51,
+     "mb": null
+    },
+    {
+     "nav": 52,
+     "mb": null
+    },
+    {
+     "nav": 53,
+     "mb": null
+    },
+    {
+     "nav": 54,
+     "mb": null
+    },
+    {
+     "nav": 55,
+     "mb": null
+    },
+    {
+     "nav": 56,
+     "mb": null
+    },
+    {
+     "nav": 57,
+     "mb": null
+    },
+    {
+     "nav": 58,
+     "mb": null
+    },
+    {
+     "nav": 59,
+     "mb": null
+    },
+    {
+     "nav": 60,
+     "mb": null
+    },
+    {
+     "nav": 61,
+     "mb": null
+    },
+    {
+     "nav": 62,
+     "mb": null
+    },
+    {
+     "nav": 63,
+     "mb": null
+    },
+    {
+     "nav": 64,
+     "mb": null
+    },
+    {
+     "nav": 65,
+     "mb": null
+    },
+    {
+     "nav": 66,
+     "mb": null
+    },
+    {
+     "nav": 67,
+     "mb": null
+    },
+    {
+     "nav": 68,
+     "mb": null
+    },
+    {
+     "nav": 69,
+     "mb": null
+    },
+    {
+     "nav": 70,
+     "mb": null
+    },
+    {
+     "nav": 71,
+     "mb": null
+    },
+    {
+     "nav": 72,
+     "mb": null
+    },
+    {
+     "nav": 73,
+     "mb": null
+    },
+    {
+     "nav": 74,
+     "mb": null
+    },
+    {
+     "nav": 75,
+     "mb": null
+    },
+    {
+     "nav": 76,
+     "mb": null
+    },
+    {
+     "nav": 77,
+     "mb": null
+    },
+    {
+     "nav": 78,
+     "mb": null
+    },
+    {
+     "nav": 79,
+     "mb": null
+    },
+    {
+     "nav": 80,
+     "mb": null
+    },
+    {
+     "nav": 81,
+     "mb": null
+    },
+    {
+     "nav": 82,
+     "mb": null
+    },
+    {
+     "nav": 83,
+     "mb": null
+    },
+    {
+     "nav": 84,
+     "mb": null
+    },
+    {
+     "nav": 85,
+     "mb": null
+    },
+    {
+     "nav": 86,
+     "mb": null
+    },
+    {
+     "nav": 87,
+     "mb": null
+    },
+    {
+     "nav": 88,
+     "mb": null
+    },
+    {
+     "nav": 89,
+     "mb": null
+    },
+    {
+     "nav": 90,
+     "mb": null
+    },
+    {
+     "nav": 91,
+     "mb": null
+    },
+    {
+     "nav": 92,
+     "mb": null
+    },
+    {
+     "nav": 93,
+     "mb": null
+    },
+    {
+     "nav": 94,
+     "mb": null
+    },
+    {
+     "nav": 95,
+     "mb": null
+    },
+    {
+     "nav": 96,
+     "mb": null
+    },
+    {
+     "nav": 97,
+     "mb": null
+    },
+    {
+     "nav": 98,
+     "mb": null
+    },
+    {
+     "nav": 99,
+     "mb": null
+    },
+    {
+     "nav": 100,
+     "mb": null
+    }
+   ],
+   "measured": 0,
+   "netMb": null,
+   "longestIncreasingRun": 1,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "100 navigation(s) without a measured point",
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  }
+ },
+ "reclaimMb": [
+  {
+   "nav": 1,
+   "deltaMbByOffset": {
+    "post_+0s": 32,
+    "post_+10s": 27,
+    "post_+20s": 27,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 2,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 3,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 4,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 5,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 6,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 7,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 8,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 9,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 10,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 11,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 12,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 13,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 14,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 15,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 16,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 17,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 18,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 19,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 20,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 21,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 22,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 23,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 24,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 25,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 26,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 27,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 28,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 29,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 30,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 31,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 32,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 33,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 34,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 35,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 36,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 37,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 38,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 39,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 40,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 41,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 42,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 43,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 44,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 45,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 46,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 47,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 48,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 49,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 50,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 51,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 52,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 53,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 54,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 55,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 56,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 57,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 58,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 59,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 60,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 61,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 62,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 63,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 64,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 65,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 66,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 67,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 68,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 69,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 70,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 71,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 72,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 73,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 74,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 75,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 76,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 77,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 78,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 79,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 80,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 81,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 82,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 83,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 84,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 85,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 86,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 87,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 88,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 89,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 90,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 91,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 92,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 93,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 94,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 95,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 96,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 97,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 98,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 99,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 100,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  }
+ ],
+ "release": {
+  "navigations": 100,
+  "offscreenObserved": 100,
+  "releasedWithinLimit": 100,
+  "releasedLate": 0,
+  "notReleased": 0,
+  "limitMs": 30000
+ },
+ "sessionOutcome": "complete",
+ "thresholds": {
+  "netBoundMb": 10,
+  "maxIncreasingRun": 10,
+  "block": 10
+ },
+ "parametersRatified": false,
+ "label": "proposed operationalisation, founder to ratify; results are PASS/FAIL under the proposed parameters only",
+ "limitations": [
+  "minimum detectable net growth is 10 MB over 100 navigations: slow drift under about 0.1 MB per navigation is invisible",
+  "the first 10 points include the startup transient, which biases the net growth downward",
+  "ext@pre is empty (the extension process is torn down before the next baseline): leaks of the live extension process, or confined to processes torn down before the next baseline, are NOT visible; the verdict is whole-browser-tree growth plus ext@post_+0s only",
+  "these are properties of the proposed, unratified parameters",
+  "one browser launch, one platform (macOS), Chrome for Testing: branded Chrome results are not covered",
+  "navigations are to a local fixture site served as https://github.com (host-resolver map, fixture TLS): the live site is not exercised",
+  "the content-script message path is driven over CDP (chrome.runtime.sendMessage kind index); the lazy UI card is not clicked",
+  "per-navigation baseline is the sample taken at the start of the next navigation, after the +30 s sample of the previous one"
+ ],
+ "perturbations": [
+  "service worker stopped before navigation 10 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 19 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 28 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 37 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 46 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 55 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 64 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 73 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 82 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 91 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)",
+  "service worker stopped before navigation 100 (estimated 36 API calls since the last stop; product cap is 55 per worker per hour)"
+ ]
+}
