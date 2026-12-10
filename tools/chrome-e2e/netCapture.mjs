@@ -232,6 +232,8 @@ export const DRIVER_SERVER_REQUESTS = [];
 
 /** A timestamp is a finite number; a string such as "9" is never one (it would compare lexicographically). */
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+/** An attach stamp is a finite, non-negative number (epoch ms of the recorder clock). */
+const isStamp = (x) => isNum(x) && x >= 0;
 
 const pathOfUrl = (r) => {
   try {
@@ -313,9 +315,13 @@ const wellFormedAttach = (a) =>
   a.targetId !== "" &&
   typeof a.context === "string" &&
   ATTACH_MODES.includes(a.attachMode) &&
-  isNum(a.attachedAt) &&
-  isNum(a.networkEnabledAt) &&
-  (a.attachMode === "paused-before-resume" ? isNum(a.resumedAt) : a.resumedAt === null);
+  isStamp(a.attachedAt) &&
+  isStamp(a.networkEnabledAt) &&
+  (a.attachMode === "paused-before-resume" ? isStamp(a.resumedAt) : a.resumedAt === null);
+
+/** attachedAt <= networkEnabledAt <= resumedAt (a paused attach resumes only after Network.enable was acknowledged). */
+const orderedAttach = (a) =>
+  a.attachedAt <= a.networkEnabledAt && (a.resumedAt === null || a.networkEnabledAt <= a.resumedAt);
 
 /**
  * The attach timing of the contexts that must be silent (offscreen, analyzer workers), cross-checked against the requests themselves. FAIL
@@ -332,8 +338,11 @@ export function attachProblems(phase, { enabledContexts, observedContexts, attac
     return [...out];
   }
   if (!attach.every(wellFormedAttach))
-    out.add("an attach record is malformed (ids, mode and numeric timestamps are required)");
-  const good = attach.filter(wellFormedAttach);
+    out.add("an attach record is malformed (ids, mode and finite non-negative timestamps are required)");
+  const formed = attach.filter(wellFormedAttach);
+  if (!formed.every(orderedAttach))
+    out.add("an attach record has timestamps out of order (attachedAt <= networkEnabledAt <= resumedAt required)");
+  const good = formed.filter(orderedAttach);
   if (phase.name === "analysis") {
     const required = ANALYZER_CONTEXTS.filter(
       (c) => c === "offscreen" || observedContexts.includes(c) || enabledContexts.includes(c),
@@ -346,18 +355,13 @@ export function attachProblems(phase, { enabledContexts, observedContexts, attac
           out.add(
             `Network was enabled on the ${c} context only after it could already have made requests (late attach, ${a.attachMode}): its earliest requests are not covered`,
           );
-        else if (!(a.networkEnabledAt <= a.resumedAt))
-          out.add(`Network was enabled on the ${c} context after it was resumed`);
       }
     }
   }
   for (const r of requests) {
     const rec = good.find((a) => a.targetId === r.targetId);
     if (rec === undefined) out.add(`a request of the ${r.context} context has no attach record for its target`);
-    else if (
-      rec.attachMode !== "paused-before-resume" ||
-      !(r.t >= rec.resumedAt && rec.networkEnabledAt <= rec.resumedAt)
-    )
+    else if (rec.attachMode !== "paused-before-resume" || !(r.t >= rec.resumedAt))
       out.add(`a request of the ${r.context} context is stamped before its target was attached with Network enabled`);
   }
   return [...out];

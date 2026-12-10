@@ -24,7 +24,8 @@ export class CaptureSession {
   #now;
 
   constructor({ cdp, recorder, now = () => Date.now() }) {
-    this.#now = now;
+    let last = 0;
+    this.#now = () => (last = Math.max(last, now())); // never steps backwards: the stamps of one record are non-decreasing
     this.#cdp = cdp;
     this.#recorder = recorder;
   }
