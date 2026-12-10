@@ -73,6 +73,7 @@ const fires: {
   firedPerfMs: number;
   offscreenCreatesAtFire: number;
   registryPhase: string | null;
+  registryPhaseSource: "roundtrip";
   sentAt: number;
 }[] = [];
 let offscreenWatched = false;
@@ -467,7 +468,8 @@ const harness = {
    * Arm ONE timer inside this worker, due `afterMs` from now. When it fires it stamps `firedAt`, then tells every tab's content script
    * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. The same record carries, stamped here at the
    * fire, the worker clock (`firedAt`, `firedPerfMs`), the offscreen creations so far and the job phase the production status handler
-   * answered at that moment (`registryPhase`), which the driver treats as the authoritative phase at fire. Stamps are epoch milliseconds
+   * answered at that moment (`registryPhase`), answered after the fire (source `roundtrip`: a post-fire answer, NOT a read at fire time; the registry is closure-private to the background
+   * entrypoint, so a harness-only bundle cannot read it synchronously). Stamps are epoch milliseconds
    * (performance.timeOrigin + performance.now()), comparable with the content script's. The delay from `dueAt` to `firedAt` is the
    * event-loop starvation of this worker; it is read with `takeFires`, never through a debugger interrupt.
    */
@@ -495,7 +497,15 @@ const harness = {
             replies
               .map((r) => (r as { phase?: unknown } | null)?.phase)
               .find((p): p is string => typeof p === "string") ?? null;
-          fires.push({ dueAt, firedAt, firedPerfMs, offscreenCreatesAtFire, registryPhase, sentAt: epochMs() });
+          fires.push({
+            dueAt,
+            firedAt,
+            firedPerfMs,
+            offscreenCreatesAtFire,
+            registryPhase,
+            registryPhaseSource: "roundtrip",
+            sentAt: epochMs(),
+          });
         });
     }, input.afterMs);
     return { armedAt, dueAt };

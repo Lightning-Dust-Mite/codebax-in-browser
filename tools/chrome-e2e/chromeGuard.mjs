@@ -30,31 +30,59 @@ export async function assertPortsFree(ports, { probe = probePort, hosts = LOOPBA
     );
 }
 
-/** Is `pid` a live process? Signal 0 only probes. */
-export function pidAlive(pid, kill = process.kill.bind(process)) {
-  try {
-    kill(pid, 0);
-    return true;
-  } catch (e) {
-    return e?.code === "EPERM";
-  }
+/** Is the spawned child still running? Node's own handle state: false once it exited or was signalled to death. */
+export const childRunning = (child) => child.exitCode === null && child.signalCode === null;
+
+/**
+ * Parse `ps -o lstart=,command= -p <pid>` output ("Thu Dec 11 02:54:40 2026 /path/chrome --flag ...") into its start time and command line,
+ * or null when it does not have that shape (no such process).
+ */
+export function parsePs(text) {
+  const m = /^\s*(\w{3} \w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\s+(.+?)\s*$/s.exec(String(text));
+  if (m === null) return null;
+  const startedMs = Date.parse(m[1]);
+  return Number.isFinite(startedMs) ? { startedMs, command: m[2] } : null;
 }
 
 /**
- * End the process `pid` this process spawned, by that exact PID: `signal(pid, "SIGTERM")`, wait up to `graceMs` for it to go, then
- * `SIGKILL` the same PID, wait again. Never a process group, never a name match, never another PID. Throws when it is still alive at the
- * end, so a leaked Chrome is a failure, not a silent leftover. Resolves true when it had to be signalled, false when already gone.
+ * Is `pid` still the Chrome this process spawned? Read-only: `ps` (injected, returns its stdout) must show a command line that carries the
+ * spawn's own `--user-data-dir=<profile>` and a start time not before the spawn (ps resolves whole seconds, hence the 2 s slack). A reused
+ * PID (some other command, or one started before the spawn) is false, as is any ps failure.
  */
-export async function terminateOwn(pid, { signal, alive, sleep, graceMs = 3000, stepMs = 100 }) {
-  if (!Number.isInteger(pid) || pid <= 1) throw new Error(`refusing to signal pid ${pid}`);
-  if (!alive(pid)) return false;
+export function pidIsSpawnedChrome(pid, { profile, spawnedAtMs }, ps) {
+  let info = null;
+  try {
+    info = parsePs(ps(pid));
+  } catch {
+    return false;
+  }
+  if (info === null) return false;
+  return info.command.includes(`--user-data-dir=${profile}`) && info.startedMs >= spawnedAtMs - 2000;
+}
+
+/**
+ * End the Chrome this process spawned, through its ChildProcess handle (never `process.kill(pid)`): nothing is signalled once the child has
+ * exited (a reused PID is none of our business). SIGTERM first; if it is still running after `graceMs`, SIGKILL only when `isOwn()` (the
+ * identity check above) still holds, else refuse. Throws when the child is still running at the end, so a leaked Chrome is a failure.
+ * Resolves true when it signalled, false when the child had already exited.
+ */
+export async function terminateOwn(child, { isOwn, sleep, graceMs = 3000, stepMs = 100 }) {
+  if (!Number.isInteger(child?.pid) || child.pid <= 1) throw new Error(`refusing to signal pid ${child?.pid}`);
+  if (!childRunning(child)) return false;
   const waitGone = async () => {
-    for (let waited = 0; waited < graceMs && alive(pid); waited += stepMs) await sleep(stepMs);
-    return !alive(pid);
+    for (let waited = 0; waited < graceMs && childRunning(child); waited += stepMs) await sleep(stepMs);
+    return !childRunning(child);
   };
-  signal(pid, "SIGTERM");
+  child.kill("SIGTERM");
   if (await waitGone()) return true;
-  signal(pid, "SIGKILL");
+  if (!isOwn())
+    throw new Error(`pid ${child.pid} no longer looks like the Chrome this process spawned; not escalating to SIGKILL`);
+  child.kill("SIGKILL");
   if (await waitGone()) return true;
-  throw new Error(`chrome pid ${pid} is still alive after SIGKILL`);
+  throw new Error(`chrome pid ${child.pid} is still running after SIGKILL`);
+}
+
+/** The synchronous last resort at process exit: SIGKILL through the handle, only while the child runs and is verifiably ours. */
+export function killOnExit(child, isOwn) {
+  if (Number.isInteger(child?.pid) && child.pid > 1 && childRunning(child) && isOwn()) child.kill("SIGKILL");
 }
