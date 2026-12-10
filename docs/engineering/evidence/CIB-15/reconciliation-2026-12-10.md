@@ -1,0 +1,24 @@
+# CIB-15 reconciliation, 2026-12-10
+
+Ticket: CIB-15 "[MVP0][spike] Repository source access feasibility (public, private, rate limits)". Jira (read live 2026-12-10, read only): status To Do, no comments, unassigned, parent CIB-1, one merged GitHub PR linked in the Development field. Nothing was transitioned or commented.
+
+Revision: `origin/mvp-1.1` at `73627a0d`. Supersedes the CIB-15 row of `docs/engineering/evidence/RECON-2026-12-09/CIB-15.md` (checked at `5f8a2190`); the cited files were re-opened at `73627a0d` and `git diff 5f8a2190 73627a0d` is empty for `docs/discovery/RESULTS.md` and `docs/discovery/adr/0021-private-repository-access.md`.
+
+Scope: docs only. No build, test, browser or network request was run for this record. PASS means committed evidence at this revision covers the criterion as written; the original measurements were taken by their authors on the dates cited and were NOT re-run. No hosted-CI result is relied on for any PASS (NOT_RUN here; the PR for this record reports its own checks).
+
+Acceptance (verbatim): "documented viable paths with measured bytes/requests; private support verdict (supported/limited/deferred) without bypassing ACLs. No third-party login automation."
+
+| # | Criterion | Status | Evidence (document, lines, revision `73627a0d`) | Gap and exact owner action |
+|---|---|---|---|---|
+| 1 | Viable paths documented (tarball/zipball, trees API, raw) | PASS | `docs/discovery/RESULTS.md` L76-83: codeload tar.gz 200 / 1,355,349 B; api tarball and zipball 302 to codeload; `git/trees?recursive=1` 200 / 11.5 KB; raw per file. Production path: `apps/extension/src/fetcher.ts` (codeload tarball). | none |
+| 2 | Measured bytes and requests | PASS | Single-repo endpoint table, `RESULTS.md` L78-83 (bytes, requests, 1 core call per API endpoint). Broader sample: `docs/engineering/evidence/CIB-153/freeze2/network-log.json` (55 token-less codeload requests, all HTTP 200, 276,272,654 B total, 2026-12-08) and `.../freeze2/README.md` L9. Derived here from that log: min 60,719 B, p25 889,932 B, median 2,622,889 B, p90 15,463,550 B, max 24,636,725 B; seconds min 0.59, median 2.26, max 24.78. | The "to verify" item in `RESULTS.md` L83 asks for a 10k/100k/1M LOC bucketing; that was never in the ticket acceptance and is not measured (the sample above is by bytes, not LOC). Optional, no owner action required for acceptance. |
+| 3 | CORS from extension contexts | PASS | `RESULTS.md` L92 (service worker and extension page fetch of codeload OK with host_permissions; github.com page-origin fetch fails); `apps/extension/src/fetcher.ts:91` `credentials: "omit"`. | none |
+| 4 | Rate limits | PASS | `RESULTS.md` L83 (60/h core and 10 search unauthenticated; codeload by SHA costs no API quota); ADR-0021 section 3 (60/h unauthenticated, 5,000/h authenticated). The 55-request log above shows no 403/429. | `raw.githubusercontent.com` throttling not measured (`RESULTS.md` L83); not needed by the production path. |
+| 5 | Private support verdict (supported / limited / deferred) | NOT_VERIFIED as an accepted verdict | `docs/discovery/adr/0021-private-repository-access.md` L1 and L3: status PROPOSED, recommends Option A (private unsupported, L115); user docs `apps/website/site-content/docs/security-and-privacy.md:71`: "It does not work with private repositories" and never asks for a token. ADR L147-151: security review NOT_RUN, live private behaviour NOT_RUN. | Founder or owner decision (Level 2: product guarantee). Exact action: either (a) accept Option A: complete the independent security review of ADR-0021, then move it to ACCEPTED; or (b) record a verdict "deferred" or "limited" on the Jira ticket (owner-authored). Until then the practical verdict is "unsupported in 1.1, proposed not accepted". Not closable by a docs change from this lane without presuming the decision. |
+| 6 | Without bypassing ACLs; no third-party login automation | PASS | `RESULTS.md` L83 (session-cookie reuse rejected; private path needs a user-provided read-only token); ADR-0021 L23 (founder constraint D4: automated website login prohibited); `fetcher.ts:91` omits credentials; the 55-request log is token-less. | none |
+
+## Recommendation: KEEP_OPEN
+
+Criteria 1, 2, 3, 4 and 6 have valid evidence. Criterion 5 does not: no accepted private-support verdict exists, and ADR-0021 is PROPOSED with its independent security review NOT_RUN. CIB-15 should not be closed as fully passing. It becomes CLOSEABLE once the owner takes one of the two actions in row 5 (accepted ADR-0021, or a recorded deferred/limited verdict on the ticket).
+
+Jira state is unreconciled with the repo: the ticket is still To Do with no comments and no fix-version change, although repo evidence (RESULTS.md, fetcher, ADR-0021) exists. No Jira write was made by this lane; the coordinator or owner should add the status note.
