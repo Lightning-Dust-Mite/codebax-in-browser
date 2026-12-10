@@ -93,21 +93,53 @@ export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
 }
 
 /**
+ * The phase fields of one run. `registry` is the job phase the production status handler answered; `source` says WHEN it was read:
+ * `worker-at-fire` (read inside the worker in the timer callback: the only source that may judge a run in phase), `roundtrip` (answered by
+ * the status handler AFTER the fire, via the content script: after a blocked worker unblocks it reports the later phase, so it is data, not
+ * a judgement) or `none`. `polled` is the last phase the page's 25 ms poll saw at or before the fire. `phaseDisagrees` is true when
+ * both phases are known and differ.
+ */
+export function phaseFields({ polled, registry, source }) {
+  const p = typeof polled === "string" ? polled : null;
+  const r = typeof registry === "string" ? registry : null;
+  const src = r === null ? "none" : source === "worker-at-fire" ? "worker-at-fire" : "roundtrip";
+  return {
+    phaseAtFire: r,
+    phaseAtFirePolled: p,
+    phaseSource: src,
+    phaseDisagrees: r !== null && p !== null && r !== p,
+  };
+}
+
+/**
+ * Settle the slot proof of the LAST run: one more start that was not `busy` (its reply `started`) proves the slot free. A missing or
+ * failed probe (null, undefined or any other reply) is `false`, never left `null`. Returns a new array; earlier runs are untouched.
+ */
+export function withFinalSlot(runs, probeStartReply) {
+  if (runs.length === 0) return [];
+  const last = runs.at(-1);
+  return [...runs.slice(0, -1), { ...last, slotFree: probeStartReply === "started" }];
+}
+
+/**
  * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
  * still running (not already terminal), an acknowledgement time exists, the cancel fired inside the INTENDED phase of `run.phase`
- * (a null or other `phaseAtFire` is out of phase), and the job ended `cancelled`. The other invariants (registry slot free again,
+ * (a null or other `phaseAtFire`, or one whose `phaseSource` is not `worker-at-fire`, is out of phase; see `phaseFields`), and the job ended `cancelled`. The other invariants (registry slot free again,
  * offscreen document never created: in-phase runs only, from `run.offscreenCreateCalls`) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
  */
 export function judgeRun(run) {
   const want = INTENDED_PHASE[run.phase];
-  const inPhase = want !== undefined && run.phaseAtFire === want;
+  const fromWorker = run.phaseSource === "worker-at-fire";
+  const inPhase = want !== undefined && fromWorker && run.phaseAtFire === want;
   const outOfPhaseReason = inPhase
     ? null
     : want === undefined
       ? `unknown phase ${run.phase}`
       : run.phaseAtFire === null || run.phaseAtFire === undefined
         ? `phase at fire unknown (wanted ${want})`
-        : `fired while ${run.phaseAtFire} (wanted ${want})`;
+        : !fromWorker
+          ? `phase ${run.phaseAtFire} not read at fire (source ${run.phaseSource ?? "none"}, wanted ${want})`
+          : `fired while ${run.phaseAtFire} (wanted ${want})`;
   const endedCancelled = run.endedPhase === "cancelled";
   // The "never created" invariant is only meaningful for a run that cancelled inside its intended phase, i.e. before analysis started
   // (analysis legitimately creates the offscreen document). An out-of-phase run is not a violation: null = not applicable. A new
@@ -127,6 +159,10 @@ export function judgeRun(run) {
     endedCancelled,
     slotFree: run.slotFree === true,
     offscreenNeverCreated,
+    phaseDisagrees:
+      typeof run.phaseAtFire === "string" &&
+      typeof run.phaseAtFirePolled === "string" &&
+      run.phaseAtFire !== run.phaseAtFirePolled,
   };
 }
 
@@ -191,6 +227,7 @@ export function buildReport({ build, params, runs, planned, env, startedAt, fini
     offsets,
     invariants,
     outOfPhaseRuns: judged.filter((j) => !j.inPhase).length,
+    phaseDisagreementRuns: judged.filter((j) => j.phaseDisagrees).length,
     unmeasurableOffsets: unmeasurableOffsets(offsets),
     runs: runs.map((r, i) => ({ ...r, outOfPhase: !judged[i].inPhase, outOfPhaseReason: judged[i].outOfPhaseReason })),
   };
@@ -231,6 +268,9 @@ export function reportProblems(r) {
     if (o.measured > 0 && !(finite(o.dueToAckMs?.max) && finite(o.dueToAckMs?.p95)))
       p.push("measured offset lacks max/p95");
   }
+  r.runs.forEach((run, i) => {
+    if (run?.slotFree === null) p.push(`run ${i} slotFree unresolved (null)`);
+  });
   const reps = r.params?.reps;
   if (
     r.outcome === "complete" &&

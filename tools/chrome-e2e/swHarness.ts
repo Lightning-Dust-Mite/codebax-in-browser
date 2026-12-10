@@ -67,7 +67,15 @@ type ChromeTabs = {
   sendMessage(id: number, m: unknown): Promise<unknown>;
 };
 const epochMs = (): number => performance.timeOrigin + performance.now();
-const fires: { dueAt: number; firedAt: number; sentAt: number }[] = [];
+const fires: {
+  dueAt: number;
+  firedAt: number;
+  firedPerfMs: number;
+  offscreenCreatesAtFire: number;
+  registryPhase: string | null;
+  registryPhaseSource: "roundtrip";
+  sentAt: number;
+}[] = [];
 let offscreenWatched = false;
 let offscreenCreates = 0;
 
@@ -458,7 +466,10 @@ const harness = {
   },
   /**
    * Arm ONE timer inside this worker, due `afterMs` from now. When it fires it stamps `firedAt`, then tells every tab's content script
-   * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. Stamps are epoch milliseconds
+   * (`cbx-fire`) so the cancel is sent from the page's own world through the production message path. The same record carries, stamped here at the
+   * fire, the worker clock (`firedAt`, `firedPerfMs`), the offscreen creations so far and the job phase the production status handler
+   * answered at that moment (`registryPhase`), answered after the fire (source `roundtrip`: a post-fire answer, NOT a read at fire time; the registry is closure-private to the background
+   * entrypoint, so a harness-only bundle cannot read it synchronously). Stamps are epoch milliseconds
    * (performance.timeOrigin + performance.now()), comparable with the content script's. The delay from `dueAt` to `firedAt` is the
    * event-loop starvation of this worker; it is read with `takeFires`, never through a debugger interrupt.
    */
@@ -466,7 +477,10 @@ const harness = {
     const armedAt = epochMs();
     const dueAt = armedAt + input.afterMs;
     setTimeout(() => {
+      // Stamped in this worker at the moment the timer runs, before anything is awaited: the worker clock and what only the worker knows.
       const firedAt = epochMs();
+      const firedPerfMs = performance.now();
+      const offscreenCreatesAtFire = offscreenCreates;
       const tabs = (chrome as { tabs: ChromeTabs }).tabs;
       void tabs
         .query({})
@@ -475,13 +489,28 @@ const harness = {
             all.map((tab) => tabs.sendMessage(tab.id, { kind: "cbx-fire", dueAt, firedAt }).catch(() => null)),
           ),
         )
-        .then(() => {
-          fires.push({ dueAt, firedAt, sentAt: epochMs() });
+        .then((replies) => {
+          // The content script answers `cbx-fire` with the job phase the production status handler gave when asked right after the fire
+          // (before the cancel was sent); the first string wins, the page's own poll is never consulted. The registry object itself is
+          // private to the background entrypoint, so the status handler is the only in-extension reader of it.
+          const registryPhase =
+            replies
+              .map((r) => (r as { phase?: unknown } | null)?.phase)
+              .find((p): p is string => typeof p === "string") ?? null;
+          fires.push({
+            dueAt,
+            firedAt,
+            firedPerfMs,
+            offscreenCreatesAtFire,
+            registryPhase,
+            registryPhaseSource: "roundtrip",
+            sentAt: epochMs(),
+          });
         });
     }, input.afterMs);
     return { armedAt, dueAt };
   },
-  takeFires(): { dueAt: number; firedAt: number; sentAt: number }[] {
+  takeFires(): typeof fires {
     return fires.splice(0);
   },
   /** A fetch from the service worker to a URL the harness chose, to prove the Network channel records this target. */
