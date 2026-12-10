@@ -133,6 +133,18 @@ class Classification(Fixture):
         )
         self.assertIn("ignored-sensitive", reclaim.is_clean(str(env), reclaim.run_git) or "")
 
+    def test_ignored_secrets_pattern_is_kept(self) -> None:
+        p = self.wt("cbx-sec")
+        (p / ".gitignore").write_text("secrets*\n")
+        git(p, "add", ".gitignore")
+        git(p, "commit", "-q", "-m", "ignore")
+        git(p, "push", "-q", "origin", "HEAD:refs/heads/cbx-sec")
+        git(self.repo, "fetch", "-q", "origin")
+        self.assertEqual(self.classes(), {"cbx-sec": "RECLAIMABLE"})
+        (p / "secrets.json").write_text("{}")
+        self.assertEqual(self.classes(), {"cbx-sec": "KEEP_DIRTY"})
+        self.assertIn("ignored-sensitive", reclaim.is_clean(str(p), reclaim.run_git) or "")
+
     def test_missing_directory_and_out_of_scope_worktrees(self) -> None:
         gone = self.wt("cbx-gone")
         self.wt("scratch-other")  # not a campaign name
@@ -221,6 +233,31 @@ class Apply(Fixture):
         self.assertEqual(out["skipped"], 1)
         skip = [r for r in self.audit_records() if r["event"] == "skip"]
         self.assertEqual([Path(str(r["path"])).name for r in skip], ["cbx-w0"])
+
+    def test_ignored_secret_created_after_classification_is_rechecked_and_kept(self) -> None:
+        a, b = self.make(2)
+        for p in (a, b):
+            (p / ".gitignore").write_text(".env*\n")
+            git(p, "add", ".gitignore")
+            git(p, "commit", "-q", "-m", "ignore")
+            git(p, "push", "-q", "origin", "HEAD:refs/heads/" + p.name)
+        git(self.repo, "fetch", "-q", "origin")
+        calls = {"n": 0}
+
+        def sneaky(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                calls["n"] += 1
+                if calls["n"] == 2:  # the re-check, after classification
+                    (a / ".env").write_text("S=1")
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=sneaky)
+        self.assertTrue(a.is_dir() and (a / ".env").exists())
+        self.assertFalse(b.exists())
+        self.assertEqual(out["skipped"], 1)
+        skip = [r for r in self.audit_records() if r["event"] == "skip"]
+        self.assertEqual([Path(str(r["path"])).name for r in skip], ["cbx-w0"])
+        self.assertIn("ignored-sensitive", str(skip[0]))
 
     def _detached_clean(self, name: str) -> Path:
         p = self.wt(name)
