@@ -26,7 +26,7 @@ This run complements `net-capture-2026-12-11.md` (the earlier run, which covered
 | lookup | 3058 ms | 3058 ms | 4 (all `service_worker`) | 4 | 4 | `inPhase: true`, 0 violations |
 | analysis | 4769 ms | 4769 ms | 2 (all `offscreen`) | 0 | 0 | `inPhase: true`, 0 violations |
 
-- Idle hold: `ok: true`, monotonic elapsed 59999.373101 ms, wall elapsed 60001 ms. The monotonic reading is 0.627 ms below the plan; the judge applies a tolerance (`MONOTONIC_TOLERANCE_MS`) and the verdict is in-phase. The wall window is 1 ms above the plan.
+- Idle hold: `ok: true`, monotonic elapsed 59999.373101 ms, wall elapsed 60001 ms. The monotonic reading is 0.627 ms below the plan; the judge applies a 250 ms tolerance (`MONOTONIC_TOLERANCE_MS`) and the verdict is in-phase. The wall window is 1 ms above the plan.
 - Gaps between phases: 5 ms (idle to lookup), 6 ms (lookup to analysis). All requests are stamped inside their own phase window.
 - `violations: []`, `incompleteReasons: []`, `captureErrors: []`, `hostProblems: []`.
 - Lookup: `status: unindexed`, `ok: true`, `replyReceived: true`. The 4 requests are https GETs to `api.github.com` (`/repos/sindresorhus/ky`, `matching-refs/heads/<sha>`, `matching-refs/tags/<sha>`, `git/commits/<sha>`); the server log lists the same 4 host/path pairs. No `authorization`, `cookie` or `proxy-authorization` header name appears in any request of any phase.
