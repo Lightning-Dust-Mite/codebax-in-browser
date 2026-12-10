@@ -601,6 +601,23 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
     expect(r.pulls()).toBeLessThanOrEqual(30); // 25 ms at 1 ms per clock read, plus the chunks around the yield
   });
 
+  it("uses scheduler.yield when the scheduler exists, resolved at call time", async () => {
+    let calls = 0;
+    vi.stubGlobal("scheduler", {
+      yield: () => {
+        calls += 1;
+        return new Promise<void>((resolve) => setTimeout(resolve, 0));
+      },
+    });
+    try {
+      const out = await run(1).result;
+      expect(out.stopReason).toBe("aborted");
+      expect(calls).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("a clock that never advances never yields, so the queued message does not run during the extraction", async () => {
     const r = run(0);
     const out = await r.result;
