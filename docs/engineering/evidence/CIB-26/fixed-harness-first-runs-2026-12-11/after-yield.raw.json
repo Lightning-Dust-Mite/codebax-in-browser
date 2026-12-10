@@ -1,0 +1,22 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-10T18:54:40.975Z",
+ "phases": {},
+ "build": {
+  "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+  "fileCount": 10,
+  "background": "99a9d7911937da0a3031b9415e51edf1627605c5146b58e1cf6044b8fa065627",
+  "lazy": "13f34dcc19f2f29ed6d5fa040809d46a9563b5078ee210b27b3f6c2b5e4179d3"
+ },
+ "requested": [
+  "cancelLoad"
+ ],
+ "setupFailure": {
+  "attempts": [
+   "target not found",
+   "target not found",
+   "target not found"
+  ],
+  "chromeStderrTail": "bind() failed: Address already in use (48)\nbind() failed: Address already in use (48)"
+ }
+}
