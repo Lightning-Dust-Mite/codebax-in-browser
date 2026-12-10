@@ -19,6 +19,8 @@ export class CaptureSession {
   #attached = new Set();
   #enabled = new Map(); // targetId -> latest known targetInfo of a target Network was enabled on
   #inflight = new Set();
+  #latest = new Map(); // targetId -> newest info seen (an info change can arrive before Network.enable returns)
+  #onTime = new Set(); // targetIds Network was enabled on while the target was paused (before its first request could be made)
 
   constructor({ cdp, recorder }) {
     this.#cdp = cdp;
@@ -61,9 +63,25 @@ export class CaptureSession {
 
   /** The target's current description reaches the recorder (request attribution) and the enabled-context record. */
   #refresh(info) {
+    this.#latest.set(info.targetId, info);
     this.#recorder.updateTarget(info);
     if (this.#enabled.has(info.targetId))
       this.#enabled.set(info.targetId, { ...this.#enabled.get(info.targetId), ...info });
+  }
+
+  /**
+   * Contexts Network was enabled on only AFTER the target could already have made requests (attached by a sweep or an unpaused event, not
+   * while paused with waitForDebuggerOnStart): their earliest requests (documents, scripts) are not covered, so a judged context in this
+   * list makes the phase incomplete.
+   */
+  lateContexts() {
+    return [
+      ...new Set(
+        [...this.#enabled.entries()]
+          .filter(([id]) => !this.#onTime.has(id))
+          .map(([, t]) => classifyTarget(t, this.#recorder.extensionId)),
+      ),
+    ].sort();
   }
 
   /** The session of a target, once attached (for page commands). */
@@ -99,11 +117,13 @@ export class CaptureSession {
   }
 
   async #setup({ sessionId, targetInfo, waitingForDebugger }) {
+    targetInfo = { ...targetInfo, ...this.#latest.get(targetInfo.targetId) };
     this.#recorder.registerSession(sessionId, targetInfo);
     this.sessionFor.set(targetInfo.targetId, sessionId);
     try {
       await this.#cdp.send("Network.enable", {}, sessionId, 20_000);
-      this.#enabled.set(targetInfo.targetId, { ...targetInfo });
+      this.#enabled.set(targetInfo.targetId, { ...targetInfo, ...this.#latest.get(targetInfo.targetId) });
+      if (waitingForDebugger) this.#onTime.add(targetInfo.targetId);
       await this.#cdp
         .send(
           "Target.setAutoAttach",

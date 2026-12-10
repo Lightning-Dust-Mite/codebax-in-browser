@@ -153,7 +153,7 @@ async function main() {
   let chrome = null;
   let cdp = null;
   let env = {};
-  let setup = { enabledContexts: [], observedContexts: [], pageNavigationSeen: false };
+  let setup = { enabledContexts: [], observedContexts: [], lateContexts: [], pageNavigationSeen: false };
   const recorder = new NetRecorder();
   let session = null;
   try {
@@ -236,6 +236,7 @@ async function main() {
     await session.settle();
     setup = {
       enabledContexts: session.enabledContexts(),
+      lateContexts: session.lateContexts(),
       pageNavigationSeen: recorder
         .requests()
         .some((r) => r.context === "page" && r.type === "Document" && r.host === "github.com"),
@@ -348,12 +349,14 @@ async function main() {
     });
     setup.enabledContexts = session.enabledContexts();
     setup.observedContexts = recorder.observedContexts();
+    setup.lateContexts = session?.lateContexts() ?? [];
     captureErrors.push(...session.errors);
   } catch (e) {
     captureErrors.push(`driver: ${String(e?.message ?? e).slice(0, 200)}`);
     if (session) captureErrors.push(...session.errors);
     setup.enabledContexts = session?.enabledContexts() ?? setup.enabledContexts;
     setup.observedContexts = recorder.observedContexts();
+    setup.lateContexts = session?.lateContexts() ?? [];
   } finally {
     try {
       await cdp?.send("Browser.close");
