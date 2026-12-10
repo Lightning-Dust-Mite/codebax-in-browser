@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import {
   buildReport,
   classifyTarget,
   declaredHosts,
   evaluate,
+  HOLD_POLL_MS,
+  HOLD_SLACK_MS,
   judgeAnalysis,
   judgeIdle,
   judgeLookup,
   judgeServerView,
+  MIN_HOLD_POLL_MS,
   MIN_IDLE_MS,
+  MONOTONIC_TOLERANCE_MS,
   makePhaseClock,
   NetRecorder,
   normalizeRequest,
@@ -855,6 +860,142 @@ test("phase clock: equal-millisecond Date.now() readings still give strictly inc
   const legacy = report({ phases: [idle(), lookup({ endedAt: 80_000 }), analysis({ startedAt: 80_000 })] });
   assert.equal(legacy.outcome, "incomplete");
   assert.ok(legacy.incompleteReasons.some((x) => /overlap/.test(x)));
+});
+
+/** A fake wall clock `t` and independent monotonic clock `m`; `sleep` advances real time, the wall clock by `wallPerMs` of it. */
+function fakeClocks({ wallPerMs = 1, wall0 = 1_700_000_000_000, onSleep } = {}) {
+  const k = { t: wall0, m: 0, sleeps: [] };
+  const sleep = async (ms) => {
+    k.sleeps.push(ms);
+    if (k.sleeps.length > 100_000) throw new Error("holdFor never ended: no deadline"); // a hang fails cleanly
+    k.m += ms;
+    k.t += ms * wallPerMs;
+    onSleep?.(k);
+  };
+  return { k, opts: { now: () => k.t, mono: () => k.m, sleep } };
+}
+
+test("phase clock: a timer that fires early still yields a stamped idle window >= planned, and the unchanged judge rejects the 59902 ms report", async () => {
+  // the old driver: ONE 60000 ms timer that fires 98 ms early relative to the stamping clock stamps 59902 ms (second real-browser run)
+  const old = fakeClocks();
+  const oldClock = makePhaseClock(old.opts);
+  const oldStart = oldClock.stamp();
+  old.k.t += MIN_IDLE_MS - 98;
+  assert.equal(oldClock.stamp() - oldStart, MIN_IDLE_MS - 98);
+  // the driver now: polled hold; every timer fires 2% early, so it needs more polls but the stamped window is still >= planned
+  const f = fakeClocks({ wallPerMs: 0.98 });
+  const clock = makePhaseClock(f.opts);
+  const idleStart = clock.stamp();
+  const hold = await clock.holdFor(idleStart, MIN_IDLE_MS);
+  assert.equal(hold.ok, true);
+  const { endedAt, startedAt: lookupStart } = await clock.boundary();
+  assert.ok(endedAt - idleStart >= MIN_IDLE_MS, `${endedAt - idleStart}`);
+  assert.ok(lookupStart > endedAt);
+  const ok = report({
+    phases: [idle({ startedAt: idleStart, endedAt, plannedMs: MIN_IDLE_MS, idleHold: hold }), lookup(), analysis()],
+  });
+  assert.ok(
+    !ok.incompleteReasons.some((x) => /idle window|monotonic|deadline/.test(x)),
+    JSON.stringify(ok.incompleteReasons),
+  );
+  // the judge is not weakened: the 59902 ms report is still rejected
+  const short = report({ phases: [idle({ startedAt: 0, endedAt: 59_902 }), lookup(), analysis()] });
+  assert.equal(short.outcome, "incomplete");
+  assert.ok(short.incompleteReasons.some((x) => /idle window ran 59902 ms, planned 60000/.test(x)));
+});
+
+test("phase clock: holdFor polls in bounded steps (>= 10 ms, <= 100 ms), never a single long timer and never a busy spin", async () => {
+  const f = fakeClocks();
+  const c = makePhaseClock(f.opts);
+  await c.holdFor(c.stamp(), MIN_IDLE_MS);
+  assert.ok(f.k.sleeps.length >= MIN_IDLE_MS / HOLD_POLL_MS);
+  for (const ms of f.k.sleeps) assert.ok(ms >= MIN_HOLD_POLL_MS && ms <= HOLD_POLL_MS, String(ms));
+  const g = fakeClocks();
+  const c2 = makePhaseClock(g.opts);
+  await c2.holdFor(c2.stamp(), 40); // the first step is exactly what remains when that is under one poll
+  assert.deepEqual(g.k.sleeps, [40]);
+  const h = fakeClocks();
+  const c3 = makePhaseClock(h.opts);
+  await c3.holdFor(c3.stamp(), 3); // never sleep(0)
+  assert.deepEqual(h.k.sleeps, [MIN_HOLD_POLL_MS]);
+});
+
+test("phase clock: holdFor returns at once when the planned time has exactly elapsed, and sleeps while one ms remains", async () => {
+  const f = fakeClocks();
+  const c = makePhaseClock(f.opts);
+  const exact = await c.holdFor(f.k.t - 1000, 1000);
+  assert.equal(exact.ok, true);
+  assert.deepEqual(f.k.sleeps, []);
+  const g = fakeClocks();
+  const c2 = makePhaseClock(g.opts);
+  await c2.holdFor(g.k.t - 999, 1000);
+  assert.equal(g.k.sleeps.length, 1);
+});
+
+test("phase clock: a frozen or backwards-stepped stamping clock ends holdFor at a monotonic deadline with a typed failure, never a hang or a pass", async () => {
+  for (const [label, step] of [
+    ["frozen", 0],
+    ["stepped back by hours", -3 * 3600 * 1000],
+  ]) {
+    const f = fakeClocks({ wallPerMs: 0, onSleep: (k) => (k.t += step === 0 ? 0 : step / 1000) });
+    const c = makePhaseClock(f.opts);
+    const start = c.stamp();
+    const hold = await c.holdFor(start, MIN_IDLE_MS);
+    assert.equal(hold.ok, false, label);
+    assert.match(hold.reason, /idle hold exceeded deadline: clock stalled or stepped back/, label);
+    assert.ok(
+      hold.monotonicElapsedMs > MIN_IDLE_MS + HOLD_SLACK_MS &&
+        hold.monotonicElapsedMs < MIN_IDLE_MS + HOLD_SLACK_MS + 200,
+      label,
+    );
+    const r = report({
+      phases: [idle({ startedAt: start, endedAt: start + MIN_IDLE_MS, idleHold: hold }), lookup(), analysis()],
+    });
+    assert.equal(r.outcome, "incomplete", label);
+    assert.ok(
+      r.incompleteReasons.some((x) => /idle hold exceeded deadline/.test(x)),
+      label,
+    );
+  }
+});
+
+test("phase clock: a wall clock stepping forward ends the wait early in real time; both clocks are reported and the judge rejects the short monotonic elapsed", async () => {
+  const f = fakeClocks({ onSleep: (k) => (k.t += 10 * 3600 * 1000) });
+  const c = makePhaseClock(f.opts);
+  const start = c.stamp();
+  const hold = await c.holdFor(start, MIN_IDLE_MS);
+  assert.equal(hold.ok, true);
+  assert.ok(hold.wallElapsedMs >= MIN_IDLE_MS);
+  assert.ok(hold.monotonicElapsedMs < 1000);
+  const { endedAt } = await c.boundary();
+  assert.ok(endedAt - start >= MIN_IDLE_MS); // the stamped window alone would satisfy the judge's window check
+  const r = report({ phases: [idle({ startedAt: start, endedAt, idleHold: hold }), lookup(), analysis()] });
+  assert.equal(r.outcome, "incomplete");
+  assert.ok(
+    r.incompleteReasons.some((x) => /only \d+ ms elapsed on the monotonic clock/.test(x)),
+    JSON.stringify(r.incompleteReasons),
+  );
+  // within tolerance, or with no monotonic field (older reports), the window check alone decides
+  const within = { ok: true, monotonicElapsedMs: MIN_IDLE_MS - MONOTONIC_TOLERANCE_MS, wallElapsedMs: MIN_IDLE_MS };
+  assert.ok(
+    !report({ phases: [idle({ idleHold: within }), lookup(), analysis()] }).incompleteReasons.some((x) =>
+      /monotonic/.test(x),
+    ),
+  );
+  const over = { ...within, monotonicElapsedMs: MIN_IDLE_MS - MONOTONIC_TOLERANCE_MS - 1 };
+  assert.ok(
+    report({ phases: [idle({ idleHold: over }), lookup(), analysis()] }).incompleteReasons.some((x) =>
+      /monotonic/.test(x),
+    ),
+  );
+  assert.equal(report({ phases: [idle(), lookup(), analysis()] }).outcome, "complete");
+});
+
+test("driver wiring: the idle phase is held with clock.holdFor(idleStart, IDLE_MS) and records its result; no bare sleep(IDLE_MS)", () => {
+  const src = fs.readFileSync(new URL("./netCaptureRun.mjs", import.meta.url), "utf8");
+  assert.match(src, /const idleHold = await clock\.holdFor\(idleStart, IDLE_MS\);/);
+  assert.doesNotMatch(src, /sleep\(IDLE_MS\)/);
+  assert.match(src, /name: "idle",[\s\S]*?plannedMs: IDLE_MS,[\s\S]*?idleHold,/);
 });
 
 test("phase clock: a clock that steps backwards still stamps strictly increasing values", () => {
