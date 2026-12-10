@@ -67,7 +67,8 @@ export type AnalyzeVerdict =
       tierA?: boolean;
     };
 
-const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
+/** The language ids the TypeScript analyzer serves; the offscreen handler refuses any other id before loading compiler assets. */
+export const TS_LANGUAGES: ReadonlySet<string> = new Set(["typescript", "javascript"]);
 
 /**
  * The CBXR set and coverage of a complete shard set, or nothing when a shard does not decode (fail closed: the reader says unknown).
