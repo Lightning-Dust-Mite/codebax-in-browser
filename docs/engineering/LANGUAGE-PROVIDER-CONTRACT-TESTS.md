@@ -26,9 +26,9 @@ There is no registry module yet, so the suite talks to the seams that exist: `an
 
 Also covered, as the ticket asks: abstain on an unresolved import even when another file declares the same name (no lexical guess); every emitted shard decodes under its own path and targets only snapshot files; no cross-language leakage (a mixed `.ts` and `.py` snapshot yields shards and targets of one language only, identical to the single-language snapshot); byte-identical output across runs and snapshot insertion order; wire parser strictness for the verdict each provider produces and for the language field.
 
-## Observed gap (not changed here)
+## Observed gap (closed by CIB-120 conformance work)
 
-For a language no provider handles, the offscreen handler still asks for the TypeScript lib files before the analyzer answers `unsupported-language` (`offscreenHandler.ts`, `getLibFiles()` precedes `analyze`). With libs unavailable the answer is `libs-unavailable`. This is ADR-0018 M4. The suite deliberately asserts only the case with libs available, so M4 can land without editing it.
+The offscreen handler used to ask for the TypeScript lib files before the analyzer answered `unsupported-language` (ADR-0018 M4). It now answers `unsupported-language` for an id that no provider serves before `getLibFiles()` is called, and `providerConformance.test.ts` pins that (see `docs/engineering/LANGUAGE-PROVIDER-MIGRATION-PLAN.md`).
 
 ## Minimal migration to a language-neutral registry
 
@@ -54,7 +54,7 @@ Base `origin/mvp-1.1` at `59d67eaf`. Statuses never collapse. Test command: `pnp
 | Capabilities by provider and feature, namespace IDs, language and config fingerprints | PASS for what exists (analyzer id/version, per-language fingerprint) | key tests; capability matrix is CIB-126 (`LANGUAGE-CAPABILITY-MATRIX.md`) |
 | UTF-8/UTF-16 mapping | PASS for UTF-16 columns (the Python astral test uses the fake engine only; its indexOf columns are already UTF-16, so it proves adapter pass-through, not real-Pyright behaviour) | astral-column test per provider. UTF-8 byte offsets are not produced by either provider today, so no conversion exists to test |
 | Typed errors | PASS | `unavailable: unsupported-language` host and wire tests; parser strictness tests |
-| Unknown language: no analyzer initialization | PASS for the verdict, NOT_VERIFIED for zero initialization | the suite proves the explicit verdict. Zero `load` / client counts need the M2 guards, and the offscreen handler still calls `getLibFiles()` first (M4), so asserting zero initialization today would be false |
+| Unknown language: no analyzer initialization | PASS at the dispatcher (superseded by `providerConformance.test.ts`) | the dispatcher answers `unsupported-language` with zero provider calls and zero lib requests; a registry-level zero-init check still waits for M1/M2 |
 | Honest unsupported UX | DEFERRED | ADR-0018 M3, a UI change outside a test-only ticket |
 | Existing Python/TS interfaces backward-compatible or versioned | PASS | no source file changed; the suite pins current keys and wire shapes |
 | No speculative refactor or duplicated registry | PASS | no registry module is added |
