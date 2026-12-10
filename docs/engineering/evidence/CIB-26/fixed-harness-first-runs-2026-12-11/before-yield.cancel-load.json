@@ -2,8 +2,8 @@
  "schema": 1,
  "kind": "cancelLoad",
  "outcome": "incomplete",
- "startedAt": "2026-12-10T18:56:03.228Z",
- "finishedAt": "2026-12-10T18:59:43.896Z",
+ "startedAt": "2026-12-10T19:05:50.745Z",
+ "finishedAt": "2026-12-10T19:09:34.232Z",
  "budgetMs": 250,
  "build": {
   "extensionTreeSha256": "8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095",
@@ -60,31 +60,31 @@
    "phase": "download",
    "afterMs": 100,
    "scheduled": 3,
-   "measured": 2,
-   "out_of_phase": 1,
+   "measured": 3,
+   "out_of_phase": 0,
    "dueToAckMs": {
-    "n": 2,
-    "min": 20.7,
-    "median": 20.7,
-    "p95": 28.3,
-    "max": 28.3,
-    "mean": 24.5
+    "n": 3,
+    "min": 3.6,
+    "median": 20.3,
+    "p95": 38.4,
+    "max": 38.4,
+    "mean": 20.77
    },
    "fireLateMs": {
-    "n": 2,
-    "min": 7.8,
-    "median": 7.8,
-    "p95": 12.7,
-    "max": 12.7,
-    "mean": 10.25
+    "n": 3,
+    "min": 0.4,
+    "median": 5.4,
+    "p95": 25.5,
+    "max": 25.5,
+    "mean": 10.43
    },
    "cancelCallMs": {
-    "n": 2,
-    "min": 11.3,
-    "median": 11.3,
-    "p95": 13.8,
-    "max": 13.8,
-    "mean": 12.55
+    "n": 3,
+    "min": 1.5,
+    "median": 11.2,
+    "p95": 13,
+    "max": 13,
+    "mean": 8.57
    },
    "overBudget": 0
   },
@@ -96,27 +96,27 @@
    "out_of_phase": 0,
    "dueToAckMs": {
     "n": 3,
-    "min": 5,
-    "median": 15.8,
-    "p95": 22.6,
-    "max": 22.6,
-    "mean": 14.47
+    "min": 3.4,
+    "median": 6.1,
+    "p95": 7.4,
+    "max": 7.4,
+    "mean": 5.63
    },
    "fireLateMs": {
     "n": 3,
-    "min": 1,
-    "median": 5.3,
-    "p95": 9.1,
-    "max": 9.1,
-    "mean": 5.13
+    "min": 0.4,
+    "median": 2.7,
+    "p95": 4.4,
+    "max": 4.4,
+    "mean": 2.5
    },
    "cancelCallMs": {
     "n": 3,
-    "min": 1.9,
-    "median": 8.7,
-    "p95": 11.6,
-    "max": 11.6,
-    "mean": 7.4
+    "min": 1.3,
+    "median": 1.4,
+    "p95": 1.4,
+    "max": 1.4,
+    "mean": 1.37
    },
    "overBudget": 0
   },
@@ -128,27 +128,27 @@
    "out_of_phase": 0,
    "dueToAckMs": {
     "n": 3,
-    "min": 3.3,
-    "median": 35.9,
-    "p95": 37.9,
-    "max": 37.9,
-    "mean": 25.7
+    "min": 12.8,
+    "median": 35.6,
+    "p95": 39.7,
+    "max": 39.7,
+    "mean": 29.37
    },
    "fireLateMs": {
     "n": 3,
     "min": 0.9,
-    "median": 13.3,
-    "p95": 19,
-    "max": 19,
-    "mean": 11.07
+    "median": 20.2,
+    "p95": 21.4,
+    "max": 21.4,
+    "mean": 14.17
    },
    "cancelCallMs": {
     "n": 3,
-    "min": 1.1,
-    "median": 17.7,
-    "p95": 21.1,
-    "max": 21.1,
-    "mean": 13.3
+    "min": 10.1,
+    "median": 12,
+    "p95": 18,
+    "max": 18,
+    "mean": 13.37
    },
    "overBudget": 0
   },
@@ -160,27 +160,27 @@
    "out_of_phase": 0,
    "dueToAckMs": {
     "n": 3,
-    "min": 24.1,
-    "median": 31.2,
-    "p95": 34,
-    "max": 34,
-    "mean": 29.77
+    "min": 23.2,
+    "median": 25.6,
+    "p95": 30.8,
+    "max": 30.8,
+    "mean": 26.53
    },
    "fireLateMs": {
     "n": 3,
-    "min": 9,
-    "median": 15.2,
-    "p95": 17.7,
-    "max": 17.7,
-    "mean": 13.97
+    "min": 9.7,
+    "median": 10.7,
+    "p95": 16.6,
+    "max": 16.6,
+    "mean": 12.33
    },
    "cancelCallMs": {
     "n": 3,
-    "min": 11.9,
-    "median": 13.5,
-    "p95": 17.4,
-    "max": 17.4,
-    "mean": 14.27
+    "min": 11.8,
+    "median": 12.6,
+    "p95": 13.3,
+    "max": 13.3,
+    "mean": 12.57
    },
    "overBudget": 0
   },
@@ -192,27 +192,27 @@
    "out_of_phase": 0,
    "dueToAckMs": {
     "n": 3,
-    "min": 17.6,
-    "median": 19.4,
-    "p95": 21,
-    "max": 21,
-    "mean": 19.33
+    "min": 3.3,
+    "median": 5.2,
+    "p95": 17.7,
+    "max": 17.7,
+    "mean": 8.73
    },
    "fireLateMs": {
     "n": 3,
-    "min": 2,
-    "median": 6,
-    "p95": 15.1,
-    "max": 15.1,
-    "mean": 7.7
+    "min": 0,
+    "median": 1.9,
+    "p95": 8.5,
+    "max": 8.5,
+    "mean": 3.47
    },
    "cancelCallMs": {
     "n": 3,
-    "min": 4.4,
-    "median": 11.6,
-    "p95": 14.3,
-    "max": 14.3,
-    "mean": 10.1
+    "min": 1.4,
+    "median": 1.4,
+    "p95": 7.5,
+    "max": 7.5,
+    "mean": 3.43
    },
    "overBudget": 0
   },
@@ -308,7 +308,7 @@
   "offscreenNeverCreated": true,
   "ok": true
  },
- "outOfPhaseRuns": 16,
+ "outOfPhaseRuns": 15,
  "unmeasurableOffsets": [
   {
    "phase": "extract",
@@ -341,10 +341,10 @@
    "phase": "download",
    "afterMs": 100,
    "rep": 0,
-   "jobId": "a29ae894-4e02-4d47-875c-d45fbbca6a26",
+   "jobId": "85481893-0d00-4ea1-8e88-e560fb8b0ac1",
    "startReply": "started",
-   "armToStartMs": 1.8,
-   "phaseAtFire": null,
+   "armToStartMs": 1.6,
+   "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
    "finishedBeforeCancel": false,
@@ -355,27 +355,27 @@
    "servedTarballRequests": {
     "download": 1
    },
-   "fireLateMs": 3.4,
-   "cancelCallMs": 26.1,
-   "dueToAckMs": 32.1,
+   "fireLateMs": 25.5,
+   "cancelCallMs": 11.2,
+   "dueToAckMs": 38.4,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 104
+     "atMs": 53
     },
     {
      "phase": "cancelled",
-     "atMs": 133
+     "atMs": 154
     }
    ],
-   "outOfPhase": true,
-   "outOfPhaseReason": "phase at fire unknown (wanted downloading)"
+   "outOfPhase": false,
+   "outOfPhaseReason": null
   },
   {
    "phase": "download",
    "afterMs": 100,
    "rep": 1,
-   "jobId": "b2cbdbaf-330b-46e4-866d-80ca8f170ab0",
+   "jobId": "2e5cdbc6-5b03-4f37-a2b0-6923879fb848",
    "startReply": "started",
    "armToStartMs": 1.2,
    "phaseAtFire": "downloading",
@@ -389,17 +389,17 @@
    "servedTarballRequests": {
     "download": 2
    },
-   "fireLateMs": 7.8,
-   "cancelCallMs": 11.3,
-   "dueToAckMs": 20.7,
+   "fireLateMs": 5.4,
+   "cancelCallMs": 13,
+   "dueToAckMs": 20.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 39
+     "atMs": 36
     },
     {
      "phase": "cancelled",
-     "atMs": 136
+     "atMs": 135
     }
    ],
    "outOfPhase": false,
@@ -409,7 +409,7 @@
    "phase": "download",
    "afterMs": 100,
    "rep": 2,
-   "jobId": "cd71fafa-b086-47c0-83fe-226145cfccfe",
+   "jobId": "cfe93bdc-a0f3-4328-b63a-1fdcec85c5be",
    "startReply": "started",
    "armToStartMs": 1,
    "phaseAtFire": "downloading",
@@ -423,13 +423,13 @@
    "servedTarballRequests": {
     "download": 3
    },
-   "fireLateMs": 12.7,
-   "cancelCallMs": 13.8,
-   "dueToAckMs": 28.3,
+   "fireLateMs": 0.4,
+   "cancelCallMs": 1.5,
+   "dueToAckMs": 3.6,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 38
+     "atMs": 4
     },
     {
      "phase": "cancelled",
@@ -443,9 +443,9 @@
    "phase": "download",
    "afterMs": 250,
    "rep": 0,
-   "jobId": "f0b18224-f3b7-4f89-8bca-f484ace738a4",
+   "jobId": "c3bc5b33-93bc-416f-a585-0d623c500dc0",
    "startReply": "started",
-   "armToStartMs": 1.1,
+   "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -457,17 +457,17 @@
    "servedTarballRequests": {
     "download": 4
    },
-   "fireLateMs": 5.3,
-   "cancelCallMs": 8.7,
-   "dueToAckMs": 15.8,
+   "fireLateMs": 4.4,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 7.4,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 41
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 266
+     "atMs": 293
     }
    ],
    "outOfPhase": false,
@@ -477,9 +477,9 @@
    "phase": "download",
    "afterMs": 250,
    "rep": 1,
-   "jobId": "11921e06-0926-496d-a481-03856f7f00c3",
+   "jobId": "62ccd8c1-aab6-4038-b08e-46c9a2c57769",
    "startReply": "started",
-   "armToStartMs": 1,
+   "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -491,13 +491,13 @@
    "servedTarballRequests": {
     "download": 5
    },
-   "fireLateMs": 1,
-   "cancelCallMs": 1.9,
-   "dueToAckMs": 5,
+   "fireLateMs": 2.7,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 6.1,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 5
+     "atMs": 4
     },
     {
      "phase": "cancelled",
@@ -511,41 +511,7 @@
    "phase": "download",
    "afterMs": 250,
    "rep": 2,
-   "jobId": "262518e1-3338-49a3-a9d2-9cc06458c3da",
-   "startReply": "started",
-   "armToStartMs": 0.8,
-   "phaseAtFire": "downloading",
-   "cancelDelivered": true,
-   "ackOutcome": "acked",
-   "finishedBeforeCancel": false,
-   "endedPhase": "cancelled",
-   "slotFree": true,
-   "offscreenCreateCalls": 0,
-   "offscreenContexts": 0,
-   "servedTarballRequests": {
-    "download": 6
-   },
-   "fireLateMs": 9.1,
-   "cancelCallMs": 11.6,
-   "dueToAckMs": 22.6,
-   "transitions": [
-    {
-     "phase": "downloading",
-     "atMs": 11
-    },
-    {
-     "phase": "cancelled",
-     "atMs": 273
-    }
-   ],
-   "outOfPhase": false,
-   "outOfPhaseReason": null
-  },
-  {
-   "phase": "download",
-   "afterMs": 500,
-   "rep": 0,
-   "jobId": "b290f9f0-86e3-49d8-a3b1-81a3f070c35c",
+   "jobId": "f1d70618-7acc-482e-ba9d-b381e0a70c26",
    "startReply": "started",
    "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
@@ -557,19 +523,53 @@
    "offscreenCreateCalls": 0,
    "offscreenContexts": 0,
    "servedTarballRequests": {
-    "download": 7
+    "download": 6
    },
-   "fireLateMs": 13.3,
-   "cancelCallMs": 21.1,
-   "dueToAckMs": 35.9,
+   "fireLateMs": 0.4,
+   "cancelCallMs": 1.3,
+   "dueToAckMs": 3.4,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 37
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 541
+     "atMs": 290
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 500,
+   "rep": 0,
+   "jobId": "e556418f-7ffc-4bdb-9115-d5b863aece97",
+   "startReply": "started",
+   "armToStartMs": 0.7,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 7
+   },
+   "fireLateMs": 20.2,
+   "cancelCallMs": 18,
+   "dueToAckMs": 39.7,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 4
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 549
     }
    ],
    "outOfPhase": false,
@@ -579,7 +579,7 @@
    "phase": "download",
    "afterMs": 500,
    "rep": 1,
-   "jobId": "6679ba73-ec86-4a1e-878d-44ac3dc04ca5",
+   "jobId": "5bc9bb8a-2732-46aa-be6c-cf611151dac1",
    "startReply": "started",
    "armToStartMs": 0.8,
    "phaseAtFire": "downloading",
@@ -594,16 +594,16 @@
     "download": 8
    },
    "fireLateMs": 0.9,
-   "cancelCallMs": 1.1,
-   "dueToAckMs": 3.3,
+   "cancelCallMs": 10.1,
+   "dueToAckMs": 12.8,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 3
+     "atMs": 38
     },
     {
      "phase": "cancelled",
-     "atMs": 539
+     "atMs": 513
     }
    ],
    "outOfPhase": false,
@@ -613,9 +613,9 @@
    "phase": "download",
    "afterMs": 500,
    "rep": 2,
-   "jobId": "9d5e1245-ed7a-4a59-a074-428bb3f2c934",
+   "jobId": "020f9dfd-b646-4c4f-ab32-c26af388111a",
    "startReply": "started",
-   "armToStartMs": 0.7,
+   "armToStartMs": 0.8,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -627,17 +627,17 @@
    "servedTarballRequests": {
     "download": 9
    },
-   "fireLateMs": 19,
-   "cancelCallMs": 17.7,
-   "dueToAckMs": 37.9,
+   "fireLateMs": 21.4,
+   "cancelCallMs": 12,
+   "dueToAckMs": 35.6,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 3
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 547
+     "atMs": 549
     }
    ],
    "outOfPhase": false,
@@ -647,7 +647,7 @@
    "phase": "download",
    "afterMs": 1000,
    "rep": 0,
-   "jobId": "ce68c1c4-9872-4832-acd7-671363b61345",
+   "jobId": "203ff919-60fe-4823-974e-d41d1a5d4f77",
    "startReply": "started",
    "armToStartMs": 1,
    "phaseAtFire": "downloading",
@@ -661,17 +661,17 @@
    "servedTarballRequests": {
     "download": 10
    },
-   "fireLateMs": 15.2,
-   "cancelCallMs": 17.4,
-   "dueToAckMs": 34,
+   "fireLateMs": 9.7,
+   "cancelCallMs": 11.8,
+   "dueToAckMs": 23.2,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 4
+     "atMs": 37
     },
     {
      "phase": "cancelled",
-     "atMs": 1043
+     "atMs": 1024
     }
    ],
    "outOfPhase": false,
@@ -681,7 +681,7 @@
    "phase": "download",
    "afterMs": 1000,
    "rep": 1,
-   "jobId": "db0dc247-69c5-498b-ad62-90ee5ef441dc",
+   "jobId": "b5f4dd17-f7a7-4193-a674-4b8f3d326d47",
    "startReply": "started",
    "armToStartMs": 0.8,
    "phaseAtFire": "downloading",
@@ -695,17 +695,17 @@
    "servedTarballRequests": {
     "download": 11
    },
-   "fireLateMs": 9,
-   "cancelCallMs": 13.5,
-   "dueToAckMs": 24.1,
+   "fireLateMs": 10.7,
+   "cancelCallMs": 13.3,
+   "dueToAckMs": 25.6,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 45
+     "atMs": 47
     },
     {
      "phase": "cancelled",
-     "atMs": 1039
+     "atMs": 1042
     }
    ],
    "outOfPhase": false,
@@ -715,9 +715,9 @@
    "phase": "download",
    "afterMs": 1000,
    "rep": 2,
-   "jobId": "c0e0fbec-0976-424b-9905-5da4454b0fb4",
+   "jobId": "2ca56820-dff3-4720-ad5e-9abeef87ca65",
    "startReply": "started",
-   "armToStartMs": 0.7,
+   "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -729,17 +729,17 @@
    "servedTarballRequests": {
     "download": 12
    },
-   "fireLateMs": 17.7,
-   "cancelCallMs": 11.9,
-   "dueToAckMs": 31.2,
+   "fireLateMs": 16.6,
+   "cancelCallMs": 12.6,
+   "dueToAckMs": 30.8,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 3
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 1045
+     "atMs": 1044
     }
    ],
    "outOfPhase": false,
@@ -749,9 +749,9 @@
    "phase": "download",
    "afterMs": 2000,
    "rep": 0,
-   "jobId": "329900d9-03bf-4eba-81b3-cf4b1e5297ef",
+   "jobId": "907049e2-b495-4458-8b04-b55fc393ce4c",
    "startReply": "started",
-   "armToStartMs": 0.6,
+   "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -763,17 +763,17 @@
    "servedTarballRequests": {
     "download": 13
    },
-   "fireLateMs": 2,
-   "cancelCallMs": 14.3,
-   "dueToAckMs": 17.6,
+   "fireLateMs": 0,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 3.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 3
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 2038
+     "atMs": 2039
     }
    ],
    "outOfPhase": false,
@@ -783,7 +783,7 @@
    "phase": "download",
    "afterMs": 2000,
    "rep": 1,
-   "jobId": "e9000451-b8fb-48ed-b6e4-dcb06ef6cd2f",
+   "jobId": "102c660a-5025-4c2e-8838-95b8ea002cca",
    "startReply": "started",
    "armToStartMs": 0.8,
    "phaseAtFire": "downloading",
@@ -797,17 +797,17 @@
    "servedTarballRequests": {
     "download": 14
    },
-   "fireLateMs": 6,
-   "cancelCallMs": 11.6,
-   "dueToAckMs": 19.4,
+   "fireLateMs": 8.5,
+   "cancelCallMs": 7.5,
+   "dueToAckMs": 17.7,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 3
+     "atMs": 4
     },
     {
      "phase": "cancelled",
-     "atMs": 2449
+     "atMs": 2018
     }
    ],
    "outOfPhase": false,
@@ -817,9 +817,9 @@
    "phase": "download",
    "afterMs": 2000,
    "rep": 2,
-   "jobId": "eb12c342-fdb3-410c-9106-572c117a86bb",
+   "jobId": "292701f5-cd0c-41bd-8a63-d339df12926d",
    "startReply": "started",
-   "armToStartMs": 0.7,
+   "armToStartMs": 0.9,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "acked",
@@ -831,9 +831,9 @@
    "servedTarballRequests": {
     "download": 15
    },
-   "fireLateMs": 15.1,
-   "cancelCallMs": 4.4,
-   "dueToAckMs": 21,
+   "fireLateMs": 1.9,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 5.2,
    "transitions": [
     {
      "phase": "downloading",
@@ -841,7 +841,7 @@
     },
     {
      "phase": "cancelled",
-     "atMs": 2021
+     "atMs": 2044
     }
    ],
    "outOfPhase": false,
@@ -851,9 +851,9 @@
    "phase": "extract",
    "afterMs": 150,
    "rep": 0,
-   "jobId": "f2b9e82f-5707-49b3-af72-d242514b13a1",
+   "jobId": "f9e432c1-885f-4ffa-8fde-bc2cdea37408",
    "startReply": "started",
-   "armToStartMs": 4.5,
+   "armToStartMs": 4.1,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -866,21 +866,21 @@
     "download": 15,
     "extract": 1
    },
-   "fireLateMs": 1084.3,
-   "cancelCallMs": 121.7,
-   "dueToAckMs": 1231.2,
+   "fireLateMs": 1250,
+   "cancelCallMs": 158.7,
+   "dueToAckMs": 1413.7,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 48
+     "atMs": 17
     },
     {
      "phase": "indexing",
-     "atMs": 1238
+     "atMs": 1404
     },
     {
      "phase": "cancelled",
-     "atMs": 1380
+     "atMs": 1562
     }
    ],
    "outOfPhase": true,
@@ -890,9 +890,9 @@
    "phase": "extract",
    "afterMs": 150,
    "rep": 1,
-   "jobId": "5761000d-3f64-4565-8d3f-48f28292b715",
+   "jobId": "a5d485c7-e214-4c6d-bcd3-49c4bcd29897",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -905,9 +905,9 @@
     "download": 15,
     "extract": 2
    },
-   "fireLateMs": 1067.4,
-   "cancelCallMs": 6.3,
-   "dueToAckMs": 1196.9,
+   "fireLateMs": 1153.8,
+   "cancelCallMs": 6.9,
+   "dueToAckMs": 1292.5,
    "transitions": [
     {
      "phase": "downloading",
@@ -915,11 +915,11 @@
     },
     {
      "phase": "indexing",
-     "atMs": 1221
+     "atMs": 1308
     },
     {
      "phase": "cancelled",
-     "atMs": 1369
+     "atMs": 1468
     }
    ],
    "outOfPhase": true,
@@ -929,9 +929,9 @@
    "phase": "extract",
    "afterMs": 150,
    "rep": 2,
-   "jobId": "8e6b3ca1-cb6f-4d97-a904-46eaa11d1647",
+   "jobId": "bc093508-e152-41dc-a405-2a20be784c5b",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.5,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -944,9 +944,9 @@
     "download": 15,
     "extract": 3
    },
-   "fireLateMs": 1058.1,
-   "cancelCallMs": 6.6,
-   "dueToAckMs": 1189,
+   "fireLateMs": 1138.6,
+   "cancelCallMs": 8.9,
+   "dueToAckMs": 1316.5,
    "transitions": [
     {
      "phase": "downloading",
@@ -954,11 +954,11 @@
     },
     {
      "phase": "indexing",
-     "atMs": 1212
+     "atMs": 1292
     },
     {
      "phase": "cancelled",
-     "atMs": 1361
+     "atMs": 1605
     }
    ],
    "outOfPhase": true,
@@ -968,9 +968,9 @@
    "phase": "extract",
    "afterMs": 300,
    "rep": 0,
-   "jobId": "00c6e433-cfad-4848-896b-d67e73f44aa1",
+   "jobId": "984de6c6-ae11-44e8-86a5-9bfb5c655efb",
    "startReply": "started",
-   "armToStartMs": 4.2,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -983,21 +983,21 @@
     "download": 15,
     "extract": 4
    },
-   "fireLateMs": 871.4,
-   "cancelCallMs": 6.5,
-   "dueToAckMs": 1017.6,
+   "fireLateMs": 955.1,
+   "cancelCallMs": 6.8,
+   "dueToAckMs": 1090.4,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 7
+     "atMs": 16
     },
     {
      "phase": "indexing",
-     "atMs": 1175
+     "atMs": 1259
     },
     {
      "phase": "cancelled",
-     "atMs": 1340
+     "atMs": 1411
     }
    ],
    "outOfPhase": true,
@@ -1007,9 +1007,9 @@
    "phase": "extract",
    "afterMs": 300,
    "rep": 1,
-   "jobId": "6dbfbdb1-6fcd-4afa-895d-72b8b9eb9f52",
+   "jobId": "b1992e98-2164-4454-9166-e95c04eef601",
    "startReply": "started",
-   "armToStartMs": 4,
+   "armToStartMs": 3.7,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1022,9 +1022,9 @@
     "download": 15,
     "extract": 5
    },
-   "fireLateMs": 856,
-   "cancelCallMs": 6.3,
-   "dueToAckMs": 985.3,
+   "fireLateMs": 991,
+   "cancelCallMs": 7.5,
+   "dueToAckMs": 1143.3,
    "transitions": [
     {
      "phase": "downloading",
@@ -1032,11 +1032,11 @@
     },
     {
      "phase": "indexing",
-     "atMs": 1160
+     "atMs": 1294
     },
     {
      "phase": "cancelled",
-     "atMs": 1307
+     "atMs": 1464
     }
    ],
    "outOfPhase": true,
@@ -1046,9 +1046,9 @@
    "phase": "extract",
    "afterMs": 300,
    "rep": 2,
-   "jobId": "4f431fe5-6a7e-4ce5-9d44-49fa5102a875",
+   "jobId": "cfb1426a-dfb0-4efe-8bbb-a99516071d1a",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1061,21 +1061,21 @@
     "download": 15,
     "extract": 6
    },
-   "fireLateMs": 848.1,
-   "cancelCallMs": 6,
-   "dueToAckMs": 979.8,
+   "fireLateMs": 1046,
+   "cancelCallMs": 8.2,
+   "dueToAckMs": 1191.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 7
+     "atMs": 15
     },
     {
      "phase": "indexing",
-     "atMs": 1152
+     "atMs": 1349
     },
     {
      "phase": "cancelled",
-     "atMs": 1303
+     "atMs": 1511
     }
    ],
    "outOfPhase": true,
@@ -1085,9 +1085,9 @@
    "phase": "extract",
    "afterMs": 500,
    "rep": 0,
-   "jobId": "36cd6f8e-be62-44f9-b9e0-0c9e9b538150",
+   "jobId": "411d678f-81da-40e0-85b4-ef945efc45bf",
    "startReply": "started",
-   "armToStartMs": 4,
+   "armToStartMs": 3.8,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1100,21 +1100,21 @@
     "download": 15,
     "extract": 7
    },
-   "fireLateMs": 665.9,
-   "cancelCallMs": 7.3,
-   "dueToAckMs": 802.5,
+   "fireLateMs": 901.2,
+   "cancelCallMs": 8.2,
+   "dueToAckMs": 1077.8,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 6
+     "atMs": 7
     },
     {
      "phase": "indexing",
-     "atMs": 1170
+     "atMs": 1405
     },
     {
      "phase": "cancelled",
-     "atMs": 1323
+     "atMs": 1599
     }
    ],
    "outOfPhase": true,
@@ -1124,9 +1124,9 @@
    "phase": "extract",
    "afterMs": 500,
    "rep": 1,
-   "jobId": "4a6963e3-e039-41f9-a7cf-949455a27833",
+   "jobId": "bdfec4f0-619e-49e4-ba6e-83a10749523f",
    "startReply": "started",
-   "armToStartMs": 3.9,
+   "armToStartMs": 3.7,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1139,21 +1139,21 @@
     "download": 15,
     "extract": 8
    },
-   "fireLateMs": 727.1,
-   "cancelCallMs": 7.3,
-   "dueToAckMs": 862.7,
+   "fireLateMs": 1038.6,
+   "cancelCallMs": 8.4,
+   "dueToAckMs": 1226.1,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 6
+     "atMs": 7
     },
     {
      "phase": "indexing",
-     "atMs": 1231
+     "atMs": 1542
     },
     {
      "phase": "cancelled",
-     "atMs": 1385
+     "atMs": 1747
     }
    ],
    "outOfPhase": true,
@@ -1163,9 +1163,9 @@
    "phase": "extract",
    "afterMs": 500,
    "rep": 2,
-   "jobId": "5f37d102-15c2-4ce3-8749-3c3c37e57e75",
+   "jobId": "b04ca802-093b-4631-b0c5-57a035bef090",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.8,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1178,21 +1178,21 @@
     "download": 15,
     "extract": 9
    },
-   "fireLateMs": 737.6,
-   "cancelCallMs": 8.7,
-   "dueToAckMs": 893.5,
+   "fireLateMs": 988.3,
+   "cancelCallMs": 8.8,
+   "dueToAckMs": 1159.6,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 7
+     "atMs": 51
     },
     {
      "phase": "indexing",
-     "atMs": 1241
+     "atMs": 1491
     },
     {
      "phase": "cancelled",
-     "atMs": 1419
+     "atMs": 1679
     }
    ],
    "outOfPhase": true,
@@ -1202,9 +1202,9 @@
    "phase": "extract",
    "afterMs": 750,
    "rep": 0,
-   "jobId": "5fa63ab8-d2e5-4cac-9c2f-b34e94b4b97a",
+   "jobId": "8c1560b7-7e02-40de-afb2-b64d1205af88",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 4,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1217,21 +1217,21 @@
     "download": 15,
     "extract": 10
    },
-   "fireLateMs": 521.8,
-   "cancelCallMs": 7,
-   "dueToAckMs": 656.2,
+   "fireLateMs": 667.7,
+   "cancelCallMs": 10.4,
+   "dueToAckMs": 842.4,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 17
+     "atMs": 8
     },
     {
      "phase": "indexing",
-     "atMs": 1275
+     "atMs": 1421
     },
     {
      "phase": "cancelled",
-     "atMs": 1427
+     "atMs": 1610
     }
    ],
    "outOfPhase": true,
@@ -1241,9 +1241,9 @@
    "phase": "extract",
    "afterMs": 750,
    "rep": 1,
-   "jobId": "7d5f529f-8702-4a16-bdd3-d8c597c76963",
+   "jobId": "2cc8aa9c-fdf4-4db6-a927-cfd2a401e56a",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1256,9 +1256,9 @@
     "download": 15,
     "extract": 11
    },
-   "fireLateMs": 544,
-   "cancelCallMs": 7,
-   "dueToAckMs": 688.3,
+   "fireLateMs": 742.3,
+   "cancelCallMs": 9.4,
+   "dueToAckMs": 921,
    "transitions": [
     {
      "phase": "downloading",
@@ -1266,11 +1266,11 @@
     },
     {
      "phase": "indexing",
-     "atMs": 1298
+     "atMs": 1495
     },
     {
      "phase": "cancelled",
-     "atMs": 1460
+     "atMs": 1689
     }
    ],
    "outOfPhase": true,
@@ -1280,9 +1280,9 @@
    "phase": "extract",
    "afterMs": 750,
    "rep": 2,
-   "jobId": "f6751675-8fea-48eb-ab38-14184b559726",
+   "jobId": "67f18a12-e868-46cf-a588-2863ba45d47a",
    "startReply": "started",
-   "armToStartMs": 4.1,
+   "armToStartMs": 3.8,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1295,21 +1295,21 @@
     "download": 15,
     "extract": 12
    },
-   "fireLateMs": 573.4,
-   "cancelCallMs": 6.7,
-   "dueToAckMs": 718.3,
+   "fireLateMs": 724.8,
+   "cancelCallMs": 9.1,
+   "dueToAckMs": 899.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 40
+     "atMs": 7
     },
     {
      "phase": "indexing",
-     "atMs": 1327
+     "atMs": 1478
     },
     {
      "phase": "cancelled",
-     "atMs": 1489
+     "atMs": 1669
     }
    ],
    "outOfPhase": true,
@@ -1319,9 +1319,9 @@
    "phase": "extract",
    "afterMs": 1000,
    "rep": 0,
-   "jobId": "aac3a02c-3285-4809-8ae3-4a9af7f46515",
+   "jobId": "5bb8f287-e600-4b1c-8c86-fd5ca7974851",
    "startReply": "started",
-   "armToStartMs": 4,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1334,21 +1334,21 @@
     "download": 15,
     "extract": 13
    },
-   "fireLateMs": 285.8,
-   "cancelCallMs": 6.3,
-   "dueToAckMs": 432.3,
+   "fireLateMs": 424.1,
+   "cancelCallMs": 9.2,
+   "dueToAckMs": 590.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 7
+     "atMs": 6
     },
     {
      "phase": "indexing",
-     "atMs": 1290
+     "atMs": 1427
     },
     {
      "phase": "cancelled",
-     "atMs": 1454
+     "atMs": 1609
     }
    ],
    "outOfPhase": true,
@@ -1358,9 +1358,9 @@
    "phase": "extract",
    "afterMs": 1000,
    "rep": 1,
-   "jobId": "48a8252e-d31f-4205-be66-c35bb92841d4",
+   "jobId": "1f59d7a1-50bf-4396-94ab-761726682eb7",
    "startReply": "started",
-   "armToStartMs": 4,
+   "armToStartMs": 3.6,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1373,21 +1373,21 @@
     "download": 15,
     "extract": 14
    },
-   "fireLateMs": 194.9,
-   "cancelCallMs": 8.5,
-   "dueToAckMs": 362.8,
+   "fireLateMs": 512.4,
+   "cancelCallMs": 10.3,
+   "dueToAckMs": 692.6,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 7
+     "atMs": 39
     },
     {
      "phase": "indexing",
-     "atMs": 1199
+     "atMs": 1516
     },
     {
      "phase": "cancelled",
-     "atMs": 1384
+     "atMs": 1712
     }
    ],
    "outOfPhase": true,
@@ -1397,9 +1397,9 @@
    "phase": "extract",
    "afterMs": 1000,
    "rep": 2,
-   "jobId": "1fcdb266-287c-46b8-b9ed-05a67c4d389f",
+   "jobId": "10384520-b0ea-49f6-917a-ccca0a4d2974",
    "startReply": "started",
-   "armToStartMs": 4.2,
+   "armToStartMs": 3.8,
    "phaseAtFire": "downloading",
    "cancelDelivered": true,
    "ackOutcome": "ack-timeout",
@@ -1412,21 +1412,21 @@
     "download": 15,
     "extract": 15
    },
-   "fireLateMs": 380.4,
-   "cancelCallMs": 7.5,
-   "dueToAckMs": 509.8,
+   "fireLateMs": 477.8,
+   "cancelCallMs": 7.8,
+   "dueToAckMs": 633.3,
    "transitions": [
     {
      "phase": "downloading",
-     "atMs": 8
+     "atMs": 7
     },
     {
      "phase": "indexing",
-     "atMs": 1384
+     "atMs": 1481
     },
     {
      "phase": "cancelled",
-     "atMs": 1530
+     "atMs": 1655
     }
    ],
    "outOfPhase": true,

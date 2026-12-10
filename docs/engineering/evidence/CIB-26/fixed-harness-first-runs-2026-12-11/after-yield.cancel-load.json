@@ -1,9 +1,9 @@
 {
  "schema": 1,
  "kind": "cancelLoad",
- "outcome": "incomplete",
+ "outcome": "complete",
  "startedAt": "2026-12-10T19:02:00.668Z",
- "finishedAt": null,
+ "finishedAt": "2026-12-10T19:05:33.573Z",
  "budgetMs": 250,
  "build": {
   "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
@@ -54,7 +54,7 @@
   "offline": true
  },
  "planned": 30,
- "executed": 22,
+ "executed": 30,
  "offsets": [
   {
    "phase": "download",
@@ -283,40 +283,104 @@
   {
    "phase": "extract",
    "afterMs": 500,
-   "scheduled": 1,
-   "measured": 1,
+   "scheduled": 3,
+   "measured": 3,
    "out_of_phase": 0,
    "dueToAckMs": {
-    "n": 1,
+    "n": 3,
     "min": 277.5,
-    "median": 277.5,
-    "p95": 277.5,
-    "max": 277.5,
-    "mean": 277.5
+    "median": 294.9,
+    "p95": 323.9,
+    "max": 323.9,
+    "mean": 298.77
    },
    "fireLateMs": {
-    "n": 1,
-    "min": 47.2,
-    "median": 47.2,
+    "n": 3,
+    "min": 30.6,
+    "median": 31.3,
     "p95": 47.2,
     "max": 47.2,
-    "mean": 47.2
+    "mean": 36.37
    },
    "cancelCallMs": {
-    "n": 1,
+    "n": 3,
     "min": 188.4,
-    "median": 188.4,
-    "p95": 188.4,
-    "max": 188.4,
-    "mean": 188.4
+    "median": 218.7,
+    "p95": 232,
+    "max": 232,
+    "mean": 213.03
    },
-   "overBudget": 1
+   "overBudget": 3
+  },
+  {
+   "phase": "extract",
+   "afterMs": 750,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 317.8,
+    "median": 317.9,
+    "p95": 352.5,
+    "max": 352.5,
+    "mean": 329.4
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 25.5,
+    "median": 26.5,
+    "p95": 67.4,
+    "max": 67.4,
+    "mean": 39.8
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 215.3,
+    "median": 218,
+    "p95": 221.8,
+    "max": 221.8,
+    "mean": 218.37
+   },
+   "overBudget": 3
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 290.7,
+    "median": 368.8,
+    "p95": 454.1,
+    "max": 454.1,
+    "mean": 371.2
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 31.2,
+    "median": 47,
+    "p95": 50.8,
+    "max": 50.8,
+    "mean": 43
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 213.8,
+    "median": 224.6,
+    "p95": 305,
+    "max": 305,
+    "mean": 247.8
+   },
+   "overBudget": 3
   }
  ],
  "invariants": {
   "allEndedCancelled": true,
-  "allSlotsFree": false,
-  "offscreenNeverCreated": true,
+  "allSlotsFree": true,
+  "offscreenNeverCreated": false,
   "ok": false
  },
  "outOfPhaseRuns": 0,
@@ -1078,7 +1142,7 @@
    "ackOutcome": "acked",
    "finishedBeforeCancel": false,
    "endedPhase": "cancelled",
-   "slotFree": null,
+   "slotFree": true,
    "offscreenCreateCalls": 0,
    "offscreenContexts": 0,
    "servedTarballRequests": {
@@ -1100,6 +1164,318 @@
     {
      "phase": "cancelled",
      "atMs": 778
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "rep": 1,
+   "jobId": "75a1f8ec-2c50-4fe9-aba2-03e9e86142d1",
+   "startReply": "started",
+   "armToStartMs": -39.7,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 8
+   },
+   "fireLateMs": 31.3,
+   "cancelCallMs": 232,
+   "dueToAckMs": 323.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -31
+    },
+    {
+     "phase": "extracting",
+     "atMs": 54
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 824
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "rep": 2,
+   "jobId": "3709618c-03fb-44c7-8201-b50b65d6e375",
+   "startReply": "started",
+   "armToStartMs": -39.7,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 9
+   },
+   "fireLateMs": 30.6,
+   "cancelCallMs": 218.7,
+   "dueToAckMs": 294.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -36
+    },
+    {
+     "phase": "extracting",
+     "atMs": 53
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 795
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 750,
+   "rep": 0,
+   "jobId": "92785f23-1550-4dee-b21d-11dd77edaeb9",
+   "startReply": "started",
+   "armToStartMs": -6,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 10
+   },
+   "fireLateMs": 67.4,
+   "cancelCallMs": 215.3,
+   "dueToAckMs": 352.5,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 6
+    },
+    {
+     "phase": "extracting",
+     "atMs": 93
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1103
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 750,
+   "rep": 1,
+   "jobId": "8f2fa766-137c-455f-9f91-53372a4bedaa",
+   "startReply": "started",
+   "armToStartMs": -39.8,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 11
+   },
+   "fireLateMs": 25.5,
+   "cancelCallMs": 218,
+   "dueToAckMs": 317.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -37
+    },
+    {
+     "phase": "extracting",
+     "atMs": 58
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1069
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 750,
+   "rep": 2,
+   "jobId": "9ff46fa9-21ff-443b-ab8d-364ac13b8fdc",
+   "startReply": "started",
+   "armToStartMs": -39.7,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 12
+   },
+   "fireLateMs": 26.5,
+   "cancelCallMs": 221.8,
+   "dueToAckMs": 317.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -37
+    },
+    {
+     "phase": "extracting",
+     "atMs": 58
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1069
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 0,
+   "jobId": "1af8b811-084a-4cfd-828f-3511513e29d8",
+   "startReply": "started",
+   "armToStartMs": -39.8,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "ack-timeout",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 1,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 13
+   },
+   "fireLateMs": 50.8,
+   "cancelCallMs": 305,
+   "dueToAckMs": 454.1,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -37
+    },
+    {
+     "phase": "extracting",
+     "atMs": 58
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1453
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 1,
+   "jobId": "8398587d-48fd-44f5-8a04-c3a9397a2d83",
+   "startReply": "started",
+   "armToStartMs": -39.7,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 14
+   },
+   "fireLateMs": 31.2,
+   "cancelCallMs": 213.8,
+   "dueToAckMs": 290.7,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -36
+    },
+    {
+     "phase": "extracting",
+     "atMs": 106
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1291
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 2,
+   "jobId": "caa4f81a-1e9b-4c39-b401-71c8fac5aaeb",
+   "startReply": "started",
+   "armToStartMs": -39.6,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 15
+   },
+   "fireLateMs": 47,
+   "cancelCallMs": 224.6,
+   "dueToAckMs": 368.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -36
+    },
+    {
+     "phase": "extracting",
+     "atMs": 53
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1370
     }
    ],
    "outOfPhase": false,

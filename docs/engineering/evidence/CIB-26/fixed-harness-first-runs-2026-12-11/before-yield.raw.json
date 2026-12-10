@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "startedAt": "2026-12-10T18:55:58.695Z",
+ "startedAt": "2026-12-10T19:05:45.820Z",
  "phases": {
   "cancelLoad": {
    "outcome": "incomplete",
@@ -11,7 +11,7 @@
     "ok": true
    },
    "file": "/tmp/cbx-cib26-cancel/cib26-cancel-before-yield/cancel-load.json",
-   "measured": 14,
+   "measured": 15,
    "served": {
     "download": 15,
     "extract": 16
@@ -27,5 +27,5 @@
  "requested": [
   "cancelLoad"
  ],
- "finishedAt": "2026-12-10T18:59:44.450Z"
+ "finishedAt": "2026-12-10T19:09:34.792Z"
 }

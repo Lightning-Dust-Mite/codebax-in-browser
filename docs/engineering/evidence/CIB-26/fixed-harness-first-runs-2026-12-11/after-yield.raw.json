@@ -1,7 +1,23 @@
 {
  "schema": 1,
- "startedAt": "2026-12-10T18:54:40.975Z",
- "phases": {},
+ "startedAt": "2026-12-10T19:01:55.996Z",
+ "phases": {
+  "cancelLoad": {
+   "outcome": "complete",
+   "invariants": {
+    "allEndedCancelled": true,
+    "allSlotsFree": true,
+    "offscreenNeverCreated": false,
+    "ok": false
+   },
+   "file": "/tmp/cbx-cib26-cancel/cib26-cancel-after-yield/cancel-load.json",
+   "measured": 30,
+   "served": {
+    "download": 15,
+    "extract": 16
+   }
+  }
+ },
  "build": {
   "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
   "fileCount": 10,
@@ -11,12 +27,5 @@
  "requested": [
   "cancelLoad"
  ],
- "setupFailure": {
-  "attempts": [
-   "target not found",
-   "target not found",
-   "target not found"
-  ],
-  "chromeStderrTail": "bind() failed: Address already in use (48)\nbind() failed: Address already in use (48)"
- }
+ "finishedAt": "2026-12-10T19:05:34.120Z"
 }
