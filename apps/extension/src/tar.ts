@@ -510,7 +510,7 @@ export function contentVerdict(bytes: Uint8Array, maxLineBytes = 100_000): Conte
 /** Bytes scanned between cancel polls: conservative, so one slice stays far below the 250 ms cancel budget on a slow CPU. */
 export const SCAN_SLICE_BYTES = 64 * 1024;
 
-function yieldToEventLoop(): Promise<void> {
+function messageChannelYield(): Promise<void> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
@@ -519,6 +519,18 @@ function yieldToEventLoop(): Promise<void> {
     };
     channel.port2.postMessage(0);
   });
+}
+
+interface PostTaskScheduler {
+  postTask?: (callback: () => void, options: { priority: "background" }) => Promise<unknown>;
+}
+
+/** One event-loop turn. Looked up at call time: a background-priority scheduler task where `scheduler.postTask` exists, else a MessageChannel turn. */
+function yieldToEventLoop(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: PostTaskScheduler }).scheduler;
+  if (typeof scheduler?.postTask === "function")
+    return scheduler.postTask(() => {}, { priority: "background" }).then(() => {});
+  return messageChannelYield();
 }
 
 /**
