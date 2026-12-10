@@ -1,5 +1,6 @@
 // Process hygiene of the Chrome that tierATiming.mjs spawns (CIB-26): refuse to start on ports that are already bound, and end ONLY the
 // Chrome this process spawned, by its exact PID, then prove it is gone. Pure helpers with injected effects; no browser here.
+import { execFileSync } from "node:child_process";
 import net from "node:net";
 
 /** The loopback addresses Chrome and the fixture server bind: an orphan on either one makes the next bind fail. */
@@ -32,6 +33,18 @@ export async function assertPortsFree(ports, { probe = probePort, hosts = LOOPBA
 
 /** Is the spawned child still running? Node's own handle state: false once it exited or was signalled to death. */
 export const childRunning = (child) => child.exitCode === null && child.signalCode === null;
+
+/**
+ * `ps -o lstart=,command= -p <pid>` stdout, always in the C locale: `parsePs` reads the C format ("Thu Dec 11 02:54:40 2026"), while a
+ * localized `ps` (LANG=en_AU.UTF-8 on macOS prints "Fri 11 Dec 03:57:03 2026") would never parse and `isOwn` would be false for our own
+ * Chrome. `exec` is injectable for tests.
+ */
+export function readPs(pid, exec = execFileSync) {
+  return exec("ps", ["-o", "lstart=,command=", "-p", String(pid)], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+}
 
 /**
  * Parse `ps -o lstart=,command= -p <pid>` output ("Thu Dec 11 02:54:40 2026 /path/chrome --flag ...") into its start time and command line,
