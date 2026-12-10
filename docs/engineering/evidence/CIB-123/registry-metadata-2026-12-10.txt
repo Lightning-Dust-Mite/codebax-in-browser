@@ -1,0 +1,223 @@
+# Raw metadata, read 2026-12-10 ~02:30Z. Read-only queries; no package was installed, built or run.
+# npm 11.19.0; gh gh version 2.98.0 (2026-08-20)
+
+$ npm view typescript@5.9.3 name version license dist.integrity scripts --json
+{
+  "name": "typescript",
+  "version": "5.9.3",
+  "license": "Apache-2.0",
+  "dist.integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
+  "scripts": {
+    "gulp": "hereby",
+    "knip": "hereby knip",
+    "lint": "hereby lint",
+    "test": "hereby runtests-parallel --light=false",
+    "build": "npm run build:compiler && npm run build:tests",
+    "clean": "hereby clean",
+    "format": "dprint fmt",
+    "build:tests": "hereby tests",
+    "setup-hooks": "node scripts/link-hooks.mjs",
+    "build:compiler": "hereby local",
+    "test:eslint-rules": "hereby run-eslint-rules-tests",
+    "build:tests:notypecheck": "hereby tests --no-typecheck"
+  }
+}
+
+$ npm view typescript@6.0.3 name version license dist.integrity scripts --json
+{
+  "name": "typescript",
+  "version": "6.0.3",
+  "license": "Apache-2.0",
+  "dist.integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+  "scripts": {
+    "gulp": "hereby",
+    "knip": "hereby knip",
+    "lint": "hereby lint",
+    "test": "hereby runtests-parallel --light=false",
+    "build": "npm run build:compiler && npm run build:tests",
+    "clean": "hereby clean",
+    "format": "dprint fmt",
+    "build:tests": "hereby tests",
+    "setup-hooks": "node scripts/link-hooks.mjs",
+    "build:compiler": "hereby local",
+    "test:eslint-rules": "hereby run-eslint-rules-tests",
+    "build:tests:notypecheck": "hereby tests --no-typecheck"
+  }
+}
+
+$ npm view pyright@1.1.414 name version license dist.integrity scripts --json
+{
+  "name": "pyright",
+  "version": "1.1.414",
+  "license": "MIT",
+  "dist.integrity": "sha512-FPZZb51jepDX4eP7TEYDeNFtmE3WgwkkEcJpvH3/QmUSsj0EAy3LXu+xB4T/FWDejtsXlCfFr/rbWFjwuwuXww==",
+  "scripts": {
+    "build": "rspack build -c rspack.config.js --mode production",
+    "clean": "shx rm -rf ./dist ./out README.md LICENSE.txt",
+    "webpack": "rspack build -c rspack.config.js --mode development"
+  }
+}
+
+$ npm view pyright@1.1.415 name version license dist.integrity scripts --json
+npm error code E404
+npm error 404 No match found for version 1.1.415
+npm error 404
+npm error 404  The requested resource 'pyright@1.1.415' could not be found or you do not have permission to access it.
+npm error 404
+npm error 404 Note that you can also install from a
+npm error 404 tarball, folder, http url, or git url.
+{
+  "error": {
+    "code": "E404",
+    "summary": "No match found for version 1.1.415",
+    "detail": "The requested resource 'pyright@1.1.415' could not be found or you do not have permission to access it.\n\nNote that you can also install from a\ntarball, folder, http url, or git url."
+  }
+}
+npm error A complete log of this run can be found in: /Users/bryantliu/.npm/_logs/2026-12-10T02_29_11_226Z-debug-0.log
+
+$ npm view @sourcegraph/scip-typescript@0.6.2 name version license dist.integrity scripts --json
+{
+  "name": "@sourcegraph/scip-typescript",
+  "version": "0.6.2",
+  "license": "Apache-2.0",
+  "dist.integrity": "sha512-ABean4n8irltY8YAsaJXaJT2QnsM5ZwYjZXiL028HTrbUoAvw+BsIn3rN09lMhl8qH5EgZoq5is6Ux5odP8JMA==",
+  "scripts": {
+    "test": "tsx ./node_modules/uvu/bin.js --ignore dist",
+    "build": "tsc -b .",
+    "eslint": "eslint --cache .",
+    "prepare": "yarn --cwd snapshots install --frozen-lockfile && yarn --cwd snapshots/input/multi-project install --frozen-lockfile && pnpm --dir snapshots/input/pnpm-workspaces install --frozen-lockfile",
+    "prettier": "prettier --write --list-different '**/*.{ts,mjs,js,json,md,yml,yaml}'",
+    "prettier-check": "prettier --check '**/*.{ts,mjs,js,json,md,yml,yaml}'",
+    "update-snapshots": "tsx ./node_modules/uvu/bin.js --ignore dist --update-snapshots"
+  }
+}
+
+$ npm view @sourcegraph/scip-python@0.6.8 name version license dist.integrity scripts --json
+{
+  "name": "@sourcegraph/scip-python",
+  "version": "0.6.8",
+  "license": "MIT",
+  "dist.integrity": "sha512-sSQASCJ022nX6tygIxxK4prCNjWBw/fhXkk8kc60BRdS37ECAFtTU3pGXTf7rOb6JCoc+bhB6EtLnrHR3wZfbw==",
+  "scripts": {
+    "test": "jest --forceExit --detectOpenHandles",
+    "build": "webpack --mode production --progress",
+    "clean": "shx rm -rf ./dist ./out README.md LICENSE.txt",
+    "watch": "webpack --mode development --progress --watch",
+    "prepack": "npm run clean && shx cp ../../README.md . && shx cp ../../LICENSE.txt . && npm run build",
+    "webpack": "webpack --mode development --progress",
+    "build-agent": "webpack --mode development",
+    "fix:prettier": "prettier --write --loglevel error .",
+    "check:prettier": "prettier --check .",
+    "check-snapshots": "npm run update-snapshots -- --check",
+    "update-snapshots": "node --enable-source-maps ./index-test.js"
+  }
+}
+
+$ npm view @scip-code/scip@0.10.0 name version license dist.integrity scripts --json
+{
+  "name": "@scip-code/scip",
+  "version": "0.10.0",
+  "license": "Apache-2.0",
+  "dist.integrity": "sha512-tAQfyCv/Kap1XS3Xw/30JVxUfhmWCvfuIa7SOVOiY7xuUQhCa5A7SfevKVWzzB+6wxVo0rC+jUYSjwSP1YnvKw==",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}
+
+$ npm view @bufbuild/protobuf@2.17.0 name version license dist.integrity scripts --json
+{
+  "name": "@bufbuild/protobuf",
+  "version": "2.17.0",
+  "license": "(Apache-2.0 AND BSD-3-Clause)",
+  "dist.integrity": "sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==",
+  "scripts": {
+    "attw": "attw --pack",
+    "lint": "biome lint --error-on-warnings",
+    "build": "npm run build:cjs && npm run build:esm",
+    "format": "biome format --write",
+    "prebuild": "rm -rf ./dist/*",
+    "bootstrap": "npm run bootstrap:inject && npm run bootstrap:wkt",
+    "build:cjs": "../../node_modules/typescript/bin/tsc --project tsconfig.json --module commonjs --verbatimModuleSyntax false --moduleResolution node10 --ignoreDeprecations 6.0 --outDir ./dist/cjs && echo >./dist/cjs/package.json '{\"type\":\"commonjs\"}'",
+    "build:esm": "../../node_modules/typescript/bin/tsc --project tsconfig.json --outDir ./dist/esm",
+    "bootstrap:wkt": "protoc --es_out=src/wkt --es_opt=bootstrap_wkt=true,target=ts,import_extension=js,json_types=true --proto_path $(upstream-include wkt) $(upstream-files wkt)",
+    "license-header": "license-header --ignore 'src/wire/varint.ts'",
+    "bootstrap:inject": "node scripts/bootstrap-inject.mjs src",
+    "postbootstrap:wkt": "license-header src/wkt/google"
+  }
+}
+
+$ npm view fsevents@2.3.3 name version license dist.integrity scripts --json
+{
+  "name": "fsevents",
+  "version": "2.3.3",
+  "license": "MIT",
+  "dist.integrity": "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==",
+  "scripts": {
+    "test": "/bin/bash ./test.sh 2>/dev/null",
+    "build": "node-gyp clean && rm -f fsevents.node && node-gyp rebuild && node-gyp clean",
+    "clean": "node-gyp clean && rm -f fsevents.node",
+    "install": "node-gyp rebuild",
+    "prepublishOnly": "npm run build"
+  }
+}
+
+$ gh api repos/rust-lang/rust-analyzer --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-10T01:40:41Z
+$ gh api repos/rust-lang/rust-analyzer/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+2026-12-07	2026-12-07T08:00:21Z	18
+
+$ gh api repos/golang/tools --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+BSD-3-Clause	false	2026-12-10T01:38:18Z
+$ gh api repos/golang/tools/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+gopls/v0.24.0	2026-10-15T14:38:09Z	0
+
+$ gh api repos/sourcegraph/scip-java --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-09T22:01:58Z
+$ gh api repos/sourcegraph/scip-java/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.14.2	2026-11-12T09:11:37Z	2
+
+$ gh api repos/sourcegraph/scip-go --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-09T20:17:36Z
+$ gh api repos/sourcegraph/scip-go/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.2.10	2026-11-20T15:55:48Z	6
+
+$ gh api repos/sourcegraph/scip-clang --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-09T02:34:29Z
+$ gh api repos/sourcegraph/scip-clang/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.4.3	2026-11-24T17:44:49Z	3
+
+$ gh api repos/sourcegraph/scip-dotnet --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-10T01:14:55Z
+$ gh api repos/sourcegraph/scip-dotnet/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.2.14	2026-05-05T13:52:53Z	0
+
+$ gh api repos/sourcegraph/scip-ruby --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-02T10:58:56Z
+$ gh api repos/sourcegraph/scip-ruby/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+scip-ruby-v0.5.1	2026-10-22T11:54:32Z	10
+
+$ gh api repos/sourcegraph/scip-typescript --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-10T01:17:28Z
+$ gh api repos/sourcegraph/scip-typescript/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.6.2	2026-11-10T13:36:24Z	0
+
+$ gh api repos/sourcegraph/scip-python --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+NOASSERTION	false	2026-12-10T01:45:21Z
+$ gh api repos/sourcegraph/scip-python/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/releases/releases#get-the-latest-release","status":"404"}gh: Not Found (HTTP 404)
+
+$ gh api repos/sourcegraph/scip --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-12-09T06:01:26Z
+$ gh api repos/sourcegraph/scip/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+v0.10.0	2026-09-03T18:53:52Z	8
+
+$ gh api repos/clangd/clangd --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+Apache-2.0	false	2026-10-06T08:51:22Z
+$ gh api repos/clangd/clangd/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+23.1.0	2026-09-02T10:24:13Z	7
+
+$ gh api repos/llvm/llvm-project --jq '[.license.spdx_id,.archived,.pushed_at]|@tsv'
+NOASSERTION	false	2026-12-10T02:24:42Z
+$ gh api repos/llvm/llvm-project/releases/latest --jq '[.tag_name,.published_at,(.assets|length)]|@tsv'
+llvmorg-23.1.7	2026-12-02T02:35:09Z	51
