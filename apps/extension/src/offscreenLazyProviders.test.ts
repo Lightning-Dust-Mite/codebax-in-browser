@@ -1,8 +1,7 @@
 // Lazy provider loading at the offscreen entry (CIB-121). The real entry (entrypoints/offscreen/main.ts) is booted with chrome.runtime
 // faked and two loaders replaced by spies: the TypeScript lib decoder and the TypeScript analyzer. No compiler runs and no network exists.
-//  - FINDING F1 (ADR-0018 gap G5, pinned, not fixed here): the entry decodes the TypeScript lib blob at start-up, before any request and
-//    whatever the language, so a Python-only session still pays that cost. The first test pins today's behaviour; when the decode
-//    becomes lazy, that test must be inverted on purpose (its failure is the prompt).
+//  - ADR-0018 gap G5 (CIB-121 finding, fixed): the entry used to decode the TypeScript lib blob at start-up, whatever the language.
+//    The decode now happens on the first TypeScript request, once; a Python request or an idle document never triggers it.
 //  - The TypeScript analyzer itself is NOT run for a Python request (the other tests, with their TypeScript controls).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { key, OFFSCREEN_URL, RUNTIME_ID } from "../tests/support/analyzerPort";
@@ -73,10 +72,28 @@ afterEach(() => {
 });
 
 describe("offscreen entry: lazy provider loading", { timeout: 30_000 }, () => {
-  it("FINDING F1 (pinned): decodes the TypeScript libs once at boot, before any request", async () => {
+  it("G5: boot alone decodes nothing; the TypeScript libs are not touched until a TypeScript request", async () => {
     await boot();
+    expect(decodeLibs).not.toHaveBeenCalled();
+  });
+
+  it("G5: a Python request never decodes the TypeScript libs", async () => {
+    const client = await boot();
+    const req = request("python", { "a.py": "x = 1\n" });
+    const pending = client.analyze(req);
+    await vi.waitFor(() => expect(FakeWorker.made).toHaveLength(1));
+    await client.cancel(req.key);
+    await pending;
+    expect(decodeLibs).not.toHaveBeenCalled();
+  });
+
+  it("G5 (control): the first TypeScript request decodes the libs, and later ones reuse that decode", async () => {
+    const client = await boot();
+    await client.analyze(request("typescript", { "src/a.ts": "export const x = 1;\n" }));
+    await client.analyze(request("typescript", { "src/b.ts": "export const y = 2;\n" }));
     expect(decodeLibs).toHaveBeenCalledTimes(1);
     expect(decodeLibs).toHaveBeenCalledWith("spy-blob");
+    expect(analyzeYielding).toHaveBeenCalledTimes(2);
   });
 
   it("Python request: spawns the one pinned worker and never runs the TypeScript analyzer", async () => {
