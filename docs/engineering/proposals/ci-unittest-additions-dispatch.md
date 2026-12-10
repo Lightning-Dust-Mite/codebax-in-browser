@@ -25,3 +25,6 @@ Proposed (an owner edit in a reviewed PR):
 
 * Update 2026-12-09 (live-path audit): `test_tick` (the `tick.py` tests) joins the list. The two modules were unit-tested only on a developer
   machine and never in CI, which is how a queue-file shape mismatch survived (see `DISPATCH-LIVE-PATH-AUDIT-2026-12-09.md`).
+
+* Update 2026-12-10 (premature-stop root cause, CIB-55/CIB-57): `test_stop_gate` (the facts-based stop check, 20 tests) joins the list:
+  `... unittest -v test_campaign_resume test_lane test_dispatch test_tick test_stop_gate`.
