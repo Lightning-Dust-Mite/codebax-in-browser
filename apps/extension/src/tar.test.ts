@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, extractTar } from "./tar";
+import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, EXTRACT_YIELD_MS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
 const BLOCK = 512;
@@ -598,7 +598,7 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
     const out = await r.result;
     expect(out.stopReason).toBe("aborted");
     expect(out.complete).toBe(false);
-    expect(r.pulls()).toBeLessThanOrEqual(30); // 25 ms at 1 ms per clock read, plus the chunks around the yield
+    expect(r.pulls()).toBeLessThanOrEqual(EXTRACT_YIELD_MS + 5); // one yield interval at 1 ms per clock read, plus the chunks around the yield
   });
 
   it("a clock that never advances never yields, so the queued message does not run during the extraction", async () => {
