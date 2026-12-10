@@ -52,7 +52,14 @@ export function manyFilesTarball({ root, count, bytesPerFile, seed = 1 }) {
 export const PHASES = ["download", "extract"];
 /** The job phase each driver phase must be in when its cancel fires. */
 export const INTENDED_PHASE = { download: "downloading", extract: "extracting" };
-export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [500, 1000, 2000, 4000] };
+export const DEFAULT_OFFSETS = { download: [100, 250, 500, 1000, 2000], extract: [150, 300, 500, 750, 1000] };
+
+/**
+ * The process exit code of a driver run whose report is `incomplete` for a STRUCTURAL reason: some planned offset has no in-phase
+ * measurement and all of its runs were out of phase, so repeating the same plan on the same build and machine cannot change it (the
+ * extract phase ends before that offset). Distinct from 0 (ok), 1 (crash) so a lane's max-failures stops re-queueing the same slice.
+ */
+export const EXIT_STRUCTURAL_INCOMPLETE = 3;
 
 /** "100,250" -> [100, 250]; an empty or missing text is the fallback; anything that is not a non-negative integer list is refused. */
 export function parseOffsets(text, fallback) {
@@ -89,7 +96,7 @@ export function latenciesOf({ dueAt, firedAt, rxAt, ackAt }) {
  * Is one run a usable measurement, and did it keep the invariants? A run is `measured` when the cancel was delivered to a job that was
  * still running (not already terminal), an acknowledgement time exists, the cancel fired inside the INTENDED phase of `run.phase`
  * (a null or other `phaseAtFire` is out of phase), and the job ended `cancelled`. The other invariants (registry slot free again,
- * offscreen document never created) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
+ * offscreen document never created: in-phase runs only, from `run.offscreenCreateCalls`) are separate evidence. `outOfPhaseReason` is null when in phase, else says why not.
  */
 export function judgeRun(run) {
   const want = INTENDED_PHASE[run.phase];
@@ -102,6 +109,10 @@ export function judgeRun(run) {
         ? `phase at fire unknown (wanted ${want})`
         : `fired while ${run.phaseAtFire} (wanted ${want})`;
   const endedCancelled = run.endedPhase === "cancelled";
+  // The "never created" invariant is only meaningful for a run that cancelled inside its intended phase, i.e. before analysis started
+  // (analysis legitimately creates the offscreen document). An out-of-phase run is not a violation: null = not applicable. A new
+  // createDocument call during the run is the violation; a context left by an earlier run is recorded (`offscreenContexts`), not judged.
+  const offscreenNeverCreated = inPhase ? run.offscreenCreateCalls === 0 : null;
   const measured =
     run.cancelDelivered === true &&
     run.finishedBeforeCancel !== true &&
@@ -115,7 +126,7 @@ export function judgeRun(run) {
     outOfPhaseReason,
     endedCancelled,
     slotFree: run.slotFree === true,
-    offscreenNeverCreated: run.offscreenCreated === false,
+    offscreenNeverCreated,
   };
 }
 
@@ -162,7 +173,7 @@ export function buildReport({ build, params, runs, planned, env, startedAt, fini
   const invariants = {
     allEndedCancelled: judged.every((j) => j.endedCancelled),
     allSlotsFree: judged.every((j) => j.slotFree),
-    offscreenNeverCreated: judged.every((j) => j.offscreenNeverCreated),
+    offscreenNeverCreated: judged.every((j) => j.offscreenNeverCreated !== false),
   };
   invariants.ok = runs.length > 0 && Object.values(invariants).every((v) => v === true);
   return {
@@ -179,8 +190,24 @@ export function buildReport({ build, params, runs, planned, env, startedAt, fini
     executed: runs.length,
     offsets,
     invariants,
+    outOfPhaseRuns: judged.filter((j) => !j.inPhase).length,
+    unmeasurableOffsets: unmeasurableOffsets(offsets),
     runs: runs.map((r, i) => ({ ...r, outOfPhase: !judged[i].inPhase, outOfPhaseReason: judged[i].outOfPhaseReason })),
   };
+}
+
+/** Planned offsets with scheduled runs, none measured and every run out of phase: they cannot be measured by repeating the plan. */
+export function unmeasurableOffsets(offsets) {
+  return offsets
+    .filter((o) => o.scheduled > 0 && o.measured === 0 && o.out_of_phase === o.scheduled)
+    .map((o) => ({ phase: o.phase, afterMs: o.afterMs, scheduled: o.scheduled }));
+}
+
+/** Process exit code for a finished report: 0 unless it is incomplete for a structural reason (see EXIT_STRUCTURAL_INCOMPLETE). */
+export function exitCodeFor(report) {
+  return report.outcome !== "complete" && (report.unmeasurableOffsets?.length ?? 0) > 0
+    ? EXIT_STRUCTURAL_INCOMPLETE
+    : 0;
 }
 
 /** True unless `params.offsets` names a (phase, offset) that no summarized offset covers. */
