@@ -23,11 +23,16 @@ step. The step is invoked by an existing dispatcher tick; it adds no watcher, da
    - `KEEP_ACTIVE`: a live process has its cwd inside it (`lsof -d cwd`), it is `git worktree lock`ed, or it has a protected name
      (`cbx-tick`, `cbx-v2-product`, `cbx-ext-run3`, anything containing `founder-test`). An unreadable process table keeps everything.
    - `KEEP_DIRTY`: `git status --porcelain --untracked-files=normal` is non-empty, or `git stash list` is non-empty (the stash is
-     shared by all worktrees of a repository, so any stash keeps all of them).
+     shared by all worktrees of a repository, so any stash keeps all of them), or `git status --porcelain --ignored` lists an ignored
+     file named `.env*`, `*.pem`, `*.key`, `credentials*` or `secrets*` (reason `ignored-sensitive`). Removing a worktree also deletes
+     its ignored files, so a local `.env` would be lost; the tool refuses rather than deletes them. Ignored directories such as
+     `node_modules/` are one entry and are not scanned.
    - `KEEP_UNPUSHED`: HEAD is not an ancestor of any `refs/remotes/*` ref, proven with `git merge-base --is-ancestor`.
    - `RECLAIMABLE`: none of the above. A missing directory is `MISSING` and is not touched.
-3. Removal: `git worktree remove <path>` only, never `--force`, oldest first by worktree directory mtime. Cleanliness, remote
-   containment and liveness are re-checked immediately before each removal; a changed answer skips that worktree and is audited.
+3. Removal: `git worktree remove <path>` only, never `--force`, oldest first by worktree directory mtime. Cleanliness (including the
+   ignored-secret scan), the lock, liveness and remote containment of the live `git rev-parse HEAD` (not the HEAD recorded at
+   classification) are re-checked immediately before each removal; a changed answer skips that worktree and is audited, and a moved,
+   uncontained HEAD is audited as `skipped_head_moved` (KEEP_UNPUSHED).
 4. Measured-delta rule: freed space is the change of `os.statvfs` on the data volume taken around each removal. Sizes (`du`-style sums)
    are recorded only as an estimate, because APFS clones share blocks and a sum overstates what is freed. Stop at the target free space
    (default: tier boundary plus 10 GiB headroom, 110 GiB), at the time budget (default 300 s), or at a removal cap (default 400).
