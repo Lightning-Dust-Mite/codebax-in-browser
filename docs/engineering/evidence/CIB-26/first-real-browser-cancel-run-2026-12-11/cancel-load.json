@@ -1,0 +1,1339 @@
+{
+ "schema": 1,
+ "kind": "cancelLoad",
+ "outcome": "incomplete",
+ "startedAt": "2026-12-10T17:18:01.933Z",
+ "finishedAt": "2026-12-10T17:21:27.148Z",
+ "budgetMs": 250,
+ "build": {
+  "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+  "fileCount": 10,
+  "background": "99a9d7911937da0a3031b9415e51edf1627605c5146b58e1cf6044b8fa065627",
+  "lazy": "13f34dcc19f2f29ed6d5fa040809d46a9563b5078ee210b27b3f6c2b5e4179d3",
+  "label": "as-built"
+ },
+ "params": {
+  "offsets": {
+   "download": [
+    100,
+    250,
+    500,
+    1000,
+    2000
+   ],
+   "extract": [
+    500,
+    1000,
+    2000,
+    4000
+   ]
+  },
+  "reps": 3,
+  "paceMs": 6000,
+  "files": 20000,
+  "fileBytes": 1024,
+  "tarballBytes": {
+   "download": 816142,
+   "extract": 8157094
+  },
+  "extractTarballSha256": "404ccc14ae93c1ff725fe80a5e1f859b6273936d64787ca37b4141bea0d8c766",
+  "offsetReference": "ms after the service worker timer was armed (the job starts a few ms later: see armToStartMs)"
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "begneggcbajiaokbohfcbopilecegfjn",
+  "debugPort": 9563,
+  "offline": true
+ },
+ "planned": 27,
+ "executed": 27,
+ "offsets": [
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 9.5,
+    "median": 27,
+    "p95": 31.4,
+    "max": 31.4,
+    "mean": 22.63
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 0.7,
+    "median": 9.3,
+    "p95": 13.4,
+    "max": 13.4,
+    "mean": 7.8
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 2.4,
+    "median": 11.5,
+    "p95": 11.8,
+    "max": 11.8,
+    "mean": 8.57
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "download",
+   "afterMs": 250,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 18.6,
+    "median": 20.6,
+    "p95": 26,
+    "max": 26,
+    "mean": 21.73
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 4.7,
+    "median": 4.8,
+    "p95": 5.7,
+    "max": 5.7,
+    "mean": 5.07
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 7.6,
+    "median": 9.1,
+    "p95": 14.9,
+    "max": 14.9,
+    "mean": 10.53
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "download",
+   "afterMs": 500,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 33.8,
+    "median": 44.1,
+    "p95": 44.5,
+    "max": 44.5,
+    "mean": 40.8
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 13.1,
+    "median": 21.2,
+    "p95": 26.6,
+    "max": 26.6,
+    "mean": 20.3
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 12,
+    "median": 13.9,
+    "p95": 17.4,
+    "max": 17.4,
+    "mean": 14.43
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "download",
+   "afterMs": 1000,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 16.7,
+    "median": 30.8,
+    "p95": 40.1,
+    "max": 40.1,
+    "mean": 29.2
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 0.1,
+    "median": 13.2,
+    "p95": 18,
+    "max": 18,
+    "mean": 10.43
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 10.3,
+    "median": 11.2,
+    "p95": 16.2,
+    "max": 16.2,
+    "mean": 12.57
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "download",
+   "afterMs": 2000,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 8.2,
+    "median": 24.4,
+    "p95": 25.8,
+    "max": 25.8,
+    "mean": 19.47
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 1.6,
+    "median": 6.2,
+    "p95": 8,
+    "max": 8,
+    "mean": 5.27
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 1.2,
+    "median": 11.8,
+    "p95": 12.1,
+    "max": 12.1,
+    "mean": 8.37
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 319.8,
+    "median": 335.3,
+    "p95": 435.3,
+    "max": 435.3,
+    "mean": 363.47
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 29.1,
+    "median": 35.4,
+    "p95": 74.6,
+    "max": 74.6,
+    "mean": 46.37
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 217.7,
+    "median": 219.4,
+    "p95": 219.8,
+    "max": 219.8,
+    "mean": 218.97
+   },
+   "overBudget": 3
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "scheduled": 3,
+   "measured": 3,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 3,
+    "min": 263,
+    "median": 283.2,
+    "p95": 287.5,
+    "max": 287.5,
+    "mean": 277.9
+   },
+   "fireLateMs": {
+    "n": 3,
+    "min": 32.1,
+    "median": 36.4,
+    "p95": 47.8,
+    "max": 47.8,
+    "mean": 38.77
+   },
+   "cancelCallMs": {
+    "n": 3,
+    "min": 107.3,
+    "median": 117.9,
+    "p95": 125.3,
+    "max": 125.3,
+    "mean": 116.83
+   },
+   "overBudget": 3
+  },
+  {
+   "phase": "extract",
+   "afterMs": 2000,
+   "scheduled": 3,
+   "measured": 0,
+   "out_of_phase": 3,
+   "dueToAckMs": {
+    "n": 0
+   },
+   "fireLateMs": {
+    "n": 0
+   },
+   "cancelCallMs": {
+    "n": 0
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "extract",
+   "afterMs": 4000,
+   "scheduled": 3,
+   "measured": 0,
+   "out_of_phase": 3,
+   "dueToAckMs": {
+    "n": 0
+   },
+   "fireLateMs": {
+    "n": 0
+   },
+   "cancelCallMs": {
+    "n": 0
+   },
+   "overBudget": 0
+  }
+ ],
+ "invariants": {
+  "allEndedCancelled": true,
+  "allSlotsFree": true,
+  "offscreenNeverCreated": false,
+  "ok": false
+ },
+ "runs": [
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 0,
+   "jobId": "1bab94b1-0f27-452b-9a2d-a05120068d2a",
+   "startReply": "started",
+   "armToStartMs": 6.2,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 1
+   },
+   "fireLateMs": 0.7,
+   "cancelCallMs": 2.4,
+   "dueToAckMs": 9.5,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 61
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 151
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 1,
+   "jobId": "045a4a87-f221-4148-b29a-07b145521cfd",
+   "startReply": "started",
+   "armToStartMs": 5.1,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 2
+   },
+   "fireLateMs": 9.3,
+   "cancelCallMs": 11.5,
+   "dueToAckMs": 27,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 42
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 142
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 2,
+   "jobId": "59741ccf-9a98-4f5e-b5c9-17938aaeaaa1",
+   "startReply": "started",
+   "armToStartMs": 5,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 3
+   },
+   "fireLateMs": 13.4,
+   "cancelCallMs": 11.8,
+   "dueToAckMs": 31.4,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 9
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 146
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 250,
+   "rep": 0,
+   "jobId": "170fa212-bd25-4858-b7fe-043e57672c67",
+   "startReply": "started",
+   "armToStartMs": 5.1,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 4
+   },
+   "fireLateMs": 4.8,
+   "cancelCallMs": 7.6,
+   "dueToAckMs": 18.6,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 41
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 269
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 250,
+   "rep": 1,
+   "jobId": "d4a7a930-fc10-4999-97e2-a0012437f0a9",
+   "startReply": "started",
+   "armToStartMs": 5,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 5
+   },
+   "fireLateMs": 5.7,
+   "cancelCallMs": 9.1,
+   "dueToAckMs": 20.6,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 271
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 250,
+   "rep": 2,
+   "jobId": "330e9b52-d3d4-4bee-a35e-6220da2a9323",
+   "startReply": "started",
+   "armToStartMs": 5.1,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 6
+   },
+   "fireLateMs": 4.7,
+   "cancelCallMs": 14.9,
+   "dueToAckMs": 26,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 276
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 500,
+   "rep": 0,
+   "jobId": "2c9e9134-73ac-4324-b997-ae2646eedfb2",
+   "startReply": "started",
+   "armToStartMs": 5,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 7
+   },
+   "fireLateMs": 21.2,
+   "cancelCallMs": 17.4,
+   "dueToAckMs": 44.5,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 554
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 500,
+   "rep": 1,
+   "jobId": "109a3f2a-6e69-447a-b24b-eb2841ce3a2e",
+   "startReply": "started",
+   "armToStartMs": 5,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 8
+   },
+   "fireLateMs": 26.6,
+   "cancelCallMs": 12,
+   "dueToAckMs": 44.1,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 560
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 500,
+   "rep": 2,
+   "jobId": "6f5d068c-a42f-4d0f-8c3e-5d6cf67869de",
+   "startReply": "started",
+   "armToStartMs": 4.6,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 9
+   },
+   "fireLateMs": 13.1,
+   "cancelCallMs": 13.9,
+   "dueToAckMs": 33.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 40
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 545
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 1000,
+   "rep": 0,
+   "jobId": "f8912d9a-21ff-4514-83ec-d77a3d593129",
+   "startReply": "started",
+   "armToStartMs": 4.7,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 10
+   },
+   "fireLateMs": 13.2,
+   "cancelCallMs": 11.2,
+   "dueToAckMs": 30.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 43
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1046
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 1000,
+   "rep": 1,
+   "jobId": "0e609427-2aff-47e6-9518-8354f9ead5cf",
+   "startReply": "started",
+   "armToStartMs": 4.9,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 11
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 10.3,
+   "dueToAckMs": 16.7,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 49
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1017
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 1000,
+   "rep": 2,
+   "jobId": "e94db40f-ffe0-475f-92fb-740ec3ab5596",
+   "startReply": "started",
+   "armToStartMs": 5.4,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 12
+   },
+   "fireLateMs": 18,
+   "cancelCallMs": 16.2,
+   "dueToAckMs": 40.1,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 9
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1051
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 2000,
+   "rep": 0,
+   "jobId": "54a7a45a-038c-4de8-a74b-f45e5448503b",
+   "startReply": "started",
+   "armToStartMs": 4.7,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 13
+   },
+   "fireLateMs": 6.2,
+   "cancelCallMs": 12.1,
+   "dueToAckMs": 24.4,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 41
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 2040
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 2000,
+   "rep": 1,
+   "jobId": "f030cbd6-f237-494e-a10d-b9fe5a2b73b4",
+   "startReply": "started",
+   "armToStartMs": 4.9,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 14
+   },
+   "fireLateMs": 8,
+   "cancelCallMs": 11.8,
+   "dueToAckMs": 25.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 2044
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 2000,
+   "rep": 2,
+   "jobId": "bba2e566-d935-4f8c-a930-ee5e19582f99",
+   "startReply": "started",
+   "armToStartMs": 5.2,
+   "phaseAtFire": "downloading",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15
+   },
+   "fireLateMs": 1.6,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 8.2,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 8
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 2043
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "rep": 0,
+   "jobId": "bb0546e2-cf73-4f4c-a454-78d156e03f93",
+   "startReply": "started",
+   "armToStartMs": -21.2,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 1
+   },
+   "fireLateMs": 29.1,
+   "cancelCallMs": 217.7,
+   "dueToAckMs": 335.3,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 27
+    },
+    {
+     "phase": "extracting",
+     "atMs": 125
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 836
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "rep": 1,
+   "jobId": "47b6a31d-3b96-4c51-99d1-5b2c8d563858",
+   "startReply": "started",
+   "armToStartMs": -21.7,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 2
+   },
+   "fireLateMs": 35.4,
+   "cancelCallMs": 219.4,
+   "dueToAckMs": 319.8,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 74
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 820
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 500,
+   "rep": 2,
+   "jobId": "c3f7fa8b-b99a-4f85-b873-6a3cda6b80df",
+   "startReply": "started",
+   "armToStartMs": -21.9,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": false,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 3
+   },
+   "fireLateMs": 74.6,
+   "cancelCallMs": 219.8,
+   "dueToAckMs": 435.3,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -19
+    },
+    {
+     "phase": "extracting",
+     "atMs": 70
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 936
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 0,
+   "jobId": "92ad4dc1-8b10-45c6-893e-75c57799a564",
+   "startReply": "started",
+   "armToStartMs": -22.1,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "ack-timeout",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 1,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 4
+   },
+   "fireLateMs": 47.8,
+   "cancelCallMs": 107.3,
+   "dueToAckMs": 287.5,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -19
+    },
+    {
+     "phase": "extracting",
+     "atMs": 68
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1180
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1287
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 1,
+   "jobId": "cea2fedd-195d-47d9-a6a8-b5218dfd6321",
+   "startReply": "started",
+   "armToStartMs": -22,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "ack-timeout",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 1,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 5
+   },
+   "fireLateMs": 32.1,
+   "cancelCallMs": 117.9,
+   "dueToAckMs": 283.2,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -19
+    },
+    {
+     "phase": "extracting",
+     "atMs": 126
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1166
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1282
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 1000,
+   "rep": 2,
+   "jobId": "0d643b62-48f3-4249-972e-d293d902e998",
+   "startReply": "started",
+   "armToStartMs": -22,
+   "phaseAtFire": "extracting",
+   "cancelDelivered": true,
+   "ackOutcome": "ack-timeout",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 1,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 6
+   },
+   "fireLateMs": 36.4,
+   "cancelCallMs": 125.3,
+   "dueToAckMs": 263,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -19
+    },
+    {
+     "phase": "extracting",
+     "atMs": 125
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1138
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1262
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 2000,
+   "rep": 0,
+   "jobId": "4c549004-011e-42b8-9d37-8de090584d7c",
+   "startReply": "started",
+   "armToStartMs": -21.6,
+   "phaseAtFire": "indexing",
+   "cancelDelivered": true,
+   "ackOutcome": "ack-timeout",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 1,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 7
+   },
+   "fireLateMs": 1.9,
+   "cancelCallMs": 1.6,
+   "dueToAckMs": -17.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 473
+    },
+    {
+     "phase": "extracting",
+     "atMs": 617
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1780
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 2003
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 2000,
+   "rep": 1,
+   "jobId": "a5babea7-9be8-4969-be2f-8e9b8217db4f",
+   "startReply": "started",
+   "armToStartMs": -21.6,
+   "phaseAtFire": "indexing",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 8
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 5.1,
+   "dueToAckMs": -16.1,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -8
+    },
+    {
+     "phase": "extracting",
+     "atMs": 123
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1358
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 2003
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 2000,
+   "rep": 2,
+   "jobId": "97cb5970-25bd-45f2-a383-36baa48bd609",
+   "startReply": "started",
+   "armToStartMs": -21.8,
+   "phaseAtFire": "cancelled",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 9
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 2.1,
+   "dueToAckMs": -19.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -19
+    },
+    {
+     "phase": "extracting",
+     "atMs": 120
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1374
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 1984
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while cancelled (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 4000,
+   "rep": 0,
+   "jobId": "4e2f70c4-c91e-4621-a65c-df0888607dad",
+   "startReply": "started",
+   "armToStartMs": -21.9,
+   "phaseAtFire": "indexing",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 10
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 2.8,
+   "dueToAckMs": -18.9,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 24
+    },
+    {
+     "phase": "extracting",
+     "atMs": 132
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1202
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 4021
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 4000,
+   "rep": 1,
+   "jobId": "56e54cf9-73d6-4ffd-ab8e-e9404ba5a4e4",
+   "startReply": "started",
+   "armToStartMs": -21.9,
+   "phaseAtFire": "indexing",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 11
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 2.9,
+   "dueToAckMs": -18.4,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -12
+    },
+    {
+     "phase": "extracting",
+     "atMs": 81
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1475
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 4015
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 4000,
+   "rep": 2,
+   "jobId": "a8b01112-1818-41c6-a457-3dc5b15be7e8",
+   "startReply": "started",
+   "armToStartMs": -21.9,
+   "phaseAtFire": "indexing",
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreated": true,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 12
+   },
+   "fireLateMs": 0,
+   "cancelCallMs": 2.4,
+   "dueToAckMs": -19.1,
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": -18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 66
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1275
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 4016
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "fired while indexing (wanted extracting)"
+  }
+ ]
+}
