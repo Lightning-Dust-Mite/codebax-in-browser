@@ -9,15 +9,18 @@ Retrieved 2026-12-03. Probe: `benchmarks/mobile-probe/`.
 | Run | Status | Reason |
 |---|---|---|
 | Probe in desktop Chromium (Playwright, `desktop-proxy`) | NOT_RUN as of 2026-12-03; SUPERSEDED by the next row (evidence dir `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/`, PR #357) | `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy` returned REFUSE (exit 77, `hysteresis: recovering (0/3 good checks >= 30s apart)`) on every attempt over about 15 minutes of polling on 2026-12-03. Not bypassed. |
-| Probe in desktop Chromium, Firefox (Playwright build 144.0.2, not Firefox 161) and WebKit 26.0 (Playwright build) | DESKTOP_EMULATION, RAN 2026-12-08 UTC | Reports and labels: `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/`. Supersedes the NOT_RUN rows for desktop engines; mobile devices remain NOT_RUN. |
+| Probe in desktop Chromium, Firefox (Playwright build 144.0.2, not Firefox 161) and WebKit 26.0 (Playwright build) | DESKTOP_EMULATION, RAN 2026-12-08 UTC | Reports and labels: `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/` (PR #357). **Superseded for Firefox by the next row.** |
+| Probe in stock Firefox 161.0.1 (geckodriver 0.37.1) and Playwright WebKit 26.0, macOS 15.7.9, 2026-12-10 | DESKTOP_REAL for Firefox 161.0.1, DESKTOP_EMULATION for WebKit (not Safari). RAN, PASS as reports: all four CSP variants per engine, schema-valid. Reports, `provenance.json` and README: `docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/` (PR #451). |
 | Probe on iOS Safari, Android Firefox, any phone, simulator or emulator | NOT_RUN | No device or Xcode/Android image available here. |
 | Probe page served over localhost and its CSP variants fetched | PASS (headers only) | `node` request to `serve.mjs` returned the expected `Content-Security-Policy` per `?variant=`; no browser executed the page. |
 | `node --test benchmarks/mobile-probe/probe-core.test.js benchmarks/mobile-probe/serve.test.mjs` | PASS | 9 tests (schema validator, pure helpers, server robustness and variant headers). |
 | `node --check` of all probe sources | PASS | Syntax only. |
 
-Consequence: **no probe result file exists**, and the probe's browser-side checks (`probe.js`) have never executed in any browser. Treat them as unverified code until the first run. The runner (`run.mjs`) will write `benchmarks/mobile-probe/results/<engine>-<date>.json` when admitted.
+Consequence (updated 2026-12-10): the probe's browser-side checks have now executed in desktop Chromium 143, Firefox 144 and 161.0.1 and WebKit 26.0, with committed reports under `docs/engineering/evidence/CIB-63/` (not under `benchmarks/mobile-probe/results/`). They are desktop-proxy results: no iOS Safari, Android Firefox, phone, simulator or emulator run exists (NOT_RUN), and no extension-context run exists (NOT_RUN).
 
 ## Capability table
+
+> **Updated 2026-12-10.** The "NOT_RUN" cells in the Chromium column below were written before any probe ran and are superseded by the measured desktop-engine table in the next section. The Safari and Firefox Android columns remain docs-derived and unexecuted.
 
 Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox Android = docs-derived from `safari.md` (CIB-61) and `firefox-android.md` (CIB-62). Docs-derived cells were not executed. UNKNOWN = the docs do not say.
 
@@ -41,6 +44,43 @@ Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox
 | viewport.visualviewport | NOT_RUN | UNKNOWN | UNKNOWN |
 | intl.basics | NOT_RUN | UNKNOWN | UNKNOWN |
 | (context) `offscreen` extension API | not a probe item | Absent in BCD; WebKit 321513 UNKNOWN completeness | Absent; Bugzilla 1807830 WONTFIX |
+
+## Measured desktop-engine results (default variant; added 2026-12-10)
+
+Source: the committed reports named in the run table (Chromium 143: `desktop-probe-2026-12-09/chromium-2026-12-08.json`; Firefox 161.0.1 and WebKit 26.0: `ff161-webkit-2026-12-10/`). Statuses are the probe's own (SUPPORTED, UNSUPPORTED, ERROR). Desktop web page, not extension context, not mobile, not product support. WebKit here is the Playwright build, not Safari.
+
+| Probe id | Chromium 143 (Playwright) | Firefox 161.0.1 (stock) | WebKit 26.0 (Playwright) |
+|---|---|---|---|
+| worker.dedicated | SUPPORTED | SUPPORTED | SUPPORTED |
+| worker.module | SUPPORTED | SUPPORTED | SUPPORTED |
+| worker.shared | SUPPORTED | SUPPORTED | SUPPORTED |
+| worker.nested | SUPPORTED | SUPPORTED | SUPPORTED |
+| wasm.basic | SUPPORTED | SUPPORTED | SUPPORTED |
+| wasm.simd | SUPPORTED | SUPPORTED | SUPPORTED |
+| wasm.threads | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED |
+| wasm.exception_handling | SUPPORTED | SUPPORTED | SUPPORTED |
+| wasm.csp_effect | SUPPORTED | SUPPORTED | SUPPORTED |
+| idb.basic | SUPPORTED | SUPPORTED | SUPPORTED |
+| storage.estimate | SUPPORTED | SUPPORTED | SUPPORTED |
+| storage.persist_api | SUPPORTED | SUPPORTED | SUPPORTED |
+| opfs.root | SUPPORTED | SUPPORTED | ERROR |
+| opfs.sync_access_handle | SUPPORTED | SUPPORTED | ERROR |
+| broadcastchannel | SUPPORTED | SUPPORTED | SUPPORTED |
+| clone.large_arraybuffer | SUPPORTED | SUPPORTED | SUPPORTED |
+| perf.longtask | SUPPORTED | UNSUPPORTED | UNSUPPORTED |
+| perf.measure_memory | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED |
+| lifecycle.listeners | SUPPORTED | SUPPORTED | SUPPORTED |
+| idle.requestidlecallback | SUPPORTED | SUPPORTED | UNSUPPORTED |
+| navigation.api | SUPPORTED | SUPPORTED | SUPPORTED |
+| input.pointer_touch | SUPPORTED | SUPPORTED | SUPPORTED |
+| viewport.visualviewport | SUPPORTED | SUPPORTED | SUPPORTED |
+| intl.basics | SUPPORTED | SUPPORTED | SUPPORTED |
+
+What changes against the docs-derived table above (facts only, nothing is promoted to support):
+- Firefox 161.0.1 reports `navigation.api` SUPPORTED, matching the docs-derived "Firefox 147" entry (Playwright Firefox 144 had reported UNSUPPORTED).
+- WebKit 26.0 (Playwright) reports `opfs.root` and `opfs.sync_access_handle` as ERROR in every variant. This is inconclusive for Safari: it may be a Playwright context property (`ff161-webkit-2026-12-10/README.md`). A real Safari or simulator run is NOT_RUN.
+- Worker, wasm basic/SIMD/EH, IndexedDB, BroadcastChannel and large-buffer clone are SUPPORTED on all three engines in a web page. Whether they hold in a Safari or Firefox Android extension page is NOT_VERIFIED.
+- `wasm.threads` needs the `isolated` (COOP+COEP) variant on all three engines; extension pages may not provide `crossOriginIsolated` (unchanged open question).
 
 ## Capability to design decision or adapter
 
@@ -83,7 +123,7 @@ Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox
 
 ## Open questions
 
-1. First desktop Chromium result (needs admission) to validate `probe.js` itself.
+1. RESOLVED 2026-12-10 for desktop engines: `probe.js` ran and produced schema-valid reports (PRs #357, #451). Still open: first device, simulator or emulator run.
 2. Which probe rows must hold in an extension page rather than a web page; a second harness (an extension that loads the probe as its own page) is the follow-up and is not built here.
 3. Safari offscreen status and Safari extension storage eviction (from CIB-61).
 4. Founder decision on whether mobile is in scope at all; this report does not assume it is.

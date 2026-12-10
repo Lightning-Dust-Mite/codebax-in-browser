@@ -192,25 +192,13 @@
       "status": "PASS",
       "limitations": "Image-to-original link NOT_VERIFIED.",
       "reproduction": "Alt-click KyError on line 4 after indexing"
-    },
+    }
+  ],
+  "removed": [
     {
       "file": "chrome-extensions-loaded.png",
-      "title": "chrome://extensions with the extension loaded",
       "sha256": "ea94097e1fed0c432fd83c5eef23fce65b7c70aedb33d8c6d6cb1ab82fedef38",
-      "label": "real chrome://extensions page (not github.com)",
-      "captured": "2026-12-07 (time of day not recorded)",
-      "tested_commit": "NOT_VERIFIED",
-      "build_identity": "NOT_VERIFIED (no recorded source for this capture; it is not among the files of the LIVE-PREVIEW-REPORT run)",
-      "browser": "NOT_VERIFIED (Chrome, dark theme; version not recorded)",
-      "os": "NOT_VERIFIED",
-      "test_repo": "not applicable",
-      "source_record": "NOT_VERIFIED (no report names this capture)",
-      "expected": "The extension Codebax in Browser is listed and switched on",
-      "observed": "One extension, Codebax in Browser, switched on, with Details and Remove buttons (image viewed)",
-      "status": "NOT_VERIFIED",
-      "limitations": "Origin of the capture is not recorded. Developer mode switch is off because the extension was loaded from the command line.",
-      "reproduction": "Open chrome://extensions in the spare profile, turn on Developer mode, Load unpacked the extracted folder",
-      "redacted_or_edited": "EDITED: the extension description line (x 410-712, y 182-248 of the 1200x699 image) was filled with the card background colour because the product description wording is pending a decision. Image metadata chunks were dropped when re-encoding. Original sha256 57de166258e57f748156ba2aaa9bbb246d734d030ec599acef11e610b7b86e4a is kept outside the repository and not committed. Edited in commit b743083325d38df84f33acf1c05124d478593e6a."
+      "reason": "Provenance NOT_VERIFIED and not provable from the repository record (git history shows only who committed it: 0dd75194, c02afe36, b7430833, 2026-12-07; no tool, build or Chrome version is recorded). Removed from the website; step 2.4 of the Quick Start is text only. Recapture is DEFERRED until a browser run is allowed."
     }
   ]
 }

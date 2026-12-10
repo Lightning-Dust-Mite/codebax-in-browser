@@ -2,3 +2,9 @@ packages:
   - "apps/*"
   - "tools/*"
 onlyBuiltDependencies: []
+overrides:
+  # CIB-32: patched transitive versions for @docusaurus/core 3.10.2 (latest) dependency paths; see docs/engineering/evidence/CIB-32/.
+  serialize-javascript: ">=7.1.5"
+  tinypool: ">=2.2.0"
+  uuid: ">=11.1.1 <12"
+  websocket-driver: ">=0.8.3"
