@@ -2,6 +2,8 @@
 
 Status: PROPOSED
 
+Independent review: FAIL at 02b62c5b4731bac202269bc5fa8b02770fd81ad9 (2 blocking findings, B1 base binding and B2 merge base; record: `docs/discovery/security-review-CIB-50-pr-diff-mapping.md`; reviewer: an independent read-only AI agent, AI-advisory, not a human). Amended 2026-12-10 by sections 2, 3.3 and 9 (D1) below. Independent re-review required and NOT_RUN; this amendment is not a pass.
+
 Version: MVP 2.1 (development-ahead under the founder authorisation of 2026-12-10; READY_FOR_RELEASE is false; no release, tag or publication follows from this document). Implementation and acceptance belong to CIB-51 and start only after this design is independently reviewed (CIB-50 criterion 3).
 
 ## 1. Context
@@ -15,7 +17,7 @@ CIB-50 acceptance, restated: (1) fixtures cover renamed or moved files, split ve
 - **Base snapshot**: the repository tree at the commit the diff is computed against. For GitHub's PR "Files changed" view this is the merge base of the base branch and the head, not the base-branch tip. Whether the page, or only the API, exposes this commit is NOT_VERIFIED (open decision D1).
 - **Head snapshot**: the tree at the PR head commit.
 - **Side**: `base` or `head`. A diff row carries a side and a line number on that side.
-- **Pair** (`baseSha`, `headSha`): both full 40-hex lower-case SHAs, captured together for one PR view. Only a complete, mutually consistent pair may be used.
+- **Pair** (`mergeBaseSha`, `headSha`): both full 40-hex lower-case SHAs, captured together for one PR view. `mergeBaseSha` is the merge base the diff is computed against, never the base-branch tip and never `pulls/<n>` `base.sha` (that is the base-branch tip at the last PR sync, not verified offline to equal the merge base). Only a complete, mutually consistent pair may be used.
 
 ## 3. Decision (proposed)
 
@@ -38,7 +40,9 @@ The side is never inferred from colour, position or text. It comes only from the
 
 ### 3.3 Commit binding
 
-The pair is bound to the PR view in the same way MVP1 binds a blob view (ADR-0013): the page may state a SHA as an untrusted hint, and the service worker confirms the PR's base and head from the repository API. The page never selects a commit. If the head SHA the page shows differs from the head the repository reports now, the result is `stale` and the index for the older head is never reused for the newer one, and vice versa. A force push, a new commit, a rebase, a base-branch change or a retarget all produce `stale`. A re-read is allowed only as a new, budgeted resolution (ADR-0013 section 9), never as a silent upgrade of the answer in flight.
+The pair is bound to the PR view in the same way MVP1 binds a blob view (ADR-0013): the page may state a SHA as an untrusted hint, and the service worker confirms the PR's base and head from the repository API. The page never selects a commit. If the head SHA the page shows differs from the head the repository reports now, the result is `stale` and the index for the older head is never reused for the newer one, and vice versa. A force push, a new commit, a rebase, a base-branch change or a retarget all produce `stale`.
+
+**Base binding (amendment for B1).** Comparing the head alone does not detect a retarget or a base-branch advance that moves the merge base while the head stays equal. The pair is therefore bound on both sides: the page supplies an untrusted `mergeBaseSha` hint beside the head hint, and `confirmPair` requires it to equal the confirmed `mergeBaseSha` (a pure comparison of caller-supplied values). A differing hint is `stale`; a missing or malformed hint is a refusal (`base-unbound` or `bad-sha`), never a pass. Whether the real GitHub page exposes the merge base (or any attribute that identifies it) is NOT_VERIFIED. If it does not, the CIB-51 wiring must use the fallback: re-confirm the pair after the diff has rendered and again before each navigation, and compare it with the pair captured when the diff rows were parsed (or compare a diff fingerprint taken at parse time with one taken at confirmation); any difference is `stale`. Until one of these is verified in a real browser, the base side is not navigable. This is a CIB-51 gate, NOT_RUN here. A re-read is allowed only as a new, budgeted resolution (ADR-0013 section 9), never as a silent upgrade of the answer in flight.
 
 ### 3.4 Resolver contract (CIB-50 slice, pure)
 
@@ -50,7 +54,7 @@ Each case below ends in a visible refusal, never a guess and never a fallback to
 
 1. Either SHA of the pair is missing, malformed, abbreviated or upper-case.
 2. The pair is not confirmed by the repository, or the confirmation is rate-limited, unavailable or incomplete.
-3. The displayed head differs from the confirmed head (`stale`); the same for the base.
+3. The displayed head differs from the confirmed head (`stale`); the same for the merge base through the base binding of section 3.3. A page that exposes no base hint refuses (`base-unbound`) unless the re-confirmation fallback of section 3.3 is verified.
 4. The diff is truncated or collapsed by the host ("large diff not rendered", paginated or lazily loaded files): a line in an unloaded region is not mapped.
 5. The line is outside every hunk of the file on the requested side (the file is in the PR but the line is not in the diff). Whole-file context outside hunks is out of scope (D4).
 6. The row's side is not unambiguously base or head.
@@ -76,7 +80,7 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 
 - Only the read paths already approved for MVP1: unauthenticated, credential-free, referrer-free reads of `api.github.com` (repository id, matching refs, commit objects: `githubApi.ts`) and the `codeload.github.com` tarball for a pinned commit (ADR-0002, `fetcher.ts`). Base and head snapshots are obtained like any single snapshot: by SHA, through the same fetcher, one tarball per side.
 - No new host, no credential, no token, no telemetry, and no source text or diff text leaves the browser.
-- PR metadata (the PR's base and head SHAs, possibly the merge base) is NOT currently an approved read path. Reading `pulls/<n>` or the compare endpoint is a proposal that needs explicit approval and a budget entry (D1). Until approved, the head is taken from the URL or the page as an untrusted hint and confirmed through the existing commit read, and the base side is refused (`missing-side`) unless the pair can be confirmed.
+- PR metadata (the PR's head SHA and the merge base) is NOT currently an approved read path. Reading `pulls/<n>` or the compare endpoint is a proposal that needs explicit approval and a budget entry (D1). Until approved, the head is taken from the URL or the page as an untrusted hint and confirmed through the existing commit read, and the base side is refused (`missing-side`) unless the pair can be confirmed.
 - Private repositories follow ADR-0021 and add nothing here.
 
 ## 7. Out of scope
@@ -95,17 +99,18 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 
 ## 9. Open decisions (listed, not decided)
 
-- D1. Source of the base commit: confirm the merge base from the PR API or compare endpoint (a new approved read path), or from the page, or refuse the base side. Needs approval of the read path and its call budget.
-- D2. Default side for a context line in the unified view: head with a label, or always ask with the chooser.
-- D3. Whether commit-scoped PR views, fork PRs and range views are supported in 2.1 or refused.
+- D1. Source of the base commit. The base is the MERGE BASE (section 2), not `pulls/<n>` `base.sha`. Required: take `mergeBaseSha` from the compare endpoint's `merge_base_commit` (head against the base branch), named `mergeBaseSha` everywhere. The compare endpoint is on `api.github.com`, already in the fetcher host allowlist and the CSP `connect-src`; `host_permissions` is unchanged, so D1 adds no host, permission, credential or CSP change and is a Level 1 endpoint and call-budget approval. Still NOT_VERIFIED: the compare endpoint's caps (files and commits per response); the criss-cross case with several merge bases (the endpoint returns one; the diff GitHub shows may differ), which must refuse until verified; whether the endpoint's merge base equals the base of the diff the page renders; and the call cost against the 55 per hour unauthenticated cap (`sw/callBudget.ts`). Level 2 (founder): any new host (for example `github.com` `.diff`), any credential or token including private PRs (ADR-0021), raising the cap, any waiver of wrong-snapshot = 0 (not allowed).
+- D2. Default side for a context line in the unified view: head with a label, or always ask with the chooser. Either way the label shows the short SHA that answered.
+- D3. Whether commit-scoped PR views, fork PRs and range views are supported in 2.1 or refused. Default proposed: refuse all three (`parsePrFilesUrl` already refuses commit-scoped and range views as `unsupported-view`). Fork codeload fetchability is NOT_VERIFIED.
 - D4. Whether whole-file context beyond the hunks is ever navigable.
-- D5. Handling of a pure rename with no hunks.
-- D6. Large-diff limits (files and lines per pair) and the refusal wording.
-- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9).
+- D5. Handling of a pure rename with no hunks. Proposed: its symbols stay unmapped (a coverage loss, not a safety issue).
+- D6. Large-diff limits (files and lines per pair) and the refusal wording. The resolver trusts the caller-supplied `truncated` and `binary` flags, so the CIB-51 DOM parser must set them.
+- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9). Two tarballs plus about four API calls against the 55 per hour unauthenticated cap: NOT_VERIFIED.
 
 ## 10. Relationship to other records
 
 - ADR-0013 (displayed-snapshot identity): this ADR extends its stale-never-reused rule from one snapshot to a pair.
 - ADR-0002 and ADR-0021: runtime topology, permissions and private access are unchanged.
 - ADR-0019: touch interaction is separate. CIB-51 implements; CIB-116 covers cross-browser parity.
-- Independent review of this ADR: NOT_RUN.
+- Independent review of this ADR: FAIL at 02b62c5b (2 blocking, see the header). Re-review of this amendment: NOT_RUN.
+- Wiring obligations for CIB-51, not in `diffSide.ts` or `prView.ts`: the allowlist check of section 4 item 9 (`snapshot/allowlist.ts`), the same-path collision check of item 7, and the base-binding source or re-confirmation of section 3.3. The resolver passes a pair with base equal to head through (`confirmPair` refuses it as `degenerate-pair`); this is a documented choice pinned by a test. GUJ: the code is wired to no content script and the GUJ gate for the CIB-51 wiring is NOT_RUN.
