@@ -16,6 +16,7 @@ matrix is written next to `plan.json` every real run.
 
 `--dry-run` writes nothing (no ledger, no lane registry, no matrix) and starts nothing. A tick never edits CAMPAIGN_STATE.json, never
 signals a process, never touches the running lane job. Exit codes: 0 something is executable or running, 2 error, 3 nothing executable.
+`--stop-check` is the stop-hook signal (exit 0 may stop, 2 eligible work remains) and replaces the exit codes above for that run.
 """
 
 import argparse
@@ -391,7 +392,18 @@ def main(
         "--claim", action="store_true", help="record the selected tasks as in flight so the next tick does not hand them out again"
     )
     p.add_argument("--print-matrix", action="store_true", help="include the full blocker matrix in the JSON output")
+    p.add_argument(
+        "--stop-check",
+        action="store_true",
+        help="read-only: exit 0 when the coordinator may stop (nothing eligible, every open item classified), 2 when eligible work "
+        "remains; see stop_gate.py. Counts against the bounded block budget unless --no-counter.",
+    )
+    p.add_argument("--no-counter", action="store_true", help="with --stop-check: do not count this check")
     args = p.parse_args(argv)
+    if args.stop_check:
+        import stop_gate  # lazy: stop_gate imports this module
+
+        return stop_gate.run(args, env=env, now=now, gh=gh, identity=identity)
     if args.slots < 0:
         print("tick: --slots must be >= 0", file=sys.stderr)
         return 2
