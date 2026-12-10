@@ -7,7 +7,8 @@ are pure waste. This module classifies the worktrees and removes only the provab
     python3 reclaim.py classify [--json]                 read-only (the default)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
-Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked), KEEP_DIRTY (porcelain status or stash not empty, or an
+Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked, a not-done lane job uses it, a `.lane-keep` marker),
+KEEP_DIRTY (porcelain status or stash not empty, or an
 ignored secret-like file such as .env*, *.pem, *.key, credentials*, secrets*), KEEP_UNPUSHED (HEAD is not an ancestor of any
 refs/remotes ref, proven with `git merge-base --is-ancestor`), RECLAIMABLE. A missing directory is reported as MISSING and never
 touched. Removal is plain `git worktree remove` (never --force), after re-checking the worktree immediately before: cleanliness, lock,
@@ -19,6 +20,14 @@ Coverage limit of the ignored-secret scan: `git status --porcelain --ignored` li
 file inside ANY ignored directory (dist/, .output/, build/, node_modules/) is not scanned and is deleted with the worktree. node_modules
 is intentionally exempt, and dist/ and .output/ are regenerable build output. The scan is therefore not exhaustive; full coverage would
 need the stricter `git ls-files -oi --exclude-standard` (excluding node_modules).
+
+Lane protection (a lane job is registered long before the lane runner starts it, so `lsof` sees nothing): a worktree is KEEP_ACTIVE
+(reason `lane-job`) when it is, or contains, the `cwd` of a job in `jobs.json` of the lane home ($CODEBAX_LANE_HOME, default
+~/.cache/codebax-lane) whose `done` is not true (paused, ready, retry, running and failed all count), or when it contains any argv element
+or `KEY=VALUE` value of such a job that is an absolute path (for example `EXT_DIR=<worktree>/apps/extension/.output/chrome-mv3`). If
+`jobs.json` exists but cannot be read or parsed, EVERY worktree is KEEP_ACTIVE (reason `lane-state-unreadable`) and the run is audited. If
+the file does not exist there are no lane jobs and nothing is protected by this rule. A plain file `.lane-keep` at a worktree root marks
+it KEEP_ACTIVE (reason `keep-marker`). The lane state and the marker are read again right before each removal.
 
 Scope: only worktrees of the campaign repository whose directory is a direct child of the campaign root (default ~/lightning-dust-mite)
 and is named `cbx-*` or `codebax-in-browser-repo-*`. Never touched: the main checkout, chrome profiles, ports, other sessions'
@@ -59,6 +68,11 @@ DEFAULT_REPO = Path.home() / "lightning-dust-mite" / "codebax-in-browser-repo"
 DEFAULT_ROOT = Path.home() / "lightning-dust-mite"
 DEFAULT_HOME = Path.home() / ".cache" / "codebax-lane"
 
+
+class LaneStateError(Exception):
+    """jobs.json exists but cannot be read or understood."""
+
+
 Git = Callable[[list[str], Path], tuple[int, str]]
 Busy = Callable[[], set[str]]
 Free = Callable[[], int]
@@ -79,6 +93,58 @@ def busy_cwds() -> set[str]:
     except (OSError, subprocess.SubprocessError):
         raise OSError("lsof failed") from None
     return {ln[1:] for ln in r.stdout.splitlines() if ln.startswith("n")}
+
+
+def lane_home_dir() -> Path:
+    return Path(os.environ.get("CODEBAX_LANE_HOME") or DEFAULT_HOME).expanduser()
+
+
+def _norm(p: str) -> str:
+    return os.path.realpath(os.path.expanduser(p))
+
+
+def lane_job_paths() -> list[str]:
+    """Normalized absolute paths named by every lane job that is not done: its cwd, each absolute argv element and each absolute
+    `KEY=VALUE` value (EXT_DIR=...). A missing jobs.json is no jobs; an unreadable or malformed one raises LaneStateError."""
+    path = lane_home_dir() / "jobs.json"
+    if not os.path.lexists(path):
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        jobs = raw["jobs"]
+        if not isinstance(jobs, dict):
+            raise TypeError("jobs is not an object")
+        out: list[str] = []
+        for job in jobs.values():
+            if not isinstance(job, dict):
+                raise TypeError("job entry is not an object")
+            if job.get("done") is True:
+                continue
+            cands = [job.get("cwd"), *(job.get("argv") or [])]
+            cands += [a.partition("=")[2] for a in cands if isinstance(a, str) and "=" in a]
+            out += [_norm(c) for c in cands if isinstance(c, str) and c.startswith(("/", "~"))]
+        return out
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise LaneStateError(f"{type(e).__name__}: {e}") from None
+
+
+def lane_reason(path: str, lane_paths: list[str] | LaneStateError) -> str | None:
+    """Why the worktree is protected by lane state or its keep marker, else None."""
+    if os.path.lexists(os.path.join(path, ".lane-keep")):
+        return "keep-marker"
+    if isinstance(lane_paths, LaneStateError):
+        return "lane-state-unreadable"
+    root = _norm(path)
+    if any(c == root or c.startswith(root + "/") for c in lane_paths):
+        return "lane-job"
+    return None
+
+
+def read_lane() -> list[str] | LaneStateError:
+    try:
+        return lane_job_paths()
+    except LaneStateError as e:
+        return e
 
 
 def data_volume_free(path: Path) -> int:
@@ -219,6 +285,7 @@ def classify(repo: Path, root: Path, *, git: Git = run_git, busy: Busy = busy_cw
         live: set[str] | None = busy()
     except OSError:
         live = None
+    lane = read_lane()
     rep = Report()
     for w in list_worktrees(repo, root, git):
         rep.classified.append(w)
@@ -230,7 +297,9 @@ def classify(repo: Path, root: Path, *, git: Git = run_git, busy: Busy = busy_cw
         except OSError:
             w.cls, w.reason = KEEP_ACTIVE, "cannot stat"
             continue
-        if live is None:
+        if (lr := lane_reason(w.path, lane)) is not None:
+            w.cls, w.reason = KEEP_ACTIVE, lr
+        elif live is None:
             w.cls, w.reason = KEEP_ACTIVE, "process table unreadable"
         elif w.reason == "locked":
             w.cls = KEEP_ACTIVE
@@ -282,6 +351,12 @@ def apply(
         summary["stopped"] = "target already met"
         return summary
     rep = classify(repo, root, git=git, busy=busy, estimate=False)
+    if any(w.reason == "lane-state-unreadable" for w in rep.classified):
+        append_audit(
+            log,
+            {"ts": clock(), "event": "lane_state_unreadable", "reason": "jobs.json unreadable: every worktree kept", "executed": execute},
+        )
+        summary["stopped"] = "lane state unreadable"
     cands = sorted((w for w in rep.classified if w.cls == RECLAIMABLE), key=lambda w: (w.mtime, w.path))
     summary["candidates"] = len(cands)
     busy_at, live = -1e9, set[str]()
@@ -304,7 +379,7 @@ def apply(
             except OSError:
                 summary["stopped"] = "process table unreadable"
                 break
-        event, why = "skip", is_clean(w.path, git)
+        event, why = "skip", lane_reason(w.path, read_lane()) or is_clean(w.path, git)
         rc, live_head = git(["rev-parse", "HEAD"], Path(w.path))
         if why is None and (rc != 0 or not live_head):
             why = "live HEAD unreadable"
@@ -336,7 +411,7 @@ def apply(
         summary["freed_measured"] += delta
         append_audit(log, {**base, "event": "removed", "size_estimate": size, "measured_delta": delta})
     else:
-        summary["stopped"] = "no more candidates"
+        summary["stopped"] = summary["stopped"] or "no more candidates"
     summary["free_end"] = free_fn()
     if execute:
         summary["freed_measured"] = summary["free_end"] - free_start  # the measured total is the volume's own change

@@ -22,6 +22,19 @@ step. The step is invoked by an existing dispatcher tick; it adds no watcher, da
 2. Classification of each worktree of the repository (read-only):
    - `KEEP_ACTIVE`: a live process has its cwd inside it (`lsof -d cwd`), it is `git worktree lock`ed, or it has a protected name
      (`cbx-tick`, `cbx-v2-product`, `cbx-ext-run3`, anything containing `founder-test`). An unreadable process table keeps everything.
+   - `KEEP_ACTIVE` also covers lane jobs (CIB-153 follow-up). A lane job is registered in the lane registry
+     (`$CODEBAX_LANE_HOME/jobs.json`, default `~/.cache/codebax-lane/jobs.json`) long before the lane runner starts it, so `lsof` sees
+     nothing while it is paused, ready or waiting for a retry. A worktree is kept (reason `lane-job`) when it is, or contains, the `cwd` of a
+     job whose `done` is not true (paused, ready, retry, running and failed all count), or when it contains any absolute argv element or
+     `KEY=VALUE` value of such a job; a deep value such as `EXT_DIR=<worktree>/apps/extension/.output/chrome-mv3` protects the whole
+     worktree. If `jobs.json` exists but cannot be read or parsed, EVERY worktree is kept (reason `lane-state-unreadable`) and the run is
+     audited as `lane_state_unreadable`. If the file does not exist there are no lane jobs and this rule protects nothing (a fresh machine
+     has none). A plain file `.lane-keep` at a worktree root keeps that worktree (reason `keep-marker`), for a human who wants a worktree
+     kept without a registered job. The lane state and the marker are read again immediately before each removal, so a job registered
+     between classification and removal skips the worktree.
+     Incident that motivated it: during the 2026-12-10 manual cleanup, which used the same classification rules, the worktree
+     `cbx-dispatch-live`, the cwd of the paused lane job `golden-python-g1`, was removed because no process had it as cwd; it was restored
+     by hand.
    - `KEEP_DIRTY`: `git status --porcelain --untracked-files=normal` is non-empty, or `git stash list` is non-empty (the stash is
      shared by all worktrees of a repository, so any stash keeps all of them), or `git status --porcelain --ignored` lists an ignored
      file named `.env*`, `*.pem`, `*.key`, `credentials*` or `secrets*` (reason `ignored-sensitive`). Removing a worktree also deletes
