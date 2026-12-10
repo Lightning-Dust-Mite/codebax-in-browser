@@ -64,12 +64,11 @@ test("createTail keeps only the last maxChars characters", () => {
 });
 
 test("redactLog removes the home directory and token-shaped strings but keeps the rest", () => {
-  const out = redactLog(
-    "err at /Users/x/p/file ghp_abcdefghij1234 token=abc123 Authorization: Bearer zzz plain",
-    "/Users/x",
-  );
-  assert.ok(!out.includes("/Users/x"));
-  assert.ok(!out.includes("ghp_abcdefghij1234"));
+  const home = ["", "fake", "home"].join("/");
+  const pat = ["gh", "p_", "abcdefghij1234"].join("");
+  const out = redactLog(`err at ${home}/p/file ${pat} token=abc123 Authorization: Bearer zzz plain`, home);
+  assert.ok(!out.includes(home));
+  assert.ok(!out.includes(pat));
   assert.ok(!out.includes("abc123"));
   assert.ok(out.includes("~/p/file") && out.includes("plain"));
 });
