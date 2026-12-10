@@ -1,0 +1,471 @@
+"""Tests of the disk reclaim (CIB-153): a real throwaway git repository (bare origin, main checkout, sibling worktrees) in a tmp dir,
+injected process table, free-space counter and clock. Nothing here touches ~/lightning-dust-mite, ~/.cache or the real disk gate."""
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import reclaim
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+}  # fmt: skip
+GIB = reclaim.GIB
+
+
+def git(cwd: Path, *args: str) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env={**os.environ, **GIT_ENV}, check=True)
+    return r.stdout.strip()
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self) -> None:
+        self._env = {k: os.environ.get(k) for k in GIT_ENV}
+        os.environ.update(GIT_ENV)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve() / "ldm"
+        self.root.mkdir()
+        self.home = Path(self.tmp.name).resolve() / "home"
+        self.audit = self.home / "audit.jsonl"
+        origin = Path(self.tmp.name).resolve() / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+        self.repo = self.root / "codebax-in-browser-repo"
+        subprocess.run(["git", "clone", "-q", str(origin), str(self.repo)], check=True, capture_output=True)
+        git(self.repo, "checkout", "-q", "-b", "main")
+        (self.repo / "README").write_text("x\n")
+        git(self.repo, "add", "README")
+        git(self.repo, "commit", "-q", "-m", "init")
+        git(self.repo, "push", "-q", "origin", "main")
+        self.free = 0
+        self.live: set[str] = set()
+        self.t = 1000.0
+
+    def tearDown(self) -> None:
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def wt(self, name: str, *, age: float = 0.0, parent: Path | None = None) -> Path:
+        path = (parent or self.root) / name
+        git(self.repo, "worktree", "add", "-q", "-b", f"b-{name}", str(path), "main")
+        os.utime(path, (1_000_000 + age, 1_000_000 + age))
+        return path
+
+    def commit_unpushed(self, path: Path) -> None:
+        (path / "new.txt").write_text("n")
+        git(path, "add", "new.txt")
+        git(path, "commit", "-q", "-m", "local only")
+
+    def classes(self, **kw: object) -> dict[str, str]:
+        rep = reclaim.classify(self.repo, self.root, busy=lambda: set(self.live), **kw)  # type: ignore[arg-type]
+        return {Path(w.path).name: w.cls for w in rep.classified}
+
+    def clock(self) -> float:
+        return self.t
+
+    def run_apply(self, **kw: object) -> dict[str, object]:
+        args: dict[str, object] = {
+            "execute": True, "audit_log": self.audit, "busy": lambda: set(self.live), "free": lambda: self.free, "clock": self.clock,
+            "target_bytes": 110 * GIB,
+        }  # fmt: skip
+        return reclaim.apply(self.repo, self.root, **{**args, **kw})  # type: ignore[arg-type]
+
+    def audit_records(self) -> list[dict[str, object]]:
+        return [json.loads(ln) for ln in self.audit.read_text().splitlines()] if self.audit.exists() else []
+
+
+class Classification(Fixture):
+    def test_each_class(self) -> None:
+        self.wt("cbx-clean")
+        self.wt("cbx-active")
+        self.wt("cbx-dirty")
+        self.wt("cbx-unpushed")
+        self.wt("cbx-tick")
+        self.wt("cbx-founder-test-1")
+        self.wt("codebax-in-browser-repo-old")
+        locked = self.wt("cbx-locked")
+        git(self.repo, "worktree", "lock", str(locked))
+        (self.root / "cbx-dirty" / "scratch.txt").write_text("u")
+        self.commit_unpushed(self.root / "cbx-unpushed")
+        self.live = {str(self.root / "cbx-active" / "apps" / "x")}
+        self.assertEqual(
+            self.classes(),
+            {
+                "cbx-clean": "RECLAIMABLE", "cbx-active": "KEEP_ACTIVE", "cbx-dirty": "KEEP_DIRTY", "cbx-unpushed": "KEEP_UNPUSHED",
+                "cbx-tick": "KEEP_ACTIVE", "cbx-founder-test-1": "KEEP_ACTIVE", "codebax-in-browser-repo-old": "RECLAIMABLE",
+                "cbx-locked": "KEEP_ACTIVE",
+            },
+        )  # fmt: skip
+
+    def test_staged_change_and_stash_are_dirty(self) -> None:
+        a = self.wt("cbx-a")
+        self.wt("cbx-b")
+        (a / "README").write_text("changed\n")
+        git(a, "add", "README")
+        self.assertEqual(self.classes(), {"cbx-a": "KEEP_DIRTY", "cbx-b": "RECLAIMABLE"})
+        git(a, "stash", "-q")  # the stash list is shared by every worktree of the repository: everything is kept
+        self.assertEqual(self.classes(), {"cbx-a": "KEEP_DIRTY", "cbx-b": "KEEP_DIRTY"})
+
+    def test_ignored_secret_like_files_are_kept_but_node_modules_is_not(self) -> None:
+        self.wt("cbx-plain")
+        env = self.wt("cbx-env")
+        key = self.wt("cbx-key")
+        nm = self.wt("cbx-nm")
+        for p in (env, key, nm):
+            (p / ".gitignore").write_text(".env*\n*.pem\nnode_modules/\n")
+            git(p, "add", ".gitignore")
+            git(p, "commit", "-q", "-m", "ignore")
+            git(p, "push", "-q", "origin", "HEAD:refs/heads/" + p.name)
+        git(self.repo, "fetch", "-q", "origin")
+        (env / ".env.local").write_text("S=1")
+        (key / "deploy.pem").write_text("k")
+        (nm / "node_modules" / "pkg").mkdir(parents=True)
+        (nm / "node_modules" / "pkg" / "credentials.json").write_text("{}")
+        self.assertEqual(
+            self.classes(), {"cbx-plain": "RECLAIMABLE", "cbx-env": "KEEP_DIRTY", "cbx-key": "KEEP_DIRTY", "cbx-nm": "RECLAIMABLE"}
+        )
+        self.assertIn("ignored-sensitive", reclaim.is_clean(str(env), reclaim.run_git) or "")
+
+    def test_ignored_secrets_pattern_is_kept(self) -> None:
+        p = self.wt("cbx-sec")
+        (p / ".gitignore").write_text("secrets*\n")
+        git(p, "add", ".gitignore")
+        git(p, "commit", "-q", "-m", "ignore")
+        git(p, "push", "-q", "origin", "HEAD:refs/heads/cbx-sec")
+        git(self.repo, "fetch", "-q", "origin")
+        self.assertEqual(self.classes(), {"cbx-sec": "RECLAIMABLE"})
+        (p / "secrets.json").write_text("{}")
+        self.assertEqual(self.classes(), {"cbx-sec": "KEEP_DIRTY"})
+        self.assertIn("ignored-sensitive", reclaim.is_clean(str(p), reclaim.run_git) or "")
+
+    def test_missing_directory_and_out_of_scope_worktrees(self) -> None:
+        gone = self.wt("cbx-gone")
+        self.wt("scratch-other")  # not a campaign name
+        elsewhere = Path(self.tmp.name).resolve() / "elsewhere"
+        elsewhere.mkdir()
+        self.wt("cbx-outside", parent=elsewhere)  # right name, not a child of the campaign root
+        subprocess.run(["rm", "-rf", str(gone)], check=True)
+        self.assertEqual(self.classes(), {"cbx-gone": "MISSING"})
+
+    def test_unreadable_process_table_fails_closed(self) -> None:
+        self.wt("cbx-a")
+
+        def boom() -> set[str]:
+            raise OSError("lsof failed")
+
+        rep = reclaim.classify(self.repo, self.root, busy=boom)
+        self.assertEqual([w.cls for w in rep.classified], ["KEEP_ACTIVE"])
+
+    def test_head_must_be_an_ancestor_of_a_remote_ref_not_merely_a_branch_name(self) -> None:
+        p = self.wt("cbx-a")
+        self.commit_unpushed(p)
+        git(p, "push", "-q", "origin", "HEAD:refs/heads/pushed")
+        git(self.repo, "fetch", "-q", "origin")
+        self.assertEqual(self.classes(), {"cbx-a": "RECLAIMABLE"})
+        self.commit_unpushed_again(p)
+        self.assertEqual(self.classes(), {"cbx-a": "KEEP_UNPUSHED"})
+
+    def commit_unpushed_again(self, p: Path) -> None:
+        (p / "again.txt").write_text("n")
+        git(p, "add", "again.txt")
+        git(p, "commit", "-q", "-m", "more")
+
+
+class Apply(Fixture):
+    def make(self, n: int) -> list[Path]:
+        return [self.wt(f"cbx-w{i}", age=i) for i in range(n)]
+
+    def test_dry_run_removes_nothing_and_logs_would_remove(self) -> None:
+        ps = self.make(2)
+        out = self.run_apply(execute=False)
+        self.assertTrue(all(p.is_dir() for p in ps))
+        self.assertEqual((out["removed"], out["executed"]), (2, False))
+        self.assertEqual({r["event"] for r in self.audit_records()}, {"would_remove"})
+
+    def test_execute_removes_oldest_first_and_audits_every_removal(self) -> None:
+        ps = list(reversed(self.make(3)))  # created newest first by name order below, mtimes decide
+        for i, p in enumerate(reversed(ps)):
+            os.utime(p, (1_000_000 + 10 - i, 1_000_000 + 10 - i))  # cbx-w0 is the newest
+        before = self.free
+        out = self.run_apply()
+        self.assertFalse(any(p.exists() for p in ps))
+        recs = self.audit_records()
+        self.assertEqual([Path(str(r["path"])).name for r in recs], ["cbx-w2", "cbx-w1", "cbx-w0"])
+        self.assertEqual({r["event"] for r in recs}, {"removed"})
+        for r in recs:
+            self.assertEqual({"ts", "path", "branch", "head", "size_estimate", "measured_delta", "executed"} - set(r), set())
+        self.assertEqual(out["removed"], 3)
+        self.assertEqual(before, 0)
+
+    def test_dirty_unpushed_active_worktrees_are_never_removed(self) -> None:
+        dirty = self.wt("cbx-dirty")
+        (dirty / "u.txt").write_text("u")
+        unpushed = self.wt("cbx-unpushed")
+        self.commit_unpushed(unpushed)
+        active = self.wt("cbx-active")
+        self.live = {str(active)}
+        clean = self.wt("cbx-clean")
+        self.run_apply()
+        self.assertEqual([p.is_dir() for p in (dirty, unpushed, active, clean)], [True, True, True, False])
+        self.assertTrue((dirty / "u.txt").exists())
+
+    def test_worktree_made_dirty_after_classification_is_rechecked_and_kept(self) -> None:
+        a, b = self.make(2)
+        calls = {"n": 0}
+
+        def sneaky(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                calls["n"] += 1
+                if calls["n"] == 2:  # the re-check, after classification
+                    (a / "late.txt").write_text("late")
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=sneaky)
+        self.assertTrue(a.is_dir() and (a / "late.txt").exists())
+        self.assertFalse(b.exists())
+        self.assertEqual(out["skipped"], 1)
+        skip = [r for r in self.audit_records() if r["event"] == "skip"]
+        self.assertEqual([Path(str(r["path"])).name for r in skip], ["cbx-w0"])
+
+    def test_ignored_secret_created_after_classification_is_rechecked_and_kept(self) -> None:
+        a, b = self.make(2)
+        for p in (a, b):
+            (p / ".gitignore").write_text(".env*\n")
+            git(p, "add", ".gitignore")
+            git(p, "commit", "-q", "-m", "ignore")
+            git(p, "push", "-q", "origin", "HEAD:refs/heads/" + p.name)
+        git(self.repo, "fetch", "-q", "origin")
+        calls = {"n": 0}
+
+        def sneaky(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                calls["n"] += 1
+                if calls["n"] == 2:  # the re-check, after classification
+                    (a / ".env").write_text("S=1")
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=sneaky)
+        self.assertTrue(a.is_dir() and (a / ".env").exists())
+        self.assertFalse(b.exists())
+        self.assertEqual(out["skipped"], 1)
+        skip = [r for r in self.audit_records() if r["event"] == "skip"]
+        self.assertEqual([Path(str(r["path"])).name for r in skip], ["cbx-w0"])
+        self.assertIn("ignored-sensitive", str(skip[0]))
+
+    def _detached_clean(self, name: str) -> Path:
+        p = self.wt(name)
+        git(p, "checkout", "-q", "--detach")
+        return p
+
+    def test_commit_landing_after_classification_keeps_the_detached_worktree(self) -> None:
+        a = self._detached_clean("cbx-a")
+        classified = git(a, "rev-parse", "HEAD")
+        state = {"n": 0}
+
+        def commit_after_classify(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:  # the pre-removal re-check: a commit lands between classify and removal
+                    self.commit_unpushed(a)
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=commit_after_classify)
+        self.assertTrue(a.is_dir())
+        live = git(a, "rev-parse", "HEAD")
+        self.assertNotEqual(live, classified)
+        self.assertEqual(out["removed"], 0)
+        rec = self.audit_records()[0]
+        self.assertEqual((rec["event"], rec["head"], rec["live_head"]), ("skipped_head_moved", classified, live))
+
+    def test_head_moved_to_a_commit_that_is_on_a_remote_is_still_removable(self) -> None:
+        a = self._detached_clean("cbx-a")
+        self.commit_unpushed(a)
+        git(a, "push", "-q", "origin", "HEAD:refs/heads/moved")
+        git(self.repo, "fetch", "-q", "origin")
+        git(a, "reset", "-q", "--hard", "HEAD~1")  # classify sees the old, remote-contained HEAD
+        state = {"n": 0}
+
+        def advance(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:
+                    git(a, "merge", "-q", "--ff-only", "origin/moved")
+            return reclaim.run_git(args, cwd)
+
+        self.run_apply(git=advance)
+        self.assertFalse(a.exists())
+
+    def test_worktree_locked_after_classification_is_kept(self) -> None:
+        a = self.wt("cbx-a")
+        state = {"n": 0}
+
+        def lock_late(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "status" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:
+                    git(self.repo, "worktree", "lock", str(a))
+            return reclaim.run_git(args, cwd)
+
+        out = self.run_apply(git=lock_late)
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"], 1)
+        rec = self.audit_records()[0]
+        self.assertEqual((rec["event"], rec["reason"]), ("skip", "worktree is locked"))  # our guard, not git's own refusal
+
+    def test_process_started_after_classification_is_rechecked_and_kept(self) -> None:
+        a, b = self.make(2)
+        seen = {"n": 0}
+
+        def busy() -> set[str]:
+            seen["n"] += 1
+            return {str(a)} if seen["n"] >= 2 else set()
+
+        out = self.run_apply(busy=busy)
+        self.assertTrue(a.is_dir())
+        self.assertFalse(b.exists())
+        self.assertEqual(out["skipped"], 1)
+
+    def test_pushed_branch_deleted_remotely_before_removal_is_kept(self) -> None:
+        a = self.wt("cbx-a")
+        self.commit_unpushed(a)
+        git(a, "push", "-q", "origin", "HEAD:refs/heads/tmp")
+        git(self.repo, "fetch", "-q", "origin")
+        state = {"n": 0}
+
+        def gone_after_classify(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[0] == "for-each-ref" and cwd == a:
+                state["n"] += 1
+                if state["n"] == 2:
+                    git(self.repo, "update-ref", "-d", "refs/remotes/origin/tmp")
+            return reclaim.run_git(args, cwd)
+
+        self.run_apply(git=gone_after_classify)
+        self.assertTrue(a.is_dir())
+
+    def test_measured_delta_stops_at_target_and_counts_only_what_statvfs_shows(self) -> None:
+        ps = self.make(5)
+        self.free = 108 * GIB
+        real = reclaim.run_git
+
+        def freeing(args: list[str], cwd: Path) -> tuple[int, str]:
+            rc, out = real(args, cwd)
+            if args[:2] == ["worktree", "remove"] and rc == 0:
+                self.free += GIB  # each removal frees 1 GiB as measured, whatever the files add up to
+            return rc, out
+
+        out = self.run_apply(git=freeing)
+        self.assertEqual(out["stopped"], "target reached")
+        self.assertEqual([p.exists() for p in ps], [False, False, True, True, True])  # 108 -> 110 GiB after two removals
+        self.assertEqual(out["freed_measured"], 2 * GIB)
+        self.assertEqual([r["measured_delta"] for r in self.audit_records()], [GIB, GIB])
+
+    def test_zero_measured_delta_is_recorded_as_zero_not_the_size_estimate(self) -> None:
+        p = self.wt("cbx-a")
+        (p / "ignored.bin").write_bytes(b"x" * 4096)
+        git(p, "add", "-f", "ignored.bin")
+        git(p, "commit", "-q", "-m", "big")
+        git(p, "push", "-q", "origin", "HEAD:refs/heads/big")
+        git(self.repo, "fetch", "-q", "origin")
+        out = self.run_apply()
+        rec = self.audit_records()[0]
+        self.assertGreaterEqual(int(str(rec["size_estimate"])), 4096)
+        self.assertEqual((rec["measured_delta"], out["freed_measured"]), (0, 0))
+
+    def test_already_at_target_does_nothing(self) -> None:
+        p = self.wt("cbx-a")
+        self.free = 120 * GIB
+        out = self.run_apply()
+        self.assertTrue(p.is_dir())
+        self.assertEqual(out["stopped"], "target already met")
+        self.assertEqual(self.audit_records(), [])
+
+    def test_time_budget_stops_the_run(self) -> None:
+        ps = self.make(4)
+        ticks = iter(range(10_000))
+
+        def clock() -> float:
+            return float(next(ticks))  # every reading advances time by 1 s
+
+        out = self.run_apply(clock=clock, budget_s=6.0)
+        self.assertEqual(out["stopped"], "time budget")
+        self.assertTrue(any(p.exists() for p in ps))
+        self.assertLess(int(str(out["removed"])), 4)
+
+    def test_removal_cap(self) -> None:
+        ps = self.make(3)
+        out = self.run_apply(max_removals=1)
+        self.assertEqual((out["stopped"], [p.exists() for p in ps]), ("removal cap", [False, True, True]))
+
+    def test_never_forces_and_a_refused_removal_is_audited_and_kept(self) -> None:
+        a = self.wt("cbx-a")
+        argvs: list[list[str]] = []
+
+        def refusing(args: list[str], cwd: Path) -> tuple[int, str]:
+            if args[:2] == ["worktree", "remove"]:
+                argvs.append(args)
+                return 1, ""
+            return reclaim.run_git(args, cwd)
+
+        self.run_apply(git=refusing)
+        self.assertEqual(argvs, [["worktree", "remove", str(a)]])
+        self.assertTrue(a.is_dir())
+        self.assertEqual([r["event"] for r in self.audit_records()], ["remove_refused"])
+
+    def test_audit_log_is_append_only(self) -> None:
+        self.audit.parent.mkdir(parents=True)
+        self.audit.write_text('{"event": "earlier"}\n')
+        self.make(1)
+        self.run_apply()
+        lines = self.audit.read_text().splitlines()
+        self.assertEqual((json.loads(lines[0])["event"], json.loads(lines[1])["event"]), ("earlier", "removed"))
+
+    def test_main_checkout_and_other_paths_are_untouched(self) -> None:
+        self.make(2)
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        (other / "f").write_text("keep")
+        self.run_apply()
+        self.assertTrue(self.repo.is_dir() and (other / "f").exists())
+
+
+class RateLimit(Fixture):
+    def test_at_most_one_execute_per_thirty_minutes(self) -> None:
+        p = self.wt("cbx-a")
+        q = self.wt("cbx-b")
+        kw = {"busy": lambda: set(), "free": lambda: self.free, "target_bytes": 110 * GIB}
+        first = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=5000.0, **kw)
+        self.assertTrue(first["ran"])
+        self.assertFalse(p.exists() and q.exists())
+        r = self.wt("cbx-c")
+        second = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=5000.0 + 29 * 60, **kw)
+        self.assertEqual(second["ran"], False)
+        self.assertTrue(r.is_dir())
+        third = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=5000.0 + 30 * 60, **kw)
+        self.assertTrue(third["ran"])
+        self.assertFalse(r.exists())
+
+    def test_a_corrupt_state_file_allows_a_run(self) -> None:
+        self.home.mkdir(parents=True)
+        (self.home / "reclaim-state.json").write_text("{not json")
+        self.assertTrue(reclaim.due(self.home / "reclaim-state.json", 1.0))
+
+
+class DiskGateText(unittest.TestCase):
+    def test_only_disk_gate_reasons_count(self) -> None:
+        only = "REFUSE heavy | pressure=1   reason: disk gate: heavy refused in tier low   note: swap"
+        mixed = "REFUSE heavy | p   reason: memory pressure high   reason: disk gate: heavy refused in tier low"
+        self.assertTrue(reclaim.disk_gate_is_only_blocker(only))
+        self.assertFalse(reclaim.disk_gate_is_only_blocker(mixed))
+        self.assertFalse(reclaim.disk_gate_is_only_blocker("REFUSE heavy | p   reason: memory pressure high"))
+        self.assertFalse(reclaim.disk_gate_is_only_blocker("REFUSE heavy | p"))
+
+
+if __name__ == "__main__":
+    unittest.main()

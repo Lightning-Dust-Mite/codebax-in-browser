@@ -34,6 +34,7 @@ from typing import Any
 
 import dispatch
 import lane
+import reclaim as reclaim_mod
 
 EXIT_NOTHING = 3
 DEFAULT_GH_REPO = "Lightning-Dust-Mite/codebax-in-browser"
@@ -169,6 +170,7 @@ class TickResult:
     registered: list[str] = field(default_factory=list)
     to_register: list[str] = field(default_factory=list)
     runner: dict[str, Any] = field(default_factory=dict)
+    reclaim: dict[str, Any] = field(default_factory=dict)
     next_actions: list[dict[str, Any]] = field(default_factory=list)
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
@@ -214,6 +216,8 @@ def tick(
     identity: Callable[[int], str | None] = lane.process_start,
     spawn: Spawn | None = None,
     lane_script: Path | None = None,
+    admit: Callable[[str], tuple[str, str]] | None = None,
+    reclaim: Callable[[], dict[str, Any]] | None = None,
 ) -> TickResult:
     res = TickResult(mode="dry-run" if dry_run else "apply", now=now)
     store = dispatch.FileLane(paths.lane_home)
@@ -242,6 +246,16 @@ def tick(
     report = dispatch.sync(ld.registry, ld.ctx, store, apply=not dry_run)
     res.to_register, res.registered = report.to_register, report.registered
     jobs = dict(store.snapshot()["jobs"])
+
+    # (b2) disk gate: free space for a refused heavy job, bounded and rate limited, then the existing runner resumes it -----------
+    if admit and reclaim and not dry_run:
+        heavy = [n for n in pending_jobs(jobs) if str(jobs.get(n, {}).get("weight", "heavy")) == "heavy"]
+        if heavy:
+            verdict, detail = admit("heavy")
+            if verdict == "REFUSE" and reclaim_mod.disk_gate_is_only_blocker(detail):
+                res.reclaim = reclaim()
+                if res.reclaim.get("ran"):
+                    res.reclaim["admission_after"] = admit("heavy")[0]
 
     # (c) lane runner -----------------------------------------------------------------------------------------------------------
     alive = lock_alive(paths.lane_home, identity)
@@ -378,6 +392,8 @@ def main(
     gh: GhList | None = None,
     identity: Callable[[int], str | None] = lane.process_start,
     spawn: Spawn | None = None,
+    admit: Callable[[str], tuple[str, str]] | None = None,
+    reclaim: Callable[[], dict[str, Any]] | None = None,
 ) -> int:
     p = argparse.ArgumentParser(
         prog="tick.py", description="Idempotent campaign step: reconcile, register, run the lane, list next actions."
@@ -414,14 +430,27 @@ def main(
         campaign=Path(args.campaign).expanduser(), registry=Path(args.registry), lane_home=lane.lane_home(args.lane_home)
     )
     try:
-        res = tick(paths, e, t, slots=args.slots, dry_run=args.dry_run, claim=args.claim, gh=gh, identity=identity, spawn=spawn)
+        res = tick(
+            paths,
+            e,
+            t,
+            slots=args.slots,
+            dry_run=args.dry_run,
+            claim=args.claim,
+            gh=gh,
+            identity=identity,
+            spawn=spawn,
+            admit=admit,
+            reclaim=reclaim,
+        )
         matrix_path = None if args.dry_run else write_matrix(paths.campaign, res)
     except (OSError, ValueError) as ex:
         print(f"tick: {type(ex).__name__}: {ex}", file=sys.stderr)
         return 2
     out: dict[str, Any] = {
         "mode": res.mode, "consumed_events": res.consumed, "unconsumed_events": res.pending_events, "registered": res.registered,
-        "would_register": res.to_register if args.dry_run else [], "runner": res.runner, "gh": res.gh, "warnings": res.warnings,
+        "would_register": res.to_register if args.dry_run else [], "runner": res.runner,
+        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
     if args.print_matrix:
@@ -436,4 +465,4 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(admit=lane.system_admission, reclaim=reclaim_mod.reclaim_once))
