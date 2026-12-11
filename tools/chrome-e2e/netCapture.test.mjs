@@ -78,6 +78,19 @@ const analysis = (over = {}) => ({
   serverRequests: [],
   ...over,
 });
+const TARBALL = "/o/r/tar.gz/0123456789abcdef0123456789abcdef01234567";
+const download = (over = {}) => ({
+  name: "download",
+  plannedMs: 9000,
+  startedAt: 100_000,
+  endedAt: 109_000,
+  download: { started: true, terminal: "complete", offscreenBefore: 0 },
+  requests: [
+    req({ t: 101_000, host: "codeload.github.com", url: `https://codeload.github.com${TARBALL}`, type: "Fetch" }),
+  ],
+  serverRequests: [server({ t: 101_000, host: "codeload.github.com", path: TARBALL })],
+  ...over,
+});
 const attachRec = (over = {}) => ({
   targetId: "T-off",
   context: "offscreen",
@@ -89,18 +102,25 @@ const attachRec = (over = {}) => ({
   resumedAt: 79_002,
   ...over,
 });
+const attachRecDl = (over = {}) =>
+  attachRec({ targetId: "T-off-dl", attachedAt: 100_500, networkEnabledAt: 100_501, resumedAt: 100_502, ...over });
 const SETUP = {
   enabledContexts: ["offscreen", "page", "service_worker"],
   observedContexts: ["offscreen", "page", "service_worker"],
-  attach: [attachRec()],
+  attach: [attachRec(), attachRecDl()],
   pageNavigationSeen: true,
 };
-const report = (over = {}) =>
+// Most tests below vary one of the first three phases: an array of exactly idle, lookup, analysis gets the clean download phase appended.
+const withDownload = (phases) =>
+  phases.length === 3 && phases.map((p) => p.name).join() === "idle,lookup,analysis"
+    ? [...phases, download()]
+    : phases;
+const report = ({ phases = [idle(), lookup(), analysis()], ...over } = {}) =>
   buildReport({
     build: {},
     params: {},
     env: {},
-    phases: [idle(), lookup(), analysis()],
+    phases: withDownload(phases),
     setup: SETUP,
     allowedHosts: ALLOWED,
     hostProblems: [],
@@ -530,7 +550,7 @@ test("analysis judge: any non-local request from the offscreen or analyzer worke
         ...SETUP,
         enabledContexts: [...SETUP.enabledContexts, context],
         observedContexts: [...SETUP.observedContexts, context],
-        attach: [attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
+        attach: [attachRec(), attachRecDl(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
       },
     });
     assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
@@ -611,7 +631,7 @@ test("an analyzer worker that was observed but never Network-enabled makes the a
       ...SETUP,
       enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
       observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
-      attach: [attachRec(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
+      attach: [attachRec(), attachRecDl(), attachRec({ targetId: "T-w", context: "analyzer_worker" })],
     },
   });
   assert.equal(enabled.outcome, "complete");
@@ -696,19 +716,22 @@ test("phases must run in the planned order: every other permutation is incomplet
   const I = idle();
   const L = lookup();
   const A = analysis();
-  for (const phases of [
-    [L, I, A],
-    [A, I, L],
-    [I, A, L],
-    [L, A, I],
-    [A, L, I],
-  ]) {
+  const D = download();
+  const permutations = (xs) =>
+    xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+  const all = permutations([I, L, A, D]);
+  assert.equal(all.length, 24);
+  for (const phases of all) {
+    const planned = phases.every((p, i) => p === [I, L, A, D][i]);
     const r = report({ phases });
+    if (planned) {
+      assert.equal(reportPasses(r), true, r.incompleteReasons.join("|"));
+      continue;
+    }
     assert.equal(r.outcome, "incomplete", phases.map((p) => p.name).join());
     assert.ok(r.incompleteReasons.some((x) => /planned order/.test(x)));
     assert.equal(reportPasses(r), false);
   }
-  assert.equal(reportPasses(report({ phases: [I, L, A] })), true);
 });
 
 test("overlapping or non-increasing phase windows are incomplete", () => {
@@ -833,9 +856,19 @@ test("phase clock: equal-millisecond Date.now() readings still give strictly inc
   const idleStart = frozen.stamp();
   const first = await frozen.boundary(); // idle -> lookup, clock frozen on one millisecond
   const second = await frozen.boundary(); // lookup -> analysis, same
-  const analysisEnd = frozen.stamp();
-  assert.deepEqual(slept, [5, 5]);
-  const stamps = [idleStart, first.endedAt, first.startedAt, second.endedAt, second.startedAt, analysisEnd];
+  const third = await frozen.boundary(); // analysis -> download, same
+  const downloadEnd = frozen.stamp();
+  assert.deepEqual(slept, [5, 5, 5]);
+  const stamps = [
+    idleStart,
+    first.endedAt,
+    first.startedAt,
+    second.endedAt,
+    second.startedAt,
+    third.endedAt,
+    third.startedAt,
+    downloadEnd,
+  ];
   for (let i = 1; i < stamps.length; i++) assert.ok(stamps[i] > stamps[i - 1], stamps.join());
   // the windows the driver would write are accepted; the old Date.now()/Date.now() pair (equal) is rejected by the unchanged judge
   const ph = (name, startedAt, endedAt, extra) => ({ ...extra, name, startedAt, endedAt });
@@ -848,13 +881,23 @@ test("phase clock: equal-millisecond Date.now() readings still give strictly inc
         requests: [req({ t: first.startedAt })],
         serverRequests: [server({ t: first.startedAt })],
       }),
-      ph("analysis", second.startedAt, analysisEnd, {
+      ph("analysis", second.startedAt, third.endedAt, {
         plannedMs: 1,
         analysis: analysis().analysis,
         requests: [],
         serverRequests: [],
       }),
+      ph("download", third.startedAt, downloadEnd, {
+        plannedMs: 1,
+        download: download().download,
+        requests: download().requests.map((r) => ({ ...r, t: third.startedAt })),
+        serverRequests: download().serverRequests.map((x) => ({ ...x, t: third.startedAt })),
+      }),
     ],
+    setup: {
+      ...SETUP,
+      attach: [attachRec({ attachedAt: second.startedAt, networkEnabledAt: second.startedAt, resumedAt: second.startedAt }), attachRecDl({ attachedAt: third.startedAt, networkEnabledAt: third.startedAt, resumedAt: third.startedAt })],
+    },
   });
   assert.equal(ok.outcome, "complete", JSON.stringify(ok.incompleteReasons));
   const legacy = report({ phases: [idle(), lookup({ endedAt: 80_000 }), analysis({ startedAt: 80_000 })] });
@@ -1094,7 +1137,7 @@ test("CaptureSession: the sweep attaches an extension `other` target (an offscre
 
 const offReq = (over = {}) => req({ t: 81_000, context: "offscreen", targetId: "T-off", ...over });
 const withAttach = (attach, phases = [idle(), lookup(), analysis()], over = {}) =>
-  report({ phases, setup: { ...SETUP, attach, ...over } });
+  report({ phases, setup: { ...SETUP, attach: Array.isArray(attach) ? [...attach, attachRecDl()] : attach, ...over } });
 const reasons = (r) => r.incompleteReasons.join("|");
 
 async function sweepAttached() {
@@ -1121,7 +1164,11 @@ test("scenario D: an offscreen document attached by a sweep is enabled but recor
       ...SETUP,
       enabledContexts: s.enabledContexts(),
       observedContexts: recorder.observedContexts(),
-      attach: s.attachRecords(),
+      // the real session stamps wall-clock epoch ms; the synthetic windows are small numbers, so the stamps move into the analysis window
+      attach: [
+        ...s.attachRecords().map((x) => ({ ...x, attachedAt: 79_000, networkEnabledAt: 79_000 })),
+        attachRecDl(),
+      ],
     },
   });
   assert.equal(r.outcome, "incomplete");
@@ -1177,7 +1224,7 @@ test("on-time attach: a paused offscreen document (Network.enable acknowledged, 
       ...SETUP,
       enabledContexts: s.enabledContexts(),
       observedContexts: recorder.observedContexts(),
-      attach: s.attachRecords(),
+      attach: [...s.attachRecords(), attachRecDl()],
     },
   });
   assert.equal(r.outcome, "complete", reasons(r));

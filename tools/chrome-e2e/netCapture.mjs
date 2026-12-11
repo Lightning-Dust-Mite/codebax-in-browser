@@ -11,7 +11,7 @@
 // never stored, only header names, so a report cannot leak a credential.
 import crypto from "node:crypto";
 
-export const PLANNED_PHASES = ["idle", "lookup", "analysis"];
+export const PLANNED_PHASES = ["idle", "lookup", "analysis", "download"];
 /** A complete idle phase lasted at least this long (the ticket's example window). */
 export const MIN_IDLE_MS = 60_000;
 export const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
@@ -20,7 +20,8 @@ export const ANALYZER_CONTEXTS = ["offscreen", "analyzer_worker"];
 export const LIMITATIONS = [
   "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
   "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
-  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path; the download path (codeload tarball) is not exercised here",
+  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path from an already-held file set; the download phase runs one production `index` job against the loopback fixture (codeload tarball fetch, verified extraction, analysis, store write) on a cold offscreen document",
+  "the download phase sends a loopback tarball of a small fixture commit, not the real GitHub CDN: it proves which hosts, headers and contexts the product uses on that path, not the throughput or the bytes of a real repository",
   "an analyzer worker is judged only if the product spawned one during the run; the TypeScript analyzer runs in the offscreen document itself, so no worker is expected for it",
 ];
 
@@ -339,6 +340,20 @@ export function judgeAnalysis(phase, allowed) {
   return judgeLookup(phase, allowed);
 }
 
+/**
+ * Download: a real cold index job (tarball fetch from codeload, extraction, analysis, store write). It carries the lookup promises (exactly
+ * allowlisted hosts over https, no credential header NAMES, none from the offscreen / analyzer context, server log cross-check per request)
+ * and, in addition, every request must come from the service worker: any other attributed context (a tab, an extension page, an
+ * unclassified target) is `unexpected-context`. The offscreen / analyzer contexts are already `analyzer-request` (they must make none).
+ */
+export function judgeDownload(phase, allowed) {
+  const out = judgeLookup(phase, allowed);
+  for (const r of networkOnly(phase.requests ?? []))
+    if (r.context !== "service_worker" && !ANALYZER_CONTEXTS.includes(r.context) && r.context !== "unknown")
+      out.push(v("unexpected-context", phase.name, r));
+  return out;
+}
+
 export const ATTACH_MODES = ["paused-before-resume", "sweep-after-the-fact"];
 
 const wellFormedAttach = (a) =>
@@ -367,7 +382,8 @@ export function attachProblems(phase, { enabledContexts, observedContexts, attac
   const judged = (r) => ANALYZER_CONTEXTS.includes(r.context) || r.context === "other";
   const requests = (phase.requests ?? []).filter(judged);
   if (!Array.isArray(attach)) {
-    if (phase.name === "analysis" || requests.length > 0) out.add("attach records are missing or malformed");
+    if (phase.name === "analysis" || phase.name === "download" || requests.length > 0)
+      out.add("attach records are missing or malformed");
     return [...out];
   }
   if (!attach.every(wellFormedAttach))
@@ -381,7 +397,8 @@ export function attachProblems(phase, { enabledContexts, observedContexts, attac
       (c) => c === "offscreen" || observedContexts.includes(c) || enabledContexts.includes(c),
     );
     for (const c of required) {
-      const recs = good.filter((a) => a.context === c);
+      // records of this phase and earlier: a document attached later (the download phase's) never satisfies the analysis requirement
+      const recs = good.filter((a) => a.context === c && !(isNum(phase.endedAt) && a.attachedAt > phase.endedAt));
       if (recs.length === 0) out.add(`no attach record for the ${c} context`);
       for (const a of recs) {
         if (a.attachMode !== "paused-before-resume")
@@ -390,6 +407,22 @@ export function attachProblems(phase, { enabledContexts, observedContexts, attac
           );
       }
     }
+  }
+  if (phase.name === "download") {
+    // A cold job creates its own offscreen document inside this window, so the record must be INSIDE the window and paused-before-resume;
+    // a document that existed before, or one attached after the fact, leaves its earliest requests uncovered.
+    const inWindow = (a) =>
+      isNum(phase.startedAt) &&
+      isNum(phase.endedAt) &&
+      a.attachedAt >= phase.startedAt &&
+      a.attachedAt <= phase.endedAt;
+    const off = good.filter((a) => a.context === "offscreen" && inWindow(a));
+    if (off.length === 0) out.add("no attach record for the offscreen context created in this phase");
+    for (const a of good.filter((x) => ANALYZER_CONTEXTS.includes(x.context) && inWindow(x)))
+      if (a.attachMode !== "paused-before-resume")
+        out.add(
+          `Network was enabled on the ${a.context} context only after it could already have made requests (late attach, ${a.attachMode}): its earliest requests are not covered`,
+        );
   }
   for (const r of requests) {
     const rec = good.find((a) => a.targetId === r.targetId);
@@ -434,6 +467,34 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts, observe
     for (const c of ANALYZER_CONTEXTS)
       if (observedContexts.includes(c) && !enabledContexts.includes(c))
         p.push(`a ${c} context was observed but Network was never enabled on it`);
+  } else if (phase.name === "download") {
+    const d = phase.download;
+    if (d?.started !== true) p.push("the index job was not started through the extension");
+    if (d?.terminal !== "complete")
+      p.push(`the index job did not complete (terminal phase ${JSON.stringify(d?.terminal ?? null)})`);
+    if (d?.offscreenBefore !== 0)
+      p.push("the offscreen document was not absent before this phase (0 expected): the download is not cold");
+    if (!enabledContexts.includes("offscreen")) p.push("Network was never enabled on the offscreen document");
+    for (const c of ANALYZER_CONTEXTS)
+      if (observedContexts.includes(c) && !enabledContexts.includes(c))
+        p.push(`a ${c} context was observed but Network was never enabled on it`);
+    const tarball = (h) => h === "codeload.github.com";
+    if (
+      !networkOnly(phase.requests ?? []).some(
+        (r) =>
+          r.context === "service_worker" &&
+          r.method === "GET" &&
+          tarball(r.host) &&
+          /\/tar\.gz\/[0-9a-f]{40}$/.test(pathOfUrl(r)),
+      )
+    )
+      p.push("no tarball GET from the service worker to codeload during the download (capture would be vacuous)");
+    if (
+      !(phase.serverRequests ?? []).some(
+        (s) => s.method === "GET" && tarball(s.host) && /\/tar\.gz\/[0-9a-f]{40}$/.test(s.path),
+      )
+    )
+      p.push("the loopback server log holds no tarball request during the download");
   } else p.push(`unknown phase ${phase.name}`);
   p.push(...attachProblems(phase, { enabledContexts, observedContexts, attach }));
   if (enabledContexts.includes("offscreen") && (phase.requests ?? []).some((r) => r.context === "other"))
@@ -468,6 +529,7 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
       endedAt: p.endedAt,
       lookup: p.lookup ?? null,
       analysis: p.analysis ?? null,
+      download: p.download ?? null,
       idleHold: p.idleHold ?? null,
       requests: p.requests ?? [],
       serverRequests: p.serverRequests ?? [],
@@ -504,7 +566,9 @@ export function evaluate(evidence) {
           ? judgeLookup(p, allowed)
           : p.name === "analysis"
             ? judgeAnalysis(p, allowed)
-            : [];
+            : p.name === "download"
+              ? judgeDownload(p, allowed)
+              : [];
     return { name: p.name, inPhase: notInPhase.length === 0, notInPhase, violations };
   });
   const incompleteReasons = [
